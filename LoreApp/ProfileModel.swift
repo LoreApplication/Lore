@@ -1,0 +1,48 @@
+import SwiftUI
+
+let TASTE_TAG_OPTIONS = [
+    "Natural wine", "Dive bars", "Omakase", "Rooftops", "Live music", "Hole-in-the-wall",
+    "Fine dining", "Cocktail bars", "Coffee crawls", "Late-night eats", "Outdoors", "Museums",
+    "Speakeasies", "Brunch", "Tasting menus", "Street food", "Comedy", "Dancing"
+]
+
+@MainActor
+final class ProfileModel: ObservableObject {
+    @Published var displayName = ""
+    @Published var bio = ""
+    @Published var avatarUrl: String? = nil
+    @Published var tasteTags: [String] = []
+    @Published var loaded = false
+
+    func load() async {
+        guard !loaded else { return }
+        if let p = try? await SupabaseAPI.shared.fetchMyProfile() {
+            displayName = p.displayName ?? ""
+            bio = p.bio ?? ""
+            avatarUrl = p.avatarUrl
+            tasteTags = p.tasteTags ?? []
+        }
+        loaded = true
+    }
+
+    func save() async -> String? {
+        do {
+            try await SupabaseAPI.shared.updateProfile(
+                displayName: displayName.isEmpty ? nil : displayName,
+                bio: bio.isEmpty ? nil : bio,
+                tasteTags: tasteTags,
+                avatarUrl: avatarUrl
+            )
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    func uploadAvatar(_ image: UIImage) async -> String? {
+        guard let data = image.jpegData(compressionQuality: 0.8) else { return "Couldn't process image." }
+        do {
+            let url = try await SupabaseAPI.shared.uploadAvatar(data)
+            avatarUrl = url
+            return nil
+        } catch { return error.localizedDescription }
+    }
+}

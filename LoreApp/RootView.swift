@@ -1,0 +1,211 @@
+import SwiftUI
+
+enum ProfileDestination: Hashable { case nights, spots }
+
+enum AppTab: String { case feed, profile }
+
+final class AppModel: ObservableObject {
+    @Published var db: AppDatabase = seedDatabase()
+    @Published var justAdded: String? = nil
+
+    var venueScores: [String: Double] {
+        var out: [String: Double] = [:]
+        for (_, ids) in db.catRanks {
+            let ordered = ids.compactMap { id -> (id: String, bucket: Bucket)? in
+                guard let v = db.items[id], let b = v.bucket else { return nil }
+                return (id, b)
+            }
+            out.merge(computeScores(ordered)) { _, new in new }
+        }
+        return out
+    }
+
+    var eveningScores: [String: Double] {
+        let ordered = db.eveningRank.compactMap { id -> (id: String, bucket: Bucket)? in
+            guard let b = db.eveningBucket[id] else { return nil }
+            return (id, b)
+        }
+        return computeScores(ordered)
+    }
+
+    var aggregate: [String: Double] {
+        let vs = venueScores
+        var out: [String: Double] = [:]
+        for ev in db.evenings.values {
+            var wsum = 0.0, w = 0.0
+            for sid in ev.stopIds {
+                let wt: Double = db.highlights.contains(sid) ? 2 : 1
+                wsum += (vs[sid] ?? 0) * wt
+                w += wt
+            }
+            out[ev.id] = w > 0 ? ((wsum / w) * 10).rounded() / 10 : 0
+        }
+        return out
+    }
+
+    func commit(_ next: AppDatabase, addedId: String) {
+        db = next
+        justAdded = addedId
+        // Sync to Supabase in background
+        if let ev = next.evenings[addedId] {
+            let score = eveningScores[addedId]
+            let stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool)] =
+                ev.stopIds.compactMap { sid in
+                    guard let v = next.items[sid] else { return nil }
+                    return (v.name, v.category, v.subtype, v.area, next.highlights.contains(sid))
+                }
+            Task {
+                try? await SupabaseAPI.shared.syncNight(
+                    id: addedId, title: ev.title, person: ev.person,
+                    date: ev.date, score: score, stops: stops
+                )
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            if self?.justAdded == addedId { self?.justAdded = nil }
+        }
+    }
+
+    func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
+        var next = db
+        next.evenings[eveningId]?.title = title
+        next.evenings[eveningId]?.person = person
+        next.evenings[eveningId]?.date = date
+
+        let oldIds = Set(next.evenings[eveningId]?.stopIds ?? [])
+        let newIds = Set(stops.map { $0.tmpId })
+
+        // Remove deleted stops from items + catRanks
+        for sid in oldIds.subtracting(newIds) {
+            if let v = next.items[sid] {
+                next.catRanks[v.category]?.removeAll { $0 == sid }
+            }
+            next.items.removeValue(forKey: sid)
+            next.highlights.remove(sid)
+        }
+
+        // Update highlights for kept stops
+        for s in stops {
+            if s.highlight { next.highlights.insert(s.tmpId) }
+            else { next.highlights.remove(s.tmpId) }
+        }
+
+        // Preserve stop order
+        next.evenings[eveningId]?.stopIds = stops.compactMap {
+            next.items[$0.tmpId] != nil ? $0.tmpId : nil
+        }
+
+        db = next
+
+        Task {
+            try? await SupabaseAPI.shared.updateNight(id: eveningId, title: title,
+                                                      person: person, date: date)
+        }
+    }
+}
+
+struct RootView: View {
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model = AppModel()
+    @State private var tab: AppTab = .feed
+    @State private var showAddFlow = false
+
+    var body: some View {
+        ZStack {
+            Theme.frameBg.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HeaderView(tab: tab)
+                NavigationStack {
+                    ScrollView {
+                        Group {
+                            switch tab {
+                            case .feed: FeedView()
+                            case .profile: ProfileView(model: model, auth: auth)
+                            }
+                        }
+                    }
+                    .navigationDestination(for: ProfileDestination.self) { dest in
+                        switch dest {
+                        case .nights: NightsView(model: model).navigationTitle("Nights")
+                        case .spots: SpotsView(model: model).navigationTitle("Spots")
+                        }
+                    }
+                }
+                TabBarView(tab: $tab, onAdd: { showAddFlow = true })
+            }
+        }
+        .sheet(isPresented: $showAddFlow) {
+            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow)
+        }
+    }
+}
+
+struct HeaderView: View {
+    let tab: AppTab
+    var subtitle: String {
+        switch tab {
+        case .feed: return "What your friends are up to"
+        case .profile: return "Your taste, by the numbers"
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text("Lore")
+                .font(.system(size: 22, weight: .semibold, design: .serif))
+                .foregroundColor(Theme.ink)
+            Text(subtitle)
+                .font(.system(size: 11.5))
+                .foregroundColor(Theme.muted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+        .background(Theme.cream)
+        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+    }
+}
+
+struct TabBarView: View {
+    @Binding var tab: AppTab
+    var onAdd: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            tabButton(.feed, "newspaper", "Feed")
+            Button(action: onAdd) {
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Theme.rose)
+                    .clipShape(Circle())
+                    .shadow(color: Theme.rose.opacity(0.36), radius: 10, y: 6)
+            }
+            .padding(6)
+            .background(Theme.cream)
+            .clipShape(Circle())
+            .offset(y: -22)
+            .zIndex(1)
+            tabButton(.profile, "person", "Profile")
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 14)
+        .background(Theme.cream)
+        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+    }
+
+    private func tabButton(_ t: AppTab, _ icon: String, _ label: String) -> some View {
+        Button(action: { tab = t }) {
+            VStack(spacing: 3) {
+                Image(systemName: tab == t ? icon + ".fill" : icon)
+                    .font(.system(size: 17))
+                Text(label).font(.system(size: 10.5, weight: .semibold))
+            }
+            .foregroundColor(tab == t ? Theme.rose : Theme.muted)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+    }
+}

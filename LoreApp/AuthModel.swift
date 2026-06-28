@@ -1,0 +1,42 @@
+import Foundation
+
+final class AuthModel: ObservableObject {
+    @Published var isLoggedIn: Bool = false
+    @Published var currentUsername: String = ""
+    /// Set when the app is opened via an invite link, so the signup form can prefill.
+    @Published var pendingInviteCode: String = ""
+
+    init() {
+        isLoggedIn = SupabaseAPI.shared.isLoggedIn
+        currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+    }
+
+    @MainActor
+    func signUp(email: String, password: String, username: String, phone: String?,
+                inviteCode: String) async -> String? {
+        do {
+            try await SupabaseAPI.shared.signUp(email: email, password: password,
+                                                username: username, phone: phone,
+                                                inviteCode: inviteCode)
+            currentUsername = username
+            isLoggedIn = true
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    @MainActor
+    func signIn(email: String, password: String) async -> String? {
+        do {
+            try await SupabaseAPI.shared.signIn(email: email, password: password)
+            currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+            isLoggedIn = true
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    func logOut() {
+        SupabaseAPI.shared.clearSession()
+        isLoggedIn = false
+        currentUsername = ""
+    }
+}

@@ -1,0 +1,378 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0180B29B89864BF5B87CB4A4 /* SpotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C92154233CD461A89F206ED /* SpotsView.swift */; };
+		047CE828163C45938BFE3A61 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683A4A5C7FDF4D049C2DFABE /* Theme.swift */; };
+		323A3D33085F46909D6473E1 /* SupabaseAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */; };
+		5751F3D812A441699ED6EE86 /* NightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55925B6788B480393F3D572 /* NightsView.swift */; };
+		5A45F2D5037844C5931773C0 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78004C6A173F4B88B05EE1FA /* ShareSheet.swift */; };
+		611A56F5F90F41DE8EBD45DE /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C58B142B5B46AA9D954454 /* Models.swift */; };
+		6C6EE958117F45B5ADD49E92 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69084F040ACB495AA8A3EDCF /* LoginView.swift */; };
+		786F3DCF0D0F45BAA1C2A433 /* ProfileModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 474FED5ED9B041258ABEB0CA /* ProfileModel.swift */; };
+		7F0CAA6F4B564FE48611CC2D /* RevealStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = C84EAC999B3744849A275596 /* RevealStep.swift */; };
+		811C83341339450EA0BA151E /* FindFriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77354EE44B034306B8F8CB88 /* FindFriendsView.swift */; };
+		88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2177C63AEE4339BC5A0830 /* ContactSync.swift */; };
+		91F7766B7C0B413693E36D61 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F825AE03B3DD48848DF67515 /* RootView.swift */; };
+		93EE8A046364491788497995 /* FeedData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F2E97915C464578AB37DBC6 /* FeedData.swift */; };
+		977C246C7458490DA11D7CE9 /* LoreApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00364E1673C54BA19EEBDD24 /* LoreApp.swift */; };
+		977D366EB54941BA837BE817 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EC69A1A99F443BF949C2552 /* FeedView.swift */; };
+		A73E4FEE84234C07ABD40389 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */; };
+		A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */; };
+		AA2508CD68324025809269A5 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F5EE6F2347048F2BB25121E /* Shared.swift */; };
+		AB2A47ECB0984F5C8AE15E52 /* AddFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D218DC494424462AE865FD3 /* AddFlow.swift */; };
+		AD2BDE1F0B9843F1A82A9E33 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74CD689EF4144A4F837F9FFC /* ProfileView.swift */; };
+		B24D64373CEC4FF5BCE0E0CE /* EditProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B6A5DE38584B50997B16AE /* EditProfileView.swift */; };
+		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
+		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
+		CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD2E67E42FF1DA47004A59CE /* MapKit.framework */; };
+		CD87826E2FF1DFC300A70BC8 /* .gitignore in Resources */ = {isa = PBXBuildFile; fileRef = CD87826D2FF1DFB500A70BC8 /* .gitignore */; };
+		D1C09ACE72BD47D3ABA283C9 /* EditNightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB23484DED7A444C9D0CF98F /* EditNightView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		00364E1673C54BA19EEBDD24 /* LoreApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreApp.swift; sourceTree = "<group>"; };
+		336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankSession.swift; sourceTree = "<group>"; };
+		3EC69A1A99F443BF949C2552 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedView.swift; sourceTree = "<group>"; };
+		45B6A5DE38584B50997B16AE /* EditProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditProfileView.swift; sourceTree = "<group>"; };
+		474FED5ED9B041258ABEB0CA /* ProfileModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileModel.swift; sourceTree = "<group>"; };
+		50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VenueSearch.swift; sourceTree = "<group>"; };
+		683A4A5C7FDF4D049C2DFABE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		69084F040ACB495AA8A3EDCF /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		6F2E97915C464578AB37DBC6 /* FeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedData.swift; sourceTree = "<group>"; };
+		74CD689EF4144A4F837F9FFC /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		77354EE44B034306B8F8CB88 /* FindFriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindFriendsView.swift; sourceTree = "<group>"; };
+		78004C6A173F4B88B05EE1FA /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
+		7C92154233CD461A89F206ED /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
+		86C58B142B5B46AA9D954454 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		8F5EE6F2347048F2BB25121E /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
+		9D218DC494424462AE865FD3 /* AddFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFlow.swift; sourceTree = "<group>"; };
+		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
+		B55925B6788B480393F3D572 /* NightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightsView.swift; sourceTree = "<group>"; };
+		C84EAC999B3744849A275596 /* RevealStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevealStep.swift; sourceTree = "<group>"; };
+		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
+		CD87826D2FF1DFB500A70BC8 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAPI.swift; sourceTree = "<group>"; };
+		E42A1AE622D145AE9290B833 /* LoreApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EB23484DED7A444C9D0CF98F /* EditNightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightView.swift; sourceTree = "<group>"; };
+		F825AE03B3DD48848DF67515 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModel.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BB80A540F2A14F61AA5691FC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		021987877650470B91343AE3 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E42A1AE622D145AE9290B833 /* LoreApp.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		2C1D44F9780A45FDBEA9805B /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				9D218DC494424462AE865FD3 /* AddFlow.swift */,
+				EB23484DED7A444C9D0CF98F /* EditNightView.swift */,
+				45B6A5DE38584B50997B16AE /* EditProfileView.swift */,
+				3EC69A1A99F443BF949C2552 /* FeedView.swift */,
+				77354EE44B034306B8F8CB88 /* FindFriendsView.swift */,
+				69084F040ACB495AA8A3EDCF /* LoginView.swift */,
+				B55925B6788B480393F3D572 /* NightsView.swift */,
+				74CD689EF4144A4F837F9FFC /* ProfileView.swift */,
+				C84EAC999B3744849A275596 /* RevealStep.swift */,
+				78004C6A173F4B88B05EE1FA /* ShareSheet.swift */,
+				8F5EE6F2347048F2BB25121E /* Shared.swift */,
+				7C92154233CD461A89F206ED /* SpotsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		B7F6DDD0032049A98633E732 = {
+			isa = PBXGroup;
+			children = (
+				D4D3853AC58F485F8069C05F /* LoreApp */,
+				CD2E67E32FF1DA47004A59CE /* Frameworks */,
+				021987877650470B91343AE3 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CD2E67E32FF1DA47004A59CE /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				CD2E67E42FF1DA47004A59CE /* MapKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		D4D3853AC58F485F8069C05F /* LoreApp */ = {
+			isa = PBXGroup;
+			children = (
+				CD87826D2FF1DFB500A70BC8 /* .gitignore */,
+				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
+				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
+				6F2E97915C464578AB37DBC6 /* FeedData.swift */,
+				00364E1673C54BA19EEBDD24 /* LoreApp.swift */,
+				86C58B142B5B46AA9D954454 /* Models.swift */,
+				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
+				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
+				F825AE03B3DD48848DF67515 /* RootView.swift */,
+				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
+				683A4A5C7FDF4D049C2DFABE /* Theme.swift */,
+				50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */,
+				2C1D44F9780A45FDBEA9805B /* Views */,
+				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
+			);
+			path = LoreApp;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DD55D023AD674FD1B944C5DC /* LoreApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D1C85AA317344BEFACF8CB7A /* Build configuration list for PBXNativeTarget "LoreApp" */;
+			buildPhases = (
+				2F1E977243164293BD3B87D1 /* Sources */,
+				BB80A540F2A14F61AA5691FC /* Frameworks */,
+				2959A680E3284159A7E336A3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LoreApp;
+			productName = LoreApp;
+			productReference = E42A1AE622D145AE9290B833 /* LoreApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5FC968301A2B41678751E23C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1530;
+				LastUpgradeCheck = 1530;
+				TargetAttributes = {
+					DD55D023AD674FD1B944C5DC = {
+						CreatedOnToolsVersion = 15.3;
+					};
+				};
+			};
+			buildConfigurationList = 9235F4DF63A1435896E081AB /* Build configuration list for PBXProject "LoreApp" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B7F6DDD0032049A98633E732;
+			productRefGroup = 021987877650470B91343AE3 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DD55D023AD674FD1B944C5DC /* LoreApp */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2959A680E3284159A7E336A3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CD87826E2FF1DFC300A70BC8 /* .gitignore in Resources */,
+				A73E4FEE84234C07ABD40389 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2F1E977243164293BD3B87D1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */,
+				88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */,
+				93EE8A046364491788497995 /* FeedData.swift in Sources */,
+				977C246C7458490DA11D7CE9 /* LoreApp.swift in Sources */,
+				611A56F5F90F41DE8EBD45DE /* Models.swift in Sources */,
+				786F3DCF0D0F45BAA1C2A433 /* ProfileModel.swift in Sources */,
+				C22B471D46084189B74FE545 /* RankSession.swift in Sources */,
+				91F7766B7C0B413693E36D61 /* RootView.swift in Sources */,
+				323A3D33085F46909D6473E1 /* SupabaseAPI.swift in Sources */,
+				047CE828163C45938BFE3A61 /* Theme.swift in Sources */,
+				A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */,
+				AB2A47ECB0984F5C8AE15E52 /* AddFlow.swift in Sources */,
+				D1C09ACE72BD47D3ABA283C9 /* EditNightView.swift in Sources */,
+				B24D64373CEC4FF5BCE0E0CE /* EditProfileView.swift in Sources */,
+				977D366EB54941BA837BE817 /* FeedView.swift in Sources */,
+				811C83341339450EA0BA151E /* FindFriendsView.swift in Sources */,
+				6C6EE958117F45B5ADD49E92 /* LoginView.swift in Sources */,
+				5751F3D812A441699ED6EE86 /* NightsView.swift in Sources */,
+				AD2BDE1F0B9843F1A82A9E33 /* ProfileView.swift in Sources */,
+				7F0CAA6F4B564FE48611CC2D /* RevealStep.swift in Sources */,
+				5A45F2D5037844C5931773C0 /* ShareSheet.swift in Sources */,
+				AA2508CD68324025809269A5 /* Shared.swift in Sources */,
+				0180B29B89864BF5B87CB4A4 /* SpotsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		352E007D3DFD4D20861EEA79 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		6EC745FCD55449BA9071C415 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 84B3JYWRP9;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app. Your contacts are matched privately and never shared or posted.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		72C94C47F1DB4473B7EB952B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 84B3JYWRP9;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app. Your contacts are matched privately and never shared or posted.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CBAC997FEE8149A2A4E9E812 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		9235F4DF63A1435896E081AB /* Build configuration list for PBXProject "LoreApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				352E007D3DFD4D20861EEA79 /* Debug */,
+				CBAC997FEE8149A2A4E9E812 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D1C85AA317344BEFACF8CB7A /* Build configuration list for PBXNativeTarget "LoreApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				72C94C47F1DB4473B7EB952B /* Debug */,
+				6EC745FCD55449BA9071C415 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5FC968301A2B41678751E23C /* Project object */;
+}

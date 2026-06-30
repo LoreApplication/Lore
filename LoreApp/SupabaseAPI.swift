@@ -165,6 +165,12 @@ final class SupabaseAPI {
     func validateInviteCode(_ code: String) async throws -> Bool {
         let c = code.trimmingCharacters(in: .whitespaces).uppercased()
         guard !c.isEmpty else { return false }
+        #if DEBUG
+        // Local-only dev bypass: lets you create an account without a real
+        // invite code while testing in the simulator. Compiled out of release
+        // builds, so the invite-only gate stays intact for shipped app.
+        if c == "DEBUG" { return true }
+        #endif
         let data = try await call("/rest/v1/rpc/code_is_valid", method: "POST",
                                   body: ["code": c], authd: false)
         if let valid = try? JSONDecoder().decode(Bool.self, from: data) { return valid }

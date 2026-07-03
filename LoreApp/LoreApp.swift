@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct LoreApp: App {
     @StateObject private var auth = AuthModel()
+    @StateObject private var location = LocationManager.shared
 
     var body: some Scene {
         WindowGroup {
@@ -13,11 +14,19 @@ struct LoreApp: App {
                     LoginView(auth: auth)
                 }
             }
+            .preferredColorScheme(.light)
+            .tint(Theme.rose)
+            .foregroundColor(Theme.ink)
             .onOpenURL { url in handleInvite(url) }
+            .task {
+                if auth.isLoggedIn {
+                    location.requestPermission()
+                    location.startMonitoring()
+                }
+            }
         }
     }
 
-    /// Accepts lore://invite/CODE  or  https://<anything>?code=CODE
     private func handleInvite(_ url: URL) {
         var code: String?
         if let host = url.host, host.lowercased() == "invite" {

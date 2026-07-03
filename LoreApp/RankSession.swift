@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct StopDraft: Identifiable {
     let tmpId: String
@@ -18,6 +19,7 @@ struct FlowState {
     var person: String = ""
     var date: String = todayLabel()
     var stops: [StopDraft] = []
+    var photos: [UIImage] = []
     var result: RevealResult? = nil
 }
 

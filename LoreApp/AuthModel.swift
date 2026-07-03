@@ -5,6 +5,8 @@ final class AuthModel: ObservableObject {
     @Published var currentUsername: String = ""
     /// Set when the app is opened via an invite link, so the signup form can prefill.
     @Published var pendingInviteCode: String = ""
+    /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
+    @Published var prefillNightDate: String? = nil
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn

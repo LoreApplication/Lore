@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum ProfileDestination: Hashable { case nights, spots }
 
@@ -43,10 +44,9 @@ final class AppModel: ObservableObject {
         return out
     }
 
-    func commit(_ next: AppDatabase, addedId: String) {
+    func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = []) {
         db = next
         justAdded = addedId
-        // Sync to Supabase in background
         if let ev = next.evenings[addedId] {
             let score = eveningScores[addedId]
             let stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool)] =
@@ -54,11 +54,15 @@ final class AppModel: ObservableObject {
                     guard let v = next.items[sid] else { return nil }
                     return (v.name, v.category, v.subtype, v.area, next.highlights.contains(sid))
                 }
+            let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             Task {
                 try? await SupabaseAPI.shared.syncNight(
                     id: addedId, title: ev.title, person: ev.person,
                     date: ev.date, score: score, stops: stops
                 )
+                if !photoData.isEmpty {
+                    await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -75,7 +79,6 @@ final class AppModel: ObservableObject {
         let oldIds = Set(next.evenings[eveningId]?.stopIds ?? [])
         let newIds = Set(stops.map { $0.tmpId })
 
-        // Remove deleted stops from items + catRanks
         for sid in oldIds.subtracting(newIds) {
             if let v = next.items[sid] {
                 next.catRanks[v.category]?.removeAll { $0 == sid }
@@ -84,16 +87,19 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        // Update highlights for kept stops
         for s in stops {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
         }
 
-        // Preserve stop order
-        next.evenings[eveningId]?.stopIds = stops.compactMap {
-            next.items[$0.tmpId] != nil ? $0.tmpId : nil
+        for s in stops where next.items[s.tmpId] == nil {
+            next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
+                                        eveningId: eveningId, bucket: nil,
+                                        subtype: s.subtype, area: s.area, price: s.price)
+            next.catRanks[s.category, default: []].append(s.tmpId)
         }
+
+        next.evenings[eveningId]?.stopIds = stops.map { $0.tmpId }
 
         db = next
 
@@ -109,13 +115,18 @@ struct RootView: View {
     @StateObject private var model = AppModel()
     @State private var tab: AppTab = .feed
     @State private var showAddFlow = false
+    @State private var showDebrief = false
+    @State private var debriefEditId: String? = nil
+    @State private var didLogNight = false
+    @State private var profilePath: [ProfileDestination] = []
+    @AppStorage("lastDebriefDate") private var lastDebriefDate = ""
 
     var body: some View {
         ZStack {
             Theme.frameBg.ignoresSafeArea()
             VStack(spacing: 0) {
                 HeaderView(tab: tab)
-                NavigationStack {
+                NavigationStack(path: $profilePath) {
                     ScrollView {
                         Group {
                             switch tab {
@@ -134,8 +145,45 @@ struct RootView: View {
                 TabBarView(tab: $tab, onAdd: { showAddFlow = true })
             }
         }
-        .sheet(isPresented: $showAddFlow) {
-            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow)
+        .sheet(isPresented: $showAddFlow, onDismiss: {
+            if didLogNight {
+                didLogNight = false
+                tab = .profile
+                profilePath = [.nights]
+            }
+        }) {
+            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
+        }
+        .fullScreenCover(isPresented: $showDebrief) {
+            MorningDebriefView(
+                model: model, auth: auth,
+                isPresented: $showDebrief,
+                detectedPlace: LocationManager.shared.pendingVisit?.placeName,
+                onEditNight: { id in debriefEditId = id },
+                onStartNight: {
+                    let cal = Calendar.current
+                    if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
+                        auth.prefillNightDate = isoString(yesterday)
+                    }
+                    showAddFlow = true
+                }
+            )
+        }
+        .sheet(item: Binding(
+            get: { debriefEditId.map { IdentifiableStr(value: $0) } },
+            set: { debriefEditId = $0?.value }
+        )) { item in
+            EditNightView(eveningId: item.value, model: model,
+                          isPresented: Binding(
+                            get: { debriefEditId != nil },
+                            set: { if !$0 { debriefEditId = nil } }))
+        }
+        .onAppear {
+            let today = isoString(Date())
+            if lastDebriefDate != today {
+                lastDebriefDate = today
+                showDebrief = true
+            }
         }
     }
 }
@@ -208,4 +256,9 @@ struct TabBarView: View {
             .padding(.vertical, 6)
         }
     }
+}
+
+struct IdentifiableStr: Identifiable {
+    let value: String
+    var id: String { value }
 }

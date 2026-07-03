@@ -31,6 +31,7 @@ struct FeedPost: Identifiable {
     let person: String
     let score: Double
     let stops: [FeedStop]
+    var photoURLs: [String] = []
     let rankContext: String
     let streak: String?
     var reactions: [ReactionKind: Int]
@@ -100,7 +101,8 @@ extension SBNight {
         let rankCtx = sc >= 9 ? "a standout night" : sc >= 7 ? "a great night" : sc >= 5 ? "a solid night" : "a rough one"
         return FeedPost(id: id, who: who, initials: initial, color: color,
                         when: timeAgo(createdAt), title: title, person: person,
-                        score: sc, stops: feedStops, rankContext: rankCtx,
+                        score: sc, stops: feedStops, photoURLs: (nightPhotos ?? []).map { $0.url },
+                        rankContext: rankCtx,
                         streak: nil, reactions: [:], comments: 0, isThrowback: false)
     }
 }

@@ -48,6 +48,8 @@ struct SBStopRow: Codable {
     }
 }
 
+struct SBPhotoRow: Codable { let url: String }
+
 struct SBNight: Codable, Identifiable {
     let id: String
     let userId: String
@@ -58,10 +60,12 @@ struct SBNight: Codable, Identifiable {
     let createdAt: String
     let stops: [SBStopRow]?
     let users: SBProfileSlim?
+    let nightPhotos: [SBPhotoRow]?
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users
         case userId = "user_id"
         case createdAt = "created_at"
+        case nightPhotos = "night_photos"
     }
 }
 
@@ -165,12 +169,6 @@ final class SupabaseAPI {
     func validateInviteCode(_ code: String) async throws -> Bool {
         let c = code.trimmingCharacters(in: .whitespaces).uppercased()
         guard !c.isEmpty else { return false }
-        #if DEBUG
-        // Local-only dev bypass: lets you create an account without a real
-        // invite code while testing in the simulator. Compiled out of release
-        // builds, so the invite-only gate stays intact for shipped app.
-        if c == "DEBUG" { return true }
-        #endif
         let data = try await call("/rest/v1/rpc/code_is_valid", method: "POST",
                                   body: ["code": c], authd: false)
         if let valid = try? JSONDecoder().decode(Bool.self, from: data) { return valid }
@@ -185,52 +183,52 @@ final class SupabaseAPI {
     }
 
     func signUp(email: String, password: String, username: String, phone: String?,
-                    inviteCode: String) async throws {
-            let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
+                inviteCode: String) async throws {
+        let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
 
-            // Dev bypass: a fixed code any tester can use, no real inviter needed.
-            let isDevCode = codeUsed == "LOREDEV"
+        // Dev bypass: a fixed code any tester can use, no real inviter needed.
+        let isDevCode = codeUsed == "LOREDEV"
 
-            var inviterId: String? = nil
-            if !isDevCode {
-                guard try await validateInviteCode(codeUsed) else {
-                    throw Err.api("That invite code isn't valid. Ask a friend for theirs.")
-                }
-                let inviterData = try await call("/rest/v1/rpc/inviter_for_code", method: "POST",
-                                                 body: ["code": codeUsed], authd: false)
-                inviterId = try? JSONDecoder().decode(String.self, from: inviterData)
+        var inviterId: String? = nil
+        if !isDevCode {
+            guard try await validateInviteCode(codeUsed) else {
+                throw Err.api("That invite code isn't valid. Ask a friend for theirs.")
             }
-
-            let check = try await call("/rest/v1/users",
-                                       params: ["username": "eq.\(username)", "select": "id"], authd: false)
-            struct IdOnly: Codable { let id: String }
-            if let rows = try? decode([IdOnly].self, check), !rows.isEmpty {
-                throw Err.api("Username '\(username)' is already taken.")
-            }
-
-            let data = try await call("/auth/v1/signup", method: "POST",
-                                      body: ["email": email, "password": password], authd: false)
-            let auth = try decode(SBAuthResponse.self, data)
-            save(auth, username: username)
-
-            let myCode = generateInviteCode(username)
-            var profile: [String: Any] = ["id": auth.user.id, "username": username, "invite_code": myCode]
-            if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
-            _ = try await call("/rest/v1/users", method: "POST", body: profile, prefer: "return=minimal")
-
-            // Record the invite relationship (skip inviter link for dev code).
-            var inviteRow: [String: Any] = ["invitee_id": auth.user.id, "code_used": codeUsed]
-            if let inv = inviterId { inviteRow["inviter_id"] = inv }
-            _ = try? await call("/rest/v1/invites", method: "POST", body: inviteRow, prefer: "return=minimal")
-
-            // Auto-follow the inviter both ways for an instant connection.
-            if let inv = inviterId {
-                _ = try? await call("/rest/v1/follows", method: "POST",
-                                    body: ["follower_id": auth.user.id, "following_id": inv],
-                                    prefer: "return=minimal")
-            }
-            UserDefaults.standard.set(myCode, forKey: kInviteCode)
+            let inviterData = try await call("/rest/v1/rpc/inviter_for_code", method: "POST",
+                                             body: ["code": codeUsed], authd: false)
+            inviterId = try? JSONDecoder().decode(String.self, from: inviterData)
         }
+
+        let check = try await call("/rest/v1/users",
+                                   params: ["username": "eq.\(username)", "select": "id"], authd: false)
+        struct IdOnly: Codable { let id: String }
+        if let rows = try? decode([IdOnly].self, check), !rows.isEmpty {
+            throw Err.api("Username '\(username)' is already taken.")
+        }
+
+        let data = try await call("/auth/v1/signup", method: "POST",
+                                  body: ["email": email, "password": password], authd: false)
+        let auth = try decode(SBAuthResponse.self, data)
+        save(auth, username: username)
+
+        let myCode = generateInviteCode(username)
+        var profile: [String: Any] = ["id": auth.user.id, "username": username, "invite_code": myCode]
+        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
+        _ = try await call("/rest/v1/users", method: "POST", body: profile, prefer: "return=minimal")
+
+        // Record the invite relationship.
+        var inviteRow: [String: Any] = ["invitee_id": auth.user.id, "code_used": codeUsed]
+        if let inv = inviterId { inviteRow["inviter_id"] = inv }
+        _ = try? await call("/rest/v1/invites", method: "POST", body: inviteRow, prefer: "return=minimal")
+
+        // Auto-follow the inviter both ways for an instant connection.
+        if let inv = inviterId {
+            _ = try? await call("/rest/v1/follows", method: "POST",
+                                body: ["follower_id": auth.user.id, "following_id": inv],
+                                prefer: "return=minimal")
+        }
+        UserDefaults.standard.set(myCode, forKey: kInviteCode)
+    }
 
     private let kInviteCode = "sb.invite"
     var myInviteCode: String? { UserDefaults.standard.string(forKey: kInviteCode) }
@@ -288,7 +286,7 @@ final class SupabaseAPI {
         let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
         let data = try await call("/rest/v1/nights", params: [
             "user_id": "in.(\(ids))",
-            "select": "*,stops(*),users(username)",
+            "select": "*,stops(*),users(username),night_photos(url)",
             "order": "created_at.desc",
             "limit": "50"
         ])
@@ -366,6 +364,44 @@ final class SupabaseAPI {
             throw Err.api(msg)
         }
         return "\(base)/storage/v1/object/public/avatars/\(path)"
+    }
+
+    /// Uploads a night photo to the public `night-photos` bucket, returns its public URL.
+    func uploadNightPhoto(_ jpeg: Data, nightId: String) async throws -> String {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let path = "\(uid)/\(nightId)/\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 1000...9999)).jpg"
+        var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-photos/\(path)")!)
+        rq.httpMethod = "POST"
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
+        rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        rq.httpBody = jpeg
+        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+            let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
+            throw Err.api(msg)
+        }
+        let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
+        _ = try await call("/rest/v1/night_photos", method: "POST",
+                           body: ["night_id": nightId, "user_id": uid, "url": url],
+                           prefer: "return=minimal")
+        return url
+    }
+
+    /// Fetch photo URLs for a night.
+    func fetchNightPhotos(nightId: String) async throws -> [String] {
+        let data = try await call("/rest/v1/night_photos",
+                                  params: ["night_id": "eq.\(nightId)", "select": "url",
+                                           "order": "created_at.asc"])
+        struct UrlRow: Codable { let url: String }
+        return (try decode([UrlRow].self, data)).map { $0.url }
+    }
+
+    /// Uploads several photos for a night, ignoring individual failures.
+    func uploadNightPhotos(_ images: [Data], nightId: String) async {
+        for data in images {
+            _ = try? await uploadNightPhoto(data, nightId: nightId)
+        }
     }
 
     /// Given normalized phone numbers from the device's contacts, returns

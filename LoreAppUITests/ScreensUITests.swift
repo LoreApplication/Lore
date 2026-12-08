@@ -1,4 +1,3 @@
-import Darwin
 import XCTest
 
 /// One-off tour of the signed-in Lore screens. Temporary: it exists so a GitHub
@@ -55,9 +54,13 @@ final class ScreensUITests: XCTestCase {
         fill("yourname", account.username)
         _ = enterSecret(account.password, into: app.secureTextFields.firstMatch)
         dismissKeyboard()
-        tapExact("Sign up", timeout: 6)
-        _ = waitUntil(25) {
-            self.inApp() || self.systemAlertExists() || self.signupSettled()
+        if !tapVisible("Sign up", timeout: 8) {
+            notes.append("Sign up button was not on screen")
+        }
+        _ = waitUntil(22) {
+            if self.inApp() || self.systemAlertExists() { return true }
+            if self.app.buttons["Please wait…"].exists { return false }
+            return self.signupMessage() != "(no error text)"
         }
         dismissKeyboard()
         if !inApp() {
@@ -67,6 +70,7 @@ final class ScreensUITests: XCTestCase {
             guard signInThroughForm() else {
                 shot("signin-result")
                 notes.append("sign-in did not enter the app: \(scrub(signupMessage()))")
+                XCTFail("Could not leave the sign-in screen")
                 finish(minimum: 2)
                 return
             }
@@ -262,12 +266,6 @@ final class ScreensUITests: XCTestCase {
                 || app.textFields["yourname"].waitForExistence(timeout: 4))
     }
 
-    private func signupSettled() -> Bool {
-        let waiting = app.buttons["Please wait…"]
-        if waiting.exists { return false }
-        return app.buttons["Sign up"].exists || app.buttons["Log in"].exists
-    }
-
     private func signupMessage() -> String {
         let interesting = app.staticTexts.allElementsBoundByIndex.map(\.label).filter { label in
             let lower = label.lowercased()
@@ -280,39 +278,39 @@ final class ScreensUITests: XCTestCase {
     }
 
     private func signInThroughForm() -> Bool {
-        if app.staticTexts["Welcome back."].exists == false {
-            _ = tapContains("Already have an account? Log in", timeout: 5)
+        if !app.staticTexts["Welcome back."].exists {
+            _ = tapVisible("Already have an account? Log in", timeout: 6)
         }
-        _ = app.staticTexts["Welcome back."].waitForExistence(timeout: 4)
+        guard app.staticTexts["Welcome back."].waitForExistence(timeout: 6) else {
+            notes.append("login form did not appear")
+            return false
+        }
         let hasEmail = app.textFields.allElementsBoundByIndex.contains {
             (($0.value as? String) ?? "").contains("@")
         }
-        if !hasEmail, app.textFields["you@example.com"].exists {
+        if !hasEmail {
             fill("you@example.com", signedInEmail)
         }
-        // The sign-up fields keep what was typed, including the password.
         let secure = app.secureTextFields.firstMatch
-        let secureValue = secure.value as? String ?? ""
-        if secure.exists, secureValue.isEmpty {
+        let bullets = (secure.value as? String ?? "").filter { $0 == "•" }.count
+        if secure.exists, bullets < 8 {
             _ = enterSecret(password, into: secure)
         }
         dismissKeyboard()
-        tapExact("Log in", timeout: 6)
-        let ok = waitUntil(25) { self.inApp() || self.systemAlertExists() }
+        if !tapVisible("Log in", timeout: 8) {
+            notes.append("Log in button was not on screen")
+            return false
+        }
+        let ok = waitUntil(30) { self.inApp() || self.systemAlertExists() }
         handleAlerts(capture: false)
         if inApp() { return true }
-        if ok && systemAlertExists() {
-            dismissSystemAlert()
-        }
-        return waitUntil(8) { self.inApp() }
+        if ok && systemAlertExists() { dismissSystemAlert() }
+        return waitUntil(10) { self.inApp() }
     }
 
     private func inApp() -> Bool {
-        if app.buttons["Invite friends to Lore"].exists { return true }
-        if app.buttons["Nothing to log"].exists || app.buttons["Looks good"].exists { return true }
-        if app.staticTexts["Did you go out last night?"].exists { return true }
-        if app.staticTexts["Log last night"].exists { return true }
-        return app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Good morning'")).firstMatch.exists
+        let pred = NSPredicate(format: "label == 'Invite friends to Lore' OR label == 'Nothing to log' OR label == 'Looks good' OR label == 'Log last night' OR label BEGINSWITH 'Good morning' OR label == 'Did you go out last night?'")
+        return app.buttons.matching(pred).firstMatch.exists || app.staticTexts.matching(pred).firstMatch.exists
     }
 
     // MARK: - Nights
@@ -847,100 +845,67 @@ final class ScreensUITests: XCTestCase {
             notes.append("missing password field")
             return false
         }
-        field.tap()
-        if copyToSimulatorPasteboard(secret) {
-            if app.keyboards.buttons["Paste"].waitForExistence(timeout: 2) {
-                app.keyboards.buttons["Paste"].tap()
-                return true
-            }
-            if app.buttons["Paste"].waitForExistence(timeout: 1) {
-                app.buttons["Paste"].tap()
-                return true
-            }
-            field.press(forDuration: 1.1)
-            if app.menuItems["Paste"].waitForExistence(timeout: 2) {
-                app.menuItems["Paste"].tap()
-                return true
-            }
+        if field.isHittable {
+            field.tap()
+        } else {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
-        notes.append("password was entered with the keyboard because paste was unavailable")
-        field.tap()
         field.typeText(secret)
         return true
     }
 
-    private func copyToSimulatorPasteboard(_ text: String) -> Bool {
-        let path = NSTemporaryDirectory() + "lore-pb.txt"
-        do {
-            try text.write(toFile: path, atomically: true, encoding: .utf8)
-        } catch {
-            return false
-        }
-        defer { try? FileManager.default.removeItem(atPath: path) }
-
-        var actions: posix_spawn_file_actions_t?
-        guard posix_spawn_file_actions_init(&actions) == 0 else { return false }
-        defer { posix_spawn_file_actions_destroy(&actions) }
-        guard path.withCString({ posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, $0, O_RDONLY, mode_t(0)) }) == 0 else {
-            return false
-        }
-        guard "/dev/null".withCString({ posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, $0, O_WRONLY, mode_t(0)) }) == 0 else {
-            return false
-        }
-        guard "/dev/null".withCString({ posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, $0, O_WRONLY, mode_t(0)) }) == 0 else {
-            return false
-        }
-
-        let args = ["/usr/bin/xcrun", "simctl", "pbcopy", "booted"]
-        var cStrings: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
-        cStrings.append(nil)
-        defer { for pointer in cStrings { free(pointer) } }
-
-        var pid: pid_t = 0
-        let spawned: Int32 = cStrings.withUnsafeMutableBufferPointer { buffer in
-            posix_spawn(&pid, args[0], &actions, nil, buffer.baseAddress, environ)
-        }
-        if spawned != 0 { return false }
-        var status: Int32 = 0
-        waitpid(pid, &status, 0)
-        return status == 0
-    }
-
     private func dismissKeyboard() {
         guard app.keyboards.firstMatch.exists else { return }
-        let labels = ["Welcome back.", "Create your account.", "New night out", "Taste tags", "The itinerary", "Edit profile"]
-        for label in labels where app.staticTexts[label].exists {
-            app.staticTexts[label].tap()
-            pause(0.2)
-            if !app.keyboards.firstMatch.exists { return }
+        for key in ["Done", "Return", "Go", "Hide keyboard"] {
+            let button = app.keyboards.buttons[key]
+            if button.exists && button.isHittable {
+                button.tap()
+                pause(0.25)
+                if !app.keyboards.firstMatch.exists { return }
+            }
         }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-        pause(0.2)
+        if let title = ["Welcome back.", "Create your account.", "New night out", "Taste tags", "The itinerary"].first(where: { app.staticTexts[$0].exists }) {
+            let label = app.staticTexts[title]
+            if label.isHittable { label.tap(); pause(0.25) }
+        }
+    }
+
+    /// Taps a button only once it is actually on screen. A coordinate tap on a
+    /// control hidden under the keyboard does not activate it.
+    @discardableResult
+    private func tapVisible(_ label: String, timeout: TimeInterval) -> Bool {
+        let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        let start = Date()
+        var swipes = 0
+        while Date().timeIntervalSince(start) < timeout {
+            let el = query.firstMatch
+            if el.exists && el.isHittable {
+                el.tap()
+                return true
+            }
+            if el.exists, swipes < 3 {
+                app.swipeUp()
+                swipes += 1
+            }
+            pause(0.3)
+        }
+        return false
     }
 
     @discardableResult
     private func tapExact(_ label: String, timeout: TimeInterval) -> Bool {
-        let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
-        let start = Date()
-        while Date().timeIntervalSince(start) < timeout {
-            if query.firstMatch.exists {
-                let el = query.firstMatch
-                if el.isHittable { el.tap() } else { el.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-                return true
-            }
-            pause(0.25)
-        }
-        return false
+        tapVisible(label, timeout: timeout)
     }
 
     @discardableResult
     private func tapContains(_ label: String, timeout: TimeInterval) -> Bool {
         let pred = NSPredicate(format: "label == %@ OR label CONTAINS %@", label, label)
         let start = Date()
+        var swipes = 0
         while Date().timeIntervalSince(start) < timeout {
             let button = app.buttons.matching(pred).firstMatch
-            if button.exists {
-                if button.isHittable { button.tap() } else { button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            if button.exists && button.isHittable {
+                button.tap()
                 return true
             }
             let text = app.staticTexts.matching(pred).firstMatch
@@ -948,7 +913,11 @@ final class ScreensUITests: XCTestCase {
                 text.tap()
                 return true
             }
-            pause(0.25)
+            if (button.exists || text.exists), swipes < 3 {
+                app.swipeUp()
+                swipes += 1
+            }
+            pause(0.3)
         }
         return false
     }

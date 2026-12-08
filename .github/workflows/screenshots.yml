@@ -123,40 +123,47 @@ jobs:
             fi
           fi
           python3 - << 'PY'
-          import os, shutil
-          primary = "exported-attachments"
-          fallback = "TestResults.xcresult"
-          roots = [primary] if os.path.isdir(primary) else []
-          found = []
-          for root in roots:
+          import json, os, re, shutil
+          os.makedirs("screenshots", exist_ok=True)
+          root = "exported-attachments"
+          manifest_path = os.path.join(root, "manifest.json")
+          renamed = {}
+          if os.path.isfile(manifest_path):
+              data = json.load(open(manifest_path))
+              def walk(node):
+                  if isinstance(node, dict):
+                      strs = [v for v in node.values() if isinstance(v, str)]
+                      files = [s for s in strs if re.match(r"(?i)^[0-9a-f-]{36}\.(png|jpg|jpeg)$", os.path.basename(s))]
+                      suggested = [s for s in strs if re.match(r"^\d{2}-.+\.(png|jpg|jpeg)$", os.path.basename(s))]
+                      if files and suggested:
+                          renamed[os.path.basename(files[0])] = os.path.basename(suggested[0])
+                      for value in node.values():
+                          walk(value)
+                  elif isinstance(node, list):
+                      for value in node:
+                          walk(value)
+              walk(data)
+          used = set()
+          copied = []
+          if os.path.isdir(root):
               for dirpath, _, files in os.walk(root):
                   for name in files:
-                      if name.lower().endswith((".png", ".jpg", ".jpeg")):
-                          found.append(os.path.join(dirpath, name))
-          if not found and os.path.isdir(fallback):
-              for dirpath, _, files in os.walk(fallback):
-                  for name in files:
-                      if name.lower().endswith((".png", ".jpg", ".jpeg")):
-                          found.append(os.path.join(dirpath, name))
-          found.sort()
-          os.makedirs("screenshots", exist_ok=True)
-          used = set()
-          for path in found:
-              base = os.path.splitext(os.path.basename(path))[0]
-              parent = os.path.basename(os.path.dirname(path))
-              # Prefer the attachment name when the tool nests each one in a folder.
-              label = parent if parent[:2].isdigit() else base
-              if not label[:2].isdigit():
-                  label = base
-              dest = label + ".png"
-              n = 2
-              while dest in used:
-                  dest = f"{label}-{n}.png"
-                  n += 1
-              used.add(dest)
-              shutil.copy(path, os.path.join("screenshots", dest))
-          print(f"copied {len(used)} image(s)")
-          for name in sorted(used):
+                      if not name.lower().endswith((".png", ".jpg", ".jpeg")):
+                          continue
+                      suggested = renamed.get(name, name)
+                      label = suggested.split("_0_")[0]
+                      label = os.path.splitext(label)[0]
+                      dest = label + ".png"
+                      n = 2
+                      while dest in used:
+                          dest = f"{label}-{n}.png"
+                          n += 1
+                      used.add(dest)
+                      shutil.copy(os.path.join(dirpath, name), os.path.join("screenshots", dest))
+                      copied.append(dest)
+          copied.sort()
+          print(f"copied {len(copied)} image(s)")
+          for name in copied:
               print(name)
           PY
 

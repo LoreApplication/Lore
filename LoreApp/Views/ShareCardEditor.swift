@@ -6,7 +6,7 @@ struct ShareCardEditor: View {
     let data: ShareCardData
     @Binding var isPresented: Bool
 
-    @State private var layout: CardLayout = .grid
+    @State private var layout: CardLayout = .scatter
     @State private var theme: CardTheme = .light
     @State private var images: [String: UIImage] = [:]
     @State private var loadingPhotos = true

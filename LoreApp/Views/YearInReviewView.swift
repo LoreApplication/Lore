@@ -26,14 +26,14 @@ struct YearInReviewView: View {
                         HStack(spacing: 8) {
                             Text("Your \(String(year))")
                                 .font(.system(size: 24, weight: .semibold, design: .serif))
-                                .foregroundColor(Theme.ink)
+                                .foregroundColor(Theme.text)
                             if history.isFirstLoad && hasNights {
                                 ProgressView().scaleEffect(0.7)
                             }
                         }
                         Text(isCurrent ? "Every night you've logged this year, so far."
                                        : "Every night you logged that year.")
-                            .font(.system(size: 13)).foregroundColor(Theme.muted)
+                            .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
                     }
 
                     if years.count > 1 {
@@ -54,9 +54,9 @@ struct YearInReviewView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(Theme.line)
+                            Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(Theme.border)
                             Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
-                                .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -64,12 +64,12 @@ struct YearInReviewView: View {
                 }
                 .padding(18)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Year in review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.rose)
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
         }
@@ -79,10 +79,10 @@ struct YearInReviewView: View {
         Button(action: { pickedYear = y }) {
             Text(String(y))
                 .font(.system(size: 12.5, weight: .semibold))
-                .foregroundColor(on ? .white : Theme.muted)
+                .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                 .padding(.horizontal, 11).padding(.vertical, 7)
-                .background(on ? Theme.rose : Theme.cream)
-                .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                .background(on ? Theme.accent : Theme.surface)
+                .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                 .clipShape(Capsule())
         }
     }
@@ -104,7 +104,8 @@ private struct YearReviewContent: View {
                 StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
             }
             HStack(spacing: 10) {
-                StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night", value: scoreText(st.avg), accent: true)
+                StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
+                         value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
                 StatCard(icon: "flame", label: "Longest weekly streak",
                          value: st.longestStreak.map { "\($0)" } ?? "—")
             }
@@ -113,9 +114,9 @@ private struct YearReviewContent: View {
         section("NIGHTS BY MONTH") {
             MonthBars(counts: review.monthCounts, calendar: calendar)
                 .padding(14)
-                .background(Theme.cream)
+                .background(Theme.surface)
                 .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         }
 
         if !highlights.isEmpty {
@@ -126,9 +127,9 @@ private struct YearReviewContent: View {
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 4)
-                .background(Theme.cream)
+                .background(Theme.surface)
                 .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
             }
         }
 
@@ -136,9 +137,9 @@ private struct YearReviewContent: View {
             section("HOW THE NIGHTS LANDED") {
                 ScoreBandBars(counts: st.bandCounts)
                     .padding(14)
-                    .background(Theme.cream)
+                    .background(Theme.surface)
                     .cornerRadius(16)
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
             }
         }
 
@@ -161,7 +162,7 @@ private struct YearReviewContent: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.muted)
+            Text(title).font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
             content()
         }
     }
@@ -216,19 +217,19 @@ private struct HighlightRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: item.icon).font(.system(size: 15))
-                .foregroundColor(item.isStar ? Theme.amber : Theme.rose)
+                .foregroundColor(item.isStar ? Theme.fine : Theme.accent)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.label).font(.system(size: 11.5)).foregroundColor(Theme.muted)
-                Text(item.value).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(item.label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                Text(item.value).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Text(item.trailing).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+            Text(item.trailing).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) {
-            if !isLast { Rectangle().fill(Theme.line).frame(height: 1) }
+            if !isLast { Rectangle().fill(Theme.border).frame(height: 1) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.label) \(item.value), \(item.trailing)")
@@ -253,10 +254,10 @@ private struct MonthBars: View {
                             if counts[i] > 0 {
                                 Text("\(counts[i])")
                                     .font(.system(size: 11, weight: counts[i] == peak ? .semibold : .regular))
-                                    .foregroundColor(counts[i] == peak ? Theme.ink : Theme.muted)
+                                    .foregroundColor(counts[i] == peak ? Theme.text : Theme.textSecondary)
                                     .lineLimit(1).fixedSize()
                                 UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
-                                    .fill(Theme.rose)
+                                    .fill(Theme.accent)
                                     .frame(maxWidth: 24)
                                     .frame(height: max(4, plotHeight * CGFloat(counts[i]) / CGFloat(peak)))
                             }
@@ -264,12 +265,12 @@ private struct MonthBars: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                Rectangle().fill(Theme.line).frame(height: 1)
+                Rectangle().fill(Theme.border).frame(height: 1)
             }
             HStack(spacing: 4) {
                 ForEach(counts.indices, id: \.self) { i in
                     Text(initials.indices.contains(i) ? initials[i] : "")
-                        .font(.system(size: 11)).foregroundColor(Theme.muted)
+                        .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
                         .lineLimit(1).fixedSize()
                         .frame(maxWidth: .infinity)
                 }
@@ -301,12 +302,12 @@ private struct YearNightCard: View {
             if let rank = rank {
                 Group {
                     if rank == 1 {
-                        Image(systemName: "trophy.fill").font(.system(size: 15)).foregroundColor(Theme.amber)
+                        Image(systemName: "trophy.fill").font(.system(size: 15)).foregroundColor(Theme.fine)
                             .accessibilityLabel("Best night of the year")
                     } else {
                         Text("#\(rank)")
                             .font(.system(size: 15, weight: .semibold, design: .serif))
-                            .foregroundColor(Theme.muted)
+                            .foregroundColor(Theme.textSecondary)
                     }
                 }
                 .frame(width: 24)
@@ -314,7 +315,7 @@ private struct YearNightCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)
                     .font(.system(size: 17, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.ink)
+                    .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 byline.font(.system(size: 12))
                 if !night.stops.isEmpty {
@@ -327,20 +328,20 @@ private struct YearNightCard: View {
                 }
             }
             Spacer(minLength: 0)
-            ScorePill(score: night.score, band: bandForScore(night.score))
+            ScorePill(score: night.score, band: bandForScore(night.score), hidden: !model.nightScoresVisible)
         }
         .padding(12)
-        .background(Theme.cream)
+        .background(Theme.surface)
         .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
     }
 
     private var byline: Text {
-        let date = Text(formatDateLabel(String(night.date.prefix(10)))).foregroundColor(Theme.muted)
+        let date = Text(formatDateLabel(String(night.date.prefix(10)))).foregroundColor(Theme.textSecondary)
         let person = night.person.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !person.isEmpty else { return date }
-        return Text("with ").foregroundColor(Theme.muted) +
-            Text(person).foregroundColor(Theme.ink).fontWeight(.semibold) +
-            Text(" · ").foregroundColor(Theme.muted) + date
+        return Text("with ").foregroundColor(Theme.textSecondary) +
+            Text(person).foregroundColor(Theme.text).fontWeight(.semibold) +
+            Text(" · ").foregroundColor(Theme.textSecondary) + date
     }
 }

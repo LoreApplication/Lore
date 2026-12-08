@@ -2,21 +2,21 @@
 
 How Lore looks, reads, and is put together, written so a feature job can follow it without re-reading every view.
 
-- **Describes:** `main` at `7f535f6` (iOS 17, SwiftUI, light mode only). Every token and component named here compiles on that commit.
-- **Source of truth:** `LoreApp/Theme.swift` for colors, `LoreApp/Views/Shared.swift` for shared components. If this doc and the code disagree, the code wins and this doc needs fixing.
-- **Heads-up:** an unmerged branch, `ben/theme-cleanup` (PR #5, at `1e54304`), renames every token and adds dark mode and Dynamic Type. Nothing from it compiles on `main`. See [section 8](#8-pending-bentheme-cleanup) for the old-to-new mapping and how to write code today that ports cleanly.
+- **Describes:** `main` at `65ed768` (iOS 17, SwiftUI, light and dark). The theme cleanup (PR #5) is merged there as `424eec5`. Every token, text style, and spacing constant named here is defined in `LoreApp/Theme.swift` on that commit.
+- **Source of truth:** `LoreApp/Theme.swift` for color, type, spacing, and radius. `LoreApp/Views/Shared.swift` for shared components. If this doc and the code disagree, the code wins and this doc needs fixing.
+- **Use these names.** Color, type, spacing, and radius in new UI come from `Theme`. Do not add a hex literal, a one-off point size, or a color named for a hue.
 
 ## The short version
 
-1. Colors come from `Theme`. No new hex literals, no new `Color.white` surfaces (use `Theme.cream`).
-2. Rose is the only accent. It means tappable, selected, or "loved". Amber means highlight. Nothing else gets a hue.
-3. Serif (`design: .serif`) is for night titles, card headlines, scores, ranks, times, and the wordmark. Everything else is the system sans.
-4. Pick a font size from the [type scale](#2-type-scale). Do not invent a new one.
-5. A card is `Theme.cream`, radius 16, 1 pt `Theme.line` border, no shadow.
+1. Colors come from `Theme`. No new hex literals. `Color.white` and `Color.black` are already spoken for by `onScrim` and `scrim`.
+2. `accent` is the only action hue. It means tappable or selected. `loved`, `fine`, and `meh` are score colors and never a button or a link.
+3. `display`, `title`, and `score` are serif. `body` and `caption` are the system sans. There is no sixth style.
+4. Pick a text style from the [type scale](#2-type-scale). Do not pass a point size to `.font(.system(size:))`.
+5. A card is `Theme.surface`, `Theme.radiusLG`, a 1 pt `Theme.border` stroke, and no shadow.
 6. One `PrimaryButton` per screen, at the bottom, with a verb label in sentence case.
 7. Icons are SF Symbols, outline by default, `.fill` when selected. Category icons come from `Category.icon`.
 8. Say "night", "stop", "spot", "highlight", "log". Sentence case. Periods on sentences, none on buttons or labels.
-9. Errors are one plain inline line, not an alert: what happened, then what to do. Rose when it blocks the task, muted when the person can carry on.
+9. Errors are one plain inline sentence, not an alert: what happened, then what to do. `accent` when it blocks the task, `textSecondary` when the person can carry on.
 10. Tab-root content needs `.padding(.bottom, 90)` so the raised add button does not cover it.
 
 ---
@@ -25,225 +25,230 @@ How Lore looks, reads, and is put together, written so a feature job can follow 
 
 ### Theme tokens
 
-All defined in `LoreApp/Theme.swift` as `Theme.<name>`.
+All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `adaptive(light, dark)` and resolves from the interface style at render time. Hex values below are the two arguments in that file.
 
-| Token | Value | Role | Use it for |
-|---|---|---|---|
-| `ink` | `#1C151A` | Primary text | Titles, body, field input. Also the app-wide default foreground (set in `LoreApp.swift`). As a fill it has two uses: the square add-stop button beside a place-search field (in the add flow and in Edit night), and the top of the debrief gradient. |
-| `muted` | `#8A7C82` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tab, neutral icons, "Cancel". Also the "Not great" score color. |
-| `rose` | `#C2185B` | The accent | Primary buttons, selected chips, active tab, text links, leading row icons, progress, inline errors, the "Loved it" score color. Also the app-wide `.tint`. |
-| `wine` | `#7A1F3D` | Deep accent | The dark end of the wine-to-rose gradient. Emphasized text on light or blush (a person's name, rank context, hint text, taste tags). Avatar background for other people: `AvatarView` defaults to `rose`, which is what your own avatar gets, and rows showing someone else pass `bg: Theme.wine`. Not a button fill. |
-| `blush` | `#FBE7EE` | Accent wash | Background behind rose content: tinted icon buttons, soft-selected chips, tags, hint boxes, the accent stat card, the add-photo tile, icon tiles in search results, timeline nodes. |
-| `amber` | `#C98A2E` | Highlight | The starred stop, streak flames, first-place trophy, the "It was fine" score color. Never a button or link. |
-| `paper` | `#FCF8F5` | Warm page | Background of sheets, flows, and login. Also the inset fill inside a cream card (neutral icon buttons, unselected reaction pills, `Chip`, the time stepper). |
-| `cream` | `Color.white` | Surface | Cards, the header, the tab bar, text fields. |
-| `line` | `#EBDDE2` | Hairline | 1 pt borders and dividers. Also disabled button fill, "Following" fill, bar tracks, photo placeholders, unstarred stars, empty-state icons. |
-| `frameBg` | `#EFE6E9` | Root backdrop | Set once behind the tab shell in `RootView`. Do not use it anywhere else. |
+| Token | Light | Dark | Role | Use it for |
+|---|---|---|---|---|
+| `text` | `#1A1614` | `#F3EEE6` | Primary text | Titles, body, field input. Also the app-wide default foreground (set in `LoreApp.swift`). As a fill it is the square add-stop button beside a place-search field, with a `background` glyph. |
+| `textSecondary` | `#6F675F` | `#A69C92` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tabs, neutral icons, "Cancel", help under a field. |
+| `border` | `#E3DBD1` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
+| `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
+| `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
+| `accentWash` | `#F8E6EA` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
+| `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
+| `background` | `#F3EEE6` | `#12100E` | Page | Root shell, sheets, flows, login, and the morning debrief. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
+| `loved` | `#1F6B45` | `#8FCBAA` | Loved scores | The "Loved it" band only. Never a button, link, or icon that is not a score. |
+| `fine` | `#6E5220` | `#E2C48A` | Fine scores | The "It was fine" band only. A missing score uses this band. |
+| `meh` | `#6E5A54` | `#CDB5AC` | Meh scores | The "Not great" band only. |
+| `scrim` | black at 45% | black at 45% | Photo dimmer | `Color.black.opacity(0.45)`. Stays dark in both modes because the photo does not flip. Avatar-upload overlay and the circle behind a photo's remove glyph. |
+| `onScrim` | white | white | Glyph on `scrim` | `Color.white`. The remove glyph on a photo thumbnail. |
 
-`Theme.serif` exists (`Font.Design.serif`) but nothing calls it. Views write `design: .serif` directly. Follow the views.
+`scrim` and `onScrim` are the only tokens that are not adaptive hex pairs.
 
 ### How surfaces stack
 
-- Sheets, flows, and login set `Theme.paper` explicitly (`.background(Theme.paper.ignoresSafeArea())`). Cards and fields on top are `Theme.cream`.
-- Tab content (Feed and Profile, plus Nights and Spots, which are pushed from Profile) does not set a background of its own. It sits on the `NavigationStack`'s system background, which is white because light mode is forced. Cards there are `Theme.cream`, also white, with a `Theme.line` border, and the border is what separates them.
-- Inside a cream card, a recessed element goes back to `Theme.paper`.
-- Depth comes from borders, not shadows. The only shadows in the app are under the raised add button and on the exported share card.
+- The tab shell, sheets, flows, login, and the morning debrief set `Theme.background`. Cards and fields on top are `Theme.surface`.
+- `RootView` paints `Theme.background` once behind everything. Tab content does not need a second page color unless it is a pushed screen building its own stack.
+- Inside a `surface` card, a recessed element goes back to `Theme.background` (an off reaction pill, an unselected `Chip`).
+- Depth comes from `border`, not shadows. The shadows that remain are on the exported share card, which is an image, not app chrome. The add button has no shadow.
 
 ### Score colors
 
-Scores are colored by band, from `BANDS` / `bandForScore(_:)` in `Models.swift`. Never pick a score color by hand.
+Scores are colored by band. Never pick a score color by hand.
+
+`band(for:config:)` in `Models.swift` attaches the color. With `RankingConfig.standard` the ranges are:
 
 | Band | Range | Label | Color |
 |---|---|---|---|
-| Loved | 7.0 to 10.0 | "Loved it" | `Theme.rose` |
-| Fine | 4.0 to 6.9 | "It was fine" | `Theme.amber` |
-| Meh | 1.0 to 3.9 | "Not great" | `Theme.muted` |
+| Loved | 6.8 to 10.0 | "Loved it" | `Theme.loved` |
+| Fine | 3.4 to 6.7 | "It was fine" | `Theme.fine` |
+| Meh | 0.0 to 3.3 | "Not great" | `Theme.meh` |
 
-A missing score renders as "—" in the Fine color. `ScorePill` puts the number on its own band color at 8% opacity.
+`bandForScore(_:)` sends a missing score to Fine. At or above `lovedLow` (6.8) is Loved; at or above `fineLow` (3.4) is Fine; anything lower is Meh.
+
+`displayBand(bucket:score:scoresVisible:)` is what rows should call. While scores are hidden and a bucket was picked, the band follows the bucket. Once scores are visible, it follows `bandForScore`. `RankingConfig.minRankedBeforeScores` is 10: until a list has that many ranked items, `ScorePill` shows the band label instead of the number.
+
+`ScorePill` draws the number, or the label, in `band.color` on that color at 8% opacity.
+
+Map pins are the exception that should not spread. `pinColor(for:)` in `PlacesMapView.swift` returns `.red`, `.orange`, and `.gray`. New score UI uses `loved`, `fine`, and `meh`.
 
 ### Text on color
 
-- On rose, wine, or the gradient: `.white`. Secondary text there is `.white.opacity(0.7)` to `0.85`.
-- On blush: `Theme.rose` for actions and icons, `Theme.wine` for reading text.
-- On the dark debrief screen: a card is `.white.opacity(0.10)`, the close circle is `.white.opacity(0.12)`, an outline button border is `.white.opacity(0.4)`.
-- Over a photo: white glyph on `Color.black.opacity(0.4)` (`0.3` for the avatar upload overlay).
+- On `accent`: `onAccent`. Secondary text on that fill is `onAccent` at 0.75 to 0.85 opacity (the throwback card).
+- On `accentWash`: `accent` for actions and icons, `text` for reading text.
+- On `scrim`: `onScrim`.
+- The morning debrief is an ordinary page: `background`, a `surface` card, `text`, an `accent` primary button, and a secondary button that is `text` inside a `border` stroke. It does not use a separate dark treatment.
 
-### The gradient
+### Fills, not gradients
 
-Gradients are reserved for hero moments, and there are three on `main`. Two are `LinearGradient(colors: [Theme.wine, Theme.rose], …)`: the "Invite friends to Lore" button (leading to trailing) and the "On this day" throwback card (top-leading to bottom-trailing). The third is the morning debrief background, `[Theme.ink, Theme.wine]`, top to bottom. Do not add a fourth without a reason; `ben/theme-cleanup` removes all three (the first two become a flat accent fill, the debrief becomes the plain page background).
+App chrome has no gradient. The invite button and the "On this day" card are a flat `accent` fill with `onAccent` content. Do not add a gradient or a shadow to chrome.
 
 ### Contrast, approximately
 
-Ratios against white, calculated from the hex values rather than measured on a device. WCAG AA asks for 4.5:1 on text and 3:1 on large text and icons.
+Ratios calculated from the light and dark hex values, not measured on a device. WCAG AA asks for 4.5:1 on text and 3:1 on large text and icons.
 
-| Color | Ratio | Consequence |
+| Pair | Light | Dark |
 |---|---|---|
-| `rose` | about 5.9:1 | Passes for text at any size, and for white text on rose. |
-| `muted` | about 4.0:1 | Just under the 4.5:1 text threshold, and slightly lower again on `paper`. The app uses it for captions anyway. Do not set it below 11 pt, and do not use it for anything someone must read in order to act. |
-| `amber` | about 2.9:1 | Under 3:1, so it fails even for icons. Keep it to the star, the flame, and large numerals. `main` sets one 11.5 pt line in it ("· El Techo was the highlight"); do not add more small amber text. |
+| `text` on `background` | about 15.6:1 | about 16.4:1 |
+| `text` on `surface` | about 17.0:1 | about 15.2:1 |
+| `textSecondary` on `background` | about 4.8:1 | about 7.0:1 |
+| `textSecondary` on `surface` | about 5.3:1 | about 6.5:1 |
+| `accent` on `background` | about 4.5:1 | about 10.0:1 |
+| `accent` on `surface` | about 4.9:1 | about 9.2:1 |
+| `onAccent` on `accent` | about 4.9:1 | about 9.4:1 |
+| `loved` / `fine` / `meh` on `surface` | about 6.1 / 6.9 / 6.1:1 | about 9.4 / 10.4 / 9.0:1 |
+
+`textSecondary` clears 4.5:1 on both page colors in both modes. Light `accent` on `background` sits on the 4.5:1 text threshold (the calculated ratio is 4.49:1). Use `accent` freely for controls, icons, and short labels. Do not set a long paragraph in `accent`. Score colors clear AA for text on `surface` in both modes, and they still stay on scores.
 
 ### Literals that exist outside `Theme`
 
-These are on `main` today. They are listed so you can recognize them, not so you can add more.
+These are in the app today. They are listed so you can recognize them, not so you can add more.
 
 | Literal | Where | What it is |
 |---|---|---|
-| `#FBF1DF` | `Chip`, timeline node | Highlight wash (amber's version of blush). Used twice; if you need it a third time, add it to `Theme` instead. |
-| `#3E6B89` `#9A6A2E` `#5B7A55` `#7A4F6D` `#2E6B5B` `#8B4513` | `FeedData.swift` | Avatar backgrounds for feed authors, chosen by hashing the username. `#9A6A2E` is also hardcoded in the leaderboard. |
-| `#B0A8A0`, `#C8956A` | `NightCard` | Second and third place trophies. First is `Theme.amber`. |
-| `#211A1E` `#C4B8BE` `#ECE4DC` `#F3EEE9` `#FFF8E7` `#FBF3E2` | `CardTheme` in `ShareCard.swift` | The exported share card's own light and dark palettes. The share card is an image, not app chrome, and keeps its own palette. |
-| `Color.white` | Fields and cards in sheets | Same value as `Theme.cream`. New code should write `Theme.cream`. |
+| `Color(hex:)` values on `CardTheme` | `ShareCard.swift` | The exported share card's own light and dark palette. The card is an image, not app chrome, and does not follow `Theme`. `Color.init(hex: String)` exists for that card. New chrome does not call it. |
+| `.red` `.orange` `.gray` | `pinColor` in `PlacesMapView.swift` | Map pins. New score color uses `loved`, `fine`, `meh`. |
+| `.font(.system(size:))` | Map, search, spot detail, want-to-do, night recap, the share-card editor, and the share card | Fixed sizes that skipped the text styles. New text uses the five styles in section 2. The share card is an exported image and keeps fixed sizes on purpose. |
 
 ### App-level settings
 
-`LoreApp.swift` forces `.preferredColorScheme(.light)`, sets `.tint(Theme.rose)`, and sets the default `.foregroundColor(Theme.ink)`. The `AccentColor` asset is empty, so the tint comes only from code. There is no dark mode on `main`.
+`LoreApp.swift` sets `.tint(Theme.accent)` and the default `.foregroundColor(Theme.text)`. It does not force a color scheme. Light and dark follow the system, because every adaptive token resolves from the interface style.
 
 ---
 
 ## 2. Type scale
 
-Two families, both system: SF (the default) and New York (`design: .serif`). All sizes are fixed points via `.font(.system(size:weight:design:))`. Dynamic Type is not supported on `main`.
+Five Dynamic Type styles, all on `Theme`. Point sizes below are the default content size, from the comment in `Theme.swift` ("Five sizes: 34, 28, 20, 17, 12"). They scale with the system text size. Do not replace them with a fixed `Font.system(size:weight:design:)`.
+
+| Token | Definition | Default size | Design |
+|---|---|---|---|
+| `Theme.display` | `Font.system(.largeTitle, design: .serif, weight: .semibold)` | 34 | Serif |
+| `Theme.score` | `Font.system(.title, design: .serif, weight: .semibold)` | 28 | Serif |
+| `Theme.title` | `Font.system(.title3, design: .serif, weight: .semibold)` | 20 | Serif |
+| `Theme.body` | `Font.system(.body)` | 17 | Sans |
+| `Theme.caption` | `Font.system(.caption, weight: .medium)` | 12 | Sans, medium |
+
+`display`, `title`, and `score` already include semibold. `caption` is already medium. `body` is the system body weight. Add `.fontWeight(.semibold)` or `.bold()` on top when the role needs more emphasis. Do not add a second font family.
 
 ### When to use serif
 
-Serif marks the things the app is about. Use it for:
+Serif marks the things the app is about. That is exactly `display`, `title`, and `score`:
 
-- the title of a night, or the name of a place when it is the headline of a card
-- every score, and the big stat and leaderboard numerals
-- a night's rank ("#4") and times (the stepper, the start time in the feed)
-- the "Lore" wordmark and screen-level headlines in flows
-- avatar initials
+- the wordmark, a flow headline, the debrief greeting, a stat value, avatar initials (`display`)
+- the title of a night, or the name of a place when it is the headline of a card (`title`)
+- a score numeral (`score`)
 
-Everything else is sans: labels, buttons, body, metadata, chips, form fields. So are place names in rows (a stop, a spot, a search result) and plain counts, including the position number in a `SpotRow` and the reaction and category counts.
+A night's rank ("#4") and the times are `body`, not serif. Everything else is `body` or `caption`: labels, buttons, metadata, chips, form fields, place names in rows.
 
-### Serif roles
+### Which style
 
-Weight is `.semibold` unless noted.
+| Style | Use it for |
+|---|---|
+| `display` | "Lore" on the header and on login. `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
+| `score` | `ScorePill` when it shows a number. Per-stop scores on the reveal. The throwback score. The debrief score. |
+| `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name, the debrief night title, the "Log it before the details fade." prompt. Also the add button's `plus`. |
+| `body` | Button labels, inputs, row titles and names, body copy, empty-state copy, the feed byline, text links, triage option labels, a night's "#4", the time stepper. Add `.fontWeight(.semibold)` where the text is a title or a control. |
+| `caption` | Field labels, chips, pills, tags, metadata, timestamps, help under a field, inline errors, status text, overlines, tab labels, `StepHeader` subtitles, prompts above a choice, "vs", the band label inside a hidden `ScorePill`. |
 
-| Role | Size | Examples |
-|---|---|---|
-| Hero score | 72 | The score on the reveal step |
-| Wordmark, large numeral | 34 | "Lore" on login, the debrief score |
-| Greeting, stat value | 30 | "Good morning, …", `StatCard` value |
-| Flow headline | 24 | `StepHeader` title, reveal title (26 on the triage card) |
-| Card headline | 22 | Header wordmark, feed post title, profile name, leaderboard count, throwback score (21 for the titles of choice and throwback cards) |
-| Score pill | 20, or 16 small | `ScorePill` |
-| Row headline | 17 | `NightCard` title (the debrief's "Log it before the details fade." is 17 medium, the one medium serif) |
-| Inline numeral | 14 to 15 | "#4" rank, per-stop score, time stepper (11.5 for the start time in the feed's itinerary line) |
-| Avatar initial | `size * 0.4`, bold | `AvatarView` |
-
-Apart from avatar initials, bold, heavy, and italic serif appear only on the share card and in the italic "vs" of the compare step. Do not use them in app chrome.
-
-### Sans roles
-
-| Role | Size | Weight | Examples |
-|---|---|---|---|
-| Button label | 15.5 | semibold | `PrimaryButton`, debrief buttons |
-| Input | 15 | regular | `AppTextField`, search fields |
-| Row title | 14.5 | semibold | Spot name, friend name, stop name (14 medium in the reveal's stop list) |
-| Body | 13.5 | regular | Bio, empty-state text, feed byline |
-| Supporting | 13 | regular | `StepHeader` subtitle, prompts above a choice |
-| Text link | 13 to 14.5 | semibold | "Log out", "Save to this night", the login mode switch |
-| Label | 12.5 | semibold | `FieldLabel`, pill and chip labels |
-| Secondary | 12.5 | regular | Subtype after a name, inline errors, status lines |
-| Meta | 12 | regular | "@username", "3 nights · 7 spots ranked" |
-| Caption | 11.5 | regular / medium / semibold | Timestamps and stat labels / `Chip` / counts |
-| Overline | 11 to 11.5 | bold or semibold, ALL CAPS, `muted` | "THIS MONTH", "WHERE YOU GO", `SectionLabel`. Three all-caps labels sit outside this recipe: the Spots category header (12.5 bold, `ink`), the reveal's "YOUR NIGHT WITH MAYA" (13 regular), and "ON THIS DAY" (10.5 bold, white on the gradient). Use the recipe, not the outliers. |
-| Help text | 11 | regular, `muted` | The line under a field |
-| Micro | 10 to 10.5 | semibold or bold | Tab labels, "ON THIS DAY", the "new" badge |
+Symbols take the same tokens: `Image(systemName:).font(Theme.caption)` rather than a point size. `.fontWeight(.semibold)` on an icon button, `.bold()` on an overline.
 
 ### Rules
 
-- **Do not add sizes.** The app already has more than it needs. Find the role above and use its size.
-- **Floor is 10 pt** for new text. (One 9.5 pt label exists in the leaderboard; do not copy it.)
-- **Weight tracks function.** Regular for reading. Medium for chips. Semibold for anything tappable or anything that titles a row. Bold for overlines, badges, and a name emphasized inside a sentence.
-- **Mixed emphasis in one line** uses `Text` concatenation, with one `.font` on the whole expression:
+- **Do not add a text style or a point size.** Find the role above and use its token.
+- **Weight tracks function.** `body` for reading. `caption` is medium already, which is the chip and label weight. Semibold for anything tappable or anything that titles a row. Bold for overlines (`SectionLabel` uses semibold; a few overlines add `.bold()`), badges, and a name emphasized inside a sentence.
+- **Mixed emphasis in one sentence** uses `Text` concatenation, with one font on the whole expression:
 
   ```swift
-  (Text("with ").foregroundColor(Theme.muted) +
-   Text(ev.person).foregroundColor(Theme.wine).fontWeight(.semibold) +
-   Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.muted))
-      .font(.system(size: 12))
+  (Text("with ").foregroundColor(Theme.textSecondary) +
+   Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+   Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+      .font(Theme.caption)
   ```
 
-- **Numbers that change in place** (times) get `.monospacedDigit()`.
-- **Let titles wrap.** User-written titles use `.fixedSize(horizontal: false, vertical: true)`. Use `.lineLimit(1)` only on metadata. This also keeps layouts intact when Dynamic Type arrives.
-- **No letter-spacing in the app.** `.tracking` is used once, on the share card's date line.
+- **Let titles wrap.** User-written titles use `.fixedSize(horizontal: false, vertical: true)` or a multiline alignment. Use `.lineLimit(1)` only on metadata. Dynamic Type will grow these styles; do not pin text inside a fixed height.
+- **No letter-spacing in app chrome.** `.tracking` belongs to the share card, if it is used at all.
 
 ---
 
 ## 3. Spacing and layout rhythm
 
+### The constants
+
+`Theme.swift` defines five spacing constants and three radii. New layout uses these and not a nearby number.
+
+| Token | Value |
+|---|---|
+| `Theme.spaceXS` | 4 |
+| `Theme.spaceSM` | 8 |
+| `Theme.spaceMD` | 12 |
+| `Theme.spaceLG` | 16 |
+| `Theme.spaceXL` | 24 |
+| `Theme.radiusSM` | 8 |
+| `Theme.radiusMD` | 12 |
+| `Theme.radiusLG` | 16 |
+
 ### Screen structure
 
-Most screens are a `ScrollView` wrapping one leading-aligned `VStack`. Short fixed screens (the first add step, the rank steps, the debrief) are a plain `VStack` with a `Spacer`. Only the rank steps, the reveal, and empty states center their content. Nothing uses `List`, `Form`, `TabView`, or `Divider()`.
+Most screens are a `ScrollView` wrapping one leading-aligned `VStack`. Short fixed screens (the first add step, the rank steps, the debrief) are a plain `VStack` with a `Spacer`. Only the rank steps, the reveal, and empty states center their content. The friend picker uses a `List`, and the photo pager uses a `TabView`. Nothing uses `Form` or `Divider()`.
+
+`RootView` sets `Theme.background` behind the header, the tab content, and the tab bar. Nights and Spots are pushed on the profile `NavigationStack`, and each destination is its own `ScrollView`.
 
 ### Gutters
 
 | Context | Horizontal | Notes |
 |---|---|---|
-| Tab content (Feed, Profile, and the pushed Nights and Spots) | 16 | Top 8 (14 on Profile), **bottom 90** to clear the tab bar and raised add button |
-| Sheets and the add flow | 18 | `.padding(18)` on all sides. The app header also uses 18. Find Friends is the exception: its rows run edge to edge with 16 inside each. |
-| Share card editor sections | 20 | |
-| Login, morning debrief | 24 | Full-screen moments get more air |
+| Tab content (Feed, Profile, and the pushed Nights and Spots) | `spaceLG` (16) | Top is `spaceSM` (8). Profile's top padding is a literal 14. **Bottom is a literal 90** to clear the tab bar and the raised add button. 90 is not a `Theme` constant; it stays 90. |
+| Sheets and the add flow | literal 18 | `.padding(18)` on all sides. The header uses 18 horizontally and on top. 18 is not a spacing token. Match it on a new sheet so the sheet lines up with Edit night; do not invent a token for it. |
+| Login, morning debrief | `spaceXL` (24) | The debrief pads the page with `spaceXL`. Login uses the same page color with its own top padding on the wordmark. |
 
 ### Vertical rhythm
 
+Prefer a spacing token. The code also uses a few literals (6 between a `FieldLabel` and its field, 14 under a `StepHeader`, 10 between stacked debrief buttons, 22 above a profile overline). Those are existing. A new gap should be `spaceXS`, `spaceSM`, `spaceMD`, `spaceLG`, or `spaceXL`.
+
 | Between | Spacing |
 |---|---|
-| Feed cards | 12 |
-| Night cards, stat cards, stacked buttons | 10 |
-| Category sections on Spots | 22 |
-| Field groups in a sheet | 18 to 20 |
-| Field groups on login and the first add step | 14 |
-| `FieldLabel` and its field | 6 |
-| A label, its help line, and a chip group | 8 |
-| An overline and the content under it | 8 to 12 |
-| Chips in a wrap row | 5 to 7 (`WrapHStack` defaults to 6) |
-| Icon and text inside a pill | 4 to 5 |
-| Elements in a list row | 10 |
-| Two lines of text in a row | 2 |
-
-The working set is **4, 6, 8, 10, 12, 14, 16, 18, 24**. Odd values (5, 7, 9, 11, 13) exist in the code as drift. Do not add more of them.
+| Feed cards | `spaceMD` (12) |
+| Stacked blocks inside a card | `spaceSM` (8) or `spaceMD` (12) |
+| `FieldLabel` and its field | 6, in the login and edit-profile forms |
+| An overline and the content under it | `spaceSM` (8) |
+| Chips in a wrap row | `WrapHStack` defaults to 6 |
+| Icon and text inside a chip | `spaceXS` (4) |
+| Page sections that need air | `spaceXL` (24) |
 
 ### Padding inside containers
 
 | Container | Padding |
 |---|---|
-| Feed post card, throwback card | 16 |
-| Leaderboard, suggested row, `StatCard` | 14 |
-| `NightCard`, inline row card, text field | 12 |
-| Choice card, debrief card | 18 |
-| Triage card | 26 |
-| Plain list row | 10 to 12 vertical, with a bottom hairline |
+| Feed post, throwback | `spaceLG` (16) |
+| `NightCard` | `spaceMD` (12) |
+| Debrief card | literal 18 |
+| Text field | `spaceMD` (12), from `AppTextField` |
 
 ### Corner radii
 
 | Radius | Used on |
 |---|---|
-| Capsule | Chips, tags, reaction pills. The action pills ("Follow", "Find Friends", "Sync contacts") get the same shape from a large `cornerRadius` (16 to 22); new pills use `Capsule()`. |
-| Circle | Avatars, icon buttons |
-| 18 | Hero cards in the rank flow and the debrief |
-| 16 | Standard cards |
-| 14 | `PrimaryButton`, the invite button, the debrief buttons, the loading HUD |
-| 12 | Text fields, inline row cards, photo thumbnails, the add-photo tile, `ScorePill`, the add-stop button (13 on the triage options) |
-| 8 to 10 | Small inset elements: icon tile (8), time stepper (9), hint box (10) |
+| Capsule | Chips and tags. Some action pills get a close result from `radiusLG` (16) on a short label; new pills can use `Capsule()`. |
+| Circle | Avatars, icon buttons, the add button |
+| `radiusLG` (16) | Cards, `PrimaryButton`, the invite button, the throwback card, the debrief card |
+| `radiusMD` (12) | Text fields, inline row cards, photo thumbnails, the add-stop button, `ScorePill` |
+| `radiusSM` (8) | Small icon tiles in search results |
 
-For new work choose 16 (card), 12 (field or inline card), or a capsule. Use 14 only through `PrimaryButton`.
+Write `Theme.radiusMD` and `Theme.radiusLG`, including on the stroke overlay. A few overlays still spell `12` or `16` next to a constant of the same value. The debrief's secondary button spells `14`, which is not a token. New work uses 8, 12, or 16 through the constants.
 
 ### Borders and dividers
 
-- Border: `.overlay(RoundedRectangle(cornerRadius: r).stroke(Theme.line, lineWidth: 1))`. The radius in the overlay must match the `.cornerRadius`.
-- Emphasis: the same border in `Theme.rose` at 2 pt (the just-added night, the whole-night triage card). The per-stop triage card is also 2 pt, but in `Theme.line`. Compare cards use 1.5 pt in `Theme.line`; triage options use 1.5 pt in their band color.
+- Border: `.overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))`. The radius in the overlay must match the corner.
+- Emphasis: the same stroke in `Theme.accent` at 2 pt. `NightCard` does this while `fresh` is true, for the night just logged.
 - Divider: a hairline overlay, not `Divider()`:
 
   ```swift
-  .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+  .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
   ```
 
 ### Touch targets
 
-Icon buttons are 30, 34, or 36 pt circles; the add button is 52; the add-stop button is 46. The star and remove glyphs in stop rows are bare icons with no frame. For new icon buttons use at least a 34 pt circle, and prefer a 44 pt tappable area.
+`StepHeader` back and close are 34 pt circles. The debrief close button is 36. The add button is 52. The add-stop button is 46. For a new icon button use at least a 34 pt circle, and prefer a 44 pt tappable area.
 
 ---
 
@@ -253,125 +258,120 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 
 | Component | What it is |
 |---|---|
-| `PrimaryButton(title:disabled:action:)` | The full-width rose button |
+| `PrimaryButton(title:disabled:action:)` | The full-width `accent` button |
 | `AppTextField(placeholder:text:)` | The standard text field |
 | `FieldLabel(label:)` | The label above a field or control group |
 | `StepHeader(title:sub:onBack:onClose:)` | Headline and back/close circles for a flow step |
 | `ProgressDots(done:total:)` | Segmented progress bar for a flow |
 | `SectionLabel(n:unit:)` | Count overline, e.g. "3 NIGHTS" |
-| `ScorePill(score:band:small:)` | The colored score badge |
-| `Chip(name:icon:highlight:)` | Read-only stop chip, amber when highlighted |
-| `PlaceMeta(area:price:compact:)` | "Mission, SF  ·  $$" line |
-| `WrapHStack(spacing:)` | Flow layout for chip rows |
-| `AvatarView(url:initial:size:bg:)` | Photo with initial fallback; `size` defaults to 56, `bg` to `Theme.rose` (`EditProfileView.swift`) |
-| `StatCard(icon:label:value:sub:accent:)` | Profile stat tile (`ProfileView.swift`) |
-| `NightCard(ev:rank:score:db:fresh:)` | A ranked night row with trophy or "#n", chips, and score (`NightsView.swift`) |
+| `ScorePill(score:band:small:hidden:)` | The colored score badge. `hidden` swaps the number for the band label. |
+| `ScoreUnlockHint(remaining:unit:)` | "Rank N more nights to unlock scores", `accent` on `accentWash` |
+| `Chip(name:icon:highlight:)` | Read-only stop chip. Highlight uses `accentWash`, an `accent` stroke, and a star. |
+| `PlaceMeta(area:price:compact:)` | "Mission, SF  ·  $$" |
+| `WrapHStack(spacing:)` | Flow layout for chip rows. Default spacing is 6. |
+| `AvatarView(url:initial:size:bg:)` | Photo with an initial fallback. `size` defaults to 56, `bg` to `Theme.accent`. The initial is `display`, scaled down, in `onAccent`. |
+| `StatCard(icon:label:value:sub:accent:)` | Profile stat tile (`ProfileView.swift`). The value is `display`. |
+| `NightCard(ev:rank:score:db:fresh:)` | A ranked night row. Optional `bucket`, `showScore`, `photoURLs`, and `tagged`. |
 | `FlowChips(stopIds:db:)` | A night's stops as a wrapping row of `Chip`s (`NightsView.swift`) |
-| `ItineraryLine(stops:)` | One-line itinerary: start time, the stops joined by arrows, and the highlight (`FeedView.swift`) |
+| `ItineraryLine(stops:)` | One itinerary sentence: start time, the stops joined by arrows, and the highlight (`FeedView.swift`) |
 | `TimelineSection(stops:)` | Editable stop list on a time rail (`TimelineSection.swift`) |
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
-| `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet; pass `nightId: nil` for a night the user does not own (`ShareCardEditor.swift`) |
+| `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
 
 ### Buttons
 
 Listed from most to least prominent. A screen has at most one primary.
 
-**Primary.** `PrimaryButton`. Full width, rose fill, white 15.5 semibold label, 15 pt vertical padding, radius 14. It sits at the bottom of the form or step.
+**Primary.** `PrimaryButton`. Full width, `accent` fill, `onAccent` label in `body` semibold, 15 pt vertical padding, `radiusLG`. It sits at the bottom of the form or step.
 
-- Disabled: `Theme.line` fill. The label is meant to be `Theme.muted` but renders white on `main` (see [section 7](#7-known-inconsistencies-on-main)). Pass `disabled:` rather than hiding the button.
+- Disabled: `border` fill, `textSecondary` label. Pass `disabled:` rather than hiding the button.
 - Busy: swap the title and disable, e.g. `title: saving ? "Saving…" : "Save changes", disabled: saving`.
 - A button that advances a flow ends in an arrow: "Add the stops →", "Rank this night →".
 
-**Text link.** Rose, semibold, 13 to 14.5 pt, no background, centered under the primary or at the foot of a screen: "Log out", "Save to this night", "Don't have an account? Sign up". ("Change photo" under the avatar looks like one at 12.5 pt but is a caption; the tappable part is the camera badge.)
+**Text link.** `accent`, semibold, `body` or `caption`, no background: "Log out", "Save to this night", "Don't have an account? Sign up".
 
 **Pill.** A compact action that sits inside content.
 
 | Variant | Recipe | Example |
 |---|---|---|
-| Filled | white on `rose`, semibold, fully rounded. 13 pt with 14×7 padding in a row; 14 pt with 20×10 when it is the call to action of an empty state; 11.5 pt with 14×5 on the small suggested-friend card | "Follow", "Sync contacts" |
-| Tinted | `rose` on `blush`, 12.5 semibold, padding 12×7, fully rounded | "Find Friends" |
-| Done state | `muted` on `line` | "Following" |
+| Filled | `onAccent` on `accent`, `caption` semibold, `radiusLG` | "Follow" |
+| Tinted | `accent` on `accentWash`, `caption` semibold | "Find Friends" |
+| Done | `textSecondary` on `border` | "Following" |
 
 **Icon button.** A glyph centered in a circle.
 
 ```swift
 Image(systemName: "pencil")
-    .font(.system(size: 14, weight: .semibold))
-    .foregroundColor(Theme.rose)
+    .font(Theme.caption).fontWeight(.semibold)
+    .foregroundColor(Theme.accent)
     .frame(width: 36, height: 36)
-    .background(Theme.blush).clipShape(Circle())
+    .background(Theme.accentWash).clipShape(Circle())
 ```
 
-- Tinted (`rose` on `blush`): the main action on a card or header, such as edit profile or share a night.
-- Neutral (`muted` on `paper`): a secondary action on a cream card.
-- Plain (`ink` or `muted` on white, 34 pt): back and close in `StepHeader`. Back is `arrow.left`, close is `xmark`.
+- Tinted (`accent` on `accentWash`): the main action on a card or header, such as edit or share.
+- On fill (`onAccent` on `accent`): the camera badge on the avatar, the add button.
+- Plain (`text` or `textSecondary` on `surface`, 34 pt): back and close in `StepHeader`. Back is `arrow.left`, close is `xmark`.
 
-**Selectable chip.** For picking one or many from a short set (category, taste tags, layout).
+**Selectable chip.** For picking one or many from a short set (category, taste tags).
 
 ```swift
 Text(label)
-    .font(.system(size: 12.5, weight: .semibold))
-    .foregroundColor(on ? .white : Theme.muted)
+    .font(Theme.caption).fontWeight(.semibold)
+    .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
     .padding(.horizontal, 11).padding(.vertical, 7)
-    .background(on ? Theme.rose : Theme.cream)
-    .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+    .background(on ? Theme.accent : Theme.surface)
+    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
     .clipShape(Capsule())
 ```
 
-That is the category chip. The other two solid chips vary slightly: taste tags are 12.5 medium with 12×7 padding, and the share editor's layout and theme chips are 13 semibold with 16×8. Off-state text is `muted` on category chips and `ink` on taste tags and share-editor chips. `main` writes the off-state fill as `Color.white`; new code uses `Theme.cream`.
+A softer selected state (`accent` text on `accentWash`, `accent` stroke) is for a choice that should not compete with a solid chip nearby: reaction pills, and activity subtypes under an already solid category chip. Subtype chips use a dashed `border` until selected.
 
-A softer selected state (`rose` text on `blush`, rose border) is used where a solid fill would compete with something nearby: reaction pills, which sit in a card footer and can all be on at once, and activity subtypes, which are a sub-choice under an already solid category chip. Subtype chips are 12 semibold, `muted` when off, with a dashed `line` border until selected.
+**On a page, not on a dark special case.** The debrief's main action is the same `accent` / `onAccent` / `radiusLG` button as `PrimaryButton`. The dismissal is `text` inside a `border` stroke. There is no white-on-dark button style.
 
-**Choice row.** The three triage options. White, radius 13, 14 pt padding, 1.5 pt border in the band color, a 9 pt dot in the band color, 15 semibold label. On the whole-night triage, the option the stop average points to gets its band color at 8% as a fill and a lowercase "suggested" tag. Specific to the rank flow.
-
-**On dark.** The debrief only. Solid white with an `ink` label for the main action; a `.white.opacity(0.4)` outline with a white label for the dismissal.
-
-**Hero.** The gradient invite button. There is one, and it should stay the only one.
-
-**Toolbar buttons.** In sheet nav bars, plain system text buttons. "Cancel" goes leading in `Theme.muted`. For "Done" the app is inconsistent today (trailing rose in Find Friends, leading muted in the share editor). For new sheets: leading and muted for "leave without saving", trailing and rose for "finished".
+**Toolbar buttons.** In sheet nav bars, plain system text buttons. "Cancel" goes leading in `textSecondary`. "Done" goes trailing in `accent` when it means finished, leading in `textSecondary` when it means leave. New sheets: leading and `textSecondary` for "leave without saving", trailing and `accent` for "finished".
 
 ### Cards and containers
 
-**Standard card.** Feed posts, night cards, leaderboard, stat tiles.
+**Standard card.** Feed posts, night cards, stat tiles.
 
 ```swift
-VStack(alignment: .leading, spacing: 10) { … }
-    .padding(14)                       // 16 for feed posts, 12 for dense rows
-    .background(Theme.cream)
-    .cornerRadius(16)
-    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+VStack(alignment: .leading, spacing: Theme.spaceMD) { … }
+    .padding(Theme.spaceLG)           // spaceMD for a dense row such as NightCard
+    .background(Theme.surface)
+    .cornerRadius(Theme.radiusLG)
+    .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
 ```
 
-**Inline row card.** A single row that needs a container: stops in the timeline, the reveal's delta note, "Most nights out with". Same recipe at radius 12, padding 12 (14 on the delta note).
+**Inline row card.** A single row that needs a container: a stop in the timeline, a search result group. Same recipe at `radiusMD` and padding `spaceMD`.
 
-**Plain row.** A list of like things needs no card. Give each row 10 to 12 pt vertical padding and a bottom hairline (`SpotRow`, friend rows, the reveal's stop list).
+**Plain row.** A list of like things needs no card. Give each row vertical padding and a bottom hairline (`SpotRow`, friend rows).
 
-**Accent card.** `Theme.blush` fill for the one tile that should stand out (`StatCard(accent: true)`), or a hint box: `Theme.wine` 12.5 pt text on blush, radius 10.
+**Accent card.** `accentWash` for the one tile that should stand out, or for `ScoreUnlockHint`. Reading text on that fill is `text`; the action or the hint is `accent`.
 
-**Hero card.** The gradient throwback card with white text and no border. Keep it to one per feed; the code does not enforce that.
+**Hero card.** The throwback card: flat `accent`, `onAccent` text, `radiusLG`, no stroke. Keep it to one per feed.
 
-**Choice card.** The rank flow's compare and triage cards: white, radius 18, 1.5 to 2 pt border, 18 to 26 pt padding, serif headline. The whole card is the button.
+**Choice card.** The rank flow's compare and triage cards: `surface`, `radiusLG`, a `border` or band-colored stroke, `title` headline. The whole card is the button. Triage options use the band color (`loved`, `fine`, or `meh`) for the dot and the stroke, not `accent`.
 
-**Anatomy of a content card,** top to bottom, as in `FeedPostCard`: avatar and byline, then serif title with the `ScorePill` on the trailing edge, then one or two small annotation lines with a leading icon, then the itinerary, then photos, then a footer above a hairline. Keep the score on the trailing edge, baseline-aligned with the title.
+**Anatomy of a content card,** top to bottom, as in `FeedPostCard`: avatar and byline, then a `title` with the `ScorePill` on the trailing edge, then one or two short annotation sentences with a leading icon, then the itinerary, then photos, then a footer above a hairline. Keep the score on the trailing edge, baseline-aligned with the title.
 
-**Just-added state.** After logging a night the sheet closes, the app switches to Profile → Nights, and the new card gets a 2 pt rose border for a couple of seconds (`AppModel.justAdded`). Use the same idea for new creation flows: show the result where it lives rather than a success screen.
+**Just-added state.** After logging a night the sheet closes, the app switches to Profile → Nights, and the new card gets a 2 pt `accent` stroke for a couple of seconds (`fresh` on `NightCard`). Use the same idea for new creation flows: show the result where it lives rather than a success screen.
+
+The highlight is the star, not a second hue. A starred stop and an ordinary stop both use `accent` on the category icon. `Chip` is the place that still looks different when highlighted (`accentWash`, `accent` stroke, `star.fill`). If a highlight has to be obvious, draw the star.
 
 ### Header and tab bar
 
 Both are custom views in `RootView.swift`. The app does not use `TabView`.
 
-**Header** (`HeaderView`). The "Lore" wordmark in 22 pt serif over an 11.5 pt muted subtitle that changes per tab. Cream background, bottom hairline, 18 pt gutters.
+**Header** (`HeaderView`). "Lore" in `display` over a `caption` subtitle in `textSecondary`. The subtitle changes per tab. `surface` background, bottom hairline, 18 pt horizontal padding.
 
 **Tab bar** (`TabBarView`). Two tabs with a raised add button between them.
 
-- Tab: icon at 17 pt over a 10.5 pt semibold label. Selected is `rose` with the `.fill` symbol; unselected is `muted` with the outline symbol.
-- Add button: 52 pt rose circle, white `plus` at 22 pt bold, wrapped in a 6 pt cream ring, lifted 22 pt above the bar, with a soft rose shadow. It opens the add flow as a sheet.
-- Cream background, top hairline.
+- Tab: icon in `body` over a `caption` semibold label. Selected is `accent` with the `.fill` symbol; unselected is `textSecondary` with the outline symbol.
+- Add button: 52 pt `accent` circle, `onAccent` `plus` in `title`, wrapped in a 6 pt `surface` ring, lifted 22 pt, with no shadow. It opens the add flow as a sheet.
+- `surface` background, top hairline.
 
 To add a tab: add a case to `AppTab`, a branch in `RootView`'s `switch tab`, a subtitle in `HeaderView.subtitle`, and a `tabButton` call. Pass the outline symbol name; the code appends `.fill` for the selected state, so the symbol must have a fill variant. Subtitles are a short phrase in sentence case with no period ("What your friends are up to").
-
-Screens pushed inside a tab (Nights, Spots) use the system navigation bar with a one-word title, underneath the custom header. The root's `ScrollView` wraps only the tab content, and neither pushed screen adds one, so a new pushed screen has to bring its own.
 
 ### Sheets
 
@@ -381,30 +381,29 @@ Screens pushed inside a tab (Nights, Spots) use the system navigation bar with a
 | `.sheet` with `StepHeader` | A multi-step creation flow | `AddFlowView` |
 | `.fullScreenCover` | A once-a-day moment that deserves the whole screen | `MorningDebriefView` |
 | `ShareSheet` | Handing content to iOS | Invite link, share card image |
-| `NavigationLink` push | Drilling into your own data | Profile → Nights, Spots |
+| `NavigationLink` push | Drilling into your own data | Profile → Nights, Spots, and the map |
 
 **Form sheet skeleton:**
 
 ```swift
 NavigationStack {
     ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(label: "Who with?")
                 AppTextField(placeholder: "A name or nickname", text: $person)
             }
-            // more groups …
             PrimaryButton(title: saving ? "Saving…" : "Save changes", disabled: saving) { save() }
-                .padding(.top, 4)
+                .padding(.top, Theme.spaceXS)
         }
         .padding(18)
     }
-    .background(Theme.paper.ignoresSafeArea())
+    .background(Theme.background.ignoresSafeArea())
     .navigationTitle("Edit night")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
         ToolbarItem(placement: .navigationBarLeading) {
-            Button("Cancel") { isPresented = false }.foregroundColor(Theme.muted)
+            Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
         }
     }
 }
@@ -412,90 +411,87 @@ NavigationStack {
 
 - Title is inline, sentence case, and names the task: "Edit night", "Edit profile", "Share card".
 - The primary button is the last item in the scroll content, not a toolbar item and not pinned.
-- A read-only field is `Theme.line.opacity(0.4)` fill, `muted` text, no border, with a help line under it ("Username can't be changed.").
+- A read-only field is `border` at low opacity, `textSecondary` text, no stroke, with help text under it ("Username can't be changed.").
 
-**Flow sheet** (`AddFlowView`): no nav bar. The first three steps start with `StepHeader` (serif 24 title, 13 pt muted subtitle). The first step passes `onClose`, the second passes `onBack`, and the rank step passes neither, so ranking cannot be backed out of once it starts. The reveal has no `StepHeader`; it opens with an all-caps line and a centered serif title. `.padding(18)`, `Theme.paper` background, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
+**Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`, the second passes `onBack`, and the rank step passes neither, so ranking cannot be backed out of once it starts. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
 
-**Not used anywhere:** `.alert`, `.confirmationDialog`, `.presentationDetents`. Reach for inline text first (see below). If a destructive action genuinely needs confirmation, a `confirmationDialog` is the right addition, and it would be the first one.
+Reach for inline text first. Three system presentations already exist, and they are the pattern to copy when you need the same thing: an `.alert` titled "Couldn't save" when a bookmark fails (`AddFlow`, `WantToDoView`), a `.confirmationDialog` when discarding photos that never uploaded (`NightPhotosSection`), and `.presentationDetents([.medium, .large])` on the map's night sheet. Do not add an alert for a validation error or a soft failure; those stay inline.
 
 ### Forms
 
-- Group: `FieldLabel` then the field, 6 pt apart. Optional help line under the field in 11 pt `muted`.
+- Group: `FieldLabel` then the field, 6 pt apart. Optional help under the field in `caption` and `textSecondary`.
 - Optional fields say so in the label: "Phone (optional)".
-- Fields are white, radius 12, 1 pt `line` border, 12 pt padding, 15 pt text. Use `AppTextField`. `SecureField` and multi-line fields cannot use it, so they repeat the same modifiers by hand; copy them exactly. A trailing spinner goes in a `ZStack(alignment: .trailing)` around the field, as in `FindFriendsView`.
+- Fields are `surface`, `radiusMD`, 1 pt `border`, `spaceMD` padding, `body` text, `accent` tint. Use `AppTextField`. `SecureField` cannot use it, so it repeats the same modifiers by hand; copy them from `LoginView`.
 - Dates use the system `DatePicker` with `.labelsHidden()` under a `FieldLabel`.
 
 ### Empty states
 
-There is no shared component yet; two views use the same recipe.
+There is no shared component. The shape is a `display` symbol in `border`, then `body` in `textSecondary`, centered.
 
 ```swift
-VStack(spacing: 8) {
-    Image(systemName: "mappin").font(.system(size: 26)).foregroundColor(Theme.line)
+VStack(spacing: Theme.spaceSM) {
+    Image(systemName: "mappin").font(Theme.display).foregroundColor(Theme.border)
     Text("No stops yet. Add where the night took you.")
-        .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+        .font(Theme.body).foregroundColor(Theme.textSecondary)
         .multilineTextAlignment(.center)
 }
-.frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+.frame(maxWidth: .infinity)
 ```
 
-- The icon is pale (`Theme.line`), 26 pt. It is decoration, not a call to action.
-- One line of copy: what is missing, then what to do about it.
-- With an action (the contacts prompt): 30 pt icon, the line of copy, a filled rose pill, then a 10.5 pt reassurance line. Vertical padding drops to 30.
-- End of a list: a single 12 pt `muted` line, "You're all caught up."
+- The icon is `border`. It is decoration, not a call to action.
+- One sentence: what is missing, then what to do about it.
+- End of a list: a single `caption` sentence in `textSecondary`, "You're all caught up."
 - Placeholder content is labeled as such: "Example content — follow friends to see real nights."
 - A missing value inside a layout is an em dash, "—", never "N/A" or 0.
 - If a section has nothing to show and nothing to ask, render nothing (`SuggestedRow` returns `EmptyView()`).
 
 ### Loading and status
 
-- Loading a list: a bare `ProgressView()` with `.padding(.vertical, 50)`.
-- Loading inside a control: `ProgressView().scaleEffect(0.5…0.7)` at the trailing edge of the field or beside the label.
-- A blocking wait over content: `ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)`.
+- Loading a list: a bare `ProgressView()`.
 - A busy button changes its title ("Saving…") and disables.
-- An item being enriched in the background shows a small spinner in place of its metadata until the data arrives (a stop being tagged in the timeline).
-- Errors that block the task: 12.5 pt `Theme.rose` text, inline, directly above the primary button or below the field. Use `.fixedSize(horizontal: false, vertical: true)` so it wraps, as `LoginView` does.
-- Soft failures and confirmations: 12.5 pt `Theme.muted`, inline. A failure is soft when the person can carry on without it, like "Couldn't reach search. Type the name and hit +." The share editor's single status line is also muted, for its confirmation ("Saved to your night.") and its failure ("Couldn't build the card. Try again.") alike.
+- An item being enriched in the background shows a small spinner in place of its metadata until the data arrives.
+- Errors that block the task: `caption` in `Theme.accent`, inline, directly above the primary button or below the field. Use `.fixedSize(horizontal: false, vertical: true)` so it wraps, as `LoginView` does.
+- Soft failures and confirmations: `caption` in `Theme.textSecondary`, inline. A failure is soft when the person can carry on without it.
 
 ---
 
 ## 5. Icons
 
-- **SF Symbols only,** through `Image(systemName:)`. The asset catalog holds the app icon and an empty `AccentColor`, nothing else.
-- **Size with a font,** `.font(.system(size: n))`, so the symbol aligns with adjacent text. Do not use `.imageScale` or `.resizable()` on symbols.
-- **Monochrome.** Color comes from `.foregroundColor`: `rose` for brand and active, `muted` for neutral, `amber` for highlight, `line` for decoration, white on a rose fill.
+- **SF Symbols only,** through `Image(systemName:)`.
+- **Size with a text style,** `.font(Theme.caption)` or `.font(Theme.body)`, so the symbol scales with Dynamic Type and aligns with adjacent text. Do not use `.imageScale` or `.resizable()` on symbols, and do not pass a point size for a new symbol.
+- **Monochrome.** Color comes from `.foregroundStyle` or `.foregroundColor`: `accent` for an action or a highlight, `textSecondary` for neutral, `border` for decoration, `onAccent` on an `accent` fill, `onScrim` on a photo dimmer. `loved`, `fine`, and `meh` only for scores.
 - **Outline by default, `.fill` for selected.** Tabs and reactions build the selected name by appending `".fill"` to the outline name, so choose symbols that have a fill variant. The highlight star spells out both names (`"star.fill"` / `"star"`).
-- **Always-filled exceptions** are small status or decorative glyphs that never toggle: `flame.fill`, `trophy.fill`, `envelope.fill`, `camera.fill`, `person.2.fill`, `moon.stars.fill`, `xmark.circle.fill` on a photo.
 
 ### Sizes
 
-| Context | Size |
+Use a style, not a new point size.
+
+| Context | Style |
 |---|---|
-| Inline beside caption text | 10 to 12 |
-| Inside a chip, pill, or icon button | 12 to 14 (semibold in icon buttons) |
-| Leading a row or section; tab icons | 15 to 17 |
-| Add-photo tile | 18 |
-| Add button | 22, bold |
-| Empty state or hero | 26 to 34 |
+| Inline beside caption text, inside a chip or pill | `caption` |
+| Leading a row, tab icons, empty-state decoration that should match body text | `body` |
+| The add button | `title` |
+| Empty state or a hero glyph | `display` |
 
 ### Vocabulary
 
-One symbol, one meaning is the aim. Reuse these before choosing a new one. `main` breaks the rule twice: `heart` is both the Nights stat and the "Saving for date night" reaction, and `sparkles` also fronts one Find Friends empty state.
+One symbol, one meaning is the aim. Reuse these before choosing a new one.
 
 | Symbol | Meaning |
 |---|---|
 | `fork.knife` `wineglass` `music.note` `ticket` `cup.and.saucer` `ellipsis.circle` | Dinner, Drinks, Club, Activity, Coffee, Other. Always via `Category.icon`, never hardcoded. |
 | `plus` | Add (a night, a stop, a photo); also the time stepper's increment, with `minus` |
-| `xmark` | Close or remove (`xmark.circle.fill` on a photo thumbnail) |
+| `xmark` | Close or remove (`xmark.circle.fill` on a photo thumbnail, in `onScrim` on `scrim`) |
 | `arrow.left` | Back within a flow |
 | `pencil` | Edit |
 | `square.and.arrow.up` | Share |
-| `star` / `star.fill` | The highlight of a night. Amber when on, `line` when off. |
+| `star` / `star.fill` | The highlight of a night. `accent` when on, `border` when off. |
 | `sparkles` | Rank context; "the whole night" |
-| `flame` / `flame.fill` | Streaks and frequency |
-| `trophy` / `trophy.fill` | Best and top three |
+| `flame` / `flame.fill` | Streaks and frequency. `accent`. |
+| `trophy` / `trophy.fill` | Best and top three. First is `accent`, second is `textSecondary`, third is `border`. |
 | `heart` | Nights |
 | `mappin` | Spots and stops |
+| `map` | The map entry on Profile |
 | `chart.line.uptrend.xyaxis` | Averages |
 | `bookmark` `hand.thumbsdown` `heart` | Reactions: "Need to try this", "Overrated", "Saving for date night" |
 | `message` | Comments |
@@ -507,13 +503,13 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one. `main
 | `moon.stars.fill` | Last night (debrief) |
 | `point.topleft.down.curvedto.point.bottomright.up` | Itinerary |
 | `person.slash`, `person.crop.circle.badge.questionmark`, `person.crop.circle.badge.xmark` | Empty and permission states for people |
-| `heart.fill` `sparkle` | Decoration on the exported share card only. Not app chrome. |
+| `lock` | Scores still hidden (`ScoreUnlockHint`) |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
 ### Accessibility
 
-No view sets an accessibility label today, so icon-only buttons are read by symbol name. For new icon-only buttons add `.accessibilityLabel("Share night")` using the same wording a text button would have.
+For a new icon-only button add `.accessibilityLabel("Share night")` using the same wording a text button would have. `SyncBanner`'s dismiss button already does this.
 
 ---
 
@@ -524,7 +520,7 @@ No view sets an accessibility label today, so icon-only buttons are read by symb
 Lore sounds like a friend with good taste going over last night with you: warm, brief, a little dry, and willing to have an opinion.
 
 - **Talk to the person.** "Your taste, by the numbers" "Your gut take?" "Here's last night."
-- **Short.** Most strings are under eight words. If a line needs a second sentence, the second one says what to do.
+- **Short.** Most strings are under eight words. If a sentence needs a second one, the second one says what to do.
 - **Opinionated, not cute.** "No star ratings: your ranking is the only verdict." "Off night, even with good spots."
 - **Honest about bad nights.** A 4.2 is "a rough one", not "room to grow".
 - **Contractions always.** "Couldn't", "can't", "you're", "here's".
@@ -535,7 +531,7 @@ Lore sounds like a friend with good taste going over last night with you: warm, 
 | Say | Not | Notes |
 |---|---|---|
 | night, night out | date, evening, event, outing | The code says `Evening`; the UI never does. "Date" appears once, in the reaction "Saving for date night". |
-| stop | venue, location | A place within one night. "Venues" appears once on `main`, in the help text under the stop search; do not copy it. |
+| stop | venue, location | A place within one night. |
 | spot | venue, location | A place in your all-time rankings |
 | place | venue, business | The real-world thing you search for, before it is a stop or a spot: "Search a place…", "Each stop is a place." |
 | highlight | favorite, best | The starred stop: "Star the one that made the night." |
@@ -545,15 +541,15 @@ Lore sounds like a friend with good taste going over last night with you: warm, 
 | Log in / Sign up / Log out | Sign in, Register, Sign out | Two words as verbs |
 | Lore | lore, LORE, the app | |
 
-The three verdicts are fixed strings from `BANDS`: **"Loved it"**, **"It was fine"**, **"Not great"**. Do not reword them per screen.
+The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It was fine"**, **"Not great"**. Do not reword them per screen.
 
 ### Capitalization
 
 | Style | Where | Examples |
 |---|---|---|
 | Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Invite code", "Edit night", "New night out", "See it in your rankings" |
-| ALL CAPS | Overline labels only, in small bold `muted` (white on the throwback card) | "THIS MONTH", "ON THIS DAY", "WHERE YOU GO", "THE STOPS", "3 NIGHTS" |
-| lowercase | Tiny inline status tags, rank-context fragments, and the share card's tagline | "new", "suggested", "vs", "a standout night", "still her #1 of all time", "your nights, ranked" |
+| ALL CAPS | Overline labels only, in `caption` bold or semibold, `textSecondary` (`onAccent` on the throwback card) | "THIS MONTH", "ON THIS DAY", "WHERE YOU GO", "THE STOPS", "3 NIGHTS" |
+| lowercase | Tiny inline status tags and rank-context fragments | "new", "suggested", "vs", "a standout night", "your nights, ranked" |
 | Title Case | Nowhere new. "Find Friends" is the one outlier on `main`; new strings use sentence case. | |
 
 ### Punctuation
@@ -571,9 +567,9 @@ The three verdicts are fixed strings from `BANDS`: **"Loved it"**, **"It was fin
 
 | Thing | Format | How |
 |---|---|---|
-| Score | One decimal, always: "8.6", "9.0" | `String(format: "%.1f", …)` |
-| Missing score | "—" | |
-| Rank | "#2", "ranked #3 of 12" | |
+| Score | One decimal, always: "8.6", "9.0" | `String(format: "%.1f", …)`, which matches `RankingConfig.scoreDecimalPlaces` (1) |
+| Missing score | "—" | `bandForScore` still treats the missing value as Fine when a color is required |
+| Rank | "#2", "ranked #3 of 12" | Shown in place of the number while scores are hidden |
 | Ordinals in prose | "3rd best night", "2nd worst" | |
 | Date | "May 3" | `formatDateLabel(_:)` |
 | Relative time | "5m", "2h", "Yesterday", "3d" | `timeAgo(_:)` |
@@ -593,7 +589,7 @@ The three verdicts are fixed strings from `BANDS`: **"Loved it"**, **"It was fin
 
 **Placeholders** show an example or a plain description, never a repeat of the label.
 
-> "e.g. Tacos and a long walk" · "A name or nickname" · "you@example.com" · "A line about your taste…"
+> "e.g. Tacos and a long walk" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
 
 **Empty states** say what is missing, then the next move.
 
@@ -609,9 +605,7 @@ The three verdicts are fixed strings from `BANDS`: **"Loved it"**, **"It was fin
 
 The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Something went wrong."
 
-These are the strings the app writes itself. Most network failures on `main` do not go through them: login, profile save, Find Friends, and "Save to this night" show the server's message or `error.localizedDescription` as is. New code should catch the error and show a line in the shape above.
-
-**Confirmations** are one quiet line.
+**Confirmations** are one quiet sentence.
 
 > "Saved to your night."
 
@@ -619,9 +613,9 @@ These are the strings the app writes itself. Most network failures on `main` do 
 
 > "Your contacts are matched privately and never posted."
 > "Lore is invite-only. Ask a friend for their code."
-> "Nothing is uploaded until you choose to add it." (photo permission prompt)
+> "Nothing is uploaded until you choose to add it."
 
-**Insight lines** (reveal, rank flow) read like an observation from a friend.
+**Insight copy** (reveal, rank flow) reads like an observation from a friend.
 
 > "Your gut put it 0.8 above its stop average — the night was more than its parts."
 > "Its stops average 7.4 — but a night is more than its parts."
@@ -632,7 +626,7 @@ These are the strings the app writes itself. Most network failures on `main` do 
 > Rank context: "a standout night" (9+), "a great night" (7+), "a solid night" (5+), "a rough one"
 > Invite message: "Join me on Lore — log your nights out and see your friends' too."
 
-**About other people.** The mock feed says "her 3rd best night ever". Lore does not know anyone's pronouns, so strings built from real data stay neutral, as the live feed's rank context already does ("a great night").
+**About other people.** Lore does not know anyone's pronouns, so strings built from real data stay neutral ("a great night").
 
 ### Quick check
 
@@ -650,125 +644,53 @@ These are the strings the app writes itself. Most network failures on `main` do 
 
 ## 7. Known inconsistencies on main
 
-These exist in the code. Do not treat them as precedent, and do not fix them as a side effect of a feature job.
+These exist in the code at `65ed768`. Do not treat them as precedent, and do not fix them as a side effect of a feature job.
 
-- **`Color.white` versus `Theme.cream`.** Same value, used interchangeably. New code uses `Theme.cream`.
-- **Hardcoded highlight wash.** `Color(hex: "FBF1DF")` appears in `Chip` and `TimelineSection`.
-- **Disabled `PrimaryButton` label.** The intent is a `muted` label on `line`. The label carries two `.foregroundColor` modifiers and the inner `.white` takes precedence, so a disabled button shows white text on pale `line` and is close to unreadable. Do not work around it at call sites; `ben/theme-cleanup` removes the extra modifier.
+- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `SpotDetailView`, `WantToDoView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
+- **Map pins ignore the score tokens.** `pinColor` returns `.red`, `.orange`, and `.gray`. The comment above it also describes the old band cutoffs. `bandForScore` is the rule (Loved from 6.8, Fine from 3.4). New score color uses `loved`, `fine`, and `meh`.
+- **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.
-- **"Done" placement** differs between Find Friends (trailing, rose) and the share editor (leading, muted).
-- **Missing periods.** In Find Friends, one empty-state line has no period and the other ends in "!". The feed hint "Follow friends to see their nights" has none either.
-- **Radius drift.** 13 next to 14, 18 next to 16, 9 and 10 next to 8.
-- **Font size drift.** Pairs like 21/22, 14/14.5, and 11/11.5 fill the same role.
-- **Fields restyled by hand.** `SecureField`, the bio field, and the two place-search fields repeat `AppTextField`'s modifiers inline.
-- **All-caps labels off the overline recipe.** The Spots category header (12.5 bold `ink`) and the reveal's "YOUR NIGHT WITH …" line (13 regular).
-- **Raw error text.** Login, profile save, Find Friends, and "Save to this night" show the server's message or `error.localizedDescription` unedited.
-- **A placeholder that repeats its label.** "Enter your invite code" under "Invite code". The password field has no placeholder at all.
-- **Vocabulary slips.** "venues" in the stop-search help text, "No users found" in Find Friends.
-- **Pushed screens have no `ScrollView`.** `NightsView` and `SpotsView` are pushed as bare `VStack`s; the root's `ScrollView` wraps only the tab content, so a list taller than the screen has nothing to scroll it.
-- **The rank step has no exit.** No back or close in its `StepHeader`, and swipe-to-dismiss is disabled for the whole flow.
-- **Dead code.** `StopRowEditing` in `AddFlow.swift` is not used anywhere; `TimelineSection` replaced it. Do not copy from it. `Theme.serif` is also never called.
-- **No accessibility labels** on icon-only buttons, and no Dynamic Type.
+- **Highlight and `accent` are the same hue.** On the reveal, a starred stop's category icon and an ordinary one are both `accent`. The star is what marks the highlight. Do not invent a second hue to tell them apart.
+- **The share card is a separate palette.** `CardTheme` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
+- **Fields restyled by hand.** `SecureField` repeats `AppTextField`'s modifiers inline.
+- **Dead code.** `StopRowEditing` in `AddFlow.swift` is not referenced. `TimelineSection` replaced it. Do not copy from it.
+- **The rank step has no exit.** No back or close once ranking starts, and swipe-to-dismiss is disabled for the whole add flow.
+- **The failed-upload banner uses system chrome.** `StopPhotoRetryBanner` fills with `.secondarySystemBackground`, tints text with `.secondary`, and uses `.borderedProminent` / `.bordered` buttons. New chrome uses `Theme` tokens and `PrimaryButton` or a pill instead.
 
 ---
 
-## 8. Pending: `ben/theme-cleanup`
+## 8. Current: theme merged on main
 
-`origin/ben/theme-cleanup` (PR #5, four commits ending at `1e54304`) rewrites `Theme.swift` and moves every view onto it. It is not merged into `main` as of `7f535f6`. Until it is, the tokens in sections 1 to 3 are the ones that compile, and none of the names in this section exist on `main`. This section is here so new code can be written to port with as little hand-mapping as possible.
+The theme is the one in section 1, section 2, and section 3. It is not waiting on another branch.
 
-The two sides share no token names. `main` has `ink`, `muted`, `rose`, `wine`, `blush`, `amber`, `paper`, `cream`, `line`, `frameBg`. The branch has `text`, `textSecondary`, `border`, `accent`, `onAccent`, `accentWash`, `surface`, `background`, `loved`, `fine`, `meh`, `scrim`, `onScrim`.
+PR #5 (`ben/theme-cleanup`) merged into `main` as `424eec5`. `main` at `65ed768` contains that merge, and so does this branch. `LoreApp/Theme.swift` on both is the role-based palette: adaptive colors, five Dynamic Type styles, and the spacing and radius constants. Feature jobs follow those names. There is no second palette to port to.
 
-### What changes
+What that merge made current, and what this guide now treats as the rules:
 
-- Tokens are named by role and resolve separately for light and dark. The forced light mode is removed.
-- Ten colors become thirteen, but three hues become one: `wine` and `amber` both fold into `accent`, so the highlight no longer has a color of its own.
-- Score bands get their own colors (`loved`, `fine`, `meh`), separate from the accent and from secondary text.
-- Fonts become five Dynamic Type styles instead of fixed sizes. Serif survives on headlines, scores, and stat values; a night's rank and the times become sans.
-- Spacing and radius constants are added to `Theme`, and radii settle on 8, 12, and 16. `PrimaryButton`, the invite button, and the action pills move to 16; hero cards drop from 18 to 16; triage options and the hint box move to 12.
-- Gradients become flat fills and the add button loses its shadow.
-- The morning debrief stops being a dark screen. It uses `background`, `surface`, `text`, and a standard accent button with a bordered secondary.
-- `Color(hex:)`, `Theme.serif`, and the per-user avatar colors are removed. Every avatar is `accent` with an `onAccent` initial.
+- Tokens are named by role and resolve separately for light and dark. The app does not force light mode.
+- One action hue, `accent`, plus `onAccent` and `accentWash`. Score bands have their own colors, `loved`, `fine`, and `meh`, and those are not buttons or links.
+- Type is `display`, `score`, `title`, `body`, and `caption`. Serif is the first three. Rank numerals and times are `body`.
+- Spacing is `spaceXS` through `spaceXL` (4, 8, 12, 16, 24). Radii are `radiusSM`, `radiusMD`, and `radiusLG` (8, 12, 16).
+- Chrome fills are flat. The invite button, the throwback card, and the debrief use `accent`, `background`, and `surface`, not a gradient and not a separate dark screen.
+- Avatars are `accent` with an `onAccent` initial. `scrim` and `onScrim` cover photos and do not flip with the color scheme.
 
-### Color mapping
-
-| On `main` | On `ben/theme-cleanup` | Light / dark |
-|---|---|---|
-| `ink` | `text` | `#1A1614` / `#F3EEE6` |
-| `muted` | `textSecondary` | `#6F675F` / `#A69C92` |
-| `line` | `border` | `#E3DBD1` / `#322C28` |
-| `rose` | `accent` | `#C23B56` / `#F2A8B4` |
-| `.white` on rose | `onAccent` | `#FFF8F6` / `#1A1614` |
-| `blush` | `accentWash` | `#F8E6EA` / `#3C242A` |
-| `wine` (as text, or as an avatar background) | `accent` | |
-| `wine` to `rose` gradient (invite button, throwback card) | flat `accent` | |
-| `ink` to `wine` gradient (debrief) | `background` | |
-| `.white` and `.white.opacity(…)` on the debrief | `text`, `textSecondary`, `surface`, `border` | |
-| `ink` as a fill with a white glyph (add-stop button) | `text` fill, `background` glyph | |
-| `cream`, `Color.white` as a surface | `surface` | `#FBF8F4` / `#1C1916` |
-| `paper` (page, or inset inside a card), `frameBg` | `background` | `#F3EEE6` / `#12100E` |
-| `amber` (star, streak flame, first trophy, highlight text and chip border) | `accent` | |
-| `#FBF1DF` highlight wash | `accentWash` | |
-| `#B0A8A0`, `#C8956A` (second and third trophies) | `textSecondary`, `border` | |
-| Feed avatar colors, `#9A6A2E` in the leaderboard | `accent` (leaderboard counts: `accent` for you, `text` for others) | |
-| Band colors `rose` / `amber` / `muted` | `loved` / `fine` / `meh` | `#1F6B45` / `#8FCBAA`, `#6E5220` / `#E2C48A`, `#6E5A54` / `#CDB5AC` |
-| `Color.black.opacity(0.3)` and `(0.4)` over photos, white glyph | `scrim`, `onScrim` | black at 45%, white, the same in both modes |
-
-`line` as a fill (disabled button, "Following", bar tracks, photo placeholders, unstarred stars, empty-state icons) follows `line` to `border`. Nothing on the branch replaces `frameBg` as a separate color.
-
-Because `amber`, `wine`, and `rose` all land on `accent`, two things that differ on `main` look the same on the branch: a highlighted timeline node and a plain one, and a highlighted stop's category icon in the reveal. In both places the star glyph is the only thing left marking the highlight. `Chip` keeps a visible difference (wash fill, accent border, star).
-
-### Type, spacing, radius
-
-| Token | Value |
-|---|---|
-| `Theme.display` | `.largeTitle`, serif, semibold (34 at default size) |
-| `Theme.score` | `.title`, serif, semibold (28) |
-| `Theme.title` | `.title3`, serif, semibold (20) |
-| `Theme.body` | `.body` (17) |
-| `Theme.caption` | `.caption`, medium (12) |
-| `spaceXS` / `SM` / `MD` / `LG` / `XL` | 4 / 8 / 12 / 16 / 24 |
-| `radiusSM` / `MD` / `LG` | 8 / 12 / 16 |
-
-The branch assigns styles by role, not by today's point size:
-
-| Becomes | What on `main` |
-|---|---|
-| `display` | The wordmark (header and login), `StepHeader` and reveal titles, the debrief greeting, `StatCard` values, avatar initials (scaled down to fit), empty-state icons |
-| `score` | `ScorePill` at both sizes, the reveal's hero score (72 pt today, 28 on the branch), per-stop scores, the throwback and debrief scores |
-| `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name, the debrief night title, leaderboard counts. Also the add button's `plus`. |
-| `body` | Button labels, inputs, row titles and names, body copy and empty-state copy, the feed byline, text links, triage option labels, and the numerals that were small serif (a night's "#4", the time stepper). Add `.fontWeight(.semibold)` where `main` was semibold. |
-| `caption` | Everything smaller or secondary: field labels, chips, pills, tags, metadata, timestamps, help text, inline errors, status lines, overlines, tab labels, `StepHeader` subtitles, prompts above a choice, "vs" |
-
-Weight carries over as a modifier: `.fontWeight(.semibold)` or `.bold()` on top of the token. `caption` is medium by default, so today's regular-weight small text gets slightly heavier. Symbols take the same tokens (`Image(systemName:).font(Theme.caption)`) in place of point sizes.
-
-### Writing code today that ports cleanly
-
-- Use `Theme` tokens for every color. A raw `Color.white`, `.black`, or hex literal is something a person has to find and map by hand later.
-- Use `Theme.cream` for surfaces and `Theme.paper` for page backgrounds, so each maps to exactly one new token.
-- Use `.white` only for content on a rose fill, where it maps to `onAccent`. White as a surface is `Theme.cream`.
-- Do not introduce gradients or shadows, and do not build anything new on the dark debrief treatment.
-- Do not add new uses of `Theme.wine`; it has no successor other than `accent`.
-- Do not let amber-versus-rose carry meaning alone. Pair the highlight with the star glyph, which survives the port.
-- Do not hand-pick score colors; go through `bandForScore(_:)`. In particular do not use `Theme.muted` or `Theme.rose` to mean a band.
-- Prefer 4, 8, 12, 16, 24 for spacing and 8, 12, 16 for radii when the neighboring code does not force another value.
-- Let text wrap and avoid fixed heights around text, since sizes will scale.
-
-### Merge note
-
-The branch was cut before the share card landed (PRs #6 and #8 on `main`). It does not contain `ShareCard.swift`, `ShareCardEditor.swift`, or `SupabaseAPI.saveNightCard`, and neither its `NightsView` nor its `FeedPostCard` has a share button. On `main` that code references `Theme.paper`, `Theme.ink`, `Theme.muted`, `Theme.rose`, `Theme.amber`, `Theme.line`, `Theme.blush`, and `Color(hex:)`, all of which the branch deletes, so it needs porting as part of that merge. `CardTheme`'s six hex literals need a replacement for `Color(hex:)` as well, since the branch's hex initializer is private to `Theme.swift`.
+Earlier hue-named colors are not in `Theme`. Do not bring them back, and do not add a color beyond the tokens in section 1. If a screen still uses a fixed point size or a map pin's system color, match the tokens in this guide instead of matching that screen.
 
 ---
 
 ## 9. Checklist for a new screen
 
-- [ ] Background set: `Theme.paper` for a sheet or flow; nothing for a tab root.
-- [ ] Gutters: 16 on a tab root, 18 in a sheet, 24 on a full-screen moment. Bottom 90 on a tab root.
-- [ ] Every color is a `Theme` token. No hex, no `Color.white`.
-- [ ] Every font size is in the type scale. Serif only for night titles, card headlines, scores, ranks, and times.
-- [ ] Cards are cream, radius 16, 1 pt `line` border, no shadow.
+- [ ] Background is `Theme.background` for a sheet, a flow, or a full-screen moment. The tab shell already paints it.
+- [ ] Gutters: `spaceLG` on a tab root, 18 in a sheet, `spaceXL` on a full-screen moment. Bottom 90 on a tab root.
+- [ ] Every color is a `Theme` token. No hex, no `Color.white`, no `Color.black` except by using `onScrim` and `scrim`.
+- [ ] Every font is `display`, `score`, `title`, `body`, or `caption`. Serif only by using the first three.
+- [ ] Spacing is `spaceXS` / `spaceSM` / `spaceMD` / `spaceLG` / `spaceXL`. Radius is `radiusSM` / `radiusMD` / `radiusLG`.
+- [ ] Cards are `surface`, `radiusLG`, 1 pt `border`, no shadow.
+- [ ] Scores go through `displayBand` or `bandForScore` and use `loved`, `fine`, or `meh`.
 - [ ] One `PrimaryButton`, at the bottom, verb-first, sentence case, with a busy title.
 - [ ] Shared components used where they fit: `FieldLabel`, `AppTextField`, `ScorePill`, `Chip`, `PlaceMeta`, `AvatarView`, `StepHeader`.
 - [ ] Icons from the vocabulary table; outline unless selected; category icons via `Category.icon`.
 - [ ] Empty, loading, and error states exist, all inline.
 - [ ] Copy says night, stop, spot, highlight, log. Sentences have periods; buttons and labels do not. No exclamation points.
+- [ ] Text can grow with Dynamic Type: titles wrap, and text is not locked to a fixed height.
 - [ ] Icon-only buttons have an `.accessibilityLabel`.

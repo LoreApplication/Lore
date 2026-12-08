@@ -7,6 +7,8 @@ struct ProfileView: View {
     @StateObject private var history = ProfileStatsModel()
     @State private var showEdit = false
     @State private var showYear = false
+    @State private var showMap = false
+    @State private var showWantToDo = false
 
     var body: some View {
         let nights = history.nights(with: model)
@@ -18,26 +20,26 @@ struct ProfileView: View {
                            size: 64)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.displayName.isEmpty ? auth.currentUsername : profile.displayName)
-                        .font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(Theme.ink)
+                        .font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
                     Text("@\(auth.currentUsername)")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                        .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                     Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
-                        .font(.system(size: 12)).foregroundColor(Theme.muted)
+                        .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
                 Button(action: { showEdit = true }) {
                     Image(systemName: "pencil")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
-                        .background(Theme.blush).clipShape(Circle())
+                        .background(Theme.accentWash).clipShape(Circle())
                 }
             }
             .padding(.bottom, profile.bio.isEmpty && profile.tasteTags.isEmpty ? 20 : 12)
 
             if !profile.bio.isEmpty {
                 Text(profile.bio)
-                    .font(.system(size: 13.5)).foregroundColor(Theme.ink)
+                    .font(.system(size: 13.5)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, profile.tasteTags.isEmpty ? 20 : 10)
             }
@@ -46,9 +48,9 @@ struct ProfileView: View {
                 WrapHStack(spacing: 6) {
                     ForEach(profile.tasteTags, id: \.self) { tag in
                         Text(tag)
-                            .font(.system(size: 11.5, weight: .medium)).foregroundColor(Theme.wine)
+                            .font(.system(size: 11.5, weight: .medium)).foregroundColor(Theme.accent)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.blush).clipShape(Capsule())
+                            .background(Theme.accentWash).clipShape(Capsule())
                     }
                 }
                 .padding(.bottom, 20)
@@ -57,15 +59,52 @@ struct ProfileView: View {
             statTiles(st)
             yearCard(nights)
 
+            Button(action: { showWantToDo = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "bookmark").foregroundColor(Theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Want to do").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        Text("Places and nights you've saved to try")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(12)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+
+            Button(action: { showMap = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "map").foregroundColor(Theme.accent)
+                    Text("Map of places")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(12)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 10)
+
             if history.phase == .failed {
                 HistoryStatusLine(history: history).padding(.top, 12)
             }
 
             if st.nightCount == 0 {
                 VStack(spacing: 8) {
-                    Image(systemName: "heart").font(.system(size: 26)).foregroundColor(Theme.line)
+                    Image(systemName: "heart").font(.system(size: 26)).foregroundColor(Theme.border)
                     Text("No nights logged yet. Tap + to log your first.")
-                        .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                        .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -79,7 +118,7 @@ struct ProfileView: View {
             Button(action: { auth.logOut() }) {
                 Text("Log out")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, 24)
@@ -92,6 +131,12 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showYear) {
             YearInReviewView(model: model, history: history, isPresented: $showYear)
+        }
+        .sheet(isPresented: $showMap) {
+            PlacesMapView(model: model, isPresented: $showMap)
+        }
+        .sheet(isPresented: $showWantToDo) {
+            WantToDoView(isPresented: $showWantToDo)
         }
     }
 
@@ -110,8 +155,11 @@ struct ProfileView: View {
             .buttonStyle(.plain)
         }
         HStack(spacing: 10) {
-            StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night", value: scoreText(st.avg), accent: true)
-            StatCard(icon: "trophy", label: "Top night", value: scoreText(st.best?.score), sub: st.best?.title)
+            StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
+                     value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
+            StatCard(icon: "trophy", label: "Top night",
+                     value: model.nightScoresVisible ? scoreText(st.best?.score) : (st.best == nil ? "—" : "#1"),
+                     sub: st.best?.title)
         }
         .padding(.top, 10)
         HStack(spacing: 10) {
@@ -137,14 +185,14 @@ struct ProfileView: View {
             HStack(spacing: 12) {
                 Image(systemName: "calendar")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
                     .frame(width: 36, height: 36)
-                    .background(Theme.blush).clipShape(Circle())
+                    .background(Theme.accentWash).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(String(year)) in review")
-                        .font(.system(size: 17, weight: .semibold, design: .serif)).foregroundColor(Theme.ink)
+                        .font(.system(size: 17, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
                     HStack(spacing: 6) {
-                        Text(summary).font(.system(size: 12)).foregroundColor(Theme.muted)
+                        Text(summary).font(.system(size: 12)).foregroundColor(Theme.textSecondary)
                         if history.isFirstLoad {
                             ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
                         }
@@ -152,12 +200,12 @@ struct ProfileView: View {
                 }
                 Spacer(minLength: 0)
                 Text("See it →")
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.rose)
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
             }
             .padding(14)
-            .background(Theme.cream)
+            .background(Theme.surface)
             .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .padding(.top, 10)
@@ -168,7 +216,7 @@ struct ProfileView: View {
     /// Rows bring 10 pt of their own padding, so a title above a row list passes a smaller `bottom`.
     private func sectionTitle(_ text: String, bottom: CGFloat = 12) -> some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.muted)
+            .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
             .padding(.top, 24).padding(.bottom, bottom)
     }
 
@@ -178,7 +226,7 @@ struct ProfileView: View {
             sectionTitle("WHO YOU GO WITH", bottom: 2)
             ForEach(Array(st.people.prefix(3).enumerated()), id: \.element.id) { i, p in
                 RankedStatRow(index: i + 1, title: p.name,
-                              sub: p.avg.map { "Nights average \(scoreText($0))" },
+                              sub: model.nightScoresVisible ? p.avg.map { "Nights average \(scoreText($0))" } : nil,
                               count: p.nights)
             }
         }
@@ -222,16 +270,16 @@ struct StatCard: View {
     var accent: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.rose)
-            Text(value).font(.system(size: 30, weight: .semibold, design: .serif)).foregroundColor(Theme.ink)
+            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.accent)
+            Text(value).font(.system(size: 30, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
                 .padding(.top, 4)
-            Text(sub ?? label).font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(1)
+            Text(sub ?? label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(accent ? Theme.blush : Theme.cream)
+        .background(accent ? Theme.accentWash : Theme.surface)
         .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent ? Theme.blush : Theme.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent ? Theme.accentWash : Theme.border, lineWidth: 1))
     }
 }
 
@@ -245,26 +293,26 @@ struct RankedStatRow: View {
     let count: Int
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.muted)
+            Text("\(index)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.textSecondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    (Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.ink) +
-                     Text(detail.map { " · \($0)" } ?? "").font(.system(size: 12.5)).foregroundColor(Theme.muted))
+                    (Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text) +
+                     Text(detail.map { " · \($0)" } ?? "").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary))
                     if starred {
-                        Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(Theme.amber)
+                        Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(Theme.fine)
                             .accessibilityLabel("Highlight")
                     }
                 }
                 if let sub = sub, !sub.isEmpty {
-                    Text(sub).font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(1)
+                    Text(sub).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
-            Text("\(count)×").font(.system(size: 12.5)).foregroundColor(Theme.muted)
+            Text("\(count)×").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
         }
         .padding(.vertical, 10)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 }
 
@@ -279,11 +327,11 @@ struct StatBarRow<Lead: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             lead()
-            Text(label).font(.system(size: 13)).foregroundColor(Theme.ink)
+            Text(label).font(.system(size: 13)).foregroundColor(Theme.text)
                 .frame(width: labelWidth, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.line)
+                    Capsule().fill(Theme.border)
                     if count > 0 {
                         Capsule().fill(fill)
                             .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
@@ -291,7 +339,7 @@ struct StatBarRow<Lead: View>: View {
                 }
             }
             .frame(height: 8)
-            Text("\(count)").font(.system(size: 12)).foregroundColor(Theme.muted)
+            Text("\(count)").font(.system(size: 12)).foregroundColor(Theme.textSecondary)
                 .frame(minWidth: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
@@ -326,8 +374,8 @@ struct CategoryBars: View {
             ForEach(Category.allCases) { cat in
                 let n = counts[cat] ?? 0
                 if n > 0 {
-                    StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.rose) {
-                        Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.rose)
+                    StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
+                        Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.accent)
                             .frame(width: 20)
                     }
                 }
@@ -342,11 +390,11 @@ struct HistoryStatusLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Couldn't load your full history. Showing what's on this device.")
-                .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: { Task { await history.load() } }) {
                 Text("Try again")
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.rose)
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

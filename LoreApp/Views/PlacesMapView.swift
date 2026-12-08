@@ -218,7 +218,7 @@ struct PlacesMapView: View {
             ForEach([Bucket.loved, .fine, .meh], id: \.self) { bucket in
                 HStack(spacing: 5) {
                     Circle().fill(pinColor(for: bucket)).frame(width: 8, height: 8)
-                    Text(BANDS[bucket]?.label ?? "")
+                    Text(band(for: bucket).label)
                         .font(.system(size: 11.5))
                         .foregroundColor(Theme.textSecondary)
                 }
@@ -239,7 +239,7 @@ struct PlacesMapView: View {
             pins = placePins(from: nights)
             status = .loaded
             position = .automatic
-        } catch SupabaseAPI.Err.missingColumn {
+        } catch let error as SupabaseAPI.Err where error.isMissingColumn {
             // stop_coordinates migration not applied: an empty map and a line, not an error screen.
             guard !Task.isCancelled else { return }
             status = .coordinatesMissing

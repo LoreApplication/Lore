@@ -919,7 +919,7 @@ final class SupabaseAPI {
     /// `friends == false` is nights whose `user_id` is the signed-in user; `true` is nights
     /// of the people they follow (`follows.follower_id = me`). Scoped by owner, newest 300
     /// nights, never the whole `stops` table.
-    /// Throws `Err.missingColumn` while the stop_coordinates migration is unapplied.
+    /// Throws an HTTP error whose `isMissingColumn` is true while the stop_coordinates migration is unapplied.
     func fetchMapNights(friends: Bool) async throws -> [SBNight] {
         guard let uid = userId else { return [] }
         let owner: String

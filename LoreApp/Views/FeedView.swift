@@ -425,7 +425,7 @@ struct FeedPostCard: View {
                         .font(Theme.body).foregroundColor(Theme.text)
                     Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     if !post.tagged.isEmpty {
-                        TaggedFriendsRow(friends: post.tagged)
+                        FeedTaggedRow(friends: post.tagged)
                             .foregroundColor(Theme.textSecondary)
                             .padding(.top, 3)
                     }
@@ -540,7 +540,7 @@ struct FeedFirstPhoto: View {
 
 /// Friends tagged on a night: small avatars and usernames. Takes its colour from the
 /// caller's foreground style, so it reads on both the plain and the throwback card.
-struct TaggedFriendsRow: View {
+struct FeedTaggedRow: View {
     let friends: [FeedTaggedFriend]
     private static let shown = 3
     var body: some View {
@@ -680,7 +680,7 @@ struct ThrowbackCard: View {
                     .foregroundColor(Theme.onAccent.opacity(0.75))
             }
             if !post.tagged.isEmpty {
-                TaggedFriendsRow(friends: post.tagged)
+                FeedTaggedRow(friends: post.tagged)
                     .foregroundColor(Theme.onAccent.opacity(0.85))
             }
             HStack(spacing: 6) {

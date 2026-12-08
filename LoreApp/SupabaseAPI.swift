@@ -557,6 +557,31 @@ final class SupabaseAPI {
         }
     }
 
+    /// Renders-share-card: uploads the finished card image to the `night-cards`
+    /// bucket and stores its URL on the night so it persists in Nights.
+    @discardableResult
+    func saveNightCard(_ jpeg: Data, nightId: String) async throws -> String {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let path = "\(uid)/\(nightId)/card_\(Int(Date().timeIntervalSince1970)).jpg"
+        var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-cards/\(path)")!)
+        rq.httpMethod = "POST"
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
+        rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        rq.setValue("true", forHTTPHeaderField: "x-upsert")
+        rq.httpBody = jpeg
+        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+            let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
+            throw Err.api(msg)
+        }
+        let url = "\(base)/storage/v1/object/public/night-cards/\(path)"
+        _ = try await call("/rest/v1/nights", method: "PATCH",
+                           params: ["id": "eq.\(nightId)"],
+                           body: ["card_url": url], prefer: "return=minimal")
+        return url
+    }
+
     /// Given normalized phone numbers from the device's contacts, returns
     /// registered users whose phone matches — the basis for suggested friends.
     func matchContacts(phones: [String]) async throws -> [SBProfile] {

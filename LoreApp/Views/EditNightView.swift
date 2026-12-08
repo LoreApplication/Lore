@@ -11,6 +11,34 @@ struct EditNightView: View {
     @State private var stops: [StopDraft] = []
     @State private var loading = false
 
+    // Stop photos
+    @ObservedObject private var uploads = StopPhotoUploads.shared
+    /// Stop ids when the sheet opened; a stop's offset here is its best guess at `sort_order`.
+    @State private var openedStopIds: [String] = []
+    @State private var photoIndex = NightPhotoIndex()
+    /// A stop's picked photos are still loading. Save reads them once, then the sheet closes.
+    @State private var photosLoading = false
+
+    /// A seed night ("e1") or one whose insert never ran has no server row for photos to point at.
+    private var nightIsOnServer: Bool { isServerUUID(eveningId) }
+
+    /// Stops with no server row can't take photos (there's nothing for stop_id to reference), so
+    /// they show this instead of a picker. A stop added in this sheet never has one (saving doesn't
+    /// insert stops); for the rest it's only known once the stops fetch has worked. Without this, a
+    /// new stop's photos could be matched by name to a different stop.
+    private var photoBlockers: [String: String] {
+        guard nightIsOnServer else { return [:] }
+        var out: [String: String] = [:]
+        for s in stops {
+            if !openedStopIds.contains(s.tmpId) {
+                out[s.tmpId] = "This stop was added here and isn't on the server, so photos can't attach to it."
+            } else if photoIndex.stopsLoaded && photoIndex.serverStopIds[s.tmpId] == nil {
+                out[s.tmpId] = "This stop isn't on the server, so photos can't attach to it."
+            }
+        }
+        return out
+    }
+
     // Add-a-stop state
     @State private var newName = ""
     @State private var newCat: Category = .dinner
@@ -37,18 +65,36 @@ struct EditNightView: View {
                         .labelsHidden()
                     }
 
+                    StopPhotoRetryBanner(nightId: eveningId)
+
+                    // Photos on the night that aren't tied to a stop (older night-level photos).
+                    if let loose = photoIndex.unattached[eveningId], !loose.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            FieldLabel(label: "Night photos")
+                            PhotoStrip(urls: loose, size: 72)
+                        }
+                    }
+
                     // Existing stops, on the timeline
                     if !stops.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: Theme.spaceSM) {
                             FieldLabel(label: "Stops")
                             Text("Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
-                                .font(.system(size: 11.5)).foregroundColor(Theme.muted)
-                            TimelineSection(stops: $stops)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            if !nightIsOnServer {
+                                Text("Photos can't attach to this night. It only exists on this phone, so there's no server row to link them to.")
+                                    .font(Theme.caption)
+                                    .foregroundColor(Theme.textSecondary)
+                            }
+                            TimelineSection(stops: $stops,
+                                            savedPhotos: photoIndex.byStop,
+                                            photosEnabled: nightIsOnServer,
+                                            photoBlockers: photoBlockers)
                         }
                     }
 
                     // Add another stop
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Add a stop")
 
                         // Category picker
@@ -57,34 +103,34 @@ struct EditNightView: View {
                                 let on = newCat == cm
                                 Button(action: { newCat = cm }) {
                                     HStack(spacing: 5) {
-                                        Image(systemName: cm.icon).font(.system(size: 12))
-                                        Text(cm.label).font(.system(size: 12.5, weight: .semibold))
+                                        Image(systemName: cm.icon).font(Theme.caption)
+                                        Text(cm.label).font(Theme.caption).fontWeight(.semibold)
                                     }
-                                    .foregroundColor(on ? .white : Theme.muted)
+                                    .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                                     .padding(.horizontal, 11).padding(.vertical, 7)
-                                    .background(on ? Theme.rose : Color.white)
-                                    .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                                    .background(on ? Theme.accent : Theme.surface)
+                                    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                                     .clipShape(Capsule())
                                 }
                             }
                         }
 
                         // Search field
-                        HStack(spacing: 8) {
+                        HStack(spacing: Theme.spaceSM) {
                             ZStack(alignment: .trailing) {
                                 TextField("Search a place…", text: $newName)
-                                    .font(.system(size: 15))
-                                    .padding(12).padding(.trailing, searcher.isSearching ? 24 : 0)
-                                    .background(Color.white).cornerRadius(12)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                                    .font(Theme.body)
+                                    .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
+                                    .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                                     .onChange(of: newName) { _, q in searcher.update(query: q) }
                                 if searcher.isSearching {
                                     ProgressView().scaleEffect(0.7).padding(.trailing, 10)
                                 }
                             }
                             Button(action: addTypedStop) {
-                                Image(systemName: "plus").foregroundColor(.white)
-                                    .frame(width: 46, height: 46).background(Theme.ink).cornerRadius(12)
+                                Image(systemName: "plus").foregroundColor(Theme.background)
+                                    .frame(width: 46, height: 46).background(Theme.text).cornerRadius(Theme.radiusMD)
                             }
                         }
 
@@ -94,51 +140,63 @@ struct EditNightView: View {
                                 ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
                                     Button(action: { pickSuggestion(r) }) {
                                         HStack(spacing: 10) {
-                                            Image(systemName: r.category.icon).foregroundColor(Theme.rose)
-                                                .frame(width: 28, height: 28).background(Theme.blush).cornerRadius(8)
+                                            Image(systemName: r.category.icon).foregroundColor(Theme.accent)
+                                                .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 HStack(spacing: 6) {
-                                                    Text(r.name).font(.system(size: 14, weight: .semibold))
-                                                        .foregroundColor(Theme.ink).lineLimit(1)
+                                                    Text(r.name).font(Theme.body).fontWeight(.semibold)
+                                                        .foregroundColor(Theme.text).lineLimit(1)
                                                     if let tag = r.tag {
-                                                        Text(tag).font(.system(size: 11, weight: .semibold))
-                                                            .foregroundColor(Theme.rose)
+                                                        Text(tag).font(Theme.caption).fontWeight(.semibold)
+                                                            .foregroundColor(Theme.accent)
                                                     }
                                                 }
                                                 PlaceMeta(area: r.area, price: r.price)
                                             }
                                             Spacer()
-                                            Image(systemName: "plus").foregroundColor(Theme.muted)
+                                            Image(systemName: "plus").foregroundColor(Theme.textSecondary)
                                         }
-                                        .padding(.horizontal, 12).padding(.vertical, 10)
+                                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, 10)
                                     }
-                                    .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+                                    .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
                                 }
                             }
-                            .background(Color.white).cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                         }
                     }
 
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
-                                  disabled: loading || stops.contains(where: { $0.pending })) {
+                                  disabled: loading || photosLoading || stops.contains(where: { $0.pending })) {
                         save()
                     }
-                    .padding(.top, 4)
+                    .padding(.top, Theme.spaceXS)
                 }
                 .padding(18)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Edit night")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") { isPresented = false }
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                 }
             }
         }
         .onAppear { populate() }
+        .task(id: uploads.landed) { await loadPhotos() }
+    }
+
+    /// Saved photos for this night and its stops, plus the server id of each stop.
+    @MainActor
+    private func loadPhotos() async {
+        guard nightIsOnServer, let ev = model.db.evenings[eveningId] else { return }
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+        // A newer load replaced this one; its half-finished index would blank the strips.
+        guard !Task.isCancelled else { return }
+        photoIndex = index
     }
 
     private func populate() {
@@ -146,6 +204,7 @@ struct EditNightView: View {
         title = ev.title
         person = ev.person
         date = ev.date
+        openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = ev.stopIds.compactMap { sid -> StopDraft? in
             guard let v = model.db.items[sid] else { return nil }
             return StopDraft(tmpId: sid, name: v.name, category: v.category,
@@ -192,10 +251,26 @@ struct EditNightView: View {
         }
     }
 
+    @MainActor
     private func save() {
         loading = true
+        // Only stops that were on the night when the sheet opened can have a server row.
+        let picked = stops.filter { !$0.photos.isEmpty && openedStopIds.contains($0.tmpId) }
         model.updateNight(eveningId: eveningId, title: title, person: person,
                           date: date, stops: stops)
+        // updateNight doesn't touch server stops, so photos go against the stop rows fetched on
+        // open (matched by sort_order, then name). Stops without one wait in the retry list with a
+        // reason; the night is never inserted from here.
+        if nightIsOnServer && !picked.isEmpty {
+            let groups = picked.map { s in
+                StopPhotoGroup(localStopId: s.tmpId, stopName: s.name,
+                               sortOrder: openedStopIds.firstIndex(of: s.tmpId) ?? -1,
+                               stopId: photoIndex.serverStopIds[s.tmpId],
+                               jpegs: s.photos.compactMap { $0.uploadJPEG() })
+            }
+            uploads.stage(groups, nightId: eveningId)
+            uploads.retry(nightId: eveningId)
+        }
         loading = false
         isPresented = false
     }

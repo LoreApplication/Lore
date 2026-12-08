@@ -24,7 +24,7 @@ struct WantToDoView: View {
                 }
                 .padding(18)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .refreshable { await model.refresh() }
             .task { await model.refresh() }
             .navigationTitle("Want to do")
@@ -32,7 +32,7 @@ struct WantToDoView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { isPresented = false }
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                 }
             }
         }
@@ -63,38 +63,38 @@ struct WantToDoView: View {
                 ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
                     Button(action: { addResult(r) }) {
                         HStack(spacing: 10) {
-                            Image(systemName: r.category.icon).foregroundColor(Theme.rose)
-                                .frame(width: 28, height: 28).background(Theme.blush).cornerRadius(8)
+                            Image(systemName: r.category.icon).foregroundColor(Theme.accent)
+                                .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(8)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(r.name).font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(Theme.ink).lineLimit(1)
+                                    .foregroundColor(Theme.text).lineLimit(1)
                                 if let tag = r.tag {
-                                    Text(tag).font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(1)
+                                    Text(tag).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
                                 }
                             }
                             Spacer()
-                            Image(systemName: "bookmark").foregroundColor(Theme.muted)
+                            Image(systemName: "bookmark").foregroundColor(Theme.textSecondary)
                         }
                         .padding(.horizontal, 12).padding(.vertical, 10)
                     }
                     .disabled(adding)
-                    .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+                    .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
                 }
             }
-            .background(Color.white).cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .background(Theme.surface).cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
             .padding(.bottom, 8)
         } else if searcher.hasError {
             Text("Couldn't reach search. Type the name and tap Add.")
-                .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, 8)
         }
 
         if let err = addError {
-            Text(err).font(.system(size: 12.5)).foregroundColor(Theme.rose)
+            Text(err).font(.system(size: 12.5)).foregroundColor(Theme.accent)
                 .padding(.bottom, 8)
         } else if let info = notice {
-            Text(info).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+            Text(info).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, 8)
         }
 
@@ -109,15 +109,15 @@ struct WantToDoView: View {
     private var sortRow: some View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.up.arrow.down")
-                .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.muted)
+                .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.textSecondary)
             ForEach(WantToDoSort.allCases) { option in
                 let on = sort == option
                 Button(action: { sort = option }) {
                     Text(option.label).font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(on ? .white : Theme.muted)
+                        .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                         .padding(.horizontal, 11).padding(.vertical, 6)
-                        .background(on ? Theme.rose : Color.white)
-                        .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                        .background(on ? Theme.accent : Theme.surface)
+                        .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                         .clipShape(Capsule())
                 }
             }
@@ -133,9 +133,9 @@ struct WantToDoView: View {
         if let err = model.loadError {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Couldn't load your list. \(err)")
-                    .font(.system(size: 12.5)).foregroundColor(Theme.rose)
+                    .font(.system(size: 12.5)).foregroundColor(Theme.accent)
                 Button("Try again") { Task { await model.refresh() } }
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.rose)
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
             }
             .padding(.vertical, 8)
         }
@@ -150,7 +150,7 @@ struct WantToDoView: View {
             SectionLabel(n: open.count, unit: "to try")
             if open.isEmpty {
                 Text("Everything here is done. Add a place again to want it again.")
-                    .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                    .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                     .padding(.vertical, 6)
             }
             ForEach(open) { item in
@@ -168,9 +168,9 @@ struct WantToDoView: View {
 
     private var emptyState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "bookmark").font(.system(size: 26)).foregroundColor(Theme.line)
+            Image(systemName: "bookmark").font(.system(size: 26)).foregroundColor(Theme.border)
             Text("Nothing saved yet. Add a place above, or tap Save on a friend's night.")
-                .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -233,16 +233,16 @@ private struct WantToDoRow: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(item.isDone ? Theme.muted : Theme.rose)
+                    .foregroundColor(item.isDone ? Theme.textSecondary : Theme.accent)
                     .frame(width: 28, height: 28)
-                    .background(item.isDone ? Theme.line.opacity(0.5) : Theme.blush)
+                    .background(item.isDone ? Theme.border.opacity(0.5) : Theme.accentWash)
                     .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.placeName)
                         .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundColor(item.isDone ? Theme.muted : Theme.ink)
-                        .strikethrough(item.isDone, color: Theme.muted)
-                    Text(meta).font(.system(size: 11.5)).foregroundColor(Theme.muted)
+                        .foregroundColor(item.isDone ? Theme.textSecondary : Theme.text)
+                        .strikethrough(item.isDone, color: Theme.textSecondary)
+                    Text(meta).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
                 }
                 Spacer(minLength: 4)
                 if busy {
@@ -258,7 +258,7 @@ private struct WantToDoRow: View {
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(Theme.muted)
+                            .foregroundColor(Theme.textSecondary)
                             .frame(width: 30, height: 28)
                             .contentShape(Rectangle())
                     }
@@ -271,31 +271,31 @@ private struct WantToDoRow: View {
                     .font(.system(size: 14))
                     .lineLimit(1...4)
                     .padding(10)
-                    .background(Color.white).cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 1))
+                    .background(Theme.surface).cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border, lineWidth: 1))
                     .padding(.leading, 38)
                 HStack(spacing: 16) {
                     Spacer()
                     Button("Cancel") { editing = false; error = nil }
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.textSecondary)
                     Button("Save note") { saveNote() }
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.rose)
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
                         .disabled(busy)
                 }
             } else if let note = item.note, !note.isEmpty {
                 Text(note)
-                    .font(.system(size: 13)).foregroundColor(Theme.ink)
+                    .font(.system(size: 13)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 38)
             }
 
             if let error = error {
-                Text(error).font(.system(size: 12)).foregroundColor(Theme.rose)
+                Text(error).font(.system(size: 12)).foregroundColor(Theme.accent)
                     .padding(.leading, 38)
             }
         }
         .padding(.vertical, 10)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
     private var hasNote: Bool { !(item.note ?? "").isEmpty }
@@ -432,19 +432,19 @@ struct SaveToListButton: View {
     }
 
     private var foreground: Color {
-        if onDark { return .white }
-        return saved ? Theme.rose : Theme.muted
+        if onDark { return Theme.onAccent }
+        return saved ? Theme.accent : Theme.textSecondary
     }
 
     private var capsuleFill: Color {
         guard title != nil else { return .clear }
-        if onDark { return Color.white.opacity(0.18) }
-        return saved ? Theme.blush : Theme.paper
+        if onDark { return Theme.onAccent.opacity(0.18) }
+        return saved ? Theme.accentWash : Theme.surface
     }
 
     private var capsuleStroke: Color {
         guard title != nil, !onDark else { return .clear }
-        return saved ? Theme.rose : Theme.line
+        return saved ? Theme.accent : Theme.border
     }
 
     private func save() {
@@ -524,8 +524,8 @@ struct SaveStopsMenu: View {
     }
 
     private var foreground: Color {
-        if onDark { return .white }
-        return saved.isEmpty ? Theme.muted : Theme.rose
+        if onDark { return Theme.onAccent }
+        return saved.isEmpty ? Theme.textSecondary : Theme.accent
     }
 
     private func save(_ name: String) {

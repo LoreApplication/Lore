@@ -155,12 +155,12 @@ struct ShareCardEditor: View {
                     Spacer()
                     Text("\(picks.count) of \(picks.cap)")
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(picks.isFull ? Theme.rose : Theme.muted)
+                        .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
                         .monospacedDigit()
                 }
                 Text("Pick up to \(picks.cap), one per frame. Use the arrows to change the order.")
                     .font(.system(size: 11.5))
-                    .foregroundColor(Theme.muted)
+                    .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -172,7 +172,7 @@ struct ShareCardEditor: View {
             if let hint = pickHint {
                 Text(hint)
                     .font(.system(size: 12))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -184,7 +184,7 @@ struct ShareCardEditor: View {
     private func stripTitle(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11.5, weight: .semibold))
-            .foregroundColor(Theme.muted)
+            .foregroundColor(Theme.textSecondary)
     }
 
     /// The card's frames in collage order. The arrows move a photo one frame; x takes it off.
@@ -208,7 +208,7 @@ struct ShareCardEditor: View {
                     if let image = images[key] {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
-                        Theme.line
+                        Theme.border
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -242,12 +242,12 @@ struct ShareCardEditor: View {
     private func emptySlot(_ i: Int) -> some View {
         VStack(spacing: 4) {
             RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(Theme.muted.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                .strokeBorder(Theme.textSecondary.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     Text("\(i + 1)")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.muted.opacity(0.6))
+                        .foregroundColor(Theme.textSecondary.opacity(0.6))
                 }
             // Same height as the arrows under a picked photo, so the row keeps its height.
             Color.clear.frame(height: 28)
@@ -259,12 +259,14 @@ struct ShareCardEditor: View {
 
     private func moveButton(_ symbol: String, label: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            action()
+        } label: {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundColor(Theme.rose)
+                .foregroundColor(Theme.accent)
                 .frame(width: 28, height: 28)
-                .background(Theme.blush)
+                .background(Theme.accentWash)
                 .clipShape(Circle())
         }
         .disabled(!enabled)
@@ -278,7 +280,7 @@ struct ShareCardEditor: View {
             .font(.system(size: 11, weight: .bold))
             .foregroundColor(.white)
             .frame(width: 20, height: 20)
-            .background(Circle().fill(Theme.rose))
+            .background(Circle().fill(Theme.accent))
     }
 
     /// Photos already on the night, each captioned with its stop when it has one.
@@ -288,7 +290,7 @@ struct ShareCardEditor: View {
             if nightURLs.isEmpty {
                 Text("No photos on this night yet.")
                     .font(.system(size: 12))
-                    .foregroundColor(Theme.muted)
+                    .foregroundColor(Theme.textSecondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 8) {
@@ -323,7 +325,7 @@ struct ShareCardEditor: View {
             }
             Text("Library photos only go on this card. They aren't added to the night.")
                 .font(.system(size: 11))
-                .foregroundColor(Theme.muted)
+                .foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -339,9 +341,9 @@ struct ShareCardEditor: View {
             Text(picks.isFull ? "Full" : "Add")
                 .font(.system(size: 11, weight: .semibold))
         }
-        .foregroundColor(Theme.rose)
+        .foregroundColor(Theme.accent)
         .frame(width: Self.tileSize, height: Self.tileSize)
-        .background(Theme.blush)
+        .background(Theme.accentWash)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .opacity(picks.isFull || importing ? 0.5 : 1)
     }
@@ -362,11 +364,11 @@ struct ShareCardEditor: View {
                     if let image {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
-                        Theme.line
+                        Theme.border
                         if broken {
                             Image(systemName: "exclamationmark.triangle")
                                 .font(.system(size: 16))
-                                .foregroundColor(Theme.muted)
+                                .foregroundColor(Theme.textSecondary)
                         } else {
                             ProgressView()
                         }
@@ -376,7 +378,7 @@ struct ShareCardEditor: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay {
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(position == nil ? Color.clear : Theme.rose, lineWidth: 3)
+                        .stroke(position == nil ? Color.clear : Theme.accent, lineWidth: 3)
                 }
                 .overlay(alignment: .topTrailing) {
                     if let position {
@@ -389,7 +391,7 @@ struct ShareCardEditor: View {
                 if let caption {
                     Text(caption)
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                         .lineLimit(1)
                         .frame(width: Self.tileSize, alignment: .leading)
                 }

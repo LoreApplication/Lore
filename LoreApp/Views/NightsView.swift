@@ -10,6 +10,7 @@ struct NightsView: View {
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
+    @State private var rerankId: String? = nil
     @State private var showSearch = false
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
@@ -20,12 +21,19 @@ struct NightsView: View {
     }
 
     var body: some View {
+        let showScores = model.nightScoresVisible
+        let scores = model.eveningScores
         VStack(spacing: 10) {
             SectionLabel(n: rows.count, unit: "nights")
+            if !showScores {
+                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+            }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
-                NightCard(ev: ev, rank: i + 1, score: model.eveningScores[ev.id],
+                NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
                           db: model.db, fresh: model.justAdded == ev.id,
+                          bucket: model.db.eveningBucket[ev.id], showScore: showScores,
                           photoURLs: photosByNight[ev.id] ?? [])
+                    .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
@@ -48,7 +56,15 @@ struct NightsView: View {
                         }
                         .padding(10)
                     }
-                // Uploading / failed stop photos for this night, with Retry.
+                    .contextMenu {
+                        if model.rerankEnabled {
+                            Button { rerankId = ev.id } label: {
+                                Label("Re-rank", systemImage: "arrow.up.arrow.down")
+                            }
+                        }
+                        Button { editingId = ev.id } label: { Label("Edit", systemImage: "pencil") }
+                        Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    }
                 StopPhotoRetryBanner(nightId: ev.id)
             }
         }
@@ -84,6 +100,16 @@ struct NightsView: View {
                              set: { if !$0 { recapId = nil } }
                            ))
         }
+        .sheet(item: Binding(
+            get: { rerankId.map { IdentifiableString(value: $0) } },
+            set: { rerankId = $0?.value }
+        )) { item in
+            RerankView(target: .night(item.value), model: model,
+                       isPresented: Binding(
+                        get: { rerankId != nil },
+                        set: { if !$0 { rerankId = nil } }
+                       ))
+        }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: { showSearch = true }) {
@@ -109,9 +135,11 @@ struct NightsView: View {
             let urls = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: ev.id)) ?? []
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
-                score: model.eveningScores[ev.id],
+                // Hidden until night scores unlock; a nil score hides the number on the card.
+                score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatDateLabel(ev.date),
-                venues: venues, photoURLs: urls
+                venues: venues, photoURLs: urls,
+                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
             preparingShare = false
             showShareCard = true
@@ -138,10 +166,13 @@ struct NightCard: View {
     let score: Double?
     let db: AppDatabase
     let fresh: Bool
+    var bucket: Bucket? = nil
+    /// False until night scores unlock: the pill shows Loved / Fine / Meh instead of a number.
+    var showScore: Bool = true
     var photoURLs: [String] = []
 
     var body: some View {
-        let band = bandForScore(score)
+        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
         HStack(alignment: .top, spacing: 10) {
             VStack {
                 if rank <= 3 {
@@ -170,7 +201,9 @@ struct NightCard: View {
                 }
             }
             Spacer(minLength: 0)
-            ScorePill(score: score, band: band)
+            // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
+            ScorePill(score: (showScore || bucket != nil) ? score : nil,
+                      band: band, hidden: !showScore)
         }
         .padding(Theme.spaceMD)
         .background(Theme.surface)

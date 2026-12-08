@@ -7,7 +7,12 @@ struct SpotsView: View {
     @State private var photosByStop: [String: [String]] = [:]
     @State private var detailSpot: Venue? = nil
     var body: some View {
+        let showScores = model.stopScoresVisible
+        let scores = model.venueScores
         VStack(alignment: .leading, spacing: 22) {
+            if !showScores {
+                ScoreUnlockHint(remaining: model.stopsToUnlockScores, unit: "spots")
+            }
             ForEach(Category.allCases) { cat in
                 let ids = model.db.catRanks[cat] ?? []
                 if !ids.isEmpty {
@@ -22,7 +27,7 @@ struct SpotsView: View {
                         ForEach(Array(ids.enumerated()), id: \.element) { i, id in
                             if let v = model.db.items[id] {
                                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
-                                        score: model.venueScores[id],
+                                        score: scores[id], showScore: showScores,
                                         photoURLs: photosByStop[id] ?? [])
                                     .contentShape(Rectangle())
                                     .onTapGesture { detailSpot = v }
@@ -58,6 +63,8 @@ struct SpotRow: View {
     let v: Venue
     let ev: Evening?
     let score: Double?
+    /// False until stop scores unlock: the pill shows Loved / Fine / Meh instead of a number.
+    var showScore: Bool = true
     var photoURLs: [String] = []
     var body: some View {
         HStack(spacing: 10) {
@@ -79,7 +86,9 @@ struct SpotRow: View {
             }
             Spacer(minLength: 0)
             SaveToListButton(draft: WantToDoDraft(placeName: v.name))
-            ScorePill(score: score, band: bandForScore(score), small: true)
+            ScorePill(score: score,
+                      band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
+                      small: true, hidden: !showScore)
         }
         .padding(.vertical, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)

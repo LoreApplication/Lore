@@ -91,10 +91,19 @@ struct ProfileView: View {
                 .buttonStyle(.plain)
             }
             HStack(spacing: 10) {
-                StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night", value: String(format: "%.1f", st.avg), accent: true)
-                StatCard(icon: "trophy", label: "Top night",
-                         value: st.best.flatMap { model.eveningScores[$0.id] }.map { String(format: "%.1f", $0) } ?? "—",
-                         sub: st.best?.title)
+                if model.nightScoresVisible {
+                    StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night", value: String(format: "%.1f", st.avg), accent: true)
+                    StatCard(icon: "trophy", label: "Top night",
+                             value: st.best.flatMap { model.eveningScores[$0.id] }.map { String(format: "%.1f", $0) } ?? "—",
+                             sub: st.best?.title)
+                } else {
+                    // Night scores are still locked: no numbers, just your #1 night.
+                    let top = model.db.eveningRank.first { model.db.eveningBucket[$0] != nil }
+                        .flatMap { model.db.evenings[$0] }
+                    StatCard(icon: "lock", label: "Avg night", value: "—", accent: true)
+                    StatCard(icon: "trophy", label: "Top night", value: top != nil ? "#1" : "—",
+                             sub: top?.title)
+                }
             }
             .padding(.top, 10).padding(.bottom, 20)
 

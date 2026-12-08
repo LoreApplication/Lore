@@ -44,7 +44,22 @@
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
 		CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD969FBF30C7ABB600090738 /* TimelineSection.swift */; };
 		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
+		RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKCFG0012FF7600100395BE1 /* RankingConfig.swift */; };
+		RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKENG0012FF7600100395BE1 /* RankingEngine.swift */; };
+		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
+		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
+		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		RKTST00A2FF7600100395BE1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FC968301A2B41678751E23C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD55D023AD674FD1B944C5DC;
+			remoteInfo = LoreApp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		00364E1673C54BA19EEBDD24 /* LoreApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreApp.swift; sourceTree = "<group>"; };
@@ -86,6 +101,12 @@
 		FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModel.swift; sourceTree = "<group>"; };
 		IN0100012FF7600100395BE1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		PH0100012FF7600100395BE1 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
+		RKCFG0012FF7600100395BE1 /* RankingConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingConfig.swift; sourceTree = "<group>"; };
+		RKENG0012FF7600100395BE1 /* RankingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngine.swift; sourceTree = "<group>"; };
+		RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoreAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
+		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
+		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -97,6 +118,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		RKTST0042FF7600100395BE1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -104,6 +132,7 @@
 			isa = PBXGroup;
 			children = (
 				E42A1AE622D145AE9290B833 /* LoreApp.app */,
+				RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -131,6 +160,7 @@
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
+				RRANK0012FF7600100395BE1 /* RerankView.swift */,
 				E2A6C08F3B154D7E96D4F1A9 /* WantToDoView.swift */,
 			);
 			path = Views;
@@ -140,9 +170,19 @@
 			isa = PBXGroup;
 			children = (
 				D4D3853AC58F485F8069C05F /* LoreApp */,
+				RKTST00C2FF7600100395BE1 /* LoreAppTests */,
 				CD2E67E32FF1DA47004A59CE /* Frameworks */,
 				021987877650470B91343AE3 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		RKTST00C2FF7600100395BE1 /* LoreAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
+				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
+			);
+			path = LoreAppTests;
 			sourceTree = "<group>";
 		};
 		CD2E67E32FF1DA47004A59CE /* Frameworks */ = {
@@ -165,6 +205,8 @@
 				86C58B142B5B46AA9D954454 /* Models.swift */,
 				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
+				RKCFG0012FF7600100395BE1 /* RankingConfig.swift */,
+				RKENG0012FF7600100395BE1 /* RankingEngine.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
@@ -197,6 +239,23 @@
 			productReference = E42A1AE622D145AE9290B833 /* LoreApp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		RKTST0012FF7600100395BE1 /* LoreAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = RKTST0092FF7600100395BE1 /* Build configuration list for PBXNativeTarget "LoreAppTests" */;
+			buildPhases = (
+				RKTST0032FF7600100395BE1 /* Sources */,
+				RKTST0042FF7600100395BE1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				RKTST00B2FF7600100395BE1 /* PBXTargetDependency */,
+			);
+			name = LoreAppTests;
+			productName = LoreAppTests;
+			productReference = RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -209,6 +268,10 @@
 				TargetAttributes = {
 					DD55D023AD674FD1B944C5DC = {
 						CreatedOnToolsVersion = 15.3;
+					};
+					RKTST0012FF7600100395BE1 = {
+						CreatedOnToolsVersion = 15.3;
+						TestTargetID = DD55D023AD674FD1B944C5DC;
 					};
 				};
 			};
@@ -226,6 +289,7 @@
 			projectRoot = "";
 			targets = (
 				DD55D023AD674FD1B944C5DC /* LoreApp */,
+				RKTST0012FF7600100395BE1 /* LoreAppTests */,
 			);
 		};
 /* End PBXProject section */
@@ -279,12 +343,32 @@
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
+				RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */,
+				RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */,
+				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToDoModel.swift in Sources */,
 				3D8B71E0C5F24A69B07E2C46 /* WantToDoView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		RKTST0032FF7600100395BE1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
+				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		RKTST00B2FF7600100395BE1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD55D023AD674FD1B944C5DC /* LoreApp */;
+			targetProxy = RKTST00A2FF7600100395BE1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		352E007D3DFD4D20861EEA79 /* Debug */ = {
@@ -457,6 +541,42 @@
 			};
 			name = Release;
 		};
+		RKTST0072FF7600100395BE1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LoreApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LoreApp";
+			};
+			name = Debug;
+		};
+		RKTST0082FF7600100395BE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LoreApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LoreApp";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -474,6 +594,15 @@
 			buildConfigurations = (
 				72C94C47F1DB4473B7EB952B /* Debug */,
 				6EC745FCD55449BA9071C415 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		RKTST0092FF7600100395BE1 /* Build configuration list for PBXNativeTarget "LoreAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				RKTST0072FF7600100395BE1 /* Debug */,
+				RKTST0082FF7600100395BE1 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

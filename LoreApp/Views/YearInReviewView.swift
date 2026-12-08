@@ -49,7 +49,7 @@ struct YearInReviewView: View {
                     }
 
                     if hasNights {
-                        YearReviewContent(review: review, calendar: calendar)
+                        YearReviewContent(review: review, calendar: calendar, showScores: model.nightScoresVisible)
                     } else if history.isFirstLoad {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
                     } else {
@@ -93,6 +93,7 @@ struct YearInReviewView: View {
 private struct YearReviewContent: View {
     let review: YearReview
     let calendar: Calendar
+    let showScores: Bool
 
     var body: some View {
         let st = review.stats
@@ -105,7 +106,7 @@ private struct YearReviewContent: View {
             }
             HStack(spacing: 10) {
                 StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
-                         value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
+                         value: showScores ? scoreText(st.avg) : "—", accent: true)
                 StatCard(icon: "flame", label: "Longest weekly streak",
                          value: st.longestStreak.map { "\($0)" } ?? "—")
             }
@@ -147,7 +148,7 @@ private struct YearReviewContent: View {
             section("NIGHTS TO REMEMBER") {
                 VStack(spacing: 10) {
                     ForEach(Array(review.topNights.enumerated()), id: \.element.id) { i, night in
-                        YearNightCard(night: night, rank: i + 1)
+                        YearNightCard(night: night, rank: i + 1, showScores: showScores)
                     }
                 }
             }
@@ -155,7 +156,7 @@ private struct YearReviewContent: View {
 
         if let rough = review.roughOne {
             section("AND A ROUGH ONE") {
-                YearNightCard(night: rough, rank: nil)
+                YearNightCard(night: rough, rank: nil, showScores: showScores)
             }
         }
     }
@@ -296,6 +297,7 @@ private struct YearNightCard: View {
     let night: StatNight
     /// Position within the year. Nil hides the rank column.
     let rank: Int?
+    let showScores: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -328,7 +330,7 @@ private struct YearNightCard: View {
                 }
             }
             Spacer(minLength: 0)
-            ScorePill(score: night.score, band: bandForScore(night.score), hidden: !model.nightScoresVisible)
+            ScorePill(score: night.score, band: bandForScore(night.score), hidden: !showScores)
         }
         .padding(12)
         .background(Theme.surface)

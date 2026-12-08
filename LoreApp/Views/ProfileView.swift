@@ -347,18 +347,17 @@ struct StatBarRow<Lead: View>: View {
     }
 }
 
-/// Nights per score band. Colors come from `BANDS`, never picked here.
+/// Nights per score band. Colors come from `band(for:)`, never picked here.
 struct ScoreBandBars: View {
     let counts: [Bucket: Int]
     var body: some View {
         let maxCount = max(1, counts.values.max() ?? 1)
         VStack(spacing: 10) {
             ForEach([Bucket.loved, .fine, .meh], id: \.self) { bucket in
-                if let band = BANDS[bucket] {
-                    StatBarRow(label: band.label, count: counts[bucket] ?? 0, maxCount: maxCount,
-                               fill: band.color, labelWidth: 76) {
-                        Circle().fill(band.color).frame(width: 9, height: 9)
-                    }
+                let band = band(for: bucket)
+                StatBarRow(label: band.label, count: counts[bucket] ?? 0, maxCount: maxCount,
+                           fill: band.color, labelWidth: 76) {
+                    Circle().fill(band.color).frame(width: 9, height: 9)
                 }
             }
         }

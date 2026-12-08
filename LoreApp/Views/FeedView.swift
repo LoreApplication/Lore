@@ -123,7 +123,7 @@ struct FeedView: View {
 
     private func binding(for id: String) -> Binding<FeedPost> {
         Binding(
-            get: { posts.first { $0.id == id } ?? posts[0] },
+            get: { posts.first { $0.id == id } ?? posts.first ?? FEED[0] },
             set: { newVal in if let i = posts.firstIndex(where: { $0.id == id }) { posts[i] = newVal } }
         )
     }

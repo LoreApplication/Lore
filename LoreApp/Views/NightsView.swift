@@ -3,55 +3,56 @@ import SwiftUI
 struct NightsView: View {
     @ObservedObject var model: AppModel
     @State private var editingId: String? = nil
+    @ObservedObject private var uploads = StopPhotoUploads.shared
+    /// Every saved photo of each night (night-level and stop photos), by night id.
+    @State private var photosByNight: [String: [String]] = [:]
+    @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
     @State private var rerankId: String? = nil
+    @State private var showSearch = false
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
+
+    /// Reload photos when a night is added or removed, or an upload lands.
+    private var photoReloadKey: String {
+        "\(uploads.landed)|" + rows.map { $0.id }.joined(separator: ",")
+    }
 
     var body: some View {
         let showScores = model.nightScoresVisible
         let scores = model.eveningScores
-        // A List (styled to look like the old stack of cards) so rows get swipe actions.
-        List {
-            VStack(spacing: 4) {
-                SectionLabel(n: rows.count, unit: "nights")
-                if !showScores {
-                    ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
-                        .padding(.bottom, 4)
-                }
+        VStack(spacing: 10) {
+            SectionLabel(n: rows.count, unit: "nights")
+            if !showScores {
+                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
             }
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
                           db: model.db, fresh: model.justAdded == ev.id,
-                          bucket: model.db.eveningBucket[ev.id], showScore: showScores)
+                          bucket: model.db.eveningBucket[ev.id], showScore: showScores,
+                          photoURLs: photosByNight[ev.id] ?? [])
                     .contentShape(Rectangle())
-                    .onTapGesture { editingId = ev.id }
+                    .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
                             Button(action: { prepareShare(ev) }) {
                                 Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.rose)
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
                                     .frame(width: 30, height: 30)
-                                    .background(Theme.blush)
+                                    .background(Theme.accentWash)
                                     .clipShape(Circle())
                             }
-                            .buttonStyle(.borderless)
                             Button(action: { editingId = ev.id }) {
                                 Image(systemName: "pencil")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.muted)
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.textSecondary)
                                     .frame(width: 30, height: 30)
-                                    .background(Theme.paper)
+                                    .background(Theme.background)
                                     .clipShape(Circle())
                             }
-                            .buttonStyle(.borderless)
                         }
                         .padding(10)
                     }
@@ -64,26 +65,11 @@ struct NightsView: View {
                         Button { editingId = ev.id } label: { Label("Edit", systemImage: "pencil") }
                         Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        if model.rerankEnabled {
-                            Button { rerankId = ev.id } label: {
-                                Label("Re-rank", systemImage: "arrow.up.arrow.down")
-                            }
-                            .tint(Theme.rose)
-                        }
-                    }
-                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                StopPhotoRetryBanner(nightId: ev.id)
             }
-
-            // Room above the tab bar, as the old bottom padding gave.
-            Color.clear.frame(height: 80)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .task(id: photoReloadKey) { await loadPhotos() }
         .overlay {
             if preparingShare {
                 ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
@@ -105,6 +91,16 @@ struct NightsView: View {
             }
         }
         .sheet(item: Binding(
+            get: { recapId.map { IdentifiableString(value: $0) } },
+            set: { recapId = $0?.value }
+        )) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(
+                             get: { recapId != nil },
+                             set: { if !$0 { recapId = nil } }
+                           ))
+        }
+        .sheet(item: Binding(
             get: { rerankId.map { IdentifiableString(value: $0) } },
             set: { rerankId = $0?.value }
         )) { item in
@@ -113,6 +109,16 @@ struct NightsView: View {
                         get: { rerankId != nil },
                         set: { if !$0 { rerankId = nil } }
                        ))
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showSearch = true }) {
+                    Image(systemName: "magnifyingglass").foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .sheet(isPresented: $showSearch) {
+            SearchView(model: model, isPresented: $showSearch)
         }
     }
 
@@ -139,6 +145,14 @@ struct NightsView: View {
             showShareCard = true
         }
     }
+
+    @MainActor
+    private func loadPhotos() async {
+        let index = await SupabaseAPI.shared.photoIndex(for: rows, db: model.db, perStop: false)
+        // A newer load replaced this one; its half-finished index would blank the strips.
+        guard !Task.isCancelled else { return }
+        photosByNight = index.byNight
+    }
 }
 
 private struct IdentifiableString: Identifiable {
@@ -155,6 +169,7 @@ struct NightCard: View {
     var bucket: Bucket? = nil
     /// False until night scores unlock: the pill shows Loved / Fine / Meh instead of a number.
     var showScore: Bool = true
+    var photoURLs: [String] = []
 
     var body: some View {
         let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
@@ -162,37 +177,39 @@ struct NightCard: View {
             VStack {
                 if rank <= 3 {
                     Image(systemName: "trophy.fill")
-                        .foregroundColor([Theme.amber, Color(hex: "B0A8A0"),
-                                         Color(hex: "C8956A")][rank - 1])
-                        .font(.system(size: 15))
+                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
+                        .font(Theme.body)
                 } else {
                     Text("#\(rank)")
-                        .font(.system(size: 15, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.muted)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ev.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.ink)
-                (Text("with ").foregroundColor(Theme.muted) +
-                 Text(ev.person).foregroundColor(Theme.wine).fontWeight(.semibold) +
-                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.muted))
-                    .font(.system(size: 12))
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                (Text("with ").foregroundColor(Theme.textSecondary) +
+                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                    .font(Theme.caption)
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
+                if !photoURLs.isEmpty {
+                    PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
+                }
             }
             Spacer(minLength: 0)
             // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
             ScorePill(score: (showScore || bucket != nil) ? score : nil,
                       band: band, hidden: !showScore)
         }
-        .padding(12)
-        .background(Theme.cream)
-        .cornerRadius(16)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16)
-            .stroke(fresh ? Theme.rose : Theme.line, lineWidth: fresh ? 2 : 1))
+            .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
     }
 }
 

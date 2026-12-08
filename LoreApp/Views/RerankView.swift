@@ -37,7 +37,7 @@ struct RerankView: View {
 
             if !session.isValid {
                 Text("This item isn't in your rankings anymore.")
-                    .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                 Spacer()
             } else {
                 if session.mode == "triage" || session.mode == "eveningTriage" {
@@ -65,7 +65,7 @@ struct RerankView: View {
             }
         }
         .padding(18)
-        .background(Theme.paper.ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
         .onChange(of: session.finished) { _, finished in
             guard finished else { return }
             model.applyRerank(session.work)

@@ -34,9 +34,9 @@ struct Band {
 func band(for bucket: Bucket, config: RankingConfig = .standard) -> Band {
     let r = config.range(for: bucket)
     switch bucket {
-    case .loved: return Band(key: .loved, label: "Loved it", hi: r.high, lo: r.low, color: Theme.rose)
-    case .fine: return Band(key: .fine, label: "It was fine", hi: r.high, lo: r.low, color: Theme.amber)
-    case .meh: return Band(key: .meh, label: "Not great", hi: r.high, lo: r.low, color: Theme.muted)
+    case .loved: return Band(key: .loved, label: "Loved it", hi: r.high, lo: r.low, color: Theme.loved)
+    case .fine: return Band(key: .fine, label: "It was fine", hi: r.high, lo: r.low, color: Theme.fine)
+    case .meh: return Band(key: .meh, label: "Not great", hi: r.high, lo: r.low, color: Theme.meh)
     }
 }
 

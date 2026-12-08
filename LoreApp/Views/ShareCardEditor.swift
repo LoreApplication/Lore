@@ -55,7 +55,7 @@ struct ShareCardEditor: View {
                     .padding(.horizontal, 20)
 
                     if let status = status {
-                        Text(status).font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                        Text(status).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                     }
 
                     VStack(spacing: 10) {
@@ -66,19 +66,19 @@ struct ShareCardEditor: View {
                             Button(action: { saveToNight() }) {
                                 Text(saving ? "Saving…" : "Save to this night")
                                     .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundColor(Theme.rose)
+                                    .foregroundColor(Theme.accent)
                             }
                         }
                     }
                     .padding(.horizontal, 20).padding(.bottom, 24)
                 }
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Share card")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.muted)
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
             .task { await loadPhotos() }
@@ -92,10 +92,10 @@ struct ShareCardEditor: View {
         Button(action: action) {
             Text(label)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(on ? .white : Theme.ink)
+                .foregroundColor(on ? Theme.onAccent : Theme.text)
                 .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(on ? Theme.rose : Color.white)
-                .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                .background(on ? Theme.accent : Theme.surface)
+                .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                 .clipShape(Capsule())
         }
     }

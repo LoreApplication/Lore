@@ -6,7 +6,7 @@ struct FeedView: View {
     @State private var usingMockData = true
     @State private var showFindFriends = false
     @State private var showShare = false
-    @State private var inviteURL: String = "https://lore.app/invite"
+    @State private var inviteCode: String? = nil
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
 
@@ -79,7 +79,9 @@ struct FeedView: View {
         .task { await loadFeed() }
         .task { await loadInviteCode(); await loadSuggested() }
         .sheet(isPresented: $showShare) {
-            ShareSheet(items: [inviteShareText()])
+            // Read the saved code here as well: `inviteCode` isn't used in `body`, so this
+            // closure can still hold the nil from before the code loaded.
+            ShareSheet(items: [Invite.message(code: SupabaseAPI.shared.myInviteCode ?? inviteCode)])
         }
         .sheet(isPresented: $showFindFriends) {
             NavigationStack {
@@ -96,13 +98,9 @@ struct FeedView: View {
         }
     }
 
-    private func inviteShareText() -> String {
-        "Join me on Lore — log your nights out and see your friends' too.\n\n\(inviteURL)"
-    }
-
     private func loadInviteCode() async {
         if let code = await SupabaseAPI.shared.fetchMyInviteCode() {
-            inviteURL = "https://lore.app/invite?code=\(code)"
+            inviteCode = code
         }
     }
 

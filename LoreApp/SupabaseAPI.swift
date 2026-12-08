@@ -441,15 +441,25 @@ final class SupabaseAPI {
     /// registered users whose phone matches — the basis for suggested friends.
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
         guard let uid = userId, !phones.isEmpty else { return [] }
-        // Supabase `in` filter; cap to avoid an over-long URL.
-        let capped = Array(phones.prefix(300))
-        let list = capped.map { "\"\($0)\"" }.joined(separator: ",")
-        let data = try await call("/rest/v1/users", params: [
-            "phone": "in.(\(list))",
-            "id": "neq.\(uid)",
-            "select": "id,username,phone,display_name,bio,avatar_url,taste_tags"
-        ])
-        return try decode([SBProfile].self, data)
+        // Supabase `in` filter, sent in batches. One URL can't hold a whole address
+        // book, and any number left unchecked makes a friend who's already on Lore
+        // look like someone to invite.
+        let batchSize = 300
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for start in stride(from: 0, to: phones.count, by: batchSize) {
+            let batch = phones[start..<min(start + batchSize, phones.count)]
+            let list = batch.map { "\"\($0)\"" }.joined(separator: ",")
+            let data = try await call("/rest/v1/users", params: [
+                "phone": "in.(\(list))",
+                "id": "neq.\(uid)",
+                "select": "id,username,phone,display_name,bio,avatar_url,taste_tags"
+            ])
+            for user in try decode([SBProfile].self, data) where seen.insert(user.id).inserted {
+                found.append(user)
+            }
+        }
+        return found
     }
 
     func searchUsers(_ query: String) async throws -> [SBProfile] {

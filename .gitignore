@@ -28,3 +28,4 @@ GoogleService-Info.plist
 *.p12
 *.mobileprovision
 .env
+.lore-test-login.txt

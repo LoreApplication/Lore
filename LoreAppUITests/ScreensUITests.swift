@@ -90,17 +90,21 @@ final class ScreensUITests: XCTestCase {
         pause(0.6)
         shot("feed-post")
 
-        if tapContains("Find Friends", timeout: 6) {
+        app.swipeDown()
+        pause(0.3)
+        if app.buttons["Find Friends"].firstMatch.waitForExistence(timeout: 4) {
+            app.buttons["Find Friends"].firstMatch.tap()
             _ = app.staticTexts["Sync contacts"].waitForExistence(timeout: 6)
                 || app.navigationBars["Find Friends"].waitForExistence(timeout: 4)
             pause(0.4)
             shot("find-friends")
-            tapExact("Done", timeout: 4)
+            if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
         } else {
             notes.append("could not open Find Friends")
         }
 
-        if tapContains("Invite friends to Lore", timeout: 6) {
+        if app.buttons["Invite friends to Lore"].firstMatch.waitForExistence(timeout: 4) {
+            app.buttons["Invite friends to Lore"].firstMatch.tap()
             pause(2.0)
             shot("invite-share")
             dismissShareSheet()
@@ -381,8 +385,8 @@ final class ScreensUITests: XCTestCase {
         } else {
             notes.append("friend picker had no follow to select")
         }
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
-        else if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+        else if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap() }
         _ = app.staticTexts["New night out"].waitForExistence(timeout: 4)
     }
 
@@ -467,7 +471,7 @@ final class ScreensUITests: XCTestCase {
     }
 
     private func openNightRecap() {
-        let title = app.staticTexts["Pizza in Brooklyn"]
+        let title = app.staticTexts.matching(NSPredicate(format: "label == %@", "Pizza in Brooklyn")).firstMatch
         guard title.waitForExistence(timeout: 4) else {
             notes.append("could not tap the night")
             return
@@ -543,7 +547,7 @@ final class ScreensUITests: XCTestCase {
         pause(0.8)
         if opened { shot("photo-picker") }
         else { notes.append("photo picker did not appear"); return }
-        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap() }
         else { app.swipeDown() }
         _ = app.navigationBars["Share card"].waitForExistence(timeout: 4)
     }
@@ -652,7 +656,7 @@ final class ScreensUITests: XCTestCase {
         }
         pause(0.5)
         shot("spots")
-        let spot = app.staticTexts["Lucali"]
+        let spot = app.staticTexts.matching(NSPredicate(format: "label == %@", "Lucali")).firstMatch
         if spot.waitForExistence(timeout: 3) {
             spot.tap()
             if app.navigationBars["Spot"].waitForExistence(timeout: 6) {
@@ -764,9 +768,9 @@ final class ScreensUITests: XCTestCase {
     }
 
     private func closeSheet() {
-        if app.buttons["xmark"].exists { app.buttons["xmark"].tap(); return }
-        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap(); return }
-        if app.buttons["Done"].exists { app.buttons["Done"].tap() }
+        if app.buttons["xmark"].firstMatch.exists { app.buttons["xmark"].firstMatch.tap(); return }
+        if app.buttons["Cancel"].firstMatch.exists { app.buttons["Cancel"].firstMatch.tap(); return }
+        if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
     }
 
     private func dismissShareSheet() {
@@ -866,7 +870,7 @@ final class ScreensUITests: XCTestCase {
     /// button hidden under the keyboard does not press it.
     @discardableResult
     private func tapVisible(_ label: String, timeout: TimeInterval) -> Bool {
-        let el = app.buttons[label]
+        let el = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
         guard el.waitForExistence(timeout: timeout) else { return false }
         el.tap()
         return true

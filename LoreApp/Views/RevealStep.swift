@@ -33,7 +33,11 @@ struct RankStepView: View {
             }
 
             if session.mode == "compare", let cards = session.compareCards() {
-                CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard) { newWins in
+                CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
+                                canUndo: session.canUndo,
+                                onUndo: { session.undoCompare() },
+                                onSkip: { session.skipCompare() },
+                                onTooTough: { session.tooTough() }) { newWins in
                     session.answerCompare(newIsBetter: newWins)
                 }
             }
@@ -95,19 +99,19 @@ struct TriageCardView: View {
 
             VStack(spacing: 9) {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
-                    let band = BANDS[b]!
+                    let info = band(for: b)
                     Button(action: { onPick(b) }) {
                         HStack(spacing: 10) {
-                            Circle().fill(band.color).frame(width: 9, height: 9)
-                            Text(band.label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                            Circle().fill(info.color).frame(width: 9, height: 9)
+                            Text(info.label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                             Spacer()
                             if seed == b {
-                                Text("suggested").font(.system(size: 11, weight: .semibold)).foregroundColor(band.color)
+                                Text("suggested").font(.system(size: 11, weight: .semibold)).foregroundColor(info.color)
                             }
                         }
                         .padding(14)
-                        .background(seed == b ? band.color.opacity(0.08) : Color.white)
-                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(band.color, lineWidth: 1.5))
+                        .background(seed == b ? info.color.opacity(0.08) : Color.white)
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(info.color, lineWidth: 1.5))
                         .cornerRadius(13)
                     }
                 }
@@ -119,6 +123,10 @@ struct TriageCardView: View {
 struct CompareCardView: View {
     let newCard: CardData
     let oppCard: CardData
+    var canUndo: Bool = false
+    var onUndo: () -> Void = {}
+    var onSkip: () -> Void = {}
+    var onTooTough: () -> Void = {}
     let onChoose: (Bool) -> Void
 
     var body: some View {
@@ -132,6 +140,17 @@ struct CompareCardView: View {
                 Text("vs").font(.system(size: 13, design: .serif)).italic().foregroundColor(Theme.muted)
                 ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
             }
+            HStack(spacing: 28) {
+                Button(action: onUndo) {
+                    Text("Undo").foregroundColor(canUndo ? Theme.wine : Theme.muted.opacity(0.5))
+                }
+                .disabled(!canUndo)
+                Button(action: onSkip) { Text("Skip").foregroundColor(Theme.wine) }
+                Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.wine) }
+            }
+            .font(.system(size: 12.5))
+            .frame(maxWidth: .infinity)
+            .padding(.top, 16)
             Spacer()
         }
     }
@@ -176,7 +195,7 @@ struct RevealStepView: View {
     let onDone: () -> Void
     var body: some View {
         let band = bandForScore(result.nightScore)
-        let delta = ((result.nightScore - result.aggregate) * 10).rounded() / 10
+        let delta = RankingEngine.roundScore(result.nightScore - result.aggregate)
         ScrollView {
             VStack(spacing: 0) {
                 Text("YOUR NIGHT WITH \(result.person.uppercased())")

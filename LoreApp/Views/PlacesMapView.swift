@@ -91,10 +91,6 @@ func pinColor(forScore score: Double?) -> Color {
     pinColor(for: bandForScore(score).key)
 }
 
-private func scoreText(_ score: Double?) -> String {
-    score.map { String(format: "%.1f", $0) } ?? "—"
-}
-
 // MARK: - Map
 
 struct PlacesMapView: View {

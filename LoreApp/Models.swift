@@ -52,6 +52,8 @@ struct Venue: Identifiable, Codable {
     var subtype: String?
     var area: String?
     var price: Int?
+    /// Minutes since midnight on the night's timeline (optional for older data).
+    var timeMinutes: Int? = nil
 }
 
 struct Evening: Identifiable, Codable {

@@ -42,9 +42,11 @@ struct SBStopRow: Codable {
     let area: String?
     let highlight: Bool
     let sortOrder: Int?
+    let timeMinutes: Int?
     enum CodingKeys: String, CodingKey {
         case id, name, category, subtype, area, highlight
         case sortOrder = "sort_order"
+        case timeMinutes = "time_minutes"
     }
 }
 
@@ -264,7 +266,7 @@ final class SupabaseAPI {
     // MARK: Nights + Stops
 
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool)]) async throws {
+                   stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)]) async throws {
         guard let uid = userId else { return }
         var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
         if let s = score { nb["score"] = s }
@@ -276,6 +278,7 @@ final class SupabaseAPI {
                                     "highlight": s.highlight, "sort_order": i]
             if let sub = s.subtype { d["subtype"] = sub }
             if let a = s.area { d["area"] = a }
+            if let t = s.timeMinutes { d["time_minutes"] = t }
             return d
         }
         _ = try await call("/rest/v1/stops", method: "POST", body: sb, prefer: "return=minimal")

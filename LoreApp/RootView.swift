@@ -49,10 +49,10 @@ final class AppModel: ObservableObject {
         justAdded = addedId
         if let ev = next.evenings[addedId] {
             let score = eveningScores[addedId]
-            let stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool)] =
+            let stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)] =
                 ev.stopIds.compactMap { sid in
                     guard let v = next.items[sid] else { return nil }
-                    return (v.name, v.category, v.subtype, v.area, next.highlights.contains(sid))
+                    return (v.name, v.category, v.subtype, v.area, next.highlights.contains(sid), v.timeMinutes)
                 }
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             Task {
@@ -90,12 +90,14 @@ final class AppModel: ObservableObject {
         for s in stops {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
+            next.items[s.tmpId]?.timeMinutes = s.timeMinutes
         }
 
         for s in stops where next.items[s.tmpId] == nil {
             next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
                                         eveningId: eveningId, bucket: nil,
-                                        subtype: s.subtype, area: s.area, price: s.price)
+                                        subtype: s.subtype, area: s.area, price: s.price,
+                                        timeMinutes: s.timeMinutes)
             next.catRanks[s.category, default: []].append(s.tmpId)
         }
 

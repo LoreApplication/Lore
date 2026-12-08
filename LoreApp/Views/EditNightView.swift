@@ -49,6 +49,10 @@ struct EditNightView: View {
                                 })
                             }
                         }
+
+                        if stops.count >= 2 {
+                            TimelineSection(stops: $stops)
+                        }
                     }
 
                     // Add another stop
@@ -154,7 +158,8 @@ struct EditNightView: View {
             guard let v = model.db.items[sid] else { return nil }
             return StopDraft(tmpId: sid, name: v.name, category: v.category,
                              highlight: model.db.highlights.contains(sid),
-                             subtype: v.subtype, area: v.area, price: v.price)
+                             subtype: v.subtype, area: v.area, price: v.price,
+                             timeMinutes: v.timeMinutes ?? 20 * 60)
         }
     }
 

@@ -30,6 +30,8 @@
 		CD448A102FF7504400395BE1 /* NightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A072FF7504400395BE1 /* NightsView.swift */; };
 		CD448A112FF7504400395BE1 /* NightPhotosSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A062FF7504400395BE1 /* NightPhotosSection.swift */; };
 		CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0B2FF7504400395BE1 /* ShareSheet.swift */; };
+		CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300012FF7504400395BE1 /* MessageComposer.swift */; };
+		CB2300042FF7504400395BE1 /* Invite.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300032FF7504400395BE1 /* Invite.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
 		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
 		CDAA00010000000000000003 /* NightRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000003 /* NightRecapView.swift */; };
@@ -93,6 +95,8 @@
 		CD448A092FF7504400395BE1 /* RevealStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevealStep.swift; sourceTree = "<group>"; };
 		CD448A0A2FF7504400395BE1 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
 		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
+		CB2300012FF7504400395BE1 /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
+		CB2300032FF7504400395BE1 /* Invite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Invite.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000003 /* NightRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightRecapView.swift; sourceTree = "<group>"; };
@@ -166,6 +170,7 @@
 				CD448A092FF7504400395BE1 /* RevealStep.swift */,
 				CD448A0A2FF7504400395BE1 /* Shared.swift */,
 				CD448A0B2FF7504400395BE1 /* ShareSheet.swift */,
+				CB2300012FF7504400395BE1 /* MessageComposer.swift */,
 				CDAA00020000000000000005 /* SearchView.swift */,
 				CDAA00020000000000000004 /* SpotDetailView.swift */,
 				CDAA00020000000000000003 /* NightRecapView.swift */,
@@ -215,6 +220,7 @@
 				CDB000020000000000000001 /* PushNotifications.swift */,
 				CDB000020000000000000002 /* LoreApp.entitlements */,
 				6F2E97915C464578AB37DBC6 /* FeedData.swift */,
+				CB2300032FF7504400395BE1 /* Invite.swift */,
 				00364E1673C54BA19EEBDD24 /* LoreApp.swift */,
 				86C58B142B5B46AA9D954454 /* Models.swift */,
 				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
@@ -344,6 +350,8 @@
 				CD448A102FF7504400395BE1 /* NightsView.swift in Sources */,
 				CD448A112FF7504400395BE1 /* NightPhotosSection.swift in Sources */,
 				CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */,
+				CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */,
+				CB2300042FF7504400395BE1 /* Invite.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
 				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
 				CDAA00010000000000000003 /* NightRecapView.swift in Sources */,
@@ -456,7 +464,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app. Your contacts are matched privately and never shared or posted.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Lore notices places you stay for a while, including when the app is in the background, so it can suggest logging that night. Your location is only used for those suggestions.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to recognize places you spend time at, so you can log a night without typing every stop.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore can look at photos from your night so you can attach them to the places you visited. Nothing is uploaded until you choose to add it.";
@@ -489,7 +497,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app. Your contacts are matched privately and never shared or posted.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Lore notices places you stay for a while, including when the app is in the background, so it can suggest logging that night. Your location is only used for those suggestions.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to recognize places you spend time at, so you can log a night without typing every stop.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore can look at photos from your night so you can attach them to the places you visited. Nothing is uploaded until you choose to add it.";

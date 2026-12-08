@@ -1573,11 +1573,21 @@ final class SupabaseAPI {
     /// Results carry id, username, display_name and avatar_url only.
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
         guard userId != nil, !phones.isEmpty else { return [] }
-        // The server also caps at 300.
-        let capped = Array(phones.prefix(300))
-        let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
-                                  body: ["phones": capped])
-        return try decode([SBProfile].self, data)
+        // match_contacts only reads the first 300 numbers, and it never returns
+        // the phone itself. A long address book goes in batches so a friend who
+        // is already on Lore is not left looking like someone to invite.
+        let batchSize = 300
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for start in stride(from: 0, to: phones.count, by: batchSize) {
+            let batch = Array(phones[start..<min(start + batchSize, phones.count)])
+            let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
+                                      body: ["phones": batch])
+            for user in try decode([SBProfile].self, data) where seen.insert(user.id).inserted {
+                found.append(user)
+            }
+        }
+        return found
     }
 
     func searchUsers(_ query: String) async throws -> [SBProfile] {

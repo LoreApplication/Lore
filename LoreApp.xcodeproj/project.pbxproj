@@ -29,6 +29,8 @@
 		CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0B2FF7504400395BE1 /* ShareSheet.swift */; };
 		CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000002 /* ShareCardEditor.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
+		CB2500010000000000000001 /* ProfileStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000001 /* ProfileStats.swift */; };
+		CB2500010000000000000002 /* YearInReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000002 /* YearInReviewView.swift */; };
 		CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489FF2FF7504400395BE1 /* AddFlow.swift */; };
 		CD448A142FF7504400395BE1 /* EditProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A012FF7504400395BE1 /* EditProfileView.swift */; };
 		CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A052FF7504400395BE1 /* MorningDebriefView.swift */; };
@@ -67,6 +69,8 @@
 		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
+		CB2500020000000000000001 /* ProfileStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStats.swift; sourceTree = "<group>"; };
+		CB2500020000000000000002 /* YearInReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearInReviewView.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
 		CD969FBF30C7ABB600090738 /* TimelineSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSection.swift; sourceTree = "<group>"; };
 		D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAPI.swift; sourceTree = "<group>"; };
@@ -118,6 +122,7 @@
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
+				CB2500020000000000000002 /* YearInReviewView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -151,6 +156,7 @@
 				86C58B142B5B46AA9D954454 /* Models.swift */,
 				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
+				CB2500020000000000000001 /* ProfileStats.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
@@ -261,6 +267,8 @@
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
+				CB2500010000000000000001 /* ProfileStats.swift in Sources */,
+				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

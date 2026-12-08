@@ -1,0 +1,178 @@
+# One-off screenshot tour. Runs only when ben/screenshots is pushed.
+# Temporary: close the draft PR when the pictures have been collected.
+
+name: Screenshots
+
+on:
+  push:
+    branches: ["ben/screenshots"]
+
+jobs:
+  screenshots:
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      - name: Boot an iPhone Pro simulator
+        id: boot
+        run: |
+          set -euo pipefail
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          killall Simulator 2>/dev/null || true
+          python3 - << 'PY'
+          import json, subprocess, sys
+
+          def simctl(*args):
+              return json.loads(subprocess.check_output(["xcrun", "simctl", "list", *args, "-j"], text=True))
+
+          runtimes = [r for r in simctl("runtimes")["runtimes"] if r.get("isAvailable") and "iOS" in r.get("name", "")]
+          if not runtimes:
+              sys.exit("No iOS simulator runtime is installed")
+          runtimes.sort(key=lambda r: [int(p) if p.isdigit() else 0 for p in r.get("version", "0").split(".")])
+          runtime = runtimes[-1]
+          types = simctl("devicetypes")["devicetypes"]
+          names = [t["name"] for t in types]
+          chosen = None
+          for prefer in ("iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15 Pro", "iPhone 17", "iPhone 16", "iPhone 15"):
+              if prefer in names:
+                  chosen = prefer
+                  break
+          if chosen is None:
+              iphones = [n for n in names if n.startswith("iPhone")]
+              if not iphones:
+                  sys.exit("No iPhone simulator device type")
+              chosen = iphones[-1]
+          print(f"device={chosen}")
+          print(f"runtime={runtime['identifier']}")
+          udid = subprocess.check_output(
+              ["xcrun", "simctl", "create", "LoreShot", chosen, runtime["identifier"]],
+              text=True,
+          ).strip()
+          print(f"udid={udid}")
+          open("/tmp/lore-udid", "w").write(udid)
+          PY
+          UDID="$(cat /tmp/lore-udid)"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4 || true
+          xcrun simctl location "$UDID" set 40.6782,-73.9442 || true
+          python3 - << 'PY'
+          import struct, zlib
+          def chunk(tag, data):
+              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+          w = h = 480
+          raw = bytearray()
+          for y in range(h):
+              raw.append(0)
+              for x in range(w):
+                  inside = (x - 240) ** 2 + (y - 230) ** 2 < 150 ** 2
+                  raw.extend((232, 84, 70) if inside else (255, 246, 236))
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+          open("sample-photo.png", "wb").write(png)
+          PY
+          xcrun simctl addmedia "$UDID" sample-photo.png || true
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Booted $UDID"
+
+      - name: Run the screenshot test
+        id: test
+        run: |
+          set +e
+          rm -rf "$GITHUB_WORKSPACE/TestResults.xcresult"
+          xcodebuild test \
+            -project LoreApp.xcodeproj \
+            -scheme LoreApp \
+            -destination "platform=iOS Simulator,id=${{ steps.boot.outputs.udid }}" \
+            -only-testing:LoreAppUITests/ScreensUITests/testTour \
+            -skip-testing:LoreAppTests \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            -test-timeouts-enabled NO \
+            -resultBundlePath "$GITHUB_WORKSPACE/TestResults.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Export screenshot attachments
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p screenshots
+          exported="$GITHUB_WORKSPACE/exported-attachments"
+          rm -rf "$exported"
+          mkdir -p "$exported"
+          bundle="$GITHUB_WORKSPACE/TestResults.xcresult"
+          if [ ! -d "$bundle" ]; then
+            echo "No xcresult bundle was produced"
+            exit 0
+          fi
+          if ! xcrun xcresulttool export attachments --path "$bundle" --output-path "$exported"; then
+            if ! xcrun xcresulttool export attachments --result-bundle-path "$bundle" --output-path "$exported"; then
+              echo "xcresulttool export attachments failed; help follows"
+              xcrun xcresulttool help || true
+              xcrun xcresulttool --help || true
+            fi
+          fi
+          python3 - << 'PY'
+          import os, shutil
+          primary = "exported-attachments"
+          fallback = "TestResults.xcresult"
+          roots = [primary] if os.path.isdir(primary) else []
+          found = []
+          for root in roots:
+              for dirpath, _, files in os.walk(root):
+                  for name in files:
+                      if name.lower().endswith((".png", ".jpg", ".jpeg")):
+                          found.append(os.path.join(dirpath, name))
+          if not found and os.path.isdir(fallback):
+              for dirpath, _, files in os.walk(fallback):
+                  for name in files:
+                      if name.lower().endswith((".png", ".jpg", ".jpeg")):
+                          found.append(os.path.join(dirpath, name))
+          found.sort()
+          os.makedirs("screenshots", exist_ok=True)
+          used = set()
+          for path in found:
+              base = os.path.splitext(os.path.basename(path))[0]
+              parent = os.path.basename(os.path.dirname(path))
+              # Prefer the attachment name when the tool nests each one in a folder.
+              label = parent if parent[:2].isdigit() else base
+              if not label[:2].isdigit():
+                  label = base
+              dest = label + ".png"
+              n = 2
+              while dest in used:
+                  dest = f"{label}-{n}.png"
+                  n += 1
+              used.add(dest)
+              shutil.copy(path, os.path.join("screenshots", dest))
+          print(f"copied {len(used)} image(s)")
+          for name in sorted(used):
+              print(name)
+          PY
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lore-screenshots
+          path: screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report test result
+        if: always()
+        run: |
+          echo "xcodebuild exit ${{ steps.test.outputs.exit_code }}"
+          if [ "${{ steps.test.outputs.exit_code }}" != "0" ]; then
+            exit 1
+          fi

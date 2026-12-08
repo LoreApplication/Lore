@@ -40,6 +40,16 @@
                ReferencedContainer = "container:LoreApp.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "E1A100012FF7600100395BE2"
+               BuildableName = "LoreAppUITests.xctest"
+               BlueprintName = "LoreAppUITests"
+               ReferencedContainer = "container:LoreApp.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

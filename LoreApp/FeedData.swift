@@ -36,8 +36,19 @@ struct FeedPost: Identifiable {
     let rankContext: String
     let streak: String?
     var reactions: [ReactionKind: Int]
-    let comments: Int
+    /// Sample data on sample posts; the server's count on a real night.
+    var comments: Int
     let isThrowback: Bool
+    /// The user id of the night's owner. Only `SBNight.toFeedPost()` sets it;
+    /// sample posts in `FEED` leave it nil.
+    var ownerId: String? = nil
+    /// Likes from Supabase. Kept on the post, not in the card, so they outlive
+    /// any one card view.
+    var likes: Int = 0
+    var likedByMe: Bool = false
+
+    /// A night that exists on the server, so likes and comments can be saved against it.
+    var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
 }
 
 let FEED: [FeedPost] = [
@@ -105,6 +116,7 @@ extension SBNight {
                         when: timeAgo(createdAt), title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: (nightPhotos ?? []).map { $0.url },
                         rankContext: rankCtx,
-                        streak: nil, reactions: [:], comments: 0, isThrowback: false)
+                        streak: nil, reactions: [:], comments: 0, isThrowback: false,
+                        ownerId: userId)
     }
 }

@@ -138,6 +138,28 @@ struct FeedView: View {
             }
         } catch { /* silent fallback to mock */ }
         isLoading = false
+        await loadSocial()
+    }
+
+    /// Like and comment counts arrive after the cards, in their own request, so a
+    /// slow or failed one never holds up or empties the feed. On failure the
+    /// counts stay as they are.
+    @MainActor
+    private func loadSocial() async {
+        guard !usingMockData else { return }
+        let ids = posts.filter { $0.isServerNight }.map { $0.id }
+        let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
+        guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
+        let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for i in posts.indices {
+            guard let social = byNight[posts[i].id.lowercased()] else { continue }
+            posts[i].comments = social.commentCount
+            // A like tapped while this was loading is newer than the answer; keep it.
+            if posts[i].likedByMe == likedBefore[posts[i].id] {
+                posts[i].likes = social.likeCount
+                posts[i].likedByMe = social.likedByMe
+            }
+        }
     }
 }
 
@@ -249,7 +271,13 @@ struct FeedPostCard: View {
                 }
                 .padding(.top, 11)
             }
-            ReactionRow(reactions: $post.reactions, comments: post.comments).padding(.top, 12)
+            if post.isServerNight {
+                // A real night: likes and comments saved to Supabase.
+                NightSocialRow(post: $post).padding(.top, 12)
+            } else {
+                // Sample content keeps its local-only reactions.
+                ReactionRow(reactions: $post.reactions, comments: post.comments).padding(.top, 12)
+            }
         }
         .padding(16)
         .background(Theme.cream)

@@ -463,3 +463,162 @@ final class SupabaseAPI {
         return try decode([SBProfile].self, data)
     }
 }
+
+// MARK: - Likes + Comments
+//
+// Backed by `night_likes`, `night_comments` and the `night_social_summary` RPC from
+// supabase/migrations/20261208080000_night_likes_comments.sql. Until that file is
+// applied these calls throw, and callers leave the counts where they were.
+
+/// Like and comment totals for one night, as `night_social_summary` returns them.
+struct SBNightSocial: Decodable {
+    let nightId: String
+    let likeCount: Int
+    let commentCount: Int
+    let likedByMe: Bool
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case likeCount = "like_count"
+        case commentCount = "comment_count"
+        case likedByMe = "liked_by_me"
+    }
+}
+
+struct SBNightComment: Decodable, Identifiable {
+    let id: String
+    let nightId: String
+    let userId: String
+    let body: String
+    let createdAt: String
+    /// Not a column. Filled in after the fetch; nil when the author's profile can't be read.
+    var username: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case id, body
+        case nightId = "night_id"
+        case userId = "user_id"
+        case createdAt = "created_at"
+    }
+}
+
+extension SupabaseAPI {
+    /// The database allows 500 characters in a comment and counts them the way
+    /// `unicodeScalars` does, so that is what gets counted here too.
+    static let commentMaxLength = 500
+    /// `fetchComments` returns at most this many, the newest ones.
+    static let commentPageSize = 100
+    private static let commentColumns = "id,night_id,user_id,body,created_at"
+
+    /// Night ids on the server are UUIDs. Sample posts ("f1") and ids that only ever
+    /// lived on the device ("id1001") are not, and are never sent to these endpoints.
+    static func isServerNightId(_ id: String) -> Bool { UUID(uuidString: id) != nil }
+
+    /// Trimmed, and cut to what the database accepts.
+    static func clampedComment(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count > commentMaxLength else { return trimmed }
+        return String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(commentMaxLength)))
+    }
+
+    /// Like count, comment count and whether you liked it, for each night you can see.
+    func fetchNightSocial(nightIds: [String]) async throws -> [SBNightSocial] {
+        let ids = nightIds.filter { SupabaseAPI.isServerNightId($0) }
+        guard isLoggedIn, !ids.isEmpty else { return [] }
+        let data = try await call("/rest/v1/rpc/night_social_summary", method: "POST",
+                                  body: ["p_night_ids": ids])
+        return try decode([SBNightSocial].self, data)
+    }
+
+    /// Liking a night you already like is a no-op, not an error.
+    func likeNight(_ nightId: String) async throws {
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
+            throw Err.api("Couldn't save your like.")
+        }
+        _ = try await call("/rest/v1/night_likes", method: "POST",
+                           params: ["on_conflict": "night_id,user_id"],
+                           body: ["night_id": nightId, "user_id": uid],
+                           prefer: "resolution=ignore-duplicates,return=minimal")
+    }
+
+    func unlikeNight(_ nightId: String) async throws {
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
+            throw Err.api("Couldn't save your like.")
+        }
+        _ = try await call("/rest/v1/night_likes", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "user_id": "eq.\(uid)"])
+    }
+
+    /// A night's comments, oldest first, each with its author's username.
+    func fetchComments(nightId: String) async throws -> [SBNightComment] {
+        guard isLoggedIn, SupabaseAPI.isServerNightId(nightId) else { return [] }
+        // Newest page from the server, then flipped so the thread reads top to bottom.
+        let data = try await call("/rest/v1/night_comments", params: [
+            "night_id": "eq.\(nightId)",
+            "select": SupabaseAPI.commentColumns,
+            "order": "created_at.desc,id.desc",
+            "limit": "\(SupabaseAPI.commentPageSize)"
+        ])
+        let newestFirst = try decode([SBNightComment].self, data)
+        var comments = Array(newestFirst.reversed())
+        let names = await usernames(for: comments.map { $0.userId })
+        for i in comments.indices {
+            comments[i].username = names[comments[i].userId.lowercased()]
+        }
+        return comments
+    }
+
+    /// Posts a comment as the signed-in user and returns the saved row.
+    func addComment(nightId: String, body: String) async throws -> SBNightComment {
+        let text = SupabaseAPI.clampedComment(body)
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId), !text.isEmpty else {
+            throw Err.api("Couldn't send your comment.")
+        }
+        let data = try await call("/rest/v1/night_comments", method: "POST",
+                                  params: ["select": SupabaseAPI.commentColumns],
+                                  body: ["night_id": nightId, "user_id": uid, "body": text],
+                                  prefer: "return=representation")
+        guard var comment = try decode([SBNightComment].self, data).first else {
+            throw Err.api("Couldn't send your comment.")
+        }
+        comment.username = storedUsername
+        return comment
+    }
+
+    /// Deletes your own comment, or any comment on a night you own.
+    func deleteComment(id: String) async throws {
+        let data = try await call("/rest/v1/night_comments", method: "DELETE",
+                                  params: ["id": "eq.\(id)", "select": "id"],
+                                  prefer: "return=representation")
+        struct IdOnly: Decodable { let id: String }
+        // Row level security turns a delete you aren't allowed to make into
+        // "no rows deleted" rather than an error, so check something came back.
+        let deleted = try decode([IdOnly].self, data)
+        if deleted.isEmpty { throw Err.api("Couldn't delete that comment.") }
+    }
+
+    /// Usernames keyed by lowercased user id. Comments carry no embed of their author
+    /// (see the migration for why), so names are a second lookup.
+    private func usernames(for userIds: [String]) async -> [String: String] {
+        var names: [String: String] = [:]
+        var missing = Set(userIds.map { $0.lowercased() })
+        if let me = userId?.lowercased(), let mine = storedUsername, missing.remove(me) != nil {
+            names[me] = mine
+        }
+        struct NameRow: Decodable { let id: String; let username: String? }
+        // `users` answers for everyone today. Once ben/rls-policies is applied it only
+        // returns your own row and other people come from the `public_profiles` view,
+        // so ask each in turn for whoever is still missing.
+        for table in ["users", "public_profiles"] where !missing.isEmpty {
+            guard let data = try? await call("/rest/v1/\(table)", params: [
+                      "id": "in.(\(missing.joined(separator: ",")))",
+                      "select": "id,username"
+                  ]),
+                  let rows = try? decode([NameRow].self, data) else { continue }
+            for row in rows {
+                guard let name = row.username else { continue }
+                names[row.id.lowercased()] = name
+                missing.remove(row.id.lowercased())
+            }
+        }
+        return names
+    }
+}

@@ -3,6 +3,9 @@ import SwiftUI
 struct NightsView: View {
     @ObservedObject var model: AppModel
     @State private var editingId: String? = nil
+    @ObservedObject private var uploads = StopPhotoUploads.shared
+    /// Every saved photo of each night (night-level and stop photos), by night id.
+    @State private var photosByNight: [String: [String]] = [:]
     @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
@@ -11,12 +14,18 @@ struct NightsView: View {
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
 
+    /// Reload photos when a night is added or removed, or an upload lands.
+    private var photoReloadKey: String {
+        "\(uploads.landed)|" + rows.map { $0.id }.joined(separator: ",")
+    }
+
     var body: some View {
         VStack(spacing: 10) {
             SectionLabel(n: rows.count, unit: "nights")
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: model.eveningScores[ev.id],
-                          db: model.db, fresh: model.justAdded == ev.id)
+                          db: model.db, fresh: model.justAdded == ev.id,
+                          photoURLs: photosByNight[ev.id] ?? [])
                     .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
@@ -39,9 +48,12 @@ struct NightsView: View {
                         }
                         .padding(10)
                     }
+                // Uploading / failed stop photos for this night, with Retry.
+                StopPhotoRetryBanner(nightId: ev.id)
             }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .task(id: photoReloadKey) { await loadPhotos() }
         .overlay {
             if preparingShare {
                 ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
@@ -105,6 +117,14 @@ struct NightsView: View {
             showShareCard = true
         }
     }
+
+    @MainActor
+    private func loadPhotos() async {
+        let index = await SupabaseAPI.shared.photoIndex(for: rows, db: model.db, perStop: false)
+        // A newer load replaced this one; its half-finished index would blank the strips.
+        guard !Task.isCancelled else { return }
+        photosByNight = index.byNight
+    }
 }
 
 private struct IdentifiableString: Identifiable {
@@ -118,6 +138,7 @@ struct NightCard: View {
     let score: Double?
     let db: AppDatabase
     let fresh: Bool
+    var photoURLs: [String] = []
 
     var body: some View {
         let band = bandForScore(score)
@@ -144,6 +165,9 @@ struct NightCard: View {
                  Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
+                if !photoURLs.isEmpty {
+                    PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
+                }
             }
             Spacer(minLength: 0)
             ScorePill(score: score, band: band)

@@ -13,6 +13,8 @@ struct StopDraft: Identifiable {
     /// Minutes since midnight for where this stop falls on the night's timeline.
     /// Defaults are spread across a typical evening and can be dragged.
     var timeMinutes: Int = 20 * 60
+    /// Photos picked for this stop, already shrunk for upload (at most 6).
+    var photos: [UIImage] = []
     var id: String { tmpId }
 }
 
@@ -71,7 +73,9 @@ final class RankSession: ObservableObject {
     init(flow: FlowState, db: AppDatabase) {
         work = db
         for c in Category.allCases where work.catRanks[c] == nil { work.catRanks[c] = [] }
-        eveningId = IDGen.next()
+        // nights.id is a uuid column; an IDGen id ("id1001") fails the insert with 22P02.
+        // Lowercase to match the ids Postgres hands back.
+        eveningId = UUID().uuidString.lowercased()
         flowTitle = flow.title
         flowPerson = flow.person
 

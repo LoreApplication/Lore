@@ -188,6 +188,44 @@ struct NightSavedStopsFailedError: LocalizedError {
     var errorDescription: String? { "Your night saved, but its stops didn't: \(reason)" }
 }
 
+/// Why `SupabaseAPI.deleteAccount` stopped. `errorDescription` is the sentence the confirm screen
+/// shows, so each one says whether anything is gone yet.
+enum DeleteAccountError: LocalizedError, Equatable {
+    /// No session, or the server no longer accepts it.
+    case sessionExpired
+    /// The server has no `delete_my_account` yet (the delete-account migration isn't applied).
+    case notAvailable
+    /// Storage still holds some of the account's files, so the server would refuse the delete.
+    case filesRemain
+    /// A request never reached the server.
+    case offline(filesRemoved: Bool)
+    /// Anything else the server said no to.
+    case failed(filesRemoved: Bool)
+    /// The reply to the final call was lost and the server couldn't be asked whether it went through.
+    case unconfirmed
+
+    var errorDescription: String? {
+        switch self {
+        case .unconfirmed:
+            return "Lost the connection at the last step, so Lore can't tell yet whether your account was deleted. Try again when you're back online."
+        case .sessionExpired:
+            return "Your session has expired. Log out, log back in, then try again."
+        case .notAvailable:
+            return "Deleting accounts isn't switched on yet. Nothing was deleted."
+        case .filesRemain:
+            return "Couldn't delete all your photos, so your account is still here. Try again."
+        case .offline(let filesRemoved):
+            return filesRemoved
+                ? "Lost the connection partway. Some photos are gone, but your account is still here. Try again to finish."
+                : "No connection. Nothing was deleted. Try again."
+        case .failed(let filesRemoved):
+            return filesRemoved
+                ? "Couldn't finish deleting your account. Some photos are gone, but your account is still here. Try again."
+                : "Couldn't delete your account, so nothing was deleted. Try again."
+        }
+    }
+}
+
 /// Builds the local database from the server's nights and nested stops.
 /// Nights sort by `rank_index` (missing last, then `created_at`). Stops in each
 /// category sort by `category_rank` (missing last, then `sort_order`, then id).
@@ -373,6 +411,38 @@ func normalizedPlaceName(_ name: String) -> String {
     name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
+/// How to read the JSON body of `username_is_available`.
+/// Only a JSON boolean is an answer. A missing function or any other body must not
+/// be reported as "already taken", or every name looks taken and sign-up never proceeds.
+enum UsernameAvailability: Equatable {
+    case available
+    case taken
+    case unreadable
+}
+
+func usernameAvailability(fromRPCBody data: Data) -> UsernameAvailability {
+    guard let available = try? JSONDecoder().decode(Bool.self, from: data) else {
+        return .unreadable
+    }
+    return available ? .available : .taken
+}
+
+/// Shown when the username RPC itself is missing. Sign-up stops; no account is created.
+let usernameCheckUnavailableMessage =
+    "Sign-up can't check usernames right now. Nothing was created. Try again in a few minutes."
+
+/// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
+func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
+    switch availability {
+    case .available:
+        return nil
+    case .taken:
+        return "Username '\(username)' is already taken."
+    case .unreadable:
+        return "We couldn't check that username. Nothing was created. Try again."
+    }
+}
+
 // MARK: - API Client
 
 final class SupabaseAPI {
@@ -422,6 +492,13 @@ final class SupabaseAPI {
         var isMissingColumn: Bool {
             if case .http(_, let code, _) = self { return code == "42703" || code == "PGRST204" }
             return false
+        }
+        /// PostgREST has no function with this name and argument (PGRST202), or Postgres
+        /// reports the function itself is undefined (42883).
+        var isMissingUsernameCheck: Bool {
+            guard case .http(let status, let code, let message) = self else { return false }
+            if code == "PGRST202" || code == "42883" { return true }
+            return status == 404 && message.localizedCaseInsensitiveContains("username_is_available")
         }
     }
 
@@ -506,10 +583,22 @@ final class SupabaseAPI {
         }
 
         // The users table is closed to anonymous reads; ask the server instead.
-        let availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
+        // Argument name is `name` and the body is a JSON boolean. A missing function
+        // used to surface as a raw server error, and a non-boolean body was reported
+        // as "already taken", so no username could get through.
+        let availData: Data
+        do {
+            availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
                                        body: ["name": username], authd: false)
-        guard (try? decode(Bool.self, availData)) == true else {
-            throw Err.api("Username '\(username)' is already taken.")
+        } catch let error as Err {
+            if error.isMissingUsernameCheck {
+                throw Err.api(usernameCheckUnavailableMessage)
+            }
+            throw error
+        }
+        let availability = usernameAvailability(fromRPCBody: availData)
+        if let message = usernameAvailabilityMessage(availability, username: username) {
+            throw Err.api(message)
         }
 
         let data = try await call("/auth/v1/signup", method: "POST",
@@ -578,6 +667,134 @@ final class SupabaseAPI {
         }
         struct UsernameOnly: Codable { let username: String }
         let username = (try? decode([UsernameOnly].self, pd))?.first?.username ?? email
+        save(auth, username: username)
+    }
+
+    // MARK: Delete account
+
+    /// One Storage file in the signed-in account's own folder.
+    private struct SBAccountFile: Decodable, Equatable {
+        let bucketId: String
+        let name: String
+        enum CodingKeys: String, CodingKey {
+            case name
+            case bucketId = "bucket_id"
+        }
+    }
+
+    /// Permanently deletes the signed-in account on the server. The `delete_my_account` database
+    /// function does the deleting, and can only ever touch the caller's own account; the app has no
+    /// key that could delete anyone. See docs/delete-account.md.
+    ///
+    /// 1. Dry run. The function runs every delete and undoes it. An account that can't be deleted
+    ///    (expired session, migration not applied, a table still pointing at it) stops here with
+    ///    nothing touched.
+    /// 2. Files. SQL can't remove Storage objects, so the account's own files (avatars, night and
+    ///    stop photos, saved cards) go through the Storage API, as this user.
+    /// 3. The real call. Every row and then the login, in one transaction. It refuses while any
+    ///    file is left, so an account is never deleted with photos left behind.
+    ///
+    /// Throws `DeleteAccountError`. The stored session is left alone: the caller clears this phone
+    /// once this returns.
+    func deleteAccount() async throws {
+        guard isLoggedIn else { throw DeleteAccountError.sessionExpired }
+        await refreshSession()
+        var filesRemoved = false
+        do {
+            _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": true])
+
+            // The list is capped per reply, so ask again until it comes back empty.
+            var previous: [SBAccountFile]? = nil
+            var passes = 0
+            while true {
+                let data = try await call("/rest/v1/rpc/list_my_account_files", method: "POST",
+                                          body: [String: Any]())
+                let files = try decode([SBAccountFile].self, data)
+                if let before = previous, before != files { filesRemoved = true }
+                if files.isEmpty { break }
+                // A whole pass that changed nothing means Storage is refusing. Stop instead of looping.
+                passes += 1
+                guard files != previous, passes <= 200 else { throw DeleteAccountError.filesRemain }
+                for (bucket, group) in Dictionary(grouping: files, by: { $0.bucketId }) {
+                    let path = bucket.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? bucket
+                    for names in chunked(group.map { $0.name }, size: 100) {
+                        // "prefixes" are whole object names here, not prefixes.
+                        let reply: Data
+                        do {
+                            reply = try await call("/storage/v1/object/\(path)", method: "DELETE",
+                                                   body: ["prefixes": names])
+                        } catch {
+                            // No reply, or a server error partway, is not "nothing happened":
+                            // Storage may already have removed some of these. Only a plain refusal
+                            // (4xx) is sure to have removed none, so only then can the message
+                            // still say nothing was deleted.
+                            var unclear = error is URLError
+                            if case .http(let status, _, _)? = error as? Err, status >= 500 { unclear = true }
+                            if unclear { filesRemoved = true }
+                            throw error
+                        }
+                        if let removed = (try? JSONSerialization.jsonObject(with: reply)) as? [Any],
+                           !removed.isEmpty {
+                            filesRemoved = true
+                        }
+                    }
+                }
+                previous = files
+            }
+
+            do {
+                _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": false])
+            } catch {
+                // An error the database itself sent back means the transaction rolled back.
+                if case .http(_, .some(_), _)? = error as? Err { throw error }
+                // Anything else (dropped connection, timeout, gateway error) can arrive after the
+                // delete already went through. Ask before telling anyone their account is still here.
+                switch await accountStillExists() {
+                case .some(false): return
+                case .some(true): throw error
+                case .none: throw DeleteAccountError.unconfirmed
+                }
+            }
+        } catch let error as DeleteAccountError {
+            throw error
+        } catch {
+            throw deleteAccountError(error, filesRemoved: filesRemoved)
+        }
+    }
+
+    /// Whether the signed-in account's profile row is still there. Nil when the server can't be
+    /// asked. A person can always read their own row, so an empty answer means it is gone.
+    private func accountStillExists() async -> Bool? {
+        guard let uid = userId,
+              let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "id"]),
+              let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return nil }
+        return !rows.isEmpty
+    }
+
+    private func deleteAccountError(_ error: Error, filesRemoved: Bool) -> DeleteAccountError {
+        if error is URLError { return .offline(filesRemoved: filesRemoved) }
+        if case .http(let status, let code, _)? = error as? Err {
+            // PGRST301/303: the token is expired or not accepted.
+            if status == 401 || code == "PGRST301" || code == "PGRST303" { return .sessionExpired }
+            // PGRST202: no such function, so the migration hasn't been applied.
+            if code == "PGRST202" { return .notAvailable }
+            // LORE1 is raised by delete_my_account while Storage still has this account's files.
+            if code == "LORE1" { return .filesRemain }
+        }
+        return .failed(filesRemoved: filesRemoved)
+    }
+
+    /// Swaps the stored refresh token for a new session, if it can. Nothing else in the app
+    /// refreshes yet, and an access token lasts about an hour, so without this the delete would
+    /// fail for anyone who logged in earlier than that. If the swap fails, the delete goes ahead
+    /// with the token already stored and reports an expired session itself.
+    private func refreshSession() async {
+        guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
+              let uid = userId, let username = storedUsername else { return }
+        guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                         body: ["refresh_token": token], authd: false),
+              let auth = try? decode(SBAuthResponse.self, data),
+              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return }
         save(auth, username: username)
     }
 
@@ -1972,6 +2189,16 @@ final class StopPhotoUploads: ObservableObject {
     func discard(nightId: String) {
         guard !busyNights.contains(nightId) else { return }
         forget(Set(pending(for: nightId).map { $0.id }))
+    }
+
+    /// The account was deleted: drops every waiting photo and its file, busy or not. An upload
+    /// still in flight finds nothing left to update.
+    func removeAll() {
+        items = []
+        fresh = [:]
+        busyNights = []
+        again = []
+        try? FileManager.default.removeItem(at: folder)
     }
 
     /// JPEG bytes for a photo, from this run's memory or from disk.

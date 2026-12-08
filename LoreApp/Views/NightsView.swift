@@ -22,18 +22,18 @@ struct NightsView: View {
                         HStack(spacing: 6) {
                             Button(action: { prepareShare(ev) }) {
                                 Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.rose)
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
                                     .frame(width: 30, height: 30)
-                                    .background(Theme.blush)
+                                    .background(Theme.accentWash)
                                     .clipShape(Circle())
                             }
                             Button(action: { editingId = ev.id }) {
                                 Image(systemName: "pencil")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.muted)
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.textSecondary)
                                     .frame(width: 30, height: 30)
-                                    .background(Theme.paper)
+                                    .background(Theme.background)
                                     .clipShape(Circle())
                             }
                         }
@@ -41,7 +41,7 @@ struct NightsView: View {
                     }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 90)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .overlay {
             if preparingShare {
                 ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
@@ -75,7 +75,7 @@ struct NightsView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: { showSearch = true }) {
-                    Image(systemName: "magnifyingglass").foregroundColor(Theme.rose)
+                    Image(systemName: "magnifyingglass").foregroundColor(Theme.accent)
                 }
             }
         }
@@ -125,35 +125,34 @@ struct NightCard: View {
             VStack {
                 if rank <= 3 {
                     Image(systemName: "trophy.fill")
-                        .foregroundColor([Theme.amber, Color(hex: "B0A8A0"),
-                                         Color(hex: "C8956A")][rank - 1])
-                        .font(.system(size: 15))
+                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
+                        .font(Theme.body)
                 } else {
                     Text("#\(rank)")
-                        .font(.system(size: 15, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.muted)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ev.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.ink)
-                (Text("with ").foregroundColor(Theme.muted) +
-                 Text(ev.person).foregroundColor(Theme.wine).fontWeight(.semibold) +
-                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.muted))
-                    .font(.system(size: 12))
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                (Text("with ").foregroundColor(Theme.textSecondary) +
+                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                    .font(Theme.caption)
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
             }
             Spacer(minLength: 0)
             ScorePill(score: score, band: band)
         }
-        .padding(12)
-        .background(Theme.cream)
-        .cornerRadius(16)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16)
-            .stroke(fresh ? Theme.rose : Theme.line, lineWidth: fresh ? 2 : 1))
+            .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
     }
 }
 

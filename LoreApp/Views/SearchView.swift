@@ -66,12 +66,12 @@ struct SearchView: View {
                     }
                 }
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.muted)
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
             .sheet(item: Binding(
@@ -96,21 +96,21 @@ struct SearchView: View {
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundColor(Theme.muted)
+            Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
             TextField("Search nights, people, places…", text: $query)
                 .font(.system(size: 15))
-                .foregroundColor(Theme.ink)
-                .tint(Theme.rose)
+                .foregroundColor(Theme.text)
+                .tint(Theme.accent)
                 .autocorrectionDisabled()
             if !query.isEmpty {
                 Button(action: { query = "" }) {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(Theme.muted)
+                    Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
                 }
             }
         }
         .padding(12)
-        .background(Color.white)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+        .background(Theme.surface)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
         .cornerRadius(12)
         .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
     }
@@ -120,7 +120,7 @@ struct SearchView: View {
     private var nightSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("NIGHTS · \(nightResults.count)")
-                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.muted)
+                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
             ForEach(nightResults) { ev in
                 NightCard(ev: ev, rank: rank(of: ev.id), score: model.eveningScores[ev.id],
                           db: model.db, fresh: false)
@@ -133,7 +133,7 @@ struct SearchView: View {
     private var spotSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PLACES · \(spotResults.count)")
-                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.muted)
+                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
             ForEach(Array(spotResults.enumerated()), id: \.element.id) { i, v in
                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
                         score: model.venueScores[v.id])
@@ -147,11 +147,11 @@ struct SearchView: View {
 
     private var hint: some View {
         VStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 34)).foregroundColor(Theme.line)
+            Image(systemName: "magnifyingglass").font(.system(size: 34)).foregroundColor(Theme.border)
             Text("Search your nights and places")
-                .font(.system(size: 14)).foregroundColor(Theme.muted)
+                .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
             Text("Try a name, a person, or a neighborhood.")
-                .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 70)
     }
@@ -159,7 +159,7 @@ struct SearchView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Text("No matches for “\(query)”.")
-                .font(.system(size: 14)).foregroundColor(Theme.muted)
+                .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 70)
     }

@@ -36,16 +36,16 @@ struct NightRecapView: View {
                     .padding(.bottom, 24)
                 } else {
                     Text("This night is no longer available.")
-                        .font(.system(size: 14)).foregroundColor(Theme.muted)
+                        .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
                         .padding(40)
                 }
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Night")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.muted)
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
             .task { await loadPhotos() }
@@ -65,13 +65,13 @@ struct NightRecapView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(formatDateLabel(ev.date).uppercased())
                     .font(.system(size: 11.5, weight: .bold)).tracking(1.4)
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
                 Text(ev.title)
                     .font(.system(size: 26, weight: .bold, design: .serif))
-                    .foregroundColor(Theme.ink)
+                    .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                (Text("with ").foregroundColor(Theme.muted) +
-                 Text(ev.person).foregroundColor(Theme.wine).fontWeight(.semibold))
+                (Text("with ").foregroundColor(Theme.textSecondary) +
+                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold))
                     .font(.system(size: 14))
             }
             Spacer(minLength: 8)
@@ -86,7 +86,7 @@ struct NightRecapView: View {
             HStack(spacing: 8) {
                 if loadingPhotos && photoURLs.isEmpty {
                     ForEach(0..<2, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 14).fill(Theme.cream)
+                        RoundedRectangle(cornerRadius: 14).fill(Theme.surface)
                             .frame(width: 190, height: 220)
                             .overlay(ProgressView())
                     }
@@ -94,7 +94,7 @@ struct NightRecapView: View {
                     ForEach(photoURLs, id: \.self) { url in
                         AsyncImage(url: URL(string: url)) { phase in
                             if let img = phase.image { img.resizable().scaledToFill() }
-                            else { Theme.cream }
+                            else { Theme.surface }
                         }
                         .frame(width: 190, height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -112,7 +112,7 @@ struct NightRecapView: View {
                 .padding(.bottom, 8)
             if orderedStops.isEmpty {
                 Text("No stops on this night.")
-                    .font(.system(size: 13)).foregroundColor(Theme.muted)
+                    .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { pos, v in
                     RecapStopRow(
@@ -134,7 +134,7 @@ struct NightRecapView: View {
             Button(action: { showEdit = true }) {
                 Text("Edit night")
                     .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
             }
         }
         .padding(.top, 4)
@@ -172,18 +172,18 @@ private struct RecapStopRow: View {
             // Vertical rail with a node
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(isFirst ? Color.clear : Theme.line)
+                    .fill(isFirst ? Color.clear : Theme.border)
                     .frame(width: 2, height: 14)
                 Circle()
-                    .fill(highlight ? Color(hex: "FBF1DF") : Theme.blush)
+                    .fill(highlight ? Theme.fine.opacity(0.28) : Theme.accentWash)
                     .frame(width: 30, height: 30)
                     .overlay(
                         Image(systemName: venue.category.icon)
                             .font(.system(size: 12))
-                            .foregroundColor(highlight ? Theme.amber : Theme.rose)
+                            .foregroundColor(highlight ? Theme.fine : Theme.accent)
                     )
                 Rectangle()
-                    .fill(isLast ? Color.clear : Theme.line)
+                    .fill(isLast ? Color.clear : Theme.border)
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
@@ -195,24 +195,24 @@ private struct RecapStopRow: View {
                         HStack(spacing: 4) {
                             Text(venue.name)
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(Theme.ink)
+                                .foregroundColor(Theme.text)
                                 .lineLimit(1)
                             Image(systemName: "mappin.and.ellipse")
                                 .font(.system(size: 10.5))
-                                .foregroundColor(Theme.rose)
+                                .foregroundColor(Theme.accent)
                         }
                     }
                     if let st = venue.subtype {
-                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
                     }
                     if highlight {
-                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundColor(Theme.amber)
+                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundColor(Theme.fine)
                     }
                     Spacer(minLength: 4)
                     if let t = venue.timeMinutes {
                         Text(timeLabel(t))
                             .font(.system(size: 12.5, weight: .semibold, design: .serif))
-                            .foregroundColor(Theme.rose)
+                            .foregroundColor(Theme.accent)
                             .monospacedDigit()
                     }
                 }
@@ -221,9 +221,9 @@ private struct RecapStopRow: View {
                 }
             }
             .padding(12)
-            .background(Color.white)
+            .background(Theme.surface)
             .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
             .padding(.bottom, isLast ? 0 : 10)
         }
     }

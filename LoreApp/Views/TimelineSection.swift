@@ -54,18 +54,18 @@ private struct TimelineStopCard: View {
             // Vertical timeline rail with a node
             VStack(spacing: 0) {
                 Rectangle()
-                    .fill(isFirst ? Color.clear : Theme.line)
+                    .fill(isFirst ? Color.clear : Theme.border)
                     .frame(width: 2, height: 14)
                 Circle()
-                    .fill(stop.highlight ? Color(hex: "FBF1DF") : Theme.blush)
+                    .fill(stop.highlight ? Theme.accentWash : Theme.accentWash)
                     .frame(width: 30, height: 30)
                     .overlay(
                         Image(systemName: stop.category.icon)
-                            .font(.system(size: 12))
-                            .foregroundColor(stop.highlight ? Theme.amber : Theme.rose)
+                            .font(Theme.caption)
+                            .foregroundColor(stop.highlight ? Theme.accent : Theme.accent)
                     )
                 Rectangle()
-                    .fill(isLast ? Color.clear : Theme.line)
+                    .fill(isLast ? Color.clear : Theme.border)
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
@@ -75,23 +75,23 @@ private struct TimelineStopCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text(stop.name)
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundColor(Theme.ink)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.text)
                         .lineLimit(1)
                     if stop.pending {
                         ProgressView().scaleEffect(0.5)
                     } else if let st = stop.subtype {
-                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                        Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     Button(action: { stop.highlight.toggle() }) {
                         Image(systemName: stop.highlight ? "star.fill" : "star")
-                            .font(.system(size: 14))
-                            .foregroundColor(stop.highlight ? Theme.amber : Theme.line)
+                            .font(Theme.caption)
+                            .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
                     }
                     Button(action: onRemove) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12)).foregroundColor(Theme.muted)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
                 }
 
@@ -103,9 +103,9 @@ private struct TimelineStopCard: View {
                 TimeStepper(minutes: $stop.timeMinutes)
             }
             .padding(12)
-            .background(Color.white)
+            .background(Theme.surface)
             .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
             .padding(.bottom, isLast ? 0 : 10)
         }
     }
@@ -122,8 +122,8 @@ private struct TimeStepper: View {
             stepButton(systemName: "minus") { step(-15) }
 
             Text(timeLabel(minutes))
-                .font(.system(size: 14, weight: .semibold, design: .serif))
-                .foregroundColor(Theme.rose)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
                 .monospacedDigit()
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -141,16 +141,16 @@ private struct TimeStepper: View {
             stepButton(systemName: "plus") { step(15) }
         }
         .padding(.vertical, 5)
-        .background(Theme.paper)
+        .background(Theme.background)
         .cornerRadius(9)
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.border, lineWidth: 1))
     }
 
     private func stepButton(systemName: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(Theme.ink)
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.text)
                 .frame(width: 38, height: 24)
                 .contentShape(Rectangle())
         }

@@ -34,12 +34,12 @@ struct SpotDetailView: View {
                 }
                 .padding(18).padding(.bottom, 24)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Spot")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.muted)
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
             .sheet(item: Binding(
@@ -62,18 +62,18 @@ struct SpotDetailView: View {
             HStack(spacing: 10) {
                 Image(systemName: spot.category.icon)
                     .font(.system(size: 16))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
                     .frame(width: 40, height: 40)
-                    .background(Theme.blush)
+                    .background(Theme.accentWash)
                     .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(spot.name)
                         .font(.system(size: 24, weight: .bold, design: .serif))
-                        .foregroundColor(Theme.ink)
+                        .foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(spot.category.label + (spot.subtype != nil ? " · \(spot.subtype!)" : ""))
                         .font(.system(size: 12.5))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                 }
             }
             if spot.area != nil || spot.price != nil {
@@ -85,7 +85,7 @@ struct SpotDetailView: View {
                     Text("Open in Maps")
                 }
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Theme.rose)
+                .foregroundColor(Theme.accent)
             }
             .padding(.top, 2)
         }
@@ -103,14 +103,14 @@ struct SpotDetailView: View {
 
     private func statTile(value: String, label: String) -> some View {
         VStack(spacing: 3) {
-            Text(value).font(.system(size: 22, weight: .bold, design: .serif)).foregroundColor(Theme.rose)
-            Text(label).font(.system(size: 11)).foregroundColor(Theme.muted)
+            Text(value).font(.system(size: 22, weight: .bold, design: .serif)).foregroundColor(Theme.accent)
+            Text(label).font(.system(size: 11)).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Theme.cream)
+        .background(Theme.surface)
         .cornerRadius(14)
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
     }
 
     // MARK: Visits
@@ -125,20 +125,20 @@ struct SpotDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(ev.title)
                                     .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundColor(Theme.ink).lineLimit(1)
+                                    .foregroundColor(Theme.text).lineLimit(1)
                                 Text("with \(ev.person) · \(formatDateLabel(ev.date))")
-                                    .font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                                    .font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                             ScorePill(score: model.venueScores[v.id],
                                       band: bandForScore(model.venueScores[v.id]), small: true)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 11)).foregroundColor(Theme.muted)
+                                .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
                         }
                         .padding(12)
-                        .background(Color.white)
+                        .background(Theme.surface)
                         .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }

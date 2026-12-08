@@ -9,24 +9,24 @@ struct NightPhotosSection: View {
     @State private var loading = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack {
                 FieldLabel(label: "Photos")
-                if loading { ProgressView().scaleEffect(0.6).padding(.leading, 4) }
+                if loading { ProgressView().scaleEffect(0.6).padding(.leading, Theme.spaceXS) }
                 Spacer()
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.spaceSM) {
                     PhotosPicker(selection: $pickerItems, maxSelectionCount: 10, matching: .images) {
-                        VStack(spacing: 4) {
-                            Image(systemName: "plus").font(.system(size: 18))
-                            Text("Add").font(.system(size: 11, weight: .semibold))
+                        VStack(spacing: Theme.spaceXS) {
+                            Image(systemName: "plus").font(Theme.body)
+                            Text("Add").font(Theme.caption).fontWeight(.semibold)
                         }
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                         .frame(width: 72, height: 72)
-                        .background(Theme.blush)
-                        .cornerRadius(12)
+                        .background(Theme.accentWash)
+                        .cornerRadius(Theme.radiusMD)
                     }
 
                     ForEach(Array(images.enumerated()), id: \.offset) { i, img in
@@ -37,11 +37,11 @@ struct NightPhotosSection: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             Button(action: { images.remove(at: i) }) {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.white)
-                                    .background(Circle().fill(Color.black.opacity(0.4)))
+                                    .font(Theme.body)
+                                    .foregroundColor(Theme.onScrim)
+                                    .background(Circle().fill(Theme.scrim))
                             }
-                            .padding(4)
+                            .padding(Theme.spaceXS)
                         }
                     }
                 }

@@ -37,6 +37,7 @@
 		CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0C2FF7504400395BE1 /* SpotsView.swift */; };
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
+		CDC240010000000000000001 /* NightSocial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC240020000000000000001 /* NightSocial.swift */; };
 		CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD969FBF30C7ABB600090738 /* TimelineSection.swift */; };
 		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
 /* End PBXBuildFile section */
@@ -68,6 +69,7 @@
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
+		CDC240020000000000000001 /* NightSocial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSocial.swift; sourceTree = "<group>"; };
 		CD969FBF30C7ABB600090738 /* TimelineSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSection.swift; sourceTree = "<group>"; };
 		D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAPI.swift; sourceTree = "<group>"; };
 		E42A1AE622D145AE9290B833 /* LoreApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -118,6 +120,7 @@
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
+				CDC240020000000000000001 /* NightSocial.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -257,6 +260,7 @@
 				CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */,
 				CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */,
 				CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */,
+				CDC240010000000000000001 /* NightSocial.swift in Sources */,
 				CD448A192FF7504400395BE1 /* FeedView.swift in Sources */,
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,

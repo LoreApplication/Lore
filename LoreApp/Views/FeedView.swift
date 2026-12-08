@@ -154,10 +154,15 @@ struct FeedView: View {
         for i in posts.indices {
             guard let social = byNight[posts[i].id.lowercased()] else { continue }
             posts[i].comments = social.commentCount
-            // A like tapped while this was loading is newer than the answer; keep it.
             if posts[i].likedByMe == likedBefore[posts[i].id] {
                 posts[i].likes = social.likeCount
                 posts[i].likedByMe = social.likedByMe
+            } else {
+                // A like tapped while this was loading is newer than the answer, so the
+                // pill stays as it is. The count is still the server's: everyone
+                // else's likes, plus yours if the pill is on.
+                let others = social.likeCount - (social.likedByMe ? 1 : 0)
+                posts[i].likes = max(0, others + (posts[i].likedByMe ? 1 : 0))
             }
         }
     }

@@ -102,9 +102,14 @@ struct NightCommentsView: View {
     /// A send or delete that didn't go through. Shown above the field.
     @State private var failure: String?
     @State private var pendingDelete: SBNightComment?
+    /// Comments with a delete on its way. A second delete of the same comment
+    /// would come back as a failure even though the first one worked.
+    @State private var deleting: Set<String> = []
 
+    /// Not while the thread is loading: the answer could land after the send and
+    /// replace the list with one that doesn't have the new comment in it yet.
     private var canSend: Bool {
-        !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !sending && !loading && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var deleteDialogShown: Binding<Bool> {
@@ -177,6 +182,7 @@ struct NightCommentsView: View {
                         .background(Theme.cream).clipShape(Circle())
                 }
                 .accessibilityLabel("Delete comment")
+                .disabled(deleting.contains(comment.id))
             }
         }
         .padding(.vertical, 12)
@@ -217,6 +223,9 @@ struct NightCommentsView: View {
                 Text("Try again")
                     .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.rose)
             }
+            // Not while a comment is on its way: the send reloads the thread itself,
+            // and a second load started here could finish last without the comment.
+            .disabled(sending)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
     }
@@ -288,11 +297,15 @@ struct NightCommentsView: View {
         Task { @MainActor in
             do {
                 let comment = try await SupabaseAPI.shared.addComment(nightId: post.id, body: text)
-                comments.append(comment)
                 post.comments += 1
                 draft = ""
-                // The thread is no longer empty or failed, whatever it was before.
-                loadFailed = false
+                if loadFailed {
+                    // The thread never loaded, so the new comment alone would pass for
+                    // the whole of it. Fetch the real thing, new comment included.
+                    await load()
+                } else {
+                    comments.append(comment)
+                }
             } catch {
                 failure = "Couldn't send your comment. Try again."
             }
@@ -301,6 +314,8 @@ struct NightCommentsView: View {
     }
 
     private func delete(_ comment: SBNightComment) {
+        guard !deleting.contains(comment.id) else { return }
+        deleting.insert(comment.id)
         failure = nil
         Task { @MainActor in
             do {
@@ -310,6 +325,7 @@ struct NightCommentsView: View {
             } catch {
                 failure = "Couldn't delete that comment. Try again."
             }
+            deleting.remove(comment.id)
         }
     }
 }

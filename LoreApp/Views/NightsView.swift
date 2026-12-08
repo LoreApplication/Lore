@@ -3,6 +3,7 @@ import SwiftUI
 struct NightsView: View {
     @ObservedObject var model: AppModel
     @State private var editingId: String? = nil
+    @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
@@ -15,7 +16,7 @@ struct NightsView: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: model.eveningScores[ev.id],
                           db: model.db, fresh: model.justAdded == ev.id)
-                    .onTapGesture { editingId = ev.id }
+                    .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
                             Button(action: { prepareShare(ev) }) {
@@ -59,6 +60,16 @@ struct NightsView: View {
             if let data = shareData {
                 ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard)
             }
+        }
+        .sheet(item: Binding(
+            get: { recapId.map { IdentifiableString(value: $0) } },
+            set: { recapId = $0?.value }
+        )) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(
+                             get: { recapId != nil },
+                             set: { if !$0 { recapId = nil } }
+                           ))
         }
     }
 

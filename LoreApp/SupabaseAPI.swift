@@ -664,7 +664,7 @@ final class SupabaseAPI {
                                 params: ["follower_id": "eq.\(uid)", "select": "following_id"])
         let follows = try decode([SBFollowRow].self, fd)
         let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
-        func nights(_ photoSelect: String) async throws -> [SBNight] {
+        func loadNights(_ photoSelect: String) async throws -> [SBNight] {
             let data = try await call("/rest/v1/nights", params: [
                 "user_id": "in.(\(ids))",
                 "select": "*,stops(*),\(photoSelect)",
@@ -676,13 +676,13 @@ final class SupabaseAPI {
         var nights: [SBNight]
         if stopPhotos && !stopColumnMissing {
             do {
-                nights = try await nights("night_photos(url,stop_id)")
+                nights = try await loadNights("night_photos(url,stop_id)")
             } catch let e as Err {
                 if e.isMissingColumn { stopColumnMissing = true }
-                nights = try await nights("night_photos(url)")
+                nights = try await loadNights("night_photos(url)")
             }
         } else {
-            nights = try await nights("night_photos(url)")
+            nights = try await loadNights("night_photos(url)")
         }
 
         // Author names come from public_profiles; users only returns your own row.

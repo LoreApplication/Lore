@@ -214,19 +214,15 @@ struct StopsStepView: View {
                     .font(.system(size: 13.5)).foregroundColor(Theme.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
-                ForEach(Array(flow.stops.enumerated()), id: \.element.id) { i, s in
-                    StopRowEditing(index: i, stop: $flow.stops[i], onRemove: {
-                        flow.stops.removeAll { $0.tmpId == s.tmpId }
-                    })
-                }
-
-                if flow.stops.count >= 2 {
+                if !flow.stops.isEmpty {
+                    Text("Set each stop's time with − / +, or drag the time to scrub. They reorder onto the timeline.")
+                        .font(.system(size: 11)).foregroundColor(Theme.muted)
+                        .padding(.bottom, 8)
                     TimelineSection(stops: $flow.stops)
-                        .padding(.top, 8)
                 }
 
                 NightPhotosSection(images: $flow.photos)
-                    .padding(.top, 6)
+                    .padding(.top, 10)
 
                 PrimaryButton(title: "Rank this night →",
                               disabled: flow.stops.isEmpty || flow.stops.contains(where: { $0.pending })) {

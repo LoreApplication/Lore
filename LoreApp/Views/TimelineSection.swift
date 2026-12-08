@@ -1,43 +1,31 @@
 import SwiftUI
 
-/// Lets the person place each stop in time across the night, then shows them
-/// ordered on a simple vertical timeline. Times are minutes-since-midnight,
-/// with the evening wrapping past midnight handled by sorting "early morning"
-/// hours (before ~5am) after late-night ones.
+/// The combined stop list + timeline. Each stop is a card beside a vertical
+/// rail; its time is set with a compact stepper (tap − / +, or scroll the time),
+/// and the list reorders live by time — like laying blocks on a calendar.
+/// This replaces the old numbered stop list entirely.
 struct TimelineSection: View {
     @Binding var stops: [StopDraft]
 
-    /// Stops sorted into night order: 5am..midnight first, then 0..5am (after-hours).
-    private var ordered: [(offset: Int, element: StopDraft)] {
-        stops.enumerated()
-            .map { (offset: $0.offset, element: $0.element) }
-            .sorted { a, b in nightKey(a.element.timeMinutes) < nightKey(b.element.timeMinutes) }
+    /// Indices into `stops`, sorted into night order (after-midnight hours last).
+    private var orderedIndices: [Int] {
+        stops.indices.sorted { nightKey(stops[$0].timeMinutes) < nightKey(stops[$1].timeMinutes) }
     }
 
     private func nightKey(_ minutes: Int) -> Int {
-        // Treat 0:00–4:59 as "after midnight" so a 1am stop sorts after an 11pm one.
         minutes < 5 * 60 ? minutes + 24 * 60 : minutes
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            FieldLabel(label: "When did each happen?")
-            Text("Drag to set a time. Stops reorder onto the night's timeline.")
-                .font(.system(size: 11)).foregroundColor(Theme.muted)
-
-            VStack(spacing: 0) {
-                ForEach(Array(ordered.enumerated()), id: \.element.element.id) { pos, item in
-                    TimelineRow(
-                        isFirst: pos == 0,
-                        isLast: pos == ordered.count - 1,
-                        stop: binding(for: item.offset)
-                    )
-                }
+        VStack(spacing: 0) {
+            ForEach(Array(orderedIndices.enumerated()), id: \.element) { pos, idx in
+                TimelineStopCard(
+                    isFirst: pos == 0,
+                    isLast: pos == orderedIndices.count - 1,
+                    stop: binding(for: idx),
+                    onRemove: { removeStop(at: idx) }
+                )
             }
-            .padding(12)
-            .background(Color.white)
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
         }
     }
 
@@ -47,74 +35,133 @@ struct TimelineSection: View {
             set: { if stops.indices.contains(index) { stops[index] = $0 } }
         )
     }
+
+    private func removeStop(at index: Int) {
+        guard stops.indices.contains(index) else { return }
+        let id = stops[index].tmpId
+        stops.removeAll { $0.tmpId == id }
+    }
 }
 
-private struct TimelineRow: View {
+private struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
     @Binding var stop: StopDraft
+    let onRemove: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            // Timeline rail
+        HStack(alignment: .top, spacing: 10) {
+            // Vertical timeline rail with a node
             VStack(spacing: 0) {
                 Rectangle()
                     .fill(isFirst ? Color.clear : Theme.line)
-                    .frame(width: 2, height: 10)
-                Image(systemName: stop.category.icon)
-                    .font(.system(size: 11))
-                    .foregroundColor(stop.highlight ? Theme.amber : Theme.rose)
-                    .frame(width: 26, height: 26)
-                    .background(stop.highlight ? Color(hex: "FBF1DF") : Theme.blush)
-                    .clipShape(Circle())
+                    .frame(width: 2, height: 14)
+                Circle()
+                    .fill(stop.highlight ? Color(hex: "FBF1DF") : Theme.blush)
+                    .frame(width: 30, height: 30)
+                    .overlay(
+                        Image(systemName: stop.category.icon)
+                            .font(.system(size: 12))
+                            .foregroundColor(stop.highlight ? Theme.amber : Theme.rose)
+                    )
                 Rectangle()
                     .fill(isLast ? Color.clear : Theme.line)
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
-            .frame(width: 26)
+            .frame(width: 30)
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
+            // Stop card
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
                     Text(stop.name)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .semibold))
                         .foregroundColor(Theme.ink)
                         .lineLimit(1)
-                    Spacer()
-                    Text(timeLabel(stop.timeMinutes))
-                        .font(.system(size: 13, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.rose)
-                        .monospacedDigit()
+                    if stop.pending {
+                        ProgressView().scaleEffect(0.5)
+                    } else if let st = stop.subtype {
+                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button(action: { stop.highlight.toggle() }) {
+                        Image(systemName: stop.highlight ? "star.fill" : "star")
+                            .font(.system(size: 14))
+                            .foregroundColor(stop.highlight ? Theme.amber : Theme.line)
+                    }
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12)).foregroundColor(Theme.muted)
+                    }
                 }
-                // 15-min steps from 3pm (900) to 4am next day (1680 wrapping).
-                Slider(
-                    value: Binding(
-                        get: { Double(sliderValue(stop.timeMinutes)) },
-                        set: { stop.timeMinutes = minutesFromSlider(Int($0.rounded())) }
-                    ),
-                    in: 0...Double((timelineSpanMinutes) / 15),
-                    step: 1
-                )
-                .tint(Theme.rose)
+
+                if !stop.pending && (stop.area != nil || stop.price != nil) {
+                    PlaceMeta(area: stop.area, price: stop.price, compact: true)
+                }
+
+                // Time control — tap − / + for 15-min steps, drag the pill to scrub.
+                TimeStepper(minutes: $stop.timeMinutes)
             }
-            .padding(.bottom, isLast ? 0 : 14)
+            .padding(12)
+            .background(Color.white)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .padding(.bottom, isLast ? 0 : 10)
+        }
+    }
+}
+
+/// Compact time control: − and + buttons step by 15 min, and the time label
+/// itself can be dragged horizontally to scrub quickly.
+private struct TimeStepper: View {
+    @Binding var minutes: Int
+    @State private var dragAnchor: Int? = nil
+
+    var body: some View {
+        HStack(spacing: 0) {
+            stepButton(systemName: "minus") { step(-15) }
+
+            Text(timeLabel(minutes))
+                .font(.system(size: 14, weight: .semibold, design: .serif))
+                .foregroundColor(Theme.rose)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            if dragAnchor == nil { dragAnchor = minutes }
+                            // 8 px per 15-min tick
+                            let ticks = Int((value.translation.width / 8).rounded())
+                            minutes = wrap((dragAnchor ?? minutes) + ticks * 15)
+                        }
+                        .onEnded { _ in dragAnchor = nil }
+                )
+
+            stepButton(systemName: "plus") { step(15) }
+        }
+        .padding(.vertical, 5)
+        .background(Theme.paper)
+        .cornerRadius(9)
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.line, lineWidth: 1))
+    }
+
+    private func stepButton(systemName: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(Theme.ink)
+                .frame(width: 38, height: 24)
+                .contentShape(Rectangle())
         }
     }
 
-    // Timeline runs 3:00 PM (15:00) through 4:00 AM next day = 13 hours = 780 min.
-    private let startMinutes = 15 * 60
-    private var timelineSpanMinutes: Int { 13 * 60 }
+    private func step(_ delta: Int) { minutes = wrap(minutes + delta) }
 
-    /// Convert stored minutes-since-midnight to a slider tick (0...span/15).
-    private func sliderValue(_ minutes: Int) -> Int {
-        let normalized = minutes < 5 * 60 ? minutes + 24 * 60 : minutes
-        let clamped = max(startMinutes, min(startMinutes + timelineSpanMinutes, normalized))
-        return (clamped - startMinutes) / 15
-    }
-
-    private func minutesFromSlider(_ tick: Int) -> Int {
-        let total = startMinutes + tick * 15
-        return total >= 24 * 60 ? total - 24 * 60 : total
+    private func wrap(_ m: Int) -> Int {
+        var v = m % (24 * 60)
+        if v < 0 { v += 24 * 60 }
+        return v
     }
 
     private func timeLabel(_ minutes: Int) -> String {

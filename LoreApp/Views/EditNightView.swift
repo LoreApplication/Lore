@@ -37,20 +37,12 @@ struct EditNightView: View {
                         .labelsHidden()
                     }
 
-                    // Existing stops
+                    // Existing stops, on the timeline
                     if !stops.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             FieldLabel(label: "Stops")
-                            Text("Tap ★ to mark the highlight. Tap ✕ to remove a stop.")
+                            Text("Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
                                 .font(.system(size: 11.5)).foregroundColor(Theme.muted)
-                            ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
-                                StopRowEditing(index: i, stop: $stops[i], onRemove: {
-                                    stops.removeAll { $0.tmpId == s.tmpId }
-                                })
-                            }
-                        }
-
-                        if stops.count >= 2 {
                             TimelineSection(stops: $stops)
                         }
                     }

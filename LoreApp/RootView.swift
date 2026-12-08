@@ -97,7 +97,8 @@ final class AppModel: ObservableObject {
                                 area: v.area, highlight: next.highlights.contains(sid),
                                 bucket: v.bucket,
                                 categoryRank: v.bucket == nil ? nil : next.catRanks[v.category]?.firstIndex(of: sid),
-                                timeMinutes: v.timeMinutes)
+                                timeMinutes: v.timeMinutes,
+                                latitude: v.latitude, longitude: v.longitude)
             }
             let bucket = next.eveningBucket[addedId]
             let rankIndex = bucket == nil ? nil : next.eveningRank.firstIndex(of: addedId)

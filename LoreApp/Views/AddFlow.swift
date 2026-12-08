@@ -274,6 +274,8 @@ struct StopsStepView: View {
                 flow.stops[idx].subtype = r.tag ?? provisional
                 flow.stops[idx].area = r.area
                 flow.stops[idx].price = r.price
+                flow.stops[idx].latitude = r.latitude
+                flow.stops[idx].longitude = r.longitude
                 flow.stops[idx].pending = false
             }
         }
@@ -292,6 +294,8 @@ struct StopsStepView: View {
                 flow.stops[idx].subtype = full.tag
                 flow.stops[idx].area = full.area
                 flow.stops[idx].price = full.price
+                flow.stops[idx].latitude = full.latitude
+                flow.stops[idx].longitude = full.longitude
                 flow.stops[idx].pending = false
             }
         }

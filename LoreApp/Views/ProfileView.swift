@@ -5,6 +5,7 @@ struct ProfileView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var profile = ProfileModel()
     @State private var showEdit = false
+    @State private var showMap = false
     @State private var showWantToDo = false
 
     struct Stats {
@@ -145,6 +146,24 @@ struct ProfileView: View {
                 .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                 .padding(.top, 22).padding(.bottom, Theme.spaceMD)
 
+            // The map is a sheet from here; tabs and ProfileDestination routes belong to RootView.
+            Button(action: { showMap = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "map").foregroundColor(Theme.accent)
+                    Text("Map of places")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(12)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 14)
+
             ForEach(Category.allCases) { cat in
                 let n = st.catCounts[cat] ?? 0
                 if n > 0 {
@@ -177,6 +196,9 @@ struct ProfileView: View {
         .task { await profile.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showMap) {
+            PlacesMapView(model: model, isPresented: $showMap)
         }
         .sheet(isPresented: $showWantToDo) {
             WantToDoView(isPresented: $showWantToDo)

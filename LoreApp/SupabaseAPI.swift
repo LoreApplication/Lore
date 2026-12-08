@@ -44,10 +44,13 @@ struct SBStopRow: Codable {
     let highlight: Bool
     let sortOrder: Int?
     let timeMinutes: Int?
+    /// Null for stops saved before the stop_coordinates migration, and for names MapKit never resolved.
+    let latitude: Double?
+    let longitude: Double?
     var bucket: String? = nil
     var categoryRank: Int? = nil
     enum CodingKeys: String, CodingKey {
-        case id, name, category, subtype, area, highlight, bucket
+        case id, name, category, subtype, area, highlight, latitude, longitude, bucket
         case sortOrder = "sort_order"
         case timeMinutes = "time_minutes"
         case categoryRank = "category_rank"
@@ -125,6 +128,8 @@ struct SyncStop {
     let bucket: Bucket?
     let categoryRank: Int?
     let timeMinutes: Int?
+    let latitude: Double?
+    let longitude: Double?
 }
 
 /// Rank fields for a night that already exists on the server.
@@ -196,7 +201,8 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
             let sBucket = s.bucket.flatMap { Bucket(rawValue: $0.lowercased()) }
             db.items[sid] = Venue(id: sid, name: s.name, category: category, eveningId: n.id,
                                   bucket: sBucket, subtype: s.subtype, area: s.area, price: nil,
-                                  timeMinutes: s.timeMinutes)
+                                  timeMinutes: s.timeMinutes,
+                                  latitude: s.latitude, longitude: s.longitude)
             if s.highlight { db.highlights.insert(sid) }
             perCategory[category, default: []].append(
                 StopKey(id: sid, rank: s.categoryRank, sort: s.sortOrder ?? i))
@@ -656,6 +662,10 @@ final class SupabaseAPI {
                                             "subtype": s.subtype.map { $0 as Any } ?? NSNull(),
                                             "area": s.area.map { $0 as Any } ?? NSNull(),
                                             "time_minutes": s.timeMinutes.map { $0 as Any } ?? NSNull()]
+                    if let lat = s.latitude, let lng = s.longitude {
+                        d["latitude"] = lat
+                        d["longitude"] = lng
+                    }
                     if !missing {
                         if let b = s.bucket { d["bucket"] = b.rawValue }
                         if let r = s.categoryRank { d["category_rank"] = r }
@@ -669,7 +679,20 @@ final class SupabaseAPI {
                             missing = true
                         }
                     } catch {
-                        throw NightSavedStopsFailedError(reason: error.localizedDescription)
+                        let rows = groups[key] ?? []
+                        if (error as? Err)?.isMissingColumn == true, rows.contains(where: { $0["latitude"] != nil }) {
+                            let plain = rows.map { row -> [String: Any] in
+                                var copy = row
+                                copy.removeValue(forKey: "latitude")
+                                copy.removeValue(forKey: "longitude")
+                                return copy
+                            }
+                            if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: plain) {
+                                missing = true
+                            }
+                        } else {
+                            throw NightSavedStopsFailedError(reason: error.localizedDescription)
+                        }
                     }
                 }
             }
@@ -738,19 +761,28 @@ final class SupabaseAPI {
     func fetchMyLibrary() async throws -> MyLibrary {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let withRanks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
+            + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
+        let ranksOnly = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,bucket,category_rank)"
         let withoutRanks = "id,user_id,title,person,date,score,created_at,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes)"
         func params(_ select: String) -> [String: String] {
             ["user_id": "eq.\(uid)", "select": select, "order": "created_at.asc"]
         }
+        func missingColumn(_ error: Error) -> Bool {
+            (error as? Err)?.isMissingColumn == true || isMissingRankingColumn(error.localizedDescription)
+        }
         var available = true
         let data: Data
         do {
             data = try await call("/rest/v1/nights", params: params(withRanks))
-        } catch let err where isMissingRankingColumn(err.localizedDescription) {
-            available = false
-            data = try await call("/rest/v1/nights", params: params(withoutRanks))
+        } catch let err where missingColumn(err) {
+            do {
+                data = try await call("/rest/v1/nights", params: params(ranksOnly))
+            } catch let err2 where missingColumn(err2) {
+                available = false
+                data = try await call("/rest/v1/nights", params: params(withoutRanks))
+            }
         }
         let nights = try decode([SBNight].self, data)
         return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available)
@@ -879,6 +911,35 @@ final class SupabaseAPI {
             out[s] = nightPhotoPath(s).flatMap { signed[$0] } ?? nightPhotoPublicURL(s)
         }
         return out
+    }
+
+    // MARK: Map
+
+    /// Nights for the places map, each with its stops and their coordinates.
+    /// `friends == false` is nights whose `user_id` is the signed-in user; `true` is nights
+    /// of the people they follow (`follows.follower_id = me`). Scoped by owner, newest 300
+    /// nights, never the whole `stops` table.
+    /// Throws an HTTP error whose `isMissingColumn` is true while the stop_coordinates migration is unapplied.
+    func fetchMapNights(friends: Bool) async throws -> [SBNight] {
+        guard let uid = userId else { return [] }
+        let owner: String
+        if friends {
+            let fd = try await call("/rest/v1/follows",
+                                    params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+            let ids = try decode([SBFollowRow].self, fd).map { $0.followingId }.filter { $0 != uid }
+            guard !ids.isEmpty else { return [] }
+            owner = "in.(\(ids.joined(separator: ",")))"
+        } else {
+            owner = "eq.\(uid)"
+        }
+        let data = try await call("/rest/v1/nights", params: [
+            "user_id": owner,
+            "select": "id,user_id,title,person,date,score,created_at,users(username),"
+                + "stops(name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
+            "order": "created_at.desc",
+            "limit": "300"
+        ])
+        return try decode([SBNight].self, data)
     }
 
     // MARK: Follows

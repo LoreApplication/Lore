@@ -65,6 +65,9 @@ struct Venue: Identifiable, Codable {
     var price: Int?
     /// Minutes since midnight on the night's timeline (optional for older data).
     var timeMinutes: Int? = nil
+    /// Where the place is, when MapKit resolved it (nil for older data and unresolved names).
+    var latitude: Double? = nil
+    var longitude: Double? = nil
 }
 
 struct Evening: Identifiable, Codable {

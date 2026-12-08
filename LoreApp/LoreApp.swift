@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct LoreApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthModel()
     @StateObject private var location = LocationManager.shared
 
@@ -14,9 +15,8 @@ struct LoreApp: App {
                     LoginView(auth: auth)
                 }
             }
-            .preferredColorScheme(.light)
-            .tint(Theme.rose)
-            .foregroundColor(Theme.ink)
+            .tint(Theme.accent)
+            .foregroundColor(Theme.text)
             .onOpenURL { url in handleInvite(url) }
             .task {
                 if auth.isLoggedIn {

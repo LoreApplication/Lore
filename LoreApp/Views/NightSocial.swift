@@ -21,10 +21,10 @@ struct NightSocialRow: View {
                         Image(systemName: post.likedByMe ? "heart.fill" : "heart").font(.system(size: 10.5))
                         Text("\(post.likes)").font(.system(size: 11.5, weight: .semibold))
                     }
-                    .foregroundColor(post.likedByMe ? Theme.rose : Theme.muted)
+                    .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
                     .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(post.likedByMe ? Theme.blush : Theme.paper)
-                    .overlay(Capsule().stroke(post.likedByMe ? Theme.rose : Theme.line, lineWidth: 1))
+                    .background(post.likedByMe ? Theme.accentWash : Theme.background)
+                    .overlay(Capsule().stroke(post.likedByMe ? Theme.accent : Theme.border, lineWidth: 1))
                     .clipShape(Capsule())
                 }
                 .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
@@ -37,7 +37,7 @@ struct NightSocialRow: View {
                         Image(systemName: "message")
                         Text("\(post.comments)")
                     }
-                    .foregroundColor(Theme.muted).font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary).font(.system(size: 12.5, weight: .semibold))
                     // Room around the glyph so the count is easy to hit.
                     .padding(.leading, 16).padding(.vertical, 4)
                     .contentShape(Rectangle())
@@ -48,11 +48,11 @@ struct NightSocialRow: View {
 
             if likeFailed {
                 Text("Couldn't save your like. Try again.")
-                    .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                    .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.top, 10)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
         .sheet(isPresented: $showComments) {
             NightCommentsView(post: $post, isPresented: $showComments)
         }
@@ -144,14 +144,14 @@ struct NightCommentsView: View {
                     withAnimation { proxy.scrollTo(newest, anchor: .bottom) }
                 }
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .navigationTitle("Comments")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { isPresented = false }
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                 }
             }
             .confirmationDialog("Delete this comment?", isPresented: deleteDialogShown,
@@ -169,7 +169,7 @@ struct NightCommentsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 byline(comment)
                 Text(comment.body)
-                    .font(.system(size: 13.5)).foregroundColor(Theme.ink)
+                    .font(.system(size: 13.5)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
@@ -177,24 +177,24 @@ struct NightCommentsView: View {
                 Button(action: { pendingDelete = comment }) {
                     Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                         .frame(width: 34, height: 34)
-                        .background(Theme.cream).clipShape(Circle())
+                        .background(Theme.surface).clipShape(Circle())
                 }
                 .accessibilityLabel("Delete comment")
                 .disabled(deleting.contains(comment.id))
             }
         }
         .padding(.vertical, 12)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
     /// "priya · 2h", the same shape as the byline on a feed card.
     private func byline(_ comment: SBNightComment) -> Text {
         let when = timeAgo(comment.createdAt)
         return (Text(comment.username ?? "someone").fontWeight(.bold) +
-                Text(when.isEmpty ? "" : " · \(when)").foregroundColor(Theme.muted))
-            .font(.system(size: 13.5)).foregroundColor(Theme.ink)
+                Text(when.isEmpty ? "" : " · \(when)").foregroundColor(Theme.textSecondary))
+            .font(.system(size: 13.5)).foregroundColor(Theme.text)
     }
 
     /// The server enforces this too; here it only decides whether to show the button.
@@ -205,9 +205,9 @@ struct NightCommentsView: View {
 
     private var emptyState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "message").font(.system(size: 26)).foregroundColor(Theme.line)
+            Image(systemName: "message").font(.system(size: 26)).foregroundColor(Theme.border)
             Text("No comments yet. Be the first to say something.")
-                .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -215,13 +215,13 @@ struct NightCommentsView: View {
 
     private var loadFailedState: some View {
         VStack(spacing: 8) {
-            Image(systemName: "message").font(.system(size: 26)).foregroundColor(Theme.line)
+            Image(systemName: "message").font(.system(size: 26)).foregroundColor(Theme.border)
             Text("Couldn't load comments.")
-                .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
             Button(action: { Task { await load() } }) {
                 Text("Try again")
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.rose)
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
             }
             // Not while a comment is on its way: the send reloads the thread itself,
             // and a second load started here could finish last without the comment.
@@ -236,20 +236,20 @@ struct NightCommentsView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let failure = failure {
                 Text(failure)
-                    .font(.system(size: 12.5)).foregroundColor(Theme.rose)
+                    .font(.system(size: 12.5)).foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .bottom, spacing: 10) {
                 // Multi-line, so it can't be an AppTextField; same modifiers by hand.
                 TextField("Add a comment…", text: $draft, axis: .vertical)
                     .font(.system(size: 15))
-                    .foregroundColor(Theme.ink)
-                    .tint(Theme.rose)
+                    .foregroundColor(Theme.text)
+                    .tint(Theme.accent)
                     .lineLimit(1...4)
                     .padding(12)
-                    .background(Theme.cream)
+                    .background(Theme.surface)
                     .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                     .onChange(of: draft) { _, text in
                         if text.unicodeScalars.count > SupabaseAPI.commentMaxLength {
                             draft = SupabaseAPI.clampedComment(text)
@@ -258,9 +258,9 @@ struct NightCommentsView: View {
                 Button(action: send) {
                     Text(sending ? "Sending…" : "Send")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(canSend ? .white : Theme.muted)
+                        .foregroundColor(canSend ? Theme.onAccent : Theme.textSecondary)
                         .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(canSend ? Theme.rose : Theme.line)
+                        .background(canSend ? Theme.accent : Theme.border)
                         .clipShape(Capsule())
                 }
                 .disabled(!canSend)
@@ -269,8 +269,8 @@ struct NightCommentsView: View {
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(Theme.paper)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+        .background(Theme.background)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
     }
 
     // MARK: Actions

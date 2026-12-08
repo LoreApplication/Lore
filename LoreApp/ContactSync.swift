@@ -3,12 +3,25 @@ import Contacts
 
 enum ContactPermission { case notDetermined, granted, denied }
 
+/// A person from the device address book who can be texted an invite.
+/// Names and identifiers stay on the device; only normalized numbers are
+/// sent for matching (see `SupabaseAPI.matchContacts`).
+struct DeviceContact: Identifiable, Hashable {
+    let id: String            // CNContact.identifier
+    let name: String          // falls back to the number when the card has no name
+    let phone: String         // the number an invite text goes to
+    let allPhones: [String]   // every number on the card, for matching against Lore users
+}
+
 /// Reads the device address book and produces normalized phone numbers
 /// for matching against registered Lore users.
 struct ContactSync {
 
     static func permissionStatus() -> ContactPermission {
-        switch CNContactStore.authorizationStatus(for: .contacts) {
+        let status = CNContactStore.authorizationStatus(for: .contacts)
+        // iOS 18 lets someone share only some of their contacts. That still counts as on.
+        if #available(iOS 18.0, *), status == .limited { return .granted }
+        switch status {
         case .authorized: return .granted
         case .notDetermined: return .notDetermined
         default: return .denied
@@ -44,6 +57,61 @@ struct ContactSync {
             }
         }
         return Array(phones)
+    }
+
+    /// Returns every contact that has a phone number, sorted by name, for the
+    /// invite list. A mobile number is preferred as the one to text.
+    static func fetchContacts() async -> [DeviceContact] {
+        await withCheckedContinuation { (cont: CheckedContinuation<[DeviceContact], Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let store = CNContactStore()
+                let keys: [CNKeyDescriptor] = [
+                    CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
+                    CNContactPhoneNumbersKey as CNKeyDescriptor
+                ]
+                let request = CNContactFetchRequest(keysToFetch: keys)
+                let mobileLabels: Set<String> = [CNLabelPhoneNumberMobile, CNLabelPhoneNumberiPhone]
+
+                var out: [DeviceContact] = []
+                do {
+                    try store.enumerateContacts(with: request) { contact, _ in
+                        let numbers = contact.phoneNumbers
+                        let best = numbers.first { mobileLabels.contains($0.label ?? "") } ?? numbers.first
+                        guard let phone = best?.value.stringValue, !phone.isEmpty else { return }
+                        let name = CNContactFormatter.string(from: contact, style: .fullName)?
+                            .trimmingCharacters(in: .whitespaces) ?? ""
+                        out.append(DeviceContact(id: contact.identifier,
+                                                 name: name.isEmpty ? phone : name,
+                                                 phone: phone,
+                                                 allPhones: numbers.map { $0.value.stringValue }))
+                    }
+                } catch { /* ignore, return what we have */ }
+                out.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                cont.resume(returning: out)
+            }
+        }
+    }
+
+    /// Every match candidate for a set of contacts, de-duplicated.
+    static func normalizedPhones(of contacts: [DeviceContact]) -> [String] {
+        var phones = Set<String>()
+        for contact in contacts {
+            for number in contact.allPhones {
+                phones.formUnion(normalizeVariants(number))
+            }
+        }
+        return Array(phones)
+    }
+
+    /// Drops contacts whose number belongs to someone already on Lore,
+    /// so the invite list only offers people who still need one.
+    static func contacts(_ contacts: [DeviceContact], notMatching lorePhones: [String]) -> [DeviceContact] {
+        guard !lorePhones.isEmpty else { return contacts }
+        var taken = Set(lorePhones)
+        for phone in lorePhones { taken.formUnion(normalizeVariants(phone)) }
+        return contacts.filter { contact in
+            !contact.allPhones.contains { !taken.isDisjoint(with: normalizeVariants($0)) }
+        }
     }
 
     /// Produces match candidates: digits-only, last-10, and +1 E.164 forms.

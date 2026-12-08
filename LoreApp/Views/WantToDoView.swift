@@ -1,0 +1,546 @@
+import SwiftUI
+
+/// The signed-in user's want-to-do list, presented as a sheet from Profile.
+/// Open items first, done items in a second group; the sort applies inside each.
+struct WantToDoView: View {
+    @Binding var isPresented: Bool
+    @StateObject private var model = WantToDoModel()
+    @StateObject private var searcher = VenueSearcher()
+    @AppStorage("wantToDoSort") private var sort: WantToDoSort = .added
+    @State private var query = ""
+    @State private var adding = false
+    @State private var notice: String? = nil
+    @State private var addError: String? = nil
+
+    private var typedName: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    addSection
+                    sortRow
+                    listSection
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .refreshable { await model.refresh() }
+            .task { await model.refresh() }
+            .navigationTitle("Want to do")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }
+                        .foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+
+    // MARK: Add
+
+    @ViewBuilder
+    private var addSection: some View {
+        FieldLabel(label: "Add a place")
+            .padding(.bottom, 6)
+        ZStack(alignment: .trailing) {
+            AppTextField(placeholder: "Search or type a name…", text: $query)
+                .submitLabel(.done)
+                .onSubmit { addTyped() }
+                .onChange(of: query) { _, q in
+                    searcher.update(query: q)
+                    if !q.isEmpty { notice = nil; addError = nil }
+                }
+            if searcher.isSearching || adding {
+                ProgressView().scaleEffect(0.7).padding(.trailing, 10)
+            }
+        }
+        .padding(.bottom, 8)
+
+        if !searcher.results.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
+                    Button(action: { addResult(r) }) {
+                        HStack(spacing: 10) {
+                            Image(systemName: r.category.icon).foregroundColor(Theme.accent)
+                                .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.name).font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(Theme.text).lineLimit(1)
+                                if let tag = r.tag {
+                                    Text(tag).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "bookmark").foregroundColor(Theme.textSecondary)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                    }
+                    .disabled(adding)
+                    .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+                }
+            }
+            .background(Theme.surface).cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            .padding(.bottom, 8)
+        } else if searcher.hasError {
+            Text("Couldn't reach search. Type the name and tap Add.")
+                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                .padding(.bottom, 8)
+        }
+
+        if let err = addError {
+            Text(err).font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                .padding(.bottom, 8)
+        } else if let info = notice {
+            Text(info).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                .padding(.bottom, 8)
+        }
+
+        PrimaryButton(title: adding ? "Adding…" : "Add to list", disabled: adding || typedName.isEmpty) {
+            addTyped()
+        }
+        .padding(.bottom, 20)
+    }
+
+    // MARK: Sort
+
+    private var sortRow: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.textSecondary)
+            ForEach(WantToDoSort.allCases) { option in
+                let on = sort == option
+                Button(action: { sort = option }) {
+                    Text(option.label).font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
+                        .padding(.horizontal, 11).padding(.vertical, 6)
+                        .background(on ? Theme.accent : Theme.surface)
+                        .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
+                        .clipShape(Capsule())
+                }
+            }
+            Spacer()
+        }
+        .padding(.bottom, 6)
+    }
+
+    // MARK: List
+
+    @ViewBuilder
+    private var listSection: some View {
+        if let err = model.loadError {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Couldn't load your list. \(err)")
+                    .font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                Button("Try again") { Task { await model.refresh() } }
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
+            }
+            .padding(.vertical, 8)
+        }
+
+        if !model.loaded {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
+        } else if model.items.isEmpty {
+            if model.loadError == nil { emptyState }
+        } else {
+            let open = model.openItems(sortedBy: sort)
+            let done = model.doneItems(sortedBy: sort)
+            SectionLabel(n: open.count, unit: "to try")
+            if open.isEmpty {
+                Text("Everything here is done. Add a place again to want it again.")
+                    .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                    .padding(.vertical, 6)
+            }
+            ForEach(open) { item in
+                WantToDoRow(item: item, model: model)
+            }
+            if !done.isEmpty {
+                SectionLabel(n: done.count, unit: "done")
+                    .padding(.top, 14)
+                ForEach(done) { item in
+                    WantToDoRow(item: item, model: model)
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "bookmark").font(.system(size: 26)).foregroundColor(Theme.border)
+            Text("Nothing saved yet. Add a place above, or tap Save on a friend's night.")
+                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+    }
+
+    // MARK: Actions
+
+    /// A typed name: try to resolve it for coordinates but keep the typed name.
+    /// A name that never resolves keeps lat, lng, and place id nil.
+    private func addTyped() {
+        let name = typedName
+        guard !name.isEmpty, !adding else { return }
+        adding = true; notice = nil; addError = nil
+        Task {
+            let place = await classifyVenue(name)
+            let result = await model.add(.place(place, name: name))
+            finish(result, name: name)
+        }
+    }
+
+    /// A search result: resolve it for coordinates, keep the name that was shown.
+    private func addResult(_ r: PlaceResult) {
+        guard !adding else { return }
+        adding = true; notice = nil; addError = nil
+        Task {
+            let full = await searcher.resolve(r)
+            let result = await model.add(.place(full, name: r.name))
+            finish(result, name: r.name)
+        }
+    }
+
+    private func finish(_ result: WantToDoSaveResult, name: String) {
+        adding = false
+        switch result {
+        case .added:
+            query = ""
+        case .alreadyOpen:
+            query = ""
+            notice = "\(name) is already on your list."
+        case .failed(let message):
+            addError = "\(name) wasn't saved. \(message)"
+        }
+    }
+}
+
+// MARK: - Row
+
+/// One saved place or night: the name, when it was added (or done), the user's
+/// note, and a menu to edit the note or remove the row.
+private struct WantToDoRow: View {
+    let item: SBWantToDo
+    @ObservedObject var model: WantToDoModel
+    @State private var editing = false
+    @State private var draft = ""
+    @State private var busy = false
+    @State private var error: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(item.isDone ? Theme.textSecondary : Theme.accent)
+                    .frame(width: 28, height: 28)
+                    .background(item.isDone ? Theme.border.opacity(0.5) : Theme.accentWash)
+                    .clipShape(Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.placeName)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundColor(item.isDone ? Theme.textSecondary : Theme.text)
+                        .strikethrough(item.isDone, color: Theme.textSecondary)
+                    Text(meta).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                }
+                Spacer(minLength: 4)
+                if busy {
+                    ProgressView().scaleEffect(0.7).frame(width: 30, height: 28)
+                } else {
+                    Menu {
+                        Button(action: startEditing) {
+                            Label(hasNote ? "Edit note" : "Add note", systemImage: "pencil")
+                        }
+                        Button(role: .destructive, action: remove) {
+                            Label("Remove", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(Theme.textSecondary)
+                            .frame(width: 30, height: 28)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Options for \(item.placeName)")
+                }
+            }
+
+            if editing {
+                TextField("What do you want to try there?", text: $draft, axis: .vertical)
+                    .font(.system(size: 14))
+                    .lineLimit(1...4)
+                    .padding(10)
+                    .background(Theme.surface).cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border, lineWidth: 1))
+                    .padding(.leading, 38)
+                HStack(spacing: 16) {
+                    Spacer()
+                    Button("Cancel") { editing = false; error = nil }
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.textSecondary)
+                    Button("Save note") { saveNote() }
+                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
+                        .disabled(busy)
+                }
+            } else if let note = item.note, !note.isEmpty {
+                Text(note)
+                    .font(.system(size: 13)).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 38)
+            }
+
+            if let error = error {
+                Text(error).font(.system(size: 12)).foregroundColor(Theme.accent)
+                    .padding(.leading, 38)
+            }
+        }
+        .padding(.vertical, 10)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    private var hasNote: Bool { !(item.note ?? "").isEmpty }
+
+    private var icon: String {
+        if item.isDone { return "checkmark" }
+        return item.sourceNightId == nil ? "mappin" : "moon.stars"
+    }
+
+    /// "Place · added 2h ago", "Night · done yesterday".
+    private var meta: String {
+        let kind = item.sourceNightId == nil ? "Place" : "Night"
+        let when: String
+        if let done = item.doneAt {
+            when = agoPhrase(done).map { "done \($0)" } ?? "done"
+        } else {
+            when = agoPhrase(item.createdAt).map { "added \($0)" } ?? ""
+        }
+        return when.isEmpty ? kind : "\(kind) · \(when)"
+    }
+
+    private func startEditing() {
+        draft = item.note ?? ""
+        error = nil
+        editing = true
+    }
+
+    private func saveNote() {
+        busy = true; error = nil
+        Task {
+            let err = await model.updateNote(item, to: draft)
+            busy = false
+            if let err = err {
+                error = "Note wasn't saved. \(err)"
+            } else {
+                editing = false
+            }
+        }
+    }
+
+    private func remove() {
+        busy = true; error = nil
+        Task {
+            // On success the row leaves the list, so only a failure needs handling.
+            if let err = await model.delete(item) {
+                busy = false
+                error = "Couldn't remove it. \(err)"
+            }
+        }
+    }
+}
+
+/// "2h ago", "yesterday", "3d ago" from a Supabase timestamp; nil if it won't parse.
+private func agoPhrase(_ iso: String) -> String? {
+    let t = timeAgo(iso)
+    if t.isEmpty { return nil }
+    return t == "Yesterday" ? "yesterday" : "\(t) ago"
+}
+
+// MARK: - Save bookmarks
+
+/// A small Save control that puts one place, or one whole night, on the signed-in
+/// user's want-to-do list. Separate from the "Need to try this" reaction.
+/// A failed save shows an alert (or goes to `onFailure`) and the bookmark stays empty.
+struct SaveToListButton: View {
+    /// Identifies what this control saves. Search rows get reused for other
+    /// places, so saved and saving state is kept per key, not per control.
+    let key: String
+    let makeDraft: () async -> WantToDoDraft
+    var title: String? = nil
+    var onDark = false
+    /// When set, a failed save is reported here instead of this control's own
+    /// alert. Use it where the row can disappear before the save finishes
+    /// (search suggestions), so a view that stays on screen shows the error.
+    var onFailure: ((String) -> Void)? = nil
+
+    @State private var pendingKeys: Set<String> = []
+    @State private var savedKeys: Set<String> = []
+    @State private var errorText: String? = nil
+
+    init(draft: WantToDoDraft, title: String? = nil, onDark: Bool = false) {
+        self.key = normalizedPlaceName(draft.placeName) + "|" + (draft.sourceNightId ?? "")
+        self.makeDraft = { draft }
+        self.title = title
+        self.onDark = onDark
+    }
+
+    /// For rows that resolve the place (for coordinates) only once Save is tapped.
+    init(key: String, title: String? = nil, onDark: Bool = false,
+         onFailure: ((String) -> Void)? = nil,
+         makeDraft: @escaping () async -> WantToDoDraft) {
+        self.key = key
+        self.makeDraft = makeDraft
+        self.title = title
+        self.onDark = onDark
+        self.onFailure = onFailure
+    }
+
+    private var saving: Bool { pendingKeys.contains(key) }
+    private var saved: Bool { savedKeys.contains(key) }
+
+    var body: some View {
+        Button(action: save) {
+            HStack(spacing: 4) {
+                if saving {
+                    ProgressView().scaleEffect(0.6).tint(foreground)
+                        .frame(width: 14, height: 14)
+                } else {
+                    Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                if let title = title {
+                    Text(saved ? "Saved" : title).font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .foregroundColor(foreground)
+            .padding(.horizontal, title == nil ? 0 : 10)
+            .frame(minWidth: 30, minHeight: 28)
+            .background(capsuleFill)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(capsuleStroke, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(saved ? "Saved to Want to do" : "Save to Want to do")
+        .alert("Couldn't save", isPresented: Binding(
+            get: { errorText != nil },
+            set: { if !$0 { errorText = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorText ?? "")
+        }
+    }
+
+    private var foreground: Color {
+        if onDark { return Theme.onAccent }
+        return saved ? Theme.accent : Theme.textSecondary
+    }
+
+    private var capsuleFill: Color {
+        guard title != nil else { return .clear }
+        if onDark { return Theme.onAccent.opacity(0.18) }
+        return saved ? Theme.accentWash : Theme.surface
+    }
+
+    private var capsuleStroke: Color {
+        guard title != nil, !onDark else { return .clear }
+        return saved ? Theme.accent : Theme.border
+    }
+
+    private func save() {
+        guard !saving, !saved else { return }
+        let target = key
+        let report = onFailure
+        pendingKeys.insert(target)
+        Task {
+            let draft = await makeDraft()
+            let result = await draft.save()
+            pendingKeys.remove(target)
+            switch result {
+            case .added, .alreadyOpen:
+                savedKeys.insert(target)
+            case .failed(let message):
+                let text = "\(draft.placeName) wasn't saved. \(message)"
+                if let report = report { report(text) } else { errorText = text }
+            }
+        }
+    }
+}
+
+/// The Save control on a feed card's stop line. Pick one stop to save it as a
+/// place (venue name, no night id). This never saves the whole night.
+struct SaveStopsMenu: View {
+    let names: [String]
+    var onDark = false
+
+    @State private var saving: Set<String> = []
+    @State private var saved: Set<String> = []
+    @State private var errorText: String? = nil
+
+    init(stops: [FeedStop], onDark: Bool = false) {
+        var seen = Set<String>()
+        var unique: [String] = []
+        for s in stops {
+            let key = normalizedPlaceName(s.name)
+            if !key.isEmpty && seen.insert(key).inserted { unique.append(s.name) }
+        }
+        self.names = unique
+        self.onDark = onDark
+    }
+
+    var body: some View {
+        Menu {
+            Section("Save a stop to Want to do") {
+                ForEach(names, id: \.self) { name in
+                    let key = normalizedPlaceName(name)
+                    Button(action: { save(name) }) {
+                        Label(name, systemImage: saved.contains(key) ? "bookmark.fill" : "bookmark")
+                    }
+                    .disabled(saving.contains(key) || saved.contains(key))
+                }
+            }
+        } label: {
+            Group {
+                if !saving.isEmpty {
+                    ProgressView().scaleEffect(0.6).tint(foreground)
+                } else {
+                    Image(systemName: saved.isEmpty ? "bookmark" : "bookmark.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .foregroundColor(foreground)
+            .frame(width: 28, height: 22)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Save a stop to Want to do")
+        .alert("Couldn't save", isPresented: Binding(
+            get: { errorText != nil },
+            set: { if !$0 { errorText = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorText ?? "")
+        }
+    }
+
+    private var foreground: Color {
+        if onDark { return Theme.onAccent }
+        return saved.isEmpty ? Theme.textSecondary : Theme.accent
+    }
+
+    private func save(_ name: String) {
+        let key = normalizedPlaceName(name)
+        guard !saving.contains(key), !saved.contains(key) else { return }
+        saving.insert(key)
+        Task {
+            let result = await WantToDoDraft(placeName: name).save()
+            saving.remove(key)
+            switch result {
+            case .added, .alreadyOpen:
+                saved.insert(key)
+            case .failed(let message):
+                errorText = "\(name) wasn't saved. \(message)"
+            }
+        }
+    }
+}

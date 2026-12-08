@@ -13,6 +13,8 @@ struct StopDraft: Identifiable {
     /// Minutes since midnight for where this stop falls on the night's timeline.
     /// Defaults are spread across a typical evening and can be dragged.
     var timeMinutes: Int = 20 * 60
+    /// Photos picked for this stop, already shrunk for upload (at most 6).
+    var photos: [UIImage] = []
     var id: String { tmpId }
 }
 
@@ -32,6 +34,7 @@ struct RevealStopInfo {
     let subtype: String?
     let score: Double?
     let highlight: Bool
+    let bucket: Bucket?
 }
 
 struct RevealResult {
@@ -42,6 +45,24 @@ struct RevealResult {
     let stops: [RevealStopInfo]
     let person: String
     let title: String
+    let bucket: Bucket?
+    /// False until enough nights are ranked (`minRankedBeforeScores`).
+    let showNightScore: Bool
+    /// False until enough stops are ranked (`minRankedBeforeScores`).
+    let showStopScores: Bool
+}
+
+/// Something already in the user's lists that is being ranked again.
+enum RerankTarget: Equatable, Identifiable {
+    case night(String)
+    case stop(String)
+
+    var id: String {
+        switch self {
+        case .night(let i): return "night:\(i)"
+        case .stop(let i): return "stop:\(i)"
+        }
+    }
 }
 
 struct CardData {
@@ -61,19 +82,36 @@ final class RankSession: ObservableObject {
     @Published var stage: String = "venue" // venue, evening
     @Published var stopIdx: Int = 0
     @Published var mode: String = "triage" // triage, compare, eveningTriage
-    var search: (lo: Int, hi: Int)? = nil
+    /// Bumped after every answer so the compare buttons refresh.
+    @Published var revision: Int = 0
+    private var engine: RankingEngine? = nil
+    /// The full current list (including ids with no bucket) as it was when the search began.
+    private var listBeforeSearch: [String] = []
+    /// The current item's bucket before `beginSearch` wrote the new one.
+    private var bucketBeforeSearch: Bucket? = nil
     var agg: Double = 0
     var seedBucket: Bucket = .fine
+    /// Settings for the comparison engine. Tests may pin `allowRerank` here.
+    var engineConfig: RankingConfig = .standard
 
     let flowTitle: String
     let flowPerson: String
 
+    /// Set when this session re-ranks an existing night or stop instead of logging a new night.
+    let rerankTarget: RerankTarget?
+    /// The item's bucket when the re-rank opened (nil if it was never ranked).
+    let originalBucket: Bucket?
+
     init(flow: FlowState, db: AppDatabase) {
         work = db
         for c in Category.allCases where work.catRanks[c] == nil { work.catRanks[c] = [] }
-        eveningId = IDGen.next()
+        // nights.id is a uuid column; an IDGen id ("id1001") fails the insert with 22P02.
+        // Lowercase to match the ids Postgres hands back.
+        eveningId = UUID().uuidString.lowercased()
         flowTitle = flow.title
         flowPerson = flow.person
+        rerankTarget = nil
+        originalBucket = nil
 
         var stopIds: [String] = []
         // Order stops along the night's timeline (after-midnight hours last).
@@ -92,6 +130,57 @@ final class RankSession: ObservableObject {
         }
         work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
     }
+
+    /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).
+    /// Works on a copy of `db`: nothing is saved until `finished`, so closing early, or
+    /// undoing back to the bucket step, leaves the original order, buckets and scores as they were.
+    init(rerank target: RerankTarget, db: AppDatabase) {
+        work = db
+        for c in Category.allCases where work.catRanks[c] == nil { work.catRanks[c] = [] }
+        rerankTarget = target
+        switch target {
+        case .night(let id):
+            let ev = db.evenings[id]
+            eveningId = id
+            flowTitle = ev?.title ?? ""
+            flowPerson = ev?.person ?? ""
+            originalBucket = db.eveningBucket[id]
+        case .stop(let sid):
+            let v = db.items[sid]
+            let ev = v.flatMap { db.evenings[$0.eveningId] }
+            eveningId = v?.eveningId ?? ""
+            flowTitle = ev?.title ?? ""
+            flowPerson = ev?.person ?? ""
+            originalBucket = v?.bucket
+            if let v = v { newStops = [(v.id, v.category)] }
+        }
+        if case .night = target {
+            stage = "evening"
+            mode = "eveningTriage"
+        }
+        if let b = originalBucket { seedBucket = b }
+    }
+
+    /// False when the item to re-rank is not in the database (nothing to show).
+    var isValid: Bool {
+        switch rerankTarget {
+        case .night(let id)?: return work.evenings[id] != nil
+        case .stop?: return !newStops.isEmpty
+        case nil: return true
+        }
+    }
+
+    /// Where the item sits right now, e.g. "#3 of 12" or "#2 of 5 in Dinner".
+    var currentPositionText: String? {
+        guard isValid else { return nil }
+        let list = listFor()
+        guard let i = list.firstIndex(of: curId) else { return nil }
+        if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
+        return "#\(i + 1) of \(list.count)"
+    }
+
+    /// Stop scores in `work` are shown only once enough stops are ranked.
+    var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(work)) }
 
     var curId: String { stage == "venue" ? newStops[stopIdx].id : eveningId }
     var curCategory: Category? { stage == "venue" ? newStops[stopIdx].category : nil }
@@ -113,44 +202,111 @@ final class RankSession: ObservableObject {
         if stage == "venue" { work.catRanks[curCategory!] = list }
         else { work.eveningRank = list }
     }
-    private func bucketOf(_ id: String) -> Bucket {
-        stage == "venue" ? (work.items[id]?.bucket ?? .fine) : (work.eveningBucket[id] ?? .fine)
+    private func bucketOf(_ id: String) -> Bucket? {
+        stage == "venue" ? work.items[id]?.bucket : work.eveningBucket[id]
+    }
+    private func setBucket(_ id: String, _ bucket: Bucket?) {
+        if stage == "venue" { work.items[id]?.bucket = bucket }
+        else { work.eveningBucket[id] = bucket }
     }
 
-    func beginSearch(_ bucket: Bucket) {
-        if stage == "venue" { work.items[curId]?.bucket = bucket }
-        else { work.eveningBucket[curId] = bucket }
+    /// The current list's ranked ids as engine items, in their saved order.
+    /// Never regroups by bucket: the engine only opens a slot for the new id, so
+    /// every existing id keeps its relative order. Ids without a bucket are left
+    /// out of the engine and keep their place in the list on write-back.
+    /// The current id stays in if it is already ranked, so `allowRerank` decides what happens.
+    private func rankedItems() -> [RankedItem] {
         let list = listFor()
-        let ordered = list.map { (id: $0, bucket: bucketOf($0)) }
-        let (lo, hi) = bucketRange(ordered, bucket)
-        if lo >= hi { insert(at: lo); return }
-        search = (lo, hi)
-        mode = "compare"
+        listBeforeSearch = list
+        return list.compactMap { id in bucketOf(id).map { RankedItem(id: id, bucket: $0) } }
+    }
+
+    var canUndo: Bool { engine?.canUndo ?? false }
+
+    func beginSearch(_ bucket: Bucket) {
+        // Read the list before writing the new bucket, so an already-ranked id
+        // is seen in its old bucket.
+        let current = rankedItems()
+        bucketBeforeSearch = bucketOf(curId)
+        setBucket(curId, bucket)
+        var e = RankingEngine(items: current, config: engineConfig)
+        let step = e.beginInsert(id: curId, bucket: bucket)
+        engine = e
+        handle(step)
     }
 
     func answerCompare(newIsBetter: Bool) {
-        guard let s = search else { return }
-        let mid = (s.lo + s.hi) / 2
-        if newIsBetter { search = (s.lo, mid) } else { search = (mid + 1, s.hi) }
-        if let s2 = search, s2.lo >= s2.hi { insert(at: s2.lo) }
+        guard var e = engine else { return }
+        let step = newIsBetter ? e.newIsBetter() : e.opponentIsBetter()
+        engine = e
+        handle(step)
     }
 
-    private func insert(at pos: Int) {
-        var list = listFor()
-        list.insert(curId, at: pos)
-        setList(list)
-        search = nil
-        advance()
+    func skipCompare() {
+        guard var e = engine else { return }
+        let step = e.skip()
+        engine = e
+        handle(step)
+    }
+
+    func tooTough() {
+        guard var e = engine else { return }
+        let step = e.tooTough()
+        engine = e
+        handle(step)
+    }
+
+    func undoCompare() {
+        guard var e = engine else { return }
+        let step = e.undo()
+        engine = e
+        if let step = step {
+            handle(step)
+            return
+        }
+        // Nothing left to undo: back out to triage for this item. A new item is not
+        // in the list and goes back to no bucket; an already-ranked one (rerank)
+        // gets its old bucket back, matching the position it still holds.
+        engine = nil
+        setBucket(curId, listFor().contains(curId) ? bucketBeforeSearch : nil)
+        mode = stage == "venue" ? "triage" : "eveningTriage"
+        revision += 1
+    }
+
+    private func handle(_ step: RankStep) {
+        switch step {
+        case .needsChoice:
+            mode = "compare"
+            revision += 1
+        case .placed:
+            writeBack()
+            engine = nil
+            revision += 1
+            advance()
+        }
+    }
+
+    /// Copies the engine's order and buckets into the working database.
+    private func writeBack() {
+        guard let e = engine else { return }
+        setList(RankingEngine.mergeRanked(into: listBeforeSearch, ranked: e.items.map { $0.id }, newId: curId))
+        for it in e.items { setBucket(it.id, it.bucket) }
     }
 
     private func advance() {
+        // A re-rank places one item and is done; the caller saves `work`.
+        if rerankTarget != nil {
+            finished = true
+            return
+        }
         if stage == "venue" {
             if stopIdx < newStops.count - 1 {
                 stopIdx += 1
                 mode = "triage"
             } else {
-                agg = aggregateFor(eveningId, work)
-                seedBucket = agg >= 7 ? .loved : (agg >= 4 ? .fine : .meh)
+                let cfg = RankingConfig.standard
+                agg = aggregateFor(eveningId, work, config: cfg)
+                seedBucket = agg >= cfg.lovedLow ? .loved : (agg >= cfg.fineLow ? .fine : .meh)
                 stage = "evening"
                 mode = "eveningTriage"
             }
@@ -163,37 +319,27 @@ final class RankSession: ObservableObject {
     var result: RevealResult? = nil
 
     private func finish() {
-        let ordered = work.eveningRank.compactMap { id -> (id: String, bucket: Bucket)? in
-            guard let b = work.eveningBucket[id] else { return nil }
-            return (id, b)
-        }
-        let escores = computeScores(ordered)
+        let cfg = RankingConfig.standard
+        let escores = eveningScoresFor(work, config: cfg)
         let pos = (work.eveningRank.firstIndex(of: eveningId) ?? 0) + 1
-        var stopScores: [String: Double] = [:]
-        for (_, ids) in work.catRanks {
-            let o = ids.compactMap { id -> (id: String, bucket: Bucket)? in
-                guard let v = work.items[id], let b = v.bucket else { return nil }
-                return (id, b)
-            }
-            stopScores.merge(computeScores(o)) { _, n in n }
-        }
+        let stopScores = venueScoresFor(work, config: cfg)
         let stopIds = work.evenings[eveningId]?.stopIds ?? []
         let stops = stopIds.map { sid -> RevealStopInfo in
             let v = work.items[sid]!
             return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
-                                   score: stopScores[sid], highlight: work.highlights.contains(sid))
+                                   score: stopScores[sid], highlight: work.highlights.contains(sid),
+                                   bucket: v.bucket)
         }
         result = RevealResult(nightScore: escores[eveningId] ?? 0, position: pos, total: work.eveningRank.count,
-                               aggregate: agg, stops: stops, person: flowPerson, title: flowTitle)
+                               aggregate: agg, stops: stops, person: flowPerson, title: flowTitle,
+                               bucket: work.eveningBucket[eveningId],
+                               showNightScore: scoresAreVisible(rankedCount: rankedNightCount(work), config: cfg),
+                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg))
         finished = true
     }
 
     func compareCards() -> (newCard: CardData, oppCard: CardData)? {
-        guard let s = search else { return nil }
-        let list = listFor()
-        let mid = (s.lo + s.hi) / 2
-        guard mid < list.count else { return nil }
-        let oppId = list[mid]
+        guard mode == "compare", let oppId = engine?.currentOpponentId else { return nil }
         let newCard: CardData
         let oppCard: CardData
         if stage == "venue" {
@@ -222,21 +368,10 @@ final class RankSession: ObservableObject {
     }
 }
 
-func aggregateFor(_ eveningId: String, _ work: AppDatabase) -> Double {
-    var scores: [String: Double] = [:]
-    for (_, ids) in work.catRanks {
-        let o = ids.compactMap { id -> (id: String, bucket: Bucket)? in
-            guard let v = work.items[id], let b = v.bucket else { return nil }
-            return (id, b)
-        }
-        scores.merge(computeScores(o)) { _, n in n }
-    }
+/// Weighted average of a night's stop scores. Starred stops count `highlightWeight`,
+/// others `unhighlightedWeight`.
+func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: RankingConfig = .standard) -> Double {
     guard let ev = work.evenings[eveningId] else { return 0 }
-    var wsum = 0.0, w = 0.0
-    for sid in ev.stopIds {
-        let wt: Double = work.highlights.contains(sid) ? 2 : 1
-        wsum += (scores[sid] ?? 0) * wt
-        w += wt
-    }
-    return w > 0 ? ((wsum / w) * 10).rounded() / 10 : 0
+    let scores = venueScoresFor(work, config: config)
+    return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
 }

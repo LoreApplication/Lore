@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		047CE828163C45938BFE3A61 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683A4A5C7FDF4D049C2DFABE /* Theme.swift */; };
 		323A3D33085F46909D6473E1 /* SupabaseAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */; };
+		3D8B71E0C5F24A69B07E2C46 /* WantToDoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A6C08F3B154D7E96D4F1A9 /* WantToDoView.swift */; };
 		611A56F5F90F41DE8EBD45DE /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86C58B142B5B46AA9D954454 /* Models.swift */; };
 		786F3DCF0D0F45BAA1C2A433 /* ProfileModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 474FED5ED9B041258ABEB0CA /* ProfileModel.swift */; };
 		88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2177C63AEE4339BC5A0830 /* ContactSync.swift */; };
@@ -17,6 +18,7 @@
 		977C246C7458490DA11D7CE9 /* LoreApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00364E1673C54BA19EEBDD24 /* LoreApp.swift */; };
 		A73E4FEE84234C07ABD40389 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */; };
 		A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */; };
+		B41F9D72E6A84C0D9A35C7E8 /* WantToDoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E58A1D94B4F2B8E61A0D5 /* WantToDoModel.swift */; };
 		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
 		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
 		CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD2E67E42FF1DA47004A59CE /* MapKit.framework */; };
@@ -27,6 +29,9 @@
 		CD448A102FF7504400395BE1 /* NightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A072FF7504400395BE1 /* NightsView.swift */; };
 		CD448A112FF7504400395BE1 /* NightPhotosSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A062FF7504400395BE1 /* NightPhotosSection.swift */; };
 		CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0B2FF7504400395BE1 /* ShareSheet.swift */; };
+		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
+		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
+		CDAA00010000000000000003 /* NightRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000003 /* NightRecapView.swift */; };
 		CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000002 /* ShareCardEditor.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
 		CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489FF2FF7504400395BE1 /* AddFlow.swift */; };
@@ -40,7 +45,22 @@
 		CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD969FBF30C7ABB600090738 /* TimelineSection.swift */; };
 		CDFA00010000000000000001 /* FriendTagging.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDFA00020000000000000001 /* FriendTagging.swift */; };
 		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
+		RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKCFG0012FF7600100395BE1 /* RankingConfig.swift */; };
+		RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKENG0012FF7600100395BE1 /* RankingEngine.swift */; };
+		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
+		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
+		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		RKTST00A2FF7600100395BE1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FC968301A2B41678751E23C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DD55D023AD674FD1B944C5DC;
+			remoteInfo = LoreApp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		00364E1673C54BA19EEBDD24 /* LoreApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoreApp.swift; sourceTree = "<group>"; };
@@ -49,6 +69,7 @@
 		50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VenueSearch.swift; sourceTree = "<group>"; };
 		683A4A5C7FDF4D049C2DFABE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		6F2E97915C464578AB37DBC6 /* FeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedData.swift; sourceTree = "<group>"; };
+		7C3E58A1D94B4F2B8E61A0D5 /* WantToDoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WantToDoModel.swift; sourceTree = "<group>"; };
 		86C58B142B5B46AA9D954454 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
 		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
@@ -66,18 +87,28 @@
 		CD448A092FF7504400395BE1 /* RevealStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevealStep.swift; sourceTree = "<group>"; };
 		CD448A0A2FF7504400395BE1 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
 		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
+		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
+		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
+		CDAA00020000000000000003 /* NightRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightRecapView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
 		CD969FBF30C7ABB600090738 /* TimelineSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSection.swift; sourceTree = "<group>"; };
 		CDFA00020000000000000001 /* FriendTagging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendTagging.swift; sourceTree = "<group>"; };
 		D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAPI.swift; sourceTree = "<group>"; };
+		E2A6C08F3B154D7E96D4F1A9 /* WantToDoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WantToDoView.swift; sourceTree = "<group>"; };
 		E42A1AE622D145AE9290B833 /* LoreApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F825AE03B3DD48848DF67515 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModel.swift; sourceTree = "<group>"; };
 		IN0100012FF7600100395BE1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		PH0100012FF7600100395BE1 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
+		RKCFG0012FF7600100395BE1 /* RankingConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingConfig.swift; sourceTree = "<group>"; };
+		RKENG0012FF7600100395BE1 /* RankingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngine.swift; sourceTree = "<group>"; };
+		RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoreAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
+		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
+		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -89,6 +120,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		RKTST0042FF7600100395BE1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -96,6 +134,7 @@
 			isa = PBXGroup;
 			children = (
 				E42A1AE622D145AE9290B833 /* LoreApp.app */,
+				RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -118,9 +157,14 @@
 				CD448A092FF7504400395BE1 /* RevealStep.swift */,
 				CD448A0A2FF7504400395BE1 /* Shared.swift */,
 				CD448A0B2FF7504400395BE1 /* ShareSheet.swift */,
+				CDAA00020000000000000005 /* SearchView.swift */,
+				CDAA00020000000000000004 /* SpotDetailView.swift */,
+				CDAA00020000000000000003 /* NightRecapView.swift */,
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
+				RRANK0012FF7600100395BE1 /* RerankView.swift */,
+				E2A6C08F3B154D7E96D4F1A9 /* WantToDoView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -129,9 +173,19 @@
 			isa = PBXGroup;
 			children = (
 				D4D3853AC58F485F8069C05F /* LoreApp */,
+				RKTST00C2FF7600100395BE1 /* LoreAppTests */,
 				CD2E67E32FF1DA47004A59CE /* Frameworks */,
 				021987877650470B91343AE3 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		RKTST00C2FF7600100395BE1 /* LoreAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
+				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
+			);
+			path = LoreAppTests;
 			sourceTree = "<group>";
 		};
 		CD2E67E32FF1DA47004A59CE /* Frameworks */ = {
@@ -154,11 +208,14 @@
 				86C58B142B5B46AA9D954454 /* Models.swift */,
 				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
+				RKCFG0012FF7600100395BE1 /* RankingConfig.swift */,
+				RKENG0012FF7600100395BE1 /* RankingEngine.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
 				683A4A5C7FDF4D049C2DFABE /* Theme.swift */,
 				50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */,
+				7C3E58A1D94B4F2B8E61A0D5 /* WantToDoModel.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
 			);
@@ -185,6 +242,23 @@
 			productReference = E42A1AE622D145AE9290B833 /* LoreApp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		RKTST0012FF7600100395BE1 /* LoreAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = RKTST0092FF7600100395BE1 /* Build configuration list for PBXNativeTarget "LoreAppTests" */;
+			buildPhases = (
+				RKTST0032FF7600100395BE1 /* Sources */,
+				RKTST0042FF7600100395BE1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				RKTST00B2FF7600100395BE1 /* PBXTargetDependency */,
+			);
+			name = LoreAppTests;
+			productName = LoreAppTests;
+			productReference = RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -197,6 +271,10 @@
 				TargetAttributes = {
 					DD55D023AD674FD1B944C5DC = {
 						CreatedOnToolsVersion = 15.3;
+					};
+					RKTST0012FF7600100395BE1 = {
+						CreatedOnToolsVersion = 15.3;
+						TestTargetID = DD55D023AD674FD1B944C5DC;
 					};
 				};
 			};
@@ -214,6 +292,7 @@
 			projectRoot = "";
 			targets = (
 				DD55D023AD674FD1B944C5DC /* LoreApp */,
+				RKTST0012FF7600100395BE1 /* LoreAppTests */,
 			);
 		};
 /* End PBXProject section */
@@ -253,6 +332,9 @@
 				CD448A102FF7504400395BE1 /* NightsView.swift in Sources */,
 				CD448A112FF7504400395BE1 /* NightPhotosSection.swift in Sources */,
 				CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */,
+				CDAA00010000000000000005 /* SearchView.swift in Sources */,
+				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
+				CDAA00010000000000000003 /* NightRecapView.swift in Sources */,
 				CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */,
 				CDAA00010000000000000001 /* ShareCard.swift in Sources */,
 				CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */,
@@ -265,10 +347,32 @@
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
+				RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */,
+				RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */,
+				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
+				B41F9D72E6A84C0D9A35C7E8 /* WantToDoModel.swift in Sources */,
+				3D8B71E0C5F24A69B07E2C46 /* WantToDoView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		RKTST0032FF7600100395BE1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
+				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		RKTST00B2FF7600100395BE1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DD55D023AD674FD1B944C5DC /* LoreApp */;
+			targetProxy = RKTST00A2FF7600100395BE1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		352E007D3DFD4D20861EEA79 /* Debug */ = {
@@ -441,6 +545,42 @@
 			};
 			name = Release;
 		};
+		RKTST0072FF7600100395BE1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LoreApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LoreApp";
+			};
+			name = Debug;
+		};
+		RKTST0082FF7600100395BE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LoreApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/LoreApp";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -458,6 +598,15 @@
 			buildConfigurations = (
 				72C94C47F1DB4473B7EB952B /* Debug */,
 				6EC745FCD55449BA9071C415 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		RKTST0092FF7600100395BE1 /* Build configuration list for PBXNativeTarget "LoreAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				RKTST0072FF7600100395BE1 /* Debug */,
+				RKTST0082FF7600100395BE1 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

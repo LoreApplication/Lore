@@ -122,7 +122,7 @@ struct FeedView: View {
 
     private func binding(for id: String) -> Binding<FeedPost> {
         Binding(
-            get: { posts.first { $0.id == id } ?? posts[0] },
+            get: { posts.first { $0.id == id } ?? posts.first ?? FEED[0] },
             set: { newVal in if let i = posts.firstIndex(where: { $0.id == id }) { posts[i] = newVal } }
         )
     }
@@ -178,6 +178,7 @@ struct LeaderboardSlot: View {
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
+    @State private var showShareCard = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
@@ -196,6 +197,14 @@ struct FeedPostCard: View {
                     Text(post.when).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
+                Button(action: { showShareCard = true }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.background)
+                        .clipShape(Circle())
+                }
             }
             .padding(.bottom, 10)
 
@@ -248,6 +257,18 @@ struct FeedPostCard: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+        .sheet(isPresented: $showShareCard) {
+            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    private var shareData: ShareCardData {
+        ShareCardData(
+            title: post.title, person: post.person, score: post.score,
+            dateLabel: post.when,
+            venues: post.stops.map { (name: $0.name, category: $0.category) },
+            photoURLs: post.photoURLs
+        )
     }
 }
 

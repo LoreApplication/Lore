@@ -139,8 +139,8 @@ struct RootView: View {
                     }
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
-                        case .nights: NightsView(model: model).navigationTitle("Nights")
-                        case .spots: SpotsView(model: model).navigationTitle("Spots")
+                        case .nights: ScrollView { NightsView(model: model) }.navigationTitle("Nights")
+                        case .spots: ScrollView { SpotsView(model: model) }.navigationTitle("Spots")
                         }
                     }
                 }

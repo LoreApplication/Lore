@@ -3,6 +3,11 @@ import SwiftUI
 struct NightsView: View {
     @ObservedObject var model: AppModel
     @State private var editingId: String? = nil
+    @State private var recapId: String? = nil
+    @State private var shareData: ShareCardData? = nil
+    @State private var showShareCard = false
+    @State private var preparingShare = false
+    @State private var showSearch = false
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
 
@@ -12,21 +17,36 @@ struct NightsView: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: model.eveningScores[ev.id],
                           db: model.db, fresh: model.justAdded == ev.id)
-                    .onTapGesture { editingId = ev.id }
+                    .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
-                        Button(action: { editingId = ev.id }) {
-                            Image(systemName: "pencil")
-                                .font(Theme.caption).fontWeight(.semibold)
-                                .foregroundColor(Theme.textSecondary)
-                                .frame(width: 30, height: 30)
-                                .background(Theme.background)
-                                .clipShape(Circle())
+                        HStack(spacing: 6) {
+                            Button(action: { prepareShare(ev) }) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.accentWash)
+                                    .clipShape(Circle())
+                            }
+                            Button(action: { editingId = ev.id }) {
+                                Image(systemName: "pencil")
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.textSecondary)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.background)
+                                    .clipShape(Circle())
+                            }
                         }
                         .padding(10)
                     }
             }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .overlay {
+            if preparingShare {
+                ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
+            }
+        }
         .sheet(item: Binding(
             get: { editingId.map { IdentifiableString(value: $0) } },
             set: { editingId = $0?.value }
@@ -36,6 +56,53 @@ struct NightsView: View {
                             get: { editingId != nil },
                             set: { if !$0 { editingId = nil } }
                           ))
+        }
+        .sheet(isPresented: $showShareCard) {
+            if let data = shareData {
+                ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard)
+            }
+        }
+        .sheet(item: Binding(
+            get: { recapId.map { IdentifiableString(value: $0) } },
+            set: { recapId = $0?.value }
+        )) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(
+                             get: { recapId != nil },
+                             set: { if !$0 { recapId = nil } }
+                           ))
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showSearch = true }) {
+                    Image(systemName: "magnifyingglass").foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .sheet(isPresented: $showSearch) {
+            SearchView(model: model, isPresented: $showSearch)
+        }
+    }
+
+    @State private var shareNightId: String? = nil
+
+    private func prepareShare(_ ev: Evening) {
+        preparingShare = true
+        shareNightId = ev.id
+        let venues = ev.stopIds.compactMap { sid -> (name: String, category: Category)? in
+            guard let v = model.db.items[sid] else { return nil }
+            return (v.name, v.category)
+        }
+        Task {
+            let urls = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: ev.id)) ?? []
+            shareData = ShareCardData(
+                title: ev.title, person: ev.person,
+                score: model.eveningScores[ev.id],
+                dateLabel: formatDateLabel(ev.date),
+                venues: venues, photoURLs: urls
+            )
+            preparingShare = false
+            showShareCard = true
         }
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SpotsView: View {
     @ObservedObject var model: AppModel
+    @State private var detailSpot: Venue? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             ForEach(Category.allCases) { cat in
@@ -19,6 +20,8 @@ struct SpotsView: View {
                             if let v = model.db.items[id] {
                                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
                                         score: model.venueScores[id])
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { detailSpot = v }
                             }
                         }
                     }
@@ -26,6 +29,13 @@ struct SpotsView: View {
             }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .sheet(item: $detailSpot) { v in
+            SpotDetailView(spot: v, model: model,
+                           isPresented: Binding(
+                             get: { detailSpot != nil },
+                             set: { if !$0 { detailSpot = nil } }
+                           ))
+        }
     }
 }
 

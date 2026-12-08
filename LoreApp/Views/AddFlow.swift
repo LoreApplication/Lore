@@ -87,6 +87,14 @@ func autoTitle(date: String, username: String) -> String {
     return "\(possessive) \(weekday) night"
 }
 
+/// Staggers new stops across a typical evening: 7pm, 8:30, 10, 11:30, 1am…
+func defaultStopTime(_ existingCount: Int) -> Int {
+    let base = 19 * 60            // 7:00 PM
+    let step = 90                 // 90 min apart
+    let total = base + existingCount * step
+    return total >= 24 * 60 ? total - 24 * 60 : total
+}
+
 func isoDate(_ s: String) -> Date? {
     let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s)
 }
@@ -212,6 +220,11 @@ struct StopsStepView: View {
                     })
                 }
 
+                if flow.stops.count >= 2 {
+                    TimelineSection(stops: $flow.stops)
+                        .padding(.top, 8)
+                }
+
                 NightPhotosSection(images: $flow.photos)
                     .padding(.top, 6)
 
@@ -229,7 +242,7 @@ struct StopsStepView: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let provisional = cat == .activity ? subtype : nil
-        flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true))
+        flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true, timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; subtype = nil; searcher.update(query: "")
         Task {
             let r = await classifyVenue(nm)
@@ -246,7 +259,8 @@ struct StopsStepView: View {
     private func pickSuggestion(_ r: PlaceResult) {
         let tmpId = IDGen.next()
         flow.stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                                     subtype: r.tag, area: r.area, price: r.price, pending: true))
+                                     subtype: r.tag, area: r.area, price: r.price, pending: true,
+                                     timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; searcher.update(query: ""); subtype = nil
         Task {
             let full = await searcher.resolve(r)

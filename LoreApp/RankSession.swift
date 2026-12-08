@@ -10,6 +10,9 @@ struct StopDraft: Identifiable {
     var area: String? = nil
     var price: Int? = nil
     var pending: Bool = false
+    /// Minutes since midnight for where this stop falls on the night's timeline.
+    /// Defaults are spread across a typical evening and can be dragged.
+    var timeMinutes: Int = 20 * 60
     var id: String { tmpId }
 }
 

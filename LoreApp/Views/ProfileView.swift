@@ -7,6 +7,7 @@ struct ProfileView: View {
     @State private var showEdit = false
     @State private var showMap = false
     @State private var showWantToDo = false
+    @State private var showDeleteAccount = false
 
     struct Stats {
         var nights = 0, spots = 0
@@ -191,6 +192,17 @@ struct ProfileView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.top, Theme.spaceXL)
+
+            // Quieter than Log out on purpose. It only opens the two-step sheet; nothing is
+            // deleted from here.
+            Button(action: { showDeleteAccount = true }) {
+                Text("Delete account")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.accent)
+                    .padding(.vertical, Theme.spaceSM)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceSM)
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, 14).padding(.bottom, 90)
         .task { await profile.load() }
@@ -202,6 +214,9 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showWantToDo) {
             WantToDoView(isPresented: $showWantToDo)
+        }
+        .sheet(isPresented: $showDeleteAccount) {
+            DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)
         }
     }
 }

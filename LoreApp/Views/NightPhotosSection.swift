@@ -19,10 +19,10 @@ struct NightPhotosSection: View {
     private var room: Int { max(0, maxCount - alreadySaved - images.count) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack {
                 FieldLabel(label: "Photos")
-                if loading { ProgressView().scaleEffect(0.6).padding(.leading, 4) }
+                if loading { ProgressView().scaleEffect(0.6).padding(.leading, Theme.spaceXS) }
                 Spacer()
                 Text("\(alreadySaved + images.count)/\(maxCount)")
                     .font(.caption)
@@ -31,17 +31,17 @@ struct NightPhotosSection: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.spaceSM) {
                     // maxSelectionCount has to be at least 1; when full, the button is disabled instead.
                     PhotosPicker(selection: $pickerItems, maxSelectionCount: max(1, room), matching: .images) {
-                        VStack(spacing: 4) {
-                            Image(systemName: room == 0 ? "checkmark" : "plus").font(.system(size: 18))
-                            Text(room == 0 ? "Full" : "Add").font(.system(size: 11, weight: .semibold))
+                        VStack(spacing: Theme.spaceXS) {
+                            Image(systemName: room == 0 ? "checkmark" : "plus").font(Theme.body)
+                            Text(room == 0 ? "Full" : "Add").font(Theme.caption).fontWeight(.semibold)
                         }
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                         .frame(width: thumbSize, height: thumbSize)
-                        .background(Theme.blush)
-                        .cornerRadius(12)
+                        .background(Theme.accentWash)
+                        .cornerRadius(Theme.radiusMD)
                         .opacity(room == 0 || loading ? 0.5 : 1)
                     }
                     .disabled(room == 0 || loading)
@@ -54,11 +54,11 @@ struct NightPhotosSection: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             Button(action: { if images.indices.contains(i) { images.remove(at: i) } }) {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.white)
-                                    .background(Circle().fill(Color.black.opacity(0.4)))
+                                    .font(Theme.body)
+                                    .foregroundColor(Theme.onScrim)
+                                    .background(Circle().fill(Theme.scrim))
                             }
-                            .padding(4)
+                            .padding(Theme.spaceXS)
                         }
                     }
                 }

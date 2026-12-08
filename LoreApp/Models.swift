@@ -31,9 +31,9 @@ struct Band {
 }
 
 let BANDS: [Bucket: Band] = [
-    .loved: Band(key: .loved, label: "Loved it", hi: 10.0, lo: 7.0, color: Theme.rose),
-    .fine:  Band(key: .fine, label: "It was fine", hi: 6.9, lo: 4.0, color: Theme.amber),
-    .meh:   Band(key: .meh, label: "Not great", hi: 3.9, lo: 1.0, color: Theme.muted),
+    .loved: Band(key: .loved, label: "Loved it", hi: 10.0, lo: 7.0, color: Theme.loved),
+    .fine:  Band(key: .fine, label: "It was fine", hi: 6.9, lo: 4.0, color: Theme.fine),
+    .meh:   Band(key: .meh, label: "Not great", hi: 3.9, lo: 1.0, color: Theme.meh),
 ]
 
 func bandForScore(_ s: Double?) -> Band {

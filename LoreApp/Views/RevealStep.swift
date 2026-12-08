@@ -2,11 +2,14 @@ import SwiftUI
 
 struct RankStepView: View {
     @Binding var flow: FlowState
+    /// Lore accounts tagged in the add flow, staged on the night as it commits.
+    let tags: TagDraft
     @ObservedObject var model: AppModel
     @StateObject private var session: RankSession
 
-    init(flow: Binding<FlowState>, model: AppModel) {
+    init(flow: Binding<FlowState>, tags: TagDraft, model: AppModel) {
         _flow = flow
+        self.tags = tags
         self.model = model
         _session = StateObject(wrappedValue: RankSession(flow: flow.wrappedValue, db: model.db))
     }
@@ -48,6 +51,7 @@ struct RankStepView: View {
         }
         .onChange(of: session.finished) { _, finished in
             if finished, let result = session.result {
+                stageTags()
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
                 stageStopPhotos()
                 model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos)
@@ -55,6 +59,17 @@ struct RankStepView: View {
                 flow.phase = "reveal"
             }
         }
+    }
+
+    /// Puts the add flow's tags on the night before it commits: on the local
+    /// night (inside `session.work`, which commit makes the app's db), and in
+    /// the queue `syncNight` inserts from once the night is on the server.
+    private func stageTags() {
+        guard !tags.isEmpty else { return }
+        let nightId = session.eveningId
+        let staged = tags.resolve(drafts: flow.stops, nightId: nightId, in: session.work)
+        session.work.nightTags[nightId] = staged.local
+        NightTagQueue.shared.stage(staged.pending, nightId: nightId)
     }
 
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).

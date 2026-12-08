@@ -231,6 +231,59 @@ struct SBFollowRow: Codable {
     enum CodingKeys: String, CodingKey { case followingId = "following_id" }
 }
 
+/// A Lore account the signed-in user follows: who the tag picker offers, and
+/// who a night's tag row shows.
+struct SBFriend: Codable, Identifiable, Hashable {
+    let id: String
+    let username: String
+    let displayName: String?
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case id, username
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+    }
+}
+
+/// A `night_tags` row with the tagged account embedded.
+struct SBNightTagRow: Decodable {
+    let nightId: String
+    let stopId: String?
+    let tagged: SBFriend?
+    enum CodingKeys: String, CodingKey {
+        case tagged
+        case nightId = "night_id"
+        case stopId = "stop_id"
+    }
+}
+
+/// A friend tag waiting for its night to reach the server. `stopIndex` is the
+/// stop's position in the night (its `sort_order`), nil for the whole night.
+struct PendingNightTag {
+    let taggedUserId: String
+    let stopIndex: Int?
+}
+
+/// Tags the add flow stages for a night just before `AppModel.commit`.
+/// `syncNight` takes them once it has inserted that night.
+final class NightTagQueue {
+    static let shared = NightTagQueue()
+    private init() {}
+
+    private let lock = NSLock()
+    private var pending: [String: [PendingNightTag]] = [:]
+
+    func stage(_ tags: [PendingNightTag], nightId: String) {
+        lock.lock(); defer { lock.unlock() }
+        pending[nightId] = tags.isEmpty ? nil : tags
+    }
+
+    func take(nightId: String) -> [PendingNightTag] {
+        lock.lock(); defer { lock.unlock() }
+        return pending.removeValue(forKey: nightId) ?? []
+    }
+}
+
 /// One entry from Storage's batch sign endpoint.
 private struct SBSignedURL: Decodable {
     let path: String?
@@ -326,11 +379,14 @@ final class SupabaseAPI {
 
     enum Err: LocalizedError {
         case api(String)
+        /// PostgREST couldn't find the table (PGRST205), e.g. a migration that
+        /// hasn't been applied yet.
+        case missingTable(String)
         /// An HTTP error reply, with the PostgREST / Postgres error code when the body had one.
         case http(status: Int, code: String?, message: String)
         var errorDescription: String? {
             switch self {
-            case .api(let m): return m
+            case .api(let m), .missingTable(let m): return m
             case .http(_, _, let m): return m
             }
         }
@@ -341,6 +397,9 @@ final class SupabaseAPI {
             return false
         }
     }
+
+    /// True for ids a Postgres uuid column accepts. IDGen's "id1001" is not one.
+    static func isUUID(_ id: String) -> Bool { UUID(uuidString: id) != nil }
 
     // MARK: HTTP
 
@@ -372,6 +431,7 @@ final class SupabaseAPI {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
+            if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
         return data
@@ -496,6 +556,47 @@ final class SupabaseAPI {
 
     // MARK: Nights + Stops
 
+    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async {
+        guard !tags.isEmpty else { return }
+        // `night_tags.night_id` is a uuid. IDGen's "id1001" nights can't be
+        // referenced, so their tags stay on the local night only.
+        guard SupabaseAPI.isUUID(nightId) else { return }
+        var stopIds: [Int: String] = [:]
+        if tags.contains(where: { $0.stopIndex != nil }) {
+            guard let ids = try? await stopIdsBySortOrder(nightId: nightId) else { return }
+            stopIds = ids
+        }
+        var seen = Set<String>()
+        var rows: [[String: Any]] = []
+        for t in tags {
+            var stopId: String? = nil
+            if let i = t.stopIndex {
+                guard let sid = stopIds[i] else { continue }   // that stop never reached the server
+                stopId = sid
+            }
+            guard seen.insert("\(t.taggedUserId)|\(stopId ?? "")").inserted else { continue }
+            // Same keys on every row (stop_id null for the whole night): PostgREST
+            // wants uniform objects in a bulk insert.
+            var row: [String: Any] = ["night_id": nightId, "tagged_user_id": t.taggedUserId, "tagged_by": uid]
+            if let sid = stopId { row["stop_id"] = sid } else { row["stop_id"] = NSNull() }
+            rows.append(row)
+        }
+        guard !rows.isEmpty else { return }
+        _ = try? await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
+    }
+
+    /// Server ids of a night's stops, keyed by `sort_order` (their position in the night).
+    private func stopIdsBySortOrder(nightId: String) async throws -> [Int: String] {
+        let data = try await call("/rest/v1/stops",
+                                  params: ["night_id": "eq.\(nightId)", "select": "id,sort_order"])
+        struct StopIdRow: Decodable { let id: String; let sort_order: Int? }
+        var out: [Int: String] = [:]
+        for r in try decode([StopIdRow].self, data) {
+            if let i = r.sort_order { out[i] = r.id }
+        }
+        return out
+    }
+
     private static let rankingKeys = ["bucket", "rank_index", "category_rank"]
 
     private func stripRankingKeys(_ body: Any) -> Any {
@@ -515,7 +616,7 @@ final class SupabaseAPI {
         do {
             _ = try await call(path, method: method, params: params, body: body, prefer: "return=minimal")
             return false
-        } catch Err.api(let msg) where isMissingRankingColumn(msg) {
+        } catch let err where isMissingRankingColumn(err.localizedDescription) {
             let stripped = stripRankingKeys(body)
             if let d = stripped as? [String: Any], d.isEmpty { return true }
             _ = try await call(path, method: method, params: params, body: stripped, prefer: "return=minimal")
@@ -529,6 +630,7 @@ final class SupabaseAPI {
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
+        let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
@@ -544,6 +646,7 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
             nightSaved = true
+            await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid)
 
             if !stops.isEmpty {
                 let sb: [[String: Any]] = stops.enumerated().map { i, s in
@@ -571,6 +674,7 @@ final class SupabaseAPI {
                 }
             }
             let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
+            await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid)
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
                                          stopNames: stops.map { $0.name })
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
@@ -644,7 +748,7 @@ final class SupabaseAPI {
         let data: Data
         do {
             data = try await call("/rest/v1/nights", params: params(withRanks))
-        } catch Err.api(let msg) where isMissingRankingColumn(msg) {
+        } catch let err where isMissingRankingColumn(err.localizedDescription) {
             available = false
             data = try await call("/rest/v1/nights", params: params(withoutRanks))
         }
@@ -800,6 +904,48 @@ final class SupabaseAPI {
         ])
         let rows = try decode([SBFollowRow].self, data)
         return Set(rows.map { $0.followingId })
+    }
+
+    // MARK: Friend tags
+
+    /// Accounts the signed-in user follows, for the tag picker: `follows`
+    /// first, then those users. Never the whole users table.
+    func fetchTaggableFriends() async throws -> [SBFriend] {
+        guard let uid = userId else { return [] }
+        let fd = try await call("/rest/v1/follows",
+                                params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        let follows = try decode([SBFollowRow].self, fd)
+        let ids = Array(Set(follows.map { $0.followingId })).filter { $0 != uid }
+        var friends: [SBFriend] = []
+        // In chunks so a long follow list can't overflow the URL.
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let chunk = ids[start..<min(start + 100, ids.count)]
+            let data = try await call("/rest/v1/users", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,username,display_name,avatar_url"
+            ])
+            friends += try decode([SBFriend].self, data)
+        }
+        return friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
+    }
+
+    /// Friend tags on these nights, keyed by night id. A request of its own,
+    /// never part of `fetchFeed`. Ids that aren't uuids can't have server tags
+    /// and are skipped. Throws `Err.missingTable` until night_tags exists.
+    func fetchNightTags(nightIds: [String]) async throws -> [String: [NightTag]] {
+        let ids = nightIds.filter(SupabaseAPI.isUUID)
+        guard !ids.isEmpty else { return [:] }
+        let data = try await call("/rest/v1/night_tags", params: [
+            "night_id": "in.(\(ids.joined(separator: ",")))",
+            "select": "night_id,stop_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
+            "order": "created_at.asc"
+        ])
+        var out: [String: [NightTag]] = [:]
+        for row in try decode([SBNightTagRow].self, data) {
+            guard let friend = row.tagged else { continue }
+            out[row.nightId, default: []].append(NightTag(friend: friend, stopId: row.stopId))
+        }
+        return out
     }
 
     func updateNight(id: String, title: String, person: String, date: String) async throws {

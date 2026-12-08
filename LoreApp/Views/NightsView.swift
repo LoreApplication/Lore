@@ -10,10 +10,18 @@ struct NightsView: View {
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
+    @State private var tagFetch: NightTagFetch = .idle
     @State private var rerankId: String? = nil
     @State private var showSearch = false
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
+
+    /// Only nights with uuid ids can have tags in `night_tags`.
+    private var serverNightIds: [String] { rows.map(\.id).filter(SupabaseAPI.isUUID) }
+
+    private func taggedFriends(_ ev: Evening) -> [SBFriend] {
+        tagFetch.friends(on: ev.id, local: model.db.nightTags[ev.id] ?? [])
+    }
 
     /// Reload photos when a night is added or removed, or an upload lands.
     private var photoReloadKey: String {
@@ -32,7 +40,8 @@ struct NightsView: View {
                 NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
                           db: model.db, fresh: model.justAdded == ev.id,
                           bucket: model.db.eveningBucket[ev.id], showScore: showScores,
-                          photoURLs: photosByNight[ev.id] ?? [])
+                          photoURLs: photosByNight[ev.id] ?? [],
+                          tagged: taggedFriends(ev))
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
@@ -70,6 +79,10 @@ struct NightsView: View {
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .task(id: photoReloadKey) { await loadPhotos() }
+        .task(id: serverNightIds) {
+            guard !serverNightIds.isEmpty else { return }
+            tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+        }
         .overlay {
             if preparingShare {
                 ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
@@ -170,6 +183,8 @@ struct NightCard: View {
     /// False until night scores unlock: the pill shows Loved / Fine / Meh instead of a number.
     var showScore: Bool = true
     var photoURLs: [String] = []
+    /// Lore accounts tagged on this night or one of its stops.
+    var tagged: [SBFriend] = []
 
     var body: some View {
         let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
@@ -195,6 +210,9 @@ struct NightCard: View {
                  Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
                  Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
+                if !tagged.isEmpty {
+                    TaggedFriendsRow(friends: tagged).padding(.top, 4)
+                }
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
                 if !photoURLs.isEmpty {
                     PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)

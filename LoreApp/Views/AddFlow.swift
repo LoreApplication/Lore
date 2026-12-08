@@ -6,16 +6,18 @@ struct AddFlowView: View {
     @Binding var isPresented: Bool
     @Binding var didLogNight: Bool
     @State private var flow = FlowState()
+    /// Lore accounts tagged on this night and its stops; staged as the night commits.
+    @State private var tags = TagDraft()
 
     var body: some View {
         VStack {
             switch flow.phase {
             case "details":
-                DetailsStepView(flow: $flow, auth: auth, onClose: { isPresented = false })
+                DetailsStepView(flow: $flow, tags: $tags, auth: auth, onClose: { isPresented = false })
             case "stops":
-                StopsStepView(flow: $flow)
+                StopsStepView(flow: $flow, tags: $tags)
             case "rank":
-                RankStepView(flow: $flow, model: model)
+                RankStepView(flow: $flow, tags: tags, model: model)
             case "reveal":
                 if let result = flow.result {
                     RevealStepView(result: result, onDone: {
@@ -37,6 +39,7 @@ struct AddFlowView: View {
 
 struct DetailsStepView: View {
     @Binding var flow: FlowState
+    @Binding var tags: TagDraft
     @ObservedObject var auth: AuthModel
     var onClose: () -> Void
     var ready: Bool { !flow.person.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -51,6 +54,7 @@ struct DetailsStepView: View {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(label: "Who with?")
                 AppTextField(placeholder: "A name or nickname", text: $flow.person)
+                NightTagsField(tagged: $tags.night)
             }.padding(.bottom, 14)
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(label: "When?")
@@ -106,6 +110,7 @@ func isoString(_ d: Date) -> String {
 
 struct StopsStepView: View {
     @Binding var flow: FlowState
+    @Binding var tags: TagDraft
     @State private var name = ""
     @State private var cat: Category = .dinner
     @State private var subtype: String? = nil
@@ -233,7 +238,7 @@ struct StopsStepView: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, 8)
                     // Photos are added per stop on each card (up to 6), not for the night as a whole.
-                    TimelineSection(stops: $flow.stops)
+                    TimelineSection(stops: $flow.stops, stopTags: $tags.stops)
                 }
 
                 PrimaryButton(title: "Rank this night →",

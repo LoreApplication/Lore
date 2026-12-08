@@ -10,6 +10,9 @@ struct StopDraft: Identifiable {
     var area: String? = nil
     var price: Int? = nil
     var pending: Bool = false
+    /// Minutes since midnight for where this stop falls on the night's timeline.
+    /// Defaults are spread across a typical evening and can be dragged.
+    var timeMinutes: Int = 20 * 60
     var id: String { tmpId }
 }
 
@@ -73,10 +76,16 @@ final class RankSession: ObservableObject {
         flowPerson = flow.person
 
         var stopIds: [String] = []
-        for s in flow.stops {
+        // Order stops along the night's timeline (after-midnight hours last).
+        let timed = flow.stops.sorted { a, b in
+            func key(_ m: Int) -> Int { m < 5 * 60 ? m + 24 * 60 : m }
+            return key(a.timeMinutes) < key(b.timeMinutes)
+        }
+        for s in timed {
             let id = IDGen.next()
             work.items[id] = Venue(id: id, name: s.name, category: s.category, eveningId: eveningId,
-                                    bucket: nil, subtype: s.subtype, area: s.area, price: s.price)
+                                    bucket: nil, subtype: s.subtype, area: s.area, price: s.price,
+                                    timeMinutes: s.timeMinutes)
             if s.highlight { work.highlights.insert(id) }
             newStops.append((id, s.category))
             stopIds.append(id)

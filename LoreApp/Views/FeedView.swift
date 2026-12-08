@@ -276,6 +276,12 @@ struct ItineraryLine: View {
         HStack(spacing: 5) {
             Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
                 .font(.system(size: 10)).foregroundColor(Theme.muted)
+            if let start = stops.first?.timeMinutes {
+                Text(shortTime(start))
+                    .font(.system(size: 11.5, weight: .semibold, design: .serif))
+                    .foregroundColor(Theme.rose)
+                    .monospacedDigit()
+            }
             Text(stops.map { $0.name }.joined(separator: "  →  "))
                 .font(.system(size: 12.5)).foregroundColor(Theme.muted)
                 .lineLimit(1).truncationMode(.tail)
@@ -286,6 +292,16 @@ struct ItineraryLine: View {
             }
         }
     }
+}
+
+/// Short "9:00 PM" label from minutes-since-midnight.
+func shortTime(_ minutes: Int) -> String {
+    let h24 = (minutes / 60) % 24
+    let m = minutes % 60
+    let ampm = h24 < 12 ? "AM" : "PM"
+    var h12 = h24 % 12
+    if h12 == 0 { h12 = 12 }
+    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
 }
 
 struct ReactionRow: View {

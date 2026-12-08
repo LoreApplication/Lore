@@ -6,6 +6,7 @@ struct FeedStop {
     let subtype: String?
     let highlight: Bool
     let repeatCount: Int
+    var timeMinutes: Int? = nil
 }
 
 enum ReactionKind: String, CaseIterable {
@@ -93,7 +94,8 @@ extension SBNight {
         let feedStops = sorted.map { s in
             FeedStop(name: s.name,
                      category: Category(rawValue: s.category) ?? .other,
-                     subtype: s.subtype, highlight: s.highlight, repeatCount: 1)
+                     subtype: s.subtype, highlight: s.highlight, repeatCount: 1,
+                     timeMinutes: s.timeMinutes)
         }
         let who = users?.username ?? "someone"
         let initial = String(who.prefix(1)).uppercased()

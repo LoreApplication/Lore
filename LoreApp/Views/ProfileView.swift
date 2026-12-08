@@ -5,6 +5,7 @@ struct ProfileView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var profile = ProfileModel()
     @State private var showEdit = false
+    @State private var showWantToDo = false
 
     struct Stats {
         var nights = 0, spots = 0
@@ -97,6 +98,26 @@ struct ProfileView: View {
             }
             .padding(.top, 10).padding(.bottom, 20)
 
+            Button(action: { showWantToDo = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "bookmark").foregroundColor(Theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Want to do").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        Text("Places and nights you've saved to try")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(12)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 10)
+
             if let tp = st.topPerson {
                 HStack(spacing: 9) {
                     Image(systemName: "flame").foregroundColor(Theme.accent)
@@ -147,6 +168,9 @@ struct ProfileView: View {
         .task { await profile.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showWantToDo) {
+            WantToDoView(isPresented: $showWantToDo)
         }
     }
 }

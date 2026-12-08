@@ -55,10 +55,11 @@ struct FeedView: View {
                 ProgressView().padding(.vertical, 50)
             } else {
                 ForEach(posts) { p in
+                    // Sample cards (usingMockData) never send a night id when saved.
                     if p.isThrowback {
-                        ThrowbackCard(post: p)
+                        ThrowbackCard(post: p, isSample: usingMockData)
                     } else {
-                        FeedPostCard(post: binding(for: p.id))
+                        FeedPostCard(post: binding(for: p.id), isSample: usingMockData)
                     }
                 }
 
@@ -179,6 +180,8 @@ struct LeaderboardSlot: View {
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
+    /// True for example content. Saving a sample night never sends a night id.
+    var isSample = false
     @State private var showShareCard = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -198,6 +201,7 @@ struct FeedPostCard: View {
                     Text(post.when).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
+                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save")
                 Button(action: { showShareCard = true }) {
                     Image(systemName: "square.and.arrow.up")
                         .font(Theme.caption).fontWeight(.semibold)
@@ -232,7 +236,12 @@ struct FeedPostCard: View {
                 .padding(.top, 3)
             }
 
-            ItineraryLine(stops: post.stops).padding(.top, 11)
+            HStack(spacing: 6) {
+                ItineraryLine(stops: post.stops)
+                Spacer(minLength: 4)
+                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
+            }
+            .padding(.top, 11)
 
             // Each stop's photos, under the stop's name.
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
@@ -350,11 +359,15 @@ struct ReactionRow: View {
 
 struct ThrowbackCard: View {
     let post: FeedPost
+    /// True for example content. Saving a sample night never sends a night id.
+    var isSample = false
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath").font(Theme.caption).foregroundColor(Theme.onAccent)
                 Text("ON THIS DAY").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
+                Spacer()
+                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save", onDark: true)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(post.title)
@@ -369,10 +382,15 @@ struct ThrowbackCard: View {
              Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
              Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
                 .font(Theme.caption)
-            Text(post.stops.map { $0.name }.joined(separator: "  →  "))
-                .font(Theme.caption)
-                .foregroundColor(Theme.onAccent.opacity(0.85))
-                .lineLimit(1).padding(.top, 2)
+            HStack(spacing: 6) {
+                Text(post.stops.map { $0.name }.joined(separator: "  →  "))
+                    .font(Theme.caption)
+                    .foregroundColor(Theme.onAccent.opacity(0.85))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops, onDark: true) }
+            }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.spaceLG)

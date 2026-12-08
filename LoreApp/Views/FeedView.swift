@@ -2,6 +2,9 @@ import SwiftUI
 import UIKit
 
 struct FeedView: View {
+    /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
+    /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
+    let showScores: Bool
     @State private var posts: [FeedPost] = []
     /// True only when logged out: `posts` is then the sample `FEED`, not real nights.
     @State private var showingSamples = false
@@ -28,25 +31,27 @@ struct FeedView: View {
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
 
+    init(showScores: Bool) {
+        self.showScores = showScores
+    }
+
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
-
             // Big invite button
             Button(action: { Task { await prepareInviteAndShare() } }) {
-                HStack(spacing: 8) {
-                    Image(systemName: "envelope.fill").font(.system(size: 15))
-                    Text("Invite friends to Lore").font(.system(size: 15, weight: .semibold))
+                HStack(spacing: Theme.spaceSM) {
+                    Image(systemName: "envelope.fill").font(Theme.body)
+                    Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
                     Spacer()
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 14))
+                    Image(systemName: "square.and.arrow.up").font(Theme.body)
                 }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                .background(LinearGradient(colors: [Theme.wine, Theme.rose],
-                                           startPoint: .leading, endPoint: .trailing))
-                .cornerRadius(14)
+                .foregroundColor(Theme.onAccent)
+                .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
+                .background(Theme.accent)
+                .cornerRadius(Theme.radiusLG)
             }
 
             // Find friends (secondary). The hint doubles as the feed's empty state.
@@ -54,17 +59,17 @@ struct FeedView: View {
                 // Not after a failed load: nothing on screen then says the user follows nobody.
                 if !isLoading && (showingSamples || (posts.isEmpty && loadError == nil)) {
                     Text("Follow friends to see their nights")
-                        .font(.system(size: 12)).foregroundColor(Theme.muted)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
                 Button(action: { showFindFriends = true }) {
                     HStack(spacing: 5) {
-                        Image(systemName: "person.badge.plus").font(.system(size: 12))
-                        Text("Find Friends").font(.system(size: 12.5, weight: .semibold))
+                        Image(systemName: "person.badge.plus").font(Theme.caption)
+                        Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
                     }
-                    .foregroundColor(Theme.rose)
-                    .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.blush).cornerRadius(20)
+                    .foregroundColor(Theme.accent)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
+                    .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
                 }
             }
 
@@ -80,22 +85,21 @@ struct FeedView: View {
             } else {
                 if let loadError {
                     Text(loadError)
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                 } else if posts.isEmpty && !followedIds.isEmpty {
                     Text("No nights from the people you follow yet.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                 }
 
-                // Lazy, so a card's onAppear means it is actually coming on screen.
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: Theme.spaceMD) {
                     ForEach(posts) { p in
                         Group {
                             if p.isThrowback {
-                                ThrowbackCard(post: p)
+                                ThrowbackCard(post: p, showScore: showScores, isSample: showingSamples)
                             } else {
-                                FeedPostCard(post: binding(for: p))
+                                FeedPostCard(post: binding(for: p), showScore: showScores, isSample: showingSamples)
                             }
                         }
                         .onAppear {
@@ -107,26 +111,26 @@ struct FeedView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
                     } else if loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { loadMore() }
-                            .font(.footnote)
+                            .font(Theme.caption)
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
                 }
 
                 if showingSamples {
                     Text("Example content — follow friends to see real nights.")
-                        .font(.system(size: 11.5)).foregroundColor(Theme.muted)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, Theme.spaceSM)
                 }
 
-                if !posts.isEmpty && !hasMore && !loadMoreFailed {
+                if !posts.isEmpty && !hasMore && !loadMoreFailed && !showingSamples {
                     Text("You're all caught up.")
-                        .font(.system(size: 12)).foregroundColor(Theme.muted)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.top, 6)
                 }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 90)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .background(alignment: .top) {
             PullToRefreshProbe(onPull: { Task { await refresh() } })
                 .frame(width: 0, height: 0)
@@ -151,7 +155,7 @@ struct FeedView: View {
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button("Done") { showFindFriends = false }
-                                .foregroundColor(Theme.rose)
+                                .foregroundColor(Theme.accent)
                         }
                     }
             }
@@ -185,7 +189,6 @@ struct FeedView: View {
 
     private func binding(for post: FeedPost) -> Binding<FeedPost> {
         Binding(
-            // Falls back to the card's own copy: a refresh can drop this post or empty the list.
             get: { posts.first { $0.id == post.id } ?? post },
             set: { newVal in if let i = posts.firstIndex(where: { $0.id == post.id }) { posts[i] = newVal } }
         )
@@ -210,10 +213,8 @@ struct FeedView: View {
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            // Following nobody: `fetchFeed` returns no rows without asking the server for any.
             let nights = try await api.fetchFeed(followedIds: ids, offset: 0)
             guard gen == generation else { return }
-            // Reactions only live on the device, so carry them across a refresh.
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             var seen = Set<String>()
             posts = nights.filter { seen.insert($0.id).inserted }.map { night in
@@ -224,6 +225,7 @@ struct FeedView: View {
                 }
                 return post
             }
+            showingSamples = false
             followedIds = ids
             nextOffset = nights.count
             hasMore = nights.count == SupabaseAPI.feedPageSize
@@ -376,29 +378,29 @@ struct LeaderboardCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "flame.fill").font(.system(size: 12)).foregroundColor(Theme.amber)
-                Text("THIS MONTH").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.muted)
+                Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
+                Text("THIS MONTH").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             }
             HStack(spacing: 0) {
-                LeaderboardSlot(name: "You", count: 3, color: Theme.rose, isYou: true)
-                LeaderboardSlot(name: "Maya", count: 5, color: Theme.rose, isYou: false)
-                LeaderboardSlot(name: "Sam", count: 2, color: Color(hex: "9A6A2E"), isYou: false)
+                LeaderboardSlot(name: "You", count: 3, isYou: true)
+                LeaderboardSlot(name: "Maya", count: 5, isYou: false)
+                LeaderboardSlot(name: "Sam", count: 2, isYou: false)
             }
         }
         .padding(14)
-        .background(Theme.cream)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
     }
 }
 
 struct LeaderboardSlot: View {
-    let name: String; let count: Int; let color: Color; let isYou: Bool
+    let name: String; let count: Int; let isYou: Bool
     var body: some View {
         VStack(spacing: 3) {
-            Text("\(count)").font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(color)
-            Text(isYou ? "You" : name).font(.system(size: 11.5, weight: isYou ? .bold : .regular)).foregroundColor(Theme.ink)
-            Text("9+ nights").font(.system(size: 9.5)).foregroundColor(Theme.muted)
+            Text("\(count)").font(Theme.title).foregroundColor(isYou ? Theme.accent : Theme.text)
+            Text(isYou ? "You" : name).font(Theme.caption).fontWeight(isYou ? .bold : nil).foregroundColor(Theme.text)
+            Text("9+ nights").font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity)
     }
@@ -408,80 +410,113 @@ struct LeaderboardSlot: View {
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
+    /// False until the signed-in user's night scores unlock.
+    var showScore: Bool = true
+    /// True for example content. Saving a sample night never sends a night id.
+    var isSample = false
     @State private var showShareCard = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 9) {
-                AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: post.color)
+                AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     (Text(post.who).fontWeight(.bold) +
-                     Text(" · with \(post.person)").foregroundColor(Theme.muted))
-                        .font(.system(size: 13.5)).foregroundColor(Theme.ink)
-                    Text(post.dateLine).font(.system(size: 11.5)).foregroundColor(Theme.muted)
+                     Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
+                        .font(Theme.body).foregroundColor(Theme.text)
+                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     if !post.tagged.isEmpty {
                         TaggedFriendsRow(friends: post.tagged)
-                            .foregroundStyle(.secondary)
+                            .foregroundColor(Theme.textSecondary)
                             .padding(.top, 3)
                     }
                 }
                 Spacer()
+                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save")
                 Button(action: { showShareCard = true }) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Theme.muted)
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
                         .frame(width: 30, height: 30)
-                        .background(Theme.paper)
+                        .background(Theme.background)
                         .clipShape(Circle())
                 }
             }
             .padding(.bottom, 10)
 
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
                 Text(post.title)
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.ink)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                ScorePill(score: post.score, band: bandForScore(post.score))
+                ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
             }
 
             HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(.system(size: 10.5)).foregroundColor(Theme.rose)
-                Text(post.rankContext).font(.system(size: 12.5, weight: .medium)).foregroundColor(Theme.wine)
+                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
             }
             .padding(.top, 6)
 
             if let streak = post.streak {
                 HStack(spacing: 5) {
-                    Image(systemName: "flame.fill").font(.system(size: 10)).foregroundColor(Theme.amber)
-                    Text(streak).font(.system(size: 11.5)).foregroundColor(Theme.muted)
+                    Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
+                    Text(streak).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 .padding(.top, 3)
             }
 
-            ItineraryLine(stops: post.stops).padding(.top, 11)
+            HStack(spacing: 6) {
+                ItineraryLine(stops: post.stops)
+                Spacer(minLength: 4)
+                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
+            }
+            .padding(.top, 11)
 
-            if let first = post.photoURLs.first {
-                FeedFirstPhoto(url: first).padding(.top, 11)
+            ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
+                if !stop.photoURLs.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(stop.name, systemImage: stop.category.icon)
+                            .font(Theme.caption).fontWeight(.semibold)
+                            .foregroundColor(Theme.textSecondary)
+                        PhotoStrip(urls: stop.photoURLs, size: 96)
+                    }
+                    .padding(.top, 11)
+                }
+            }
+
+            if !post.photoURLs.isEmpty {
+                PhotoStrip(urls: post.photoURLs, size: 130)
+                    .padding(.top, 11)
             }
             ReactionRow(reactions: $post.reactions, picked: $post.pickedReactions,
-                        comments: post.comments).padding(.top, 12)
+                        comments: post.comments).padding(.top, Theme.spaceMD)
         }
-        .padding(16)
-        .background(Theme.cream)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
     }
 
     private var shareData: ShareCardData {
-        ShareCardData(
-            title: post.title, person: post.person, score: post.score,
+        var urls: [String] = []
+        var photoStops: [String: Int] = [:]
+        for (i, stop) in post.stops.enumerated() {
+            for url in stop.photoURLs where photoStops[url] == nil {
+                urls.append(url)
+                photoStops[url] = i
+            }
+        }
+        urls += post.photoURLs.filter { photoStops[$0] == nil }
+        return ShareCardData(
+            title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: post.photoURLs
+            photoURLs: urls, photoStops: photoStops,
+            bandLabel: bandForScore(post.score).label
         )
     }
 }
@@ -490,7 +525,7 @@ struct FeedPostCard: View {
 struct FeedFirstPhoto: View {
     let url: String
     var body: some View {
-        Theme.line
+        Theme.border
             .aspectRatio(4.0 / 3.0, contentMode: .fit)
             .overlay {
                 AsyncImage(url: URL(string: url)) { phase in
@@ -534,19 +569,19 @@ struct ItineraryLine: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(.system(size: 10)).foregroundColor(Theme.muted)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
             if let start = stops.first?.timeMinutes {
                 Text(shortTime(start))
-                    .font(.system(size: 11.5, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.rose)
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.accent)
                     .monospacedDigit()
             }
             Text(stops.map { $0.name }.joined(separator: "  →  "))
-                .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .lineLimit(1).truncationMode(.tail)
             if let star = stops.first(where: { $0.highlight }) {
                 Text("· \(star.name) was the highlight")
-                    .font(.system(size: 11.5)).foregroundColor(Theme.amber)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
                     .lineLimit(1).layoutPriority(-1)
             }
         }
@@ -572,14 +607,14 @@ struct ReactionRow: View {
             ForEach(ReactionKind.allCases, id: \.self) { kind in
                 let on = picked.contains(kind)
                 Button(action: { toggle(kind) }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: on ? kind.icon + ".fill" : kind.icon).font(.system(size: 10.5))
-                        Text("\(reactions[kind] ?? 0)").font(.system(size: 11.5, weight: .semibold))
+                    HStack(spacing: Theme.spaceXS) {
+                        Image(systemName: on ? kind.icon + ".fill" : kind.icon).font(Theme.caption)
+                        Text("\(reactions[kind] ?? 0)").font(Theme.caption).fontWeight(.semibold)
                     }
-                    .foregroundColor(on ? Theme.rose : Theme.muted)
+                    .foregroundColor(on ? Theme.accent : Theme.textSecondary)
                     .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(on ? Theme.blush : Theme.paper)
-                    .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                    .background(on ? Theme.accentWash : Theme.background)
+                    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                     .clipShape(Capsule())
                 }
             }
@@ -588,10 +623,10 @@ struct ReactionRow: View {
                 Image(systemName: "message")
                 Text("\(comments)")
             }
-            .foregroundColor(Theme.muted).font(.system(size: 12.5, weight: .semibold))
+            .foregroundColor(Theme.textSecondary).font(Theme.caption).fontWeight(.semibold)
         }
         .padding(.top, 10)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
     }
     private func toggle(_ kind: ReactionKind) {
         if picked.contains(kind) {
@@ -606,50 +641,62 @@ struct ReactionRow: View {
 
 struct ThrowbackCard: View {
     let post: FeedPost
+    /// False until the signed-in user's night scores unlock.
+    var showScore: Bool = true
+    /// True for example content. Saving a sample night never sends a night id.
+    var isSample = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: 6) {
-                Image(systemName: "clock.arrow.circlepath").font(.system(size: 11)).foregroundColor(.white)
-                Text("ON THIS DAY").font(.system(size: 10.5, weight: .bold)).foregroundColor(.white)
+                Image(systemName: "clock.arrow.circlepath").font(Theme.caption).foregroundColor(Theme.onAccent)
+                Text("ON THIS DAY").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
                 Spacer()
-                AvatarView(url: post.avatarURL, initial: post.initials, size: 18, bg: .white.opacity(0.25))
-                Text(post.who).font(.system(size: 11.5, weight: .semibold)).foregroundColor(.white)
+                AvatarView(url: post.avatarURL, initial: post.initials, size: 18, bg: Theme.onAccent.opacity(0.25))
+                Text(post.who).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
+                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save", onDark: true)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(post.title)
-                    .font(.system(size: 21, weight: .semibold, design: .serif))
-                    .foregroundColor(.white)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.onAccent)
                 Spacer()
-                Text(String(format: "%.1f", post.score))
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
-                    .foregroundColor(.white)
+                if showScore {
+                    Text(String(format: "%.1f", post.score))
+                        .font(Theme.score)
+                        .foregroundColor(Theme.onAccent)
+                } else {
+                    Text(bandForScore(post.score).label)
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.onAccent)
+                }
             }
-            (Text("with ").foregroundColor(.white.opacity(0.75)) +
-             Text(post.person).foregroundColor(.white).fontWeight(.semibold) +
-             Text(" · \(post.rankContext)").foregroundColor(.white.opacity(0.75)))
-                .font(.system(size: 12.5))
+            (Text("with ").foregroundColor(Theme.onAccent.opacity(0.75)) +
+             Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
+             Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
+                .font(Theme.caption)
             if !post.dateLine.isEmpty {
                 Text(post.dateLine)
-                    .font(.system(size: 11.5))
-                    .foregroundColor(.white.opacity(0.75))
+                    .font(Theme.caption)
+                    .foregroundColor(Theme.onAccent.opacity(0.75))
             }
             if !post.tagged.isEmpty {
                 TaggedFriendsRow(friends: post.tagged)
-                    .foregroundStyle(Color.white.opacity(0.85))
+                    .foregroundColor(Theme.onAccent.opacity(0.85))
             }
-            Text(post.stops.map { $0.name }.joined(separator: "  →  "))
-                .font(.system(size: 11.5))
-                .foregroundColor(.white.opacity(0.85))
-                .lineLimit(1).padding(.top, 2)
-            if let first = post.photoURLs.first {
-                FeedFirstPhoto(url: first).padding(.top, 2)
+            HStack(spacing: 6) {
+                Text(post.stops.map { $0.name }.joined(separator: "  →  "))
+                    .font(Theme.caption)
+                    .foregroundColor(Theme.onAccent.opacity(0.85))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops, onDark: true) }
             }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(LinearGradient(colors: [Theme.wine, Theme.rose],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing))
-        .cornerRadius(16)
+        .padding(Theme.spaceLG)
+        .background(Theme.accent)
+        .cornerRadius(Theme.radiusLG)
     }
 }
 
@@ -663,9 +710,9 @@ struct SuggestedRow: View {
         if suggested.isEmpty {
             EmptyView()
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text("SUGGESTED FOR YOU")
-                    .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.muted)
+                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(suggested) { user in
@@ -677,9 +724,9 @@ struct SuggestedRow: View {
                 }
             }
             .padding(14)
-            .background(Theme.cream)
-            .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+            .background(Theme.surface)
+            .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         }
     }
 
@@ -703,23 +750,23 @@ struct SuggestedCard: View {
     let isFollowing: Bool
     let onTap: () -> Void
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Theme.spaceSM) {
             AvatarView(url: user.avatarUrl,
                        initial: String(user.username.prefix(1)).uppercased(),
-                       size: 52, bg: Theme.wine)
+                       size: 52, bg: Theme.accent)
             Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                .font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.ink)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .lineLimit(1)
             Button(action: onTap) {
                 Text(isFollowing ? "Following" : "Follow")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundColor(isFollowing ? Theme.muted : .white)
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(isFollowing ? Theme.textSecondary : Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 5)
-                    .background(isFollowing ? Theme.line : Theme.rose)
-                    .cornerRadius(16)
+                    .background(isFollowing ? Theme.border : Theme.accent)
+                    .cornerRadius(Theme.radiusLG)
             }
         }
         .frame(width: 92)
-        .padding(.vertical, 4)
+        .padding(.vertical, Theme.spaceXS)
     }
 }

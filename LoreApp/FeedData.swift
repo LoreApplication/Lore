@@ -38,6 +38,9 @@ struct FeedPost: Identifiable {
     var reactions: [ReactionKind: Int]
     let comments: Int
     let isThrowback: Bool
+    /// The Supabase night id. Only `SBNight.toFeedPost()` sets it; sample cards in
+    /// `FEED` leave it nil, so saving one never sends a night id.
+    var nightId: String? = nil
 }
 
 let FEED: [FeedPost] = [
@@ -105,6 +108,7 @@ extension SBNight {
                         when: timeAgo(createdAt), title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: (nightPhotos ?? []).map { $0.url },
                         rankContext: rankCtx,
-                        streak: nil, reactions: [:], comments: 0, isThrowback: false)
+                        streak: nil, reactions: [:], comments: 0, isThrowback: false,
+                        nightId: id)
     }
 }

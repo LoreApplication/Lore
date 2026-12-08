@@ -76,6 +76,31 @@ struct SBFollowRow: Codable {
     enum CodingKeys: String, CodingKey { case followingId = "following_id" }
 }
 
+/// One row of the signed-in user's want-to-do list. A saved place uses the venue
+/// name; a saved whole night uses the night title and carries `sourceNightId`.
+struct SBWantToDo: Codable, Identifiable {
+    let id: String
+    let userId: String
+    let placeName: String
+    let placeId: String?
+    let lat: Double?
+    let lng: Double?
+    let note: String?
+    let sourceNightId: String?
+    let createdAt: String
+    let doneAt: String?
+    enum CodingKeys: String, CodingKey {
+        case id, lat, lng, note
+        case userId = "user_id"
+        case placeName = "place_name"
+        case placeId = "place_id"
+        case sourceNightId = "source_night_id"
+        case createdAt = "created_at"
+        case doneAt = "done_at"
+    }
+    var isDone: Bool { doneAt != nil }
+}
+
 private struct SBErrorBody: Codable {
     let message: String?
     let error: String?
@@ -95,6 +120,12 @@ func timeAgo(_ iso: String) -> String {
     if s < 86400 { return "\(Int(s / 3600))h" }
     if s < 172800 { return "Yesterday" }
     return "\(Int(s / 86400))d"
+}
+
+/// Want-to-do matching key: trimmed, lowercased, internal whitespace collapsed.
+/// "  Trick   Dog " and "trick dog" are the same place.
+func normalizedPlaceName(_ name: String) -> String {
+    name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
 // MARK: - API Client
@@ -282,6 +313,15 @@ final class SupabaseAPI {
             return d
         }
         _ = try await call("/rest/v1/stops", method: "POST", body: sb, prefer: "return=minimal")
+
+        // The night and its stops are saved. Tick off want-to-do places that were
+        // just logged, matched on normalized name. Stops carry no place id (MapKit
+        // has none on iOS 17). A saved whole night is stored under its title, so it
+        // only flips if a logged stop happens to share that title.
+        // Best effort: the night already synced, and a failure here (for example
+        // before the want_to_do table exists) must not report it as unsynced.
+        let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
+        do { try await markWantToDoDone(matching: logged) } catch { /* best effort, see above */ }
     }
 
     // MARK: Feed
@@ -331,6 +371,111 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(id)"],
                            body: ["title": title, "person": person, "date": date],
                            prefer: "return=minimal")
+    }
+
+    // MARK: Want to do
+
+    /// The signed-in user's want-to-do rows, newest first.
+    func fetchWantToDo() async throws -> [SBWantToDo] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/want_to_do", params: [
+            "user_id": "eq.\(uid)",
+            "select": "*",
+            "order": "created_at.desc"
+        ])
+        return try decode([SBWantToDo].self, data)
+    }
+
+    /// Adds a row for the signed-in user. `user_id` always comes from this session,
+    /// never from a feed post's author. If an open row already has the same
+    /// normalized name, nothing is inserted and that row comes back with
+    /// `created == false`. A name that only matches done rows gets a new open row.
+    func addWantToDo(placeName: String, placeId: String? = nil, lat: Double? = nil, lng: Double? = nil,
+                     note: String? = nil, sourceNightId: String? = nil) async throws -> (row: SBWantToDo, created: Bool) {
+        guard let uid = userId else { throw Err.api("Sign in to save places.") }
+        let name = placeName.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        guard !name.isEmpty else { throw Err.api("Add a place name first.") }
+        let key = normalizedPlaceName(name)
+        if let existing = try await openWantToDo(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
+            return (existing, false)
+        }
+        var body: [String: Any] = ["user_id": uid, "place_name": name]
+        if let p = placeId { body["place_id"] = p }
+        if let la = lat { body["lat"] = la }
+        if let ln = lng { body["lng"] = ln }
+        if let n = note?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty { body["note"] = n }
+        if let s = sourceNightId { body["source_night_id"] = s }
+        let data: Data
+        do {
+            data = try await call("/rest/v1/want_to_do", method: "POST", body: body,
+                                  prefer: "return=representation")
+        } catch {
+            // Two saves of the same name can both pass the check above. The
+            // migration's unique index on open names rejects the second insert,
+            // so hand back the row that won. Any other failure is still thrown.
+            if let existing = try? await openWantToDo(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
+                return (existing, false)
+            }
+            throw error
+        }
+        guard let row = try decode([SBWantToDo].self, data).first else {
+            throw Err.api("The server didn't send the saved row back.")
+        }
+        return (row, true)
+    }
+
+    /// Sets a row's note. An empty note clears the column.
+    func updateWantToDoNote(id: String, note: String) async throws -> SBWantToDo {
+        guard let uid = userId else { throw Err.api("Sign in to edit notes.") }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        var body: [String: Any] = ["note": NSNull()]
+        if !trimmed.isEmpty { body["note"] = trimmed }
+        let data = try await call("/rest/v1/want_to_do", method: "PATCH",
+                                  params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"],
+                                  body: body, prefer: "return=representation")
+        guard let row = try decode([SBWantToDo].self, data).first else {
+            throw Err.api("That item is no longer on your list.")
+        }
+        return row
+    }
+
+    func deleteWantToDo(id: String) async throws {
+        guard let uid = userId else { throw Err.api("Sign in to edit your list.") }
+        _ = try await call("/rest/v1/want_to_do", method: "DELETE",
+                           params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"])
+    }
+
+    /// Marks the signed-in user's open rows done when a logged stop matches:
+    /// same normalized name and, when both sides carry a place id, the same id.
+    func markWantToDoDone(matching stops: [(name: String, placeId: String?)]) async throws {
+        guard let uid = userId else { return }
+        let logged = stops.map { (key: normalizedPlaceName($0.name), placeId: $0.placeId) }
+            .filter { !$0.key.isEmpty }
+        guard !logged.isEmpty else { return }
+        let hits = try await openWantToDo(uid: uid).filter { row in
+            let key = normalizedPlaceName(row.placeName)
+            return logged.contains { stop in
+                guard stop.key == key else { return false }
+                if let a = row.placeId, let b = stop.placeId { return a == b }
+                return true
+            }
+        }
+        guard !hits.isEmpty else { return }
+        let ids = hits.map { $0.id }.joined(separator: ",")
+        _ = try await call("/rest/v1/want_to_do", method: "PATCH",
+                           params: ["id": "in.(\(ids))", "user_id": "eq.\(uid)", "done_at": "is.null"],
+                           body: ["done_at": ISO8601DateFormatter().string(from: Date())],
+                           prefer: "return=minimal")
+    }
+
+    /// Open rows only (`done_at` is null), for the duplicate check and done-marking.
+    private func openWantToDo(uid: String) async throws -> [SBWantToDo] {
+        let data = try await call("/rest/v1/want_to_do", params: [
+            "user_id": "eq.\(uid)",
+            "done_at": "is.null",
+            "select": "*"
+        ])
+        return try decode([SBWantToDo].self, data)
     }
 
     // MARK: Profile

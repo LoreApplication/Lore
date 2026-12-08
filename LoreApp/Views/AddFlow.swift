@@ -110,6 +110,9 @@ struct StopsStepView: View {
     @State private var cat: Category = .dinner
     @State private var subtype: String? = nil
     @StateObject private var searcher = VenueSearcher()
+    /// A failed bookmark save from a suggestion row. Shown here because the row
+    /// is gone once the suggestions clear (picking one, tapping +).
+    @State private var bookmarkError: String? = nil
 
     var body: some View {
         ScrollView {
@@ -174,21 +177,30 @@ struct StopsStepView: View {
                 if !searcher.results.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
-                            Button(action: { pickSuggestion(r) }) {
-                                HStack(spacing: 10) {
-                                    Image(systemName: r.category.icon).foregroundColor(Theme.rose)
-                                        .frame(width: 28, height: 28).background(Theme.blush).cornerRadius(8)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(r.name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
-                                            if let tag = r.tag { Text(tag).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.rose) }
+                            HStack(spacing: 0) {
+                                Button(action: { pickSuggestion(r) }) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: r.category.icon).foregroundColor(Theme.rose)
+                                            .frame(width: 28, height: 28).background(Theme.blush).cornerRadius(8)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(r.name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
+                                                if let tag = r.tag { Text(tag).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.rose) }
+                                            }
+                                            PlaceMeta(area: r.area, price: r.price)
                                         }
-                                        PlaceMeta(area: r.area, price: r.price)
+                                        Spacer()
+                                        Image(systemName: "plus").foregroundColor(Theme.muted)
                                     }
-                                    Spacer()
-                                    Image(systemName: "plus").foregroundColor(Theme.muted)
+                                    .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 10)
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 10)
+                                // Save for later: adds the venue to the want-to-do list,
+                                // not to tonight's stops. Resolves it first for coordinates.
+                                SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
+                                    let full = await searcher.resolve(r)
+                                    return .place(full, name: r.name)
+                                }
+                                .padding(.trailing, 8)
                             }
                             .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
                         }
@@ -230,6 +242,14 @@ struct StopsStepView: View {
                 }
                 .padding(.top, 14)
             }
+        }
+        .alert("Couldn't save", isPresented: Binding(
+            get: { bookmarkError != nil },
+            set: { if !$0 { bookmarkError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(bookmarkError ?? "")
         }
     }
 

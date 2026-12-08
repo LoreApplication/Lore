@@ -1,0 +1,152 @@
+import SwiftUI
+
+/// One row to add to the want-to-do list. A place uses the venue name. A whole
+/// night uses the night title and, for real nights only, the night's id.
+/// `note` is the user's own text; nothing here fills it in for them.
+struct WantToDoDraft {
+    var placeName: String
+    var placeId: String? = nil
+    var lat: Double? = nil
+    var lng: Double? = nil
+    var note: String? = nil
+    var sourceNightId: String? = nil
+
+    /// A venue from search or a typed name run through `classifyVenue`.
+    /// `name` overrides the place's name with what the person saw or typed.
+    static func place(_ p: PlaceResult, name: String? = nil) -> WantToDoDraft {
+        WantToDoDraft(placeName: name ?? p.name, placeId: p.placeId, lat: p.lat, lng: p.lng)
+    }
+
+    /// A whole night from the feed: one row under the night title, not one per stop.
+    /// Sample cards never send a night id.
+    static func night(_ post: FeedPost, isSample: Bool) -> WantToDoDraft {
+        WantToDoDraft(placeName: post.title, sourceNightId: isSample ? nil : post.nightId)
+    }
+
+    /// Saves for the signed-in user. A failure comes back as `.failed` with a short
+    /// message, so every Save control has to show it instead of looking successful.
+    func save() async -> WantToDoSaveResult {
+        do {
+            let r = try await SupabaseAPI.shared.addWantToDo(
+                placeName: placeName, placeId: placeId, lat: lat, lng: lng,
+                note: note, sourceNightId: sourceNightId)
+            return r.created ? .added(r.row) : .alreadyOpen(r.row)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+}
+
+/// What happened when a draft was saved.
+enum WantToDoSaveResult {
+    case added(SBWantToDo)
+    /// An open row with the same normalized name was already there; nothing was inserted.
+    case alreadyOpen(SBWantToDo)
+    case failed(String)
+}
+
+enum WantToDoSort: String, CaseIterable, Identifiable {
+    case added, name
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .added: return "Date added"
+        case .name: return "Name"
+        }
+    }
+}
+
+@MainActor
+final class WantToDoModel: ObservableObject {
+    @Published var items: [SBWantToDo] = []
+    @Published var loading = false
+    @Published var loaded = false
+    /// Set when the list couldn't load.
+    @Published var loadError: String? = nil
+
+    func refresh() async {
+        loading = true
+        do {
+            items = try await SupabaseAPI.shared.fetchWantToDo()
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+        }
+        loading = false
+        loaded = true
+    }
+
+    /// Open items (`done_at` is null), shown first.
+    func openItems(sortedBy sort: WantToDoSort) -> [SBWantToDo] {
+        Self.sorted(items.filter { !$0.isDone }, by: sort)
+    }
+
+    /// Done items, the second group, sorted the same way.
+    func doneItems(sortedBy sort: WantToDoSort) -> [SBWantToDo] {
+        Self.sorted(items.filter { $0.isDone }, by: sort)
+    }
+
+    func add(_ draft: WantToDoDraft) async -> WantToDoSaveResult {
+        let result = await draft.save()
+        switch result {
+        case .added(let row), .alreadyOpen(let row):
+            upsert(row)
+        case .failed:
+            break
+        }
+        return result
+    }
+
+    /// Returns nil on success, or a short error to show.
+    func updateNote(_ item: SBWantToDo, to note: String) async -> String? {
+        do {
+            let row = try await SupabaseAPI.shared.updateWantToDoNote(id: item.id, note: note)
+            upsert(row)
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    /// Returns nil on success, or a short error to show.
+    func delete(_ item: SBWantToDo) async -> String? {
+        do {
+            try await SupabaseAPI.shared.deleteWantToDo(id: item.id)
+            items.removeAll { $0.id == item.id }
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    private func upsert(_ row: SBWantToDo) {
+        if let i = items.firstIndex(where: { $0.id == row.id }) {
+            items[i] = row
+        } else {
+            items.insert(row, at: 0)
+        }
+    }
+
+    /// Date added: newest first. Name: A to Z, ignoring case. Ties fall back to newest first.
+    static func sorted(_ rows: [SBWantToDo], by sort: WantToDoSort) -> [SBWantToDo] {
+        let keyed = rows.map { (row: $0, added: supabaseDate($0.createdAt) ?? .distantPast) }
+        return keyed.sorted { a, b in
+            if sort == .name {
+                let c = a.row.placeName.localizedStandardCompare(b.row.placeName)
+                if c != .orderedSame { return c == .orderedAscending }
+            }
+            if a.added != b.added { return a.added > b.added }
+            if a.row.createdAt != b.row.createdAt { return a.row.createdAt > b.row.createdAt }
+            return a.row.id < b.row.id
+        }
+        .map { $0.row }
+    }
+}
+
+private let isoWithFraction: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+private let isoPlain = ISO8601DateFormatter()
+
+/// Supabase timestamps, with or without fractional seconds (the formats `timeAgo` reads).
+private func supabaseDate(_ s: String) -> Date? {
+    isoWithFraction.date(from: s) ?? isoPlain.date(from: s)
+}

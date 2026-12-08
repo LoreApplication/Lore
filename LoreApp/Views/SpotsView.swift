@@ -50,6 +50,7 @@ struct SpotRow: View {
                 }
             }
             Spacer(minLength: 0)
+            SaveToListButton(draft: WantToDoDraft(placeName: v.name))
             ScorePill(score: score, band: bandForScore(score), small: true)
         }
         .padding(.vertical, 10)

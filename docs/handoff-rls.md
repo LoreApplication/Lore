@@ -14,7 +14,7 @@ Branch: `ben/rls-policies`, cut from `origin/main` at `6d8cf04` (Merge pull requ
 
 - Every Supabase call in the app was traced. They all live in `LoreApp/SupabaseAPI.swift`. The rest of the Swift files only call that type. There is no Supabase Swift SDK. Auth, PostgREST, RPCs, and Storage are raw `URLSession` requests. The anon key is hardcoded in that file (about line 105). Do not paste it into docs or commits.
 - Call sites were checked in `AuthModel`, `RootView`, `RankSession`, `FeedView`, `FindFriendsView`, `ProfileModel`, `EditProfileView`, and `LoreApp`.
-- `origin/main` was fetched. At handoff time the remote heads were `main` (`6d8cf04`), `ben/daily-greeting`, `cursor/clean-buildable-lore-d48d`, and `timeline-slider`.
+- `origin/main` was fetched. The branch was cut from `6d8cf04`, then rebased onto `69628fb` before the push (merge of PR #2, the timeline slider). Remote heads seen before that were `main`, `ben/daily-greeting`, `cursor/clean-buildable-lore-d48d`, and `timeline-slider`.
 - `ben/friend-tagging` was **not** on the remote. `git grep` on the other three branches found no `night_tags`, friend-tagging, or `tagged_user` references. There is no SQL, schema, or migration anywhere in the repo. Column types below are inferred from the Swift inserts and selects, not from the live database.
 
 ## What’s left
@@ -71,7 +71,7 @@ Base URL: `https://uuvmkntzriiwnrqbjdtg.supabase.co`. Authenticated calls send t
 | Edit profile | user | `PATCH /rest/v1/users?id=eq.<self>` `{taste_tags, display_name, bio, avatar_url?}` | Does not change username, phone, or invite code. A direct API caller still could, unless the grants stop them. |
 | Avatar | user | `POST /storage/v1/object/avatars/<uid>/avatar_<unix>.jpg` with `x-upsert: true` | Public URL saved: `.../storage/v1/object/public/avatars/<path>`. |
 | Save a night | user | `POST /rest/v1/nights` `{id, user_id, title, person, date, score?}` | `id` is **not** a uuid. See gotchas. |
-| Save stops | user | `POST /rest/v1/stops` array of `{night_id, name, category, subtype?, area?, highlight, sort_order}` | No stop id from the client. No update or delete of stops exists in the app. |
+| Save stops | user | `POST /rest/v1/stops` array of `{night_id, name, category, subtype?, area?, highlight, sort_order, time_minutes?}` | No stop id from the client. `time_minutes` arrived with the timeline slider on `main` (`69628fb`). No update or delete of stops exists in the app. |
 | Edit a night | user | `PATCH /rest/v1/nights?id=eq.<id>` `{title, person, date}` | The filter does **not** include `user_id`. RLS has to be the only owner check. |
 | Feed | user | `GET /rest/v1/follows?follower_id=eq.<self>&select=following_id` | Only rows where I am the follower. |
 | Feed | user | `GET /rest/v1/nights?user_id=in.(<self and people I follow>)&select=*,stops(*),users(username),night_photos(url)&order=created_at.desc&limit=50` | The `users(username)` embed is a foreign-key read of `public.users`. It breaks if that role cannot `SELECT` other people’s rows. |
@@ -93,7 +93,7 @@ No other table, RPC, or bucket appears in the client. Feed reactions and comment
 - `invites`: `invitee_id`, `code_used`, `inviter_id` (nullable)
 - `follows`: `follower_id`, `following_id`
 - `nights`: `id`, `user_id`, `title`, `person`, `date`, `score`, `created_at`. `person` is a typed name (“Maya”), not a user id, and must not be used for access checks.
-- `stops`: `id` (server generated), `night_id`, `name`, `category`, `subtype`, `area`, `highlight`, `sort_order`
+- `stops`: `id` (server generated), `night_id`, `name`, `category`, `subtype`, `area`, `highlight`, `sort_order`, `time_minutes` (optional minutes-since-midnight; omitted on older rows)
 - `night_photos`: `night_id`, `user_id`, `url`, `created_at`
 - Foreign keys the feed depends on: `nights.user_id → users.id`, `stops.night_id → nights.id`, `night_photos.night_id → nights.id`. Do not add new foreign keys in this migration. A constraint on existing rows can make Noah’s script fail.
 

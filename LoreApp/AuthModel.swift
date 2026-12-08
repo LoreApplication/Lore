@@ -22,6 +22,7 @@ final class AuthModel: ObservableObject {
                                                 inviteCode: inviteCode)
             currentUsername = username
             isLoggedIn = true
+            PushManager.shared.sessionDidStart()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -32,11 +33,15 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signIn(email: email, password: password)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
+            PushManager.shared.sessionDidStart()
             return nil
         } catch { return error.localizedDescription }
     }
 
+    @MainActor
     func logOut() {
+        // Before the session goes: removing this device's push token needs it.
+        PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
         isLoggedIn = false
         currentUsername = ""

@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct LoreApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthModel()
     @StateObject private var location = LocationManager.shared
 

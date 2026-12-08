@@ -21,6 +21,7 @@
 		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
 		CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD2E67E42FF1DA47004A59CE /* MapKit.framework */; };
 		CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489C52FF74F4C00395BE1 /* LocationManager.swift */; };
+		CDB000010000000000000001 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB000020000000000000001 /* PushNotifications.swift */; };
 		CD448A0D2FF7504400395BE1 /* EditNightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A002FF7504400395BE1 /* EditNightView.swift */; };
 		CD448A0E2FF7504400395BE1 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0A2FF7504400395BE1 /* Shared.swift */; };
 		CD448A0F2FF7504400395BE1 /* FindFriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A032FF7504400395BE1 /* FindFriendsView.swift */; };
@@ -52,6 +53,8 @@
 		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
 		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
 		CD4489C52FF74F4C00395BE1 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
+		CDB000020000000000000001 /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
+		CDB000020000000000000002 /* LoreApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LoreApp.entitlements; sourceTree = "<group>"; };
 		CD4489FF2FF7504400395BE1 /* AddFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFlow.swift; sourceTree = "<group>"; };
 		CD448A002FF7504400395BE1 /* EditNightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightView.swift; sourceTree = "<group>"; };
 		CD448A012FF7504400395BE1 /* EditProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditProfileView.swift; sourceTree = "<group>"; };
@@ -146,6 +149,8 @@
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
 				CD4489C52FF74F4C00395BE1 /* LocationManager.swift */,
+				CDB000020000000000000001 /* PushNotifications.swift */,
+				CDB000020000000000000002 /* LoreApp.entitlements */,
 				6F2E97915C464578AB37DBC6 /* FeedData.swift */,
 				00364E1673C54BA19EEBDD24 /* LoreApp.swift */,
 				86C58B142B5B46AA9D954454 /* Models.swift */,
@@ -260,6 +265,7 @@
 				CD448A192FF7504400395BE1 /* FeedView.swift in Sources */,
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,
+				CDB000010000000000000001 /* PushNotifications.swift in Sources */,
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -328,6 +334,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = LoreApp/LoreApp.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -360,6 +367,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = LoreApp/LoreApp.entitlements;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;

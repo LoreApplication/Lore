@@ -19,99 +19,103 @@ struct MorningDebriefView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Theme.ink, Theme.wine], startPoint: .top, endPoint: .bottom)
+            Theme.background
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Spacer()
                     Button(action: { isPresented = false }) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.7))
+                            .font(Theme.body).fontWeight(.semibold)
+                            .foregroundColor(Theme.textSecondary)
                             .frame(width: 36, height: 36)
-                            .background(.white.opacity(0.12))
+                            .background(Theme.surface)
                             .clipShape(Circle())
                     }
                 }
-                .padding(.top, 8)
+                .padding(.top, Theme.spaceSM)
 
                 Text("Good morning\(auth.currentUsername.isEmpty ? "" : ", \(auth.currentUsername)")")
-                    .font(.system(size: 30, weight: .semibold, design: .serif))
-                    .foregroundColor(.white)
+                    .font(Theme.display)
+                    .foregroundColor(Theme.text)
                     .padding(.top, 20)
 
                 if let night = recentNight { recap(night) } else { prompt }
                 Spacer()
             }
-            .padding(24)
+            .padding(Theme.spaceXL)
         }
     }
 
     @ViewBuilder
     private func recap(_ night: Evening) -> some View {
         let score = model.eveningScores[night.id]
-        let band = bandForScore(score)
+        let showScore = model.nightScoresVisible
+        let band = displayBand(bucket: model.db.eveningBucket[night.id], score: score, scoresVisible: showScore)
+        let rank = model.db.eveningRank.firstIndex(of: night.id).map { $0 + 1 }
         Text("Here's last night.")
-            .font(.system(size: 15)).foregroundColor(.white.opacity(0.7)).padding(.top, 4)
+            .font(Theme.body).foregroundColor(Theme.textSecondary).padding(.top, Theme.spaceXS)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text(night.title).font(.system(size: 24, weight: .semibold, design: .serif)).foregroundColor(.white)
+                Text(night.title).font(Theme.title).foregroundColor(Theme.text)
                 Spacer()
-                Text(score != nil ? String(format: "%.1f", score!) : "—")
-                    .font(.system(size: 34, weight: .semibold, design: .serif)).foregroundColor(.white)
+                // Until night scores unlock, show the night's rank instead of its number.
+                Text(showScore ? (score != nil ? String(format: "%.1f", score!) : "—")
+                               : (rank != nil ? "#\(rank!)" : "—"))
+                    .font(Theme.score).foregroundColor(Theme.text)
             }
-            (Text("with ").foregroundColor(.white.opacity(0.7)) +
-             Text(night.person).foregroundColor(.white).fontWeight(.semibold) +
-             Text(" · \(band.label)").foregroundColor(.white.opacity(0.7)))
-                .font(.system(size: 13))
+            (Text("with ").foregroundColor(Theme.textSecondary) +
+             Text(night.person).foregroundColor(Theme.text).fontWeight(.semibold) +
+             Text(" · \(band.label)").foregroundColor(Theme.textSecondary))
+                .font(Theme.caption)
             if !night.stopIds.isEmpty {
                 Text(night.stopIds.compactMap { model.db.items[$0]?.name }.joined(separator: "  →  "))
-                    .font(.system(size: 12.5)).foregroundColor(.white.opacity(0.85)).lineLimit(2)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(2)
             }
         }
-        .padding(18).background(.white.opacity(0.10)).cornerRadius(18).padding(.top, 24)
+        .padding(18).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
         VStack(spacing: 10) {
             Button(action: { isPresented = false; onEditNight(night.id) }) {
                 Text("Add or edit details")
-                    .font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.ink)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .background(Color.white).cornerRadius(14)
+                    .background(Theme.accent).cornerRadius(Theme.radiusLG)
             }
             Button(action: { isPresented = false }) {
                 Text("Looks good")
-                    .font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.4), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
             }
         }
-        .padding(.top, 24)
+        .padding(.top, Theme.spaceXL)
     }
 
     @ViewBuilder
     private var prompt: some View {
         Text(detectedPlace != nil ? "Looks like you were at \(detectedPlace!)." : "Did you go out last night?")
-            .font(.system(size: 15)).foregroundColor(.white.opacity(0.7)).padding(.top, 4)
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "moon.stars.fill").font(.system(size: 34)).foregroundColor(.white.opacity(0.5))
+            .font(Theme.body).foregroundColor(Theme.textSecondary).padding(.top, Theme.spaceXS)
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Image(systemName: "moon.stars.fill").font(Theme.display).foregroundColor(Theme.textSecondary)
             Text("Log it before the details fade.")
-                .font(.system(size: 17, weight: .medium, design: .serif)).foregroundColor(.white)
+                .font(Theme.title).foregroundColor(Theme.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(24).background(.white.opacity(0.10)).cornerRadius(18).padding(.top, 24)
+        .padding(Theme.spaceXL).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
         VStack(spacing: 10) {
             Button(action: { isPresented = false; onStartNight() }) {
                 Text("Log last night")
-                    .font(.system(size: 15.5, weight: .semibold)).foregroundColor(Theme.ink)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .background(Color.white).cornerRadius(14)
+                    .background(Theme.accent).cornerRadius(Theme.radiusLG)
             }
             Button(action: { isPresented = false }) {
                 Text("Nothing to log")
-                    .font(.system(size: 15.5, weight: .semibold)).foregroundColor(.white)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.4), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
             }
         }
-        .padding(.top, 24)
+        .padding(.top, Theme.spaceXL)
     }
 }

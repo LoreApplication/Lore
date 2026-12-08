@@ -189,33 +189,37 @@ struct NotificationPrompt: View {
         if push.status == .notDetermined && !(dismissible && dismissed) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "bell").font(.system(size: 15)).foregroundColor(Theme.rose)
+                    Image(systemName: "bell").font(.system(size: 15)).foregroundColor(Theme.accent)
                     Text("Hear when a friend logs a night or tags you in one.")
-                        .font(.system(size: 13.5)).foregroundColor(Theme.ink)
+                        .font(.system(size: 13.5)).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 14) {
-                    Button(action: { Task { await push.requestPermission() } }) {
+                    Button {
+                        Task { await push.requestPermission() }
+                    } label: {
                         Text("Turn on notifications")
-                            .font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                            .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onAccent)
                             .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Theme.rose).clipShape(Capsule())
+                            .background(Theme.accent).clipShape(Capsule())
                     }
                     if dismissible {
-                        Button(action: { dismissed = true }) {
+                        Button {
+                            dismissed = true
+                        } label: {
                             Text("Not now")
-                                .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.muted)
+                                .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.textSecondary)
                         }
                     }
                 }
                 Text("Only about people you follow. Nothing else.")
-                    .font(.system(size: 11)).foregroundColor(Theme.muted)
+                    .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .background(Theme.cream)
+            .background(Theme.surface)
             .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         }
     }
 }

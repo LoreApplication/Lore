@@ -1224,6 +1224,21 @@ final class SupabaseAPI {
         return try decode([SBNight].self, data)
     }
 
+    // MARK: Stats
+
+    /// Every night the signed-in user has logged, newest first, with its stops.
+    /// Feeds profile stats and the year in review; no photos, no author join.
+    func fetchMyNights() async throws -> [SBNight] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/nights", params: [
+            "user_id": "eq.\(uid)",
+            "select": "*,stops(*)",
+            "order": "date.desc",
+            "limit": "1000"
+        ])
+        return try decode([SBNight].self, data)
+    }
+
     // MARK: Follows
 
     func follow(_ targetId: String) async throws {

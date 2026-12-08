@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
   }
 });
 
-// ---The two notifications
+// --- The two notifications ---
 
 async function notifyNight(nightId: string): Promise<Summary> {
   await new Promise((resolve) => setTimeout(resolve, TAG_GRACE_MS));
@@ -143,7 +143,7 @@ async function targetsFrom(fn: string, args: Record<string, string>): Promise<Ta
   return (data ?? []) as Target[];
 }
 
-// ---Sending
+// --- Sending ---
 
 async function deliver(
   targets: Target[],
@@ -168,8 +168,15 @@ async function deliver(
       // person logged out). Nothing else is safe to treat as dead; a
       // BadDeviceToken can just mean the wrong environment.
       if (r.status === 410) {
-        const { error } = await supabase.from("device_tokens").delete().eq("token", batch[n].token);
-        if (!error) summary.removed += 1;
+        let dead = supabase
+          .from("device_tokens")
+          .delete({ count: "exact" })
+          .eq("token", batch[n].token);
+        // Apple says when the token stopped working. A row stored after that
+        // is the same phone registering again, so it stays.
+        if (r.diedAt) dead = dead.lt("updated_at", new Date(r.diedAt).toISOString());
+        const { count } = await dead;
+        summary.removed += count ?? 0;
       }
     }
   }
@@ -181,7 +188,7 @@ async function send(
   kind: Kind,
   alert: Alert,
   jwt: string,
-): Promise<{ ok: boolean; status: number; reason: string }> {
+): Promise<{ ok: boolean; status: number; reason: string; diedAt?: number }> {
   if (!HEX_TOKEN.test(t.token)) return { ok: false, status: 0, reason: "NotAToken" };
   const host = t.environment === "production"
     ? "api.push.apple.com"
@@ -209,19 +216,28 @@ async function send(
       method: "POST",
       headers,
       body: JSON.stringify(body),
+      // One stuck connection shouldn't hold up everyone after it.
+      signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) {
       await res.body?.cancel();
       return { ok: true, status: res.status, reason: "" };
     }
-    const reason = (await res.json().catch(() => null))?.reason ?? "";
-    return { ok: false, status: res.status, reason: String(reason) };
+    // Apple's error body: {"reason": "...", "timestamp": <ms>}; the timestamp
+    // only comes with a 410.
+    const info = await res.json().catch(() => null);
+    return {
+      ok: false,
+      status: res.status,
+      reason: String(info?.reason ?? ""),
+      diedAt: typeof info?.timestamp === "number" ? info.timestamp : undefined,
+    };
   } catch (e) {
     return { ok: false, status: 0, reason: String(e) };
   }
 }
 
-// ---Apple's provider token
+// --- Apple's provider token ---
 
 // Apple wants the same token reused for a while (it rejects ones older than an
 // hour, and objects to a new one more than every 20 minutes), so keep it for
@@ -261,7 +277,7 @@ async function providerToken(): Promise<string> {
 }
 
 /** The .p8 file's text, however its line breaks survived being pasted. */
-function pemToDer(pem: string): Uint8Array {
+function pemToDer(pem: string) {
   const base64 = pem
     .replace(/-----[^-]+-----/g, "")
     .replace(/\\n/g, "")
@@ -279,7 +295,7 @@ function base64url(input: string | Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-// ---Small things
+// --- Small things ---
 
 /** Keeps the payload well under Apple's 4 KB limit whatever the title is. */
 function clip(text: string | null, max = 140): string | undefined {

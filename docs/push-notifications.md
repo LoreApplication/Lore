@@ -109,6 +109,7 @@ A working setup answers `{"devices":1,"sent":1,"failed":{},"removed":0}` and the
 | `"failed":{"400 BadDeviceToken":1}` | The token's environment is wrong for the build, or the key was limited to one environment in step 1.2. |
 | `"failed":{"400 DeviceTokenNotForTopic":1}` | The bundle id is not `com.noahbutler.LoreApp`. Set the `APNS_BUNDLE_ID` secret if it changed. |
 | `"failed":{"0 …":1}` | The function could not reach Apple at all. Send the text after the 0 to Ben. |
+| `{"error":"…"}` with any other text | A secret is missing, or the private key did not paste in whole. The text says which. |
 
 ### 5. Supabase: the webhooks
 
@@ -153,7 +154,8 @@ The function's Logs tab has one line per event, for example `{"table":"nights","
 - **The ten-second wait is deliberate.** The app saves a night, then its tags a moment later. The function waits 8 seconds before notifying followers so it can skip anyone who got tagged.
 - **Tapping a notification opens the app and nothing more.** The payload carries `type` (`friend_night` or `night_tag`) and `night_id`, ready for a deep link later.
 - **There is no in-app switch.** To turn notifications off, use Settings → Lore → Notifications, or log out.
-- **Dead tokens clean themselves up.** When Apple reports a token as no longer in use, the function deletes its row.
+- **Dead tokens clean themselves up.** When Apple reports a token as no longer in use, the function deletes its row, unless the same phone has registered again since.
+- **There is no limit on how often one person can notify.** Someone who logs five nights in a row sends their followers five notifications.
 - **Expired sessions.** The app does not refresh its Supabase session today. If a session has expired, storing the token fails quietly like every other call, and is tried again later.
 - **Wording** of the two notifications lives in `notifyNight` and `notifyTag` in `index.ts`. Changing it means redeploying the function, not the app.
 - **To notify on any tag,** not only tags from someone the person follows, delete the `and exists (… public.follows …)` clause in `push_targets_for_tag` and run the migration again.

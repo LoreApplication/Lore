@@ -135,8 +135,17 @@ final class PushManager: NSObject, ObservableObject {
         #if targetEnvironment(simulator)
         return "sandbox"
         #else
-        // The signing profile names the environment. App Store and TestFlight
-        // builds ship without one, and are always production.
+        // App Store and TestFlight builds ship without a signing profile, and
+        // are always production.
+        return PushManager.profileApsEnvironment() == "development" ? "sandbox" : "production"
+        #endif
+    }()
+
+    /// The `aps-environment` of the profile this build was signed with, or nil
+    /// if it has no profile. Only called on a device, but kept outside the
+    /// `#if` above so Simulator builds (all that CI does) still compile it.
+    nonisolated private static func profileApsEnvironment() -> String? {
+        // The profile is a signed blob with a plain XML plist inside it.
         guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
               let data = try? Data(contentsOf: url),
               let text = String(data: data, encoding: .isoLatin1),
@@ -144,12 +153,10 @@ final class PushManager: NSObject, ObservableObject {
               let end = text.range(of: "</plist>", range: start.upperBound..<text.endIndex),
               let xml = String(text[start.lowerBound..<end.upperBound]).data(using: .isoLatin1),
               let plist = (try? PropertyListSerialization.propertyList(from: xml, format: nil)) as? [String: Any],
-              let entitlements = plist["Entitlements"] as? [String: Any],
-              let aps = entitlements["aps-environment"] as? String
-        else { return "production" }
-        return aps == "development" ? "sandbox" : "production"
-        #endif
-    }()
+              let entitlements = plist["Entitlements"] as? [String: Any]
+        else { return nil }
+        return entitlements["aps-environment"] as? String
+    }
 }
 
 extension PushManager: UNUserNotificationCenterDelegate {

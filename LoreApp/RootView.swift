@@ -119,7 +119,7 @@ struct RootView: View {
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
-    @AppStorage("lastDebriefDate") private var lastDebriefDate = ""
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -154,7 +154,7 @@ struct RootView: View {
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
         }
-        .fullScreenCover(isPresented: $showDebrief) {
+        .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
@@ -178,13 +178,42 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
-        .onAppear {
-            let today = isoString(Date())
-            if lastDebriefDate != today {
-                lastDebriefDate = today
-                showDebrief = true
-            }
+        .onAppear { presentMorningDebriefIfNeeded() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { presentMorningDebriefIfNeeded() }
         }
+    }
+
+    /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
+    private var morningDebriefKey: String? {
+        guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
+        return "lastDebriefDate.\(uid)"
+    }
+
+    /// Calendar day in the device timezone, so "today" matches the user's local midnight.
+    private func localDayStamp(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar.current
+        f.timeZone = .current
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    private var morningDebriefShownToday: Bool {
+        guard let key = morningDebriefKey else { return false }
+        return UserDefaults.standard.string(forKey: key) == localDayStamp()
+    }
+
+    private func presentMorningDebriefIfNeeded() {
+        guard !showDebrief, !morningDebriefShownToday else { return }
+        showDebrief = true
+    }
+
+    /// Log last night, Nothing to log, and the close button all dismiss the cover.
+    private func markMorningDebriefShown() {
+        guard let key = morningDebriefKey else { return }
+        UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 }
 
@@ -240,8 +269,13 @@ struct TabBarView: View {
         .padding(.horizontal, 8)
         .padding(.top, 8)
         .padding(.bottom, 14)
-        .background(Theme.cream)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+        // The hairline used to be an overlay, which paints after the raised plus and cuts through it.
+        .background {
+            ZStack(alignment: .top) {
+                Theme.cream
+                Rectangle().fill(Theme.line).frame(height: 1)
+            }
+        }
     }
 
     private func tabButton(_ t: AppTab, _ icon: String, _ label: String) -> some View {

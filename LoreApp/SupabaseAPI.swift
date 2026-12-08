@@ -43,8 +43,11 @@ struct SBStopRow: Codable {
     let highlight: Bool
     let sortOrder: Int?
     let timeMinutes: Int?
+    /// Null for stops saved before the stop_coordinates migration, and for names MapKit never resolved.
+    let latitude: Double?
+    let longitude: Double?
     enum CodingKeys: String, CodingKey {
-        case id, name, category, subtype, area, highlight
+        case id, name, category, subtype, area, highlight, latitude, longitude
         case sortOrder = "sort_order"
         case timeMinutes = "time_minutes"
     }
@@ -82,6 +85,10 @@ private struct SBErrorBody: Codable {
     let error_description: String?
     var display: String { error_description ?? message ?? error ?? "Something went wrong." }
 }
+
+/// PostgREST puts a string `code` on its errors. Decoded on its own so an auth error,
+/// whose `code` is a number, still reads its message through `SBErrorBody`.
+private struct SBErrorCode: Decodable { let code: String }
 
 // MARK: - Helpers
 
@@ -130,7 +137,12 @@ final class SupabaseAPI {
 
     enum Err: LocalizedError {
         case api(String)
-        var errorDescription: String? { if case .api(let m) = self { return m }; return nil }
+        /// The request named a column the server does not have yet: Postgres `42703` on a
+        /// read, PostgREST `PGRST204` on a write. Means a migration has not been applied.
+        case missingColumn(String)
+        var errorDescription: String? {
+            switch self { case .api(let m), .missingColumn(let m): return m }
+        }
     }
 
     // MARK: HTTP
@@ -156,6 +168,8 @@ final class SupabaseAPI {
         let (data, resp) = try await URLSession.shared.data(for: rq)
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
+            let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
+            if code == "42703" || code == "PGRST204" { throw Err.missingColumn(msg) }
             throw Err.api(msg)
         }
         return data
@@ -265,8 +279,48 @@ final class SupabaseAPI {
 
     // MARK: Nights + Stops
 
+    /// A stop as it is written to `stops`. `latitude` and `longitude` go on the payload
+    /// only when both are present.
+    typealias SyncStop = (name: String, category: Category, subtype: String?, area: String?,
+                          highlight: Bool, timeMinutes: Int?, latitude: Double?, longitude: Double?)
+
+    // Coordinate hand-off.
+    // `AppModel.commit` (RootView.swift, owned by another branch) builds the six-field stop
+    // tuple and has nowhere to put a coordinate. Until it does, the add flow parks each
+    // stop's coordinates here just before `commit`, and the six-field `syncNight` below joins
+    // them back on by position. Once `commit` sends `SyncStop`s, delete this block and that
+    // overload.
+    typealias StagedCoordinate = (name: String, latitude: Double?, longitude: Double?)
+    private var stagedCoordinates: [String: [StagedCoordinate]] = [:]
+    private let stagedLock = NSLock()
+
+    /// `stops` must be in the order `commit` syncs them, which is the night's `stopIds` order.
+    func stageStopCoordinates(nightId: String, stops: [StagedCoordinate]) {
+        stagedLock.lock(); defer { stagedLock.unlock() }
+        stagedCoordinates[nightId] = stops
+    }
+
+    private func takeStagedCoordinates(nightId: String) -> [StagedCoordinate] {
+        stagedLock.lock(); defer { stagedLock.unlock() }
+        return stagedCoordinates.removeValue(forKey: nightId) ?? []
+    }
+
+    /// The shape `AppModel.commit` sends today. Adds any parked coordinates, then syncs.
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)]) async throws {
+        let staged = takeStagedCoordinates(nightId: id)
+        // Parked entries line up with `stops` by position. If the names disagree the two
+        // lists have drifted, and no coordinate is better than the wrong one.
+        let aligned = staged.count == stops.count && zip(staged, stops).allSatisfy { $0.name == $1.name }
+        let full: [SyncStop] = stops.enumerated().map { i, s in
+            (s.name, s.category, s.subtype, s.area, s.highlight, s.timeMinutes,
+             aligned ? staged[i].latitude : nil, aligned ? staged[i].longitude : nil)
+        }
+        try await syncNight(id: id, title: title, person: person, date: date, score: score, stops: full)
+    }
+
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   stops: [SyncStop]) async throws {
         guard let uid = userId else { return }
         var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
         if let s = score { nb["score"] = s }
@@ -279,9 +333,31 @@ final class SupabaseAPI {
             if let sub = s.subtype { d["subtype"] = sub }
             if let a = s.area { d["area"] = a }
             if let t = s.timeMinutes { d["time_minutes"] = t }
+            // Half a coordinate is no coordinate: write the pair or neither.
+            if let lat = s.latitude, let lng = s.longitude {
+                d["latitude"] = lat
+                d["longitude"] = lng
+            }
             return d
         }
-        _ = try await call("/rest/v1/stops", method: "POST", body: sb, prefer: "return=minimal")
+        do {
+            try await insertStops(sb)
+        } catch Err.missingColumn where sb.contains(where: { $0["latitude"] != nil }) {
+            // The stop_coordinates migration is not on the server yet. Keep the stops and
+            // drop the coordinates rather than lose the whole night's stops.
+            let plain = sb.map { row in row.filter { $0.key != "latitude" && $0.key != "longitude" } }
+            try await insertStops(plain)
+        }
+    }
+
+    /// Bulk insert into `stops`. Optional fields are left off a row, so one night's rows can
+    /// have different keys (a place MapKit resolved next to a name it did not). PostgREST
+    /// rejects a JSON array with non-uniform keys ("All object keys must match") unless
+    /// `columns` names them, so name the union. A key a row leaves off is written as null.
+    private func insertStops(_ rows: [[String: Any]]) async throws {
+        let columns = Set(rows.flatMap { $0.keys }).sorted().joined(separator: ",")
+        _ = try await call("/rest/v1/stops", method: "POST", params: ["columns": columns],
+                           body: rows, prefer: "return=minimal")
     }
 
     // MARK: Feed
@@ -297,6 +373,35 @@ final class SupabaseAPI {
             "select": "*,stops(*),users(username),night_photos(url)",
             "order": "created_at.desc",
             "limit": "50"
+        ])
+        return try decode([SBNight].self, data)
+    }
+
+    // MARK: Map
+
+    /// Nights for the places map, each with its stops and their coordinates.
+    /// `friends == false` is nights whose `user_id` is the signed-in user; `true` is nights
+    /// of the people they follow (`follows.follower_id = me`). Scoped by owner, newest 300
+    /// nights, never the whole `stops` table.
+    /// Throws `Err.missingColumn` while the stop_coordinates migration is unapplied.
+    func fetchMapNights(friends: Bool) async throws -> [SBNight] {
+        guard let uid = userId else { return [] }
+        let owner: String
+        if friends {
+            let fd = try await call("/rest/v1/follows",
+                                    params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+            let ids = try decode([SBFollowRow].self, fd).map { $0.followingId }.filter { $0 != uid }
+            guard !ids.isEmpty else { return [] }
+            owner = "in.(\(ids.joined(separator: ",")))"
+        } else {
+            owner = "eq.\(uid)"
+        }
+        let data = try await call("/rest/v1/nights", params: [
+            "user_id": owner,
+            "select": "id,user_id,title,person,date,score,created_at,users(username),"
+                + "stops(name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
+            "order": "created_at.desc",
+            "limit": "300"
         ])
         return try decode([SBNight].self, data)
     }

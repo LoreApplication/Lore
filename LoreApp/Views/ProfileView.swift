@@ -5,6 +5,7 @@ struct ProfileView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var profile = ProfileModel()
     @State private var showEdit = false
+    @State private var showMap = false
 
     struct Stats {
         var nights = 0, spots = 0
@@ -115,6 +116,24 @@ struct ProfileView: View {
                 .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.muted)
                 .padding(.top, 22).padding(.bottom, 12)
 
+            // The map is a sheet from here; tabs and ProfileDestination routes belong to RootView.
+            Button(action: { showMap = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "map").foregroundColor(Theme.rose)
+                    Text("Map of places")
+                        .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Theme.ink)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.muted)
+                }
+                .padding(12)
+                .background(Theme.cream)
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, 14)
+
             ForEach(Category.allCases) { cat in
                 let n = st.catCounts[cat] ?? 0
                 if n > 0 {
@@ -147,6 +166,9 @@ struct ProfileView: View {
         .task { await profile.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showMap) {
+            PlacesMapView(model: model, isPresented: $showMap)
         }
     }
 }

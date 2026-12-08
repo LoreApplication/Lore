@@ -40,11 +40,23 @@ struct RankStepView: View {
         }
         .onChange(of: session.finished) { _, finished in
             if finished, let result = session.result {
+                stageCoordinates()
                 model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos)
                 flow.result = result
                 flow.phase = "reveal"
             }
         }
+    }
+
+    /// `AppModel.commit` builds the synced stop tuple in RootView.swift, and that tuple has
+    /// no coordinate fields. Park the coordinates with the API client first so `syncNight`
+    /// can put them on the payload. Same order as `commit`: the night's `stopIds`.
+    private func stageCoordinates() {
+        let ids = session.work.evenings[session.eveningId]?.stopIds ?? []
+        let stops: [SupabaseAPI.StagedCoordinate] = ids.compactMap { sid in
+            session.work.items[sid].map { (name: $0.name, latitude: $0.latitude, longitude: $0.longitude) }
+        }
+        SupabaseAPI.shared.stageStopCoordinates(nightId: session.eveningId, stops: stops)
     }
 }
 

@@ -99,7 +99,7 @@ extension SBNight {
         }
         let who = users?.username ?? "someone"
         let initial = String(who.prefix(1)).uppercased()
-        let color = avatarColors[abs(who.hashValue) % avatarColors.count]
+        let color = avatarColors[((who.hashValue % avatarColors.count) + avatarColors.count) % avatarColors.count]
         let rankCtx = sc >= 9 ? "a standout night" : sc >= 7 ? "a great night" : sc >= 5 ? "a solid night" : "a rough one"
         return FeedPost(id: id, who: who, initials: initial, color: color,
                         when: timeAgo(createdAt), title: title, person: person,

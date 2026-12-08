@@ -7,7 +7,7 @@
 // public.night_tags. It takes only the new row's id from the webhook. Who to
 // notify, the username and the night's title all come from the database, via
 // push_targets_for_night / push_targets_for_tag
-// (supabase/migrations/20261208070000_device_tokens.sql), which is also where
+// (supabase/migrations/20261208070100_device_tokens.sql), which is also where
 // the rules live. A forged call can't invent a notification: the row has to exist.
 //
 // Secrets it reads (Edge Functions → Secrets):

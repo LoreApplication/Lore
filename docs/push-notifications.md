@@ -32,7 +32,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 | `LoreApp/SupabaseAPI.swift` | `registerDeviceToken` and `deleteDeviceToken`. |
 | `LoreApp/Views/FeedView.swift`, `LoreApp/Views/FindFriendsView.swift` | Show the card. |
 | `LoreApp/LoreApp.entitlements`, `LoreApp.xcodeproj/project.pbxproj` | The Push Notifications capability, and the new files registered in the target. |
-| `supabase/migrations/20261208070000_device_tokens.sql` | **Not applied.** The table, its rules, and three functions. |
+| `supabase/migrations/20261208070100_device_tokens.sql` | **Not applied.** The table, its rules, and three functions. |
 | `supabase/functions/push-notify/index.ts` | **Not deployed.** The Edge Function. |
 | `.gitignore` | Ignores `*.p8`, so the Apple key can't be committed by accident. |
 
@@ -64,7 +64,7 @@ One key works for both development and App Store builds. No certificates are nee
 
 ### 3. Supabase: the SQL
 
-Open the SQL editor, paste the whole of `supabase/migrations/20261208070000_device_tokens.sql`, and run it.
+Open the SQL editor, paste the whole of `supabase/migrations/20261208070100_device_tokens.sql`, and run it.
 
 - It only adds things: the `device_tokens` table and three functions. It does not change `nights`, `follows`, `users`, `night_tags`, or any existing policy or grant.
 - It is safe to run twice.

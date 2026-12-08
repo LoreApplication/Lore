@@ -61,8 +61,10 @@ struct SBNight: Codable, Identifiable {
     let score: Double?
     let createdAt: String
     let stops: [SBStopRow]?
-    let users: SBProfileSlim?
-    let nightPhotos: [SBPhotoRow]?
+    /// Filled from `public_profiles` after the fetch; the users table only returns your own row.
+    var users: SBProfileSlim?
+    /// URLs are replaced with signed URLs after the fetch when signing succeeds.
+    var nightPhotos: [SBPhotoRow]?
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users
         case userId = "user_id"
@@ -74,6 +76,12 @@ struct SBNight: Codable, Identifiable {
 struct SBFollowRow: Codable {
     let followingId: String
     enum CodingKeys: String, CodingKey { case followingId = "following_id" }
+}
+
+/// One entry from Storage's batch sign endpoint.
+private struct SBSignedURL: Decodable {
+    let path: String?
+    let signedURL: String?
 }
 
 private struct SBErrorBody: Codable {
@@ -196,20 +204,16 @@ final class SupabaseAPI {
         let isDevCode = false
         #endif
 
-        var inviterId: String? = nil
         if !isDevCode {
             guard try await validateInviteCode(codeUsed) else {
                 throw Err.api("That invite code isn't valid. Ask a friend for theirs.")
             }
-            let inviterData = try await call("/rest/v1/rpc/inviter_for_code", method: "POST",
-                                             body: ["code": codeUsed], authd: false)
-            inviterId = try? JSONDecoder().decode(String.self, from: inviterData)
         }
 
-        let check = try await call("/rest/v1/users",
-                                   params: ["username": "eq.\(username)", "select": "id"], authd: false)
-        struct IdOnly: Codable { let id: String }
-        if let rows = try? decode([IdOnly].self, check), !rows.isEmpty {
+        // The users table is closed to anonymous reads; ask the server instead.
+        let availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
+                                       body: ["name": username], authd: false)
+        guard (try? decode(Bool.self, availData)) == true else {
             throw Err.api("Username '\(username)' is already taken.")
         }
 
@@ -218,46 +222,65 @@ final class SupabaseAPI {
         let auth = try decode(SBAuthResponse.self, data)
         save(auth, username: username)
 
-        let myCode = generateInviteCode(username)
-        var profile: [String: Any] = ["id": auth.user.id, "username": username, "invite_code": myCode]
-        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
-        _ = try await call("/rest/v1/users", method: "POST", body: profile, prefer: "return=minimal")
-
-        // Record the invite relationship.
-        var inviteRow: [String: Any] = ["invitee_id": auth.user.id, "code_used": codeUsed]
-        if let inv = inviterId { inviteRow["inviter_id"] = inv }
-        _ = try? await call("/rest/v1/invites", method: "POST", body: inviteRow, prefer: "return=minimal")
-
-        // Auto-follow the inviter both ways for an instant connection.
-        if let inv = inviterId {
-            _ = try? await call("/rest/v1/follows", method: "POST",
-                                body: ["follower_id": auth.user.id, "following_id": inv],
-                                prefer: "return=minimal")
+        // The server looks up the inviter, records the invite, and makes us follow
+        // the inviter. It must run before the profile insert: the database rejects
+        // a profile with no invite row. Debug LOREDEV skips this, so that profile
+        // insert fails once the server trigger is in place.
+        if !isDevCode {
+            let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
+                                          body: ["code": codeUsed])
+            guard (try? decode(Bool.self, redeemed)) == true else {
+                throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
+            }
         }
-        UserDefaults.standard.set(myCode, forKey: kInviteCode)
+
+        // The server replaces invite_code with its own long random code; cache that one.
+        var profile: [String: Any] = ["id": auth.user.id, "username": username,
+                                      "invite_code": generateInviteCode(username)]
+        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
+        let created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
+                                     body: profile, prefer: "return=representation")
+        struct CodeOnly: Codable { let invite_code: String? }
+        if let code = (try? decode([CodeOnly].self, created))?.first?.invite_code {
+            UserDefaults.standard.set(code, forKey: kInviteCode)
+        }
     }
 
     private let kInviteCode = "sb.invite"
     var myInviteCode: String? { UserDefaults.standard.string(forKey: kInviteCode) }
 
+    /// Always asks the server; falls back to the cached code only if that request fails.
     func fetchMyInviteCode() async -> String? {
-        if let c = myInviteCode { return c }
         guard let uid = userId else { return nil }
-        let data = try? await call("/rest/v1/users",
-                                   params: ["id": "eq.\(uid)", "select": "invite_code"])
         struct CodeOnly: Codable { let invite_code: String? }
-        if let d = data, let code = (try? decode([CodeOnly].self, d))?.first?.invite_code {
-            UserDefaults.standard.set(code, forKey: kInviteCode)
+        do {
+            let data = try await call("/rest/v1/users",
+                                      params: ["id": "eq.\(uid)", "select": "invite_code"])
+            let code = try decode([CodeOnly].self, data).first?.invite_code
+            if let c = code {
+                UserDefaults.standard.set(c, forKey: kInviteCode)
+            } else {
+                UserDefaults.standard.removeObject(forKey: kInviteCode)
+            }
             return code
+        } catch {
+            return myInviteCode
         }
-        return nil
     }
 
     func signIn(email: String, password: String) async throws {
         let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
-        let pd = try await call("/rest/v1/users", params: ["id": "eq.\(auth.user.id)", "select": "username"])
+        // Store the token before reading users: that table no longer answers anon requests.
+        save(auth, username: email)
+        let pd: Data
+        do {
+            pd = try await call("/rest/v1/users", params: ["id": "eq.\(auth.user.id)", "select": "username"])
+        } catch {
+            clearSession()
+            throw error
+        }
         struct UsernameOnly: Codable { let username: String }
         let username = (try? decode([UsernameOnly].self, pd))?.first?.username ?? email
         save(auth, username: username)
@@ -294,11 +317,100 @@ final class SupabaseAPI {
         let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
         let data = try await call("/rest/v1/nights", params: [
             "user_id": "in.(\(ids))",
-            "select": "*,stops(*),users(username),night_photos(url)",
+            "select": "*,stops(*),night_photos(url)",
             "order": "created_at.desc",
             "limit": "50"
         ])
-        return try decode([SBNight].self, data)
+        var nights = try decode([SBNight].self, data)
+
+        // Author names come from public_profiles; users only returns your own row.
+        let authorIds = Array(Set(nights.map { $0.userId }))
+        if !authorIds.isEmpty,
+           let pd = try? await call("/rest/v1/public_profiles", params: [
+               "id": "in.(\(authorIds.joined(separator: ",")))",
+               "select": "id,username,display_name,avatar_url"
+           ]),
+           let authors = try? decode([SBProfile].self, pd) {
+            let names = Dictionary(authors.map { ($0.id.lowercased(), $0.username) },
+                                   uniquingKeysWith: { first, _ in first })
+            for i in nights.indices {
+                if let name = names[nights[i].userId.lowercased()] {
+                    nights[i].users = SBProfileSlim(username: name)
+                }
+            }
+        }
+
+        let stored = nights.flatMap { $0.nightPhotos?.map { $0.url } ?? [] }
+        if !stored.isEmpty {
+            let resolved = await resolveNightPhotoURLs(stored)
+            for i in nights.indices {
+                nights[i].nightPhotos = nights[i].nightPhotos?.map { SBPhotoRow(url: resolved[$0.url] ?? $0.url) }
+            }
+        }
+        return nights
+    }
+
+    // MARK: Night photo URLs
+
+    private let nightPhotoBucket = "night-photos"
+
+    /// Night photo rows hold either a full Storage URL (older rows) or a bare path
+    /// like `<uid>/<nightId>/<file>.jpg`. Returns the object path, or nil for a
+    /// URL that isn't in the night-photos bucket.
+    private func nightPhotoPath(_ stored: String) -> String? {
+        let markers = ["/storage/v1/object/public/\(nightPhotoBucket)/",
+                       "/storage/v1/object/sign/\(nightPhotoBucket)/",
+                       "/storage/v1/object/authenticated/\(nightPhotoBucket)/",
+                       "/storage/v1/object/\(nightPhotoBucket)/"]
+        for m in markers {
+            if let r = stored.range(of: m) {
+                let rest = String(stored[r.upperBound...])
+                let path = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+                    .first.map(String.init) ?? ""
+                return path.isEmpty ? nil : path
+            }
+        }
+        if stored.contains("://") { return nil }
+        var p = Substring(stored)
+        while p.hasPrefix("/") { p = p.dropFirst() }
+        if p.hasPrefix("\(nightPhotoBucket)/") { p = p.dropFirst(nightPhotoBucket.count + 1) }
+        return p.isEmpty ? nil : String(p)
+    }
+
+    /// The stored public URL, or the public URL for a stored path.
+    private func nightPhotoPublicURL(_ stored: String) -> String {
+        if stored.contains("://") { return stored }
+        guard let p = nightPhotoPath(stored) else { return stored }
+        return "\(base)/storage/v1/object/public/\(nightPhotoBucket)/\(p)"
+    }
+
+    private func absoluteStorageURL(_ s: String) -> String {
+        if s.hasPrefix("http") { return s }
+        if s.hasPrefix("/storage/v1") { return base + s }
+        return base + "/storage/v1" + (s.hasPrefix("/") ? s : "/" + s)
+    }
+
+    /// Maps each stored night-photo value to a signed URL (valid one hour).
+    /// Anything that can't be signed falls back to its public URL.
+    func resolveNightPhotoURLs(_ stored: [String]) async -> [String: String] {
+        let paths = Array(Set(stored.compactMap { nightPhotoPath($0) }))
+        var signed: [String: String] = [:]
+        if !paths.isEmpty,
+           let data = try? await call("/storage/v1/object/sign/\(nightPhotoBucket)", method: "POST",
+                                      body: ["expiresIn": 3600, "paths": paths] as [String: Any]),
+           let rows = try? decode([SBSignedURL].self, data) {
+            for (i, row) in rows.enumerated() {
+                guard let url = row.signedURL else { continue }
+                // Results come back in request order; use the echoed path if counts differ.
+                let key: String? = rows.count == paths.count ? paths[i] : row.path
+                if let k = key { signed[k] = absoluteStorageURL(url) }
+            }
+        }
+        var out: [String: String] = [:]
+        for s in stored {
+            out[s] = nightPhotoPath(s).flatMap { signed[$0] } ?? nightPhotoPublicURL(s)
+        }
+        return out
     }
 
     // MARK: Follows
@@ -396,13 +508,16 @@ final class SupabaseAPI {
         return url
     }
 
-    /// Fetch photo URLs for a night.
+    /// Fetch photo URLs for a night: signed when possible, otherwise the public URL.
     func fetchNightPhotos(nightId: String) async throws -> [String] {
         let data = try await call("/rest/v1/night_photos",
                                   params: ["night_id": "eq.\(nightId)", "select": "url",
                                            "order": "created_at.asc"])
         struct UrlRow: Codable { let url: String }
-        return (try decode([UrlRow].self, data)).map { $0.url }
+        let stored = (try decode([UrlRow].self, data)).map { $0.url }
+        guard !stored.isEmpty else { return [] }
+        let resolved = await resolveNightPhotoURLs(stored)
+        return stored.map { resolved[$0] ?? $0 }
     }
 
     /// Uploads several photos for a night, ignoring individual failures.
@@ -414,25 +529,23 @@ final class SupabaseAPI {
 
     /// Given normalized phone numbers from the device's contacts, returns
     /// registered users whose phone matches — the basis for suggested friends.
+    /// The server matches exact numbers, excludes you, and never returns phones.
+    /// Results carry id, username, display_name and avatar_url only.
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
-        guard let uid = userId, !phones.isEmpty else { return [] }
-        // Supabase `in` filter; cap to avoid an over-long URL.
+        guard userId != nil, !phones.isEmpty else { return [] }
+        // The server also caps at 300.
         let capped = Array(phones.prefix(300))
-        let list = capped.map { "\"\($0)\"" }.joined(separator: ",")
-        let data = try await call("/rest/v1/users", params: [
-            "phone": "in.(\(list))",
-            "id": "neq.\(uid)",
-            "select": "id,username,phone,display_name,bio,avatar_url,taste_tags"
-        ])
+        let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
+                                  body: ["phones": capped])
         return try decode([SBProfile].self, data)
     }
 
     func searchUsers(_ query: String) async throws -> [SBProfile] {
         guard let uid = userId, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        let data = try await call("/rest/v1/users", params: [
+        let data = try await call("/rest/v1/public_profiles", params: [
             "username": "ilike.*\(query)*",
             "id": "neq.\(uid)",
-            "select": "id,username,phone",
+            "select": "id,username,display_name,avatar_url",
             "limit": "20"
         ])
         return try decode([SBProfile].self, data)

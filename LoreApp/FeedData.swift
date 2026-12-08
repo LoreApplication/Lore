@@ -22,22 +22,42 @@ enum ReactionKind: String, CaseIterable {
     }
 }
 
+/// A friend tagged on a night. `id` is the tagged user's id.
+struct FeedTaggedFriend: Identifiable {
+    let id: String
+    let username: String
+    let avatarURL: String?
+}
+
 struct FeedPost: Identifiable {
     let id: String
     let who: String
     let initials: String
     let color: Color
+    var avatarURL: String? = nil
+    /// How long ago the night was posted ("2h").
     let when: String
+    /// The night's own date ("Dec 5"). Sample posts don't have one.
+    var dateLabel: String? = nil
     let title: String
     let person: String
     let score: Double
     let stops: [FeedStop]
     var photoURLs: [String] = []
+    var tagged: [FeedTaggedFriend] = []
     let rankContext: String
     let streak: String?
     var reactions: [ReactionKind: Int]
+    /// Which reactions this user has tapped. Kept on the post because feed cards are
+    /// built lazily, and a card's own state doesn't survive scrolling out of view.
+    var pickedReactions: Set<ReactionKind> = []
     let comments: Int
     let isThrowback: Bool
+
+    /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
+    var dateLine: String {
+        [dateLabel ?? "", when].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 let FEED: [FeedPost] = [
@@ -101,9 +121,19 @@ extension SBNight {
         let initial = String(who.prefix(1)).uppercased()
         let color = avatarColors[abs(who.hashValue) % avatarColors.count]
         let rankCtx = sc >= 9 ? "a standout night" : sc >= 7 ? "a great night" : sc >= 5 ? "a solid night" : "a rough one"
+        // One entry per person: the same friend can be tagged on several rows of a night.
+        var seenTagged = Set<String>()
+        let tagged: [FeedTaggedFriend] = (nightTags ?? []).compactMap { tag in
+            guard let user = tag.tagged, let userId = tag.taggedUserId,
+                  seenTagged.insert(userId).inserted else { return nil }
+            return FeedTaggedFriend(id: userId, username: user.username, avatarURL: user.avatarUrl)
+        }
         return FeedPost(id: id, who: who, initials: initial, color: color,
-                        when: timeAgo(createdAt), title: title, person: person,
+                        avatarURL: users?.avatarUrl,
+                        when: timeAgo(createdAt), dateLabel: formatDateLabel(date),
+                        title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: (nightPhotos ?? []).map { $0.url },
+                        tagged: tagged,
                         rankContext: rankCtx,
                         streak: nil, reactions: [:], comments: 0, isThrowback: false)
     }

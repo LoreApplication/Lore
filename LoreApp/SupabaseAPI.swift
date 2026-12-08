@@ -32,7 +32,25 @@ struct SBProfile: Codable, Identifiable {
     }
 }
 
-struct SBProfileSlim: Codable { let username: String }
+struct SBProfileSlim: Codable {
+    let username: String
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case username
+        case avatarUrl = "avatar_url"
+    }
+}
+
+/// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
+/// profile, and is nil when the reader isn't allowed to see that user.
+struct SBNightTag: Codable {
+    let taggedUserId: String?
+    let tagged: SBProfileSlim?
+    enum CodingKeys: String, CodingKey {
+        case taggedUserId = "tagged_user_id"
+        case tagged
+    }
+}
 
 struct SBStopRow: Codable {
     let id: String?
@@ -63,11 +81,14 @@ struct SBNight: Codable, Identifiable {
     let stops: [SBStopRow]?
     let users: SBProfileSlim?
     let nightPhotos: [SBPhotoRow]?
+    /// Absent when the feed had to be fetched without the `night_tags` embed.
+    let nightTags: [SBNightTag]?
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users
         case userId = "user_id"
         case createdAt = "created_at"
         case nightPhotos = "night_photos"
+        case nightTags = "night_tags"
     }
 }
 
@@ -82,6 +103,10 @@ private struct SBErrorBody: Codable {
     let error_description: String?
     var display: String { error_description ?? message ?? error ?? "Something went wrong." }
 }
+
+/// Read apart from `SBErrorBody` because auth errors send a numeric `code`, which
+/// would fail that decode and lose the message.
+private struct SBErrorCode: Decodable { let code: String? }
 
 // MARK: - Helpers
 
@@ -130,8 +155,20 @@ final class SupabaseAPI {
 
     enum Err: LocalizedError {
         case api(String)
-        var errorDescription: String? { if case .api(let m) = self { return m }; return nil }
+        /// The request named a table, column, relationship or grant this database
+        /// doesn't have. A plainer version of the same request may still work.
+        case schema(String)
+        var errorDescription: String? {
+            switch self {
+            case .api(let m), .schema(let m): return m
+            }
+        }
     }
+
+    /// PostgREST and Postgres codes behind `Err.schema`: no such relationship (which is
+    /// also how an embed of a missing table fails), table not in the schema cache,
+    /// undefined table, undefined column, and permission denied (table exists, grant doesn't).
+    private static let schemaErrorCodes: Set<String> = ["PGRST200", "PGRST205", "42P01", "42703", "42501"]
 
     // MARK: HTTP
 
@@ -156,6 +193,10 @@ final class SupabaseAPI {
         let (data, resp) = try await URLSession.shared.data(for: rq)
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
+            if let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code,
+               SupabaseAPI.schemaErrorCodes.contains(code) {
+                throw Err.schema(msg)
+            }
             throw Err.api(msg)
         }
         return data
@@ -286,19 +327,62 @@ final class SupabaseAPI {
 
     // MARK: Feed
 
-    func fetchFeed() async throws -> [SBNight] {
+    static let feedPageSize = 20
+
+    /// Selects for a feed page, richest first. `fetchFeed` steps down one when PostgREST
+    /// rejects a select for the schema, so a database without `night_tags` still serves
+    /// the feed. The last one is the select main used before tags existed.
+    ///
+    /// `!user_id` and `!tagged_user_id` name the foreign key each `users` embed goes
+    /// through. `night_tags` has two keys into `users`, and it can also give a night a
+    /// second route to `users`, which would make an unhinted `users(...)` ambiguous.
+    private static let feedSelects: [String] = [
+        "*,stops(*),night_photos(url),users!user_id(username,avatar_url),"
+            + "night_tags(tagged_user_id,tagged:users!tagged_user_id(username,avatar_url))",
+        "*,stops(*),night_photos(url),users!user_id(username,avatar_url)",
+        "*,stops(*),users(username),night_photos(url)",
+    ]
+
+    /// Index into `feedSelects` that page 0 settled on. Later pages start there instead
+    /// of repeating the failed attempts; every refresh starts again from the top.
+    private var feedSelectIndex = 0
+
+    /// Ids of the people the signed-in user follows, and nobody else. This list is the
+    /// whole audience filter for the feed, so the user's own id never goes in it.
+    func fetchFollowedIds() async throws -> [String] {
         guard let uid = userId else { return [] }
-        let fd = try await call("/rest/v1/follows",
-                                params: ["follower_id": "eq.\(uid)", "select": "following_id"])
-        let follows = try decode([SBFollowRow].self, fd)
-        let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
-        let data = try await call("/rest/v1/nights", params: [
-            "user_id": "in.(\(ids))",
-            "select": "*,stops(*),users(username),night_photos(url)",
-            "order": "created_at.desc",
-            "limit": "50"
-        ])
-        return try decode([SBNight].self, data)
+        let data = try await call("/rest/v1/follows",
+                                  params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        var seen: Set<String> = [uid]
+        return try decode([SBFollowRow].self, data)
+            .map { $0.followingId }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// One page of nights posted by `followedIds`, newest first. Pass the ids from
+    /// `fetchFollowedIds`; the server filters on them, nothing is filtered on the device.
+    func fetchFeed(followedIds: [String], offset: Int) async throws -> [SBNight] {
+        guard isLoggedIn, !followedIds.isEmpty else { return [] }
+        var params = [
+            "user_id": "in.(\(followedIds.joined(separator: ",")))",
+            // `id` breaks ties so offset paging can't shuffle nights that share a timestamp.
+            "order": "created_at.desc,id.desc",
+            "limit": "\(SupabaseAPI.feedPageSize)",
+            "offset": "\(offset)",
+            // The card shows the first photo, so "first" has to mean the same one every time.
+            "night_photos.order": "created_at.asc",
+        ]
+        var index = offset == 0 ? 0 : feedSelectIndex
+        while true {
+            params["select"] = SupabaseAPI.feedSelects[index]
+            do {
+                let data = try await call("/rest/v1/nights", params: params)
+                feedSelectIndex = index
+                return try decode([SBNight].self, data)
+            } catch Err.schema(_) where index + 1 < SupabaseAPI.feedSelects.count {
+                index += 1
+            }
+        }
     }
 
     // MARK: Follows

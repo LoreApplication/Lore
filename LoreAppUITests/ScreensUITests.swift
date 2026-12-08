@@ -67,8 +67,7 @@ final class ScreensUITests: XCTestCase {
             shot("signup-result")
             notes.append("in-app sign-up did not enter the app: \(scrub(signupMessage()))")
             notes.append("The form calls username_is_available, which this server does not expose, so sign-up stops there. A throwaway account was created with the public signup API (no email confirmation) and signed in through this screen.")
-            guard signInThroughForm() else {
-                shot("signin-result")
+            guard signInFresh() else {
                 notes.append("sign-in did not enter the app: \(scrub(signupMessage()))")
                 XCTFail("Could not leave the sign-in screen")
                 finish(minimum: 2)
@@ -277,35 +276,31 @@ final class ScreensUITests: XCTestCase {
         return interesting.first ?? "(no error text)"
     }
 
-    private func signInThroughForm() -> Bool {
-        if !app.staticTexts["Welcome back."].exists {
-            _ = tapVisible("Already have an account? Log in", timeout: 6)
-        }
-        guard app.staticTexts["Welcome back."].waitForExistence(timeout: 6) else {
-            notes.append("login form did not appear")
+    /// A clean launch of the sign-in screen. The account already exists on the server.
+    private func signInFresh() -> Bool {
+        app.terminate()
+        pause(0.4)
+        app.launch()
+        guard app.staticTexts["Welcome back."].waitForExistence(timeout: 20) else {
+            notes.append("login screen did not come back")
             return false
         }
-        let hasEmail = app.textFields.allElementsBoundByIndex.contains {
-            (($0.value as? String) ?? "").contains("@")
-        }
-        if !hasEmail {
-            fill("you@example.com", signedInEmail)
-        }
-        let secure = app.secureTextFields.firstMatch
-        let bullets = (secure.value as? String ?? "").filter { $0 == "•" }.count
-        if secure.exists, bullets < 8 {
-            _ = enterSecret(password, into: secure)
-        }
+        fill("you@example.com", signedInEmail)
+        _ = enterSecret(password, into: app.secureTextFields.firstMatch)
         dismissKeyboard()
-        if !tapVisible("Log in", timeout: 8) {
-            notes.append("Log in button was not on screen")
+        let login = app.buttons["Log in"]
+        guard login.waitForExistence(timeout: 6) else {
+            notes.append("Log in button missing")
             return false
         }
+        login.tap()
         let ok = waitUntil(30) { self.inApp() || self.systemAlertExists() }
         handleAlerts(capture: false)
         if inApp() { return true }
         if ok && systemAlertExists() { dismissSystemAlert() }
-        return waitUntil(10) { self.inApp() }
+        if waitUntil(12, { self.inApp() }) { return true }
+        shot("signin-result")
+        return false
     }
 
     private func inApp() -> Bool {
@@ -870,26 +865,14 @@ final class ScreensUITests: XCTestCase {
         }
     }
 
-    /// Taps a button only once it is actually on screen. A coordinate tap on a
-    /// control hidden under the keyboard does not activate it.
+    /// `tap()` asks XCTest to scroll the control into view. A coordinate tap on a
+    /// button hidden under the keyboard does not press it.
     @discardableResult
     private func tapVisible(_ label: String, timeout: TimeInterval) -> Bool {
-        let query = app.buttons.matching(NSPredicate(format: "label == %@", label))
-        let start = Date()
-        var swipes = 0
-        while Date().timeIntervalSince(start) < timeout {
-            let el = query.firstMatch
-            if el.exists && el.isHittable {
-                el.tap()
-                return true
-            }
-            if el.exists, swipes < 3 {
-                app.swipeUp()
-                swipes += 1
-            }
-            pause(0.3)
-        }
-        return false
+        let el = app.buttons[label]
+        guard el.waitForExistence(timeout: timeout) else { return false }
+        el.tap()
+        return true
     }
 
     @discardableResult

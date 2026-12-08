@@ -186,8 +186,13 @@ final class SupabaseAPI {
                 inviteCode: String) async throws {
         let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
 
-        // Dev bypass: a fixed code any tester can use, no real inviter needed.
+        // Dev bypass: a fixed code testers can use in Debug builds only.
+        // Compiled out of Release so the invite gate stays intact for shipped builds.
+        #if DEBUG
         let isDevCode = codeUsed == "LOREDEV"
+        #else
+        let isDevCode = false
+        #endif
 
         var inviterId: String? = nil
         if !isDevCode {

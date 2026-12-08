@@ -57,6 +57,9 @@ struct FeedPost: Identifiable {
     /// The Supabase night id. Only `SBNight.toFeedPost()` sets it; sample cards in
     /// `FEED` leave it nil, so saving one never sends a night id.
     var nightId: String? = nil
+    /// The user id of the night's owner. Only `SBNight.toFeedPost()` sets it;
+    /// sample posts in `FEED` leave it nil, so they get no report or block menu.
+    var ownerId: String? = nil
 
     /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
     var dateLine: String {
@@ -138,6 +141,6 @@ extension SBNight {
                         tagged: tagged,
                         rankContext: rankCtx,
                         streak: nil, reactions: [:], comments: 0, isThrowback: false,
-                        nightId: id)
+                        nightId: id, ownerId: userId)
     }
 }

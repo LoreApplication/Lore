@@ -24,6 +24,8 @@
 		CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD2E67E42FF1DA47004A59CE /* MapKit.framework */; };
 		CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489C52FF74F4C00395BE1 /* LocationManager.swift */; };
 		CDB000010000000000000001 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB000020000000000000001 /* PushNotifications.swift */; };
+		CDB10C010000000000000001 /* BlockList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB10C020000000000000001 /* BlockList.swift */; };
+		CDB10C010000000000000002 /* ReportBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB10C020000000000000002 /* ReportBlock.swift */; };
 		CD448A0D2FF7504400395BE1 /* EditNightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A002FF7504400395BE1 /* EditNightView.swift */; };
 		CD448A0E2FF7504400395BE1 /* Shared.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0A2FF7504400395BE1 /* Shared.swift */; };
 		CD448A0F2FF7504400395BE1 /* FindFriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A032FF7504400395BE1 /* FindFriendsView.swift */; };
@@ -80,6 +82,8 @@
 		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
 		CD4489C52FF74F4C00395BE1 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
 		CDB000020000000000000001 /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
+		CDB10C020000000000000001 /* BlockList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockList.swift; sourceTree = "<group>"; };
+		CDB10C020000000000000002 /* ReportBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportBlock.swift; sourceTree = "<group>"; };
 		CDB000020000000000000002 /* LoreApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LoreApp.entitlements; sourceTree = "<group>"; };
 		CD4489FF2FF7504400395BE1 /* AddFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFlow.swift; sourceTree = "<group>"; };
 		CD448A002FF7504400395BE1 /* EditNightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightView.swift; sourceTree = "<group>"; };
@@ -153,6 +157,7 @@
 		2C1D44F9780A45FDBEA9805B /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				CDB10C020000000000000002 /* ReportBlock.swift */,
 				CD969FBF30C7ABB600090738 /* TimelineSection.swift */,
 				CD3A7E0130D1F00000A1B2C3 /* PlacesMapView.swift */,
 				CDFA00020000000000000001 /* FriendTagging.swift */,
@@ -218,6 +223,7 @@
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
 				CD4489C52FF74F4C00395BE1 /* LocationManager.swift */,
 				CDB000020000000000000001 /* PushNotifications.swift */,
+				CDB10C020000000000000001 /* BlockList.swift */,
 				CDB000020000000000000002 /* LoreApp.entitlements */,
 				6F2E97915C464578AB37DBC6 /* FeedData.swift */,
 				CB2300032FF7504400395BE1 /* Invite.swift */,
@@ -368,6 +374,8 @@
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,
 				CDB000010000000000000001 /* PushNotifications.swift in Sources */,
+				CDB10C010000000000000001 /* BlockList.swift in Sources */,
+				CDB10C010000000000000002 /* ReportBlock.swift in Sources */,
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
 				RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */,
 				RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */,

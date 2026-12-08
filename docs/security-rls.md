@@ -137,6 +137,7 @@ where table_schema = 'public' and table_name = 'users' and column_name = 'invite
 2. Open the Supabase dashboard, go to the SQL editor, paste the whole migration file, and run it. It runs as one transaction, so if any statement fails, nothing changes.
 3. Read the output for `NOTICE` and `WARNING` lines. They list storage policies that were dropped or kept, and tables with policies this file doesn't manage.
 4. The file can safely be run again. **Re-run it after friend-tagging creates `night_tags`.** That adds the tag rule (only the night's owner can tag), and tagged users can then read the night.
+5. A re-run keeps the block rules from `20261208091000_report_block.sql` (see `docs/report-block.md`). A copy of this file from before that change drops them; if you run an old copy, run the report-and-block file again afterwards.
 
 ### Separate manual step: make night photos private
 

@@ -5,6 +5,7 @@ struct ProfileView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var profile = ProfileModel()
     @State private var showEdit = false
+    @State private var showBlocked = false
     @State private var showMap = false
     @State private var showWantToDo = false
 
@@ -184,6 +185,27 @@ struct ProfileView: View {
                 }
             }
 
+            // Account settings live here until there is a settings screen of its own.
+            Text("SETTINGS")
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                .padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceMD)
+
+            Button(action: { showBlocked = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "hand.raised").foregroundColor(Theme.accent)
+                    Text("Blocked users")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(Theme.spaceMD)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
             Button(action: { auth.logOut() }) {
                 Text("Log out")
                     .font(Theme.body).fontWeight(.semibold)
@@ -196,6 +218,9 @@ struct ProfileView: View {
         .task { await profile.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showBlocked) {
+            BlockedUsersView(isPresented: $showBlocked)
         }
         .sheet(isPresented: $showMap) {
             PlacesMapView(model: model, isPresented: $showMap)

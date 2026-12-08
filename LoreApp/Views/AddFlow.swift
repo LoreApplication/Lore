@@ -6,16 +6,18 @@ struct AddFlowView: View {
     @Binding var isPresented: Bool
     @Binding var didLogNight: Bool
     @State private var flow = FlowState()
+    /// Lore accounts tagged on this night and its stops; staged as the night commits.
+    @State private var tags = TagDraft()
 
     var body: some View {
         VStack {
             switch flow.phase {
             case "details":
-                DetailsStepView(flow: $flow, auth: auth, onClose: { isPresented = false })
+                DetailsStepView(flow: $flow, tags: $tags, auth: auth, onClose: { isPresented = false })
             case "stops":
-                StopsStepView(flow: $flow)
+                StopsStepView(flow: $flow, tags: $tags)
             case "rank":
-                RankStepView(flow: $flow, model: model)
+                RankStepView(flow: $flow, tags: tags, model: model)
             case "reveal":
                 if let result = flow.result {
                     RevealStepView(result: result, onDone: {
@@ -28,7 +30,7 @@ struct AddFlowView: View {
             }
         }
         .padding(18)
-        .background(Theme.paper)
+        .background(Theme.background)
         .interactiveDismissDisabled()
     }
 }
@@ -37,6 +39,7 @@ struct AddFlowView: View {
 
 struct DetailsStepView: View {
     @Binding var flow: FlowState
+    @Binding var tags: TagDraft
     @ObservedObject var auth: AuthModel
     var onClose: () -> Void
     var ready: Bool { !flow.person.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -51,6 +54,7 @@ struct DetailsStepView: View {
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(label: "Who with?")
                 AppTextField(placeholder: "A name or nickname", text: $flow.person)
+                NightTagsField(tagged: $tags.night)
             }.padding(.bottom, 14)
             VStack(alignment: .leading, spacing: 6) {
                 FieldLabel(label: "When?")
@@ -87,6 +91,14 @@ func autoTitle(date: String, username: String) -> String {
     return "\(possessive) \(weekday) night"
 }
 
+/// Staggers new stops across a typical evening: 7pm, 8:30, 10, 11:30, 1am…
+func defaultStopTime(_ existingCount: Int) -> Int {
+    let base = 19 * 60            // 7:00 PM
+    let step = 90                 // 90 min apart
+    let total = base + existingCount * step
+    return total >= 24 * 60 ? total - 24 * 60 : total
+}
+
 func isoDate(_ s: String) -> Date? {
     let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s)
 }
@@ -98,10 +110,16 @@ func isoString(_ d: Date) -> String {
 
 struct StopsStepView: View {
     @Binding var flow: FlowState
+    @Binding var tags: TagDraft
     @State private var name = ""
     @State private var cat: Category = .dinner
     @State private var subtype: String? = nil
     @StateObject private var searcher = VenueSearcher()
+    /// A failed bookmark save from a suggestion row. Shown here because the row
+    /// is gone once the suggestions clear (picking one, tapping +).
+    @State private var bookmarkError: String? = nil
+    /// A stop's picked photos are still loading. Ranking reads them once, at the end.
+    @State private var photosLoading = false
 
     var body: some View {
         ScrollView {
@@ -114,13 +132,13 @@ struct StopsStepView: View {
                         let on = cat == cm
                         Button(action: { cat = cm; if cm != .activity { subtype = nil } }) {
                             HStack(spacing: 5) {
-                                Image(systemName: cm.icon).font(.system(size: 12))
-                                Text(cm.label).font(.system(size: 12.5, weight: .semibold))
+                                Image(systemName: cm.icon).font(Theme.caption)
+                                Text(cm.label).font(Theme.caption).fontWeight(.semibold)
                             }
-                            .foregroundColor(on ? .white : Theme.muted)
+                            .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                             .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(on ? Theme.rose : Color.white)
-                            .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                            .background(on ? Theme.accent : Theme.surface)
+                            .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                             .clipShape(Capsule())
                         }
                     }
@@ -132,95 +150,113 @@ struct StopsStepView: View {
                         ForEach(ACTIVITY_TYPES, id: \.self) { t in
                             let on = subtype == t
                             Button(action: { subtype = on ? nil : t }) {
-                                Text(t).font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(on ? Theme.rose : Theme.muted)
+                                Text(t).font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(on ? Theme.accent : Theme.textSecondary)
                                     .padding(.horizontal, 11).padding(.vertical, 6)
-                                    .background(on ? Theme.blush : Color.white)
-                                    .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, style: StrokeStyle(lineWidth: 1, dash: on ? [] : [3])))
+                                    .background(on ? Theme.accentWash : Theme.surface)
+                                    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, style: StrokeStyle(lineWidth: 1, dash: on ? [] : [3])))
                                     .clipShape(Capsule())
                             }
                         }
                     }
-                    .padding(.bottom, 12)
+                    .padding(.bottom, Theme.spaceMD)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.spaceSM) {
                     ZStack(alignment: .trailing) {
                         TextField("Search a place…", text: $name)
-                            .font(.system(size: 15))
-                            .padding(12).padding(.trailing, searcher.isSearching ? 24 : 0)
-                            .background(Color.white).cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                            .font(Theme.body)
+                            .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
+                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                             .onChange(of: name) { _, newVal in searcher.update(query: newVal) }
                         if searcher.isSearching {
                             ProgressView().scaleEffect(0.7).padding(.trailing, 10)
                         }
                     }
                     Button(action: addStop) {
-                        Image(systemName: "plus").foregroundColor(.white)
-                            .frame(width: 46, height: 46).background(Theme.ink).cornerRadius(12)
+                        Image(systemName: "plus").foregroundColor(Theme.background)
+                            .frame(width: 46, height: 46).background(Theme.text).cornerRadius(Theme.radiusMD)
                     }
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, Theme.spaceSM)
 
                 if !searcher.results.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
-                            Button(action: { pickSuggestion(r) }) {
-                                HStack(spacing: 10) {
-                                    Image(systemName: r.category.icon).foregroundColor(Theme.rose)
-                                        .frame(width: 28, height: 28).background(Theme.blush).cornerRadius(8)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(r.name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
-                                            if let tag = r.tag { Text(tag).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.rose) }
+                            HStack(spacing: 0) {
+                                Button(action: { pickSuggestion(r) }) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: r.category.icon).foregroundColor(Theme.accent)
+                                            .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(r.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text).lineLimit(1)
+                                                if let tag = r.tag { Text(tag).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent) }
+                                            }
+                                            PlaceMeta(area: r.area, price: r.price)
                                         }
-                                        PlaceMeta(area: r.area, price: r.price)
+                                        Spacer()
+                                        Image(systemName: "plus").foregroundColor(Theme.textSecondary)
                                     }
-                                    Spacer()
-                                    Image(systemName: "plus").foregroundColor(Theme.muted)
+                                    .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 10)
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 10)
+                                // Save for later: adds the venue to the want-to-do list,
+                                // not to tonight's stops. Resolves it first for coordinates.
+                                SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
+                                    let full = await searcher.resolve(r)
+                                    return .place(full, name: r.name)
+                                }
+                                .padding(.trailing, 8)
                             }
-                            .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+                            .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
                         }
                     }
-                    .background(Color.white).cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
-                    .padding(.bottom, 8)
+                    .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                    .padding(.bottom, Theme.spaceSM)
                 } else if searcher.hasError {
                     Text("Couldn't reach search. Type the name and hit +.")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.muted)
-                        .padding(.bottom, 8)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .padding(.bottom, Theme.spaceSM)
                 }
 
                 Text("Search returns real venues with their area, price, and type — auto-tagged. No star ratings: your ranking is the only verdict. Or type a name and we'll tag it.")
-                    .font(.system(size: 11)).foregroundColor(Theme.muted)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.bottom, 14)
 
                 if flow.stops.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "mappin").font(.system(size: 26)).foregroundColor(Theme.line)
+                    VStack(spacing: Theme.spaceSM) {
+                        Image(systemName: "mappin").font(Theme.display).foregroundColor(Theme.border)
                         Text("No stops yet. Add where the night took you.")
                     }
-                    .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
-                ForEach(Array(flow.stops.enumerated()), id: \.element.id) { i, s in
-                    StopRowEditing(index: i, stop: $flow.stops[i], onRemove: {
-                        flow.stops.removeAll { $0.tmpId == s.tmpId }
-                    })
+                if !flow.stops.isEmpty {
+                    Text("Set each stop's time with − / +, or drag the time to scrub. They reorder onto the timeline.")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .padding(.bottom, 8)
+                    // Photos are added per stop on each card (up to 6), not for the night as a whole.
+                    TimelineSection(stops: $flow.stops, stopTags: $tags.stops)
                 }
 
-                NightPhotosSection(images: $flow.photos)
-                    .padding(.top, 6)
-
                 PrimaryButton(title: "Rank this night →",
-                              disabled: flow.stops.isEmpty || flow.stops.contains(where: { $0.pending })) {
+                              disabled: flow.stops.isEmpty || flow.stops.contains(where: { $0.pending })
+                                  || photosLoading) {
                     flow.phase = "rank"
                 }
                 .padding(.top, 14)
             }
+        }
+        .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
+        .alert("Couldn't save", isPresented: Binding(
+            get: { bookmarkError != nil },
+            set: { if !$0 { bookmarkError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(bookmarkError ?? "")
         }
     }
 
@@ -229,7 +265,7 @@ struct StopsStepView: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let provisional = cat == .activity ? subtype : nil
-        flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true))
+        flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true, timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; subtype = nil; searcher.update(query: "")
         Task {
             let r = await classifyVenue(nm)
@@ -238,6 +274,8 @@ struct StopsStepView: View {
                 flow.stops[idx].subtype = r.tag ?? provisional
                 flow.stops[idx].area = r.area
                 flow.stops[idx].price = r.price
+                flow.stops[idx].latitude = r.latitude
+                flow.stops[idx].longitude = r.longitude
                 flow.stops[idx].pending = false
             }
         }
@@ -246,7 +284,8 @@ struct StopsStepView: View {
     private func pickSuggestion(_ r: PlaceResult) {
         let tmpId = IDGen.next()
         flow.stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                                     subtype: r.tag, area: r.area, price: r.price, pending: true))
+                                     subtype: r.tag, area: r.area, price: r.price, pending: true,
+                                     timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; searcher.update(query: ""); subtype = nil
         Task {
             let full = await searcher.resolve(r)
@@ -255,6 +294,8 @@ struct StopsStepView: View {
                 flow.stops[idx].subtype = full.tag
                 flow.stops[idx].area = full.area
                 flow.stops[idx].price = full.price
+                flow.stops[idx].latitude = full.latitude
+                flow.stops[idx].longitude = full.longitude
                 flow.stops[idx].pending = false
             }
         }
@@ -267,19 +308,19 @@ struct StopRowEditing: View {
     var onRemove: () -> Void = {}
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index + 1)").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.rose)
-                .frame(width: 22, height: 22).background(Theme.blush).clipShape(Circle())
-            Image(systemName: stop.category.icon).foregroundColor(Theme.rose)
+            Text("\(index + 1)").font(Theme.caption).bold().foregroundColor(Theme.accent)
+                .frame(width: 22, height: 22).background(Theme.accentWash).clipShape(Circle())
+            Image(systemName: stop.category.icon).foregroundColor(Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(stop.name).font(.system(size: 14.5, weight: .medium)).foregroundColor(Theme.ink)
+                    Text(stop.name).font(Theme.body).foregroundColor(Theme.text)
                     if stop.pending {
                         HStack(spacing: 5) {
                             ProgressView().scaleEffect(0.5)
-                            Text("tagging…").font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                            Text("tagging…").font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     } else if let st = stop.subtype {
-                        Text("· \(st)").font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                        Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
                 }
                 if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -289,15 +330,15 @@ struct StopRowEditing: View {
             Spacer()
             Button(action: { stop.highlight.toggle() }) {
                 Image(systemName: stop.highlight ? "star.fill" : "star")
-                    .foregroundColor(stop.highlight ? Theme.amber : Theme.line)
+                    .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
             }
             Button(action: onRemove) {
-                Image(systemName: "xmark").foregroundColor(Theme.muted).font(.system(size: 13))
+                Image(systemName: "xmark").foregroundColor(Theme.textSecondary).font(Theme.caption)
             }
         }
         .padding(11)
-        .background(Color.white).cornerRadius(12)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
-        .padding(.bottom, 8)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+        .padding(.bottom, Theme.spaceSM)
     }
 }

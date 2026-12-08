@@ -1,0 +1,303 @@
+import SwiftUI
+
+/// The combined stop list + timeline. Each stop is a card beside a vertical
+/// rail; its time is set with a compact stepper (tap − / +, or scroll the time),
+/// and the list reorders live by time — like laying blocks on a calendar.
+/// This replaces the old numbered stop list entirely.
+struct TimelineSection: View {
+    @Binding var stops: [StopDraft]
+    /// The friend tagged at each stop, keyed by `StopDraft.tmpId`. When set (the
+    /// add flow), every card gets a control to tag one followed friend there.
+    var stopTags: Binding<[String: SBFriend]>? = nil
+    @State private var taggingStop: StopRef? = nil
+    /// Re-rank hooks, used by EditNightView. A stop gets a re-rank control (and a long-press
+    /// menu) only when `canRerank` says it is saved in the user's rankings.
+    var canRerank: (String) -> Bool = { _ in false }
+    /// Short rank line for a stop, e.g. "#2 in Dinner · Loved it".
+    var rankLabel: (String) -> String? = { _ in nil }
+    var onRerank: (String) -> Void = { _ in }
+    /// Photos already on the server, keyed by stop id (edit only).
+    var savedPhotos: [String: [String]] = [:]
+    /// false hides the per-stop photo picker, e.g. for a night that only exists on this phone.
+    var photosEnabled: Bool = true
+    /// Stops that can't take photos, with the reason to show instead of the picker.
+    var photoBlockers: [String: String] = [:]
+
+    /// Stop ids, sorted into night order (after-midnight hours last).
+    private var orderedIds: [String] {
+        stops.sorted { nightKey($0.timeMinutes) < nightKey($1.timeMinutes) }.map { $0.tmpId }
+    }
+
+    private func nightKey(_ minutes: Int) -> Int {
+        minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+    }
+
+    var body: some View {
+        let order = orderedIds
+        VStack(spacing: 0) {
+            ForEach(Array(order.enumerated()), id: \.element) { pos, id in
+                let rerankable = canRerank(id)
+                TimelineStopCard(
+                    isFirst: pos == 0,
+                    isLast: pos == order.count - 1,
+                    stop: binding(for: id),
+                    savedPhotos: savedPhotos[id] ?? [],
+                    photosEnabled: photosEnabled,
+                    photoBlocker: photoBlockers[id],
+                    onRemove: { removeStop(id: id) },
+                    rankLabel: rerankable ? rankLabel(id) : nil,
+                    onRerank: rerankable ? { onRerank(id) } : nil,
+                    tag: tagBinding(for: id),
+                    onTag: { taggingStop = StopRef(id: id) }
+                )
+            }
+        }
+        .sheet(item: $taggingStop) { ref in
+            FriendPicker(title: "Who was at \(stopName(ref.id))?",
+                         selection: pickerSelection(for: ref.id), single: true)
+        }
+    }
+
+    private func tagBinding(for tmpId: String) -> Binding<SBFriend?>? {
+        guard let tags = stopTags else { return nil }
+        return Binding(get: { tags.wrappedValue[tmpId] },
+                       set: { tags.wrappedValue[tmpId] = $0 })
+    }
+
+    /// The picker works on a list; a stop holds at most one friend.
+    private func pickerSelection(for tmpId: String) -> Binding<[SBFriend]> {
+        Binding(
+            get: {
+                guard let friend = stopTags?.wrappedValue[tmpId] else { return [] }
+                return [friend]
+            },
+            set: { picked in
+                if let tags = stopTags { tags.wrappedValue[tmpId] = picked.first }
+            }
+        )
+    }
+
+    private func stopName(_ tmpId: String) -> String {
+        stops.first { $0.tmpId == tmpId }?.name ?? "this stop"
+    }
+
+    /// Bound by stop id, not array index: photo loading finishes later, and by then a stop may
+    /// have been removed. Writes to a stop that is gone are dropped.
+    private func binding(for id: String) -> Binding<StopDraft> {
+        Binding(
+            get: { stops.first(where: { $0.tmpId == id }) ?? StopDraft(tmpId: id, name: "", category: .other) },
+            set: { newValue in
+                if let i = stops.firstIndex(where: { $0.tmpId == id }) { stops[i] = newValue }
+            }
+        )
+    }
+
+    private func removeStop(id: String) {
+        stops.removeAll { $0.tmpId == id }
+        if let tags = stopTags { tags.wrappedValue[id] = nil }
+    }
+}
+
+private struct StopRef: Identifiable {
+    let id: String
+}
+
+private struct TimelineStopCard: View {
+    let isFirst: Bool
+    let isLast: Bool
+    @Binding var stop: StopDraft
+    var savedPhotos: [String] = []
+    var photosEnabled: Bool = true
+    var photoBlocker: String? = nil
+    let onRemove: () -> Void
+    var rankLabel: String? = nil
+    /// Nil hides the re-rank control and menu.
+    var onRerank: (() -> Void)? = nil
+    /// The friend tagged at this stop; nil hides the tag control (EditNightView).
+    var tag: Binding<SBFriend?>? = nil
+    var onTag: () -> Void = {}
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            // Vertical timeline rail with a node
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(isFirst ? Color.clear : Theme.border)
+                    .frame(width: 2, height: 14)
+                Circle()
+                    .fill(stop.highlight ? Theme.accentWash : Theme.accentWash)
+                    .frame(width: 30, height: 30)
+                    .overlay(
+                        Image(systemName: stop.category.icon)
+                            .font(Theme.caption)
+                            .foregroundColor(stop.highlight ? Theme.accent : Theme.accent)
+                    )
+                Rectangle()
+                    .fill(isLast ? Color.clear : Theme.border)
+                    .frame(width: 2)
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: 30)
+
+            // Stop card
+            VStack(alignment: .leading, spacing: 6) {
+                // Everything above the time control; the long-press menu lives here so it
+                // never competes with dragging the time.
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(stop.name)
+                            .font(Theme.body).fontWeight(.semibold)
+                            .foregroundColor(Theme.text)
+                            .lineLimit(1)
+                        if stop.pending {
+                            ProgressView().scaleEffect(0.5)
+                        } else if let st = stop.subtype {
+                            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Button(action: { stop.highlight.toggle() }) {
+                            Image(systemName: stop.highlight ? "star.fill" : "star")
+                                .font(Theme.caption)
+                                .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
+                        }
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        }
+                    }
+
+                    if !stop.pending && (stop.area != nil || stop.price != nil) {
+                        PlaceMeta(area: stop.area, price: stop.price, compact: true)
+                    }
+
+                    // Visible re-rank control (EditNightView only, saved stops only).
+                    if let onRerank = onRerank {
+                        HStack(spacing: 8) {
+                            Text(rankLabel ?? "Not ranked yet")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Button(action: onRerank) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold))
+                                    Text("Re-rank").font(.system(size: 11.5, weight: .semibold))
+                                }
+                                .foregroundColor(Theme.accent)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Theme.accentWash)
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+                .modifier(RerankMenu(onRerank: onRerank))
+
+                // Time control — tap − / + for 15-min steps, drag the pill to scrub.
+                TimeStepper(minutes: $stop.timeMinutes)
+
+                if let tag {
+                    StopTagControl(tagged: tag, onPick: onTag)
+                }
+                if !savedPhotos.isEmpty {
+                    PhotoStrip(urls: savedPhotos, size: 56)
+                }
+                if photosEnabled {
+                    if let note = photoBlocker {
+                        Text(note)
+                            .font(Theme.caption)
+                            .foregroundColor(Theme.textSecondary)
+                    } else {
+                        NightPhotosSection(images: $stop.photos, maxCount: 6,
+                                           alreadySaved: savedPhotos.count, thumbSize: 56)
+                    }
+                }
+            }
+            .padding(12)
+            .background(Theme.surface)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            .padding(.bottom, isLast ? 0 : 10)
+        }
+    }
+}
+
+/// Long-press "Re-rank" menu, attached only when the stop can be re-ranked.
+private struct RerankMenu: ViewModifier {
+    let onRerank: (() -> Void)?
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onRerank = onRerank {
+            content.contextMenu {
+                Button(action: onRerank) {
+                    Label("Re-rank", systemImage: "arrow.up.arrow.down")
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Compact time control: − and + buttons step by 15 min, and the time label
+/// itself can be dragged horizontally to scrub quickly.
+private struct TimeStepper: View {
+    @Binding var minutes: Int
+    @State private var dragAnchor: Int? = nil
+
+    var body: some View {
+        HStack(spacing: 0) {
+            stepButton(systemName: "minus") { step(-15) }
+
+            Text(timeLabel(minutes))
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            if dragAnchor == nil { dragAnchor = minutes }
+                            // 8 px per 15-min tick
+                            let ticks = Int((value.translation.width / 8).rounded())
+                            minutes = wrap((dragAnchor ?? minutes) + ticks * 15)
+                        }
+                        .onEnded { _ in dragAnchor = nil }
+                )
+
+            stepButton(systemName: "plus") { step(15) }
+        }
+        .padding(.vertical, 5)
+        .background(Theme.background)
+        .cornerRadius(9)
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func stepButton(systemName: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.text)
+                .frame(width: 38, height: 24)
+                .contentShape(Rectangle())
+        }
+    }
+
+    private func step(_ delta: Int) { minutes = wrap(minutes + delta) }
+
+    private func wrap(_ m: Int) -> Int {
+        var v = m % (24 * 60)
+        if v < 0 { v += 24 * 60 }
+        return v
+    }
+
+    private func timeLabel(_ minutes: Int) -> String {
+        let h24 = (minutes / 60) % 24
+        let m = minutes % 60
+        let ampm = h24 < 12 ? "AM" : "PM"
+        var h12 = h24 % 12
+        if h12 == 0 { h12 = 12 }
+        return String(format: "%d:%02d %@", h12, m, ampm)
+    }
+}

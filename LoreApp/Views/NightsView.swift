@@ -7,6 +7,7 @@ struct NightsView: View {
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
+    @State private var showSearch = false
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
 
@@ -70,6 +71,16 @@ struct NightsView: View {
                              get: { recapId != nil },
                              set: { if !$0 { recapId = nil } }
                            ))
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showSearch = true }) {
+                    Image(systemName: "magnifyingglass").foregroundColor(Theme.rose)
+                }
+            }
+        }
+        .sheet(isPresented: $showSearch) {
+            SearchView(model: model, isPresented: $showSearch)
         }
     }
 

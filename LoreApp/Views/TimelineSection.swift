@@ -61,7 +61,7 @@ private struct TimelineStopCard: View {
                     .frame(width: 30, height: 30)
                     .overlay(
                         Image(systemName: stop.category.icon)
-                            .font(.system(size: 12))
+                            .font(Theme.caption)
                             .foregroundColor(stop.highlight ? Theme.accent : Theme.accent)
                     )
                 Rectangle()
@@ -75,23 +75,23 @@ private struct TimelineStopCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text(stop.name)
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(Theme.body).fontWeight(.semibold)
                         .foregroundColor(Theme.text)
                         .lineLimit(1)
                     if stop.pending {
                         ProgressView().scaleEffect(0.5)
                     } else if let st = stop.subtype {
-                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
+                        Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     Button(action: { stop.highlight.toggle() }) {
                         Image(systemName: stop.highlight ? "star.fill" : "star")
-                            .font(.system(size: 14))
+                            .font(Theme.caption)
                             .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
                     }
                     Button(action: onRemove) {
                         Image(systemName: "xmark")
-                            .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
                 }
 
@@ -122,7 +122,7 @@ private struct TimeStepper: View {
             stepButton(systemName: "minus") { step(-15) }
 
             Text(timeLabel(minutes))
-                .font(.system(size: 14, weight: .semibold, design: .serif))
+                .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.accent)
                 .monospacedDigit()
                 .frame(maxWidth: .infinity)
@@ -149,7 +149,7 @@ private struct TimeStepper: View {
     private func stepButton(systemName: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 12, weight: .bold))
+                .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(Theme.text)
                 .frame(width: 38, height: 24)
                 .contentShape(Rectangle())

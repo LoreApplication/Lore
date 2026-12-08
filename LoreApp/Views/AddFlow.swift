@@ -216,7 +216,7 @@ struct StopsStepView: View {
                 }
                 if !flow.stops.isEmpty {
                     Text("Set each stop's time with − / +, or drag the time to scrub. They reorder onto the timeline.")
-                        .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, 8)
                     TimelineSection(stops: $flow.stops)
                 }

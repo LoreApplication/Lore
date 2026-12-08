@@ -40,11 +40,39 @@ struct RankStepView: View {
         }
         .onChange(of: session.finished) { _, finished in
             if finished, let result = session.result {
+                // Before commit: commit starts syncNight, which claims these once stop ids exist.
+                stageStopPhotos()
                 model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos)
                 flow.result = result
                 flow.phase = "reveal"
             }
         }
+    }
+
+    /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
+    /// RankSession built the venues from the drafts without keeping `tmpId`, so each venue is
+    /// matched back to its draft by name + time. A draft is used once, so two identical stops
+    /// don't share photos.
+    @MainActor
+    private func stageStopPhotos() {
+        let work = session.work
+        guard let ev = work.evenings[session.eveningId] else { return }
+        var drafts = flow.stops
+        var groups: [StopPhotoGroup] = []
+        // Same list commit sends to syncNight, so the offset is the stop's sort_order.
+        let venues = ev.stopIds.compactMap { work.items[$0] }
+        for (order, v) in venues.enumerated() {
+            let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
+            let starred = work.highlights.contains(v.id)
+            guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
+                    ?? same.first else { continue }
+            let draft = drafts.remove(at: pick)
+            let jpegs = draft.photos.compactMap { $0.uploadJPEG() }
+            if !jpegs.isEmpty {
+                groups.append(StopPhotoGroup(localStopId: v.id, stopName: v.name, sortOrder: order, jpegs: jpegs))
+            }
+        }
+        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
     }
 }
 

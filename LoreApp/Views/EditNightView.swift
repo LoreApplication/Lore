@@ -11,6 +11,34 @@ struct EditNightView: View {
     @State private var stops: [StopDraft] = []
     @State private var loading = false
 
+    // Stop photos
+    @ObservedObject private var uploads = StopPhotoUploads.shared
+    /// Stop ids when the sheet opened; a stop's offset here is its best guess at `sort_order`.
+    @State private var openedStopIds: [String] = []
+    @State private var photoIndex = NightPhotoIndex()
+    /// A stop's picked photos are still loading. Save reads them once, then the sheet closes.
+    @State private var photosLoading = false
+
+    /// A seed night ("e1") or one whose insert never ran has no server row for photos to point at.
+    private var nightIsOnServer: Bool { isServerUUID(eveningId) }
+
+    /// Stops with no server row can't take photos (there's nothing for stop_id to reference), so
+    /// they show this instead of a picker. A stop added in this sheet never has one (saving doesn't
+    /// insert stops); for the rest it's only known once the stops fetch has worked. Without this, a
+    /// new stop's photos could be matched by name to a different stop.
+    private var photoBlockers: [String: String] {
+        guard nightIsOnServer else { return [:] }
+        var out: [String: String] = [:]
+        for s in stops {
+            if !openedStopIds.contains(s.tmpId) {
+                out[s.tmpId] = "This stop was added here and isn't on the server, so photos can't attach to it."
+            } else if photoIndex.stopsLoaded && photoIndex.serverStopIds[s.tmpId] == nil {
+                out[s.tmpId] = "This stop isn't on the server, so photos can't attach to it."
+            }
+        }
+        return out
+    }
+
     // Add-a-stop state
     @State private var newName = ""
     @State private var newCat: Category = .dinner
@@ -37,13 +65,31 @@ struct EditNightView: View {
                         .labelsHidden()
                     }
 
+                    StopPhotoRetryBanner(nightId: eveningId)
+
+                    // Photos on the night that aren't tied to a stop (older night-level photos).
+                    if let loose = photoIndex.unattached[eveningId], !loose.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            FieldLabel(label: "Night photos")
+                            PhotoStrip(urls: loose, size: 72)
+                        }
+                    }
+
                     // Existing stops, on the timeline
                     if !stops.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             FieldLabel(label: "Stops")
                             Text("Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
                                 .font(.system(size: 11.5)).foregroundColor(Theme.muted)
-                            TimelineSection(stops: $stops)
+                            if !nightIsOnServer {
+                                Text("Photos can't attach to this night. It only exists on this phone, so there's no server row to link them to.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            TimelineSection(stops: $stops,
+                                            savedPhotos: photoIndex.byStop,
+                                            photosEnabled: nightIsOnServer,
+                                            photoBlockers: photoBlockers)
                         }
                     }
 
@@ -121,13 +167,14 @@ struct EditNightView: View {
                     }
 
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
-                                  disabled: loading || stops.contains(where: { $0.pending })) {
+                                  disabled: loading || photosLoading || stops.contains(where: { $0.pending })) {
                         save()
                     }
                     .padding(.top, 4)
                 }
                 .padding(18)
             }
+            .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
             .background(Theme.paper.ignoresSafeArea())
             .navigationTitle("Edit night")
             .navigationBarTitleDisplayMode(.inline)
@@ -139,6 +186,17 @@ struct EditNightView: View {
             }
         }
         .onAppear { populate() }
+        .task(id: uploads.landed) { await loadPhotos() }
+    }
+
+    /// Saved photos for this night and its stops, plus the server id of each stop.
+    @MainActor
+    private func loadPhotos() async {
+        guard nightIsOnServer, let ev = model.db.evenings[eveningId] else { return }
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+        // A newer load replaced this one; its half-finished index would blank the strips.
+        guard !Task.isCancelled else { return }
+        photoIndex = index
     }
 
     private func populate() {
@@ -146,6 +204,7 @@ struct EditNightView: View {
         title = ev.title
         person = ev.person
         date = ev.date
+        openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = ev.stopIds.compactMap { sid -> StopDraft? in
             guard let v = model.db.items[sid] else { return nil }
             return StopDraft(tmpId: sid, name: v.name, category: v.category,
@@ -192,10 +251,26 @@ struct EditNightView: View {
         }
     }
 
+    @MainActor
     private func save() {
         loading = true
+        // Only stops that were on the night when the sheet opened can have a server row.
+        let picked = stops.filter { !$0.photos.isEmpty && openedStopIds.contains($0.tmpId) }
         model.updateNight(eveningId: eveningId, title: title, person: person,
                           date: date, stops: stops)
+        // updateNight doesn't touch server stops, so photos go against the stop rows fetched on
+        // open (matched by sort_order, then name). Stops without one wait in the retry list with a
+        // reason; the night is never inserted from here.
+        if nightIsOnServer && !picked.isEmpty {
+            let groups = picked.map { s in
+                StopPhotoGroup(localStopId: s.tmpId, stopName: s.name,
+                               sortOrder: openedStopIds.firstIndex(of: s.tmpId) ?? -1,
+                               stopId: photoIndex.serverStopIds[s.tmpId],
+                               jpegs: s.photos.compactMap { $0.uploadJPEG() })
+            }
+            uploads.stage(groups, nightId: eveningId)
+            uploads.retry(nightId: eveningId)
+        }
         loading = false
         isPresented = false
     }

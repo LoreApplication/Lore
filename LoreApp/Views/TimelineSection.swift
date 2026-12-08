@@ -6,10 +6,16 @@ import SwiftUI
 /// This replaces the old numbered stop list entirely.
 struct TimelineSection: View {
     @Binding var stops: [StopDraft]
+    /// Photos already on the server, keyed by stop id (edit only).
+    var savedPhotos: [String: [String]] = [:]
+    /// false hides the per-stop photo picker, e.g. for a night that only exists on this phone.
+    var photosEnabled: Bool = true
+    /// Stops that can't take photos, with the reason to show instead of the picker.
+    var photoBlockers: [String: String] = [:]
 
-    /// Indices into `stops`, sorted into night order (after-midnight hours last).
-    private var orderedIndices: [Int] {
-        stops.indices.sorted { nightKey(stops[$0].timeMinutes) < nightKey(stops[$1].timeMinutes) }
+    /// Stop ids, sorted into night order (after-midnight hours last).
+    private var orderedIds: [String] {
+        stops.sorted { nightKey($0.timeMinutes) < nightKey($1.timeMinutes) }.map { $0.tmpId }
     }
 
     private func nightKey(_ minutes: Int) -> Int {
@@ -17,28 +23,34 @@ struct TimelineSection: View {
     }
 
     var body: some View {
+        let order = orderedIds
         VStack(spacing: 0) {
-            ForEach(Array(orderedIndices.enumerated()), id: \.element) { pos, idx in
+            ForEach(Array(order.enumerated()), id: \.element) { pos, id in
                 TimelineStopCard(
                     isFirst: pos == 0,
-                    isLast: pos == orderedIndices.count - 1,
-                    stop: binding(for: idx),
-                    onRemove: { removeStop(at: idx) }
+                    isLast: pos == order.count - 1,
+                    stop: binding(for: id),
+                    savedPhotos: savedPhotos[id] ?? [],
+                    photosEnabled: photosEnabled,
+                    photoBlocker: photoBlockers[id],
+                    onRemove: { removeStop(id: id) }
                 )
             }
         }
     }
 
-    private func binding(for index: Int) -> Binding<StopDraft> {
+    /// Bound by stop id, not array index: photo loading finishes later, and by then a stop may
+    /// have been removed. Writes to a stop that is gone are dropped.
+    private func binding(for id: String) -> Binding<StopDraft> {
         Binding(
-            get: { stops.indices.contains(index) ? stops[index] : stops[0] },
-            set: { if stops.indices.contains(index) { stops[index] = $0 } }
+            get: { stops.first(where: { $0.tmpId == id }) ?? StopDraft(tmpId: id, name: "", category: .other) },
+            set: { newValue in
+                if let i = stops.firstIndex(where: { $0.tmpId == id }) { stops[i] = newValue }
+            }
         )
     }
 
-    private func removeStop(at index: Int) {
-        guard stops.indices.contains(index) else { return }
-        let id = stops[index].tmpId
+    private func removeStop(id: String) {
         stops.removeAll { $0.tmpId == id }
     }
 }
@@ -47,6 +59,9 @@ private struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
     @Binding var stop: StopDraft
+    var savedPhotos: [String] = []
+    var photosEnabled: Bool = true
+    var photoBlocker: String? = nil
     let onRemove: () -> Void
 
     var body: some View {
@@ -101,6 +116,20 @@ private struct TimelineStopCard: View {
 
                 // Time control — tap − / + for 15-min steps, drag the pill to scrub.
                 TimeStepper(minutes: $stop.timeMinutes)
+
+                if !savedPhotos.isEmpty {
+                    PhotoStrip(urls: savedPhotos, size: 56)
+                }
+                if photosEnabled {
+                    if let note = photoBlocker {
+                        Text(note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        NightPhotosSection(images: $stop.photos, maxCount: 6,
+                                           alreadySaved: savedPhotos.count, thumbSize: 56)
+                    }
+                }
             }
             .padding(12)
             .background(Color.white)

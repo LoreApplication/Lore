@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 // MARK: - Response models
 
@@ -50,7 +51,41 @@ struct SBStopRow: Codable {
     }
 }
 
-struct SBPhotoRow: Codable { let url: String }
+/// A `night_photos` row embedded in a night. `stopId` is nil for night-level photos, and always nil
+/// when the select didn't ask for `stop_id` (that column only exists after its migration).
+struct SBPhotoRow: Codable {
+    let url: String
+    let stopId: String?
+    enum CodingKeys: String, CodingKey {
+        case url
+        case stopId = "stop_id"
+    }
+}
+
+/// The parts of a `stops` row that photo matching needs.
+struct SBStopRef: Codable {
+    let id: String
+    let nightId: String?
+    let name: String?
+    let sortOrder: Int?
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case nightId = "night_id"
+        case sortOrder = "sort_order"
+    }
+}
+
+/// A `night_photos` row fetched on its own rather than embedded in a night.
+struct SBNightPhotoRow: Codable {
+    let nightId: String
+    let url: String
+    let stopId: String?
+    enum CodingKeys: String, CodingKey {
+        case url
+        case nightId = "night_id"
+        case stopId = "stop_id"
+    }
+}
 
 struct SBNight: Codable, Identifiable {
     let id: String
@@ -82,6 +117,10 @@ private struct SBErrorBody: Codable {
     let error_description: String?
     var display: String { error_description ?? message ?? error ?? "Something went wrong." }
 }
+
+/// PostgREST puts the Postgres error code (e.g. "42703") in `code`. Auth errors can put a number
+/// there, so this is decoded on its own and just comes back nil for those.
+private struct SBErrorCode: Codable { let code: String? }
 
 // MARK: - Helpers
 
@@ -130,7 +169,20 @@ final class SupabaseAPI {
 
     enum Err: LocalizedError {
         case api(String)
-        var errorDescription: String? { if case .api(let m) = self { return m }; return nil }
+        /// An HTTP error reply, with the PostgREST / Postgres error code when the body had one.
+        case http(status: Int, code: String?, message: String)
+        var errorDescription: String? {
+            switch self {
+            case .api(let m): return m
+            case .http(_, _, let m): return m
+            }
+        }
+        /// The request named a column the table doesn't have: 42703 on a select, PGRST204 on an
+        /// insert. That is what `night_photos.stop_id` returns until its migration is applied.
+        var isMissingColumn: Bool {
+            if case .http(_, let code, _) = self { return code == "42703" || code == "PGRST204" }
+            return false
+        }
     }
 
     // MARK: HTTP
@@ -156,7 +208,8 @@ final class SupabaseAPI {
         let (data, resp) = try await URLSession.shared.data(for: rq)
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
-            throw Err.api(msg)
+            let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
+            throw Err.http(status: h.statusCode, code: code, message: msg)
         }
         return data
     }
@@ -267,38 +320,85 @@ final class SupabaseAPI {
 
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)]) async throws {
-        guard let uid = userId else { return }
-        var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
-        if let s = score { nb["score"] = s }
-        _ = try await call("/rest/v1/nights", method: "POST", body: nb, prefer: "return=minimal")
-        guard !stops.isEmpty else { return }
-        let sb: [[String: Any]] = stops.enumerated().map { i, s in
-            var d: [String: Any] = ["night_id": id, "name": s.name,
-                                    "category": s.category.rawValue,
-                                    "highlight": s.highlight, "sort_order": i]
-            if let sub = s.subtype { d["subtype"] = sub }
-            if let a = s.area { d["area"] = a }
-            if let t = s.timeMinutes { d["time_minutes"] = t }
-            return d
+        // Stop photos RevealStep staged for this night. Photo trouble is kept for a retry, never thrown.
+        let staged = await StopPhotoUploads.shared.claim(nightId: id)
+        // Only a non-empty claim marks the night busy, so only then is there a pass to end here.
+        // Ending someone else's pass would let a second one upload the same photos.
+        let ownsPass = !staged.isEmpty
+        guard let uid = userId else {
+            await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
+            if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
+            return
         }
-        _ = try await call("/rest/v1/stops", method: "POST", body: sb, prefer: "return=minimal")
+        var nightSaved = false
+        do {
+            var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
+            if let s = score { nb["score"] = s }
+            _ = try await call("/rest/v1/nights", method: "POST", body: nb, prefer: "return=minimal")
+            nightSaved = true
+            var stopIdBySort: [Int: String] = [:]
+            if !stops.isEmpty {
+                let sb: [[String: Any]] = stops.enumerated().map { i, s in
+                    var d: [String: Any] = ["night_id": id, "name": s.name,
+                                            "category": s.category.rawValue,
+                                            "highlight": s.highlight, "sort_order": i]
+                    if let sub = s.subtype { d["subtype"] = sub }
+                    if let a = s.area { d["area"] = a }
+                    if let t = s.timeMinutes { d["time_minutes"] = t }
+                    return d
+                }
+                // Postgres makes stops.id, so ask for it back. Rows may come back in any order;
+                // photos are matched on sort_order.
+                let data = try await call("/rest/v1/stops", method: "POST", params: ["select": "id,sort_order"],
+                                          body: sb, prefer: "return=representation")
+                for row in (try? decode([SBStopRef].self, data)) ?? [] {
+                    if let order = row.sortOrder { stopIdBySort[order] = row.id }
+                }
+            }
+            await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
+                                         stopNames: stops.map { $0.name })
+        } catch {
+            // No night row (or no stop rows) means there is nothing a photo row could point at.
+            let reason = !isServerUUID(id) ? Self.notOnServer
+                : nightSaved ? "The stops didn't save, so these photos have nothing to attach to."
+                : "This night didn't save to the server, so its photos can't attach."
+            await StopPhotoUploads.shared.fail(staged, reason: reason)
+            if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
+            throw error
+        }
+        if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
     }
 
     // MARK: Feed
 
-    func fetchFeed() async throws -> [SBNight] {
+    /// The default select embeds `night_photos(url)`. `stopPhotos: true` asks for
+    /// `night_photos(url,stop_id)` for the per-stop strips; while that column is missing the whole
+    /// request fails with 42703. Any error reply to that select falls back to the default select, so
+    /// the feed never depends on the migration.
+    func fetchFeed(stopPhotos: Bool = false) async throws -> [SBNight] {
         guard let uid = userId else { return [] }
         let fd = try await call("/rest/v1/follows",
                                 params: ["follower_id": "eq.\(uid)", "select": "following_id"])
         let follows = try decode([SBFollowRow].self, fd)
         let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
-        let data = try await call("/rest/v1/nights", params: [
-            "user_id": "in.(\(ids))",
-            "select": "*,stops(*),users(username),night_photos(url)",
-            "order": "created_at.desc",
-            "limit": "50"
-        ])
-        return try decode([SBNight].self, data)
+        func nights(_ photoSelect: String) async throws -> [SBNight] {
+            let data = try await call("/rest/v1/nights", params: [
+                "user_id": "in.(\(ids))",
+                "select": "*,stops(*),users(username),\(photoSelect)",
+                "order": "created_at.desc",
+                "limit": "50"
+            ])
+            return try decode([SBNight].self, data)
+        }
+        if stopPhotos && !stopColumnMissing {
+            do {
+                return try await nights("night_photos(url,stop_id)")
+            } catch let e as Err {
+                // Only a missing column is remembered; other errors try stop_id again next load.
+                if e.isMissingColumn { stopColumnMissing = true }
+            }
+        }
+        return try await nights("night_photos(url)")
     }
 
     // MARK: Follows
@@ -412,6 +512,253 @@ final class SupabaseAPI {
         }
     }
 
+    // MARK: Stop photos
+
+    static let notOnServer = "This night only exists on this phone, so its photos can't attach."
+
+    /// Set once a select naming `night_photos.stop_id` comes back 42703, so later loads in this run
+    /// go straight to the select that works. A fresh launch tries again.
+    private var stopColumnMissing = false
+
+    /// Short reason for a failed stop photo, shown next to Retry.
+    static func photoProblem(_ error: Error) -> String {
+        if let e = error as? Err, e.isMissingColumn {
+            return "The photo uploaded, but the server can't link photos to stops until the night_photos.stop_id migration is applied."
+        }
+        if error is URLError { return "No connection. The photos are kept on this phone for a retry." }
+        return error.localizedDescription
+    }
+
+    /// Right after `syncNight` inserted the stops: ties each staged photo to the stop row made for
+    /// it (by sort_order, and only if the name there still matches) and uploads it on its own.
+    private func uploadStagedStopPhotos(_ staged: [PendingStopPhoto], nightId: String, uid: String,
+                                        stopIdBySort: [Int: String], stopNames: [String]) async {
+        for var item in staged {
+            if item.stopId == nil, let sid = stopIdBySort[item.sortOrder],
+               stopNames.indices.contains(item.sortOrder),
+               sameStopName(stopNames[item.sortOrder], item.stopName) {
+                item.stopId = sid
+            }
+            guard let stopId = item.stopId else {
+                item.problem = "Couldn't find this stop on the server yet."
+                await StopPhotoUploads.shared.update(item)
+                continue
+            }
+            await uploadStopPhoto(item, stopId: stopId, nightId: nightId, uid: uid)
+        }
+    }
+
+    /// One pass over a night's waiting stop photos (the Retry button, or photos added in Edit night).
+    /// Looks up stop ids it doesn't have yet, uploads each photo on its own, and writes every failure
+    /// back to `StopPhotoUploads`. Never inserts the night or its stops.
+    func uploadPendingStopPhotos(_ batch: [PendingStopPhoto], nightId: String) async {
+        guard !batch.isEmpty else { return }
+        guard let uid = userId else {
+            await StopPhotoUploads.shared.fail(batch, reason: "Sign in again to upload these photos.")
+            return
+        }
+        guard isServerUUID(nightId) else {
+            await StopPhotoUploads.shared.fail(batch, reason: Self.notOnServer)
+            return
+        }
+        var work = batch
+        // Another photo of the same stop may already carry its stops.id (Edit night stages photos
+        // with it). Reuse it first. Otherwise that id counts as "claimed" below and this stop's other
+        // photos fail, or land on a different stop that has the same name.
+        var known: [String: String] = [:]   // local stop id -> stops.id
+        for photo in work {
+            if let sid = photo.stopId { known[photo.localStopId] = sid }
+        }
+        for i in work.indices where work[i].stopId == nil {
+            work[i].stopId = known[work[i].localStopId]
+        }
+        if work.contains(where: { $0.stopId == nil }) {
+            do {
+                let refs = try await fetchStopRefs(nightIds: [nightId])
+                var seen = Set<String>()
+                let unresolved = work.filter { $0.stopId == nil && seen.insert($0.localStopId).inserted }
+                let local: [(key: String, sortOrder: Int, name: String)] = unresolved.map { photo in
+                    (key: photo.localStopId, sortOrder: photo.sortOrder, name: photo.stopName)
+                }
+                // Rows already tied to other local stops can't be matched again.
+                let matched = matchStops(local, to: refs, claimed: Set(known.values))
+                for i in work.indices where work[i].stopId == nil {
+                    work[i].stopId = matched[work[i].localStopId]
+                }
+                let lost = work.filter { $0.stopId == nil }
+                if !lost.isEmpty {
+                    var nightThere = true
+                    if refs.isEmpty { nightThere = try await nightExists(nightId) }
+                    await StopPhotoUploads.shared.fail(lost, reason: nightThere
+                        ? "This stop isn't on the server, so its photos can't attach."
+                        : "This night never reached the server, so its photos can't attach.")
+                }
+            } catch {
+                await StopPhotoUploads.shared.fail(work.filter { $0.stopId == nil },
+                                                   reason: Self.photoProblem(error))
+            }
+        }
+        for item in work {
+            guard let stopId = item.stopId else { continue }
+            await uploadStopPhoto(item, stopId: stopId, nightId: nightId, uid: uid)
+        }
+    }
+
+    /// One photo: the bucket object (unless an earlier try already put it there), then its row.
+    private func uploadStopPhoto(_ item: PendingStopPhoto, stopId: String, nightId: String, uid: String) async {
+        var item = item
+        item.stopId = stopId
+        do {
+            let url: String
+            if let uploaded = item.url {
+                url = uploaded
+                // The row may have gone in last time even though the reply never arrived.
+                if try await photoRowExists(url: url) {
+                    await StopPhotoUploads.shared.finish(item)
+                    return
+                }
+            } else {
+                guard let jpeg = await StopPhotoUploads.shared.jpeg(for: item.id) else {
+                    item.problem = "This photo isn't on the phone any more. Discard it."
+                    await StopPhotoUploads.shared.update(item)
+                    return
+                }
+                let path = "\(uid)/\(nightId.lowercased())/\(stopId.lowercased())/\(item.id).jpg"
+                url = try await putStopPhotoObject(jpeg, path: path)
+                item.url = url
+                await StopPhotoUploads.shared.update(item)
+            }
+            _ = try await call("/rest/v1/night_photos", method: "POST",
+                               body: ["night_id": nightId, "user_id": uid, "url": url, "stop_id": stopId],
+                               prefer: "return=minimal")
+            await StopPhotoUploads.shared.finish(item)
+        } catch {
+            item.problem = Self.photoProblem(error)
+            await StopPhotoUploads.shared.update(item)
+        }
+    }
+
+    /// Puts JPEG bytes in the public `night-photos` bucket and returns the public URL. Object names
+    /// are one uuid per photo, so "already exists" means an earlier try of this same photo landed.
+    private func putStopPhotoObject(_ jpeg: Data, path: String) async throws -> String {
+        var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-photos/\(path)")!)
+        rq.httpMethod = "POST"
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
+        rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+            let body = String(data: data, encoding: .utf8) ?? ""
+            if h.statusCode == 409 || body.contains("Duplicate") || body.contains("already exists") { return url }
+            throw Err.api(body.isEmpty ? "Upload failed (\(h.statusCode))" : body)
+        }
+        return url
+    }
+
+    private func photoRowExists(url: String) async throws -> Bool {
+        let data = try await call("/rest/v1/night_photos",
+                                  params: ["url": "eq.\(url)", "select": "url", "limit": "1"])
+        return !((try? decode([SBPhotoRow].self, data)) ?? []).isEmpty
+    }
+
+    private func nightExists(_ id: String) async throws -> Bool {
+        let data = try await call("/rest/v1/nights", params: ["id": "eq.\(id)", "select": "id"])
+        struct IdOnly: Codable { let id: String }
+        return !((try? decode([IdOnly].self, data)) ?? []).isEmpty
+    }
+
+    /// Splits ids so an `in.(...)` filter never makes an over-long URL.
+    private func chunked(_ ids: [String], size: Int = 50) -> [[String]] {
+        stride(from: 0, to: ids.count, by: size).map { Array(ids[$0..<min($0 + size, ids.count)]) }
+    }
+
+    /// Server stops for these nights (only uuid ids can have any).
+    func fetchStopRefs(nightIds: [String]) async throws -> [SBStopRef] {
+        let ids = nightIds.filter { isServerUUID($0) }.map { $0.lowercased() }
+        var out: [SBStopRef] = []
+        for chunk in chunked(ids) {
+            let data = try await call("/rest/v1/stops", params: [
+                "night_id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,night_id,name,sort_order",
+                "order": "sort_order.asc"
+            ])
+            out += try decode([SBStopRef].self, data)
+        }
+        return out
+    }
+
+    /// Photo rows for these nights, oldest first. `withStops` also asks for `stop_id`; if that select
+    /// gets an error reply (42703 while the column is missing) it falls back to `night_id,url`, and
+    /// every `stopId` comes back nil.
+    func fetchNightPhotoRows(nightIds: [String], withStops: Bool) async throws -> [SBNightPhotoRow] {
+        let ids = nightIds.filter { isServerUUID($0) }.map { $0.lowercased() }
+        var out: [SBNightPhotoRow] = []
+        for chunk in chunked(ids) {
+            func rows(_ select: String) async throws -> [SBNightPhotoRow] {
+                let data = try await call("/rest/v1/night_photos", params: [
+                    "night_id": "in.(\(chunk.joined(separator: ",")))",
+                    "select": select,
+                    "order": "created_at.asc"
+                ])
+                return try decode([SBNightPhotoRow].self, data)
+            }
+            if withStops && !stopColumnMissing {
+                do {
+                    out += try await rows("night_id,url,stop_id")
+                    continue
+                } catch let e as Err {
+                    if e.isMissingColumn { stopColumnMissing = true }
+                }
+            }
+            out += try await rows("night_id,url")
+        }
+        return out
+    }
+
+    /// Photo URLs for this phone's nights that exist on the server (uuid ids). `perStop` also loads
+    /// those nights' stops and ties them to local stops by sort_order, then name. Any error just
+    /// leaves part of the index empty, so a strip doesn't show.
+    func photoIndex(for nights: [Evening], db: AppDatabase, perStop: Bool) async -> NightPhotoIndex {
+        var index = NightPhotoIndex()
+        var localNightId: [String: String] = [:]   // lowercased server id -> local id
+        for ev in nights where isServerUUID(ev.id) { localNightId[ev.id.lowercased()] = ev.id }
+        guard !localNightId.isEmpty else { return index }
+        let ids = Array(localNightId.keys)
+
+        var venueForStop: [String: String] = [:]   // lowercased stops.id -> local venue id
+        if perStop, let refs = try? await fetchStopRefs(nightIds: ids) {
+            index.stopsLoaded = true
+            let refsByNight = Dictionary(grouping: refs) { ($0.nightId ?? "").lowercased() }
+            for ev in nights where isServerUUID(ev.id) {
+                // Same list commit sent to syncNight, so the offset is the stop's sort_order.
+                let named: [(id: String, name: String)] = ev.stopIds.compactMap { sid in
+                    guard let venue = db.items[sid] else { return nil }
+                    return (id: sid, name: venue.name)
+                }
+                let local: [(key: String, sortOrder: Int, name: String)] = named.enumerated().map { offset, stop in
+                    (key: stop.id, sortOrder: offset, name: stop.name)
+                }
+                for (venueId, stopId) in matchStops(local, to: refsByNight[ev.id.lowercased()] ?? []) {
+                    index.serverStopIds[venueId] = stopId
+                    venueForStop[stopId.lowercased()] = venueId
+                }
+            }
+        }
+
+        guard let rows = try? await fetchNightPhotoRows(nightIds: ids, withStops: perStop) else { return index }
+        for row in rows {
+            guard let nightId = localNightId[row.nightId.lowercased()] else { continue }
+            index.byNight[nightId, default: []].append(row.url)
+            if let sid = row.stopId, let venueId = venueForStop[sid.lowercased()] {
+                index.byStop[venueId, default: []].append(row.url)
+            } else {
+                index.unattached[nightId, default: []].append(row.url)
+            }
+        }
+        return index
+    }
+
     /// Given normalized phone numbers from the device's contacts, returns
     /// registered users whose phone matches — the basis for suggested friends.
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
@@ -436,5 +783,226 @@ final class SupabaseAPI {
             "limit": "20"
         ])
         return try decode([SBProfile].self, data)
+    }
+}
+
+// MARK: - Stop photo matching
+
+/// True for ids a uuid column accepts. Seed nights ("e1") and IDGen ids ("id1001") only exist on
+/// this phone and never have server rows.
+func isServerUUID(_ id: String) -> Bool { UUID(uuidString: id) != nil }
+
+func sameStopName(_ a: String?, _ b: String?) -> Bool {
+    func norm(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    return norm(a) == norm(b)
+}
+
+/// Pairs this phone's stops with server `stops` rows: the same sort_order and name first, then the
+/// first unclaimed row with the same name. A stop with no server row is left out. `claimed` are
+/// server ids already taken by other photos.
+func matchStops(_ local: [(key: String, sortOrder: Int, name: String)], to server: [SBStopRef],
+                claimed: Set<String> = []) -> [String: String] {
+    let rows = server.sorted { ($0.sortOrder ?? Int.max) < ($1.sortOrder ?? Int.max) }
+    var taken = claimed
+    var out: [String: String] = [:]
+    for l in local {
+        if let row = rows.first(where: { $0.sortOrder == l.sortOrder && sameStopName($0.name, l.name) && !taken.contains($0.id) }) {
+            out[l.key] = row.id
+            taken.insert(row.id)
+        }
+    }
+    for l in local where out[l.key] == nil {
+        if let row = rows.first(where: { sameStopName($0.name, l.name) && !taken.contains($0.id) }) {
+            out[l.key] = row.id
+            taken.insert(row.id)
+        }
+    }
+    return out
+}
+
+/// Photo URLs for the photo strips, keyed by this phone's night and venue ids.
+struct NightPhotoIndex {
+    /// Every photo of a night, oldest first.
+    var byNight: [String: [String]] = [:]
+    /// A night's photos that aren't tied to one of its stops: old night-level photos, or all of
+    /// them while `night_photos.stop_id` doesn't exist yet.
+    var unattached: [String: [String]] = [:]
+    /// Photos of one stop, keyed by local venue id.
+    var byStop: [String: [String]] = [:]
+    /// Local venue id -> `stops.id`.
+    var serverStopIds: [String: String] = [:]
+    /// The stops fetch worked, so a stop missing from `serverStopIds` really has no server row.
+    var stopsLoaded = false
+}
+
+// MARK: - Stop photo uploads (queue + retry)
+
+/// One stop photo that still has to reach the server. Its JPEG sits on disk beside the queue file.
+struct PendingStopPhoto: Codable, Identifiable, Equatable {
+    /// Local uuid. Names the JPEG on disk and the object in the bucket.
+    let id: String
+    let nightId: String
+    /// Venue id on this phone.
+    let localStopId: String
+    let stopName: String
+    /// Where the stop sat in the night when the photo was added; compared with `stops.sort_order`.
+    let sortOrder: Int
+    /// `stops.id`, once known.
+    var stopId: String?
+    /// Public URL once the bucket upload worked, so a retry only redoes the row.
+    var url: String?
+    /// Why the last try failed. nil means it hasn't been tried yet.
+    var problem: String?
+}
+
+/// Photos picked for one stop, ready to stage.
+struct StopPhotoGroup {
+    let localStopId: String
+    let stopName: String
+    let sortOrder: Int
+    var stopId: String? = nil
+    let jpegs: [Data]
+}
+
+/// Stop photos on their way to Supabase, kept on disk until they land.
+///
+/// RevealStep stages a new night's JPEGs here before `AppModel.commit`, and `syncNight` claims them
+/// once the stop rows come back with ids. Edit night stages photos for stops that already have
+/// rows. Whatever fails stays here (JPEG bytes, night id, stop id, local stop id) so Nights and Edit
+/// night can offer a retry after the reveal screen is gone. A retry never inserts the night again.
+@MainActor
+final class StopPhotoUploads: ObservableObject {
+    static let shared = StopPhotoUploads()
+
+    @Published private(set) var items: [PendingStopPhoto] = []
+    /// Nights with an upload pass running right now.
+    @Published private(set) var busyNights: Set<String> = []
+    /// Goes up each time a photo lands, so photo strips know to reload.
+    @Published private(set) var landed = 0
+
+    private let folder: URL
+    /// Bytes staged during this run, so the first upload doesn't read them back from disk.
+    private var fresh: [String: Data] = [:]
+    /// Nights that asked for another pass while one was running.
+    private var again: Set<String> = []
+
+    private init() {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        folder = base.appendingPathComponent("StopPhotoUploads", isDirectory: true)
+        let saved = (try? Data(contentsOf: folder.appendingPathComponent("queue.json")))
+            .flatMap { try? JSONDecoder().decode([PendingStopPhoto].self, from: $0) } ?? []
+        // Nothing from an earlier run is still uploading.
+        items = saved.map { photo in
+            var photo = photo
+            if photo.problem == nil { photo.problem = "The upload was interrupted." }
+            return photo
+        }
+    }
+
+    func pending(for nightId: String) -> [PendingStopPhoto] { items.filter { $0.nightId == nightId } }
+    func isBusy(_ nightId: String) -> Bool { busyNights.contains(nightId) }
+
+    /// Keeps each JPEG (in memory and on disk) and queues it for the night.
+    func stage(_ groups: [StopPhotoGroup], nightId: String) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var added: [PendingStopPhoto] = []
+        for group in groups {
+            for jpeg in group.jpegs {
+                let id = UUID().uuidString.lowercased()
+                fresh[id] = jpeg
+                try? jpeg.write(to: file(id), options: .atomic)
+                added.append(PendingStopPhoto(id: id, nightId: nightId, localStopId: group.localStopId,
+                                              stopName: group.stopName, sortOrder: group.sortOrder,
+                                              stopId: group.stopId, url: nil, problem: nil))
+            }
+        }
+        guard !added.isEmpty else { return }
+        items += added
+        save()
+    }
+
+    /// The night's photos that haven't been tried yet. Marks the night busy until `release`.
+    /// While another pass runs for the night it takes nothing and has that pass run once more when it
+    /// ends, so the same photo is never uploaded by two passes at once.
+    func claim(nightId: String) -> [PendingStopPhoto] {
+        guard !busyNights.contains(nightId) else {
+            again.insert(nightId)
+            return []
+        }
+        let batch = items.filter { $0.nightId == nightId && $0.problem == nil }
+        if !batch.isEmpty { busyNights.insert(nightId) }
+        return batch
+    }
+
+    func release(nightId: String) {
+        busyNights.remove(nightId)
+        if again.remove(nightId) != nil { retry(nightId: nightId) }
+    }
+
+    /// Runs an upload pass over every waiting photo of the night. Never re-inserts the night.
+    func retry(nightId: String) {
+        guard !busyNights.contains(nightId) else {
+            again.insert(nightId)
+            return
+        }
+        let batch = pending(for: nightId)
+        guard !batch.isEmpty else { return }
+        busyNights.insert(nightId)
+        Task {
+            await SupabaseAPI.shared.uploadPendingStopPhotos(batch, nightId: nightId)
+            self.release(nightId: nightId)
+        }
+    }
+
+    /// Saves progress (the uploaded URL) or a failure for one photo.
+    func update(_ item: PendingStopPhoto) {
+        guard let i = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[i] = item
+        save()
+    }
+
+    /// Marks these photos failed for the same reason.
+    func fail(_ batch: [PendingStopPhoto], reason: String) {
+        let ids = Set(batch.map { $0.id })
+        guard !ids.isEmpty else { return }
+        var next = items
+        for i in next.indices where ids.contains(next[i].id) { next[i].problem = reason }
+        items = next
+        save()
+    }
+
+    /// The photo and its row are on the server: forget it.
+    func finish(_ item: PendingStopPhoto) {
+        forget([item.id])
+        landed += 1
+    }
+
+    /// Throws away a night's waiting photos and their files.
+    func discard(nightId: String) {
+        guard !busyNights.contains(nightId) else { return }
+        forget(Set(pending(for: nightId).map { $0.id }))
+    }
+
+    /// JPEG bytes for a photo, from this run's memory or from disk.
+    func jpeg(for id: String) -> Data? { fresh[id] ?? (try? Data(contentsOf: file(id))) }
+
+    private func forget(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            fresh[id] = nil
+            try? FileManager.default.removeItem(at: file(id))
+        }
+        items.removeAll { ids.contains($0.id) }
+        save()
+    }
+
+    private func file(_ id: String) -> URL { folder.appendingPathComponent("\(id).jpg") }
+
+    private func save() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(items) {
+            try? data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+        }
     }
 }

@@ -131,7 +131,8 @@ struct FeedView: View {
     private func loadFeed() async {
         isLoading = true
         do {
-            let nights = try await SupabaseAPI.shared.fetchFeed()
+            // Asks for stop_id for the per-stop strips; falls back to night_photos(url) without it.
+            let nights = try await SupabaseAPI.shared.fetchFeed(stopPhotos: true)
             if !nights.isEmpty {
                 posts = nights.map { $0.toFeedPost() }
                 usingMockData = false
@@ -222,23 +223,23 @@ struct FeedPostCard: View {
 
             ItineraryLine(stops: post.stops).padding(.top, 11)
 
-            if !post.photoURLs.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(post.photoURLs, id: \.self) { url in
-                            AsyncImage(url: URL(string: url)) { phase in
-                                if let img = phase.image {
-                                    img.resizable().scaledToFill()
-                                } else {
-                                    Theme.line
-                                }
-                            }
-                            .frame(width: 130, height: 130)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                        }
+            // Each stop's photos, under the stop's name.
+            ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
+                if !stop.photoURLs.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(stop.name, systemImage: stop.category.icon)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        PhotoStrip(urls: stop.photoURLs, size: 96)
                     }
+                    .padding(.top, 11)
                 }
-                .padding(.top, 11)
+            }
+
+            // Photos on the night itself. Tap to open the pager.
+            if !post.photoURLs.isEmpty {
+                PhotoStrip(urls: post.photoURLs, size: 130)
+                    .padding(.top, 11)
             }
             ReactionRow(reactions: $post.reactions, comments: post.comments).padding(.top, 12)
         }

@@ -7,6 +7,8 @@ struct FeedStop {
     let highlight: Bool
     let repeatCount: Int
     var timeMinutes: Int? = nil
+    /// Photos tied to this stop (needs night_photos.stop_id; empty until that column exists).
+    var photoURLs: [String] = []
 }
 
 enum ReactionKind: String, CaseIterable {
@@ -91,19 +93,24 @@ extension SBNight {
     func toFeedPost() -> FeedPost {
         let sc = score ?? 0
         let sorted = (stops ?? []).sorted { ($0.sortOrder ?? 0) < ($1.sortOrder ?? 0) }
+        let photos = nightPhotos ?? []
         let feedStops = sorted.map { s in
             FeedStop(name: s.name,
                      category: Category(rawValue: s.category) ?? .other,
                      subtype: s.subtype, highlight: s.highlight, repeatCount: 1,
-                     timeMinutes: s.timeMinutes)
+                     timeMinutes: s.timeMinutes,
+                     photoURLs: photos.filter { $0.stopId != nil && $0.stopId == s.id }.map { $0.url })
         }
+        // The night strip keeps photos with no stop (old rows, or no stop_id in the select).
+        let stopIds = Set(sorted.compactMap { $0.id })
+        let nightLevel = photos.filter { p in p.stopId.map { !stopIds.contains($0) } ?? true }.map { $0.url }
         let who = users?.username ?? "someone"
         let initial = String(who.prefix(1)).uppercased()
         let color = avatarColors[abs(who.hashValue) % avatarColors.count]
         let rankCtx = sc >= 9 ? "a standout night" : sc >= 7 ? "a great night" : sc >= 5 ? "a solid night" : "a rough one"
         return FeedPost(id: id, who: who, initials: initial, color: color,
                         when: timeAgo(createdAt), title: title, person: person,
-                        score: sc, stops: feedStops, photoURLs: (nightPhotos ?? []).map { $0.url },
+                        score: sc, stops: feedStops, photoURLs: nightLevel,
                         rankContext: rankCtx,
                         streak: nil, reactions: [:], comments: 0, isThrowback: false)
     }

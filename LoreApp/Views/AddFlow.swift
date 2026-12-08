@@ -110,6 +110,8 @@ struct StopsStepView: View {
     @State private var cat: Category = .dinner
     @State private var subtype: String? = nil
     @StateObject private var searcher = VenueSearcher()
+    /// A stop's picked photos are still loading. Ranking reads them once, at the end.
+    @State private var photosLoading = false
 
     var body: some View {
         ScrollView {
@@ -218,19 +220,19 @@ struct StopsStepView: View {
                     Text("Set each stop's time with − / +, or drag the time to scrub. They reorder onto the timeline.")
                         .font(.system(size: 11)).foregroundColor(Theme.muted)
                         .padding(.bottom, 8)
+                    // Photos are added per stop on each card (up to 6), not for the night as a whole.
                     TimelineSection(stops: $flow.stops)
                 }
 
-                NightPhotosSection(images: $flow.photos)
-                    .padding(.top, 10)
-
                 PrimaryButton(title: "Rank this night →",
-                              disabled: flow.stops.isEmpty || flow.stops.contains(where: { $0.pending })) {
+                              disabled: flow.stops.isEmpty || flow.stops.contains(where: { $0.pending })
+                                  || photosLoading) {
                     flow.phase = "rank"
                 }
                 .padding(.top, 14)
             }
         }
+        .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
     }
 
     private func addStop() {

@@ -19,11 +19,11 @@ struct LoginView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Lore")
-                        .font(.system(size: 34, weight: .semibold, design: .serif))
+                        .font(Theme.display)
                         .foregroundColor(Theme.text)
                         .padding(.top, 60).padding(.bottom, Theme.spaceXS)
                     Text(mode == .signIn ? "Welcome back." : "Create your account.")
-                        .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, 28)
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -41,7 +41,7 @@ struct LoginView: View {
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
                             Text("Lore is invite-only. Ask a friend for their code.")
-                                .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -61,7 +61,7 @@ struct LoginView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Password")
                         SecureField("", text: $password)
-                            .font(.system(size: 15))
+                            .font(Theme.body)
                             .padding(Theme.spaceMD)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
@@ -69,7 +69,7 @@ struct LoginView: View {
 
                     if let error = error {
                         Text(error)
-                            .font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                            .font(Theme.caption).foregroundColor(Theme.accent)
                             .padding(.top, Theme.spaceXS).padding(.bottom, Theme.spaceSM)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -87,7 +87,7 @@ struct LoginView: View {
                         Text(mode == .signIn
                              ? "Don't have an account? Sign up"
                              : "Already have an account? Log in")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(Theme.body).fontWeight(.semibold)
                             .foregroundColor(Theme.accent)
                     }
                     .frame(maxWidth: .infinity)

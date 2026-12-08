@@ -42,7 +42,7 @@ struct EditNightView: View {
                         VStack(alignment: .leading, spacing: Theme.spaceSM) {
                             FieldLabel(label: "Stops")
                             Text("Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
-                                .font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             TimelineSection(stops: $stops)
                         }
                     }
@@ -57,8 +57,8 @@ struct EditNightView: View {
                                 let on = newCat == cm
                                 Button(action: { newCat = cm }) {
                                     HStack(spacing: 5) {
-                                        Image(systemName: cm.icon).font(.system(size: 12))
-                                        Text(cm.label).font(.system(size: 12.5, weight: .semibold))
+                                        Image(systemName: cm.icon).font(Theme.caption)
+                                        Text(cm.label).font(Theme.caption).fontWeight(.semibold)
                                     }
                                     .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                                     .padding(.horizontal, 11).padding(.vertical, 7)
@@ -73,7 +73,7 @@ struct EditNightView: View {
                         HStack(spacing: Theme.spaceSM) {
                             ZStack(alignment: .trailing) {
                                 TextField("Search a place…", text: $newName)
-                                    .font(.system(size: 15))
+                                    .font(Theme.body)
                                     .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
                                     .background(Theme.surface).cornerRadius(Theme.radiusMD)
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
@@ -98,10 +98,10 @@ struct EditNightView: View {
                                                 .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 HStack(spacing: 6) {
-                                                    Text(r.name).font(.system(size: 14, weight: .semibold))
+                                                    Text(r.name).font(Theme.body).fontWeight(.semibold)
                                                         .foregroundColor(Theme.text).lineLimit(1)
                                                     if let tag = r.tag {
-                                                        Text(tag).font(.system(size: 11, weight: .semibold))
+                                                        Text(tag).font(Theme.caption).fontWeight(.semibold)
                                                             .foregroundColor(Theme.accent)
                                                     }
                                                 }

@@ -16,7 +16,7 @@ struct NightsView: View {
                     .overlay(alignment: .topTrailing) {
                         Button(action: { editingId = ev.id }) {
                             Image(systemName: "pencil")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(Theme.caption).fontWeight(.semibold)
                                 .foregroundColor(Theme.textSecondary)
                                 .frame(width: 30, height: 30)
                                 .background(Theme.background)
@@ -59,10 +59,10 @@ struct NightCard: View {
                 if rank <= 3 {
                     Image(systemName: "trophy.fill")
                         .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
-                        .font(.system(size: 15))
+                        .font(Theme.body)
                 } else {
                     Text("#\(rank)")
-                        .font(.system(size: 15, weight: .semibold, design: .serif))
+                        .font(Theme.body).fontWeight(.semibold)
                         .foregroundColor(Theme.textSecondary)
                 }
             }
@@ -70,12 +70,12 @@ struct NightCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ev.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
+                    .font(Theme.title)
                     .foregroundColor(Theme.text)
                 (Text("with ").foregroundColor(Theme.textSecondary) +
                  Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
                  Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
-                    .font(.system(size: 12))
+                    .font(Theme.caption)
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
             }
             Spacer(minLength: 0)

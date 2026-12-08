@@ -15,10 +15,10 @@ struct FeedView: View {
             // Big invite button
             Button(action: { Task { await prepareInviteAndShare() } }) {
                 HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "envelope.fill").font(.system(size: 15))
-                    Text("Invite friends to Lore").font(.system(size: 15, weight: .semibold))
+                    Image(systemName: "envelope.fill").font(Theme.body)
+                    Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
                     Spacer()
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 14))
+                    Image(systemName: "square.and.arrow.up").font(Theme.body)
                 }
                 .foregroundColor(Theme.onAccent)
                 .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
@@ -30,13 +30,13 @@ struct FeedView: View {
             HStack {
                 if usingMockData && !isLoading {
                     Text("Follow friends to see their nights")
-                        .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
                 Button(action: { showFindFriends = true }) {
                     HStack(spacing: 5) {
-                        Image(systemName: "person.badge.plus").font(.system(size: 12))
-                        Text("Find Friends").font(.system(size: 12.5, weight: .semibold))
+                        Image(systemName: "person.badge.plus").font(Theme.caption)
+                        Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
                     }
                     .foregroundColor(Theme.accent)
                     .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
@@ -64,13 +64,13 @@ struct FeedView: View {
 
                 if usingMockData {
                     Text("Example content — follow friends to see real nights.")
-                        .font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Theme.spaceSM)
                 }
 
                 Text("You're all caught up.")
-                    .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.top, 6)
             }
         }
@@ -146,8 +146,8 @@ struct LeaderboardCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "flame.fill").font(.system(size: 12)).foregroundColor(Theme.accent)
-                Text("THIS MONTH").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textSecondary)
+                Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
+                Text("THIS MONTH").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             }
             HStack(spacing: 0) {
                 LeaderboardSlot(name: "You", count: 3, isYou: true)
@@ -166,9 +166,9 @@ struct LeaderboardSlot: View {
     let name: String; let count: Int; let isYou: Bool
     var body: some View {
         VStack(spacing: 3) {
-            Text("\(count)").font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(isYou ? Theme.accent : Theme.text)
-            Text(isYou ? "You" : name).font(.system(size: 11.5, weight: isYou ? .bold : .regular)).foregroundColor(Theme.text)
-            Text("9+ nights").font(.system(size: 9.5)).foregroundColor(Theme.textSecondary)
+            Text("\(count)").font(Theme.title).foregroundColor(isYou ? Theme.accent : Theme.text)
+            Text(isYou ? "You" : name).font(Theme.caption).fontWeight(isYou ? .bold : nil).foregroundColor(Theme.text)
+            Text("9+ nights").font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity)
     }
@@ -182,15 +182,18 @@ struct FeedPostCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
                 Text(post.initials)
-                    .font(.system(size: 14, weight: .bold, design: .serif))
+                    .font(Theme.display)
+                    .minimumScaleFactor(0.3)
+                    .lineLimit(1)
+                    .padding(Theme.spaceSM)
                     .foregroundColor(Theme.onAccent)
                     .frame(width: 34, height: 34)
                     .background(Theme.accent).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 1) {
                     (Text(post.who).fontWeight(.bold) +
                      Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
-                        .font(.system(size: 13.5)).foregroundColor(Theme.text)
-                    Text(post.when).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.body).foregroundColor(Theme.text)
+                    Text(post.when).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
             }
@@ -198,7 +201,7 @@ struct FeedPostCard: View {
 
             HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
                 Text(post.title)
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -206,15 +209,15 @@ struct FeedPostCard: View {
             }
 
             HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(.system(size: 10.5)).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(.system(size: 12.5, weight: .medium)).foregroundColor(Theme.accent)
+                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
             }
             .padding(.top, 6)
 
             if let streak = post.streak {
                 HStack(spacing: 5) {
-                    Image(systemName: "flame.fill").font(.system(size: 10)).foregroundColor(Theme.accent)
-                    Text(streak).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                    Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
+                    Text(streak).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 .padding(.top, 3)
             }
@@ -253,19 +256,19 @@ struct ItineraryLine: View {
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(.system(size: 10)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
             if let start = stops.first?.timeMinutes {
                 Text(shortTime(start))
-                    .font(.system(size: 11.5, weight: .semibold, design: .serif))
+                    .font(Theme.caption).fontWeight(.semibold)
                     .foregroundColor(Theme.accent)
                     .monospacedDigit()
             }
             Text(stops.map { $0.name }.joined(separator: "  →  "))
-                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .lineLimit(1).truncationMode(.tail)
             if let star = stops.first(where: { $0.highlight }) {
                 Text("· \(star.name) was the highlight")
-                    .font(.system(size: 11.5)).foregroundColor(Theme.accent)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
                     .lineLimit(1).layoutPriority(-1)
             }
         }
@@ -292,8 +295,8 @@ struct ReactionRow: View {
                 let on = picked.contains(kind)
                 Button(action: { toggle(kind) }) {
                     HStack(spacing: Theme.spaceXS) {
-                        Image(systemName: on ? kind.icon + ".fill" : kind.icon).font(.system(size: 10.5))
-                        Text("\(reactions[kind] ?? 0)").font(.system(size: 11.5, weight: .semibold))
+                        Image(systemName: on ? kind.icon + ".fill" : kind.icon).font(Theme.caption)
+                        Text("\(reactions[kind] ?? 0)").font(Theme.caption).fontWeight(.semibold)
                     }
                     .foregroundColor(on ? Theme.accent : Theme.textSecondary)
                     .padding(.horizontal, 9).padding(.vertical, 5)
@@ -307,7 +310,7 @@ struct ReactionRow: View {
                 Image(systemName: "message")
                 Text("\(comments)")
             }
-            .foregroundColor(Theme.textSecondary).font(.system(size: 12.5, weight: .semibold))
+            .foregroundColor(Theme.textSecondary).font(Theme.caption).fontWeight(.semibold)
         }
         .padding(.top, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
@@ -328,24 +331,24 @@ struct ThrowbackCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: 6) {
-                Image(systemName: "clock.arrow.circlepath").font(.system(size: 11)).foregroundColor(Theme.onAccent)
-                Text("ON THIS DAY").font(.system(size: 10.5, weight: .bold)).foregroundColor(Theme.onAccent)
+                Image(systemName: "clock.arrow.circlepath").font(Theme.caption).foregroundColor(Theme.onAccent)
+                Text("ON THIS DAY").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(post.title)
-                    .font(.system(size: 21, weight: .semibold, design: .serif))
+                    .font(Theme.title)
                     .foregroundColor(Theme.onAccent)
                 Spacer()
                 Text(String(format: "%.1f", post.score))
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                    .font(Theme.score)
                     .foregroundColor(Theme.onAccent)
             }
             (Text("with ").foregroundColor(Theme.onAccent.opacity(0.75)) +
              Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
              Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
-                .font(.system(size: 12.5))
+                .font(Theme.caption)
             Text(post.stops.map { $0.name }.joined(separator: "  →  "))
-                .font(.system(size: 11.5))
+                .font(Theme.caption)
                 .foregroundColor(Theme.onAccent.opacity(0.85))
                 .lineLimit(1).padding(.top, 2)
         }
@@ -368,7 +371,7 @@ struct SuggestedRow: View {
         } else {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text("SUGGESTED FOR YOU")
-                    .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(suggested) { user in
@@ -411,11 +414,11 @@ struct SuggestedCard: View {
                        initial: String(user.username.prefix(1)).uppercased(),
                        size: 52, bg: Theme.accent)
             Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                .font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.text)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .lineLimit(1)
             Button(action: onTap) {
                 Text(isFollowing ? "Following" : "Follow")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(Theme.caption).fontWeight(.semibold)
                     .foregroundColor(isFollowing ? Theme.textSecondary : Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 5)
                     .background(isFollowing ? Theme.border : Theme.accent)

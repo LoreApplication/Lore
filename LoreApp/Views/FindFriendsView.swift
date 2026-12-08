@@ -25,7 +25,7 @@ struct FindFriendsView: View {
                 .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceMD)
 
                 if let error = error {
-                    Text(error).font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                    Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
                 }
 
@@ -54,9 +54,9 @@ struct FindFriendsView: View {
     @ViewBuilder
     private var contactsSection: some View {
         HStack(spacing: 6) {
-            Image(systemName: "person.2.fill").font(.system(size: 12)).foregroundColor(Theme.accent)
+            Image(systemName: "person.2.fill").font(Theme.caption).foregroundColor(Theme.accent)
             Text("SUGGESTED FROM CONTACTS")
-                .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             Spacer()
             if syncing { ProgressView().scaleEffect(0.6) }
         }
@@ -66,27 +66,27 @@ struct FindFriendsView: View {
         case .notDetermined:
             VStack(spacing: Theme.spaceMD) {
                 Image(systemName: "person.crop.circle.badge.questionmark")
-                    .font(.system(size: 30)).foregroundColor(Theme.border)
+                    .font(Theme.display).foregroundColor(Theme.border)
                 Text("Find friends already on Lore from your contacts.")
-                    .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                 Button(action: { Task { await requestAndSync() } }) {
                     Text("Sync contacts")
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.onAccent)
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .background(Theme.accent).cornerRadius(Theme.radiusLG)
                 }
                 Text("Your contacts are matched privately and never posted.")
-                    .font(.system(size: 10.5)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
 
         case .denied:
             VStack(spacing: Theme.spaceSM) {
                 Image(systemName: "person.crop.circle.badge.xmark")
-                    .font(.system(size: 26)).foregroundColor(Theme.border)
+                    .font(Theme.display).foregroundColor(Theme.border)
                 Text("Contact access is off. Enable it in Settings → Lore → Contacts to find friends.")
-                    .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
@@ -110,14 +110,14 @@ struct FindFriendsView: View {
                        size: 38, bg: Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                    .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
-                Text("@\(user.username)").font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             Spacer()
             let isF = following.contains(user.id)
             Button(action: { toggleFollow(user) }) {
                 Text(isF ? "Following" : "Follow")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(Theme.caption).fontWeight(.semibold)
                     .foregroundColor(isF ? Theme.textSecondary : Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 7)
                     .background(isF ? Theme.border : Theme.accent)
@@ -130,8 +130,8 @@ struct FindFriendsView: View {
 
     private func emptyState(icon: String, text: String) -> some View {
         VStack(spacing: Theme.spaceSM) {
-            Image(systemName: icon).font(.system(size: 26)).foregroundColor(Theme.border)
-            Text(text).font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+            Image(systemName: icon).font(Theme.display).foregroundColor(Theme.border)
+            Text(text).font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, Theme.spaceXL)

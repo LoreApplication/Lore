@@ -43,16 +43,16 @@ struct ProfileView: View {
                            size: 64)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.displayName.isEmpty ? auth.currentUsername : profile.displayName)
-                        .font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+                        .font(Theme.title).foregroundColor(Theme.text)
                     Text("@\(auth.currentUsername)")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     Text("\(st.nights) nights · \(st.spots) spots ranked")
-                        .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
                 Button(action: { showEdit = true }) {
                     Image(systemName: "pencil")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(Theme.body).fontWeight(.semibold)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -62,7 +62,7 @@ struct ProfileView: View {
 
             if !profile.bio.isEmpty {
                 Text(profile.bio)
-                    .font(.system(size: 13.5)).foregroundColor(Theme.text)
+                    .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, profile.tasteTags.isEmpty ? 20 : 10)
             }
@@ -71,7 +71,7 @@ struct ProfileView: View {
                 WrapHStack(spacing: 6) {
                     ForEach(profile.tasteTags, id: \.self) { tag in
                         Text(tag)
-                            .font(.system(size: 11.5, weight: .medium)).foregroundColor(Theme.accent)
+                            .font(Theme.caption).foregroundColor(Theme.accent)
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Theme.accentWash).clipShape(Capsule())
                     }
@@ -100,10 +100,10 @@ struct ProfileView: View {
             if let tp = st.topPerson {
                 HStack(spacing: 9) {
                     Image(systemName: "flame").foregroundColor(Theme.accent)
-                    Text("Most nights out with ").font(.system(size: 13.5)).foregroundColor(Theme.text) +
-                    Text(tp.0).font(.system(size: 13.5, weight: .bold)).foregroundColor(Theme.text)
+                    Text("Most nights out with ").font(Theme.body).foregroundColor(Theme.text) +
+                    Text(tp.0).font(Theme.body).bold().foregroundColor(Theme.text)
                     Spacer()
-                    Text("\(tp.1)×").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                    Text("\(tp.1)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 .padding(Theme.spaceMD)
                 .background(Theme.surface)
@@ -112,15 +112,15 @@ struct ProfileView: View {
             }
 
             Text("WHERE YOU GO")
-                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                 .padding(.top, 22).padding(.bottom, Theme.spaceMD)
 
             ForEach(Category.allCases) { cat in
                 let n = st.catCounts[cat] ?? 0
                 if n > 0 {
                     HStack(spacing: 10) {
-                        Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.accent)
-                        Text(cat.label).font(.system(size: 13)).foregroundColor(Theme.text).frame(width: 64, alignment: .leading)
+                        Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
+                        Text(cat.label).font(Theme.caption).foregroundColor(Theme.text).frame(width: 64, alignment: .leading)
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Theme.border)
@@ -129,7 +129,7 @@ struct ProfileView: View {
                             }
                         }
                         .frame(height: 8)
-                        Text("\(n)").font(.system(size: 12)).foregroundColor(Theme.textSecondary).frame(width: 18, alignment: .trailing)
+                        Text("\(n)").font(Theme.caption).foregroundColor(Theme.textSecondary).frame(width: 18, alignment: .trailing)
                     }
                     .padding(.bottom, 10)
                 }
@@ -137,7 +137,7 @@ struct ProfileView: View {
 
             Button(action: { auth.logOut() }) {
                 Text("Log out")
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(Theme.body).fontWeight(.semibold)
                     .foregroundColor(Theme.accent)
             }
             .frame(maxWidth: .infinity)
@@ -159,10 +159,10 @@ struct StatCard: View {
     var accent: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.accent)
-            Text(value).font(.system(size: 30, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+            Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
+            Text(value).font(Theme.display).foregroundColor(Theme.text)
                 .padding(.top, Theme.spaceXS)
-            Text(sub ?? label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
+            Text(sub ?? label).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)

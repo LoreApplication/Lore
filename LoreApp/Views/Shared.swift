@@ -5,7 +5,7 @@ struct SectionLabel: View {
     let unit: String
     var body: some View {
         Text("\(n) \(unit.uppercased())")
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2)
@@ -19,7 +19,7 @@ struct ScorePill: View {
     var small: Bool = false
     var body: some View {
         Text(score != nil ? String(format: "%.1f", score!) : "—")
-            .font(.system(size: small ? 16 : 20, weight: .semibold, design: .serif))
+            .font(Theme.score)
             .foregroundColor(band.color)
             .frame(minWidth: small ? 40 : 50)
             .padding(.vertical, small ? 3 : 6)
@@ -34,11 +34,11 @@ struct Chip: View {
     let highlight: Bool
     var body: some View {
         HStack(spacing: Theme.spaceXS) {
-            Image(systemName: icon).font(.system(size: 10))
+            Image(systemName: icon).font(Theme.caption)
                 .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
-            Text(name).font(.system(size: 11.5, weight: .medium))
+            Text(name).font(Theme.caption)
             if highlight {
-                Image(systemName: "star.fill").font(.system(size: 8)).foregroundColor(Theme.accent)
+                Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent)
             }
         }
         .foregroundColor(Theme.text)
@@ -57,7 +57,7 @@ struct PlaceMeta: View {
         let bits = [area, priceStr(price).isEmpty ? nil : priceStr(price)].compactMap { $0 }
         if !bits.isEmpty {
             Text(bits.joined(separator: "  ·  "))
-                .font(.system(size: compact ? 11 : 11.5))
+                .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .lineLimit(1)
         }
@@ -71,7 +71,7 @@ struct PrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15.5, weight: .semibold))
+                .font(Theme.body).fontWeight(.semibold)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
                 .background(disabled ? Theme.border : Theme.accent)
@@ -87,7 +87,7 @@ struct AppTextField: View {
     @Binding var text: String
     var body: some View {
         TextField(placeholder, text: $text)
-            .font(.system(size: 15))
+            .font(Theme.body)
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
             .padding(Theme.spaceMD)
@@ -100,7 +100,7 @@ struct AppTextField: View {
 struct FieldLabel: View {
     let label: String
     var body: some View {
-        Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.text)
+        Text(label).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
     }
 }
 
@@ -142,10 +142,10 @@ struct StepHeader: View {
             }
             .padding(.bottom, 6)
             Text(title)
-                .font(.system(size: 24, weight: .semibold, design: .serif))
+                .font(Theme.display)
                 .foregroundColor(Theme.text)
             if let sub = sub {
-                Text(sub).font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.bottom, 14)

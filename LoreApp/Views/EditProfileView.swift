@@ -31,7 +31,7 @@ struct EditProfileView: View {
                                 }
                                 PhotosPicker(selection: $photoItem, matching: .images) {
                                     Image(systemName: "camera.fill")
-                                        .font(.system(size: 13))
+                                        .font(Theme.caption)
                                         .foregroundColor(Theme.onAccent)
                                         .frame(width: 30, height: 30)
                                         .background(Theme.accent)
@@ -39,7 +39,7 @@ struct EditProfileView: View {
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                                 }
                             }
-                            Text("Change photo").font(.system(size: 12.5, weight: .semibold))
+                            Text("Change photo").font(Theme.body).fontWeight(.semibold)
                                 .foregroundColor(Theme.accent)
                         }
                         Spacer()
@@ -54,17 +54,17 @@ struct EditProfileView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Username")
                         Text("@\(auth.currentUsername)")
-                            .font(.system(size: 15)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
                             .padding(Theme.spaceMD).frame(maxWidth: .infinity, alignment: .leading)
                             .background(Theme.border.opacity(0.4)).cornerRadius(Theme.radiusMD)
                         Text("Username can't be changed.")
-                            .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Bio")
                         TextField("A line about your taste…", text: $profile.bio, axis: .vertical)
-                            .font(.system(size: 15))
+                            .font(Theme.body)
                             .lineLimit(2...4)
                             .padding(Theme.spaceMD)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
@@ -74,7 +74,7 @@ struct EditProfileView: View {
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Taste tags")
                         Text("What do you love? Tap to add.")
-                            .font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         WrapHStack(spacing: 7) {
                             ForEach(TASTE_TAG_OPTIONS, id: \.self) { tag in
                                 let on = profile.tasteTags.contains(tag)
@@ -83,7 +83,7 @@ struct EditProfileView: View {
                                     else { profile.tasteTags.append(tag) }
                                 }) {
                                     Text(tag)
-                                        .font(.system(size: 12.5, weight: .medium))
+                                        .font(Theme.caption)
                                         .foregroundColor(on ? Theme.onAccent : Theme.text)
                                         .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
                                         .background(on ? Theme.accent : Theme.surface)
@@ -95,7 +95,7 @@ struct EditProfileView: View {
                     }
 
                     if let error = error {
-                        Text(error).font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                        Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                     }
 
                     PrimaryButton(title: saving ? "Saving…" : "Save profile", disabled: saving || uploading) {
@@ -164,7 +164,10 @@ struct AvatarView: View {
         ZStack {
             bg
             Text(initial)
-                .font(.system(size: size * 0.4, weight: .bold, design: .serif))
+                .font(Theme.display)
+                .minimumScaleFactor(0.3)
+                .lineLimit(1)
+                .padding(size * 0.2)
                 .foregroundColor(Theme.onAccent)
         }
     }

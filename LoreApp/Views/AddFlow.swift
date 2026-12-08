@@ -122,8 +122,8 @@ struct StopsStepView: View {
                         let on = cat == cm
                         Button(action: { cat = cm; if cm != .activity { subtype = nil } }) {
                             HStack(spacing: 5) {
-                                Image(systemName: cm.icon).font(.system(size: 12))
-                                Text(cm.label).font(.system(size: 12.5, weight: .semibold))
+                                Image(systemName: cm.icon).font(Theme.caption)
+                                Text(cm.label).font(Theme.caption).fontWeight(.semibold)
                             }
                             .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                             .padding(.horizontal, 11).padding(.vertical, 7)
@@ -140,7 +140,7 @@ struct StopsStepView: View {
                         ForEach(ACTIVITY_TYPES, id: \.self) { t in
                             let on = subtype == t
                             Button(action: { subtype = on ? nil : t }) {
-                                Text(t).font(.system(size: 12, weight: .semibold))
+                                Text(t).font(Theme.caption).fontWeight(.semibold)
                                     .foregroundColor(on ? Theme.accent : Theme.textSecondary)
                                     .padding(.horizontal, 11).padding(.vertical, 6)
                                     .background(on ? Theme.accentWash : Theme.surface)
@@ -155,7 +155,7 @@ struct StopsStepView: View {
                 HStack(spacing: Theme.spaceSM) {
                     ZStack(alignment: .trailing) {
                         TextField("Search a place…", text: $name)
-                            .font(.system(size: 15))
+                            .font(Theme.body)
                             .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
@@ -180,8 +180,8 @@ struct StopsStepView: View {
                                         .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
-                                            Text(r.name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.text).lineLimit(1)
-                                            if let tag = r.tag { Text(tag).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.accent) }
+                                            Text(r.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text).lineLimit(1)
+                                            if let tag = r.tag { Text(tag).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent) }
                                         }
                                         PlaceMeta(area: r.area, price: r.price)
                                     }
@@ -198,20 +198,20 @@ struct StopsStepView: View {
                     .padding(.bottom, Theme.spaceSM)
                 } else if searcher.hasError {
                     Text("Couldn't reach search. Type the name and hit +.")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, Theme.spaceSM)
                 }
 
                 Text("Search returns real venues with their area, price, and type — auto-tagged. No star ratings: your ranking is the only verdict. Or type a name and we'll tag it.")
-                    .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.bottom, 14)
 
                 if flow.stops.isEmpty {
                     VStack(spacing: Theme.spaceSM) {
-                        Image(systemName: "mappin").font(.system(size: 26)).foregroundColor(Theme.border)
+                        Image(systemName: "mappin").font(Theme.display).foregroundColor(Theme.border)
                         Text("No stops yet. Add where the night took you.")
                     }
-                    .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
                 if !flow.stops.isEmpty {
@@ -277,19 +277,19 @@ struct StopRowEditing: View {
     var onRemove: () -> Void = {}
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index + 1)").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.accent)
+            Text("\(index + 1)").font(Theme.caption).bold().foregroundColor(Theme.accent)
                 .frame(width: 22, height: 22).background(Theme.accentWash).clipShape(Circle())
             Image(systemName: stop.category.icon).foregroundColor(Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(stop.name).font(.system(size: 14.5, weight: .medium)).foregroundColor(Theme.text)
+                    Text(stop.name).font(Theme.body).foregroundColor(Theme.text)
                     if stop.pending {
                         HStack(spacing: 5) {
                             ProgressView().scaleEffect(0.5)
-                            Text("tagging…").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                            Text("tagging…").font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     } else if let st = stop.subtype {
-                        Text("· \(st)").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                        Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
                 }
                 if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -302,7 +302,7 @@ struct StopRowEditing: View {
                     .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
             }
             Button(action: onRemove) {
-                Image(systemName: "xmark").foregroundColor(Theme.textSecondary).font(.system(size: 13))
+                Image(systemName: "xmark").foregroundColor(Theme.textSecondary).font(Theme.caption)
             }
         }
         .padding(11)

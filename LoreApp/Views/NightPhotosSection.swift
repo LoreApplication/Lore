@@ -20,8 +20,8 @@ struct NightPhotosSection: View {
                 HStack(spacing: Theme.spaceSM) {
                     PhotosPicker(selection: $pickerItems, maxSelectionCount: 10, matching: .images) {
                         VStack(spacing: Theme.spaceXS) {
-                            Image(systemName: "plus").font(.system(size: 18))
-                            Text("Add").font(.system(size: 11, weight: .semibold))
+                            Image(systemName: "plus").font(Theme.body)
+                            Text("Add").font(Theme.caption).fontWeight(.semibold)
                         }
                         .foregroundColor(Theme.accent)
                         .frame(width: 72, height: 72)
@@ -37,7 +37,7 @@ struct NightPhotosSection: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                             Button(action: { images.remove(at: i) }) {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 16))
+                                    .font(Theme.body)
                                     .foregroundColor(Theme.onScrim)
                                     .background(Circle().fill(Theme.scrim))
                             }

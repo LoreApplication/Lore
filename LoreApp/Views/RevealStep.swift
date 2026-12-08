@@ -61,16 +61,16 @@ struct TriageCardView: View {
             VStack(spacing: Theme.spaceXS) {
                 if isEvening {
                     HStack(spacing: 5) {
-                        Image(systemName: "sparkles").foregroundColor(Theme.accent).font(.system(size: 12))
-                        Text("The whole night").font(.system(size: 12, weight: .bold)).foregroundColor(Theme.accent)
+                        Image(systemName: "sparkles").foregroundColor(Theme.accent).font(Theme.caption)
+                        Text("The whole night").font(Theme.caption).bold().foregroundColor(Theme.accent)
                     }.padding(.bottom, 6)
                 }
                 Text(name)
-                    .font(.system(size: 26, weight: .semibold, design: .serif))
+                    .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
                 if isEvening {
-                    Text("with \(person)").font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                    Text("with \(person)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -81,7 +81,7 @@ struct TriageCardView: View {
 
             if let hint = hint {
                 Text(hint)
-                    .font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
                     .padding(Theme.spaceMD).frame(maxWidth: .infinity)
                     .background(Theme.accentWash).cornerRadius(Theme.radiusMD)
                     .padding(.top, Theme.spaceMD)
@@ -90,7 +90,7 @@ struct TriageCardView: View {
             Spacer(minLength: 24)
 
             Text(isEvening ? "Overall, how did it feel?" : "Your gut take?")
-                .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, Theme.spaceMD)
 
             VStack(spacing: 9) {
@@ -99,10 +99,10 @@ struct TriageCardView: View {
                     Button(action: { onPick(b) }) {
                         HStack(spacing: 10) {
                             Circle().fill(band.color).frame(width: 9, height: 9)
-                            Text(band.label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.text)
+                            Text(band.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                             Spacer()
                             if seed == b {
-                                Text("suggested").font(.system(size: 11, weight: .semibold)).foregroundColor(band.color)
+                                Text("suggested").font(Theme.caption).fontWeight(.semibold).foregroundColor(band.color)
                             }
                         }
                         .padding(14)
@@ -124,12 +124,12 @@ struct CompareCardView: View {
     var body: some View {
         VStack(spacing: 0) {
             Text("Which was better?")
-                .font(.system(size: 13.5, weight: .medium)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, 14)
             Spacer()
             VStack(spacing: Theme.spaceMD) {
                 ChoiceCardView(data: newCard, isNew: true) { onChoose(true) }
-                Text("vs").font(.system(size: 13, design: .serif)).italic().foregroundColor(Theme.textSecondary)
+                Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
                 ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
             }
             Spacer()
@@ -147,13 +147,13 @@ struct ChoiceCardView: View {
                 HStack {
                     Spacer()
                     if isNew {
-                        Text("new").font(.system(size: 10, weight: .bold)).foregroundColor(Theme.onAccent)
+                        Text("new").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
                             .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
                             .background(Theme.accent).clipShape(Capsule())
                     }
                 }
-                Text(data.title).font(.system(size: 21, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
-                Text(data.sub).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                Text(data.title).font(Theme.title).foregroundColor(Theme.text)
+                Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 if data.isNight, !data.stops.isEmpty {
                     WrapHStack(spacing: 5) {
                         ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in
@@ -180,17 +180,17 @@ struct RevealStepView: View {
         ScrollView {
             VStack(spacing: 0) {
                 Text("YOUR NIGHT WITH \(result.person.uppercased())")
-                    .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 Text(result.title)
-                    .font(.system(size: 24, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+                    .font(Theme.display).foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
                     .padding(.top, Theme.spaceXS)
 
                 VStack(spacing: 2) {
                     Text(String(format: "%.1f", result.nightScore))
-                        .font(.system(size: 72, weight: .semibold, design: .serif)).foregroundColor(band.color)
+                        .font(Theme.score).foregroundColor(band.color)
                     Text("\(band.label) · ranked #\(result.position) of \(result.total)")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 .padding(.vertical, 20)
 
@@ -206,14 +206,14 @@ struct RevealStepView: View {
                              Text(" the stop average. Off night, even with good spots."))
                         }
                     }
-                    .font(.system(size: 13)).foregroundColor(Theme.text)
+                    .font(Theme.body).foregroundColor(Theme.text)
                     .padding(14).frame(maxWidth: .infinity)
                     .background(Theme.surface).cornerRadius(Theme.radiusMD)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("THE STOPS").font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+                    Text("THE STOPS").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, Theme.spaceSM).padding(.top, 18)
                     ForEach(Array(result.stops.enumerated()), id: \.offset) { _, s in
@@ -221,13 +221,13 @@ struct RevealStepView: View {
                         HStack(spacing: 10) {
                             Image(systemName: s.category.icon).foregroundColor(s.highlight ? Theme.accent : Theme.accent)
                             HStack(spacing: Theme.spaceXS) {
-                                Text(s.name).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.text)
-                                if let st = s.subtype { Text("· \(st)").font(.system(size: 13)).foregroundColor(Theme.textSecondary) }
-                                if s.highlight { Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(Theme.accent) }
+                                Text(s.name).font(Theme.body).foregroundColor(Theme.text)
+                                if let st = s.subtype { Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary) }
+                                if s.highlight { Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent) }
                             }
                             Spacer()
                             Text(s.score != nil ? String(format: "%.1f", s.score!) : "—")
-                                .font(.system(size: 15, weight: .semibold, design: .serif)).foregroundColor(sb.color)
+                                .font(Theme.score).foregroundColor(sb.color)
                         }
                         .padding(.vertical, 10)
                         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)

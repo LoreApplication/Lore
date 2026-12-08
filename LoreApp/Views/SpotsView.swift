@@ -9,11 +9,11 @@ struct SpotsView: View {
                 if !ids.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 7) {
-                            Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.accent)
+                            Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
                             Text(cat.label.uppercased())
-                                .font(.system(size: 12.5, weight: .bold))
+                                .font(Theme.caption).bold()
                                 .foregroundColor(Theme.text)
-                            Text("· \(ids.count)").font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                            Text("· \(ids.count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                         ForEach(Array(ids.enumerated()), id: \.element) { i, id in
                             if let v = model.db.items[id] {
@@ -36,17 +36,17 @@ struct SpotRow: View {
     let score: Double?
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.textSecondary)
+            Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                (Text(v.name).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text) +
-                 Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary))
+                (Text(v.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text) +
+                 Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(Theme.caption).foregroundColor(Theme.textSecondary))
                 if v.area != nil || v.price != nil {
                     PlaceMeta(area: v.area, price: v.price, compact: true)
                 }
                 if let ev = ev {
                     Text("\(ev.title) · \(ev.person)")
-                        .font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

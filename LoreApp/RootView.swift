@@ -201,10 +201,10 @@ struct HeaderView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text("Lore")
-                .font(.system(size: 22, weight: .semibold, design: .serif))
+                .font(Theme.display)
                 .foregroundColor(Theme.text)
             Text(subtitle)
-                .font(.system(size: 11.5))
+                .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -225,7 +225,7 @@ struct TabBarView: View {
             tabButton(.feed, "newspaper", "Feed")
             Button(action: onAdd) {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(Theme.title)
                     .foregroundColor(Theme.onAccent)
                     .frame(width: 52, height: 52)
                     .background(Theme.accent)
@@ -253,8 +253,8 @@ struct TabBarView: View {
         Button(action: { tab = t }) {
             VStack(spacing: 3) {
                 Image(systemName: tab == t ? icon + ".fill" : icon)
-                    .font(.system(size: 17))
-                Text(label).font(.system(size: 10.5, weight: .semibold))
+                    .font(Theme.body)
+                Text(label).font(Theme.caption).fontWeight(.semibold)
             }
             .foregroundColor(tab == t ? Theme.accent : Theme.textSecondary)
             .frame(maxWidth: .infinity)

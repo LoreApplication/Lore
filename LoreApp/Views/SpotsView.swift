@@ -5,33 +5,47 @@ struct SpotsView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Saved photos of each stop, by local venue id. Empty until night_photos.stop_id exists.
     @State private var photosByStop: [String: [String]] = [:]
-
+    @State private var detailSpot: Venue? = nil
     var body: some View {
+        let showScores = model.stopScoresVisible
+        let scores = model.venueScores
         VStack(alignment: .leading, spacing: 22) {
+            if !showScores {
+                ScoreUnlockHint(remaining: model.stopsToUnlockScores, unit: "spots")
+            }
             ForEach(Category.allCases) { cat in
                 let ids = model.db.catRanks[cat] ?? []
                 if !ids.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 7) {
-                            Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.rose)
+                            Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
                             Text(cat.label.uppercased())
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundColor(Theme.ink)
-                            Text("· \(ids.count)").font(.system(size: 11)).foregroundColor(Theme.muted)
+                                .font(Theme.caption).bold()
+                                .foregroundColor(Theme.text)
+                            Text("· \(ids.count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                         ForEach(Array(ids.enumerated()), id: \.element) { i, id in
                             if let v = model.db.items[id] {
                                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
-                                        score: model.venueScores[id],
+                                        score: scores[id], showScore: showScores,
                                         photoURLs: photosByStop[id] ?? [])
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { detailSpot = v }
                             }
                         }
                     }
                 }
             }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 90)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .task(id: "\(uploads.landed)|\(model.db.items.count)") { await loadPhotos() }
+        .sheet(item: $detailSpot) { v in
+            SpotDetailView(spot: v, model: model,
+                           isPresented: Binding(
+                             get: { detailSpot != nil },
+                             set: { if !$0 { detailSpot = nil } }
+                           ))
+        }
     }
 
     @MainActor
@@ -49,29 +63,34 @@ struct SpotRow: View {
     let v: Venue
     let ev: Evening?
     let score: Double?
+    /// False until stop scores unlock: the pill shows Loved / Fine / Meh instead of a number.
+    var showScore: Bool = true
     var photoURLs: [String] = []
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.muted)
+            Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                (Text(v.name).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.ink) +
-                 Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(.system(size: 12.5)).foregroundColor(Theme.muted))
+                (Text(v.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text) +
+                 Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(Theme.caption).foregroundColor(Theme.textSecondary))
                 if v.area != nil || v.price != nil {
                     PlaceMeta(area: v.area, price: v.price, compact: true)
                 }
                 if let ev = ev {
                     Text("\(ev.title) · \(ev.person)")
-                        .font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(1)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
                 }
                 if !photoURLs.isEmpty {
                     PhotoStrip(urls: photoURLs, size: 44).padding(.top, 4)
                 }
             }
             Spacer(minLength: 0)
-            ScorePill(score: score, band: bandForScore(score), small: true)
+            SaveToListButton(draft: WantToDoDraft(placeName: v.name))
+            ScorePill(score: score,
+                      band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
+                      small: true, hidden: !showScore)
         }
         .padding(.vertical, 10)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 }

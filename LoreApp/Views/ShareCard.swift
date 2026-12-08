@@ -14,6 +14,8 @@ struct ShareCardData {
     /// The stop each photo in `photoURLs` was taken at, as an index into `venues`. Night-level
     /// photos (and every photo while `night_photos.stop_id` is missing) aren't in here.
     var photoStops: [String: Int] = [:]
+    /// Shown instead of the number while night scores are still locked (score is nil then).
+    var bandLabel: String? = nil
 }
 
 enum CardLayout: String, CaseIterable, Identifiable {
@@ -28,10 +30,10 @@ enum CardTheme: String, CaseIterable, Identifiable {
     case dark  = "Dark"
     var id: String { rawValue }
 
-    var bg: Color { self == .light ? Theme.paper : Color(hex: "211A1E") }
-    var ink: Color { self == .light ? Theme.ink : .white }
-    var muted: Color { self == .light ? Theme.muted : Color(hex: "C4B8BE") }
-    var accent: Color { Theme.rose }
+    var bg: Color { self == .light ? Color(hex: "FCF8F5") : Color(hex: "211A1E") }
+    var ink: Color { self == .light ? Color(hex: "1C151A") : .white }
+    var muted: Color { self == .light ? Color(hex: "8A7C82") : Color(hex: "C4B8BE") }
+    var accent: Color { Color(hex: "C2185B") }
     var chipBg: Color { self == .light ? Color(hex: "ECE4DC") : Color.white.opacity(0.10) }
     /// Color of the torn-paper frame around each photo.
     var frame: Color { self == .light ? .white : Color(hex: "F3EEE9") }
@@ -148,7 +150,7 @@ private struct TornPhoto: View {
                         .font(.system(size: 12.5, weight: .bold, design: .serif))
                         .lineLimit(1)
                 }
-                .foregroundColor(Theme.ink)
+                .foregroundColor(Color(hex: "1C151A"))
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .background(TornRect(seed: seed &+ 7, jitter: 2.2, step: 8).fill(theme.label))
                 .shadow(color: .black.opacity(0.14), radius: 3, x: 0, y: 2)
@@ -221,6 +223,12 @@ struct ShareCardView: View {
                 Text(String(format: "%.1f", s))
                     .font(.system(size: 42, weight: .bold, design: .serif))
                     .foregroundColor(theme.accent)
+            } else if let label = data.bandLabel {
+                Text(label)
+                    .font(.system(size: 16, weight: .semibold, design: .serif))
+                    .foregroundColor(theme.accent)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 88, alignment: .trailing)
             }
         }
     }
@@ -322,7 +330,7 @@ struct ShareCardView: View {
                 .position(x: box.width - 26, y: 40)
             Image(systemName: "sparkle")
                 .font(.system(size: 20))
-                .foregroundColor(Theme.amber)
+                .foregroundColor(Color(hex: "C98A2E"))
                 .position(x: 24, y: box.height - 40)
             Image(systemName: "sparkle")
                 .font(.system(size: 13))

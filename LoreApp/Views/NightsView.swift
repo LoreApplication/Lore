@@ -6,11 +6,22 @@ struct NightsView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
     @State private var photosByNight: [String: [String]] = [:]
+    @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
+    @State private var tagFetch: NightTagFetch = .idle
+    @State private var rerankId: String? = nil
+    @State private var showSearch = false
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
+
+    /// Only nights with uuid ids can have tags in `night_tags`.
+    private var serverNightIds: [String] { rows.map(\.id).filter(SupabaseAPI.isUUID) }
+
+    private func taggedFriends(_ ev: Evening) -> [SBFriend] {
+        tagFetch.friends(on: ev.id, local: model.db.nightTags[ev.id] ?? [])
+    }
 
     /// Reload photos when a night is added or removed, or an upload lands.
     private var photoReloadKey: String {
@@ -18,40 +29,60 @@ struct NightsView: View {
     }
 
     var body: some View {
+        let showScores = model.nightScoresVisible
+        let scores = model.eveningScores
         VStack(spacing: 10) {
             SectionLabel(n: rows.count, unit: "nights")
+            if !showScores {
+                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+            }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
-                NightCard(ev: ev, rank: i + 1, score: model.eveningScores[ev.id],
+                NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
                           db: model.db, fresh: model.justAdded == ev.id,
-                          photoURLs: photosByNight[ev.id] ?? [])
-                    .onTapGesture { editingId = ev.id }
+                          bucket: model.db.eveningBucket[ev.id], showScore: showScores,
+                          photoURLs: photosByNight[ev.id] ?? [],
+                          tagged: taggedFriends(ev))
+                    .contentShape(Rectangle())
+                    .onTapGesture { recapId = ev.id }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
                             Button(action: { prepareShare(ev) }) {
                                 Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.rose)
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
                                     .frame(width: 30, height: 30)
-                                    .background(Theme.blush)
+                                    .background(Theme.accentWash)
                                     .clipShape(Circle())
                             }
                             Button(action: { editingId = ev.id }) {
                                 Image(systemName: "pencil")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.muted)
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.textSecondary)
                                     .frame(width: 30, height: 30)
-                                    .background(Theme.paper)
+                                    .background(Theme.background)
                                     .clipShape(Circle())
                             }
                         }
                         .padding(10)
                     }
-                // Uploading / failed stop photos for this night, with Retry.
+                    .contextMenu {
+                        if model.rerankEnabled {
+                            Button { rerankId = ev.id } label: {
+                                Label("Re-rank", systemImage: "arrow.up.arrow.down")
+                            }
+                        }
+                        Button { editingId = ev.id } label: { Label("Edit", systemImage: "pencil") }
+                        Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    }
                 StopPhotoRetryBanner(nightId: ev.id)
             }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 90)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .task(id: photoReloadKey) { await loadPhotos() }
+        .task(id: serverNightIds) {
+            guard !serverNightIds.isEmpty else { return }
+            tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+        }
         .overlay {
             if preparingShare {
                 ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
@@ -71,6 +102,36 @@ struct NightsView: View {
             if let data = shareData {
                 ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard)
             }
+        }
+        .sheet(item: Binding(
+            get: { recapId.map { IdentifiableString(value: $0) } },
+            set: { recapId = $0?.value }
+        )) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(
+                             get: { recapId != nil },
+                             set: { if !$0 { recapId = nil } }
+                           ))
+        }
+        .sheet(item: Binding(
+            get: { rerankId.map { IdentifiableString(value: $0) } },
+            set: { rerankId = $0?.value }
+        )) { item in
+            RerankView(target: .night(item.value), model: model,
+                       isPresented: Binding(
+                        get: { rerankId != nil },
+                        set: { if !$0 { rerankId = nil } }
+                       ))
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: { showSearch = true }) {
+                    Image(systemName: "magnifyingglass").foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .sheet(isPresented: $showSearch) {
+            SearchView(model: model, isPresented: $showSearch)
         }
     }
 
@@ -101,9 +162,11 @@ struct NightsView: View {
             urls += (index.unattached[ev.id] ?? []).filter { photoStops[$0] == nil }
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
-                score: model.eveningScores[ev.id],
+                // Hidden until night scores unlock; a nil score hides the number on the card.
+                score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatDateLabel(ev.date),
-                venues: venues, photoURLs: urls, photoStops: photoStops
+                venues: venues, photoURLs: urls, photoStops: photoStops,
+                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
             preparingShare = false
             showShareCard = true
@@ -130,46 +193,55 @@ struct NightCard: View {
     let score: Double?
     let db: AppDatabase
     let fresh: Bool
+    var bucket: Bucket? = nil
+    /// False until night scores unlock: the pill shows Loved / Fine / Meh instead of a number.
+    var showScore: Bool = true
     var photoURLs: [String] = []
+    /// Lore accounts tagged on this night or one of its stops.
+    var tagged: [SBFriend] = []
 
     var body: some View {
-        let band = bandForScore(score)
+        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
         HStack(alignment: .top, spacing: 10) {
             VStack {
                 if rank <= 3 {
                     Image(systemName: "trophy.fill")
-                        .foregroundColor([Theme.amber, Color(hex: "B0A8A0"),
-                                         Color(hex: "C8956A")][rank - 1])
-                        .font(.system(size: 15))
+                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
+                        .font(Theme.body)
                 } else {
                     Text("#\(rank)")
-                        .font(.system(size: 15, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.muted)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(width: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ev.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.ink)
-                (Text("with ").foregroundColor(Theme.muted) +
-                 Text(ev.person).foregroundColor(Theme.wine).fontWeight(.semibold) +
-                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.muted))
-                    .font(.system(size: 12))
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                (Text("with ").foregroundColor(Theme.textSecondary) +
+                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                    .font(Theme.caption)
+                if !tagged.isEmpty {
+                    TaggedFriendsRow(friends: tagged).padding(.top, 4)
+                }
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
                 if !photoURLs.isEmpty {
                     PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
                 }
             }
             Spacer(minLength: 0)
-            ScorePill(score: score, band: band)
+            // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
+            ScorePill(score: (showScore || bucket != nil) ? score : nil,
+                      band: band, hidden: !showScore)
         }
-        .padding(12)
-        .background(Theme.cream)
-        .cornerRadius(16)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16)
-            .stroke(fresh ? Theme.rose : Theme.line, lineWidth: fresh ? 2 : 1))
+            .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
     }
 }
 

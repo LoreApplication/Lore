@@ -2,7 +2,20 @@
 
 WIP. No feature code was written. This branch only records what the next agent needs so they do not have to rediscover it.
 
-`origin/main` at the time of this handoff: `6d8cf04cbf37ac467caf56ac79c643b86712ecc0` (Merge pull request #1).
+Investigation started at `6d8cf04cbf37ac467caf56ac79c643b86712ecc0`. Before the first push, `git pull --rebase origin main` moved the base to `69628fb` (Merge pull request #2, timeline slider). Read this update first.
+
+## Update after the timeline landed
+
+PR #2 touched the same files this feature needs: `Models.swift`, `RankSession.swift`, `SupabaseAPI.swift`, `RootView.swift`, `AddFlow.swift`, `EditNightView.swift`, `FeedView.swift`, `FeedData.swift`, `project.pbxproj`, plus new `LoreApp/Views/TimelineSection.swift`.
+
+What changed that matters here:
+
+- `StopDraft`, `Venue`, and `SBStopRow` now carry `timeMinutes` (`time_minutes` on the server). `syncNight`'s stop tuple gained a `timeMinutes` field, and the stop insert writes it. Any new insert must keep that field.
+- Add and edit no longer list stops with `StopRowEditing`. Both pass `$stops` into `TimelineSection`. Putting the photo picker only inside `StopRowEditing` will not show it. Attach it where `TimelineSection` draws each stop, and keep the night-level `NightPhotosSection(images: $flow.photos)` from being the only picker.
+- `RootView.swift` still owns `commit` and the night-level photo upload. It now also copies `timeMinutes`. Still do not edit that file if `ben/daily-greeting` is in flight; the signature of `syncNight` changed, so a photo hook inside `syncNight` must accept the new tuple.
+- `project.pbxproj` was rewritten enough to add `TimelineSection.swift` (and quote style on paths changed). Keep every file reference, including `TimelineSection.swift`.
+
+The schema notes below were probed before this timeline work. `stops.time_minutes` may now exist. `night_photos.stop_id` still did not exist at probe time. Do not assume the photo column appeared with the timeline.
 
 ## Done
 

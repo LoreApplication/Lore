@@ -140,18 +140,32 @@ struct NightsView: View {
     private func prepareShare(_ ev: Evening) {
         preparingShare = true
         shareNightId = ev.id
-        let venues = ev.stopIds.compactMap { sid -> (name: String, category: Category)? in
+        // The card's stops, in order. A photo's stop is its index in this list.
+        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
             guard let v = model.db.items[sid] else { return nil }
-            return (v.name, v.category)
+            return (sid, v)
         }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category) }
         Task {
-            let urls = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: ev.id)) ?? []
+            // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
+            // is missing; then every photo comes back as a night photo with no stop.
+            let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+            // Each stop's photos in stop order, then the night's other photos.
+            var urls: [String] = []
+            var photoStops: [String: Int] = [:]
+            for (i, stop) in stops.enumerated() {
+                for url in index.byStop[stop.id] ?? [] where photoStops[url] == nil {
+                    urls.append(url)
+                    photoStops[url] = i
+                }
+            }
+            urls += (index.unattached[ev.id] ?? []).filter { photoStops[$0] == nil }
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatDateLabel(ev.date),
-                venues: venues, photoURLs: urls,
+                venues: venues, photoURLs: urls, photoStops: photoStops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
             preparingShare = false

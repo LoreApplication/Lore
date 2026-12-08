@@ -38,6 +38,7 @@
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
 		CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD969FBF30C7ABB600090738 /* TimelineSection.swift */; };
+		CDFA00010000000000000001 /* FriendTagging.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDFA00020000000000000001 /* FriendTagging.swift */; };
 		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
 /* End PBXBuildFile section */
 
@@ -69,6 +70,7 @@
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
 		CD969FBF30C7ABB600090738 /* TimelineSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSection.swift; sourceTree = "<group>"; };
+		CDFA00020000000000000001 /* FriendTagging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendTagging.swift; sourceTree = "<group>"; };
 		D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAPI.swift; sourceTree = "<group>"; };
 		E42A1AE622D145AE9290B833 /* LoreApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F825AE03B3DD48848DF67515 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -102,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				CD969FBF30C7ABB600090738 /* TimelineSection.swift */,
+				CDFA00020000000000000001 /* FriendTagging.swift */,
 				CD4489FF2FF7504400395BE1 /* AddFlow.swift */,
 				CD448A002FF7504400395BE1 /* EditNightView.swift */,
 				CD448A012FF7504400395BE1 /* EditProfileView.swift */,
@@ -236,6 +239,7 @@
 				93EE8A046364491788497995 /* FeedData.swift in Sources */,
 				977C246C7458490DA11D7CE9 /* LoreApp.swift in Sources */,
 				CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */,
+				CDFA00010000000000000001 /* FriendTagging.swift in Sources */,
 				611A56F5F90F41DE8EBD45DE /* Models.swift in Sources */,
 				786F3DCF0D0F45BAA1C2A433 /* ProfileModel.swift in Sources */,
 				C22B471D46084189B74FE545 /* RankSession.swift in Sources */,

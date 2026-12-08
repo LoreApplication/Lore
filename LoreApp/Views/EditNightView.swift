@@ -25,15 +25,15 @@ struct EditNightView: View {
     private var nightIsOnServer: Bool { isServerUUID(eveningId) }
 
     /// Stops with no server row can't take photos (there's nothing for stop_id to reference), so
-    /// they show this instead of a picker. A stop added in this sheet never has one (saving doesn't
-    /// insert stops); for the rest it's only known once the stops fetch has worked. Without this, a
-    /// new stop's photos could be matched by name to a different stop.
+    /// they show this instead of a picker. A stop added in this sheet has no row until Save inserts
+    /// it; for the rest it's only known once the stops fetch has worked. Without this, a new stop's
+    /// photos could be matched by name to a different stop.
     private var photoBlockers: [String: String] {
         guard nightIsOnServer else { return [:] }
         var out: [String: String] = [:]
         for s in stops {
             if !openedStopIds.contains(s.tmpId) {
-                out[s.tmpId] = "This stop was added here and isn't on the server, so photos can't attach to it."
+                out[s.tmpId] = "Save the night first. Then you can add photos to this stop."
             } else if photoIndex.stopsLoaded && photoIndex.serverStopIds[s.tmpId] == nil {
                 out[s.tmpId] = "This stop isn't on the server, so photos can't attach to it."
             }
@@ -327,9 +327,9 @@ struct EditNightView: View {
         let picked = stops.filter { !$0.photos.isEmpty && openedStopIds.contains($0.tmpId) }
         model.updateNight(eveningId: eveningId, title: title, person: person,
                           date: date, stops: stops)
-        // updateNight doesn't touch server stops, so photos go against the stop rows fetched on
-        // open (matched by sort_order, then name). Stops without one wait in the retry list with a
-        // reason; the night is never inserted from here.
+        // Photos go against stop rows that already existed when the sheet opened. A stop added
+        // here is inserted on save, so its photos wait until the next edit, when that row exists.
+        // The night itself is never inserted from here.
         if nightIsOnServer && !picked.isEmpty {
             let groups = picked.map { s in
                 StopPhotoGroup(localStopId: s.tmpId, stopName: s.name,

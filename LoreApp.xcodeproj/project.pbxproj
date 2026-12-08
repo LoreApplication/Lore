@@ -49,6 +49,7 @@
 		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
 		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
+		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,6 +108,7 @@
 		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
+		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -181,6 +183,7 @@
 			children = (
 				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
 				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
+				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -357,6 +360,7 @@
 			files = (
 				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
 				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
+				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

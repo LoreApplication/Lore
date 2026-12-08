@@ -174,12 +174,21 @@ final class AppModel: ObservableObject {
 
     func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
         var next = db
+        let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
+        // Same timeline order a newly logged night uses, so sort_order matches the rail.
+        let ordered = stops.enumerated().sorted { a, b in
+            let ka = nightTimelineKey(a.element.timeMinutes)
+            let kb = nightTimelineKey(b.element.timeMinutes)
+            if ka != kb { return ka < kb }
+            return a.offset < b.offset
+        }.map { $0.element }
+
         next.evenings[eveningId]?.title = title
         next.evenings[eveningId]?.person = person
         next.evenings[eveningId]?.date = date
 
-        let oldIds = Set(next.evenings[eveningId]?.stopIds ?? [])
-        let newIds = Set(stops.map { $0.tmpId })
+        let oldIds = Set(previousStopIds)
+        let newIds = Set(ordered.map { $0.tmpId })
 
         for sid in oldIds.subtracting(newIds) {
             if let v = next.items[sid] {
@@ -189,13 +198,18 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        for s in stops {
+        for s in ordered {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.timeMinutes
+            next.items[s.tmpId]?.name = s.name
+            next.items[s.tmpId]?.category = s.category
+            next.items[s.tmpId]?.subtype = s.subtype
+            next.items[s.tmpId]?.area = s.area
+            next.items[s.tmpId]?.price = s.price
         }
 
-        for s in stops where next.items[s.tmpId] == nil {
+        for s in ordered where next.items[s.tmpId] == nil {
             next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
                                         eveningId: eveningId, bucket: nil,
                                         subtype: s.subtype, area: s.area, price: s.price,
@@ -203,11 +217,24 @@ final class AppModel: ObservableObject {
             next.catRanks[s.category, default: []].append(s.tmpId)
         }
 
-        next.evenings[eveningId]?.stopIds = stops.map { $0.tmpId }
+        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }
 
         db = next
         localEditCount += 1
 
+        // Every stop stays in this list, including ones that only exist on this phone, so a
+        // real stop keeps the sort_order of its place on the timeline.
+        let serverStops: [SyncStop] = ordered.map { s in
+            let v = next.items[s.tmpId]
+            let category = v?.category ?? s.category
+            let bucket = v?.bucket
+            let rank = bucket == nil ? nil : next.catRanks[category]?.firstIndex(of: s.tmpId)
+            return SyncStop(id: s.tmpId, name: v?.name ?? s.name, category: category,
+                            subtype: v?.subtype ?? s.subtype, area: v?.area ?? s.area,
+                            highlight: next.highlights.contains(s.tmpId),
+                            bucket: bucket, categoryRank: rank,
+                            timeMinutes: v?.timeMinutes ?? s.timeMinutes)
+        }
         let (nightRows, stopRows) = rankRows(next)
         Task { @MainActor in
             var messages: [String] = []
@@ -216,6 +243,13 @@ final class AppModel: ObservableObject {
                                                          person: person, date: date)
             } catch {
                 messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+            }
+            if isServerUUID(eveningId) {
+                do {
+                    try await SupabaseAPI.shared.saveEditedStops(nightId: eveningId, ordered: serverStops)
+                } catch {
+                    messages.append(error.localizedDescription)
+                }
             }
             do {
                 try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)

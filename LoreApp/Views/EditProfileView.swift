@@ -26,25 +26,25 @@ struct EditProfileView: View {
                                 if uploading {
                                     ProgressView()
                                         .frame(width: 92, height: 92)
-                                        .background(Color.black.opacity(0.3))
+                                        .background(Theme.scrim)
                                         .clipShape(Circle())
                                 }
                                 PhotosPicker(selection: $photoItem, matching: .images) {
                                     Image(systemName: "camera.fill")
                                         .font(.system(size: 13))
-                                        .foregroundColor(.white)
+                                        .foregroundColor(Theme.onAccent)
                                         .frame(width: 30, height: 30)
-                                        .background(Theme.rose)
+                                        .background(Theme.accent)
                                         .clipShape(Circle())
-                                        .overlay(Circle().stroke(Theme.paper, lineWidth: 2))
+                                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                                 }
                             }
                             Text("Change photo").font(.system(size: 12.5, weight: .semibold))
-                                .foregroundColor(Theme.rose)
+                                .foregroundColor(Theme.accent)
                         }
                         Spacer()
                     }
-                    .padding(.top, 8)
+                    .padding(.top, Theme.spaceSM)
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Display name")
@@ -54,11 +54,11 @@ struct EditProfileView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Username")
                         Text("@\(auth.currentUsername)")
-                            .font(.system(size: 15)).foregroundColor(Theme.muted)
-                            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Theme.line.opacity(0.4)).cornerRadius(12)
+                            .font(.system(size: 15)).foregroundColor(Theme.textSecondary)
+                            .padding(Theme.spaceMD).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.border.opacity(0.4)).cornerRadius(Theme.radiusMD)
                         Text("Username can't be changed.")
-                            .font(.system(size: 11)).foregroundColor(Theme.muted)
+                            .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -66,15 +66,15 @@ struct EditProfileView: View {
                         TextField("A line about your taste…", text: $profile.bio, axis: .vertical)
                             .font(.system(size: 15))
                             .lineLimit(2...4)
-                            .padding(12)
-                            .background(Color.white).cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                            .padding(Theme.spaceMD)
+                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Taste tags")
                         Text("What do you love? Tap to add.")
-                            .font(.system(size: 11.5)).foregroundColor(Theme.muted)
+                            .font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
                         WrapHStack(spacing: 7) {
                             ForEach(TASTE_TAG_OPTIONS, id: \.self) { tag in
                                 let on = profile.tasteTags.contains(tag)
@@ -84,10 +84,10 @@ struct EditProfileView: View {
                                 }) {
                                     Text(tag)
                                         .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundColor(on ? .white : Theme.ink)
-                                        .padding(.horizontal, 12).padding(.vertical, 7)
-                                        .background(on ? Theme.rose : Color.white)
-                                        .overlay(Capsule().stroke(on ? Theme.rose : Theme.line, lineWidth: 1))
+                                        .foregroundColor(on ? Theme.onAccent : Theme.text)
+                                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
+                                        .background(on ? Theme.accent : Theme.surface)
+                                        .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                                         .clipShape(Capsule())
                                 }
                             }
@@ -95,7 +95,7 @@ struct EditProfileView: View {
                     }
 
                     if let error = error {
-                        Text(error).font(.system(size: 12.5)).foregroundColor(Theme.rose)
+                        Text(error).font(.system(size: 12.5)).foregroundColor(Theme.accent)
                     }
 
                     PrimaryButton(title: saving ? "Saving…" : "Save profile", disabled: saving || uploading) {
@@ -106,16 +106,16 @@ struct EditProfileView: View {
                             if error == nil { isPresented = false }
                         }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, Theme.spaceXS)
                 }
                 .padding(18)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Edit profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.muted)
+                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
             .onChange(of: photoItem) { _, item in
@@ -140,7 +140,7 @@ struct AvatarView: View {
     let url: String?
     let initial: String
     var size: CGFloat = 56
-    var bg: Color = Theme.rose
+    var bg: Color = Theme.accent
 
     var body: some View {
         Group {
@@ -165,7 +165,7 @@ struct AvatarView: View {
             bg
             Text(initial)
                 .font(.system(size: size * 0.4, weight: .bold, design: .serif))
-                .foregroundColor(.white)
+                .foregroundColor(Theme.onAccent)
         }
     }
 }

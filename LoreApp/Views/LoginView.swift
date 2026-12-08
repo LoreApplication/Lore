@@ -15,15 +15,15 @@ struct LoginView: View {
 
     var body: some View {
         ZStack {
-            Theme.paper.ignoresSafeArea()
+            Theme.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Lore")
                         .font(.system(size: 34, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.ink)
-                        .padding(.top, 60).padding(.bottom, 4)
+                        .foregroundColor(Theme.text)
+                        .padding(.top, 60).padding(.bottom, Theme.spaceXS)
                     Text(mode == .signIn ? "Welcome back." : "Create your account.")
-                        .font(.system(size: 14)).foregroundColor(Theme.muted)
+                        .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, 28)
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -41,7 +41,7 @@ struct LoginView: View {
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
                             Text("Lore is invite-only. Ask a friend for their code.")
-                                .font(.system(size: 11)).foregroundColor(Theme.muted)
+                                .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -62,15 +62,15 @@ struct LoginView: View {
                         FieldLabel(label: "Password")
                         SecureField("", text: $password)
                             .font(.system(size: 15))
-                            .padding(12)
-                            .background(Color.white).cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
-                    }.padding(.bottom, 8)
+                            .padding(Theme.spaceMD)
+                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                    }.padding(.bottom, Theme.spaceSM)
 
                     if let error = error {
                         Text(error)
-                            .font(.system(size: 12.5)).foregroundColor(Theme.rose)
-                            .padding(.top, 4).padding(.bottom, 8)
+                            .font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                            .padding(.top, Theme.spaceXS).padding(.bottom, Theme.spaceSM)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -78,7 +78,7 @@ struct LoginView: View {
                         title: loading ? "Please wait…" : (mode == .signIn ? "Log in" : "Sign up"),
                         disabled: loading
                     ) { submit() }
-                    .padding(.top, 8)
+                    .padding(.top, Theme.spaceSM)
 
                     Button(action: {
                         mode = mode == .signIn ? .signUp : .signIn
@@ -88,12 +88,12 @@ struct LoginView: View {
                              ? "Don't have an account? Sign up"
                              : "Already have an account? Log in")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(Theme.rose)
+                            .foregroundColor(Theme.accent)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 16)
+                    .padding(.top, Theme.spaceLG)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, Theme.spaceXL)
             }
             .onAppear { applyPendingInvite() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }

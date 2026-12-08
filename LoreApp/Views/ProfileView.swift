@@ -43,26 +43,26 @@ struct ProfileView: View {
                            size: 64)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.displayName.isEmpty ? auth.currentUsername : profile.displayName)
-                        .font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(Theme.ink)
+                        .font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
                     Text("@\(auth.currentUsername)")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                        .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                     Text("\(st.nights) nights · \(st.spots) spots ranked")
-                        .font(.system(size: 12)).foregroundColor(Theme.muted)
+                        .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
                 Button(action: { showEdit = true }) {
                     Image(systemName: "pencil")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
-                        .background(Theme.blush).clipShape(Circle())
+                        .background(Theme.accentWash).clipShape(Circle())
                 }
             }
             .padding(.bottom, profile.bio.isEmpty && profile.tasteTags.isEmpty ? 20 : 12)
 
             if !profile.bio.isEmpty {
                 Text(profile.bio)
-                    .font(.system(size: 13.5)).foregroundColor(Theme.ink)
+                    .font(.system(size: 13.5)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, profile.tasteTags.isEmpty ? 20 : 10)
             }
@@ -71,9 +71,9 @@ struct ProfileView: View {
                 WrapHStack(spacing: 6) {
                     ForEach(profile.tasteTags, id: \.self) { tag in
                         Text(tag)
-                            .font(.system(size: 11.5, weight: .medium)).foregroundColor(Theme.wine)
+                            .font(.system(size: 11.5, weight: .medium)).foregroundColor(Theme.accent)
                             .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.blush).clipShape(Capsule())
+                            .background(Theme.accentWash).clipShape(Capsule())
                     }
                 }
                 .padding(.bottom, 20)
@@ -99,37 +99,37 @@ struct ProfileView: View {
 
             if let tp = st.topPerson {
                 HStack(spacing: 9) {
-                    Image(systemName: "flame").foregroundColor(Theme.rose)
-                    Text("Most nights out with ").font(.system(size: 13.5)).foregroundColor(Theme.ink) +
-                    Text(tp.0).font(.system(size: 13.5, weight: .bold)).foregroundColor(Theme.ink)
+                    Image(systemName: "flame").foregroundColor(Theme.accent)
+                    Text("Most nights out with ").font(.system(size: 13.5)).foregroundColor(Theme.text) +
+                    Text(tp.0).font(.system(size: 13.5, weight: .bold)).foregroundColor(Theme.text)
                     Spacer()
-                    Text("\(tp.1)×").font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                    Text("\(tp.1)×").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
                 }
-                .padding(12)
-                .background(Theme.cream)
-                .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                .padding(Theme.spaceMD)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
             }
 
             Text("WHERE YOU GO")
-                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.muted)
-                .padding(.top, 22).padding(.bottom, 12)
+                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .padding(.top, 22).padding(.bottom, Theme.spaceMD)
 
             ForEach(Category.allCases) { cat in
                 let n = st.catCounts[cat] ?? 0
                 if n > 0 {
                     HStack(spacing: 10) {
-                        Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.rose)
-                        Text(cat.label).font(.system(size: 13)).foregroundColor(Theme.ink).frame(width: 64, alignment: .leading)
+                        Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.accent)
+                        Text(cat.label).font(.system(size: 13)).foregroundColor(Theme.text).frame(width: 64, alignment: .leading)
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Theme.line)
-                                Capsule().fill(Theme.rose)
+                                Capsule().fill(Theme.border)
+                                Capsule().fill(Theme.accent)
                                     .frame(width: geo.size.width * CGFloat(n) / CGFloat(st.maxCat))
                             }
                         }
                         .frame(height: 8)
-                        Text("\(n)").font(.system(size: 12)).foregroundColor(Theme.muted).frame(width: 18, alignment: .trailing)
+                        Text("\(n)").font(.system(size: 12)).foregroundColor(Theme.textSecondary).frame(width: 18, alignment: .trailing)
                     }
                     .padding(.bottom, 10)
                 }
@@ -138,12 +138,12 @@ struct ProfileView: View {
             Button(action: { auth.logOut() }) {
                 Text("Log out")
                     .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 24)
+            .padding(.top, Theme.spaceXL)
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 90)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, 14).padding(.bottom, 90)
         .task { await profile.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
@@ -158,16 +158,16 @@ struct StatCard: View {
     var sub: String? = nil
     var accent: Bool = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.rose)
-            Text(value).font(.system(size: 30, weight: .semibold, design: .serif)).foregroundColor(Theme.ink)
-                .padding(.top, 4)
-            Text(sub ?? label).font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(1)
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.accent)
+            Text(value).font(.system(size: 30, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+                .padding(.top, Theme.spaceXS)
+            Text(sub ?? label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(accent ? Theme.blush : Theme.cream)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent ? Theme.blush : Theme.line, lineWidth: 1))
+        .background(accent ? Theme.accentWash : Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent ? Theme.accentWash : Theme.border, lineWidth: 1))
     }
 }

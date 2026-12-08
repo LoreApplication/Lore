@@ -125,7 +125,7 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            Theme.frameBg.ignoresSafeArea()
+            Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 HeaderView(tab: tab)
                 NavigationStack(path: $profilePath) {
@@ -202,17 +202,17 @@ struct HeaderView: View {
         VStack(alignment: .leading, spacing: 1) {
             Text("Lore")
                 .font(.system(size: 22, weight: .semibold, design: .serif))
-                .foregroundColor(Theme.ink)
+                .foregroundColor(Theme.text)
             Text(subtitle)
                 .font(.system(size: 11.5))
-                .foregroundColor(Theme.muted)
+                .foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18)
         .padding(.top, 18)
-        .padding(.bottom, 12)
-        .background(Theme.cream)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .padding(.bottom, Theme.spaceMD)
+        .background(Theme.surface)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 }
 
@@ -226,24 +226,27 @@ struct TabBarView: View {
             Button(action: onAdd) {
                 Image(systemName: "plus")
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(Theme.onAccent)
                     .frame(width: 52, height: 52)
-                    .background(Theme.rose)
+                    .background(Theme.accent)
                     .clipShape(Circle())
-                    .shadow(color: Theme.rose.opacity(0.36), radius: 10, y: 6)
             }
             .padding(6)
-            .background(Theme.cream)
+            .background(Theme.surface)
             .clipShape(Circle())
             .offset(y: -22)
             .zIndex(1)
             tabButton(.profile, "person", "Profile")
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
+        .padding(.horizontal, Theme.spaceSM)
+        .padding(.top, Theme.spaceSM)
         .padding(.bottom, 14)
-        .background(Theme.cream)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .top)
+        .background {
+            ZStack(alignment: .top) {
+                Theme.surface
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
+        }
     }
 
     private func tabButton(_ t: AppTab, _ icon: String, _ label: String) -> some View {
@@ -253,7 +256,7 @@ struct TabBarView: View {
                     .font(.system(size: 17))
                 Text(label).font(.system(size: 10.5, weight: .semibold))
             }
-            .foregroundColor(tab == t ? Theme.rose : Theme.muted)
+            .foregroundColor(tab == t ? Theme.accent : Theme.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
         }

@@ -6,10 +6,10 @@ struct SectionLabel: View {
     var body: some View {
         Text("\(n) \(unit.uppercased())")
             .font(.system(size: 11.5, weight: .semibold))
-            .foregroundColor(Theme.muted)
+            .foregroundColor(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2)
-            .padding(.vertical, 8)
+            .padding(.vertical, Theme.spaceSM)
     }
 }
 
@@ -24,7 +24,7 @@ struct ScorePill: View {
             .frame(minWidth: small ? 40 : 50)
             .padding(.vertical, small ? 3 : 6)
             .background(band.color.opacity(0.08))
-            .cornerRadius(12)
+            .cornerRadius(Theme.radiusMD)
     }
 }
 
@@ -33,18 +33,18 @@ struct Chip: View {
     let icon: String
     let highlight: Bool
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Theme.spaceXS) {
             Image(systemName: icon).font(.system(size: 10))
-                .foregroundColor(highlight ? Theme.amber : Theme.muted)
+                .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
             Text(name).font(.system(size: 11.5, weight: .medium))
             if highlight {
-                Image(systemName: "star.fill").font(.system(size: 8)).foregroundColor(Theme.amber)
+                Image(systemName: "star.fill").font(.system(size: 8)).foregroundColor(Theme.accent)
             }
         }
-        .foregroundColor(Theme.ink)
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(highlight ? Color(hex: "FBF1DF") : Theme.paper)
-        .overlay(Capsule().stroke(highlight ? Theme.amber : Theme.line, lineWidth: 1))
+        .foregroundColor(Theme.text)
+        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
+        .background(highlight ? Theme.accentWash : Theme.background)
+        .overlay(Capsule().stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
         .clipShape(Capsule())
     }
 }
@@ -58,7 +58,7 @@ struct PlaceMeta: View {
         if !bits.isEmpty {
             Text(bits.joined(separator: "  ·  "))
                 .font(.system(size: compact ? 11 : 11.5))
-                .foregroundColor(Theme.muted)
+                .foregroundColor(Theme.textSecondary)
                 .lineLimit(1)
         }
     }
@@ -72,12 +72,11 @@ struct PrimaryButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 15.5, weight: .semibold))
-                .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 15)
-                .background(disabled ? Theme.line : Theme.rose)
-                .foregroundColor(disabled ? Theme.muted : .white)
-                .cornerRadius(14)
+                .background(disabled ? Theme.border : Theme.accent)
+                .foregroundColor(disabled ? Theme.textSecondary : Theme.onAccent)
+                .cornerRadius(Theme.radiusLG)
         }
         .disabled(disabled)
     }
@@ -89,19 +88,19 @@ struct AppTextField: View {
     var body: some View {
         TextField(placeholder, text: $text)
             .font(.system(size: 15))
-            .foregroundColor(Theme.ink)
-            .tint(Theme.rose)
-            .padding(12)
-            .background(Color.white)
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+            .foregroundColor(Theme.text)
+            .tint(Theme.accent)
+            .padding(Theme.spaceMD)
+            .background(Theme.surface)
+            .cornerRadius(Theme.radiusMD)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
     }
 }
 
 struct FieldLabel: View {
     let label: String
     var body: some View {
-        Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.ink)
+        Text(label).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.text)
     }
 }
 
@@ -112,7 +111,7 @@ struct ProgressDots: View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(i < done ? Theme.rose : Theme.line)
+                    .fill(i < done ? Theme.accent : Theme.border)
                     .frame(height: 3.5)
             }
         }
@@ -129,24 +128,24 @@ struct StepHeader: View {
             HStack {
                 if let onBack = onBack {
                     Button(action: onBack) {
-                        Image(systemName: "arrow.left").foregroundColor(Theme.ink)
-                            .frame(width: 34, height: 34).background(Color.white).clipShape(Circle())
+                        Image(systemName: "arrow.left").foregroundColor(Theme.text)
+                            .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                     }
                 } else { Spacer().frame(width: 34) }
                 Spacer()
                 if let onClose = onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").foregroundColor(Theme.muted)
-                            .frame(width: 34, height: 34).background(Color.white).clipShape(Circle())
+                        Image(systemName: "xmark").foregroundColor(Theme.textSecondary)
+                            .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                     }
                 }
             }
             .padding(.bottom, 6)
             Text(title)
                 .font(.system(size: 24, weight: .semibold, design: .serif))
-                .foregroundColor(Theme.ink)
+                .foregroundColor(Theme.text)
             if let sub = sub {
-                Text(sub).font(.system(size: 13)).foregroundColor(Theme.muted)
+                Text(sub).font(.system(size: 13)).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.bottom, 14)

@@ -45,24 +45,6 @@ enum Theme {
     static let radiusSM: CGFloat = 8
     static let radiusMD: CGFloat = 12
     static let radiusLG: CGFloat = 16
-
-    // Names the views still use. They point at the roles above.
-    static var ink: Color { text }
-    static var rose: Color { accent }
-    static var wine: Color { accent }
-    static var blush: Color { accentWash }
-    static var paper: Color { background }
-    static var cream: Color { surface }
-    static var line: Color { border }
-    static var muted: Color { textSecondary }
-    static var amber: Color { fine }
-    static var frameBg: Color { background }
-}
-
-extension Color {
-    init(hex: String) {
-        self.init(uiColor: UIColor(hex: hex))
-    }
 }
 
 private func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -77,13 +59,5 @@ private extension UIColor {
         let g = CGFloat((hex >> 8) & 0xFF) / 255
         let b = CGFloat(hex & 0xFF) / 255
         self.init(red: r, green: g, blue: b, alpha: 1)
-    }
-
-    convenience init(hex: String) {
-        var sanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        sanitized = sanitized.replacingOccurrences(of: "#", with: "")
-        var rgb: UInt64 = 0
-        Scanner(string: sanitized).scanHexInt64(&rgb)
-        self.init(hex: UInt32(rgb))
     }
 }

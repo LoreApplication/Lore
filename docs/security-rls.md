@@ -1,0 +1,231 @@
+# Locking down the database (RLS)
+
+Migration: `supabase/migrations/20261208050000_rls_policies.sql`
+App changes: `LoreApp/SupabaseAPI.swift` (same PR)
+
+## Why
+
+The anon key ships inside the app, so anyone can extract it. Before this change, that key could:
+
+- read every user's phone number and invite code,
+- turn any invite code into the inviter's user id (`inviter_for_code`),
+- read every night, stop and photo, and
+- write rows as other users.
+
+Invite codes were a name prefix plus four digits. That is only 10,000 possibilities per prefix, so a script could find valid codes in minutes.
+
+## What each rule protects
+
+**Every public table** has row level security switched on. If a table isn't listed below, the app gets no access to it. Nothing reads or writes it until someone adds a rule on purpose.
+
+**users**
+- Anonymous visitors (no login) can't read or write anything.
+- You can read only your own row. Your phone and invite code are still visible to you.
+- You can create only your own row, and only with `id`, `username`, `phone` and `invite_code`. The server replaces the invite code (see "Invite codes" below).
+- You can edit only `display_name`, `bio`, `taste_tags` and `avatar_url` on your own row. You can't change your phone, username or invite code from the app.
+
+**public_profiles** (new view)
+- Logged-in users can see `id`, `username`, `display_name` and `avatar_url` for every user, and nothing else. Search and feed author names use this view. Anonymous visitors can't read it.
+
+**nights / stops / night_photos**
+- You can read a night when it's yours, when you follow its owner, or when you're tagged on it (once friend-tagging exists). One function, `can_see_night`, decides this.
+- You can create and edit only your own nights, and you can't move a night to another user. Nobody can delete a night from the app.
+- You can add stops and photos only to your own nights. Stops and photos can't be edited or deleted from the app.
+
+**follows**
+- You can follow, unfollow and list only your own follows. You can't follow yourself, and you can't see who follows other people.
+
+**invites**
+- The app has no direct access. `redeem_invite` writes the row on the server.
+
+**Functions the app calls**
+- `code_is_valid(code)`: anyone can call it. It returns only yes or no, never a user id, and returns false on any error.
+- `username_is_available(name)`: anyone can call it. An empty name returns false.
+- `redeem_invite(code)`: logged-in users only. It runs right after signup, finds the inviter, records the invite, and makes the new user follow the inviter. The follow goes one way only.
+- `match_contacts(phones)`: logged-in users only. Exact matches, at most 300 numbers, and numbers with fewer than 7 digits are ignored. It never returns a phone number. It still answers "is this exact number registered?", so someone with an account can check whether a number they already know uses Lore. It doesn't reveal anything else about that person.
+- `inviter_for_code` is deleted.
+
+**Profile insert trigger**
+- A profile can be created only if an invite row exists for that user, which means `redeem_invite` must already have succeeded.
+- **Debug `LOREDEV` signups fail once this trigger exists.** The app skips `redeem_invite` for the dev code, so the profile insert is rejected. To test signups, use a real invite code.
+- The same rule applies to profiles added from the dashboard. Insert the `invites` row first.
+
+**Invite codes**
+- Four-digit codes could be brute-forced. The trigger now ignores the code the app sends and writes a random 20-character code (about 100 bits). The app caches the code the server returns.
+- Existing users keep their old short codes, which can still be guessed. To replace them, run this separately. Any code someone has already shared will stop working:
+  ```sql
+  update public.users
+  set invite_code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 20))
+  where length(invite_code) < 16;
+  ```
+
+**Storage**
+- `avatars` and `night-photos`: a logged-in user can upload only inside a folder named with their own user id. Only avatars can be overwritten. Anonymous users can't upload.
+- The migration drops write policies on those two buckets that allow anyone (`true`) or anonymous users. That includes catch-all policies with no bucket check, because those apply to every bucket. It also drops open read policies on `night-photos`. It lists anything it dropped or kept in NOTICE and WARNING lines. Policies for other buckets aren't dropped.
+- Reading from `night-photos` is allowed for the folder owner, or for anyone who can see the night named by the second folder. A second folder that isn't a night id can only be read by its owner.
+- **While the bucket is public, the read rule does nothing.** A public bucket serves every file to anyone with the URL and ignores read policies. See the manual step below.
+
+## What breaks for older app builds
+
+After the migration runs, any build without this PR's Swift changes will:
+
+- **show no author names in the feed.** The old feed query loads authors through `users(username)`, and that now returns only your own row. This is fixed once this PR's build is the one people have.
+- fail every signup (`inviter_for_code` is gone and the profile insert needs an invite),
+- return nothing from search and contact matching, and
+- fail sign-in on a fresh login (it read `users` anonymously).
+
+The new build needs the migration (it calls the new functions). Run the migration as close to the release as you can.
+
+The feed's `user_id` filter is unchanged. Showing tagged nights in the feed is another branch.
+
+## Before you apply: take a snapshot
+
+The migration deletes the old `code_is_valid` and `inviter_for_code` and every old policy on these tables. **Their old definitions can't be recovered afterwards.** Run each query below in the SQL editor and save the results (download CSV) before you run the migration.
+
+```sql
+-- 1. Bodies of every function this migration drops or replaces
+select p.oid::regprocedure as signature, pg_get_functiondef(p.oid) as definition
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname in ('code_is_valid', 'inviter_for_code', 'redeem_invite',
+                    'username_is_available', 'match_contacts', 'can_see_night',
+                    'users_require_invite');
+
+-- 2. Every policy on public tables and on storage.objects
+select schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
+from pg_policies
+where schemaname = 'public' or (schemaname = 'storage' and tablename = 'objects')
+order by schemaname, tablename, policyname;
+
+-- 3. Which tables had RLS on
+select c.relname, c.relrowsecurity, c.relforcerowsecurity
+from pg_class c
+where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+order by c.relname;
+
+-- 4. Table grants for the client roles
+select table_name, grantee, privilege_type
+from information_schema.role_table_grants
+where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC')
+order by table_name, grantee, privilege_type;
+
+-- 5. Bucket settings
+select id, public from storage.buckets;
+```
+
+Also run these two checks:
+
+```sql
+-- invites.invitee_id and follows.follower_id must NOT reference public.users.
+-- redeem_invite runs before the profile row exists. If invitee_id references
+-- public.users, every signup fails. If follower_id does, the inviter follow is
+-- skipped (logged as a warning).
+select conrelid::regclass as tbl, conname, pg_get_constraintdef(oid)
+from pg_constraint
+where contype = 'f' and conrelid in ('public.invites'::regclass, 'public.follows'::regclass);
+
+-- invite_code must hold 20 characters.
+select data_type, character_maximum_length
+from information_schema.columns
+where table_schema = 'public' and table_name = 'users' and column_name = 'invite_code';
+```
+
+## How to apply
+
+1. Take the snapshot above.
+2. Open the Supabase dashboard, go to the SQL editor, paste the whole migration file, and run it. It runs as one transaction, so if any statement fails, nothing changes.
+3. Read the output for `NOTICE` and `WARNING` lines. They list storage policies that were dropped or kept, and tables with policies this file doesn't manage.
+4. The file can safely be run again. **Re-run it after friend-tagging creates `night_tags`.** That adds the tag rule (only the night's owner can tag), and tagged users can then read the night.
+
+### Separate manual step: make night photos private
+
+Do this **only after the app build from this PR is the one you're shipping.** Older builds load photos by public URL, so their photos break once the bucket is private.
+
+```sql
+update storage.buckets set public = false where id = 'night-photos';
+```
+
+Until you run this, anyone with a photo URL can open it, because a public bucket ignores read policies. The new app asks for signed URLs that last one hour and falls back to the public URL, so it works before and after this step. Avatars stay public.
+
+## How to test
+
+Use the SQL editor. Replace the ids with real ones: A is a user, B is someone A follows, C is someone A does not follow. Each block ends with `rollback`, so nothing is saved.
+
+```sql
+-- Anonymous visitor
+begin;
+set local role anon;
+select public.code_is_valid('NOT-A-CODE');        -- false
+select public.username_is_available('');          -- false
+select public.username_is_available('someone_new_123'); -- true
+select * from public.users;                        -- ERROR: permission denied
+rollback;
+
+-- Logged in as A
+begin;
+select set_config('request.jwt.claims', '{"sub":"<A_ID>","role":"authenticated"}', true);
+set local role authenticated;
+select id, phone, invite_code from public.users;   -- only A's row
+select count(*) from public.public_profiles;       -- everyone
+select count(*) from public.nights where user_id = '<B_ID>';  -- B's nights
+select count(*) from public.nights where user_id = '<C_ID>';  -- 0
+select public.can_see_night('<A_NIGHT_ID>');       -- true
+select public.can_see_night('<C_NIGHT_ID>');       -- false
+select * from public.match_contacts(array['<B_PHONE>', '123']); -- B, without phone
+select * from public.invites;                      -- ERROR: permission denied
+rollback;
+
+-- Logged in as A: writes that must fail (run one at a time; each error ends the block)
+begin;
+select set_config('request.jwt.claims', '{"sub":"<A_ID>","role":"authenticated"}', true);
+set local role authenticated;
+insert into public.follows (follower_id, following_id) values ('<A_ID>', '<A_ID>');  -- violates policy
+-- update public.users set phone = '1' where id = '<A_ID>';                         -- permission denied
+-- update public.nights set user_id = '<B_ID>' where id = '<A_NIGHT_ID>';           -- violates policy
+-- insert into public.stops (night_id, name, category, highlight) values ('<C_NIGHT_ID>', 'x', 'food', false); -- violates policy
+rollback;
+```
+
+In the app (new build):
+
+1. Sign up with a friend's real code. The profile is created, you follow the friend, and your invite code is 20 characters.
+2. Sign up with a made-up code. You get an error.
+3. Sign out, then sign in again.
+4. In the feed, author names and photos show.
+5. Search and contact suggestions work and show no phone numbers.
+6. Post a night with stops and photos, then change your avatar.
+7. Make the bucket private (manual step above) and check that feed photos still load.
+8. Try a Debug signup with `LOREDEV`. It fails, which is expected.
+
+## Rollback
+
+**Rolling back reopens the data.** Anyone holding the anon key could again read every phone number and invite code and write as other users. Do it only to get the app working again, and plan to re-apply.
+
+The old function bodies and old policies can't be restored from the migration. You need the snapshot you took. If you skipped it, they are gone.
+
+```sql
+begin;
+drop trigger if exists users_require_invite on public.users;
+
+-- Reopens these tables to everyone holding the anon key.
+alter table public.users        disable row level security;
+alter table public.invites      disable row level security;
+alter table public.follows      disable row level security;
+alter table public.nights       disable row level security;
+alter table public.stops        disable row level security;
+alter table public.night_photos disable row level security;
+grant all on public.users, public.invites, public.follows,
+             public.nights, public.stops, public.night_photos
+  to anon, authenticated;
+commit;
+```
+
+Then, from the snapshot:
+
+- re-create the old `code_is_valid` and `inviter_for_code` (snapshot 1),
+- re-create the old policies (snapshot 2), including the storage ones, and drop the `lore_*` storage policies,
+- turn RLS back off for any other table that had it off before (snapshot 3), and
+- set `storage.buckets.public` back if you changed it (snapshot 5).
+
+If the new app build is live, keep `public_profiles`, `redeem_invite`, `username_is_available` and `match_contacts`, because the new app calls them.

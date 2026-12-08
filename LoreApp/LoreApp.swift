@@ -14,9 +14,8 @@ struct LoreApp: App {
                     LoginView(auth: auth)
                 }
             }
-            .preferredColorScheme(.light)
-            .tint(Theme.rose)
-            .foregroundColor(Theme.ink)
+            .tint(Theme.accent)
+            .foregroundColor(Theme.text)
             .onOpenURL { url in handleInvite(url) }
             .task {
                 if auth.isLoggedIn {

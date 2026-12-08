@@ -6,15 +6,24 @@ struct NightsView: View {
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
+    @State private var tagFetch: NightTagFetch = .idle
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
+
+    /// Only nights with uuid ids can have tags in `night_tags`.
+    private var serverNightIds: [String] { rows.map(\.id).filter(SupabaseAPI.isUUID) }
+
+    private func taggedFriends(_ ev: Evening) -> [SBFriend] {
+        tagFetch.friends(on: ev.id, local: model.db.nightTags[ev.id] ?? [])
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             SectionLabel(n: rows.count, unit: "nights")
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: model.eveningScores[ev.id],
-                          db: model.db, fresh: model.justAdded == ev.id)
+                          db: model.db, fresh: model.justAdded == ev.id,
+                          tagged: taggedFriends(ev))
                     .onTapGesture { editingId = ev.id }
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 6) {
@@ -40,6 +49,10 @@ struct NightsView: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 90)
+        .task(id: serverNightIds) {
+            guard !serverNightIds.isEmpty else { return }
+            tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+        }
         .overlay {
             if preparingShare {
                 ProgressView().padding(20).background(.ultraThinMaterial).cornerRadius(14)
@@ -96,6 +109,8 @@ struct NightCard: View {
     let score: Double?
     let db: AppDatabase
     let fresh: Bool
+    /// Lore accounts tagged on this night or one of its stops.
+    var tagged: [SBFriend] = []
 
     var body: some View {
         let band = bandForScore(score)
@@ -122,6 +137,9 @@ struct NightCard: View {
                  Text(ev.person).foregroundColor(Theme.wine).fontWeight(.semibold) +
                  Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.muted))
                     .font(.system(size: 12))
+                if !tagged.isEmpty {
+                    TaggedFriendsRow(friends: tagged).padding(.top, 4)
+                }
                 FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
             }
             Spacer(minLength: 0)

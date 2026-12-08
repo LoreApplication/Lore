@@ -6,6 +6,10 @@ import SwiftUI
 /// This replaces the old numbered stop list entirely.
 struct TimelineSection: View {
     @Binding var stops: [StopDraft]
+    /// The friend tagged at each stop, keyed by `StopDraft.tmpId`. When set (the
+    /// add flow), every card gets a control to tag one followed friend there.
+    var stopTags: Binding<[String: SBFriend]>? = nil
+    @State private var taggingStop: StopRef? = nil
 
     /// Indices into `stops`, sorted into night order (after-midnight hours last).
     private var orderedIndices: [Int] {
@@ -19,14 +23,44 @@ struct TimelineSection: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(orderedIndices.enumerated()), id: \.element) { pos, idx in
+                let tmpId = stops[idx].tmpId
                 TimelineStopCard(
                     isFirst: pos == 0,
                     isLast: pos == orderedIndices.count - 1,
                     stop: binding(for: idx),
-                    onRemove: { removeStop(at: idx) }
+                    onRemove: { removeStop(at: idx) },
+                    tag: tagBinding(for: tmpId),
+                    onTag: { taggingStop = StopRef(id: tmpId) }
                 )
             }
         }
+        .sheet(item: $taggingStop) { ref in
+            FriendPicker(title: "Who was at \(stopName(ref.id))?",
+                         selection: pickerSelection(for: ref.id), single: true)
+        }
+    }
+
+    private func tagBinding(for tmpId: String) -> Binding<SBFriend?>? {
+        guard let tags = stopTags else { return nil }
+        return Binding(get: { tags.wrappedValue[tmpId] },
+                       set: { tags.wrappedValue[tmpId] = $0 })
+    }
+
+    /// The picker works on a list; a stop holds at most one friend.
+    private func pickerSelection(for tmpId: String) -> Binding<[SBFriend]> {
+        Binding(
+            get: {
+                guard let friend = stopTags?.wrappedValue[tmpId] else { return [] }
+                return [friend]
+            },
+            set: { picked in
+                if let tags = stopTags { tags.wrappedValue[tmpId] = picked.first }
+            }
+        )
+    }
+
+    private func stopName(_ tmpId: String) -> String {
+        stops.first { $0.tmpId == tmpId }?.name ?? "this stop"
     }
 
     private func binding(for index: Int) -> Binding<StopDraft> {
@@ -40,7 +74,12 @@ struct TimelineSection: View {
         guard stops.indices.contains(index) else { return }
         let id = stops[index].tmpId
         stops.removeAll { $0.tmpId == id }
+        if let tags = stopTags { tags.wrappedValue[id] = nil }
     }
+}
+
+private struct StopRef: Identifiable {
+    let id: String
 }
 
 private struct TimelineStopCard: View {
@@ -48,6 +87,9 @@ private struct TimelineStopCard: View {
     let isLast: Bool
     @Binding var stop: StopDraft
     let onRemove: () -> Void
+    /// The friend tagged at this stop; nil hides the tag control (EditNightView).
+    var tag: Binding<SBFriend?>? = nil
+    var onTag: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -101,6 +143,10 @@ private struct TimelineStopCard: View {
 
                 // Time control — tap − / + for 15-min steps, drag the pill to scrub.
                 TimeStepper(minutes: $stop.timeMinutes)
+
+                if let tag {
+                    StopTagControl(tagged: tag, onPick: onTag)
+                }
             }
             .padding(12)
             .background(Color.white)

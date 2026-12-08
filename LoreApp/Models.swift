@@ -64,6 +64,14 @@ struct Evening: Identifiable, Codable {
     var stopIds: [String]
 }
 
+/// A Lore account tagged on a night, or on one of its stops. `stopId` is nil
+/// for the whole night; otherwise the stop's venue id on a local night, or its
+/// `stops.id` on a tag read back from the server.
+struct NightTag: Hashable {
+    let friend: SBFriend
+    let stopId: String?
+}
+
 final class IDGen {
     static var n = 1000
     static func next() -> String { n += 1; return "id\(n)" }
@@ -76,6 +84,8 @@ struct AppDatabase {
     var highlights: Set<String> = []
     var eveningRank: [String] = []
     var eveningBucket: [String: Bucket] = [:]
+    /// Friend tags by evening id. The only copy for nights whose id isn't a uuid.
+    var nightTags: [String: [NightTag]] = [:]
 }
 
 /// Given an ordered (best -> worst, bucket-contiguous) list of (id, bucket), returns id -> score.

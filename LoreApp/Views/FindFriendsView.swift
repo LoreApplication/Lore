@@ -53,11 +53,17 @@ struct FindFriendsView: View {
                         .onChange(of: query) { _, q in runSearch(q) }
                     if loading { ProgressView().scaleEffect(0.7).padding(.trailing, 10) }
                 }
-                .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 12)
+                .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceMD)
 
                 if let error = error {
-                    Text(error).font(.system(size: 12.5)).foregroundColor(Theme.rose)
-                        .padding(.horizontal, 16).padding(.bottom, 8)
+                    Text(error).font(Theme.caption).foregroundColor(Theme.accent)
+                        .padding(.horizontal, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
+                }
+
+                // Following someone is when a notification starts to mean something.
+                if !following.isEmpty {
+                    NotificationPrompt(dismissible: false)
+                        .padding(.horizontal, 16).padding(.bottom, 12)
                 }
 
                 // Search results take over when typing
@@ -76,7 +82,7 @@ struct FindFriendsView: View {
                 inviteSection
             }
         }
-        .background(Theme.paper)
+        .background(Theme.background)
         .onAppear {
             canText = MessageComposer.canSendText
             contactState = ContactSync.permissionStatus()
@@ -104,42 +110,42 @@ struct FindFriendsView: View {
     @ViewBuilder
     private var contactsSection: some View {
         HStack(spacing: 6) {
-            Image(systemName: "person.2.fill").font(.system(size: 12)).foregroundColor(Theme.rose)
+            Image(systemName: "person.2.fill").font(Theme.caption).foregroundColor(Theme.accent)
             Text("SUGGESTED FROM CONTACTS")
-                .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.muted)
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             Spacer()
             if syncing { ProgressView().scaleEffect(0.6) }
         }
-        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
 
         switch contactState {
         case .notDetermined:
-            VStack(spacing: 12) {
+            VStack(spacing: Theme.spaceMD) {
                 Image(systemName: "person.crop.circle.badge.questionmark")
-                    .font(.system(size: 30)).foregroundColor(Theme.line)
+                    .font(Theme.display).foregroundColor(Theme.border)
                 Text("Find friends already on Lore from your contacts, and invite the ones who aren't.")
-                    .font(.system(size: 13.5)).foregroundColor(Theme.muted)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                 Button(action: { Task { await requestAndSync() } }) {
                     Text("Sync contacts")
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                         .padding(.horizontal, 20).padding(.vertical, 10)
-                        .background(Theme.rose).cornerRadius(22)
+                        .background(Theme.accent).cornerRadius(Theme.radiusLG)
                 }
                 Text("Your contacts are matched privately and never posted.")
-                    .font(.system(size: 10.5)).foregroundColor(Theme.muted)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, 24)
+            .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
 
         case .denied:
-            VStack(spacing: 8) {
+            VStack(spacing: Theme.spaceSM) {
                 Image(systemName: "person.crop.circle.badge.xmark")
-                    .font(.system(size: 26)).foregroundColor(Theme.line)
+                    .font(Theme.display).foregroundColor(Theme.border)
                 Text("Contact access is off. Enable it in Settings → Lore → Contacts to find friends.")
-                    .font(.system(size: 13)).foregroundColor(Theme.muted)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, 24)
+            .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
 
         case .granted:
             if suggested.isEmpty && !syncing {
@@ -162,9 +168,9 @@ struct FindFriendsView: View {
     @ViewBuilder
     private var inviteSection: some View {
         HStack(spacing: 6) {
-            Image(systemName: "envelope.fill").font(.system(size: 12)).foregroundColor(Theme.rose)
+            Image(systemName: "envelope.fill").font(.system(size: 12)).foregroundColor(Theme.accent)
             Text("INVITE TO LORE")
-                .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.muted)
+                .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textSecondary)
             Spacer()
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 4)
@@ -174,15 +180,15 @@ struct FindFriendsView: View {
             Button(action: { invite(nil) }) {
                 HStack(spacing: 12) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.rose)
+                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.accent)
                         .frame(width: 38, height: 38)
-                        .background(Theme.blush).clipShape(Circle())
+                        .background(Theme.accentWash).clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(canText ? "Text an invite" : "Share your invite")
-                            .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.ink)
+                            .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
                         if let code = inviteCode {
                             Text("Invite code \(code)")
-                                .font(.system(size: 12)).foregroundColor(Theme.muted)
+                                .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
                         }
                     }
                     Spacer()
@@ -194,7 +200,7 @@ struct FindFriendsView: View {
             noteLine(for: Self.anyoneRow)
         }
         .padding(.vertical, 12).padding(.horizontal, 16)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
 
         ForEach(filteredInvitable) { contact in contactRow(contact) }
     }
@@ -207,15 +213,15 @@ struct FindFriendsView: View {
                 // Not a Lore avatar: this person isn't on Lore yet.
                 Text(String(contact.name.first(where: { $0.isLetter }) ?? "#").uppercased())
                     .font(.system(size: 38 * 0.4, weight: .bold, design: .serif))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
                     .frame(width: 38, height: 38)
-                    .background(Theme.blush).clipShape(Circle())
+                    .background(Theme.accentWash).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(contact.name)
-                        .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.ink)
+                        .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
                     if contact.name != contact.phone {
                         Text(contact.phone)
-                            .font(.system(size: 12)).foregroundColor(Theme.muted)
+                            .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -226,9 +232,9 @@ struct FindFriendsView: View {
                     Button(action: { invite(contact) }) {
                         Text(done ? "Invited" : "Invite")
                             .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(done ? Theme.muted : Theme.rose)
+                            .foregroundColor(done ? Theme.textSecondary : Theme.accent)
                             .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(done ? Theme.line : Theme.blush)
+                            .background(done ? Theme.border : Theme.accentWash)
                             .clipShape(Capsule())
                             .fixedSize()
                     }
@@ -237,7 +243,7 @@ struct FindFriendsView: View {
             noteLine(for: contact.id)
         }
         .padding(.vertical, 12).padding(.horizontal, 16)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
     @ViewBuilder
@@ -245,7 +251,7 @@ struct FindFriendsView: View {
         if let note = inviteNote, note.rowId == rowId {
             Text(note.text)
                 .font(.system(size: 12.5))
-                .foregroundColor(note.blocking ? Theme.rose : Theme.muted)
+                .foregroundColor(note.blocking ? Theme.accent : Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -254,37 +260,37 @@ struct FindFriendsView: View {
 
     @ViewBuilder
     private func row(_ user: SBProfile) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.spaceMD) {
             AvatarView(url: user.avatarUrl,
                        initial: String(user.username.prefix(1)).uppercased(),
-                       size: 38, bg: Theme.wine)
+                       size: 38, bg: Theme.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                    .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.ink)
-                Text("@\(user.username)").font(.system(size: 12)).foregroundColor(Theme.muted)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             Spacer()
             let isF = following.contains(user.id)
             Button(action: { toggleFollow(user) }) {
                 Text(isF ? "Following" : "Follow")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(isF ? Theme.muted : .white)
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(isF ? Theme.textSecondary : Theme.onAccent)
                     .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(isF ? Theme.line : Theme.rose)
-                    .cornerRadius(20)
+                    .background(isF ? Theme.border : Theme.accent)
+                    .cornerRadius(Theme.radiusLG)
             }
         }
-        .padding(.vertical, 12).padding(.horizontal, 16)
-        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+        .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
     private func emptyState(icon: String, text: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 26)).foregroundColor(Theme.line)
-            Text(text).font(.system(size: 13.5)).foregroundColor(Theme.muted)
+        VStack(spacing: Theme.spaceSM) {
+            Image(systemName: icon).font(Theme.display).foregroundColor(Theme.border)
+            Text(text).font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, Theme.spaceXL)
     }
 
     // MARK: Actions

@@ -32,6 +32,7 @@ struct RevealStopInfo {
     let subtype: String?
     let score: Double?
     let highlight: Bool
+    let bucket: Bucket?
 }
 
 struct RevealResult {
@@ -42,6 +43,24 @@ struct RevealResult {
     let stops: [RevealStopInfo]
     let person: String
     let title: String
+    let bucket: Bucket?
+    /// False until enough nights are ranked (`minRankedBeforeScores`).
+    let showNightScore: Bool
+    /// False until enough stops are ranked (`minRankedBeforeScores`).
+    let showStopScores: Bool
+}
+
+/// Something already in the user's lists that is being ranked again.
+enum RerankTarget: Equatable, Identifiable {
+    case night(String)
+    case stop(String)
+
+    var id: String {
+        switch self {
+        case .night(let i): return "night:\(i)"
+        case .stop(let i): return "stop:\(i)"
+        }
+    }
 }
 
 struct CardData {
@@ -70,9 +89,16 @@ final class RankSession: ObservableObject {
     private var bucketBeforeSearch: Bucket? = nil
     var agg: Double = 0
     var seedBucket: Bucket = .fine
+    /// Settings for the comparison engine. Tests may pin `allowRerank` here.
+    var engineConfig: RankingConfig = .standard
 
     let flowTitle: String
     let flowPerson: String
+
+    /// Set when this session re-ranks an existing night or stop instead of logging a new night.
+    let rerankTarget: RerankTarget?
+    /// The item's bucket when the re-rank opened (nil if it was never ranked).
+    let originalBucket: Bucket?
 
     init(flow: FlowState, db: AppDatabase) {
         work = db
@@ -80,6 +106,8 @@ final class RankSession: ObservableObject {
         eveningId = IDGen.next()
         flowTitle = flow.title
         flowPerson = flow.person
+        rerankTarget = nil
+        originalBucket = nil
 
         var stopIds: [String] = []
         // Order stops along the night's timeline (after-midnight hours last).
@@ -98,6 +126,57 @@ final class RankSession: ObservableObject {
         }
         work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
     }
+
+    /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).
+    /// Works on a copy of `db`: nothing is saved until `finished`, so closing early, or
+    /// undoing back to the bucket step, leaves the original order, buckets and scores as they were.
+    init(rerank target: RerankTarget, db: AppDatabase) {
+        work = db
+        for c in Category.allCases where work.catRanks[c] == nil { work.catRanks[c] = [] }
+        rerankTarget = target
+        switch target {
+        case .night(let id):
+            let ev = db.evenings[id]
+            eveningId = id
+            flowTitle = ev?.title ?? ""
+            flowPerson = ev?.person ?? ""
+            originalBucket = db.eveningBucket[id]
+        case .stop(let sid):
+            let v = db.items[sid]
+            let ev = v.flatMap { db.evenings[$0.eveningId] }
+            eveningId = v?.eveningId ?? ""
+            flowTitle = ev?.title ?? ""
+            flowPerson = ev?.person ?? ""
+            originalBucket = v?.bucket
+            if let v = v { newStops = [(v.id, v.category)] }
+        }
+        if case .night = target {
+            stage = "evening"
+            mode = "eveningTriage"
+        }
+        if let b = originalBucket { seedBucket = b }
+    }
+
+    /// False when the item to re-rank is not in the database (nothing to show).
+    var isValid: Bool {
+        switch rerankTarget {
+        case .night(let id)?: return work.evenings[id] != nil
+        case .stop?: return !newStops.isEmpty
+        case nil: return true
+        }
+    }
+
+    /// Where the item sits right now, e.g. "#3 of 12" or "#2 of 5 in Dinner".
+    var currentPositionText: String? {
+        guard isValid else { return nil }
+        let list = listFor()
+        guard let i = list.firstIndex(of: curId) else { return nil }
+        if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
+        return "#\(i + 1) of \(list.count)"
+    }
+
+    /// Stop scores in `work` are shown only once enough stops are ranked.
+    var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(work)) }
 
     var curId: String { stage == "venue" ? newStops[stopIdx].id : eveningId }
     var curCategory: Category? { stage == "venue" ? newStops[stopIdx].category : nil }
@@ -146,7 +225,7 @@ final class RankSession: ObservableObject {
         let current = rankedItems()
         bucketBeforeSearch = bucketOf(curId)
         setBucket(curId, bucket)
-        var e = RankingEngine(items: current, config: .standard)
+        var e = RankingEngine(items: current, config: engineConfig)
         let step = e.beginInsert(id: curId, bucket: bucket)
         engine = e
         handle(step)
@@ -211,6 +290,11 @@ final class RankSession: ObservableObject {
     }
 
     private func advance() {
+        // A re-rank places one item and is done; the caller saves `work`.
+        if rerankTarget != nil {
+            finished = true
+            return
+        }
         if stage == "venue" {
             if stopIdx < newStops.count - 1 {
                 stopIdx += 1
@@ -239,10 +323,14 @@ final class RankSession: ObservableObject {
         let stops = stopIds.map { sid -> RevealStopInfo in
             let v = work.items[sid]!
             return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
-                                   score: stopScores[sid], highlight: work.highlights.contains(sid))
+                                   score: stopScores[sid], highlight: work.highlights.contains(sid),
+                                   bucket: v.bucket)
         }
         result = RevealResult(nightScore: escores[eveningId] ?? 0, position: pos, total: work.eveningRank.count,
-                               aggregate: agg, stops: stops, person: flowPerson, title: flowTitle)
+                               aggregate: agg, stops: stops, person: flowPerson, title: flowTitle,
+                               bucket: work.eveningBucket[eveningId],
+                               showNightScore: scoresAreVisible(rankedCount: rankedNightCount(work), config: cfg),
+                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg))
         finished = true
     }
 

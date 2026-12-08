@@ -47,6 +47,13 @@ func bandForScore(_ s: Double?, config: RankingConfig = .standard) -> Band {
     return band(for: .meh, config: config)
 }
 
+/// Band to display. While scores are hidden the picked bucket is shown; once they are
+/// visible the band follows the number as before. With no bucket it falls back to the score.
+func displayBand(bucket: Bucket?, score: Double?, scoresVisible: Bool) -> Band {
+    if !scoresVisible, let b = bucket { return band(for: b) }
+    return bandForScore(score)
+}
+
 struct Venue: Identifiable, Codable {
     let id: String
     var name: String
@@ -152,6 +159,16 @@ func eveningScoresFor(_ db: AppDatabase, config: RankingConfig = .standard) -> [
         if let s = ev.serverScore { out[ev.id] = s }
     }
     return out
+}
+
+/// Nights that have a bucket (Loved / Fine / Meh). Counted separately from stops.
+func rankedNightCount(_ db: AppDatabase) -> Int {
+    db.evenings.keys.filter { db.eveningBucket[$0] != nil }.count
+}
+
+/// Stops that have a bucket, across every category. Counted separately from nights.
+func rankedStopCount(_ db: AppDatabase) -> Int {
+    db.items.values.filter { $0.bucket != nil }.count
 }
 
 /// All categories present, no nights. The starting point for a signed-in account.

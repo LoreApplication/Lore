@@ -10,6 +10,8 @@ struct EditNightView: View {
     @State private var date: String = ""
     @State private var stops: [StopDraft] = []
     @State private var loading = false
+    /// The night or stop being re-ranked (sheet). Re-rank saves on its own when it finishes.
+    @State private var rerank: RerankTarget? = nil
 
     // Add-a-stop state
     @State private var newName = ""
@@ -37,13 +39,50 @@ struct EditNightView: View {
                         .labelsHidden()
                     }
 
+                    // Where the night ranks, with Re-rank for the whole night
+                    if model.rerankEnabled, model.db.evenings[eveningId] != nil {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FieldLabel(label: "Ranking")
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(nightRankLine)
+                                        .font(.system(size: 16, weight: .semibold, design: .serif))
+                                        .foregroundColor(Theme.ink)
+                                    Text(nightBandLine)
+                                        .font(.system(size: 12)).foregroundColor(Theme.muted)
+                                }
+                                Spacer(minLength: 8)
+                                Button(action: { rerank = .night(eveningId) }) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "arrow.up.arrow.down").font(.system(size: 11, weight: .semibold))
+                                        Text("Re-rank night").font(.system(size: 13, weight: .semibold))
+                                    }
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 13).padding(.vertical, 8)
+                                    .background(Theme.rose)
+                                    .clipShape(Capsule())
+                                }
+                            }
+                            .padding(12)
+                            .background(Color.white).cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
+                        }
+                    }
+
                     // Existing stops, on the timeline
                     if !stops.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             FieldLabel(label: "Stops")
-                            Text("Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
+                            Text(model.rerankEnabled
+                                 ? "Set each stop's time with − / +, or drag the time to scrub. Star the highlight. Re-rank a stop within its category."
+                                 : "Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
                                 .font(.system(size: 11.5)).foregroundColor(Theme.muted)
-                            TimelineSection(stops: $stops)
+                            TimelineSection(
+                                stops: $stops,
+                                canRerank: { sid in model.rerankEnabled && model.db.items[sid] != nil },
+                                rankLabel: { sid in stopRankLine(sid) },
+                                onRerank: { sid in rerank = .stop(sid) }
+                            )
                         }
                     }
 
@@ -139,6 +178,41 @@ struct EditNightView: View {
             }
         }
         .onAppear { populate() }
+        .sheet(item: $rerank) { target in
+            RerankView(target: target, model: model,
+                       isPresented: Binding(
+                        get: { rerank != nil },
+                        set: { if !$0 { rerank = nil } }
+                       ))
+        }
+    }
+
+    // MARK: Rank lines
+
+    /// "#3 of 12" for this night in the user's nights list.
+    private var nightRankLine: String {
+        let list = model.db.eveningRank
+        guard model.db.eveningBucket[eveningId] != nil, let i = list.firstIndex(of: eveningId) else {
+            return "Not ranked yet"
+        }
+        return "#\(i + 1) of \(list.count) nights"
+    }
+
+    /// The night's bucket, plus its score once night scores are unlocked.
+    private var nightBandLine: String {
+        guard let b = model.db.eveningBucket[eveningId] else { return "Re-rank to place it" }
+        let label = band(for: b).label
+        if model.nightScoresVisible, let s = model.eveningScores[eveningId] {
+            return "\(label) · \(String(format: "%.1f", s))"
+        }
+        return label
+    }
+
+    /// "#2 in Dinner · Loved it" for a stop, within its category list.
+    private func stopRankLine(_ sid: String) -> String? {
+        guard let v = model.db.items[sid], let b = v.bucket,
+              let i = (model.db.catRanks[v.category] ?? []).firstIndex(of: sid) else { return nil }
+        return "#\(i + 1) in \(v.category.label) · \(band(for: b).label)"
     }
 
     private func populate() {

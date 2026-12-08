@@ -36,8 +36,16 @@ struct RankingConfig: Equatable {
     var recencyFadeDays: Double = 365
     /// Extra bump from a friend signal. 0 means friends do not change scores. Raising it increases the score when a friend factor is supplied. The app currently supplies 0 for every row because that signal does not exist yet.
     var friendWeight: Double = 0
-    /// Re-ranking something already in the list. 0 means starting a ranking for an id that is already ranked does nothing. 1 removes it and ranks it again in the bucket you pick.
-    var allowRerank: Int = 0
+    /// Re-rank switch. 1 means re-rank is on: you can pull a night or stop you already ranked
+    /// out of its spot and rank it again (pick Loved / Fine / Meh, then compare it with the others).
+    /// 0 turns re-rank off: the Re-rank buttons are hidden, and starting a ranking for something
+    /// already in the list leaves it exactly where it is.
+    var allowRerank: Int = 1
+    /// How many nights you must rank before night scores (like 8.4) appear, and separately how many
+    /// stops before stop scores appear. Until then the app shows only the order (#1, #2…) and
+    /// Loved / Fine / Meh. Raising it keeps numbers hidden longer. Lowering it shows them sooner.
+    /// 0 shows scores right away. Scores are still worked out and saved while hidden.
+    var minRankedBeforeScores: Int = 10
     /// Lowest number a score is allowed to show, after weights. Raising it hides very low scores. Lowering it lets weights and Meh reach further down.
     var scoreFloor: Double = 0
     /// Highest number a score is allowed to show, after weights. Raising it lets a recency or friend bump go past 10. Lowering it caps even a perfect Loved score.
@@ -64,4 +72,15 @@ struct RankingConfig: Equatable {
             && recencyWeight >= 0 && friendWeight >= 0
             && scoreFloor < scoreCeiling
     }
+}
+
+/// The one rule for showing numeric scores: a list (nights, or stops) shows numbers once it
+/// holds at least `minRankedBeforeScores` ranked items. Pure, so it is unit-tested directly.
+func scoresAreVisible(rankedCount: Int, config: RankingConfig = .standard) -> Bool {
+    rankedCount >= config.minRankedBeforeScores
+}
+
+/// How many more items must be ranked before `scoresAreVisible` turns true (0 once it is).
+func rankedNeededForScores(rankedCount: Int, config: RankingConfig = .standard) -> Int {
+    max(0, config.minRankedBeforeScores - rankedCount)
 }

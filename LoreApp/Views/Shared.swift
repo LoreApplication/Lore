@@ -17,14 +17,46 @@ struct ScorePill: View {
     let score: Double?
     let band: Band
     var small: Bool = false
+    /// When true the number is replaced by the band label (Loved it / It was fine / Not great).
+    var hidden: Bool = false
     var body: some View {
-        Text(score != nil ? String(format: "%.1f", score!) : "—")
-            .font(.system(size: small ? 16 : 20, weight: .semibold, design: .serif))
-            .foregroundColor(band.color)
-            .frame(minWidth: small ? 40 : 50)
-            .padding(.vertical, small ? 3 : 6)
-            .background(band.color.opacity(0.08))
-            .cornerRadius(12)
+        if hidden {
+            Text(score != nil ? band.label : "—")
+                .font(.system(size: small ? 11.5 : 12.5, weight: .semibold))
+                .foregroundColor(band.color)
+                .lineLimit(1)
+                .padding(.horizontal, 9)
+                .frame(minWidth: small ? 40 : 50, minHeight: small ? 24 : 32)
+                .background(band.color.opacity(0.08))
+                .cornerRadius(12)
+        } else {
+            Text(score != nil ? String(format: "%.1f", score!) : "—")
+                .font(.system(size: small ? 16 : 20, weight: .semibold, design: .serif))
+                .foregroundColor(band.color)
+                .frame(minWidth: small ? 40 : 50)
+                .padding(.vertical, small ? 3 : 6)
+                .background(band.color.opacity(0.08))
+                .cornerRadius(12)
+        }
+    }
+}
+
+/// Small line telling the user how many more items unlock numeric scores on a list.
+struct ScoreUnlockHint: View {
+    let remaining: Int
+    /// Plural noun for the list, e.g. "nights" or "spots".
+    let unit: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "lock").font(.system(size: 10.5, weight: .semibold))
+            Text("Rank \(remaining) more \(remaining == 1 ? String(unit.dropLast()) : unit) to unlock scores")
+                .font(.system(size: 12))
+        }
+        .foregroundColor(Theme.wine)
+        .padding(.horizontal, 11).padding(.vertical, 6)
+        .background(Theme.blush)
+        .clipShape(Capsule())
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

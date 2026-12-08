@@ -6,6 +6,12 @@ import SwiftUI
 /// This replaces the old numbered stop list entirely.
 struct TimelineSection: View {
     @Binding var stops: [StopDraft]
+    /// Re-rank hooks, used by EditNightView. A stop gets a re-rank control (and a long-press
+    /// menu) only when `canRerank` says it is saved in the user's rankings.
+    var canRerank: (String) -> Bool = { _ in false }
+    /// Short rank line for a stop, e.g. "#2 in Dinner · Loved it".
+    var rankLabel: (String) -> String? = { _ in nil }
+    var onRerank: (String) -> Void = { _ in }
 
     /// Indices into `stops`, sorted into night order (after-midnight hours last).
     private var orderedIndices: [Int] {
@@ -19,11 +25,15 @@ struct TimelineSection: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(orderedIndices.enumerated()), id: \.element) { pos, idx in
+                let sid = stops[idx].tmpId
+                let rerankable = canRerank(sid)
                 TimelineStopCard(
                     isFirst: pos == 0,
                     isLast: pos == orderedIndices.count - 1,
                     stop: binding(for: idx),
-                    onRemove: { removeStop(at: idx) }
+                    onRemove: { removeStop(at: idx) },
+                    rankLabel: rerankable ? rankLabel(sid) : nil,
+                    onRerank: rerankable ? { onRerank(sid) } : nil
                 )
             }
         }
@@ -48,6 +58,9 @@ private struct TimelineStopCard: View {
     let isLast: Bool
     @Binding var stop: StopDraft
     let onRemove: () -> Void
+    var rankLabel: String? = nil
+    /// Nil hides the re-rank control and menu.
+    var onRerank: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -73,31 +86,57 @@ private struct TimelineStopCard: View {
 
             // Stop card
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text(stop.name)
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .foregroundColor(Theme.ink)
-                        .lineLimit(1)
-                    if stop.pending {
-                        ProgressView().scaleEffect(0.5)
-                    } else if let st = stop.subtype {
-                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                // Everything above the time control; the long-press menu lives here so it
+                // never competes with dragging the time.
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(stop.name)
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundColor(Theme.ink)
+                            .lineLimit(1)
+                        if stop.pending {
+                            ProgressView().scaleEffect(0.5)
+                        } else if let st = stop.subtype {
+                            Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.muted).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Button(action: { stop.highlight.toggle() }) {
+                            Image(systemName: stop.highlight ? "star.fill" : "star")
+                                .font(.system(size: 14))
+                                .foregroundColor(stop.highlight ? Theme.amber : Theme.line)
+                        }
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12)).foregroundColor(Theme.muted)
+                        }
                     }
-                    Spacer(minLength: 4)
-                    Button(action: { stop.highlight.toggle() }) {
-                        Image(systemName: stop.highlight ? "star.fill" : "star")
-                            .font(.system(size: 14))
-                            .foregroundColor(stop.highlight ? Theme.amber : Theme.line)
-                    }
-                    Button(action: onRemove) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 12)).foregroundColor(Theme.muted)
-                    }
-                }
 
-                if !stop.pending && (stop.area != nil || stop.price != nil) {
-                    PlaceMeta(area: stop.area, price: stop.price, compact: true)
+                    if !stop.pending && (stop.area != nil || stop.price != nil) {
+                        PlaceMeta(area: stop.area, price: stop.price, compact: true)
+                    }
+
+                    // Visible re-rank control (EditNightView only, saved stops only).
+                    if let onRerank = onRerank {
+                        HStack(spacing: 8) {
+                            Text(rankLabel ?? "Not ranked yet")
+                                .font(.system(size: 11.5)).foregroundColor(Theme.muted).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Button(action: onRerank) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold))
+                                    Text("Re-rank").font(.system(size: 11.5, weight: .semibold))
+                                }
+                                .foregroundColor(Theme.rose)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Theme.blush)
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 }
+                .contentShape(Rectangle())
+                .modifier(RerankMenu(onRerank: onRerank))
 
                 // Time control — tap − / + for 15-min steps, drag the pill to scrub.
                 TimeStepper(minutes: $stop.timeMinutes)
@@ -107,6 +146,23 @@ private struct TimelineStopCard: View {
             .cornerRadius(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line, lineWidth: 1))
             .padding(.bottom, isLast ? 0 : 10)
+        }
+    }
+}
+
+/// Long-press "Re-rank" menu, attached only when the stop can be re-ranked.
+private struct RerankMenu: ViewModifier {
+    let onRerank: (() -> Void)?
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onRerank = onRerank {
+            content.contextMenu {
+                Button(action: onRerank) {
+                    Label("Re-rank", systemImage: "arrow.up.arrow.down")
+                }
+            }
+        } else {
+            content
         }
     }
 }

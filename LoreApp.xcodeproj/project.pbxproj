@@ -42,6 +42,8 @@
 		RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKCFG0012FF7600100395BE1 /* RankingConfig.swift */; };
 		RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKENG0012FF7600100395BE1 /* RankingEngine.swift */; };
 		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
+		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
+		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -93,6 +95,8 @@
 		RKENG0012FF7600100395BE1 /* RankingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngine.swift; sourceTree = "<group>"; };
 		RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoreAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
+		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
+		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +147,7 @@
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
+				RRANK0012FF7600100395BE1 /* RerankView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -161,6 +166,7 @@
 			isa = PBXGroup;
 			children = (
 				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
+				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -321,6 +327,7 @@
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
 				RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */,
 				RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */,
+				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -329,6 +336,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
+				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

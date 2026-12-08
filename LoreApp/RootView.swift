@@ -20,6 +20,15 @@ final class AppModel: ObservableObject {
 
     var eveningScores: [String: Double] { eveningScoresFor(db, config: .standard) }
 
+    /// Night numbers unlock once enough nights are ranked; stops are counted separately.
+    var nightScoresVisible: Bool { scoresAreVisible(rankedCount: rankedNightCount(db), config: .standard) }
+    var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(db), config: .standard) }
+    var nightsToUnlockScores: Int { rankedNeededForScores(rankedCount: rankedNightCount(db), config: .standard) }
+    var stopsToUnlockScores: Int { rankedNeededForScores(rankedCount: rankedStopCount(db), config: .standard) }
+
+    /// Re-rank controls show only while `allowRerank` is on.
+    var rerankEnabled: Bool { RankingConfig.standard.allowRerank != 0 }
+
     var aggregate: [String: Double] {
         let vs = venueScores
         var out: [String: Double] = [:]
@@ -132,6 +141,37 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Saves a finished re-rank. Only the rank fields (night order and buckets, each
+    /// category's order, and stop buckets) are taken from `ranked`; scores recompute from
+    /// them. The server gets the same rows as any other save, through `syncRankPositions`.
+    func applyRerank(_ ranked: AppDatabase) {
+        var next = db
+        next.eveningRank = ranked.eveningRank
+        next.eveningBucket = ranked.eveningBucket
+        next.catRanks = ranked.catRanks
+        for (id, v) in ranked.items { next.items[id]?.bucket = v.bucket }
+
+        let unchanged = next.eveningRank == db.eveningRank
+            && next.eveningBucket == db.eveningBucket
+            && next.catRanks == db.catRanks
+            && next.items.mapValues { $0.bucket } == db.items.mapValues { $0.bucket }
+        guard !unchanged else { return }
+
+        db = next
+        localEditCount += 1
+
+        let (nightRows, stopRows) = rankRows(next)
+        Task { @MainActor in
+            var messages: [String] = []
+            do {
+                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+            self.report(messages)
+        }
+    }
+
     func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
         var next = db
         next.evenings[eveningId]?.title = title
@@ -210,7 +250,7 @@ struct RootView: View {
                     ScrollView {
                         Group {
                             switch tab {
-                            case .feed: FeedView()
+                            case .feed: FeedView(showScores: model.nightScoresVisible)
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }

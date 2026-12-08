@@ -179,6 +179,7 @@ struct LeaderboardSlot: View {
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
+    @State private var showShareCard = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
@@ -194,6 +195,14 @@ struct FeedPostCard: View {
                     Text(post.when).font(.system(size: 11.5)).foregroundColor(Theme.muted)
                 }
                 Spacer()
+                Button(action: { showShareCard = true }) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.muted)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.paper)
+                        .clipShape(Circle())
+                }
             }
             .padding(.bottom, 10)
 
@@ -246,6 +255,18 @@ struct FeedPostCard: View {
         .background(Theme.cream)
         .cornerRadius(16)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+        .sheet(isPresented: $showShareCard) {
+            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    private var shareData: ShareCardData {
+        ShareCardData(
+            title: post.title, person: post.person, score: post.score,
+            dateLabel: post.when,
+            venues: post.stops.map { (name: $0.name, category: $0.category) },
+            photoURLs: post.photoURLs
+        )
     }
 }
 

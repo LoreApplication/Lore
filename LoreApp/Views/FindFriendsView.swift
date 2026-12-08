@@ -29,6 +29,12 @@ struct FindFriendsView: View {
                         .padding(.horizontal, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
                 }
 
+                // Following someone is when a notification starts to mean something.
+                if !following.isEmpty {
+                    NotificationPrompt(dismissible: false)
+                        .padding(.horizontal, 16).padding(.bottom, 12)
+                }
+
                 // Search results take over when typing
                 if !query.isEmpty {
                     if results.isEmpty && !loading {

@@ -73,6 +73,9 @@ struct FeedView: View {
                 }
             }
 
+            // Offers push notifications; gone once iOS has an answer.
+            NotificationPrompt()
+
             // Suggested to follow (empty for now until contacts/graph populate)
             SuggestedRow(suggested: suggested, following: $followingSuggested)
 

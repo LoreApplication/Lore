@@ -1081,6 +1081,26 @@ final class SupabaseAPI {
                            prefer: "return=minimal")
     }
 
+    // MARK: Push notifications
+
+    /// Stores this device's APNs token for the signed-in user. Goes through a
+    /// database function so a token last used by another account on this
+    /// device moves to this one. Throws until the device_tokens migration is applied.
+    func registerDeviceToken(_ token: String, environment: String) async throws {
+        _ = try await call("/rest/v1/rpc/register_device_token", method: "POST",
+                           body: ["p_token": token, "p_environment": environment])
+    }
+
+    /// Removes this device's token at log out. Takes the access token as an
+    /// argument because the session is cleared before this request runs.
+    func deleteDeviceToken(_ token: String, bearer: String) async {
+        var rq = URLRequest(url: makeURL("/rest/v1/device_tokens", params: ["token": "eq.\(token)"]))
+        rq.httpMethod = "DELETE"
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        _ = try? await URLSession.shared.data(for: rq)
+    }
+
     // MARK: Want to do
 
     /// The signed-in user's want-to-do rows, newest first.

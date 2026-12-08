@@ -373,6 +373,38 @@ func normalizedPlaceName(_ name: String) -> String {
     name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
+/// How to read the JSON body of `username_is_available`.
+/// Only a JSON boolean is an answer. A missing function or any other body must not
+/// be reported as "already taken", or every name looks taken and sign-up never proceeds.
+enum UsernameAvailability: Equatable {
+    case available
+    case taken
+    case unreadable
+}
+
+func usernameAvailability(fromRPCBody data: Data) -> UsernameAvailability {
+    guard let available = try? JSONDecoder().decode(Bool.self, from: data) else {
+        return .unreadable
+    }
+    return available ? .available : .taken
+}
+
+/// Shown when the username RPC itself is missing. Sign-up stops; no account is created.
+let usernameCheckUnavailableMessage =
+    "Sign-up can't check usernames right now. Nothing was created. Try again in a few minutes."
+
+/// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
+func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
+    switch availability {
+    case .available:
+        return nil
+    case .taken:
+        return "Username '\(username)' is already taken."
+    case .unreadable:
+        return "We couldn't check that username. Nothing was created. Try again."
+    }
+}
+
 // MARK: - API Client
 
 final class SupabaseAPI {
@@ -422,6 +454,13 @@ final class SupabaseAPI {
         var isMissingColumn: Bool {
             if case .http(_, let code, _) = self { return code == "42703" || code == "PGRST204" }
             return false
+        }
+        /// PostgREST has no function with this name and argument (PGRST202), or Postgres
+        /// reports the function itself is undefined (42883).
+        var isMissingUsernameCheck: Bool {
+            guard case .http(let status, let code, let message) = self else { return false }
+            if code == "PGRST202" || code == "42883" { return true }
+            return status == 404 && message.localizedCaseInsensitiveContains("username_is_available")
         }
     }
 
@@ -506,10 +545,22 @@ final class SupabaseAPI {
         }
 
         // The users table is closed to anonymous reads; ask the server instead.
-        let availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
+        // Argument name is `name` and the body is a JSON boolean. A missing function
+        // used to surface as a raw server error, and a non-boolean body was reported
+        // as "already taken", so no username could get through.
+        let availData: Data
+        do {
+            availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
                                        body: ["name": username], authd: false)
-        guard (try? decode(Bool.self, availData)) == true else {
-            throw Err.api("Username '\(username)' is already taken.")
+        } catch let error as Err {
+            if error.isMissingUsernameCheck {
+                throw Err.api(usernameCheckUnavailableMessage)
+            }
+            throw error
+        }
+        let availability = usernameAvailability(fromRPCBody: availData)
+        if let message = usernameAvailabilityMessage(availability, username: username) {
+            throw Err.api(message)
         }
 
         let data = try await call("/auth/v1/signup", method: "POST",

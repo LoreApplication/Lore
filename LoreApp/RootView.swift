@@ -182,11 +182,23 @@ struct RootView: View {
         }
         .onAppear {
             let today = isoString(Date())
-            if lastDebriefDate != today {
+            if lastDebriefDate != today, shouldShowDebrief() {
                 lastDebriefDate = today
                 showDebrief = true
             }
         }
+    }
+
+    /// Only surface the morning debrief when there's something to debrief — a
+    /// night logged today or yesterday, or a location visit we detected — so it
+    /// never becomes a daily full-screen nag on quiet days.
+    @MainActor
+    private func shouldShowDebrief() -> Bool {
+        if LocationManager.shared.pendingVisit != nil { return true }
+        let cal = Calendar.current
+        let recent: Set<String> = [isoString(Date()),
+                                   isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
+        return model.db.evenings.values.contains { recent.contains($0.date) }
     }
 }
 

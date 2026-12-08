@@ -48,9 +48,8 @@ struct FeedView: View {
             // Suggested to follow (empty for now until contacts/graph populate)
             SuggestedRow(suggested: suggested, following: $followingSuggested)
 
-            if !usingMockData {
-                LeaderboardCard()
-            }
+            // Leaderboard hidden until it's backed by real data — the previous
+            // card showed hardcoded standings (fake people/counts) to real users.
 
             if isLoading {
                 ProgressView().padding(.vertical, 50)

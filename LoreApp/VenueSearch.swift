@@ -13,6 +13,12 @@ struct PlaceResult {
     /// Where the place is, once MapKit has resolved it. A typed name that never resolves keeps nil.
     var latitude: Double? = nil
     var longitude: Double? = nil
+    /// Same coordinate, under the names the want-to-do list uses.
+    var lat: Double? = nil
+    var lng: Double? = nil
+    /// MapKit has no stable place id on iOS 17 (`MKMapItem.identifier` is iOS 18),
+    /// so this stays nil for now.
+    var placeId: String? = nil
 }
 
 /// Maps Apple's point-of-interest categories onto our six app categories.
@@ -41,8 +47,10 @@ private func areaString(from placemark: CLPlacemark) -> String? {
 
 private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchCompletion? = nil) -> PlaceResult {
     let (cat, tag) = mapCategory(item.pointOfInterestCategory)
-    let coordinate = item.placemark.coordinate
-    let located = CLLocationCoordinate2DIsValid(coordinate)
+    let coord = item.placemark.coordinate
+    let hasCoord = CLLocationCoordinate2DIsValid(coord)
+    let lat = hasCoord ? coord.latitude : nil
+    let lng = hasCoord ? coord.longitude : nil
     return PlaceResult(
         name: item.name ?? completion?.title ?? "",
         category: cat,
@@ -50,8 +58,10 @@ private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchComplet
         area: areaString(from: item.placemark),
         price: nil,
         completion: completion,
-        latitude: located ? coordinate.latitude : nil,
-        longitude: located ? coordinate.longitude : nil
+        latitude: lat,
+        longitude: lng,
+        lat: lat,
+        lng: lng
     )
 }
 
@@ -126,5 +136,6 @@ func classifyVenue(_ name: String) async -> PlaceResult {
     let resolved = mapItemToResult(item)
     // keep the name the person actually typed rather than the matched venue's official name
     return PlaceResult(name: name, category: resolved.category, tag: resolved.tag, area: resolved.area, price: resolved.price, completion: nil,
-                       latitude: resolved.latitude, longitude: resolved.longitude)
+                       latitude: resolved.latitude, longitude: resolved.longitude,
+                       lat: resolved.lat, lng: resolved.lng, placeId: resolved.placeId)
 }

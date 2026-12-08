@@ -145,7 +145,7 @@ struct PlacesMapView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { isPresented = false }
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                 }
             }
         }
@@ -192,7 +192,7 @@ struct PlacesMapView: View {
                 note("Couldn't load places.")
                 Button("Try again") { attempt += 1 }
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundColor(Theme.rose)
+                    .foregroundColor(Theme.accent)
             }
         case .loaded:
             if pins.isEmpty {
@@ -208,7 +208,7 @@ struct PlacesMapView: View {
     private func note(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 12.5))
-            .foregroundColor(Theme.ink)
+            .foregroundColor(Theme.text)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -220,7 +220,7 @@ struct PlacesMapView: View {
                     Circle().fill(pinColor(for: bucket)).frame(width: 8, height: 8)
                     Text(BANDS[bucket]?.label ?? "")
                         .font(.system(size: 11.5))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                 }
             }
         }
@@ -290,14 +290,14 @@ private struct PlaceCallout: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pin.name)
                         .font(.system(size: 17, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.ink)
+                        .foregroundColor(Theme.text)
                         .lineLimit(1)
                     Text(pin.visits == 1 ? "1 visit" : "\(pin.visits) visits")
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(Theme.ink)
+                        .foregroundColor(Theme.text)
                     Text(nightLine)
                         .font(.system(size: 11.5))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -307,16 +307,16 @@ private struct PlaceCallout: View {
                         .foregroundColor(color)
                     Text(pin.bestScore == nil ? "no score" : "best")
                         .font(.system(size: 10.5))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Theme.muted)
+                    .foregroundColor(Theme.textSecondary)
             }
             .padding(14)
-            .background(Theme.cream)
+            .background(Theme.surface)
             .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16).padding(.bottom, 12)
@@ -349,10 +349,10 @@ private struct ServerNightSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(night.title)
                                 .font(.system(size: 22, weight: .semibold, design: .serif))
-                                .foregroundColor(Theme.ink)
+                                .foregroundColor(Theme.text)
                             Text(byline)
                                 .font(.system(size: 12.5))
-                                .foregroundColor(Theme.muted)
+                                .foregroundColor(Theme.textSecondary)
                         }
                         Spacer(minLength: 0)
                         ScorePill(score: night.score, band: bandForScore(night.score))
@@ -360,35 +360,35 @@ private struct ServerNightSheet: View {
 
                     Text("THE STOPS")
                         .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(Theme.muted)
+                        .foregroundColor(Theme.textSecondary)
                         .padding(.top, 20).padding(.bottom, 4)
 
                     if stops.isEmpty {
                         Text("No stops on this night.")
                             .font(.system(size: 13))
-                            .foregroundColor(Theme.muted)
+                            .foregroundColor(Theme.textSecondary)
                             .padding(.vertical, 10)
                     }
                     ForEach(Array(stops.enumerated()), id: \.offset) { _, stop in
                         let category = Category(rawValue: stop.category) ?? .other
                         HStack(spacing: 10) {
                             Image(systemName: category.icon)
-                                .foregroundColor(stop.highlight ? Theme.amber : Theme.rose)
+                                .foregroundColor(stop.highlight ? Theme.fine : Theme.accent)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 4) {
                                     Text(stop.name)
                                         .font(.system(size: 14.5, weight: .medium))
-                                        .foregroundColor(Theme.ink)
+                                        .foregroundColor(Theme.text)
                                     if let subtype = stop.subtype {
                                         Text("· \(subtype)")
                                             .font(.system(size: 12.5))
-                                            .foregroundColor(Theme.muted)
+                                            .foregroundColor(Theme.textSecondary)
                                     }
                                     if stop.highlight {
                                         Image(systemName: "star.fill")
                                             .font(.system(size: 10))
-                                            .foregroundColor(Theme.amber)
+                                            .foregroundColor(Theme.fine)
                                     }
                                 }
                                 PlaceMeta(area: stop.area, price: nil, compact: true)
@@ -396,18 +396,18 @@ private struct ServerNightSheet: View {
                             Spacer(minLength: 0)
                         }
                         .padding(.vertical, 10)
-                        .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)
+                        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
                     }
                 }
                 .padding(18)
             }
-            .background(Theme.paper.ignoresSafeArea())
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Night")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
-                        .foregroundColor(Theme.rose)
+                        .foregroundColor(Theme.accent)
                 }
             }
         }

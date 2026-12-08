@@ -30,17 +30,28 @@ struct Band {
     let color: Color
 }
 
-let BANDS: [Bucket: Band] = [
-    .loved: Band(key: .loved, label: "Loved it", hi: 10.0, lo: 7.0, color: Theme.rose),
-    .fine:  Band(key: .fine, label: "It was fine", hi: 6.9, lo: 4.0, color: Theme.amber),
-    .meh:   Band(key: .meh, label: "Not great", hi: 3.9, lo: 1.0, color: Theme.muted),
-]
+/// Label, color, and score range for a bucket. The range comes from `RankingConfig`.
+func band(for bucket: Bucket, config: RankingConfig = .standard) -> Band {
+    let r = config.range(for: bucket)
+    switch bucket {
+    case .loved: return Band(key: .loved, label: "Loved it", hi: r.high, lo: r.low, color: Theme.loved)
+    case .fine: return Band(key: .fine, label: "It was fine", hi: r.high, lo: r.low, color: Theme.fine)
+    case .meh: return Band(key: .meh, label: "Not great", hi: r.high, lo: r.low, color: Theme.meh)
+    }
+}
 
-func bandForScore(_ s: Double?) -> Band {
-    guard let s = s else { return BANDS[.fine]! }
-    if s >= 7 { return BANDS[.loved]! }
-    if s >= 4 { return BANDS[.fine]! }
-    return BANDS[.meh]!
+func bandForScore(_ s: Double?, config: RankingConfig = .standard) -> Band {
+    guard let s = s else { return band(for: .fine, config: config) }
+    if s >= config.lovedLow { return band(for: .loved, config: config) }
+    if s >= config.fineLow { return band(for: .fine, config: config) }
+    return band(for: .meh, config: config)
+}
+
+/// Band to display. While scores are hidden the picked bucket is shown; once they are
+/// visible the band follows the number as before. With no bucket it falls back to the score.
+func displayBand(bucket: Bucket?, score: Double?, scoresVisible: Bool) -> Band {
+    if !scoresVisible, let b = bucket { return band(for: b) }
+    return bandForScore(score)
 }
 
 struct Venue: Identifiable, Codable {
@@ -65,11 +76,20 @@ struct Evening: Identifiable, Codable {
     var person: String
     var date: String
     var stopIds: [String]
+    /// Score the server sent for a night that has no local bucket (legacy rows).
+    var serverScore: Double? = nil
+}
+
+/// A Lore account tagged on a night, or on one of its stops. `stopId` is nil
+/// for the whole night; otherwise the stop's venue id on a local night, or its
+/// `stops.id` on a tag read back from the server.
+struct NightTag: Hashable {
+    let friend: SBFriend
+    let stopId: String?
 }
 
 final class IDGen {
-    static var n = 1000
-    static func next() -> String { n += 1; return "id\(n)" }
+    static func next() -> String { UUID().uuidString.lowercased() }
 }
 
 struct AppDatabase {
@@ -79,35 +99,96 @@ struct AppDatabase {
     var highlights: Set<String> = []
     var eveningRank: [String] = []
     var eveningBucket: [String: Bucket] = [:]
+    /// Friend tags by evening id. The only copy for nights whose id isn't a uuid.
+    var nightTags: [String: [NightTag]] = [:]
 }
 
 /// Given an ordered (best -> worst, bucket-contiguous) list of (id, bucket), returns id -> score.
-func computeScores(_ ordered: [(id: String, bucket: Bucket)]) -> [String: Double] {
-    var counts: [Bucket: Int] = [.loved: 0, .fine: 0, .meh: 0]
-    for it in ordered { counts[it.bucket, default: 0] += 1 }
-    var seen: [Bucket: Int] = [.loved: 0, .fine: 0, .meh: 0]
+func computeScores(_ ordered: [(id: String, bucket: Bucket)],
+                   config: RankingConfig = .standard,
+                   recencyFactor: [String: Double] = [:]) -> [String: Double] {
+    RankingEngine.scores(items: ordered.map { RankedItem(id: $0.id, bucket: $0.bucket) },
+                         config: config, recencyFactor: recencyFactor, friendFactor: [:])
+}
+
+/// Score for every ranked stop in the database, per category list.
+/// A recency factor (from the parent night's date) is passed only when `recencyWeight != 0`.
+func venueScoresFor(_ db: AppDatabase, config: RankingConfig = .standard) -> [String: Double] {
     var out: [String: Double] = [:]
-    for it in ordered {
-        let band = BANDS[it.bucket]!
-        let k = counts[it.bucket] ?? 1
-        let j = seen[it.bucket] ?? 0
-        seen[it.bucket] = j + 1
-        let score = k <= 1 ? band.hi : band.hi - (band.hi - band.lo) * (Double(j) / Double(k))
-        out[it.id] = (score * 10).rounded() / 10
+    for (_, ids) in db.catRanks {
+        let ordered = ids.compactMap { id -> (id: String, bucket: Bucket)? in
+            guard let v = db.items[id], let b = v.bucket else { return nil }
+            return (id, b)
+        }
+        var recency: [String: Double] = [:]
+        if config.recencyWeight != 0 {
+            for it in ordered {
+                guard let v = db.items[it.id], let ev = db.evenings[v.eveningId] else { continue }
+                recency[it.id] = RankingEngine.recencyFactor(for: ev.date, config: config)
+            }
+        }
+        out.merge(computeScores(ordered, config: config, recencyFactor: recency)) { _, new in new }
     }
     return out
 }
 
-/// [start, end) range for a bucket within an ordered list.
-func bucketRange(_ ordered: [(id: String, bucket: Bucket)], _ bucket: Bucket) -> (Int, Int) {
-    let r = bucket.rank
-    var start = 0, end = 0
-    for it in ordered {
-        let ir = it.bucket.rank
-        if ir < r { start += 1 }
-        if ir <= r { end += 1 }
+/// Weighted stop average for one night ("its stops average" hint).
+func stopAverage(_ ev: Evening, scores: [String: Double], highlights: Set<String>,
+                 config: RankingConfig = .standard) -> Double {
+    var wsum = 0.0, w = 0.0
+    for sid in ev.stopIds {
+        let wt = highlights.contains(sid) ? config.highlightWeight : config.unhighlightedWeight
+        wsum += (scores[sid] ?? 0) * wt
+        w += wt
     }
-    return (start, end)
+    return w > 0 ? RankingEngine.roundScore(wsum / w, config: config) : 0
+}
+
+/// Night scores from bucket + rank, blended with the stop average when
+/// `nightScoreFromStopsWeight != 0`. Nights with no bucket keep their server score.
+func eveningScoresFor(_ db: AppDatabase, config: RankingConfig = .standard) -> [String: Double] {
+    let ordered = db.eveningRank.compactMap { id -> (id: String, bucket: Bucket)? in
+        guard let b = db.eveningBucket[id] else { return nil }
+        return (id, b)
+    }
+    var recency: [String: Double] = [:]
+    if config.recencyWeight != 0 {
+        for it in ordered {
+            if let ev = db.evenings[it.id] {
+                recency[it.id] = RankingEngine.recencyFactor(for: ev.date, config: config)
+            }
+        }
+    }
+    var out = computeScores(ordered, config: config, recencyFactor: recency)
+    if config.nightScoreFromStopsWeight != 0 {
+        let vs = venueScoresFor(db, config: config)
+        for (id, ranked) in out {
+            guard let ev = db.evenings[id] else { continue }
+            let avg = stopAverage(ev, scores: vs, highlights: db.highlights, config: config)
+            out[id] = RankingEngine.blendedNightScore(ranked: ranked, stopAverage: avg, config: config)
+        }
+    }
+    for ev in db.evenings.values where db.eveningBucket[ev.id] == nil {
+        if let s = ev.serverScore { out[ev.id] = s }
+    }
+    return out
+}
+
+/// Nights that have a bucket (Loved / Fine / Meh). Counted separately from stops.
+func rankedNightCount(_ db: AppDatabase) -> Int {
+    db.evenings.keys.filter { db.eveningBucket[$0] != nil }.count
+}
+
+/// Stops that have a bucket, across every category. Counted separately from nights.
+func rankedStopCount(_ db: AppDatabase) -> Int {
+    db.items.values.filter { $0.bucket != nil }.count
+}
+
+/// All categories present, no nights. The starting point for a signed-in account.
+func emptyDatabase() -> AppDatabase {
+    var db = AppDatabase()
+    for c in Category.allCases { db.catRanks[c] = [] }
+    return db
 }
 
 func seedDatabase() -> AppDatabase {

@@ -46,6 +46,7 @@
 		CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0C2FF7504400395BE1 /* SpotsView.swift */; };
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
+		CDC240010000000000000001 /* NightSocial.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDC240020000000000000001 /* NightSocial.swift */; };
 		CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD969FBF30C7ABB600090738 /* TimelineSection.swift */; };
 		CD3A7E0230D1F00000A1B2C3 /* PlacesMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3A7E0130D1F00000A1B2C3 /* PlacesMapView.swift */; };
 		CDFA00010000000000000001 /* FriendTagging.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDFA00020000000000000001 /* FriendTagging.swift */; };
@@ -103,6 +104,7 @@
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
+		CDC240020000000000000001 /* NightSocial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSocial.swift; sourceTree = "<group>"; };
 		CD969FBF30C7ABB600090738 /* TimelineSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSection.swift; sourceTree = "<group>"; };
 		CD3A7E0130D1F00000A1B2C3 /* PlacesMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesMapView.swift; sourceTree = "<group>"; };
 		CDFA00020000000000000001 /* FriendTagging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendTagging.swift; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
+				CDC240020000000000000001 /* NightSocial.swift */,
 				RRANK0012FF7600100395BE1 /* RerankView.swift */,
 				E2A6C08F3B154D7E96D4F1A9 /* WantToDoView.swift */,
 			);
@@ -364,6 +367,7 @@
 				CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */,
 				CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */,
 				CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */,
+				CDC240010000000000000001 /* NightSocial.swift in Sources */,
 				CD448A192FF7504400395BE1 /* FeedView.swift in Sources */,
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
 				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,

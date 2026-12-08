@@ -153,7 +153,7 @@ final class SupabaseAPI {
         rq.setValue("Bearer \((authd ? accessToken : nil) ?? anon)", forHTTPHeaderField: "Authorization")
         if let p = prefer { rq.setValue(p, forHTTPHeaderField: "Prefer") }
         if let b = body { rq.httpBody = try JSONSerialization.data(withJSONObject: b) }
-        let (data, resp) = try await URLSession.shared.data(for: rq)
+        let (data, resp) = try await send(rq, label: "\(method) \(path)")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
             throw Err.api(msg)
@@ -161,8 +161,68 @@ final class SupabaseAPI {
         return data
     }
 
+    /// Runs a request and tells `ErrorReporter` about a failure on the way
+    /// past: no answer at all, or an error status. The caller still gets the
+    /// result or the thrown error and handles it as before. `label` is the
+    /// method and path only, never a query string or an id.
+    private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        let result: (Data, URLResponse)
+        do {
+            if let body = upload {
+                result = try await URLSession.shared.upload(for: rq, from: body)
+            } else {
+                result = try await URLSession.shared.data(for: rq)
+            }
+        } catch {
+            ErrorReporter.shared.reportTransport(error, request: label)
+            throw error
+        }
+        if let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 {
+            ErrorReporter.shared.reportHTTP(status: h.statusCode, body: result.0, request: label)
+        }
+        return result
+    }
+
     private func decode<T: Decodable>(_ t: T.Type, _ data: Data) throws -> T {
-        try JSONDecoder().decode(t, from: data)
+        do {
+            return try JSONDecoder().decode(t, from: data)
+        } catch {
+            // The server sent a shape the app doesn't expect. Callers often
+            // swallow this with `try?`, so report it here.
+            ErrorReporter.shared.report(error, source: "decode \(T.self)")
+            throw error
+        }
+    }
+
+    // MARK: Error reports
+
+    enum ReportOutcome { case stored, rejected, retryLater }
+
+    /// Inserts one row into `app_errors` as the logged-in user. Only
+    /// `ErrorReporter` calls this. It does not go through `call` or `send`,
+    /// so a report that fails to send is never itself reported.
+    func postErrorReport(_ row: [String: Any]) async -> ReportOutcome {
+        guard let token = accessToken else { return .retryLater }
+        guard JSONSerialization.isValidJSONObject(row),
+              let body = try? JSONSerialization.data(withJSONObject: row) else { return .rejected }
+        var rq = URLRequest(url: makeURL("/rest/v1/app_errors"))
+        rq.httpMethod = "POST"
+        rq.timeoutInterval = 20
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        rq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        // The app may insert but not read this table, so ask for nothing back.
+        rq.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        rq.httpBody = body
+        guard let (_, resp) = try? await URLSession.shared.data(for: rq),
+              let http = resp as? HTTPURLResponse else { return .retryLater }
+        switch http.statusCode {
+        case 200..<300: return .stored
+        case 409: return .stored                         // this id is already there from an earlier try
+        case 401, 403, 404, 408, 429: return .retryLater // expired session, table or grant not there yet, slow down
+        case 400..<500: return .rejected                 // the row itself is the problem; trying again can't help
+        default: return .retryLater                      // server trouble
+        }
     }
 
     // MARK: Auth
@@ -366,7 +426,7 @@ final class SupabaseAPI {
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.setValue("true", forHTTPHeaderField: "x-upsert")
         rq.httpBody = jpeg
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/avatars")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
             throw Err.api(msg)
@@ -384,7 +444,7 @@ final class SupabaseAPI {
         rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.httpBody = jpeg
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
             throw Err.api(msg)
@@ -425,7 +485,7 @@ final class SupabaseAPI {
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.setValue("true", forHTTPHeaderField: "x-upsert")
         rq.httpBody = jpeg
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-cards")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
             throw Err.api(msg)

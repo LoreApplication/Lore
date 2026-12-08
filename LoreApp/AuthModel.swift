@@ -22,6 +22,7 @@ final class AuthModel: ObservableObject {
                                                 inviteCode: inviteCode)
             currentUsername = username
             isLoggedIn = true
+            ErrorReporter.shared.flush()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -32,6 +33,7 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signIn(email: email, password: password)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
+            ErrorReporter.shared.flush()
             return nil
         } catch { return error.localizedDescription }
     }

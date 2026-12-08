@@ -37,17 +37,13 @@ struct EditNightView: View {
                         .labelsHidden()
                     }
 
-                    // Existing stops
+                    // Existing stops, on the timeline
                     if !stops.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             FieldLabel(label: "Stops")
-                            Text("Tap ★ to mark the highlight. Tap ✕ to remove a stop.")
+                            Text("Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
                                 .font(.system(size: 11.5)).foregroundColor(Theme.muted)
-                            ForEach(Array(stops.enumerated()), id: \.element.id) { i, s in
-                                StopRowEditing(index: i, stop: $stops[i], onRemove: {
-                                    stops.removeAll { $0.tmpId == s.tmpId }
-                                })
-                            }
+                            TimelineSection(stops: $stops)
                         }
                     }
 
@@ -154,7 +150,8 @@ struct EditNightView: View {
             guard let v = model.db.items[sid] else { return nil }
             return StopDraft(tmpId: sid, name: v.name, category: v.category,
                              highlight: model.db.highlights.contains(sid),
-                             subtype: v.subtype, area: v.area, price: v.price)
+                             subtype: v.subtype, area: v.area, price: v.price,
+                             timeMinutes: v.timeMinutes ?? 20 * 60)
         }
     }
 

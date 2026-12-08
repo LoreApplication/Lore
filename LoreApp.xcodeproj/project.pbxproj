@@ -35,6 +35,7 @@
 		CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0C2FF7504400395BE1 /* SpotsView.swift */; };
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
 		CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A042FF7504400395BE1 /* LoginView.swift */; };
+		CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD969FBF30C7ABB600090738 /* TimelineSection.swift */; };
 		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
 /* End PBXBuildFile section */
 
@@ -49,27 +50,28 @@
 		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
 		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
 		CD4489C52FF74F4C00395BE1 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
-		CD4489FF2FF7504400395BE1 /* AddFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AddFlow.swift"; sourceTree = "<group>"; };
-		CD448A002FF7504400395BE1 /* EditNightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditNightView.swift"; sourceTree = "<group>"; };
-		CD448A012FF7504400395BE1 /* EditProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EditProfileView.swift"; sourceTree = "<group>"; };
-		CD448A022FF7504400395BE1 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FeedView.swift"; sourceTree = "<group>"; };
-		CD448A032FF7504400395BE1 /* FindFriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FindFriendsView.swift"; sourceTree = "<group>"; };
-		CD448A042FF7504400395BE1 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LoginView.swift"; sourceTree = "<group>"; };
-		CD448A052FF7504400395BE1 /* MorningDebriefView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MorningDebriefView.swift"; sourceTree = "<group>"; };
-		CD448A062FF7504400395BE1 /* NightPhotosSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NightPhotosSection.swift"; sourceTree = "<group>"; };
-		CD448A072FF7504400395BE1 /* NightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NightsView.swift"; sourceTree = "<group>"; };
-		CD448A082FF7504400395BE1 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ProfileView.swift"; sourceTree = "<group>"; };
-		CD448A092FF7504400395BE1 /* RevealStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RevealStep.swift"; sourceTree = "<group>"; };
-		CD448A0A2FF7504400395BE1 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared.swift"; sourceTree = "<group>"; };
-		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ShareSheet.swift"; sourceTree = "<group>"; };
-		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpotsView.swift"; sourceTree = "<group>"; };
-		IN0100012FF7600100395BE1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		PH0100012FF7600100395BE1 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
+		CD4489FF2FF7504400395BE1 /* AddFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFlow.swift; sourceTree = "<group>"; };
+		CD448A002FF7504400395BE1 /* EditNightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightView.swift; sourceTree = "<group>"; };
+		CD448A012FF7504400395BE1 /* EditProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditProfileView.swift; sourceTree = "<group>"; };
+		CD448A022FF7504400395BE1 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedView.swift; sourceTree = "<group>"; };
+		CD448A032FF7504400395BE1 /* FindFriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindFriendsView.swift; sourceTree = "<group>"; };
+		CD448A042FF7504400395BE1 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		CD448A052FF7504400395BE1 /* MorningDebriefView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningDebriefView.swift; sourceTree = "<group>"; };
+		CD448A062FF7504400395BE1 /* NightPhotosSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightPhotosSection.swift; sourceTree = "<group>"; };
+		CD448A072FF7504400395BE1 /* NightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightsView.swift; sourceTree = "<group>"; };
+		CD448A082FF7504400395BE1 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		CD448A092FF7504400395BE1 /* RevealStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevealStep.swift; sourceTree = "<group>"; };
+		CD448A0A2FF7504400395BE1 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
+		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
+		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
+		CD969FBF30C7ABB600090738 /* TimelineSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineSection.swift; sourceTree = "<group>"; };
 		D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseAPI.swift; sourceTree = "<group>"; };
 		E42A1AE622D145AE9290B833 /* LoreApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F825AE03B3DD48848DF67515 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModel.swift; sourceTree = "<group>"; };
+		IN0100012FF7600100395BE1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		PH0100012FF7600100395BE1 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -95,6 +97,7 @@
 		2C1D44F9780A45FDBEA9805B /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				CD969FBF30C7ABB600090738 /* TimelineSection.swift */,
 				CD4489FF2FF7504400395BE1 /* AddFlow.swift */,
 				CD448A002FF7504400395BE1 /* EditNightView.swift */,
 				CD448A012FF7504400395BE1 /* EditProfileView.swift */,
@@ -226,6 +229,7 @@
 				88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */,
 				93EE8A046364491788497995 /* FeedData.swift in Sources */,
 				977C246C7458490DA11D7CE9 /* LoreApp.swift in Sources */,
+				CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */,
 				611A56F5F90F41DE8EBD45DE /* Models.swift in Sources */,
 				786F3DCF0D0F45BAA1C2A433 /* ProfileModel.swift in Sources */,
 				C22B471D46084189B74FE545 /* RankSession.swift in Sources */,

@@ -87,6 +87,14 @@ func autoTitle(date: String, username: String) -> String {
     return "\(possessive) \(weekday) night"
 }
 
+/// Staggers new stops across a typical evening: 7pm, 8:30, 10, 11:30, 1am…
+func defaultStopTime(_ existingCount: Int) -> Int {
+    let base = 19 * 60            // 7:00 PM
+    let step = 90                 // 90 min apart
+    let total = base + existingCount * step
+    return total >= 24 * 60 ? total - 24 * 60 : total
+}
+
 func isoDate(_ s: String) -> Date? {
     let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s)
 }
@@ -206,14 +214,15 @@ struct StopsStepView: View {
                     .font(.system(size: 13.5)).foregroundColor(Theme.muted)
                     .frame(maxWidth: .infinity).padding(.vertical, 40)
                 }
-                ForEach(Array(flow.stops.enumerated()), id: \.element.id) { i, s in
-                    StopRowEditing(index: i, stop: $flow.stops[i], onRemove: {
-                        flow.stops.removeAll { $0.tmpId == s.tmpId }
-                    })
+                if !flow.stops.isEmpty {
+                    Text("Set each stop's time with − / +, or drag the time to scrub. They reorder onto the timeline.")
+                        .font(.system(size: 11)).foregroundColor(Theme.muted)
+                        .padding(.bottom, 8)
+                    TimelineSection(stops: $flow.stops)
                 }
 
                 NightPhotosSection(images: $flow.photos)
-                    .padding(.top, 6)
+                    .padding(.top, 10)
 
                 PrimaryButton(title: "Rank this night →",
                               disabled: flow.stops.isEmpty || flow.stops.contains(where: { $0.pending })) {
@@ -229,7 +238,7 @@ struct StopsStepView: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let provisional = cat == .activity ? subtype : nil
-        flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true))
+        flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true, timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; subtype = nil; searcher.update(query: "")
         Task {
             let r = await classifyVenue(nm)
@@ -246,7 +255,8 @@ struct StopsStepView: View {
     private func pickSuggestion(_ r: PlaceResult) {
         let tmpId = IDGen.next()
         flow.stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                                     subtype: r.tag, area: r.area, price: r.price, pending: true))
+                                     subtype: r.tag, area: r.area, price: r.price, pending: true,
+                                     timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; searcher.update(query: ""); subtype = nil
         Task {
             let full = await searcher.resolve(r)

@@ -370,7 +370,15 @@ actor ErrorReporter {
         case .valueNotFound(let type, let context):
             return "Expected \(type) at \(path(context)), found null"
         case .dataCorrupted(let context):
-            return "Unreadable data at \(path(context)). \(context.debugDescription)"
+            // Foundation's own text is never passed on: it quotes the value
+            // ("Parsed JSON number <3.5> does not fit in Int"), at the top
+            // level too when a bare number or enum is what's being decoded.
+            // A body that isn't JSON at all is the one case that arrives with
+            // the parser's error attached, so that is what marks it.
+            if context.codingPath.isEmpty, context.underlyingError != nil {
+                return "Unreadable data at the top level. The body is not valid JSON"
+            }
+            return "Unreadable data at \(path(context))"
         @unknown default:
             return "Decoding failed"
         }

@@ -262,11 +262,22 @@ struct FeedPostCard: View {
     }
 
     private var shareData: ShareCardData {
-        ShareCardData(
+        // Each stop's photos in stop order, then the night's own photos. A photo's stop is its
+        // index in `venues`, which follows post.stops.
+        var urls: [String] = []
+        var photoStops: [String: Int] = [:]
+        for (i, stop) in post.stops.enumerated() {
+            for url in stop.photoURLs where photoStops[url] == nil {
+                urls.append(url)
+                photoStops[url] = i
+            }
+        }
+        urls += post.photoURLs.filter { photoStops[$0] == nil }
+        return ShareCardData(
             title: post.title, person: post.person, score: post.score,
             dateLabel: post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: post.photoURLs
+            photoURLs: urls, photoStops: photoStops
         )
     }
 }

@@ -1,12 +1,30 @@
 import SwiftUI
+import UIKit
 
 struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
-    @State private var posts: [FeedPost] = FEED
+    @State private var posts: [FeedPost] = []
+    /// True only when logged out: `posts` is then the sample `FEED`, not real nights.
+    @State private var showingSamples = false
     @State private var isLoading = true
-    @State private var usingMockData = true
+    @State private var isRefreshing = false
+    /// A refresh was asked for while one was running; it runs once more when that one ends.
+    @State private var refreshQueued = false
+    @State private var isLoadingMore = false
+    @State private var loadMoreFailed = false
+    @State private var loadError: String? = nil
+    /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
+    /// the feed pages over a single, fixed set of people.
+    @State private var followedIds: [String] = []
+    /// Rows the server has returned so far, which is the next page's `offset`.
+    @State private var nextOffset = 0
+    @State private var hasMore = false
+    /// Bumped by every page-0 load, so a response that arrives after a newer load
+    /// started can tell it is stale and drop itself.
+    @State private var generation = 0
+    @State private var loadMoreTask: Task<Void, Never>? = nil
     @State private var showFindFriends = false
     @State private var showShare = false
     @State private var inviteURL: String = "https://lore.app/invite"
@@ -19,6 +37,9 @@ struct FeedView: View {
 
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
+            if isRefreshing {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
+            }
             // Big invite button
             Button(action: { Task { await prepareInviteAndShare() } }) {
                 HStack(spacing: Theme.spaceSM) {
@@ -33,9 +54,10 @@ struct FeedView: View {
                 .cornerRadius(Theme.radiusLG)
             }
 
-            // Find friends (secondary)
+            // Find friends (secondary). The hint doubles as the feed's empty state.
             HStack {
-                if usingMockData && !isLoading {
+                // Not after a failed load: nothing on screen then says the user follows nobody.
+                if !isLoading && (showingSamples || (posts.isEmpty && loadError == nil)) {
                     Text("Follow friends to see their nights")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
@@ -54,41 +76,78 @@ struct FeedView: View {
             // Suggested to follow (empty for now until contacts/graph populate)
             SuggestedRow(suggested: suggested, following: $followingSuggested)
 
-            if !usingMockData {
+            if !showingSamples && !posts.isEmpty {
                 LeaderboardCard()
             }
 
             if isLoading {
                 ProgressView().padding(.vertical, 50)
             } else {
-                ForEach(posts) { p in
-                    // Sample cards (usingMockData) never send a night id when saved.
-                    if p.isThrowback {
-                        ThrowbackCard(post: p, showScore: showScores, isSample: usingMockData)
-                    } else {
-                        FeedPostCard(post: binding(for: p.id), showScore: showScores, isSample: usingMockData)
+                if let loadError {
+                    Text(loadError)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                } else if posts.isEmpty && !followedIds.isEmpty {
+                    Text("No nights from the people you follow yet.")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                LazyVStack(spacing: Theme.spaceMD) {
+                    ForEach(posts) { p in
+                        Group {
+                            if p.isThrowback {
+                                ThrowbackCard(post: p, showScore: showScores, isSample: showingSamples)
+                            } else {
+                                FeedPostCard(post: binding(for: p), showScore: showScores, isSample: showingSamples)
+                            }
+                        }
+                        .onAppear {
+                            if p.id == posts.last?.id { loadMore() }
+                        }
+                    }
+
+                    if isLoadingMore {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                    } else if loadMoreFailed {
+                        Button("Couldn't load more nights. Tap to retry.") { loadMore() }
+                            .font(Theme.caption)
+                            .frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
                 }
 
-                if usingMockData {
+                if showingSamples {
                     Text("Example content — follow friends to see real nights.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, Theme.spaceSM)
                 }
 
-                Text("You're all caught up.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .padding(.top, 6)
+                if !posts.isEmpty && !hasMore && !loadMoreFailed && !showingSamples {
+                    Text("You're all caught up.")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .padding(.top, 6)
+                }
             }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
-        .task { await loadFeed() }
+        .background(alignment: .top) {
+            PullToRefreshProbe(onPull: { Task { await refresh() } })
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
+        .task { await loadFirstPage() }
         .task { await loadInviteCode(); await loadSuggested() }
+        // Following from the suggested row changes the feed's audience too.
+        .onChange(of: followingSuggested) { _, _ in
+            Task { await reloadIfFollowsChanged() }
+        }
         .sheet(isPresented: $showShare) {
             ShareSheet(items: [inviteShareText()])
         }
-        .sheet(isPresented: $showFindFriends) {
+        .sheet(isPresented: $showFindFriends, onDismiss: {
+            Task { await reloadIfFollowsChanged() }
+        }) {
             NavigationStack {
                 FindFriendsView()
                     .navigationTitle("Find Friends")
@@ -128,24 +187,188 @@ struct FeedView: View {
         }
     }
 
-    private func binding(for id: String) -> Binding<FeedPost> {
+    private func binding(for post: FeedPost) -> Binding<FeedPost> {
         Binding(
-            get: { posts.first { $0.id == id } ?? posts.first ?? FEED[0] },
-            set: { newVal in if let i = posts.firstIndex(where: { $0.id == id }) { posts[i] = newVal } }
+            get: { posts.first { $0.id == post.id } ?? post },
+            set: { newVal in if let i = posts.firstIndex(where: { $0.id == post.id }) { posts[i] = newVal } }
         )
     }
 
-    private func loadFeed() async {
-        isLoading = true
+    // MARK: Loading
+
+    /// Page 0, from scratch. The first load, pull to refresh, and the reload after
+    /// Find Friends all come through here.
+    @MainActor
+    private func loadFirstPage() async {
+        let api = SupabaseAPI.shared
+        guard api.isLoggedIn else {
+            posts = FEED
+            showingSamples = true
+            isLoading = false
+            return
+        }
+        generation += 1
+        let gen = generation
+        loadMoreTask?.cancel()
+        isLoadingMore = false
         do {
-            // Asks for stop_id for the per-stop strips; falls back to night_photos(url) without it.
-            let nights = try await SupabaseAPI.shared.fetchFeed(stopPhotos: true)
-            if !nights.isEmpty {
-                posts = nights.map { $0.toFeedPost() }
-                usingMockData = false
+            let ids = try await api.fetchFollowedIds()
+            let nights = try await api.fetchFeed(followedIds: ids, offset: 0)
+            guard gen == generation else { return }
+            let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            var seen = Set<String>()
+            posts = nights.filter { seen.insert($0.id).inserted }.map { night in
+                var post = night.toFeedPost()
+                if let old = previous[post.id] {
+                    post.reactions = old.reactions
+                    post.pickedReactions = old.pickedReactions
+                }
+                return post
             }
-        } catch { /* silent fallback to mock */ }
-        isLoading = false
+            showingSamples = false
+            followedIds = ids
+            nextOffset = nights.count
+            hasMore = nights.count == SupabaseAPI.feedPageSize
+            loadError = nil
+            loadMoreFailed = false
+        } catch {
+            // Whatever was already on screen stays. With nothing loaded that is the empty
+            // state, never the sample cards.
+            if gen == generation && !isCancellation(error) {
+                loadError = "Couldn't load your feed. Pull down to try again."
+            }
+        }
+        if gen == generation { isLoading = false }
+    }
+
+    @MainActor
+    private func refresh() async {
+        guard !isLoading, !showingSamples else { return }
+        // Asked for while one is running: run once more afterwards. The running one may
+        // have read the follow list before the follow that asked for this one landed.
+        if isRefreshing { refreshQueued = true; return }
+        isRefreshing = true
+        repeat {
+            refreshQueued = false
+            await loadFirstPage()
+        } while refreshQueued
+        isRefreshing = false
+    }
+
+    /// Following or unfollowing in Find Friends changes whose nights belong here.
+    @MainActor
+    private func reloadIfFollowsChanged() async {
+        guard !isLoading, !showingSamples,
+              let ids = try? await SupabaseAPI.shared.fetchFollowedIds(),
+              Set(ids) != Set(followedIds) else { return }
+        await refresh()
+    }
+
+    /// Starts loading the next page, unless one is already loading or there isn't one.
+    private func loadMore() {
+        guard hasMore, !isLoadingMore, !isLoading, !isRefreshing else { return }
+        isLoadingMore = true
+        loadMoreFailed = false
+        let gen = generation
+        loadMoreTask = Task { await appendNextPage(generation: gen) }
+    }
+
+    @MainActor
+    private func appendNextPage(generation gen: Int) async {
+        do {
+            var added = 0
+            // A night posted since the last page pushes every later row down one, so the
+            // next offset can return rows that are already on screen. Those are dropped.
+            // A page of nothing but repeats adds no new last card to trigger the next
+            // load, so keep going until something lands or the feed ends.
+            repeat {
+                let nights = try await SupabaseAPI.shared.fetchFeed(followedIds: followedIds, offset: nextOffset)
+                guard gen == generation, !Task.isCancelled else { return }
+                var seen = Set(posts.map { $0.id })
+                let fresh = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
+                posts.append(contentsOf: fresh)
+                added = fresh.count
+                nextOffset += nights.count
+                hasMore = nights.count == SupabaseAPI.feedPageSize
+            } while added == 0 && hasMore
+        } catch {
+            // A refresh that replaced this load has already reset the paging state.
+            guard gen == generation, !Task.isCancelled else { return }
+            loadMoreFailed = true
+        }
+        isLoadingMore = false
+    }
+}
+
+private func isCancellation(_ error: Error) -> Bool {
+    error is CancellationError || (error as? URLError)?.code == .cancelled
+}
+
+// MARK: - Pull to refresh
+
+/// Reports a pull-down past the top of the feed.
+///
+/// `.refreshable` has to be applied to the ScrollView or above it, and the feed's
+/// ScrollView belongs to RootView. So this sits inside the scroll content instead,
+/// finds the enclosing UIScrollView, and listens to its pan gesture.
+private struct PullToRefreshProbe: UIViewRepresentable {
+    let onPull: () -> Void
+
+    func makeUIView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.isUserInteractionEnabled = false
+        view.onPull = onPull
+        return view
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {
+        view.onPull = onPull
+    }
+
+    static func dismantleUIView(_ view: ProbeView, coordinator: ()) {
+        view.detach()
+    }
+
+    final class ProbeView: UIView {
+        var onPull: (() -> Void)?
+        private weak var scrollView: UIScrollView?
+        /// One refresh per drag.
+        private var fired = false
+        /// How far past its resting top the content has to be dragged.
+        private let threshold: CGFloat = 70
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard window != nil else { return }
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let found = ancestor as? UIScrollView else { return }
+            found.panGestureRecognizer.addTarget(self, action: #selector(panChanged(_:)))
+            scrollView = found
+        }
+
+        func detach() {
+            scrollView?.panGestureRecognizer.removeTarget(self, action: #selector(panChanged(_:)))
+            scrollView = nil
+        }
+
+        @objc private func panChanged(_ pan: UIPanGestureRecognizer) {
+            guard let scrollView else { return }
+            switch pan.state {
+            case .began:
+                fired = false
+            case .changed:
+                let pull = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
+                if !fired && pull >= threshold {
+                    fired = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onPull?()
+                }
+            default:
+                break
+            }
+        }
     }
 }
 
@@ -194,20 +417,18 @@ struct FeedPostCard: View {
     @State private var showShareCard = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 9) {
-                Text(post.initials)
-                    .font(Theme.display)
-                    .minimumScaleFactor(0.3)
-                    .lineLimit(1)
-                    .padding(Theme.spaceSM)
-                    .foregroundColor(Theme.onAccent)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.accent).clipShape(Circle())
+            HStack(alignment: .top, spacing: 9) {
+                AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
                     (Text(post.who).fontWeight(.bold) +
                      Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
                         .font(Theme.body).foregroundColor(Theme.text)
-                    Text(post.when).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    if !post.tagged.isEmpty {
+                        FeedTaggedRow(friends: post.tagged)
+                            .foregroundColor(Theme.textSecondary)
+                            .padding(.top, 3)
+                    }
                 }
                 Spacer()
                 SaveToListButton(draft: .night(post, isSample: isSample), title: "Save")
@@ -252,7 +473,6 @@ struct FeedPostCard: View {
             }
             .padding(.top, 11)
 
-            // Each stop's photos, under the stop's name.
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
                 if !stop.photoURLs.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -265,12 +485,12 @@ struct FeedPostCard: View {
                 }
             }
 
-            // Photos on the night itself. Tap to open the pager.
             if !post.photoURLs.isEmpty {
                 PhotoStrip(urls: post.photoURLs, size: 130)
                     .padding(.top, 11)
             }
-            ReactionRow(reactions: $post.reactions, comments: post.comments).padding(.top, Theme.spaceMD)
+            ReactionRow(reactions: $post.reactions, picked: $post.pickedReactions,
+                        comments: post.comments).padding(.top, Theme.spaceMD)
         }
         .padding(Theme.spaceLG)
         .background(Theme.surface)
@@ -282,8 +502,6 @@ struct FeedPostCard: View {
     }
 
     private var shareData: ShareCardData {
-        // Each stop's photos in stop order, then the night's own photos. A photo's stop is its
-        // index in `venues`, which follows post.stops.
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
         for (i, stop) in post.stops.enumerated() {
@@ -295,11 +513,54 @@ struct FeedPostCard: View {
         urls += post.photoURLs.filter { photoStops[$0] == nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
-            dateLabel: post.when,
+            dateLabel: post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category) },
             photoURLs: urls, photoStops: photoStops,
             bandLabel: bandForScore(post.score).label
         )
+    }
+}
+
+/// A night's first photo, in a fixed shape so a card keeps its height while the image loads.
+struct FeedFirstPhoto: View {
+    let url: String
+    var body: some View {
+        Theme.border
+            .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .overlay {
+                AsyncImage(url: URL(string: url)) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Friends tagged on a night: small avatars and usernames. Takes its colour from the
+/// caller's foreground style, so it reads on both the plain and the throwback card.
+struct FeedTaggedRow: View {
+    let friends: [FeedTaggedFriend]
+    private static let shown = 3
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "person.2.fill").imageScale(.small)
+            ForEach(friends.prefix(Self.shown)) { friend in
+                HStack(spacing: 3) {
+                    AvatarView(url: friend.avatarURL,
+                               initial: String(friend.username.prefix(1)).uppercased(),
+                               size: 16, bg: Color(.systemGray2))
+                    Text(friend.username).lineLimit(1)
+                }
+            }
+            if friends.count > Self.shown {
+                Text("+\(friends.count - Self.shown)")
+            }
+        }
+        .font(.caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Tagged: " + friends.map { $0.username }.joined(separator: ", "))
     }
 }
 
@@ -339,8 +600,8 @@ func shortTime(_ minutes: Int) -> String {
 
 struct ReactionRow: View {
     @Binding var reactions: [ReactionKind: Int]
+    @Binding var picked: Set<ReactionKind>
     let comments: Int
-    @State private var picked: Set<ReactionKind> = []
     var body: some View {
         HStack(spacing: 6) {
             ForEach(ReactionKind.allCases, id: \.self) { kind in
@@ -390,6 +651,8 @@ struct ThrowbackCard: View {
                 Image(systemName: "clock.arrow.circlepath").font(Theme.caption).foregroundColor(Theme.onAccent)
                 Text("ON THIS DAY").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
                 Spacer()
+                AvatarView(url: post.avatarURL, initial: post.initials, size: 18, bg: Theme.onAccent.opacity(0.25))
+                Text(post.who).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                 SaveToListButton(draft: .night(post, isSample: isSample), title: "Save", onDark: true)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -411,6 +674,15 @@ struct ThrowbackCard: View {
              Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
              Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
                 .font(Theme.caption)
+            if !post.dateLine.isEmpty {
+                Text(post.dateLine)
+                    .font(Theme.caption)
+                    .foregroundColor(Theme.onAccent.opacity(0.75))
+            }
+            if !post.tagged.isEmpty {
+                FeedTaggedRow(friends: post.tagged)
+                    .foregroundColor(Theme.onAccent.opacity(0.85))
+            }
             HStack(spacing: 6) {
                 Text(post.stops.map { $0.name }.joined(separator: "  →  "))
                     .font(Theme.caption)

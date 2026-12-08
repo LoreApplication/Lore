@@ -33,7 +33,25 @@ struct SBProfile: Codable, Identifiable {
     }
 }
 
-struct SBProfileSlim: Codable { let username: String }
+struct SBProfileSlim: Codable {
+    let username: String
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case username
+        case avatarUrl = "avatar_url"
+    }
+}
+
+/// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
+/// profile, and is nil when the reader isn't allowed to see that user.
+struct SBNightTag: Codable {
+    let taggedUserId: String?
+    var tagged: SBProfileSlim?
+    enum CodingKeys: String, CodingKey {
+        case taggedUserId = "tagged_user_id"
+        case tagged
+    }
+}
 
 struct SBStopRow: Codable {
     let id: String?
@@ -106,6 +124,8 @@ struct SBNight: Codable, Identifiable {
     var users: SBProfileSlim?
     /// URLs are replaced with signed URLs after the fetch when signing succeeds.
     var nightPhotos: [SBPhotoRow]?
+    /// Absent when the feed had to be fetched without the `night_tags` embed.
+    var nightTags: [SBNightTag]?
     var bucket: String? = nil
     var rankIndex: Int? = nil
     enum CodingKeys: String, CodingKey {
@@ -113,6 +133,7 @@ struct SBNight: Codable, Identifiable {
         case userId = "user_id"
         case createdAt = "created_at"
         case nightPhotos = "night_photos"
+        case nightTags = "night_tags"
         case rankIndex = "rank_index"
     }
 }
@@ -790,54 +811,100 @@ final class SupabaseAPI {
 
     // MARK: Feed
 
-    /// The default select embeds `night_photos(url)`. `stopPhotos: true` asks for
-    /// `night_photos(url,stop_id)` for the per-stop strips; while that column is missing the whole
-    /// request fails with 42703. Any error reply to that select falls back to the default select, so
-    /// the feed never depends on the migration.
-    func fetchFeed(stopPhotos: Bool = false) async throws -> [SBNight] {
-        guard let uid = userId else { return [] }
-        let fd = try await call("/rest/v1/follows",
-                                params: ["follower_id": "eq.\(uid)", "select": "following_id"])
-        let follows = try decode([SBFollowRow].self, fd)
-        let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
-        func loadNights(_ photoSelect: String) async throws -> [SBNight] {
-            let data = try await call("/rest/v1/nights", params: [
-                "user_id": "in.(\(ids))",
-                "select": "*,stops(*),\(photoSelect)",
-                "order": "created_at.desc",
-                "limit": "50"
-            ])
-            return try decode([SBNight].self, data)
-        }
-        var nights: [SBNight]
-        if stopPhotos && !stopColumnMissing {
-            do {
-                nights = try await loadNights("night_photos(url,stop_id)")
-            } catch let e as Err {
-                if e.isMissingColumn { stopColumnMissing = true }
-                nights = try await loadNights("night_photos(url)")
-            }
-        } else {
-            nights = try await loadNights("night_photos(url)")
-        }
+    static let feedPageSize = 20
 
-        // Author names come from public_profiles; users only returns your own row.
-        let authorIds = Array(Set(nights.map { $0.userId }))
-        if !authorIds.isEmpty,
-           let pd = try? await call("/rest/v1/public_profiles", params: [
-               "id": "in.(\(authorIds.joined(separator: ",")))",
+    /// Richest select first. A page steps down when PostgREST rejects one, so a database
+    /// without `night_tags` or `night_photos.stop_id` still serves the feed. Author names
+    /// are not embedded: `users` only returns the caller's own row, so they are filled
+    /// from `public_profiles` afterwards.
+    private static let feedSelects: [String] = [
+        "*,stops(*),night_photos(url,stop_id),night_tags(tagged_user_id)",
+        "*,stops(*),night_photos(url),night_tags(tagged_user_id)",
+        "*,stops(*),night_photos(url,stop_id)",
+        "*,stops(*),night_photos(url)",
+    ]
+
+    /// Index into `feedSelects` that page 0 settled on. Later pages start there.
+    private var feedSelectIndex = 0
+
+    /// Ids of the people the signed-in user follows. The user's own id is never included.
+    func fetchFollowedIds() async throws -> [String] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/follows",
+                                  params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        var seen: Set<String> = [uid]
+        return try decode([SBFollowRow].self, data)
+            .map { $0.followingId }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// One page of nights posted by `followedIds`, newest first. The server filters on those ids.
+    func fetchFeed(followedIds: [String], offset: Int) async throws -> [SBNight] {
+        guard isLoggedIn, !followedIds.isEmpty else { return [] }
+        var params = [
+            "user_id": "in.(\(followedIds.joined(separator: ",")))",
+            "order": "created_at.desc,id.desc",
+            "limit": "\(SupabaseAPI.feedPageSize)",
+            "offset": "\(offset)",
+            "night_photos.order": "created_at.asc",
+        ]
+        var index = offset == 0 ? 0 : feedSelectIndex
+        var nights: [SBNight] = []
+        while true {
+            params["select"] = SupabaseAPI.feedSelects[index]
+            do {
+                let data = try await call("/rest/v1/nights", params: params)
+                feedSelectIndex = index
+                nights = try decode([SBNight].self, data)
+                break
+            } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
+                index += 1
+            }
+        }
+        await enrichFeed(&nights)
+        return nights
+    }
+
+    /// A select failed because a table, column, relationship, or grant is missing.
+    private func isFeedSchemaError(_ error: Error) -> Bool {
+        guard let e = error as? Err else { return false }
+        if case .missingTable = e { return true }
+        if case .http(_, let code, _) = e {
+            return ["PGRST200", "PGRST205", "PGRST204", "42P01", "42703", "42501"].contains(code ?? "")
+        }
+        return false
+    }
+
+    /// Fills author and tagged-friend names from `public_profiles`, then signs photo URLs.
+    private func enrichFeed(_ nights: inout [SBNight]) async {
+        var ids = Set(nights.map { $0.userId })
+        for night in nights {
+            for tag in night.nightTags ?? [] where tag.tagged == nil {
+                if let id = tag.taggedUserId { ids.insert(id) }
+            }
+        }
+        var profiles: [String: SBProfile] = [:]
+        if !ids.isEmpty,
+           let data = try? await call("/rest/v1/public_profiles", params: [
+               "id": "in.(\(ids.joined(separator: ",")))",
                "select": "id,username,display_name,avatar_url"
            ]),
-           let authors = try? decode([SBProfile].self, pd) {
-            let names = Dictionary(authors.map { ($0.id.lowercased(), $0.username) },
-                                   uniquingKeysWith: { first, _ in first })
-            for i in nights.indices {
-                if let name = names[nights[i].userId.lowercased()] {
-                    nights[i].users = SBProfileSlim(username: name)
+           let rows = try? decode([SBProfile].self, data) {
+            for row in rows { profiles[row.id.lowercased()] = row }
+        }
+        for i in nights.indices {
+            if let profile = profiles[nights[i].userId.lowercased()] {
+                nights[i].users = SBProfileSlim(username: profile.username, avatarUrl: profile.avatarUrl)
+            }
+            if var tags = nights[i].nightTags {
+                for t in tags.indices where tags[t].tagged == nil {
+                    if let id = tags[t].taggedUserId, let profile = profiles[id.lowercased()] {
+                        tags[t].tagged = SBProfileSlim(username: profile.username, avatarUrl: profile.avatarUrl)
+                    }
                 }
+                nights[i].nightTags = tags
             }
         }
-
         let stored = nights.flatMap { $0.nightPhotos?.map { $0.url } ?? [] }
         if !stored.isEmpty {
             let resolved = await resolveNightPhotoURLs(stored)
@@ -847,9 +914,7 @@ final class SupabaseAPI {
                 }
             }
         }
-        return nights
     }
-
 
     // MARK: Night photo URLs
 

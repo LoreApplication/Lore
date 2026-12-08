@@ -234,6 +234,7 @@ struct RootView: View {
     @State private var tab: AppTab = .feed
     @State private var showAddFlow = false
     @State private var showDebrief = false
+    @State private var showOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -251,7 +252,8 @@ struct RootView: View {
                     ScrollView {
                         Group {
                             switch tab {
-                            case .feed: FeedView(showScores: model.nightScoresVisible)
+                            // Rebuilt when onboarding closes, so follows made there reach the feed.
+                            case .feed: FeedView(showScores: model.nightScoresVisible).id(showOnboarding)
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -299,10 +301,17 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView(isPresented: $showOnboarding)
+        }
         .onAppear {
             model.loadFromServer()
             let today = isoString(Date())
-            if lastDebriefDate != today, shouldShowDebrief() {
+            if !Onboarding.isDone {
+                // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
+                lastDebriefDate = today
+                showOnboarding = true
+            } else if lastDebriefDate != today, shouldShowDebrief() {
                 lastDebriefDate = today
                 showDebrief = true
             }

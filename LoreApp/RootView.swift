@@ -234,6 +234,7 @@ struct RootView: View {
     @State private var tab: AppTab = .feed
     @State private var showAddFlow = false
     @State private var showDebrief = false
+    @State private var showOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -251,7 +252,8 @@ struct RootView: View {
                     ScrollView {
                         Group {
                             switch tab {
-                            case .feed: FeedView(showScores: model.nightScoresVisible)
+                            // Rebuilt when onboarding closes, so follows made there reach the feed.
+                            case .feed: FeedView(showScores: model.nightScoresVisible).id(showOnboarding)
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -299,14 +301,33 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView(isPresented: $showOnboarding)
+        }
         .onAppear {
             model.loadFromServer()
             let today = isoString(Date())
-            if lastDebriefDate != today {
+            if !Onboarding.isDone {
+                // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
+                lastDebriefDate = today
+                showOnboarding = true
+            } else if lastDebriefDate != today, shouldShowDebrief() {
                 lastDebriefDate = today
                 showDebrief = true
             }
         }
+    }
+
+    /// Only surface the morning debrief when there's something to debrief — a
+    /// night logged today or yesterday, or a location visit we detected — so it
+    /// never becomes a daily full-screen nag on quiet days.
+    @MainActor
+    private func shouldShowDebrief() -> Bool {
+        if LocationManager.shared.pendingVisit != nil { return true }
+        let cal = Calendar.current
+        let recent: Set<String> = [isoString(Date()),
+                                   isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
+        return model.db.evenings.values.contains { recent.contains($0.date) }
     }
 }
 

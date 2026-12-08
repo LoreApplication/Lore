@@ -50,14 +50,18 @@ struct MorningDebriefView: View {
     @ViewBuilder
     private func recap(_ night: Evening) -> some View {
         let score = model.eveningScores[night.id]
-        let band = bandForScore(score)
+        let showScore = model.nightScoresVisible
+        let band = displayBand(bucket: model.db.eveningBucket[night.id], score: score, scoresVisible: showScore)
+        let rank = model.db.eveningRank.firstIndex(of: night.id).map { $0 + 1 }
         Text("Here's last night.")
             .font(.system(size: 15)).foregroundColor(.white.opacity(0.7)).padding(.top, 4)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text(night.title).font(.system(size: 24, weight: .semibold, design: .serif)).foregroundColor(.white)
                 Spacer()
-                Text(score != nil ? String(format: "%.1f", score!) : "—")
+                // Until night scores unlock, show the night's rank instead of its number.
+                Text(showScore ? (score != nil ? String(format: "%.1f", score!) : "—")
+                               : (rank != nil ? "#\(rank!)" : "—"))
                     .font(.system(size: 34, weight: .semibold, design: .serif)).foregroundColor(.white)
             }
             (Text("with ").foregroundColor(.white.opacity(0.7)) +

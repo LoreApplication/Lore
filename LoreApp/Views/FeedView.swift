@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct FeedView: View {
+    /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
+    /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
+    let showScores: Bool
     @State private var posts: [FeedPost] = FEED
     @State private var isLoading = true
     @State private var usingMockData = true
@@ -9,6 +12,10 @@ struct FeedView: View {
     @State private var inviteURL: String = "https://lore.app/invite"
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
+
+    init(showScores: Bool) {
+        self.showScores = showScores
+    }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -57,9 +64,9 @@ struct FeedView: View {
             } else {
                 ForEach(posts) { p in
                     if p.isThrowback {
-                        ThrowbackCard(post: p)
+                        ThrowbackCard(post: p, showScore: showScores)
                     } else {
-                        FeedPostCard(post: binding(for: p.id))
+                        FeedPostCard(post: binding(for: p.id), showScore: showScores)
                     }
                 }
 
@@ -179,6 +186,8 @@ struct LeaderboardSlot: View {
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
+    /// False until the signed-in user's night scores unlock.
+    var showScore: Bool = true
     @State private var showShareCard = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -212,7 +221,7 @@ struct FeedPostCard: View {
                     .foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                ScorePill(score: post.score, band: bandForScore(post.score))
+                ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
             }
 
             HStack(spacing: 5) {
@@ -262,10 +271,11 @@ struct FeedPostCard: View {
 
     private var shareData: ShareCardData {
         ShareCardData(
-            title: post.title, person: post.person, score: post.score,
+            title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: post.photoURLs
+            photoURLs: post.photoURLs,
+            bandLabel: bandForScore(post.score).label
         )
     }
 }
@@ -347,6 +357,8 @@ struct ReactionRow: View {
 
 struct ThrowbackCard: View {
     let post: FeedPost
+    /// False until the signed-in user's night scores unlock.
+    var showScore: Bool = true
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -358,9 +370,15 @@ struct ThrowbackCard: View {
                     .font(.system(size: 21, weight: .semibold, design: .serif))
                     .foregroundColor(.white)
                 Spacer()
-                Text(String(format: "%.1f", post.score))
-                    .font(.system(size: 22, weight: .semibold, design: .serif))
-                    .foregroundColor(.white)
+                if showScore {
+                    Text(String(format: "%.1f", post.score))
+                        .font(.system(size: 22, weight: .semibold, design: .serif))
+                        .foregroundColor(.white)
+                } else {
+                    Text(bandForScore(post.score).label)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
             }
             (Text("with ").foregroundColor(.white.opacity(0.75)) +
              Text(post.person).foregroundColor(.white).fontWeight(.semibold) +

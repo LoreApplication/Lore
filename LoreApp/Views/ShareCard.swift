@@ -11,6 +11,8 @@ struct ShareCardData {
     let dateLabel: String
     let venues: [(name: String, category: Category)]
     let photoURLs: [String]
+    /// Shown instead of the number while night scores are still locked (score is nil then).
+    var bandLabel: String? = nil
 }
 
 enum CardLayout: String, CaseIterable, Identifiable {
@@ -68,6 +70,10 @@ struct ShareCardView: View {
                             .font(.system(size: 44, weight: .semibold, design: .serif))
                             .foregroundColor(theme.accent)
                     }
+                } else if let label = data.bandLabel {
+                    Text(label)
+                        .font(.system(size: 18, weight: .semibold, design: .serif))
+                        .foregroundColor(theme.accent)
                 }
             }
             .padding(.bottom, 18)

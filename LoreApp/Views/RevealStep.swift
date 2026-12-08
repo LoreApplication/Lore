@@ -26,7 +26,11 @@ struct RankStepView: View {
                     name: session.mode == "triage" ? session.curName : session.flowTitle,
                     isEvening: session.mode == "eveningTriage",
                     person: session.flowPerson,
-                    hint: session.mode == "eveningTriage" ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts." : nil,
+                    hint: session.mode == "eveningTriage"
+                        ? (session.stopScoresVisible
+                            ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
+                            : "You've ranked the stops — but a night is more than its parts.")
+                        : nil,
                     seed: session.mode == "eveningTriage" ? session.seedBucket : nil,
                     onPick: { b in session.beginSearch(b) }
                 )
@@ -58,6 +62,8 @@ struct TriageCardView: View {
     let person: String
     let hint: String?
     let seed: Bucket?
+    /// Tag shown beside the `seed` bucket ("current" when re-ranking).
+    var seedLabel: String = "suggested"
     let onPick: (Bucket) -> Void
 
     var body: some View {
@@ -106,7 +112,7 @@ struct TriageCardView: View {
                             Text(info.label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                             Spacer()
                             if seed == b {
-                                Text("suggested").font(.system(size: 11, weight: .semibold)).foregroundColor(info.color)
+                                Text(seedLabel).font(.system(size: 11, weight: .semibold)).foregroundColor(info.color)
                             }
                         }
                         .padding(14)
@@ -127,6 +133,8 @@ struct CompareCardView: View {
     var onUndo: () -> Void = {}
     var onSkip: () -> Void = {}
     var onTooTough: () -> Void = {}
+    /// Tag on the card being ranked ("new", or "re-rank" for an existing item).
+    var newTag: String = "new"
     let onChoose: (Bool) -> Void
 
     var body: some View {
@@ -136,7 +144,7 @@ struct CompareCardView: View {
                 .padding(.bottom, 14)
             Spacer()
             VStack(spacing: 12) {
-                ChoiceCardView(data: newCard, isNew: true) { onChoose(true) }
+                ChoiceCardView(data: newCard, isNew: true, tag: newTag) { onChoose(true) }
                 Text("vs").font(.system(size: 13, design: .serif)).italic().foregroundColor(Theme.muted)
                 ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
             }
@@ -159,6 +167,7 @@ struct CompareCardView: View {
 struct ChoiceCardView: View {
     let data: CardData
     let isNew: Bool
+    var tag: String = "new"
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -166,7 +175,7 @@ struct ChoiceCardView: View {
                 HStack {
                     Spacer()
                     if isNew {
-                        Text("new").font(.system(size: 10, weight: .bold)).foregroundColor(.white)
+                        Text(tag).font(.system(size: 10, weight: .bold)).foregroundColor(.white)
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(Theme.rose).clipShape(Capsule())
                     }
@@ -194,7 +203,8 @@ struct RevealStepView: View {
     let result: RevealResult
     let onDone: () -> Void
     var body: some View {
-        let band = bandForScore(result.nightScore)
+        let band = displayBand(bucket: result.bucket, score: result.nightScore,
+                               scoresVisible: result.showNightScore)
         let delta = RankingEngine.roundScore(result.nightScore - result.aggregate)
         ScrollView {
             VStack(spacing: 0) {
@@ -206,14 +216,23 @@ struct RevealStepView: View {
                     .padding(.top, 4)
 
                 VStack(spacing: 2) {
-                    Text(String(format: "%.1f", result.nightScore))
-                        .font(.system(size: 72, weight: .semibold, design: .serif)).foregroundColor(band.color)
-                    Text("\(band.label) · ranked #\(result.position) of \(result.total)")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                    if result.showNightScore {
+                        Text(String(format: "%.1f", result.nightScore))
+                            .font(.system(size: 72, weight: .semibold, design: .serif)).foregroundColor(band.color)
+                        Text("\(band.label) · ranked #\(result.position) of \(result.total)")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                    } else {
+                        // Scores are still locked: show the rank and the bucket, no number.
+                        Text("#\(result.position)")
+                            .font(.system(size: 72, weight: .semibold, design: .serif)).foregroundColor(band.color)
+                        Text("\(band.label) · of \(result.total)")
+                            .font(.system(size: 12.5)).foregroundColor(Theme.muted)
+                    }
                 }
                 .padding(.vertical, 20)
 
-                if delta != 0 {
+                // The delta compares night and stop numbers, so it needs both unlocked.
+                if delta != 0 && result.showNightScore && result.showStopScores {
                     Group {
                         if delta > 0 {
                             (Text("Your gut put it ") +
@@ -236,7 +255,8 @@ struct RevealStepView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, 8).padding(.top, 18)
                     ForEach(Array(result.stops.enumerated()), id: \.offset) { _, s in
-                        let sb = bandForScore(s.score)
+                        let sb = displayBand(bucket: s.bucket, score: s.score,
+                                             scoresVisible: result.showStopScores)
                         HStack(spacing: 10) {
                             Image(systemName: s.category.icon).foregroundColor(s.highlight ? Theme.amber : Theme.rose)
                             HStack(spacing: 4) {
@@ -245,8 +265,13 @@ struct RevealStepView: View {
                                 if s.highlight { Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(Theme.amber) }
                             }
                             Spacer()
-                            Text(s.score != nil ? String(format: "%.1f", s.score!) : "—")
-                                .font(.system(size: 15, weight: .semibold, design: .serif)).foregroundColor(sb.color)
+                            if result.showStopScores {
+                                Text(s.score != nil ? String(format: "%.1f", s.score!) : "—")
+                                    .font(.system(size: 15, weight: .semibold, design: .serif)).foregroundColor(sb.color)
+                            } else {
+                                Text(s.bucket != nil ? sb.label : "—")
+                                    .font(.system(size: 12.5, weight: .semibold)).foregroundColor(sb.color)
+                            }
                         }
                         .padding(.vertical, 10)
                         .overlay(Rectangle().fill(Theme.line).frame(height: 1), alignment: .bottom)

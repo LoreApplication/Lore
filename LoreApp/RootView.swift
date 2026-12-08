@@ -105,9 +105,12 @@ final class AppModel: ObservableObject {
 
         db = next
 
+        let stopSync: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)] =
+            stops.map { ($0.name, $0.category, $0.subtype, $0.area, $0.highlight, $0.timeMinutes) }
         Task {
             try? await SupabaseAPI.shared.updateNight(id: eveningId, title: title,
                                                       person: person, date: date)
+            try? await SupabaseAPI.shared.replaceStops(nightId: eveningId, stops: stopSync)
         }
     }
 }

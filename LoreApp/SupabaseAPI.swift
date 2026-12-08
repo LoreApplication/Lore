@@ -333,6 +333,39 @@ final class SupabaseAPI {
                            prefer: "return=minimal")
     }
 
+    /// Replaces all stops for an existing night. Non-destructive ordering:
+    /// capture the current stop ids, INSERT the new stops, then DELETE the old
+    /// ones — so a mid-failure leaves (recoverable) duplicates, never lost stops.
+    func replaceStops(nightId: String,
+                      stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)]) async throws {
+        // 1. Capture existing stop row ids for this night.
+        let existing = try await call("/rest/v1/stops",
+                                      params: ["night_id": "eq.\(nightId)", "select": "id"])
+        struct StopIdRow: Codable { let id: String }
+        let oldIds = (try decode([StopIdRow].self, existing)).map { $0.id }
+
+        // 2. Insert the new stops BEFORE removing the old ones.
+        if !stops.isEmpty {
+            let sb: [[String: Any]] = stops.enumerated().map { i, s in
+                var d: [String: Any] = ["night_id": nightId, "name": s.name,
+                                        "category": s.category.rawValue,
+                                        "highlight": s.highlight, "sort_order": i]
+                if let sub = s.subtype { d["subtype"] = sub }
+                if let a = s.area { d["area"] = a }
+                if let t = s.timeMinutes { d["time_minutes"] = t }
+                return d
+            }
+            _ = try await call("/rest/v1/stops", method: "POST", body: sb, prefer: "return=minimal")
+        }
+
+        // 3. Delete the previous stops only after the new ones are in.
+        if !oldIds.isEmpty {
+            let list = oldIds.joined(separator: ",")
+            _ = try await call("/rest/v1/stops", method: "DELETE",
+                               params: ["id": "in.(\(list))"], prefer: "return=minimal")
+        }
+    }
+
     // MARK: Profile
 
     func fetchMyProfile() async throws -> SBProfile? {

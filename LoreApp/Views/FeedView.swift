@@ -27,7 +27,7 @@ struct FeedView: View {
     @State private var loadMoreTask: Task<Void, Never>? = nil
     @State private var showFindFriends = false
     @State private var showShare = false
-    @State private var inviteURL: String = "https://lore.app/invite"
+    @State private var inviteCode: String? = nil
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
 
@@ -145,7 +145,9 @@ struct FeedView: View {
             Task { await reloadIfFollowsChanged() }
         }
         .sheet(isPresented: $showShare) {
-            ShareSheet(items: [inviteShareText()])
+            // Read the saved code here as well: `inviteCode` isn't used in `body`, so this
+            // closure can still hold the nil from before the code loaded.
+            ShareSheet(items: [Invite.message(code: SupabaseAPI.shared.myInviteCode ?? inviteCode)])
         }
         .sheet(isPresented: $showFindFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
@@ -164,13 +166,9 @@ struct FeedView: View {
         }
     }
 
-    private func inviteShareText() -> String {
-        "Join me on Lore — log your nights out and see your friends' too.\n\n\(inviteURL)"
-    }
-
     private func loadInviteCode() async {
         if let code = await SupabaseAPI.shared.fetchMyInviteCode() {
-            inviteURL = "https://lore.app/invite?code=\(code)"
+            inviteCode = code
         }
     }
 
@@ -224,6 +222,9 @@ struct FeedView: View {
                 if let old = previous[post.id] {
                     post.reactions = old.reactions
                     post.pickedReactions = old.pickedReactions
+                    post.likes = old.likes
+                    post.likedByMe = old.likedByMe
+                    post.comments = old.comments
                 }
                 return post
             }
@@ -240,7 +241,36 @@ struct FeedView: View {
                 loadError = "Couldn't load your feed. Pull down to try again."
             }
         }
-        if gen == generation { isLoading = false }
+        if gen == generation {
+            isLoading = false
+            await loadSocial()
+        }
+    }
+
+    /// Like and comment counts arrive after the cards, in their own request, so a
+    /// slow or failed one never holds up or empties the feed. On failure the
+    /// counts stay as they are.
+    @MainActor
+    private func loadSocial() async {
+        guard !showingSamples else { return }
+        let ids = posts.filter { $0.isServerNight }.map { $0.id }
+        let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
+        guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
+        let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for i in posts.indices {
+            guard let social = byNight[posts[i].id.lowercased()] else { continue }
+            posts[i].comments = social.commentCount
+            if posts[i].likedByMe == likedBefore[posts[i].id] {
+                posts[i].likes = social.likeCount
+                posts[i].likedByMe = social.likedByMe
+            } else {
+                // A like tapped while this was loading is newer than the answer, so the
+                // pill stays as it is. The count is still the server's: everyone
+                // else's likes, plus yours if the pill is on.
+                let others = social.likeCount - (social.likedByMe ? 1 : 0)
+                posts[i].likes = max(0, others + (posts[i].likedByMe ? 1 : 0))
+            }
+        }
     }
 
     @MainActor
@@ -298,6 +328,7 @@ struct FeedView: View {
             guard gen == generation, !Task.isCancelled else { return }
             loadMoreFailed = true
         }
+        if gen == generation { await loadSocial() }
         isLoadingMore = false
     }
 }
@@ -491,8 +522,12 @@ struct FeedPostCard: View {
                 PhotoStrip(urls: post.photoURLs, size: 130)
                     .padding(.top, 11)
             }
-            ReactionRow(reactions: $post.reactions, picked: $post.pickedReactions,
-                        comments: post.comments).padding(.top, Theme.spaceMD)
+            if post.isServerNight {
+                NightSocialRow(post: $post).padding(.top, Theme.spaceMD)
+            } else {
+                ReactionRow(reactions: $post.reactions, picked: $post.pickedReactions,
+                            comments: post.comments).padding(.top, Theme.spaceMD)
+            }
         }
         .padding(Theme.spaceLG)
         .background(Theme.surface)

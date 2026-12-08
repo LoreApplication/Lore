@@ -52,11 +52,22 @@ struct FeedPost: Identifiable {
     /// Which reactions this user has tapped. Kept on the post because feed cards are
     /// built lazily, and a card's own state doesn't survive scrolling out of view.
     var pickedReactions: Set<ReactionKind> = []
-    let comments: Int
+    /// Sample data on sample posts; the server's count on a real night.
+    var comments: Int
     let isThrowback: Bool
+    /// The user id of the night's owner. Only `SBNight.toFeedPost()` sets it;
+    /// sample posts in `FEED` leave it nil.
+    var ownerId: String? = nil
     /// The Supabase night id. Only `SBNight.toFeedPost()` sets it; sample cards in
     /// `FEED` leave it nil, so saving one never sends a night id.
     var nightId: String? = nil
+    /// Likes from Supabase. Kept on the post, not in the card, so they outlive
+    /// any one card view.
+    var likes: Int = 0
+    var likedByMe: Bool = false
+
+    /// A night that exists on the server, so likes and comments can be saved against it.
+    var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
 
     /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
     var dateLine: String {
@@ -138,6 +149,6 @@ extension SBNight {
                         tagged: tagged,
                         rankContext: rankCtx,
                         streak: nil, reactions: [:], comments: 0, isThrowback: false,
-                        nightId: id)
+                        ownerId: userId, nightId: id)
     }
 }

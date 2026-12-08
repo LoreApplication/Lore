@@ -5,7 +5,7 @@ struct ProfileView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var profile = ProfileModel()
     @State private var showEdit = false
-    @State private var showWantToDo = false
+    @State private var showWantToTry = false
 
     struct Stats {
         var nights = 0, spots = 0
@@ -98,11 +98,11 @@ struct ProfileView: View {
             }
             .padding(.top, 10).padding(.bottom, 20)
 
-            Button(action: { showWantToDo = true }) {
+            Button(action: { showWantToTry = true }) {
                 HStack(spacing: 9) {
                     Image(systemName: "bookmark").foregroundColor(Theme.accent)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Want to do").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        Text("Want to try").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         Text("Places and nights you've saved to try")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
@@ -169,8 +169,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
-        .sheet(isPresented: $showWantToDo) {
-            WantToDoView(isPresented: $showWantToDo)
+        .sheet(isPresented: $showWantToTry) {
+            WantToTryView(isPresented: $showWantToTry)
         }
     }
 }

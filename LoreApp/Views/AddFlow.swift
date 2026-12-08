@@ -196,7 +196,7 @@ struct StopsStepView: View {
                                     }
                                     .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 10)
                                 }
-                                // Save for later: adds the venue to the want-to-do list,
+                                // Save for later: adds the venue to the want-to-try list,
                                 // not to tonight's stops. Resolves it first for coordinates.
                                 SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
                                     let full = await searcher.resolve(r)

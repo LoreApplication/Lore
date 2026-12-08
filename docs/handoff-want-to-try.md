@@ -1,4 +1,4 @@
-# Want-to-do handoff
+# Want-to-try handoff
 
 WIP. No feature code is in this commit. This file is the research and the plan so the next agent can implement without re-reading the app from scratch.
 
@@ -59,8 +59,8 @@ Owner-only RLS: every policy must use `auth.uid() = user_id`. Select, insert, up
 Suggested files (names can change, the split should not):
 
 - `supabase/migrations/20261208040000_want_to_do.sql`
-- `LoreApp/WantToDoModel.swift`
-- `LoreApp/Views/WantToDoView.swift`
+- `LoreApp/WantToTryModel.swift`
+- `LoreApp/Views/WantToTryView.swift`
 - Edits: `SupabaseAPI.swift`, `ProfileView.swift`, `FeedView.swift`, `AddFlow.swift`, `SpotsView.swift`, `project.pbxproj`
 - Leave `RootView.swift` and `Theme.swift` untouched unless a rebase forces a conflict.
 
@@ -74,7 +74,7 @@ Suggested files (names can change, the split should not):
 - `id` and `created_at` can be database defaults. Insert with `Prefer: return=representation` so the app gets the row back.
 - Send nulls as `NSNull()` only when the column must be cleared. Omitting a key is fine on insert.
 - Dates stay strings, matching `SBNight.createdAt`. `timeAgo` already parses Supabase timestamps with and without fractional seconds.
-- `place_id` will usually be null. MapKit on iOS 17 does not give a stable place id. `MKMapItem.identifier` is iOS 18. Latitude and longitude come from `item.placemark.coordinate` after `VenueSearcher.resolve` or `classifyVenue`. `PlaceResult` does not carry coordinates today. Add them in the want-to-do path, or extend `PlaceResult` with optional `lat`, `lng`, and `placeId`. A typed name that never resolves stays null for all three.
+- `place_id` will usually be null. MapKit on iOS 17 does not give a stable place id. `MKMapItem.identifier` is iOS 18. Latitude and longitude come from `item.placemark.coordinate` after `VenueSearcher.resolve` or `classifyVenue`. `PlaceResult` does not carry coordinates today. Add them in the want-to-try path, or extend `PlaceResult` with optional `lat`, `lng`, and `placeId`. A typed name that never resolves stays null for all three.
 
 SQL shape to check against the live tables before writing the migration:
 
@@ -120,7 +120,7 @@ Grant the `authenticated` role the usual privileges if other tables do that in N
 
 - Night ids are not UUIDs. `IDGen` in `Models.swift` makes ids like `id1001`. Seed evenings are `e1`, `e2`, `e3`. `syncNight` posts that string as `nights.id`. A uuid foreign key on `source_night_id` will reject real saves. Confirm with the Supabase OpenAPI doc (`GET /rest/v1/` plus the anon key) or Noah's table list before locking the column type.
 - The sample feed in `FeedData.swift` (`FEED`, ids `f1`…`f5`) is not in Supabase. `FeedView.loadFeed` keeps it when the network feed is empty. Saving a sample card must not send `source_night_id`, or a foreign key will fail. Real cards come from `SBNight.toFeedPost()` and use the night's real id.
-- `AppModel.updateNight` only PATCHes the night title, person, and date. Stops added in `EditNightView` stay on the device. Marking want-to-do done from that path will not see a server stop. The reliable hook is `syncNight`, which runs from `AppModel.commit` after the ranking flow.
+- `AppModel.updateNight` only PATCHes the night title, person, and date. Stops added in `EditNightView` stay on the device. Marking want-to-try done from that path will not see a server stop. The reliable hook is `syncNight`, which runs from `AppModel.commit` after the ranking flow.
 - `syncNight`'s stop tuple now includes `timeMinutes`. Main changed this in PR #2. Do not revert that parameter. Stops also have `time_minutes` in `SBStopRow`.
 - `ReactionKind.tryIt` is already a bookmark-shaped reaction ("Need to try this") on the feed. The Save action is separate. Do not reuse the reaction toggle for the list.
 - Parallel branches that must not be overwritten:

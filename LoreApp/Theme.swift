@@ -14,6 +14,9 @@ enum Theme {
 
     // Hairlines.
     static let border = adaptive(0xE3DBD1, 0x322C28)
+    /// Text-field outline. Darker than `border` so a field's edge passes 3:1 (WCAG 1.4.11)
+    /// against both `surface` and `background`.
+    static let fieldBorder = adaptive(0x8F8882, 0x6A645F)
 
     // The add button, links, and other actions. One hue.
     static let accent = adaptive(0xC23B56, 0xF2A8B4)

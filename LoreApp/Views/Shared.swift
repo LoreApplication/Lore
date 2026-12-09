@@ -135,7 +135,7 @@ struct AppTextField: View {
             .padding(Theme.spaceMD)
             .background(Theme.surface)
             .cornerRadius(Theme.radiusMD)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
     }
 }
 

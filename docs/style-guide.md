@@ -32,6 +32,7 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 | `text` | `#1A1614` | `#F3EEE6` | Primary text | Titles, body, field input. Also the app-wide default foreground (set in `LoreApp.swift`). As a fill it is the square add-stop button beside a place-search field, with a `background` glyph. |
 | `textSecondary` | `#6F675F` | `#A69C92` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tabs, neutral icons, "Cancel", help under a field. |
 | `border` | `#E3DBD1` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
+| `fieldBorder` | `#8F8882` | `#6A645F` | Field outline | The 1 pt outline of text fields. Darker than `border` so a field's edge is at least 3:1 against `surface` and `background` (WCAG 1.4.11). Cards and dividers keep `border`. |
 | `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
 | `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
 | `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |

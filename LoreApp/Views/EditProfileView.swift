@@ -69,7 +69,7 @@ struct EditProfileView: View {
                             .lineLimit(2...4)
                             .padding(Theme.spaceMD)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
                     }
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {

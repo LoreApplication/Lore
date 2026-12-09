@@ -97,10 +97,13 @@ final class AppModel: ObservableObject {
     /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
     /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
     /// true while a load runs (and after one succeeds), so this never starts a second load.
+    /// Not after any local change: the load replaces `db`, which would drop a night logged
+    /// offline since launch (its save failed, so the phone has the only copy).
     func retryLoadIfNeeded() {
         guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
                                      libraryLoaded: libraryLoaded,
-                                     loadInFlight: didStartLoad) else { return }
+                                     loadInFlight: didStartLoad,
+                                     hasLocalEdits: localEditCount > 0) else { return }
         loadFromServer()
     }
 

@@ -185,6 +185,10 @@ struct ShareCardEditor: View {
                 }
             }
         }
+        // Take the height the slots need (photo, arrows, spacing) at any text size, so their
+        // bottoms are never cut by the container.
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 4)
     }
 
     private func pickedSlot(_ key: String, at i: Int) -> some View {
@@ -237,12 +241,15 @@ struct ShareCardEditor: View {
                         .foregroundColor(Theme.textSecondary.opacity(0.6))
                 }
             // Same height as the arrows under a picked photo, so the row keeps its height.
-            Color.clear.frame(height: 28)
+            Color.clear.frame(height: moveButtonSize)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Frame \(i + 1) is empty")
     }
+
+    /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
+    @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
 
     private func moveButton(_ symbol: String, label: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
@@ -252,7 +259,7 @@ struct ShareCardEditor: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(Theme.accent)
-                .frame(width: 28, height: 28)
+                .frame(width: moveButtonSize, height: moveButtonSize)
                 .background(Theme.accentWash)
                 .clipShape(Circle())
         }

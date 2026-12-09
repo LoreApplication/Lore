@@ -28,7 +28,7 @@ struct LoreApp: App {
             .tint(Theme.accent)
             .foregroundColor(Theme.text)
             .onOpenURL { url in
-                if url.scheme == "lore", url.host?.lowercased() == "reset-password" {
+                if PasswordResetLink.isResetLink(url) {
                     Task { await auth.handlePasswordResetLink(url) }
                 } else {
                     handleInvite(url)
@@ -47,17 +47,8 @@ struct LoreApp: App {
     }
 
     private func handleInvite(_ url: URL) {
-        var code: String?
-        if let host = url.host, host.lowercased() == "invite" {
-            code = url.pathComponents.last
-        }
-        if code == nil,
-           let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let q = comps.queryItems?.first(where: { $0.name.lowercased() == "code" })?.value {
-            code = q
-        }
-        if let c = code, !c.isEmpty {
-            auth.pendingInviteCode = c.uppercased()
+        if let code = Invite.code(from: url) {
+            auth.pendingInviteCode = code
         }
     }
 }

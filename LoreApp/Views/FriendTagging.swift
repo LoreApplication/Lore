@@ -189,7 +189,7 @@ struct FriendPicker: View {
     @State private var friends: [SBFriend] = []
     @State private var query = ""
     @State private var loading = true
-    @State private var loadError: String? = nil
+    @State private var loadFailed = false
 
     private var shown: [SBFriend] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -227,10 +227,10 @@ struct FriendPicker: View {
     @ViewBuilder private var placeholder: some View {
         if loading && friends.isEmpty {
             ProgressView()
-        } else if let loadError, friends.isEmpty {
+        } else if loadFailed, friends.isEmpty {
             ContentUnavailableView("Couldn't load who you follow",
                                    systemImage: "wifi.exclamationmark",
-                                   description: Text(loadError))
+                                   description: Text("Check your connection and try again."))
         } else if friends.isEmpty {
             ContentUnavailableView("No one to tag yet", systemImage: "person.2",
                                    description: Text("Follow friends on Lore to tag them on your nights."))
@@ -243,9 +243,9 @@ struct FriendPicker: View {
         loading = true
         do {
             friends = try await SupabaseAPI.shared.fetchTaggableFriends()
-            loadError = nil
+            loadFailed = false
         } catch {
-            loadError = error.localizedDescription
+            loadFailed = true
         }
         loading = false
     }
@@ -269,13 +269,17 @@ struct FriendPicker: View {
 private struct FriendRow: View {
     let friend: SBFriend
     let selected: Bool
+    /// Grows with the text, capped so the name keeps most of the row.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 36
 
     var body: some View {
         HStack(spacing: 12) {
-            FriendAvatar(friend: friend, size: 36)
+            FriendAvatar(friend: friend, size: min(avatarSize, 56))
             VStack(alignment: .leading, spacing: 1) {
                 Text(friend.shownName).foregroundStyle(Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("@\(friend.username)").font(.footnote).foregroundStyle(Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             if selected {
@@ -292,6 +296,8 @@ private struct FriendRow: View {
 struct FriendChip: View {
     let friend: SBFriend
     var onRemove: (() -> Void)? = nil
+    /// Sized to the footnote text beside it, so the avatar keeps pace with the @username.
+    @ScaledMetric(relativeTo: .footnote) private var avatarSize: CGFloat = 20
 
     var body: some View {
         if onRemove == nil {
@@ -305,7 +311,7 @@ struct FriendChip: View {
 
     private var chip: some View {
         HStack(spacing: 5) {
-            FriendAvatar(friend: friend, size: 20)
+            FriendAvatar(friend: friend, size: avatarSize)
             Text("@\(friend.username)")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.primary)

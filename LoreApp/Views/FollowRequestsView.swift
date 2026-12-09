@@ -62,7 +62,7 @@ final class AccountPrivacyModel: ObservableObject {
             if case .api(let message)? = error as? SupabaseAPI.Err {
                 failure = message
             } else {
-                failure = "Couldn't change this. Try again."
+                failure = "Couldn't change your privacy setting. Try again."
             }
         }
         saving = false
@@ -166,6 +166,8 @@ struct FollowRequestsView: View {
     /// Rows with an answer on its way, so a second tap can't race the first.
     @State private var busy: Set<String> = []
     @State private var failure: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
 
     var body: some View {
         NavigationStack {
@@ -234,27 +236,38 @@ struct FollowRequestsView: View {
             .padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceXS)
     }
 
+    /// The person, then the answer pills: side by side, or the pills on their own line at the
+    /// accessibility sizes so the name isn't squeezed down to nothing.
     private func row<Actions: View>(_ request: FollowRequest,
                                     @ViewBuilder actions: () -> Actions) -> some View {
         let user = request.profile
-        return HStack(spacing: Theme.spaceMD) {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
+        return layout {
             ProfileLink(ref: FriendRef(user)) {
                 HStack(spacing: Theme.spaceMD) {
+                    // Capped so the avatar doesn't crowd out the name at the largest sizes.
                     AvatarView(url: user.avatarUrl,
-                               initial: String(user.username.prefix(1)).uppercased(), size: 38)
+                               initial: String(user.username.prefix(1)).uppercased(),
+                               size: min(avatarSize, 56))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .lineLimit(1)
+                            .lineLimit(large ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: large)
                         Text("@\(user.username) · \(timeAgo(request.createdAt))")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .lineLimit(1)
+                            .lineLimit(large ? nil : 1)
+                            .fixedSize(horizontal: false, vertical: large)
                     }
                 }
             }
-            Spacer(minLength: Theme.spaceSM)
-            actions()
+            if !large { Spacer(minLength: Theme.spaceSM) }
+            HStack(spacing: Theme.spaceMD) { actions() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, Theme.spaceMD)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }

@@ -416,6 +416,7 @@ struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
     @State private var confirmUnfollow = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(ref: FriendRef) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref))
@@ -469,8 +470,14 @@ struct FriendProfileView: View {
 
     // MARK: Header
 
+    /// Avatar, name and Follow in one row. At the accessibility sizes they stack, so a long
+    /// name gets the full width instead of wrapping a word per line beside the pill.
     private var header: some View {
-        HStack(spacing: Theme.spaceMD) {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
+        return layout {
             AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.shownName)
@@ -479,20 +486,23 @@ struct FriendProfileView: View {
                 if !model.username.isEmpty {
                     Text("@\(model.username)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.isPrivate {
                     HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "lock").font(Theme.caption)
                         Text("Private account").font(Theme.caption)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundColor(Theme.textSecondary)
                 }
             }
-            Spacer(minLength: Theme.spaceSM)
+            if !large { Spacer(minLength: Theme.spaceSM) }
             if !model.isMe && model.profile != nil {
                 FollowPill(state: model.state, busy: model.busy) { followTapped() }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func followTapped() {
@@ -513,19 +523,26 @@ struct FriendProfileView: View {
             Text("\(model.shownName) asked to follow you.")
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Theme.spaceSM) {
-                RequestPill(title: "Accept", filled: true, disabled: model.busy) {
-                    Task { await model.acceptTheirRequest() }
-                }
-                RequestPill(title: "Decline", disabled: model.busy) {
-                    Task { await model.declineTheirRequest() }
-                }
+            // Side by side, or one under the other if both don't fit at a large text size.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) { requestAnswers }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) { requestAnswers }
             }
         }
         .padding(Theme.spaceLG)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
+    }
+
+    @ViewBuilder
+    private var requestAnswers: some View {
+        RequestPill(title: "Accept", filled: true, disabled: model.busy) {
+            Task { await model.acceptTheirRequest() }
+        }
+        RequestPill(title: "Decline", disabled: model.busy) {
+            Task { await model.declineTheirRequest() }
+        }
     }
 
     // MARK: Nights
@@ -564,6 +581,7 @@ struct FriendProfileView: View {
                     } else if model.loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                             .font(Theme.caption)
+                            .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
                     }
                 }

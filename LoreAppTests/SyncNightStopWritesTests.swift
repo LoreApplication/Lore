@@ -114,6 +114,57 @@ final class SyncNightStopWritesTests: XCTestCase {
         XCTAssertFalse(isStopAlreadySaved(URLError(.notConnectedToInternet)))
     }
 
+    // MARK: Staged photos after a partial stop failure
+
+    private func photo(_ id: String, sortOrder: Int, name: String, stopId: String? = nil) -> PendingStopPhoto {
+        PendingStopPhoto(id: id, nightId: night, localStopId: "local-\(sortOrder)", stopName: name,
+                         sortOrder: sortOrder, stopId: stopId, url: nil, problem: nil)
+    }
+
+    /// Regression: when some of a new night's stops failed, `syncNight` marked every staged photo
+    /// failed, even those of stops that saved (or were already saved, 23505). Now only the photos
+    /// of stops that didn't save fail; the rest still upload.
+    func testOnlyPhotosOfStopsThatDidntSaveFail() {
+        let stops = [stop(first, name: "Ippudo"), stop(second, name: "Zeitgeist"), stop(third, name: "Dolores")]
+        let staged = [photo("p1", sortOrder: 0, name: "Ippudo"),
+                      photo("p2", sortOrder: 1, name: "Zeitgeist"),
+                      photo("p3", sortOrder: 0, name: "Ippudo"),
+                      photo("p4", sortOrder: 2, name: "Dolores")]
+        // The first stop saved, the second hit 23505 (already saved), the third failed.
+        let split = stagedPhotosBySavedStop(staged, stops: stops, savedStopIds: [first, second])
+
+        XCTAssertEqual(split.saved.map { $0.id }, ["p1", "p2", "p3"])
+        XCTAssertEqual(split.unsaved.map { $0.id }, ["p4"])
+    }
+
+    /// Nothing saved (the night or its first stop failed): every photo fails, as before.
+    /// Everything saved: nothing fails.
+    func testNoStopsSavedFailsEveryPhotoAndAllSavedFailsNone() {
+        let stops = [stop(first, name: "Ippudo"), stop(second, name: "Zeitgeist")]
+        let staged = [photo("p1", sortOrder: 0, name: "Ippudo"), photo("p2", sortOrder: 1, name: "Zeitgeist")]
+
+        let none = stagedPhotosBySavedStop(staged, stops: stops, savedStopIds: [])
+        XCTAssertTrue(none.saved.isEmpty)
+        XCTAssertEqual(none.unsaved.map { $0.id }, ["p1", "p2"])
+
+        let all = stagedPhotosBySavedStop(staged, stops: stops, savedStopIds: [first, second])
+        XCTAssertEqual(all.saved.map { $0.id }, ["p1", "p2"])
+        XCTAssertTrue(all.unsaved.isEmpty)
+    }
+
+    /// A photo that already has its `stops.id` goes by that id, in any letter case; a photo whose
+    /// sort_order is past the night's stops has no stop to attach to.
+    func testPhotoMatchesByItsStopIdOrItsPlaceOnTheNight() {
+        let stops = [stop(first, name: "Ippudo"), stop(second, name: "Zeitgeist")]
+        let staged = [photo("byId", sortOrder: 1, name: "Zeitgeist", stopId: first.uppercased()),
+                      photo("bySort", sortOrder: 1, name: "Zeitgeist"),
+                      photo("noStop", sortOrder: 5, name: "Gone")]
+        let split = stagedPhotosBySavedStop(staged, stops: stops, savedStopIds: [first])
+
+        XCTAssertEqual(split.saved.map { $0.id }, ["byId"])
+        XCTAssertEqual(split.unsaved.map { $0.id }, ["bySort", "noStop"])
+    }
+
     func testNoStopsMeansNoWrites() {
         let writes = newNightStopWrites([], nightId: night)
         XCTAssertTrue(writes.ranked.isEmpty)

@@ -70,6 +70,7 @@ final class AuthModel: ObservableObject {
         case .tokens(let a, let r):
             access = a; refresh = r
         }
+        // A link that fails leaves the stored session, and so `isLoggedIn`, as they were.
         do {
             try await SupabaseAPI.shared.beginPasswordRecovery(accessToken: access, refreshToken: refresh)
             passwordRecoveryError = nil
@@ -77,6 +78,15 @@ final class AuthModel: ObservableObject {
             passwordRecoveryError = "That reset link didn't work. Ask for a new one."
         }
         passwordRecoveryPending = true
+    }
+
+    /// Cancel on the new-password sheet. Drops the reset session only: someone who was signed in
+    /// stays signed in, and someone who wasn't stays on the login screen.
+    @MainActor
+    func cancelPasswordRecovery() {
+        SupabaseAPI.shared.discardPasswordRecovery()
+        passwordRecoveryError = nil
+        passwordRecoveryPending = false
     }
 
     /// Sets the new password and signs in. Returns a sentence to show if it failed.
@@ -91,7 +101,15 @@ final class AuthModel: ObservableObject {
             PushManager.shared.sessionDidStart()
             LocationManager.shared.startMonitoring()
             return nil
-        } catch { return error.localizedDescription }
+        } catch {
+            // If the password was set but the sign-in after it failed, the stored session is
+            // gone. Go back to the login screen rather than stay half signed in.
+            if !SupabaseAPI.shared.isLoggedIn {
+                isLoggedIn = false
+                currentUsername = ""
+            }
+            return error.localizedDescription
+        }
     }
 
     @MainActor

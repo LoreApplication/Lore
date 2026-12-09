@@ -316,15 +316,73 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("profile-get-started-partway", getStarted(nights: 1, ranked: 1, following: 2))
     }
 
+    /// All 8 launch kinds, earned at a mix of tiers (Bronze to Diamond). Kinds below Bronze are
+    /// hidden in the app, so a fixture has to earn every kind to show the whole shelf.
     func testProfileBadges() throws {
-        let rows = [BadgeCatalog.progress(for: .explorer, value: 130),   // Diamond
-                    BadgeCatalog.progress(for: .regular, value: 120),    // Platinum
-                    BadgeCatalog.progress(for: .critic, value: 40),      // Gold
-                    BadgeCatalog.progress(for: .nightOwl, value: 6),     // Silver
-                    BadgeCatalog.progress(for: .crew, value: 1),         // Bronze
-                    BadgeCatalog.progress(for: .storyteller, value: 1)]  // below Bronze: hidden
+        let rows = [BadgeCatalog.progress(for: .explorer, value: 130),    // Diamond
+                    BadgeCatalog.progress(for: .regular, value: 120),     // Platinum
+                    BadgeCatalog.progress(for: .critic, value: 80),       // Gold
+                    BadgeCatalog.progress(for: .bigNight, value: 10),     // Gold
+                    BadgeCatalog.progress(for: .nightOwl, value: 6),      // Silver
+                    BadgeCatalog.progress(for: .onARoll, value: 5),       // Silver
+                    BadgeCatalog.progress(for: .crew, value: 1),          // Bronze
+                    BadgeCatalog.progress(for: .storyteller, value: 3)]   // Bronze
         let view = ProfileBadgesSection(earned: BadgeShelf.earned(rows))
         try snap("profile-badges", scrollPage(view))
+    }
+
+    // MARK: Accessibility colors and tap targets (#111)
+
+    /// Text-field outlines (`fieldBorder`), accent text on the lighter `accentWash`, and the
+    /// 44pt back and close buttons in the step header.
+    func testAccessibilityControls() throws {
+        struct Page: View {
+            @State var empty = ""
+            @State var filled = "Friday at Mollie's"
+            var body: some View {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    StepHeader(title: "Name your night", sub: "Step 1 of 3", onBack: {}, onClose: {})
+                    FieldLabel(label: "Night name")
+                    AppTextField(placeholder: "Friday night", text: $empty)
+                    AppTextField(placeholder: "Friday night", text: $filled)
+                    Text("See it →")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .padding(Theme.spaceMD)
+                        .background(Theme.accentWash)
+                        .cornerRadius(Theme.radiusMD)
+                }
+            }
+        }
+        try snap("a11y-controls", flowPage(Page()))
+    }
+
+    func testReportSheet() throws {
+        try snap("report-sheet", ReportSheet(target: .user(id: "u1", name: "Sam"), isPresented: .constant(true)))
+    }
+
+    // MARK: Dynamic Type, part 1 (#113)
+
+    func testSearch() throws {
+        try snap("search", SearchView(model: AppModel(), isPresented: .constant(true)))
+    }
+
+    func testYearInReviewEmpty() throws {
+        try snap("year-in-review", YearInReviewView(model: AppModel(), history: ProfileStatsModel(),
+                                                    isPresented: .constant(true)))
+    }
+
+    // MARK: Year in review and leaderboard entries, shown once earned (#120)
+
+    /// The two Profile entries that show only once earned, drawn together as they appear
+    /// after the unlocks, with the stat tiles above them.
+    func testProfileEarnedEntries() throws {
+        let profile = ProfileView(model: AppModel(), auth: AuthModel())
+        let view = scrollPage(VStack(alignment: .leading, spacing: 0) {
+            profile.emptyStatTiles
+            profile.yearCard([])
+            profile.leaderboardCard
+        })
+        try snap("profile-earned-entries", NavigationStack { view })
     }
 
     // MARK: "Out last night?" reminder (#123)

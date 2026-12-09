@@ -316,7 +316,7 @@ struct ProfileView: View {
 
     // MARK: Friend leaderboard entry
 
-    private var leaderboardCard: some View {
+    var leaderboardCard: some View {
         Button(action: { showLeaderboard = true }) {
             HStack(spacing: Theme.spaceSM) {
                 Image(systemName: "trophy").foregroundColor(Theme.accent)
@@ -341,7 +341,7 @@ struct ProfileView: View {
 
     // MARK: Year in review entry
 
-    private func yearCard(_ nights: [StatNight]) -> some View {
+    func yearCard(_ nights: [StatNight]) -> some View {
         let calendar = Calendar.current
         let now = Date()
         let year = YearReview.defaultYear(for: nights, now: now, calendar: calendar)

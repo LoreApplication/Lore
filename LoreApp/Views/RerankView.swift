@@ -66,6 +66,9 @@ struct RerankView: View {
         }
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
+        // The session ranks a copy of model.db; a library load waits until this closes.
+        .onAppear { model.rankingSessionStarted() }
+        .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
             guard finished else { return }
             model.applyRerank(session.work)

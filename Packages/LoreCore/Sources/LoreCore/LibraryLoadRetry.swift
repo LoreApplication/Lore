@@ -13,3 +13,25 @@ public func shouldRetryLibraryLoad(signedIn: Bool, libraryLoaded: Bool, loadInFl
                                    hasLocalEdits: Bool) -> Bool {
     signedIn && !libraryLoaded && !loadInFlight && !hasLocalEdits
 }
+
+/// What to do with a library load that just came back from the server.
+public enum LibraryLoadOutcome: Equatable {
+    /// Replace the local database with the server's.
+    case apply
+    /// Keep the local database: it changed while the load ran (a new night, an edit).
+    case keepLocal
+    /// Hold the result until the ranking screen closes, then decide again.
+    case waitForRanking
+}
+
+/// Decides what a finished library load does to the local database.
+///
+/// A ranking screen (the add flow's rank step, re-rank) works on a copy of the database taken
+/// when it opened, and saving writes that copy back. A load applied under it would be
+/// overwritten on Save, so the library would vanish from the screen until relaunch. So while
+/// one is open the result waits, and is decided again when it closes: applied if nothing was
+/// saved, kept out if a night or a re-rank was.
+public func libraryLoadOutcome(editedSinceLoadStarted: Bool, rankingInProgress: Bool) -> LibraryLoadOutcome {
+    if rankingInProgress { return .waitForRanking }
+    return editedSinceLoadStarted ? .keepLocal : .apply
+}

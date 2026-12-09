@@ -33,3 +33,23 @@ final class LibraryLoadRetryTests: XCTestCase {
                                               hasLocalEdits: true))
     }
 }
+
+/// `libraryLoadOutcome` decides what a finished library load does to the local database.
+final class LibraryLoadOutcomeTests: XCTestCase {
+
+    func testAppliesWhenNothingChanged() {
+        XCTAssertEqual(libraryLoadOutcome(editedSinceLoadStarted: false, rankingInProgress: false), .apply)
+    }
+
+    func testKeepsLocalAfterAnEditDuringTheLoad() {
+        XCTAssertEqual(libraryLoadOutcome(editedSinceLoadStarted: true, rankingInProgress: false), .keepLocal)
+    }
+
+    /// Regression: offline launch, open the add flow, come back online. The retry landed while
+    /// the night was being ranked, then Save wrote the ranking screen's copy (taken before the
+    /// load, so empty) over it, and the library vanished from the screen until relaunch.
+    func testWaitsWhileRankingIsOpen() {
+        XCTAssertEqual(libraryLoadOutcome(editedSinceLoadStarted: false, rankingInProgress: true), .waitForRanking)
+        XCTAssertEqual(libraryLoadOutcome(editedSinceLoadStarted: true, rankingInProgress: true), .waitForRanking)
+    }
+}

@@ -16,8 +16,8 @@ final class ProfileStatsTests: XCTestCase {
         cal.date(from: DateComponents(year: y, month: m, day: d))!
     }
 
-    private func stop(_ name: String, _ cat: LoreApp.Category = .dinner, star: Bool = false, score: Double? = nil) -> StatStop {
-        StatStop(name: name, category: cat, subtype: nil, area: nil, highlight: star, score: score)
+    private func stop(_ name: String, star: Bool = false, score: Double? = nil) -> StatStop {
+        StatStop(name: name, category: .dinner, subtype: nil, area: nil, highlight: star, score: score)
     }
 
     private func night(_ id: String, person: String = "Ben", day d: Date? = nil,

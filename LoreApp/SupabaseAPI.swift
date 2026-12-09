@@ -153,6 +153,84 @@ struct SyncStop {
     let longitude: Double?
 }
 
+/// After-midnight times (before 5:00) sort after the rest of the night, matching the timeline.
+func nightTimelineKey(_ minutes: Int) -> Int {
+    minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+}
+
+/// One stop to insert or patch, with the `sort_order` it should have on the night.
+struct StopWrite {
+    let sortOrder: Int
+    let stop: SyncStop
+}
+
+/// How an Edit Night save lines up with the stop rows already stored for that night.
+struct EditedStopSync {
+    /// Ids that are not on the server yet. These are inserted as their own rows.
+    let insert: [StopWrite]
+    /// Ids that already have a row. The row stays; time, highlight, and order are patched.
+    let update: [StopWrite]
+    /// Server ids the edit removed.
+    let deleteIds: [String]
+}
+
+/// Splits an edited night's stops into inserts, updates, and deletes.
+/// `ordered` is timeline order; its index is `sort_order`. A stop is inserted when its id
+/// is not already a row, so a failed insert is retried next save instead of patched into
+/// nothing. Ids that are not uuids are ignored (they only exist on this phone).
+func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedStopSync {
+    let server = Set(serverStopIds.map { $0.lowercased() })
+    var insert: [StopWrite] = []
+    var update: [StopWrite] = []
+    var wanted = Set<String>()
+    for (index, stop) in ordered.enumerated() where isServerUUID(stop.id) {
+        let key = stop.id.lowercased()
+        wanted.insert(key)
+        let write = StopWrite(sortOrder: index, stop: stop)
+        if server.contains(key) { update.append(write) } else { insert.append(write) }
+    }
+    let deleteIds = serverStopIds.filter { !wanted.contains($0.lowercased()) }
+    return EditedStopSync(insert: insert, update: update, deleteIds: deleteIds)
+}
+
+/// JSON for one `stops` row. The same fields `syncNight` posts, so a stop added in Edit Night
+/// lands as its own row the same way a stop on a new night does.
+/// Ranking columns are added only when `includeRanking` is true and the stop has them,
+/// so patching an already-ranked stop does not clear its bucket.
+func stopRowBody(_ stop: SyncStop, nightId: String, sortOrder: Int, includeRanking: Bool) -> [String: Any] {
+    var row: [String: Any] = [
+        "id": stop.id,
+        "night_id": nightId,
+        "name": stop.name,
+        "category": stop.category.rawValue,
+        "highlight": stop.highlight,
+        "sort_order": sortOrder,
+        "subtype": stop.subtype.map { $0 as Any } ?? NSNull(),
+        "area": stop.area.map { $0 as Any } ?? NSNull(),
+        "time_minutes": stop.timeMinutes.map { $0 as Any } ?? NSNull()
+    ]
+    if let lat = stop.latitude, let lng = stop.longitude {
+        row["latitude"] = lat
+        row["longitude"] = lng
+    }
+    if includeRanking {
+        if let bucket = stop.bucket { row["bucket"] = bucket.rawValue }
+        if let rank = stop.categoryRank { row["category_rank"] = rank }
+    }
+    return row
+}
+
+/// Fields an existing stop row can change in Edit Night. The id stays, and rank columns are left alone.
+func stopDetailPatch(_ stop: SyncStop, sortOrder: Int) -> [String: Any] {
+    var row = stopRowBody(stop, nightId: "", sortOrder: sortOrder, includeRanking: false)
+    row.removeValue(forKey: "id")
+    row.removeValue(forKey: "night_id")
+    // Coordinates are set when the stop is first saved; an edit doesn't move the place.
+    row.removeValue(forKey: "latitude")
+    row.removeValue(forKey: "longitude")
+    return row
+}
+
 /// Rank fields for a night that already exists on the server.
 struct NightRankRow {
     let id: String
@@ -186,6 +264,12 @@ struct RankingColumnsMissingError: LocalizedError {
 struct NightSavedStopsFailedError: LocalizedError {
     let reason: String
     var errorDescription: String? { "Your night saved, but its stops didn't: \(reason)" }
+}
+
+/// Edit Night changed the stops, but writing those rows failed.
+struct EditedStopsFailedError: LocalizedError {
+    let reason: String
+    var errorDescription: String? { "Your stop changes didn't save: \(reason)" }
 }
 
 /// Why `SupabaseAPI.deleteAccount` stopped. `errorDescription` is the sentence the confirm screen
@@ -954,21 +1038,7 @@ final class SupabaseAPI {
 
             if !stops.isEmpty {
                 let sb: [[String: Any]] = stops.enumerated().map { i, s in
-                    var d: [String: Any] = ["id": s.id, "night_id": id, "name": s.name,
-                                            "category": s.category.rawValue,
-                                            "highlight": s.highlight, "sort_order": i,
-                                            "subtype": s.subtype.map { $0 as Any } ?? NSNull(),
-                                            "area": s.area.map { $0 as Any } ?? NSNull(),
-                                            "time_minutes": s.timeMinutes.map { $0 as Any } ?? NSNull()]
-                    if let lat = s.latitude, let lng = s.longitude {
-                        d["latitude"] = lat
-                        d["longitude"] = lng
-                    }
-                    if !missing {
-                        if let b = s.bucket { d["bucket"] = b.rawValue }
-                        if let r = s.categoryRank { d["category_rank"] = r }
-                    }
-                    return d
+                    stopRowBody(s, nightId: id, sortOrder: i, includeRanking: !missing)
                 }
                 let groups = Dictionary(grouping: sb) { $0.keys.sorted().joined(separator: ",") }
                 for key in groups.keys.sorted() {
@@ -1371,6 +1441,74 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(id)"],
                            body: ["title": title, "person": person, "date": date],
                            prefer: "return=minimal")
+    }
+
+    /// Writes the stops from an Edit Night save.
+    /// Stops that don't have a row yet are inserted with the same columns as `syncNight`.
+    /// Stops that already have a row keep that id (so photos stay attached) and get their
+    /// time, highlight, name, and order patched. Stops the edit removed are deleted only
+    /// after the inserts land, so a failed insert never leaves the night with fewer stops.
+    func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {
+        guard isServerUUID(nightId) else { return }
+        guard userId != nil else {
+            throw Err.api("Not signed in, so these stops were not saved to the server.")
+        }
+        let refs = try await fetchStopRefs(nightIds: [nightId])
+        let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id })
+
+        if !plan.insert.isEmpty {
+            let rows = plan.insert.map {
+                stopRowBody($0.stop, nightId: nightId, sortOrder: $0.sortOrder, includeRanking: true)
+            }
+            let groups = Dictionary(grouping: rows) { $0.keys.sorted().joined(separator: ",") }
+            for key in groups.keys.sorted() {
+                let rows = groups[key] ?? []
+                do {
+                    _ = try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: rows)
+                } catch {
+                    // Before the stop_coordinates migration runs, retry without the coordinates.
+                    guard (error as? Err)?.isMissingColumn == true,
+                          rows.contains(where: { $0["latitude"] != nil }) else {
+                        throw EditedStopsFailedError(reason: error.localizedDescription)
+                    }
+                    let plain = rows.map { row -> [String: Any] in
+                        var copy = row
+                        copy.removeValue(forKey: "latitude")
+                        copy.removeValue(forKey: "longitude")
+                        return copy
+                    }
+                    do {
+                        _ = try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: plain)
+                    } catch {
+                        throw EditedStopsFailedError(reason: error.localizedDescription)
+                    }
+                }
+            }
+            let logged = plan.insert.map { (name: $0.stop.name, placeId: nil as String?) }
+            do { try await markWantToDoDone(matching: logged) } catch { /* best effort */ }
+        }
+
+        for write in plan.update {
+            let body = stopDetailPatch(write.stop, sortOrder: write.sortOrder)
+            do {
+                _ = try await call("/rest/v1/stops", method: "PATCH",
+                                   params: ["id": "eq.\(write.stop.id)", "night_id": "eq.\(nightId)"],
+                                   body: body, prefer: "return=minimal")
+            } catch {
+                throw EditedStopsFailedError(reason: error.localizedDescription)
+            }
+        }
+
+        if !plan.deleteIds.isEmpty {
+            do {
+                _ = try await call("/rest/v1/stops", method: "DELETE", params: [
+                    "night_id": "eq.\(nightId)",
+                    "id": "in.(\(plan.deleteIds.joined(separator: ",")))"
+                ])
+            } catch {
+                throw EditedStopsFailedError(reason: error.localizedDescription)
+            }
+        }
     }
 
     // MARK: Push notifications

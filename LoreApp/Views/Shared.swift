@@ -127,8 +127,11 @@ struct PrimaryButton: View {
 struct AppTextField: View {
     let placeholder: String
     @Binding var text: String
+    /// Wraps long text and placeholders onto up to three lines instead of cutting them off.
+    var wraps: Bool = false
     var body: some View {
-        TextField(placeholder, text: $text)
+        TextField(placeholder, text: $text, axis: wraps ? .vertical : .horizontal)
+            .lineLimit(wraps ? 1...3 : 1...1)
             .font(Theme.body)
             .foregroundColor(Theme.text)
             .tint(Theme.accent)

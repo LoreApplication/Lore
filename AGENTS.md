@@ -29,4 +29,3 @@ xcodebuild test \
 
 - Work on a feature branch and open a PR. Never push to `main` or force-push shared branches.
 - Database changes go in `supabase/migrations/` as a new timestamped file. Never edit an applied migration, and never apply SQL to the live database from an agent run.
-- Follow `docs/style-guide.md` for any UI change.

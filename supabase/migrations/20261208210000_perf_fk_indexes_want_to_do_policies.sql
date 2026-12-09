@@ -1,4 +1,3 @@
--- APPLIED to uuvmkntzriiwnrqbjdtg on 2026-12-08.
 -- Supabase performance advisor, Dec 8: index the foreign keys every feed,
 -- night and delete-account query joins on, and evaluate auth.uid() once per
 -- statement (not per row) in the want_to_do policies. No behavior change.

@@ -1,7 +1,3 @@
--- The RLS file revokes update/delete on stops, but the ranking engine (#7) PATCHes
--- stops.bucket/category_rank and Edit Night (#31) patches and deletes stops.
--- Owner of the night only. night_id is not updatable, so a stop can't move nights.
--- Must be re-run after every re-run of 20261208050000_rls_policies.sql (it drops all stops policies).
 grant update (name, category, subtype, area, highlight, sort_order, time_minutes, bucket, category_rank)
   on public.stops to authenticated;
 grant delete on public.stops to authenticated;

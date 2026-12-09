@@ -4,12 +4,12 @@
 
 ## Listing copy (draft)
 - **App name:** Lore
-- **Subtitle (30 chars max):** Log, rank & share date nights
+- **Subtitle (30 chars max):** Every night out, ranked.
 - **Category:** Primary: Lifestyle (or Social Networking). Secondary: [optional]
 - **Promotional text (170 chars):** Turn your nights out into a ranked history you actually revisit. Log where you went, rank it against the rest, and share a collage with friends.
 - **Description (draft):**
-  Lore is where your nights out become a story. Log a date night stop by stop, lay it out on a timeline, and rank it against every other night with quick "which was better?" comparisons. Revisit any night as a full recap, see all your nights at a favorite place, and search your whole history. When a night's worth sharing, build a torn-paper collage card and send it to friends. Invite-only, built for two.
-- **Keywords (100 chars, comma-separated):** date night,rank,review,restaurant,bar,couples,log,diary,places,nights,share,collage,beli
+  Lore is where your nights out become a story. Log a night out stop by stop, lay it out on a timeline, and rank it against every other night with quick "which was better?" comparisons. Revisit any night as a full recap, see all your nights at a favorite place, and search your whole history. When a night's worth sharing, build a torn-paper collage card and send it to friends. Invite-only, made for nights out with friends.
+- **Keywords (100 chars, comma-separated):** night out,rank,review,restaurant,bar,friends,log,diary,places,nights,share,collage,beli
 - **Support URL:** https://loreapplication.github.io/Lore/
 - **Marketing URL:** [optional]
 - **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html

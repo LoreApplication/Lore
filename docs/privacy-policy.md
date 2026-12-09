@@ -5,7 +5,7 @@
 **Contact:** nbutler070@gmail.com
 
 ## Summary
-Lore lets you log date nights, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your location, contacts, and photo library, to make those features work. We don't sell your data.
+Lore lets you log your nights out, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your location, contacts, and photo library, to make those features work. We don't sell your data.
 
 ## What we collect
 

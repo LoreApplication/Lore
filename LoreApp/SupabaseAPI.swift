@@ -2811,7 +2811,7 @@ extension SupabaseAPI {
                 out += try decode([SBFriend].self, try await call("/rest/v1/users", params: params))
             }
         }
-        return out
+        return SupabaseAPI.removingBlocked(out, blocked: blockedIds, id: { $0.id })
     }
 
     /// Every night logged by `userIds`, as owner and score only. Callers pass the signed-in

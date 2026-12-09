@@ -22,6 +22,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var libraryLoaded = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
+    /// Ranking screens open now; see `rankingSessionStarted`.
+    private var rankingSessions = 0
+    /// A load that finished while a ranking screen was open, applied (or not) when it closes.
+    private var deferredLoad: (lib: MyLibrary, editsAtStart: Int)? = nil
     /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
     /// another in order. A new stop is saved after the Save that came before it, and
     /// back-to-back rank writes land in the order they were made, so older rank rows can't
@@ -92,18 +96,7 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             do {
                 let lib = try await SupabaseAPI.shared.fetchMyLibrary()
-                if self.localEditCount == editsAtStart {
-                    self.db = lib.db
-                }
-                // "Rank it too" links come from the server; the phone's map is only a cache.
-                if let links = lib.copyLinks {
-                    RankedCopies.refresh(serverNights: links,
-                                         keepCopies: self.syncingNights.union(self.syncedNights))
-                }
-                self.libraryLoaded = true
-                if !lib.rankingColumnsAvailable {
-                    self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
-                }
+                self.finishLoad(lib, editsAtStart: editsAtStart)
             } catch {
                 self.didStartLoad = false
                 self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
@@ -111,13 +104,54 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
+    /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
+    @MainActor
+    private func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
+        switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
+                                  rankingInProgress: rankingSessions > 0) {
+        case .waitForRanking:
+            deferredLoad = (lib, editsAtStart)
+            return
+        case .apply:
+            db = lib.db
+        case .keepLocal:
+            break
+        }
+        // "Rank it too" links come from the server; the phone's map is only a cache.
+        if let links = lib.copyLinks {
+            RankedCopies.refresh(serverNights: links,
+                                 keepCopies: syncingNights.union(syncedNights))
+        }
+        libraryLoaded = true
+        if !lib.rankingColumnsAvailable {
+            syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
+        }
+    }
+
+    /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
+    /// on a copy of `db` and save it back, so a load must not land while one is open.
+    @MainActor
+    func rankingSessionStarted() { rankingSessions += 1 }
+
+    @MainActor
+    func rankingSessionEnded() {
+        rankingSessions = max(0, rankingSessions - 1)
+        guard rankingSessions == 0, let held = deferredLoad else { return }
+        deferredLoad = nil
+        finishLoad(held.lib, editsAtStart: held.editsAtStart)
+    }
+
     /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
     /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
     /// true while a load runs (and after one succeeds), so this never starts a second load.
+    /// Not after any local change: the load replaces `db`, which would drop a night logged
+    /// offline since launch (its save failed, so the phone has the only copy).
     func retryLoadIfNeeded() {
         guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
                                      libraryLoaded: libraryLoaded,
-                                     loadInFlight: didStartLoad) else { return }
+                                     loadInFlight: didStartLoad,
+                                     hasLocalEdits: localEditCount > 0) else { return }
         loadFromServer()
     }
 

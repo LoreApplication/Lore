@@ -209,7 +209,7 @@ struct ProfileView: View {
 
     @ViewBuilder
     private func statTiles(_ st: NightStats) -> some View {
-        HStack(spacing: 10) {
+        StatRow {
             NavigationLink(value: ProfileDestination.nights) {
                 StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
             }
@@ -219,7 +219,7 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
         }
-        HStack(spacing: 10) {
+        StatRow {
             StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                      value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
             StatCard(icon: "trophy", label: "Top night",
@@ -227,7 +227,7 @@ struct ProfileView: View {
                      sub: st.best?.title)
         }
         .padding(.top, 10)
-        HStack(spacing: 10) {
+        StatRow {
             StatCard(icon: "flame", label: "Weeks in a row", value: st.currentStreak.map { "\($0)" } ?? "—")
             StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
         }
@@ -238,7 +238,7 @@ struct ProfileView: View {
     /// instead of six tiles of zeros.
     var emptyStatTiles: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(spacing: 10) {
+            StatRow {
                 NavigationLink(value: ProfileDestination.nights) {
                     StatCard(icon: "heart", label: "Nights logged", value: "—")
                 }
@@ -262,13 +262,17 @@ struct ProfileView: View {
             HStack(spacing: Theme.spaceMD) {
                 Text("GET STARTED")
                     .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .layoutPriority(1)
                 Spacer(minLength: 0)
                 Text("\(getStartedDoneCount(steps)) of \(steps.count)")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
                     .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
                 Button(action: { withAnimation { dismissGetStarted() } }) {
                     Text("Hide")
                         .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .lineLimit(1).fixedSize()
                         .padding(.vertical, Theme.spaceXS)
                         .contentShape(Rectangle())
                 }
@@ -497,6 +501,21 @@ struct GetStartedRow: View {
 
 // MARK: - Stat components
 
+/// A row of stat tiles: side by side at normal text sizes, one per line at accessibility sizes,
+/// where two or three across would cut their labels. Tiles in a row share a height.
+struct StatRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 10) { content() }
+        } else {
+            HStack(spacing: 10) { content() }
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct StatCard: View {
     let icon: String
     let label: String
@@ -507,10 +526,13 @@ struct StatCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
             Text(value).font(Theme.display).foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .padding(.top, 4)
-            Text(sub ?? label).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+            // Wraps between words instead of being cut off at large text sizes.
+            Text(sub ?? label).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(14)
         .background(accent ? Theme.accentWash : Theme.surface)
         .cornerRadius(16)

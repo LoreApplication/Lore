@@ -2704,11 +2704,12 @@ extension SupabaseAPI {
     func fetchLeaderboardNights(userIds: [String]) async throws -> [SBLeaderboardNight] {
         guard isLoggedIn else { return [] }
         var rows: [SBLeaderboardNight] = []
+        // Counted across every chunk, so the cap is on the whole load, not per 100 people.
+        var pages = 0
         for chunk in chunked(userIds, size: 100) {
             // Pages by id, not by offset, so a night logged mid-load can't shift a row
             // onto two pages or off both.
             var after: String? = nil
-            var pages = 0
             while true {
                 var params = [
                     "user_id": "in.(\(chunk.joined(separator: ",")))",
@@ -2720,13 +2721,14 @@ extension SupabaseAPI {
                 let page = try decode([SBLeaderboardNight].self,
                                       try await call("/rest/v1/nights", params: params))
                 guard let last = page.last?.id, last != after else { break }
+                // Better no board than one that quietly stopped counting. This is only reached
+                // with a non-empty page in hand, so a load of exactly the cap still finishes.
+                guard pages < SupabaseAPI.leaderboardMaxPages else {
+                    throw Err.api("Couldn't load the leaderboard. Try again.")
+                }
                 rows += page
                 after = last
                 pages += 1
-                // Better no board than one that quietly stopped counting.
-                if pages >= SupabaseAPI.leaderboardMaxPages {
-                    throw Err.api("Couldn't load the leaderboard. Try again.")
-                }
             }
         }
         return rows

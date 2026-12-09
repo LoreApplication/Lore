@@ -76,6 +76,9 @@ struct FriendLeaderboardView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.top, Theme.spaceXL).padding(.horizontal, Theme.spaceSM)
+            // A follow made in Find friends only shows after the reload. If that reload fails,
+            // say so, or this reads as if the follow didn't count.
+            if board.failed { refreshFailed }
             PrimaryButton(title: "Find friends") { showFindFriends = true }
         }
     }
@@ -94,13 +97,7 @@ struct FriendLeaderboardView: View {
             .padding(.top, Theme.spaceMD)
 
         if board.failed {
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text("Couldn't refresh the leaderboard. Showing the last one that loaded.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                retryLink
-            }
-            .padding(.top, Theme.spaceMD)
+            refreshFailed.padding(.top, Theme.spaceMD)
         }
 
         if metric == .average && !scoresVisible {
@@ -131,6 +128,17 @@ struct FriendLeaderboardView: View {
             let needed = Leaderboard.scoredNightsToPlace()
             return "Average night score, all time. It takes \(countLabel(needed, "ranked night")) to place."
         }
+    }
+
+    /// A refresh failed after a board had already loaded. What loaded before stays on screen.
+    private var refreshFailed: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text("Couldn't refresh the leaderboard. Showing the last one that loaded.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            retryLink
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var retryLink: some View {

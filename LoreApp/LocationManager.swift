@@ -25,7 +25,6 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     func requestPermission() { manager.requestWhenInUseAuthorization() }
-    func requestAlways() { manager.requestAlwaysAuthorization() }
 
     func startMonitoring() {
         let status = manager.authorizationStatus

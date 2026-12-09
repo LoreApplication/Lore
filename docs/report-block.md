@@ -2,9 +2,9 @@
 
 People can report a night, a comment or an account, and block another account.
 
-**Status:** the code is on `ben/report-block`. The SQL has **not** been run. Until Noah does the steps below, the app behaves as it does today, except that Report answers "Reporting isn't switched on yet." and Block answers "Blocking isn't switched on yet."
+**Status:** the code is merged to `main` (#37), and the migration is applied to the live database (it is in the live migration history read on Dec 9, 2026; see [migration-history-repair.md](migration-history-repair.md)). Without the SQL, the app behaves as it did before, except that Report answers "Reporting isn't switched on yet." and Block answers "Blocking isn't switched on yet."
 
-**Not verified:** the app builds, but nobody has tapped through it in a simulator, and the SQL has never been run against a database (there was none to run it on). It has been reviewed several times by reading, which is not the same thing. The two-account test below is the first real run. Do it before telling anyone the feature is live.
+**Not verified:** when this was written, the app built, but nobody had tapped through it in a simulator, and the SQL had never been run against a database (there was none to run it on). It has been applied to the live database since (see Status above), but the two-account test below is still the check that it works. It has been reviewed several times by reading, which is not the same thing. The two-account test below is the first real run. Do it before telling anyone the feature is live.
 
 ## Contents
 
@@ -320,7 +320,7 @@ If `nights_of_a_seen` or `nights_of_b_seen` is more than 0, the checklist will b
 
 ## For whoever adds comments
 
-`ben/likes-comments` adds `night_comments` and a comment list. The database half of reporting and blocking comments is already here: run the migration again once `night_comments` exists and the checklist line for comments turns to `ok`. Reports with `target_type = 'comment'` then fill in the author, the night and the comment text by themselves.
+`ben/likes-comments` (merged in #20) added `night_comments` and a comment list. The database half of reporting and blocking comments is already here: `night_likes_comments` was applied to the live database before `report_block`, so the checklist line for comments should already read `ok` (if it doesn't, run the migration again). Reports with `target_type = 'comment'` then fill in the author, the night and the comment text by themselves.
 
 In the app, two lines in the comment row and its loader:
 

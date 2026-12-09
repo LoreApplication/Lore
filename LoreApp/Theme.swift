@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 /// Warm paper and ink, one rose accent, three score colors.
 /// Light and dark each resolve at render time.
@@ -49,6 +50,18 @@ enum Theme {
     static let radiusSM: CGFloat = 8
     static let radiusMD: CGFloat = 12
     static let radiusLG: CGFloat = 16
+}
+
+extension Theme {
+    /// A badge tier's medal inks: the light and dark ends of the disc's shading, and the mid
+    /// tone between them. Fixed colors from `BadgeTier.metal` in LoreCore: a medal is artwork,
+    /// like the share card, so it looks the same in light and dark mode.
+    static func metal(_ tier: BadgeTier) -> (light: Color, mid: Color, dark: Color) {
+        let m = tier.metal
+        return (Color(uiColor: UIColor(hex: m.light)),
+                Color(uiColor: UIColor(hex: m.mid)),
+                Color(uiColor: UIColor(hex: m.dark)))
+    }
 }
 
 private func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {

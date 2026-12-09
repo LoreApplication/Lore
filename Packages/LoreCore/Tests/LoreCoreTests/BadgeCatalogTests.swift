@@ -20,21 +20,22 @@ final class BadgeCatalogTests: XCTestCase {
         XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 14), .bronze)
         XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 15), .silver)
         XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 100), .platinum)
-        XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 250), .diamond)
+        XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 399), .platinum)
+        XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 400), .diamond)
         XCTAssertEqual(BadgeCatalog.tier(for: .regular, value: 10_000), .diamond)
         XCTAssertNil(BadgeCatalog.tier(for: .regular, value: -3))
     }
 
     func testNextThreshold() {
         XCTAssertEqual(BadgeCatalog.nextThreshold(for: .onARoll, value: 0), 2)
-        XCTAssertEqual(BadgeCatalog.nextThreshold(for: .onARoll, value: 2), 4)
-        XCTAssertEqual(BadgeCatalog.nextThreshold(for: .onARoll, value: 51), 52)
-        XCTAssertNil(BadgeCatalog.nextThreshold(for: .onARoll, value: 52))
+        XCTAssertEqual(BadgeCatalog.nextThreshold(for: .onARoll, value: 2), 5)
+        XCTAssertEqual(BadgeCatalog.nextThreshold(for: .onARoll, value: 103), 104)
+        XCTAssertNil(BadgeCatalog.nextThreshold(for: .onARoll, value: 104))
     }
 
     func testProgressCombinesTierAndNext() {
         let p = BadgeCatalog.progress(for: .explorer, value: 12)
-        XCTAssertEqual(p, BadgeProgress(kind: .explorer, value: 12, tier: .silver, nextThreshold: 15))
+        XCTAssertEqual(p, BadgeProgress(kind: .explorer, value: 12, tier: .silver, nextThreshold: 20))
     }
 
     func testTierOrdering() {

@@ -16,8 +16,8 @@
 -- (distinct stops.area) | on_a_roll longest run of weeks with a night | night_owl stops
 -- between midnight and 5 AM | crew distinct friends you tagged | loyal most distinct months
 -- one spot was logged | big_night nights with 5+ stops | storyteller nights with a photo |
--- weekend_warrior Fri/Sat nights | weeknight_hero Mon-Thu nights | early_bird stops before
--- 6 PM | plus_one nights a friend tagged you in | day_tripper stops outside NYC |
+-- weekend_warrior Fri/Sat nights | weeknight_hero Mon-Thu nights | early_bird stops from
+-- 5 AM to before noon | plus_one nights a friend tagged you in | day_tripper stops outside NYC |
 -- trailblazer spots you logged before a friend did | tastemaker friends who logged a spot
 -- after you did.
 
@@ -34,22 +34,22 @@ create table if not exists public.badge_tiers (
 );
 
 insert into public.badge_tiers (kind, tier, threshold) values
-  ('regular',        1, 5),  ('regular',        2, 15), ('regular',        3, 40), ('regular',        4, 100), ('regular',        5, 250),
-  ('critic',         1, 10), ('critic',         2, 30), ('critic',         3, 75), ('critic',         4, 150), ('critic',         5, 300),
-  ('explorer',       1, 3),  ('explorer',       2, 8),  ('explorer',       3, 15), ('explorer',       4, 30),  ('explorer',       5, 50),
-  ('on_a_roll',      1, 2),  ('on_a_roll',      2, 4),  ('on_a_roll',      3, 8),  ('on_a_roll',      4, 16),  ('on_a_roll',      5, 52),
-  ('night_owl',      1, 1),  ('night_owl',      2, 5),  ('night_owl',      3, 15), ('night_owl',      4, 40),  ('night_owl',      5, 100),
-  ('crew',           1, 1),  ('crew',           2, 3),  ('crew',           3, 8),  ('crew',           4, 15),  ('crew',           5, 30),
-  ('loyal',          1, 3),  ('loyal',          2, 6),  ('loyal',          3, 12), ('loyal',          4, 24),  ('loyal',          5, 36),
-  ('big_night',      1, 1),  ('big_night',      2, 5),  ('big_night',      3, 10), ('big_night',      4, 20),  ('big_night',      5, 50),
-  ('storyteller',    1, 3),  ('storyteller',    2, 10), ('storyteller',    3, 30), ('storyteller',    4, 75),  ('storyteller',    5, 150),
-  ('weekend_warrior',1, 3),  ('weekend_warrior',2, 10), ('weekend_warrior',3, 25), ('weekend_warrior',4, 60),  ('weekend_warrior',5, 150),
-  ('weeknight_hero', 1, 3),  ('weeknight_hero', 2, 10), ('weeknight_hero', 3, 25), ('weeknight_hero', 4, 60),  ('weeknight_hero', 5, 150),
-  ('early_bird',     1, 3),  ('early_bird',     2, 10), ('early_bird',     3, 25), ('early_bird',     4, 60),  ('early_bird',     5, 150),
-  ('plus_one',       1, 1),  ('plus_one',       2, 3),  ('plus_one',       3, 8),  ('plus_one',       4, 15),  ('plus_one',       5, 40),
-  ('day_tripper',    1, 1),  ('day_tripper',    2, 5),  ('day_tripper',    3, 10), ('day_tripper',    4, 20),  ('day_tripper',    5, 50),
-  ('trailblazer',    1, 1),  ('trailblazer',    2, 5),  ('trailblazer',    3, 15), ('trailblazer',    4, 40),  ('trailblazer',    5, 100),
-  ('tastemaker',     1, 1),  ('tastemaker',     2, 5),  ('tastemaker',     3, 15), ('tastemaker',     4, 40),  ('tastemaker',     5, 100)
+  ('regular',        1, 5),  ('regular',        2, 15), ('regular',        3, 40), ('regular',        4, 100), ('regular',        5, 400),
+  ('critic',         1, 10), ('critic',         2, 30), ('critic',         3, 75), ('critic',         4, 150), ('critic',         5, 500),
+  ('explorer',       1, 3),  ('explorer',       2, 8),  ('explorer',       3, 20), ('explorer',       4, 40),  ('explorer',       5, 120),
+  ('on_a_roll',      1, 2),  ('on_a_roll',      2, 5),  ('on_a_roll',      3, 10),  ('on_a_roll',      4, 26),  ('on_a_roll',      5, 104),
+  ('night_owl',      1, 1),  ('night_owl',      2, 5),  ('night_owl',      3, 15), ('night_owl',      4, 40),  ('night_owl',      5, 150),
+  ('crew',           1, 1),  ('crew',           2, 4),  ('crew',           3, 10),  ('crew',           4, 25),  ('crew',           5, 75),
+  ('loyal',          1, 3),  ('loyal',          2, 6),  ('loyal',          3, 12), ('loyal',          4, 24),  ('loyal',          5, 48),
+  ('big_night',      1, 1),  ('big_night',      2, 4),  ('big_night',      3, 10), ('big_night',      4, 25),  ('big_night',      5, 75),
+  ('storyteller',    1, 3),  ('storyteller',    2, 10), ('storyteller',    3, 30), ('storyteller',    4, 75),  ('storyteller',    5, 250),
+  ('weekend_warrior',1, 3),  ('weekend_warrior',2, 10), ('weekend_warrior',3, 25), ('weekend_warrior',4, 60),  ('weekend_warrior',5, 250),
+  ('weeknight_hero', 1, 3),  ('weeknight_hero', 2, 10), ('weeknight_hero', 3, 25), ('weeknight_hero', 4, 60),  ('weeknight_hero', 5, 250),
+  ('early_bird',     1, 3),  ('early_bird',     2, 10), ('early_bird',     3, 25), ('early_bird',     4, 60),  ('early_bird',     5, 250),
+  ('plus_one',       1, 1),  ('plus_one',       2, 4),  ('plus_one',       3, 10),  ('plus_one',       4, 25),  ('plus_one',       5, 75),
+  ('day_tripper',    1, 1),  ('day_tripper',    2, 4),  ('day_tripper',    3, 10), ('day_tripper',    4, 25),  ('day_tripper',    5, 75),
+  ('trailblazer',    1, 1),  ('trailblazer',    2, 5),  ('trailblazer',    3, 15), ('trailblazer',    4, 40),  ('trailblazer',    5, 150),
+  ('tastemaker',     1, 1),  ('tastemaker',     2, 5),  ('tastemaker',     3, 15), ('tastemaker',     4, 40),  ('tastemaker',     5, 150)
 on conflict (kind, tier) do nothing;
 
 alter table public.badge_tiers enable row level security;
@@ -221,7 +221,7 @@ as $$
   union all select 'weeknight_hero', (select count(*) from my_nights
                                       where d is not null and extract(isodow from d) between 1 and 4)::int
   union all select 'early_bird', (select count(*) from my_stops
-                                  where time_minutes is not null and time_minutes >= 300 and time_minutes < 1080)::int
+                                  where time_minutes is not null and time_minutes >= 300 and time_minutes < 720)::int
   union all select 'plus_one', (select count(distinct t.night_id) from public.night_tags t
                                 where t.tagged_user_id = p_uid and t.tagged_by <> p_uid)::int
   -- Rough NYC box. A stop with coordinates outside it counts as a day trip.

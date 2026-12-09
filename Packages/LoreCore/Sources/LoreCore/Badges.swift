@@ -34,22 +34,22 @@ public struct BadgeProgress: Equatable {
 public enum BadgeCatalog {
     /// Value needed for tiers 1...5, per kind. Same numbers as the server's `badge_tiers` table.
     public static let thresholds: [BadgeKind: [Int]] = [
-        .regular: [5, 15, 40, 100, 250],
-        .critic: [10, 30, 75, 150, 300],
-        .explorer: [3, 8, 15, 30, 50],
-        .onARoll: [2, 4, 8, 16, 52],
-        .nightOwl: [1, 5, 15, 40, 100],
-        .crew: [1, 3, 8, 15, 30],
-        .loyal: [3, 6, 12, 24, 36],
-        .bigNight: [1, 5, 10, 20, 50],
-        .storyteller: [3, 10, 30, 75, 150],
-        .weekendWarrior: [3, 10, 25, 60, 150],
-        .weeknightHero: [3, 10, 25, 60, 150],
-        .earlyBird: [3, 10, 25, 60, 150],
-        .plusOne: [1, 3, 8, 15, 40],
-        .dayTripper: [1, 5, 10, 20, 50],
-        .trailblazer: [1, 5, 15, 40, 100],
-        .tastemaker: [1, 5, 15, 40, 100],
+        .regular: [5, 15, 40, 100, 400],
+        .critic: [10, 30, 75, 150, 500],
+        .explorer: [3, 8, 20, 40, 120],
+        .onARoll: [2, 5, 10, 26, 104],
+        .nightOwl: [1, 5, 15, 40, 150],
+        .crew: [1, 4, 10, 25, 75],
+        .loyal: [3, 6, 12, 24, 48],
+        .bigNight: [1, 4, 10, 25, 75],
+        .storyteller: [3, 10, 30, 75, 250],
+        .weekendWarrior: [3, 10, 25, 60, 250],
+        .weeknightHero: [3, 10, 25, 60, 250],
+        .earlyBird: [3, 10, 25, 60, 250],
+        .plusOne: [1, 4, 10, 25, 75],
+        .dayTripper: [1, 4, 10, 25, 75],
+        .trailblazer: [1, 5, 15, 40, 150],
+        .tastemaker: [1, 5, 15, 40, 150],
     ]
 
     /// Tier held at `value`, or nil below the first threshold. Negative values count as 0.

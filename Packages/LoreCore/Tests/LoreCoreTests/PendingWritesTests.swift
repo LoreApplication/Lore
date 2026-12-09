@@ -1,0 +1,379 @@
+import XCTest
+@testable import LoreCore
+
+/// Nights kept on the phone until the server has them (Bug 2), and how they are put back into
+/// the history when it loads (Bug 1).
+final class PendingWritesTests: XCTestCase {
+    private var dir: URL!
+    private let owner = "11111111-1111-1111-1111-111111111111"
+    private let logged = Date(timeIntervalSince1970: 1_796_000_000)
+
+    override func setUpWithError() throws {
+        dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PendingWritesTests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    // MARK: Store survives a relaunch
+
+    func testPendingNightIsStillThereForANewStoreReadingTheSameFile() {
+        let night = sampleNight(id: "n-new")
+        PendingWriteStore(directory: dir, ownerId: owner).save(night)
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(relaunched.nights, [night])
+    }
+
+    func testRemovedOnlyWhenAskedAndThenGoneAfterRelaunch() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"))
+        store.save(sampleNight(id: "b"))
+        store.recordFailure(id: "a", reason: "offline")
+
+        var relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(relaunched.nights.map { $0.id }, ["a", "b"])
+        XCTAssertEqual(relaunched.pendingNight(id: "a")?.attempts, 1)
+        XCTAssertEqual(relaunched.pendingNight(id: "a")?.lastError, "offline")
+
+        relaunched.removeNight(id: "a")
+        relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(relaunched.nights.map { $0.id }, ["b"])
+    }
+
+    func testSavingTheSameIdTwiceKeepsOneEntry() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"))
+        var edited = sampleNight(id: "a")
+        edited.title = "Edited"
+        store.save(edited)
+        XCTAssertEqual(store.nights.count, 1)
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).nights.first?.title, "Edited")
+    }
+
+    func testAnotherAccountOnThePhoneSeesNothing() {
+        PendingWriteStore(directory: dir, ownerId: owner).save(sampleNight(id: "mine"))
+        let other = PendingWriteStore(directory: dir, ownerId: "22222222-2222-2222-2222-222222222222")
+        XCTAssertTrue(other.nights.isEmpty)
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).nights.count, 1)
+    }
+
+    func testUnreadableFileIsSetAsideNotOverwritten() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = PendingWriteStore.fileURL(directory: dir, ownerId: owner)
+        try Data("not json".utf8).write(to: url)
+
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertTrue(store.nights.isEmpty)
+        let aside = url.appendingPathExtension("unreadable")
+        XCTAssertEqual(try Data(contentsOf: aside), Data("not json".utf8))
+    }
+
+    func testMemoryOnlyStoreWritesNothing() {
+        let store = PendingWriteStore(directory: nil, ownerId: owner)
+        store.save(sampleNight(id: "a"))
+        XCTAssertEqual(store.nights.count, 1)
+        XCTAssertNil(store.fileURL)
+    }
+
+    func testRemoveAllDeletesTheAccountsFileAndHeldPhotos() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"))
+        store.hold(sampleHeld(id: "h"), photos: ["t1": [Data([1, 2, 3])]])
+        PendingWriteStore.removeAll(directory: dir, ownerId: owner)
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertTrue(relaunched.nights.isEmpty)
+        XCTAssertTrue(relaunched.held.isEmpty)
+        let photos = dir.appendingPathComponent("held-photos/h")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: photos.path))
+    }
+
+    /// A send that was in flight when the account was deleted fails afterwards. Recording that
+    /// failure must not write the deleted account's nights back to disk.
+    func testAStoreStillOpenAfterRemoveAllNeverWritesTheFileBack() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"))
+        PendingWriteStore.removeAll(directory: dir, ownerId: owner)
+
+        store.recordFailure(id: "a", reason: "account gone")
+        store.save(sampleNight(id: "b"))
+        store.hold(sampleHeld(id: "h"), photos: ["t1": [Data([1])]])
+
+        let url = PendingWriteStore.fileURL(directory: dir, ownerId: owner)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("held-photos/h").path))
+        XCTAssertTrue(store.nights.isEmpty)
+    }
+
+    func testSendStartedIsKeptOnDisk() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"))
+        XCTAssertEqual(store.pendingNight(id: "a")?.sendStarted, false)
+        store.markSendStarted(id: "a")
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).pendingNight(id: "a")?.sendStarted, true)
+    }
+
+    // MARK: Held nights
+
+    func testHeldNightAndItsPhotosSurviveARelaunch() {
+        let held = sampleHeld(id: "h")
+        PendingWriteStore(directory: dir, ownerId: owner)
+            .hold(held, photos: ["t1": [Data([1]), Data([2, 2])]])
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(relaunched.held.map { $0.id }, ["h"])
+        XCTAssertEqual(relaunched.held.first?.stops.first?.photoCount, 2)
+        XCTAssertEqual(relaunched.held.first?.nightTags.map { $0.id }, ["f1"])
+        XCTAssertEqual(relaunched.heldPhotos(nightId: "h", tmpId: "t1"), [Data([1]), Data([2, 2])])
+        XCTAssertEqual(relaunched.heldPhotos(nightId: "h", tmpId: "t2"), [])
+
+        relaunched.removeHeld(id: "h")
+        XCTAssertTrue(PendingWriteStore(directory: dir, ownerId: owner).held.isEmpty)
+        XCTAssertEqual(relaunched.heldPhotos(nightId: "h", tmpId: "t1"), [])
+    }
+
+    // MARK: PendingNight from the database
+
+    func testPendingNightReadsEveryRankFromTheDatabase() throws {
+        let db = historyWithNewNight()
+        let night = try XCTUnwrap(PendingNight(nightId: "new", in: db, ownerId: owner,
+                                              tags: [PendingTag(taggedUserId: "f1", stopId: "s-new")],
+                                              createdAt: logged))
+        XCTAssertEqual(night.rankIndex, 1)
+        XCTAssertEqual(night.bucket, .loved)
+        XCTAssertNotNil(night.score)
+        XCTAssertEqual(night.stops.map { $0.id }, ["s-new"])
+        XCTAssertEqual(night.stops.first?.categoryRank, 0)
+        XCTAssertEqual(night.stops.first?.bucket, .loved)
+        XCTAssertEqual(night.stops.first?.highlight, true)
+        XCTAssertEqual(night.tags.count, 1)
+        XCTAssertNil(PendingNight(nightId: "missing", in: db, ownerId: owner, tags: [], createdAt: logged))
+    }
+
+    func testRefreshedPicksUpAnEditButKeepsIdentityAndFailures() throws {
+        var db = historyWithNewNight()
+        var night = try XCTUnwrap(PendingNight(nightId: "new", in: db, ownerId: owner, tags: [], createdAt: logged))
+        night.attempts = 2
+        night.lastError = "offline"
+        db.evenings["new"]?.title = "Renamed"
+        db.eveningRank = ["new", "a", "b"]
+
+        let fresh = night.refreshed(from: db)
+        XCTAssertEqual(fresh.title, "Renamed")
+        XCTAssertEqual(fresh.rankIndex, 0)
+        XCTAssertEqual(fresh.attempts, 2)
+        XCTAssertEqual(fresh.lastError, "offline")
+        XCTAssertEqual(fresh.createdAt, logged)
+        XCTAssertEqual(night.refreshed(from: emptyDatabase()), night, "not in the database: unchanged")
+    }
+
+    /// A stop tag follows its stop when an edit reorders the night before it's sent, and goes
+    /// when its stop is removed.
+    func testStopTagsFollowTheirStopNotTheirOldPosition() throws {
+        var db = historyWithNewNight()
+        db.items["s-late"] = Venue(id: "s-late", name: "Late", category: .drinks, eveningId: "new", bucket: .fine)
+        db.catRanks[.drinks] = ["s-late"]
+        db.evenings["new"]?.stopIds = ["s-new", "s-late"]
+        let tags = [PendingTag(taggedUserId: "f1", stopId: nil),
+                    PendingTag(taggedUserId: "f2", stopId: "s-late"),
+                    PendingTag(taggedUserId: "f3", stopId: "s-new")]
+        let night = try XCTUnwrap(PendingNight(nightId: "new", in: db, ownerId: owner, tags: tags, createdAt: logged))
+        XCTAssertEqual(night.tagsBySortOrder.map { "\($0.taggedUserId)@\($0.stopIndex.map(String.init) ?? "night")" },
+                       ["f1@night", "f2@1", "f3@0"])
+
+        db.evenings["new"]?.stopIds = ["s-late"]   // s-new removed in Edit night
+        db.items["s-new"] = nil
+        let edited = night.refreshed(from: db)
+        XCTAssertEqual(edited.tagsBySortOrder.map { "\($0.taggedUserId)@\($0.stopIndex.map(String.init) ?? "night")" },
+                       ["f1@night", "f2@0"])
+    }
+
+    func testSameDetailsIgnoresRanksButNotEdits() throws {
+        let db = historyWithNewNight()
+        let night = try XCTUnwrap(PendingNight(nightId: "new", in: db, ownerId: owner, tags: [], createdAt: logged))
+        var reranked = night
+        reranked.rankIndex = 0
+        reranked.stops[0].categoryRank = 2
+        reranked.attempts = 3
+        XCTAssertTrue(night.sameDetails(as: reranked))
+
+        var renamed = night
+        renamed.title = "Other"
+        XCTAssertFalse(night.sameDetails(as: renamed))
+        var moved = night
+        moved.stops[0].timeMinutes = 60
+        XCTAssertFalse(night.sameDetails(as: moved))
+    }
+
+    // MARK: mergeLibrary
+
+    /// Bug 1: the history arrives after a night was ranked on the phone. The earlier nights all
+    /// stay, the new night keeps the place it was ranked into, and nothing appears twice.
+    func testMergeKeepsEarlierHistoryAndPutsThePendingNightBackAtItsRank() throws {
+        let phone = historyWithNewNight()
+        let pending = try XCTUnwrap(PendingNight(nightId: "new", in: phone, ownerId: owner, tags: [], createdAt: logged))
+
+        let merged = mergeLibrary(server: serverHistory(), local: emptyDatabase(), pending: [pending])
+        XCTAssertEqual(merged.eveningRank, ["a", "new", "b"])
+        XCTAssertEqual(merged.eveningBucket["a"], .loved)
+        XCTAssertEqual(merged.eveningBucket["b"], .fine)
+        XCTAssertEqual(merged.eveningBucket["new"], .loved)
+        XCTAssertEqual(merged.catRanks[.dinner], ["s-new", "s-a", "s-b"])
+        XCTAssertEqual(merged.evenings["new"]?.stopIds, ["s-new"])
+        XCTAssertEqual(merged.items["s-new"]?.eveningId, "new")
+        XCTAssertTrue(merged.highlights.contains("s-new"))
+        XCTAssertEqual(merged.eveningRank, phone.eveningRank, "same order the phone ranked")
+        XCTAssertEqual(merged.catRanks[.dinner], phone.catRanks[.dinner])
+    }
+
+    /// The save landed but the reply was lost: the server already has the night. It must not
+    /// be added a second time.
+    func testMergeDoesNotDuplicateANightTheServerAlreadyHas() throws {
+        let phone = historyWithNewNight()
+        let pending = try XCTUnwrap(PendingNight(nightId: "new", in: phone, ownerId: owner, tags: [], createdAt: logged))
+        var server = phone
+        server.nightTags = [:]
+
+        let merged = mergeLibrary(server: server, local: emptyDatabase(), pending: [pending])
+        XCTAssertEqual(merged.eveningRank, ["a", "new", "b"])
+        XCTAssertEqual(merged.catRanks[.dinner], ["s-new", "s-a", "s-b"])
+        XCTAssertEqual(merged.evenings.count, 3)
+    }
+
+    /// Only the night row landed: the missing stop is filled in from the phone, once.
+    func testMergeFillsInStopsMissingFromAPartlySavedNight() throws {
+        let phone = historyWithNewNight()
+        let pending = try XCTUnwrap(PendingNight(nightId: "new", in: phone, ownerId: owner, tags: [], createdAt: logged))
+        var server = phone
+        server.items["s-new"] = nil
+        server.evenings["new"]?.stopIds = []
+        server.catRanks[.dinner] = ["s-a", "s-b"]
+
+        let merged = mergeLibrary(server: server, local: emptyDatabase(), pending: [pending])
+        XCTAssertEqual(merged.evenings["new"]?.stopIds, ["s-new"])
+        XCTAssertEqual(merged.catRanks[.dinner], ["s-new", "s-a", "s-b"])
+        XCTAssertEqual(merged.eveningRank, ["a", "new", "b"])
+    }
+
+    /// The first send landed (reply lost), then the night was edited on the phone: renamed, its
+    /// stop renamed and unstarred, a stop removed and a new one added. Edits to a pending night
+    /// only go out with the night's next send, so after a relaunch the server still has the old
+    /// copy. The merge must keep the phone's edit, or that send re-reads the old copy and the
+    /// edit is lost for good.
+    func testMergeKeepsAnEditMadeAfterAnEarlierSendLanded() throws {
+        var server = historyWithNewNight()
+        server.evenings["new"]?.stopIds = ["s-new", "s-gone"]
+        server.items["s-gone"] = Venue(id: "s-gone", name: "Gone", category: .drinks, eveningId: "new", bucket: .fine)
+        server.catRanks[.drinks] = ["s-gone"]
+        server.highlights.insert("s-gone")
+
+        var phone = historyWithNewNight()
+        phone.evenings["new"]?.title = "Renamed"
+        phone.evenings["new"]?.date = "2026-12-07"
+        phone.items["s-new"]?.name = "Gamma Bar"
+        phone.highlights.remove("s-new")
+        phone.items["s-added"] = Venue(id: "s-added", name: "Added", category: .coffee, eveningId: "new", bucket: nil)
+        phone.evenings["new"]?.stopIds = ["s-added", "s-new"]
+        let pending = try XCTUnwrap(PendingNight(nightId: "new", in: phone, ownerId: owner, tags: [], createdAt: logged))
+
+        let merged = mergeLibrary(server: server, local: phone, pending: [pending])
+        XCTAssertEqual(merged.evenings["new"]?.title, "Renamed")
+        XCTAssertEqual(merged.evenings["new"]?.date, "2026-12-07")
+        XCTAssertEqual(merged.evenings["new"]?.stopIds, ["s-added", "s-new"])
+        XCTAssertEqual(merged.items["s-new"]?.name, "Gamma Bar")
+        XCTAssertEqual(merged.items["s-new"]?.bucket, .loved, "the server's rank is kept")
+        XCTAssertFalse(merged.highlights.contains("s-new"))
+        XCTAssertNil(merged.items["s-gone"], "removed on the phone")
+        XCTAssertEqual(merged.catRanks[.drinks], [])
+        XCTAssertFalse(merged.highlights.contains("s-gone"))
+        XCTAssertEqual(merged.items["s-added"]?.eveningId, "new")
+        XCTAssertEqual(merged.eveningRank, ["a", "new", "b"])
+        XCTAssertEqual(merged.evenings.count, 3)
+
+        // What the next send reads back is the phone's edit.
+        let resent = pending.refreshed(from: merged)
+        XCTAssertTrue(resent.sameDetails(as: pending))
+    }
+
+    func testMergeRebuildsTheOrderOfSeveralPendingNights() throws {
+        var phone = serverHistory()
+        for (id, i) in [("p1", 0), ("p2", 3)] {
+            phone.evenings[id] = Evening(id: id, title: id, person: "P", date: "2026-12-08", stopIds: [])
+            phone.eveningBucket[id] = .fine
+            phone.eveningRank.insert(id, at: i)
+        }
+        XCTAssertEqual(phone.eveningRank, ["p1", "a", "b", "p2"])
+        // Saved in the opposite order to their ranks.
+        let pending = ["p2", "p1"].compactMap {
+            PendingNight(nightId: $0, in: phone, ownerId: owner, tags: [], createdAt: logged)
+        }
+        let merged = mergeLibrary(server: serverHistory(), local: emptyDatabase(), pending: pending)
+        XCTAssertEqual(merged.eveningRank, ["p1", "a", "b", "p2"])
+    }
+
+    func testMergeKeepsThePhonesFriendTagsForAPendingNight() throws {
+        let phone = historyWithNewNight()
+        let pending = try XCTUnwrap(PendingNight(nightId: "new", in: phone, ownerId: owner, tags: [], createdAt: logged))
+        var local = emptyDatabase()
+        let tag = NightTag(friend: SBFriend(id: "f1", username: "sam", displayName: nil, avatarUrl: nil), stopId: nil)
+        local.nightTags["new"] = [tag]
+        let merged = mergeLibrary(server: serverHistory(), local: local, pending: [pending])
+        XCTAssertEqual(merged.nightTags["new"], [tag])
+    }
+
+    func testMergeWithNothingPendingIsTheServerHistory() {
+        let merged = mergeLibrary(server: serverHistory(), local: historyWithNewNight(), pending: [])
+        XCTAssertEqual(merged.eveningRank, ["a", "b"])
+        XCTAssertNil(merged.evenings["new"], "a local night that isn't pending is not kept over the server")
+    }
+
+    // MARK: Fixtures
+
+    /// Two nights on the server: a (Loved), b (Fine), one dinner stop each.
+    private func serverHistory() -> AppDatabase {
+        var db = emptyDatabase()
+        db.evenings["a"] = Evening(id: "a", title: "A", person: "P", date: "2026-11-01", stopIds: ["s-a"])
+        db.evenings["b"] = Evening(id: "b", title: "B", person: "P", date: "2026-11-02", stopIds: ["s-b"])
+        db.items["s-a"] = Venue(id: "s-a", name: "Alpha", category: .dinner, eveningId: "a", bucket: .loved)
+        db.items["s-b"] = Venue(id: "s-b", name: "Beta", category: .dinner, eveningId: "b", bucket: .fine)
+        db.catRanks[.dinner] = ["s-a", "s-b"]
+        db.eveningRank = ["a", "b"]
+        db.eveningBucket = ["a": .loved, "b": .fine]
+        return db
+    }
+
+    /// The server history plus a new night ranked between a and b, its stop best in Dinner.
+    private func historyWithNewNight() -> AppDatabase {
+        var db = serverHistory()
+        db.evenings["new"] = Evening(id: "new", title: "New", person: "Q", date: "2026-12-08", stopIds: ["s-new"])
+        db.items["s-new"] = Venue(id: "s-new", name: "Gamma", category: .dinner, eveningId: "new",
+                                  bucket: .loved, subtype: "Ramen", area: "SoMa", price: 2, timeMinutes: 1200)
+        db.highlights.insert("s-new")
+        db.catRanks[.dinner] = ["s-new", "s-a", "s-b"]
+        db.eveningRank = ["a", "new", "b"]
+        db.eveningBucket["new"] = .loved
+        return db
+    }
+
+    private func sampleNight(id: String) -> PendingNight {
+        PendingNight(id: id, ownerId: owner, title: "T", person: "P", date: "2026-12-08",
+                     score: 8.1, bucket: .loved, rankIndex: 0,
+                     stops: [PendingStop(id: "\(id)-s", name: "Spot", category: .drinks,
+                                         highlight: true, timeMinutes: 1260,
+                                         latitude: 37.7, longitude: -122.4,
+                                         bucket: .loved, categoryRank: 0)],
+                     tags: [PendingTag(taggedUserId: "f1", stopId: nil)],
+                     createdAt: logged)
+    }
+
+    private func sampleHeld(id: String) -> HeldNight {
+        let friend = SBFriend(id: "f1", username: "sam", displayName: "Sam", avatarUrl: nil)
+        return HeldNight(id: id, ownerId: owner, title: "Held", person: "P", date: "2026-12-08",
+                         stops: [HeldStop(tmpId: "t1", name: "One", category: .dinner, timeMinutes: 1140),
+                                 HeldStop(tmpId: "t2", name: "Two", category: .drinks, timeMinutes: 1230)],
+                         nightTags: [friend], stopTags: ["t2": friend], createdAt: logged)
+    }
+}

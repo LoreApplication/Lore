@@ -249,6 +249,40 @@ struct MyLibrary {
     let rankingColumnsAvailable: Bool
 }
 
+/// The server calls `AppModel` makes to load the user's history and to save new nights.
+/// `SupabaseAPI` in the app; tests swap in a fake (`AppModel(server:)`) so nothing goes over
+/// the network.
+protocol NightSyncServer: AnyObject {
+    /// The signed-in account, nil when signed out.
+    var userId: String? { get }
+    func fetchMyLibrary() async throws -> MyLibrary
+    /// Saves a new night with its stops, each with its rank, and its friend tags. Safe to send
+    /// again for the same night: a night or stop the server already has is left as it is, not
+    /// added twice. Throws `RankingColumnsMissingError` after saving when the server has no rank
+    /// columns, and `NightSavedStopsFailedError` when only the night row saved. Returns lines
+    /// for things that didn't save even though the night did (tagged friends).
+    func savePendingNight(_ night: PendingNight) async throws -> [String]
+    func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
+    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String]
+    /// Edit night's writes. Used after a repeat send, whose inserts leave rows that already
+    /// exist untouched, to bring the night up to what the phone has now.
+    func updateNight(id: String, title: String, person: String, date: String) async throws
+    func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
+}
+
+extension PendingNight {
+    /// The stops in timeline order, as `syncNight` and `saveEditedStops` take them.
+    var syncStops: [SyncStop] {
+        stops.map { s in
+            SyncStop(id: s.id, name: s.name, category: s.category, subtype: s.subtype, area: s.area,
+                     highlight: s.highlight, bucket: s.bucket, categoryRank: s.categoryRank,
+                     timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude)
+        }
+    }
+}
+
+extension SupabaseAPI: NightSyncServer {}
+
 /// The night (or stop) saved, but the server has no ranking columns yet.
 struct RankingColumnsMissingError: LocalizedError {
     /// Other things that didn't save alongside, e.g. tagged friends. Shown after the main line.
@@ -1065,20 +1099,40 @@ final class SupabaseAPI {
     /// Inserts the tags staged for a new night. Returns a line to show when they didn't
     /// reach the server (nil when they did, or there was nothing to send). Doesn't throw:
     /// the night itself already saved, so a tag failure mustn't read as a failed night.
-    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async -> String? {
+    /// `skipExisting` (a repeat send of the night): tags already on the server are left out, so
+    /// a tag that landed last time isn't sent again (the table allows each tag once).
+    /// `knownStopIds` maps each stop tag's index to its `stops.id` when the caller has it (the
+    /// stops were just saved with ids made on the phone). Without it, the server's `sort_order`
+    /// is used, which is stale when an earlier send landed and the night was reordered since.
+    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String,
+                                 skipExisting: Bool = false, knownStopIds: [Int: String]? = nil) async -> String? {
         guard !tags.isEmpty else { return nil }
         // `night_tags.night_id` is a uuid. IDGen's "id1001" nights can't be
         // referenced, so their tags stay on the local night only.
         guard SupabaseAPI.isUUID(nightId) else { return nil }
-        var stopIds: [Int: String] = [:]
-        if tags.contains(where: { $0.stopIndex != nil }) {
+        var stopIds: [Int: String] = knownStopIds ?? [:]
+        if knownStopIds == nil, tags.contains(where: { $0.stopIndex != nil }) {
             do {
                 stopIds = try await stopIdsBySortOrder(nightId: nightId)
             } catch {
                 return nightTagsFailedMessage(count: tags.count, reason: error.localizedDescription)
             }
         }
+        // Same key as the dedupe below: tagged account plus stop ("" for the whole night).
         var seen = Set<String>()
+        if skipExisting {
+            do {
+                let data = try await call("/rest/v1/night_tags",
+                                          params: ["night_id": "eq.\(nightId)", "select": "tagged_user_id,stop_id"])
+                struct TagKey: Decodable { let tagged_user_id: String; let stop_id: String? }
+                for row in try decode([TagKey].self, data) {
+                    seen.insert("\(row.tagged_user_id)|\(row.stop_id ?? "")")
+                }
+            } catch {
+                // Couldn't check: send them all. A tag that is already there fails the insert,
+                // which only shows as a "tagged friend didn't save" line.
+            }
+        }
         var rows: [[String: Any]] = []
         // The server skips a tag across a block; not sending it keeps the request honest.
         for t in tags where !isBlocked(t.taggedUserId) {
@@ -1130,27 +1184,105 @@ final class SupabaseAPI {
     /// Sends a write. If it fails only because the ranking columns are missing,
     /// retries once without them and returns true ("columns missing").
     private func writeWithRankingFallback(_ path: String, method: String, params: [String: String] = [:],
-                                          body: Any) async throws -> Bool {
+                                          body: Any, prefer: String = "return=minimal") async throws -> Bool {
         do {
-            _ = try await call(path, method: method, params: params, body: body, prefer: "return=minimal")
+            _ = try await call(path, method: method, params: params, body: body, prefer: prefer)
             return false
         } catch let err where isMissingRankingColumn(err.localizedDescription) {
             let stripped = stripRankingKeys(body)
             if let d = stripped as? [String: Any], d.isEmpty { return true }
-            _ = try await call(path, method: method, params: params, body: stripped, prefer: "return=minimal")
+            _ = try await call(path, method: method, params: params, body: stripped, prefer: prefer)
             return true
         }
     }
 
+    /// `Prefer` for inserting a new night or stop. Their ids are made on the phone, so a row
+    /// with the same id is this same night or stop from an earlier send whose reply was lost.
+    /// PostgREST then skips that row (`ON CONFLICT (id) DO NOTHING`) instead of failing the
+    /// insert or adding a copy.
+    static let insertOncePrefer = "return=minimal,resolution=ignore-duplicates"
+    /// Names the column the duplicate check is on, so it doesn't depend on which constraint
+    /// PostgREST would pick by default.
+    static let insertOnceParams = ["on_conflict": "id"]
+
+    /// Saves a night that was waiting on the phone (`PendingNight`), with its stops, ranks and
+    /// friend tags. Every insert skips rows that are already there, so sending it again after
+    /// a lost reply or a half-finished save adds nothing twice. On a repeat (`sendStarted`), tags
+    /// already on the server aren't sent again, and the night's stop photos that failed earlier
+    /// (the night wasn't on the server yet) get another pass once the stops exist.
+    /// Refuses a night logged by another account than the one signed in now.
+    func savePendingNight(_ night: PendingNight) async throws -> [String] {
+        guard let uid = userId, uid.lowercased() == night.ownerId.lowercased() else {
+            throw Err.api("This night belongs to another account, so it wasn't sent.")
+        }
+        let tags = night.tagsBySortOrder.map { PendingNightTag(taggedUserId: $0.taggedUserId, stopIndex: $0.stopIndex) }
+        let isRepeat = night.sendStarted
+        do {
+            let warnings = try await syncNight(id: night.id, title: night.title, person: night.person,
+                                               date: night.date, score: night.score, bucket: night.bucket,
+                                               rankIndex: night.rankIndex, stops: night.syncStops, tags: tags,
+                                               isRepeat: isRepeat)
+            if isRepeat { await StopPhotoUploads.shared.retry(nightId: night.id) }
+            return warnings
+        } catch let e as RankingColumnsMissingError {
+            if isRepeat { await StopPhotoUploads.shared.retry(nightId: night.id) }
+            throw e
+        }
+    }
+
+    /// The one place a new night's stops are sent with their ranks (bucket and category_rank in
+    /// the same row as the stop, so a stop never lands without its rank). Returns true when the
+    /// server has no rank columns and the stops went without them.
+    ///
+    /// `add_stop_with_rank` (PR #112, not on main yet) saves one stop and its rank in one call.
+    /// Once it is on the server this is the spot to switch over: call it once per stop with the
+    /// stop's own id, and count a duplicate-key error (23505) as "already saved", since the
+    /// function inserts plainly and a repeat after a lost reply would hit the same id.
+    private func saveStopsWithRank(_ stops: [SyncStop], nightId: String, includeRanking: Bool) async throws -> Bool {
+        guard !stops.isEmpty else { return false }
+        var missing = false
+        let sb: [[String: Any]] = stops.enumerated().map { i, s in
+            stopRowBody(s, nightId: nightId, sortOrder: i, includeRanking: includeRanking)
+        }
+        // PostgREST wants the same keys on every row of a bulk insert.
+        let groups = Dictionary(grouping: sb) { $0.keys.sorted().joined(separator: ",") }
+        for key in groups.keys.sorted() {
+            let rows = groups[key] ?? []
+            do {
+                if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", params: Self.insertOnceParams,
+                                                      body: rows, prefer: Self.insertOncePrefer) {
+                    missing = true
+                }
+            } catch {
+                guard (error as? Err)?.isMissingColumn == true, rows.contains(where: { $0["latitude"] != nil }) else {
+                    throw error
+                }
+                let plain = rows.map { row -> [String: Any] in
+                    var copy = row
+                    copy.removeValue(forKey: "latitude")
+                    copy.removeValue(forKey: "longitude")
+                    return copy
+                }
+                if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", params: Self.insertOnceParams,
+                                                      body: plain, prefer: Self.insertOncePrefer) {
+                    missing = true
+                }
+            }
+        }
+        return missing
+    }
+
     /// Saves a new night and its stops, including bucket and rank order, then uploads
     /// any staged stop photos and ticks matching want-to-try places.
+    /// `isRepeat` is true when an earlier send of this night may have partly landed: friend tags
+    /// already on the server are then not sent again.
     /// Throws `RankingColumnsMissingError` after saving if the server lacks the rank columns.
     /// Returns lines for things that didn't save even though the night did (tagged friends).
     @discardableResult
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws -> [String] {
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   tags: [PendingNightTag], isRepeat: Bool = false) async throws -> [String] {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
-        let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
@@ -1165,43 +1297,25 @@ final class SupabaseAPI {
             if let s = score, s.isFinite { nb["score"] = s }
             if let b = bucket { nb["bucket"] = b.rawValue }
             if let r = rankIndex { nb["rank_index"] = r }
-            missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", params: Self.insertOnceParams,
+                                                         body: nb, prefer: Self.insertOncePrefer)
             nightSaved = true
-            if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
+            if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid,
+                                             skipExisting: isRepeat) {
                 warnings.append(w)
             }
 
-            if !stops.isEmpty {
-                let sb: [[String: Any]] = stops.enumerated().map { i, s in
-                    stopRowBody(s, nightId: id, sortOrder: i, includeRanking: !missing)
-                }
-                let groups = Dictionary(grouping: sb) { $0.keys.sorted().joined(separator: ",") }
-                for key in groups.keys.sorted() {
-                    do {
-                        if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: groups[key] ?? []) {
-                            missing = true
-                        }
-                    } catch {
-                        let rows = groups[key] ?? []
-                        if (error as? Err)?.isMissingColumn == true, rows.contains(where: { $0["latitude"] != nil }) {
-                            let plain = rows.map { row -> [String: Any] in
-                                var copy = row
-                                copy.removeValue(forKey: "latitude")
-                                copy.removeValue(forKey: "longitude")
-                                return copy
-                            }
-                            if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: plain) {
-                                missing = true
-                            }
-                        } else {
-                            throw NightSavedStopsFailedError(reason: error.localizedDescription,
-                                                             alsoFailed: warnings)
-                        }
-                    }
-                }
+            do {
+                if try await saveStopsWithRank(stops, nightId: id, includeRanking: !missing) { missing = true }
+            } catch {
+                throw NightSavedStopsFailedError(reason: error.localizedDescription, alsoFailed: warnings)
             }
+            // Every stop is on the server now under its own id (just inserted, or already there
+            // from an earlier send), so a stop tag goes to that id. The server's sort_order
+            // can't be used: an insert that skipped a row already there left its old order.
             let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
-            if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid) {
+            if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid,
+                                             skipExisting: isRepeat, knownStopIds: stopIdBySort) {
                 warnings.append(w)
             }
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,

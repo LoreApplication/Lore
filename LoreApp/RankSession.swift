@@ -30,6 +30,9 @@ struct FlowState {
     var stops: [StopDraft] = []
     var photos: [UIImage] = []
     var result: RevealResult? = nil
+    /// Set once the night has been held on the phone (logged before the history loaded). The
+    /// night keeps this id when it is ranked, so the held copy can be matched and removed.
+    var heldNightId: String? = nil
 }
 
 struct RevealResult {
@@ -101,8 +104,8 @@ final class RankSession: ObservableObject {
         work = db
         for c in Category.allCases where work.catRanks[c] == nil { work.catRanks[c] = [] }
         // nights.id is a uuid column; an IDGen id ("id1001") fails the insert with 22P02.
-        // Lowercase to match the ids Postgres hands back.
-        eveningId = UUID().uuidString.lowercased()
+        // Lowercase to match the ids Postgres hands back. A held night already has one.
+        eveningId = flow.heldNightId ?? UUID().uuidString.lowercased()
         flowTitle = flow.title
         flowPerson = flow.person
         rerankTarget = nil

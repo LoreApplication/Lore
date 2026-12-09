@@ -6,19 +6,41 @@ struct AddFlowView: View {
     @ObservedObject var auth: AuthModel
     @Binding var isPresented: Bool
     @Binding var didLogNight: Bool
-    @State private var flow = FlowState()
+    @State private var flow: FlowState
     /// Lore accounts tagged on this night and its stops; staged as the night commits.
-    @State private var tags = TagDraft()
+    @State private var tags: TagDraft
+
+    /// `start` picks up a held night at the ranking step; nil starts a new night.
+    init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
+         start: AddFlowStart? = nil) {
+        _model = ObservedObject(wrappedValue: model)
+        _auth = ObservedObject(wrappedValue: auth)
+        _isPresented = isPresented
+        _didLogNight = didLogNight
+        _flow = State(initialValue: start?.flow ?? FlowState())
+        _tags = State(initialValue: start?.tags ?? TagDraft())
+    }
 
     var body: some View {
         VStack {
             switch flow.phase {
             case "details":
-                DetailsStepView(flow: $flow, tags: $tags, auth: auth, onClose: { isPresented = false })
+                DetailsStepView(flow: $flow, tags: $tags, auth: auth, onClose: {
+                    // Backed all the way out: a night held earlier in this flow goes too.
+                    if let id = flow.heldNightId { model.discardHeld(id: id) }
+                    isPresented = false
+                })
             case "stops":
                 StopsStepView(flow: $flow, tags: $tags)
             case "rank":
-                RankStepView(flow: $flow, tags: tags, model: model)
+                // Ranking needs the user's other nights. Until they've loaded, the night is kept
+                // on the phone, and ranking starts here the moment they arrive.
+                if model.historyState.isLoaded {
+                    RankStepView(flow: $flow, tags: tags, model: model)
+                } else {
+                    HeldNightStepView(onBack: { flow.phase = "stops" }, onClose: { isPresented = false })
+                        .onAppear { flow.heldNightId = model.holdNight(flow, tags: tags) }
+                }
             case "reveal":
                 if let result = flow.result {
                     RevealStepView(result: result, onDone: {
@@ -33,6 +55,28 @@ struct AddFlowView: View {
         .padding(18)
         .background(Theme.background)
         .interactiveDismissDisabled()
+    }
+}
+
+/// The ranking step while the user's other nights haven't loaded (offline, or a slow load).
+/// The night is already kept on the phone; closing keeps it, and Lore opens it for ranking
+/// once the nights are in.
+struct HeldNightStepView: View {
+    let onBack: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: "How did it stack up?", sub: "Your other nights are still loading.",
+                       onBack: onBack, onClose: onClose)
+            HStack(alignment: .top, spacing: 10) {
+                ProgressView()
+                Text("This night is saved on this phone. You'll rank it as soon as your nights load.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }
     }
 }
 

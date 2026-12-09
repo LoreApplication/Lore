@@ -13,15 +13,17 @@
 --     ranked. The ranked branch now checks the tag with EXISTS instead of a JOIN, so a
 --     friend tagged on the night and on a stop (two night_tags rows) no longer doubles
 --     their ranked row.
---   * Order: the owner first, then ranked friends (in the order the old function
---     produced them), then not-yet-ranked friends by name (display name, else
---     username, case-insensitive). The old function had no ORDER BY.
+--   * Order: the owner first, then ranked friends by name, then not-yet-ranked friends
+--     by name (display name, else username, case-insensitive; then user id). The old
+--     function had no ORDER BY, so its order was whatever the plan produced; the app
+--     shows friends in the order returned, so ranked friends are sorted too.
 --
 -- What doesn't change
 --   * Signature compare_night(p_night_id uuid), the eight return columns and their types
 --     (no DROP needed), SECURITY DEFINER, search_path, STABLE, grants.
 --   * The access check (`allowed`): only the owner or someone tagged on the night gets
---     rows; anon and everyone else get none. Copied unchanged.
+--     rows; anon and everyone else get none. Copied unchanged, except that a tag hidden
+--     by a block no longer counts (see "Tags hidden by a block" below).
 --   * The block filter: anyone the caller blocked or who blocked the caller is dropped,
 --     now including not-yet-ranked rows. Copied unchanged.
 --
@@ -95,12 +97,10 @@ as $$
       )
   ),
   mine as (
-    select r.user_id, r.night_id, r.bucket, r.rank_index, r.is_owner,
-           0 as grp, row_number() over () as ord
+    select r.user_id, r.night_id, r.bucket, r.rank_index, r.is_owner, 0 as grp
     from ranked r
     union all
-    select p.user_id, null::uuid, null::text, null::integer, false,
-           1 as grp, 0 as ord
+    select p.user_id, null::uuid, null::text, null::integer, false, 1 as grp
     from not_ranked p
   )
   select u.id, u.username, u.display_name, u.avatar_url,
@@ -113,7 +113,7 @@ as $$
       where (b.blocker_id = caller.uid and b.blocked_id = m.user_id)
          or (b.blocked_id = caller.uid and b.blocker_id = m.user_id)
     )
-  order by m.grp, m.is_owner desc, m.ord,
+  order by m.grp, m.is_owner desc,
            lower(coalesce(nullif(u.display_name, ''), u.username)), u.id;
 $$;
 

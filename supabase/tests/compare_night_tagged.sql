@@ -18,6 +18,7 @@
 --                but RLS (blocks_hide_night_tags) hides it from everyone
 --   f pending    tagged, no copy, name sorts before c's
 --   g outsider   not tagged
+--   h aardvark   ranked (night 3, saved after b's), name sorts before b's
 
 begin;
 
@@ -28,7 +29,8 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-00000000000d', 'blocked@test.local'),
   ('00000000-0000-4000-a000-00000000000e', 'cutoff@test.local'),
   ('00000000-0000-4000-a000-00000000000f', 'pending2@test.local'),
-  ('00000000-0000-4000-a000-000000000010', 'outsider@test.local');
+  ('00000000-0000-4000-a000-000000000010', 'outsider@test.local'),
+  ('00000000-0000-4000-a000-000000000011', 'ranked2@test.local');
 insert into public.users (id, username, display_name) values
   ('00000000-0000-4000-a000-00000000000a', 'test_owner', 'Owner'),
   ('00000000-0000-4000-a000-00000000000b', 'test_ranked', 'Ranked'),
@@ -36,11 +38,14 @@ insert into public.users (id, username, display_name) values
   ('00000000-0000-4000-a000-00000000000d', 'test_blocked', 'Blocked'),
   ('00000000-0000-4000-a000-00000000000e', 'test_cutoff', 'Cutoff'),
   ('00000000-0000-4000-a000-00000000000f', 'test_another', 'Another'),
-  ('00000000-0000-4000-a000-000000000010', 'test_outsider', 'Outsider')
+  ('00000000-0000-4000-a000-000000000010', 'test_outsider', 'Outsider'),
+  ('00000000-0000-4000-a000-000000000011', 'test_aardvark', 'Aardvark')
   on conflict (id) do nothing;   -- in case a trigger on auth.users already made them
 insert into public.nights (id, user_id, title, person, date, bucket, rank_index, tagged_from_night_id) values
   ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000a', 'Test night', '', now(), 'loved', 0, null),
   ('00000000-0000-4000-b000-000000000002', '00000000-0000-4000-a000-00000000000b', 'Test night', '', now(), 'fine', 2,
+   '00000000-0000-4000-b000-000000000001'),
+  ('00000000-0000-4000-b000-000000000003', '00000000-0000-4000-a000-000000000011', 'Test night', '', now(), 'meh', 5,
    '00000000-0000-4000-b000-000000000001');
 insert into public.stops (id, night_id, name, category) values
   ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-000000000001', 'Test stop', 'Drinks');
@@ -52,7 +57,8 @@ insert into public.night_tags (night_id, tagged_user_id, tagged_by, stop_id) val
   ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000c', '00000000-0000-4000-a000-00000000000a', null),
   ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000d', '00000000-0000-4000-a000-00000000000a', null),
   ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000e', '00000000-0000-4000-a000-00000000000a', null),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000f', '00000000-0000-4000-a000-00000000000a', null);
+  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000f', '00000000-0000-4000-a000-00000000000a', null),
+  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-000000000011', '00000000-0000-4000-a000-00000000000a', null);
 insert into public.blocks (blocker_id, blocked_id) values
   ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000d'),
   ('00000000-0000-4000-a000-00000000000e', '00000000-0000-4000-a000-00000000000a');
@@ -81,11 +87,11 @@ do $$
 declare
   v_order text;
 begin
-  -- 1. The owner sees: owner, the ranked friend once, then not-yet-ranked friends by name
-  --    (Another, Pending). Not d (blocked by the owner), not e (blocked the owner).
+  -- 1. The owner sees: owner, ranked friends by name (Aardvark, Ranked; b once although
+  --    tagged twice), then not-yet-ranked friends by name (Another, Pending). Not d (blocked by the owner), not e (blocked the owner).
   select string_agg(u.username, ',' order by g.pos) into v_order
   from got g join public.users u on u.id = g.user_id where g.caller = 'owner';
-  if v_order is distinct from 'test_owner,test_ranked,test_another,test_pending' then
+  if v_order is distinct from 'test_owner,test_aardvark,test_ranked,test_another,test_pending' then
     raise exception 'FAIL 1: owner sees %', v_order;
   end if;
   if exists (select 1 from got where caller = 'owner' and user_id = '00000000-0000-4000-a000-00000000000c'
@@ -96,7 +102,7 @@ begin
                  and night_id = '00000000-0000-4000-b000-000000000002' and rank_index = 2) then
     raise exception 'FAIL 1: the ranked friend''s row is wrong';
   end if;
-  raise notice 'ok 1: owner sees owner, ranked friend once, then not-yet-ranked by name';
+  raise notice 'ok 1: owner sees owner, ranked friends by name, then not-yet-ranked by name';
 
   -- 2. Another tagged friend (c) sees the same people minus themselves. Not d or e either,
   --    although c has no block with them: their tags cross a block with the owner (the
@@ -104,7 +110,7 @@ begin
   --    SECURITY DEFINER function must hide them too. Regression: c saw both as "hasn't ranked yet".
   select string_agg(u.username, ',' order by g.pos) into v_order
   from got g join public.users u on u.id = g.user_id where g.caller = 'pending';
-  if v_order is distinct from 'test_owner,test_ranked,test_another' then
+  if v_order is distinct from 'test_owner,test_aardvark,test_ranked,test_another' then
     raise exception 'FAIL 2: a tagged friend sees %', v_order;
   end if;
   raise notice 'ok 2: a tagged friend never sees a tag hidden by a block between owner and tagged';

@@ -3135,7 +3135,7 @@ extension SupabaseAPI {
         } catch Err.missingTable(_) {
             throw Err.api("Blocking isn't switched on yet.")
         } catch is Err {
-            throw Err.api("Couldn't load your blocked users. Try again.")
+            throw Err.api("Couldn't load the people you've blocked. Try again.")
         }
     }
 
@@ -3149,7 +3149,7 @@ extension SupabaseAPI {
         return ids
     }
 
-    /// The accounts the signed-in user has blocked, newest block first, for the Blocked users
+    /// The accounts the signed-in user has blocked, newest block first, for the Blocked people
     /// list. An account whose profile can't be read still gets a row, so it can be unblocked.
     func fetchBlockedUsers() async throws -> [SBProfile] {
         guard let uid = userId else { return [] }

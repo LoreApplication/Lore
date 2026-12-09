@@ -507,7 +507,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `lock` | Scores still hidden (`ScoreUnlockHint`) |
 | `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
 | `flag` | Report |
-| `hand.raised` | Block, and the Blocked users list |
+| `hand.raised` | Block, and the Blocked people list |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 

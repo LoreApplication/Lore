@@ -25,6 +25,7 @@
 		CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2600022FF7600100395BE1 /* ErrorReporter.swift */; };
 		CB2600032FF7600100395BE1 /* MetricKitReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2600042FF7600100395BE1 /* MetricKitReporter.swift */; };
 		CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD2E67E42FF1DA47004A59CE /* MapKit.framework */; };
+		CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489C52FF74F4C00395BE1 /* LocationManager.swift */; };
 		CDB000010000000000000001 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB000020000000000000001 /* PushNotifications.swift */; };
 		CDB10C010000000000000001 /* BlockList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB10C020000000000000001 /* BlockList.swift */; };
 		CDB10C010000000000000002 /* ReportBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB10C020000000000000002 /* ReportBlock.swift */; };
@@ -46,6 +47,7 @@
 		CB2500010000000000000002 /* YearInReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000002 /* YearInReviewView.swift */; };
 		CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489FF2FF7504400395BE1 /* AddFlow.swift */; };
 		CD448A142FF7504400395BE1 /* EditProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A012FF7504400395BE1 /* EditProfileView.swift */; };
+		CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A052FF7504400395BE1 /* MorningDebriefView.swift */; };
 		4A9F2D7C61E84B3B8C0D0B21 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3C9A41D2B84F06A51C0B21 /* OnboardingView.swift */; };
 		CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A092FF7504400395BE1 /* RevealStep.swift */; };
 		CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A082FF7504400395BE1 /* ProfileView.swift */; };
@@ -89,6 +91,7 @@
 		CB2600022FF7600100395BE1 /* ErrorReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReporter.swift; sourceTree = "<group>"; };
 		CB2600042FF7600100395BE1 /* MetricKitReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricKitReporter.swift; sourceTree = "<group>"; };
 		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
+		CD4489C52FF74F4C00395BE1 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
 		CDB000020000000000000001 /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
 		CDB10C020000000000000001 /* BlockList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockList.swift; sourceTree = "<group>"; };
 		CDB10C020000000000000002 /* ReportBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportBlock.swift; sourceTree = "<group>"; };
@@ -99,6 +102,7 @@
 		CD448A022FF7504400395BE1 /* FeedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedView.swift; sourceTree = "<group>"; };
 		CD448A032FF7504400395BE1 /* FindFriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindFriendsView.swift; sourceTree = "<group>"; };
 		CD448A042FF7504400395BE1 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		CD448A052FF7504400395BE1 /* MorningDebriefView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningDebriefView.swift; sourceTree = "<group>"; };
 		CD448A062FF7504400395BE1 /* NightPhotosSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightPhotosSection.swift; sourceTree = "<group>"; };
 		CD448A072FF7504400395BE1 /* NightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightsView.swift; sourceTree = "<group>"; };
 		7E3C9A41D2B84F06A51C0B21 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -190,6 +194,7 @@
 				CD448A022FF7504400395BE1 /* FeedView.swift */,
 				CD448A032FF7504400395BE1 /* FindFriendsView.swift */,
 				CD448A042FF7504400395BE1 /* LoginView.swift */,
+				CD448A052FF7504400395BE1 /* MorningDebriefView.swift */,
 				CD448A062FF7504400395BE1 /* NightPhotosSection.swift */,
 				CD448A072FF7504400395BE1 /* NightsView.swift */,
 				7E3C9A41D2B84F06A51C0B21 /* OnboardingView.swift */,
@@ -242,6 +247,7 @@
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
 				CB2600022FF7600100395BE1 /* ErrorReporter.swift */,
+				CD4489C52FF74F4C00395BE1 /* LocationManager.swift */,
 				CDB000020000000000000001 /* PushNotifications.swift */,
 				CDB10C020000000000000001 /* BlockList.swift */,
 				CDB000020000000000000002 /* LoreApp.entitlements */,
@@ -400,6 +406,7 @@
 				CDAA00010000000000000001 /* ShareCard.swift in Sources */,
 				CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */,
 				CD448A142FF7504400395BE1 /* EditProfileView.swift in Sources */,
+				CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */,
 				4A9F2D7C61E84B3B8C0D0B21 /* OnboardingView.swift in Sources */,
 				CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */,
 				CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */,
@@ -409,6 +416,7 @@
 				CDF360010000000000000002 /* FollowRequestsView.swift in Sources */,
 				CD448A192FF7504400395BE1 /* FeedView.swift in Sources */,
 				CD448A1A2FF7504400395BE1 /* LoginView.swift in Sources */,
+				CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */,
 				CDB000010000000000000001 /* PushNotifications.swift in Sources */,
 				CDB10C010000000000000001 /* BlockList.swift in Sources */,
 				CDB10C010000000000000002 /* ReportBlock.swift in Sources */,
@@ -510,6 +518,8 @@
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
 				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Lore notices places you stay for a while, including when the app is in the background, so it can suggest logging that night. Your location is only used for those suggestions.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to recognize places you spend time at, so you can log a night without typing every stop.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore can look at photos from your night so you can attach them to the places you visited. Nothing is uploaded until you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -542,6 +552,8 @@
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
 				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Lore notices places you stay for a while, including when the app is in the background, so it can suggest logging that night. Your location is only used for those suggestions.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to recognize places you spend time at, so you can log a night without typing every stop.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore can look at photos from your night so you can attach them to the places you visited. Nothing is uploaded until you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

@@ -5,6 +5,7 @@ import LoreCore
 struct LoreApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthModel()
+    @StateObject private var location = LocationManager.shared
     /// Settings → Display → Appearance.
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
@@ -48,6 +49,12 @@ struct LoreApp: App {
             }
             .sheet(isPresented: $auth.passwordRecoveryPending) {
                 SetNewPasswordView(auth: auth)
+            }
+            .task {
+                if auth.isLoggedIn {
+                    location.requestPermission()
+                    location.startMonitoring()
+                }
             }
         }
     }

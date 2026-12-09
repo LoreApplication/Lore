@@ -116,8 +116,50 @@ final class AppModel: ObservableObject {
         if !unique.isEmpty { syncMessage = unique.joined(separator: "\n") }
     }
 
+    /// Nights whose first save is still on its way, and nights that have reached the server.
+    /// "Who was there?" runs after the reveal, so its writes wait for the night to exist.
+    private var syncingNights: Set<String> = []
+    private var syncedNights: Set<String> = []
+    private var afterSync: [String: [() async -> [String]]] = [:]
+
+    /// Sets who a just-logged night was with, and tags friends on it. The local night changes
+    /// right away; the server writes run once the night's first save lands (or now, if it has).
+    func addPeople(nightId: String, person: String, friends: [SBFriend]) {
+        let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ev = db.evenings[nightId], !who.isEmpty || !friends.isEmpty else { return }
+        var next = db
+        if !who.isEmpty { next.evenings[nightId]?.person = who }
+        var tags = next.nightTags[nightId] ?? []
+        let fresh = friends.filter { f in !tags.contains { $0.friend.id == f.id && $0.stopId == nil } }
+        tags += fresh.map { NightTag(friend: $0, stopId: nil) }
+        next.nightTags[nightId] = tags
+        db = next
+        localEditCount += 1
+
+        let title = ev.title, date = ev.date
+        let ids = fresh.map(\.id)
+        let job: () async -> [String] = {
+            var out: [String] = []
+            if !who.isEmpty {
+                do {
+                    try await SupabaseAPI.shared.updateNight(id: nightId, title: title, person: who, date: date)
+                } catch {
+                    out.append("Who you were with didn't save: \(error.localizedDescription)")
+                }
+            }
+            if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
+            return out
+        }
+        if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
+            afterSync[nightId, default: []].append(job)
+        } else {
+            Task { @MainActor in self.report(await job()) }
+        }
+    }
+
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = []) {
         db = next
+        syncingNights.insert(addedId)
         localEditCount += 1
         justAdded = addedId
         if let ev = next.evenings[addedId] {
@@ -170,6 +212,14 @@ final class AppModel: ObservableObject {
                 }
                 if nightSaved && !photoData.isEmpty {
                     messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                }
+                self.syncingNights.remove(addedId)
+                let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
+                if nightSaved {
+                    self.syncedNights.insert(addedId)
+                    for job in waiting { messages += await job() }
+                } else if !waiting.isEmpty {
+                    messages.append("Who was there didn't save, because the night didn't reach the server.")
                 }
                 self.report(messages)
             }

@@ -23,7 +23,7 @@ struct RankStepView: View {
                     ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
                     : "Now the night as a whole"
             )
-            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, 18)
+            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
 
             if session.mode == "triage" || session.mode == "eveningTriage" {
                 TriageCardView(
@@ -114,24 +114,25 @@ struct TriageCardView: View {
         VStack(spacing: 0) {
             VStack(spacing: Theme.spaceXS) {
                 if isEvening {
-                    HStack(spacing: 5) {
+                    HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "sparkles").foregroundColor(Theme.accent).font(Theme.caption)
+                            .accessibilityHidden(true)
                         Text("The whole night").font(Theme.caption).bold().foregroundColor(Theme.accent)
-                    }.padding(.bottom, 6)
+                    }.padding(.bottom, Theme.spaceSM)
                 }
                 Text(name)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
-                if isEvening {
-                    Text("with \(person)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                if isEvening, let line = withLine(person) {
+                    Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(26)
+            .padding(Theme.spaceXL)
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 2))
             .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 1))
 
             if let hint = hint {
                 Text(hint)
@@ -141,17 +142,17 @@ struct TriageCardView: View {
                     .padding(.top, Theme.spaceMD)
             }
 
-            Spacer(minLength: 24)
+            Spacer(minLength: Theme.spaceXL)
 
             Text(isEvening ? "Overall, how did it feel?" : "Your gut take?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, Theme.spaceMD)
 
-            VStack(spacing: 9) {
+            VStack(spacing: Theme.spaceSM) {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                     let info = band(for: b)
                     Button(action: { onPick(b) }) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Theme.spaceMD) {
                             Circle().fill(info.color).frame(width: 9, height: 9)
                             Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                             Spacer()
@@ -159,10 +160,10 @@ struct TriageCardView: View {
                                 Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
                             }
                         }
-                        .padding(14)
+                        .padding(Theme.spaceLG)
                         .background(seed == b ? info.color.opacity(0.08) : Theme.surface)
-                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(info.color, lineWidth: 1.5))
                         .cornerRadius(Theme.radiusMD)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(info.color, lineWidth: 1))
                     }
                 }
             }
@@ -185,14 +186,14 @@ struct CompareCardView: View {
         VStack(spacing: 0) {
             Text("Which was better?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .padding(.bottom, 14)
+                .padding(.bottom, Theme.spaceMD)
             Spacer()
             VStack(spacing: Theme.spaceMD) {
                 ChoiceCardView(data: newCard, isNew: true, tag: newTag) { onChoose(true) }
                 Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
                 ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
             }
-            HStack(spacing: 28) {
+            HStack(spacing: Theme.spaceXL) {
                 Button(action: onUndo) {
                     Text("Undo").foregroundColor(canUndo ? Theme.accent : Theme.textSecondary.opacity(0.5))
                 }
@@ -200,9 +201,9 @@ struct CompareCardView: View {
                 Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
                 Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
             }
-            .font(.system(size: 12.5))
+            .font(Theme.caption)
             .frame(maxWidth: .infinity)
-            .padding(.top, 16)
+            .padding(.top, Theme.spaceLG)
             Spacer()
         }
     }
@@ -227,18 +228,18 @@ struct ChoiceCardView: View {
                 Text(data.title).font(Theme.title).foregroundColor(Theme.text)
                 Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 if data.isNight, !data.stops.isEmpty {
-                    WrapHStack(spacing: 5) {
+                    WrapHStack(spacing: Theme.spaceXS) {
                         ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in
                             Chip(name: s.name, icon: s.category.icon, highlight: s.highlight)
                         }
-                    }.padding(.top, 9)
+                    }.padding(.top, Theme.spaceSM)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
+            .padding(Theme.spaceLG)
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1.5))
             .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
         }
     }
 }

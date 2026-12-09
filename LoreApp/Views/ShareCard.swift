@@ -215,9 +215,11 @@ struct ShareCardView: View {
                     .foregroundColor(theme.ink)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("with \(data.person)")
-                    .font(.system(size: 14))
-                    .foregroundColor(theme.muted)
+                if let line = withLine(data.person) {
+                    Text(line)
+                        .font(.system(size: 14))
+                        .foregroundColor(theme.muted)
+                }
             }
             Spacer(minLength: 8)
             if let s = data.score {

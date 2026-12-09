@@ -66,9 +66,11 @@ struct MorningDebriefView: View {
                                : (rank != nil ? "#\(rank!)" : "—"))
                     .font(Theme.score).foregroundColor(Theme.text)
             }
-            (Text("with ").foregroundColor(Theme.textSecondary) +
-             Text(night.person).foregroundColor(Theme.text).fontWeight(.semibold) +
-             Text(" · \(band.label)").foregroundColor(Theme.textSecondary))
+            (withLine(night.person) == nil
+                ? Text(band.label).foregroundColor(Theme.textSecondary)
+                : Text("with ").foregroundColor(Theme.textSecondary) +
+                  Text(night.person).foregroundColor(Theme.text).fontWeight(.semibold) +
+                  Text(" · \(band.label)").foregroundColor(Theme.textSecondary))
                 .font(Theme.caption)
             if !night.stopIds.isEmpty {
                 Text(night.stopIds.compactMap { model.db.items[$0]?.name }.joined(separator: "  →  "))

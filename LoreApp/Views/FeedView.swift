@@ -488,7 +488,7 @@ struct FeedPostCard: View {
                     ProfileLink(ref: authorRef) {
                         VStack(alignment: .leading, spacing: 1) {
                             (Text(post.who).fontWeight(.bold) +
-                             Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
+                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
                                 .font(Theme.body).foregroundColor(Theme.text)
                                 .multilineTextAlignment(.leading)
                             Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -763,9 +763,11 @@ struct ThrowbackCard: View {
                         .foregroundColor(Theme.onAccent)
                 }
             }
-            (Text("with ").foregroundColor(Theme.onAccent.opacity(0.75)) +
-             Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
-             Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
+            (withLine(post.person) == nil
+                ? Text(post.rankContext).foregroundColor(Theme.onAccent.opacity(0.75))
+                : Text("with ").foregroundColor(Theme.onAccent.opacity(0.75)) +
+                  Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
+                  Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
                 .font(Theme.caption)
             if !post.dateLine.isEmpty {
                 Text(post.dateLine)

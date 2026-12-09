@@ -1103,6 +1103,15 @@ final class SupabaseAPI {
         }
     }
 
+    /// Tags friends on the whole night after it's saved ("Who was there?" after the reveal).
+    /// Returns a line to show when the tags didn't reach the server.
+    func addNightTags(friendIds: [String], nightId: String) async -> String? {
+        guard !friendIds.isEmpty else { return nil }
+        guard let uid = userId else { return nightTagsFailedMessage(count: friendIds.count, reason: "Not signed in.") }
+        return await insertNightTags(friendIds.map { PendingNightTag(taggedUserId: $0, stopIndex: nil) },
+                                     nightId: nightId, taggedBy: uid)
+    }
+
     /// Server ids of a night's stops, keyed by `sort_order` (their position in the night).
     private func stopIdsBySortOrder(nightId: String) async throws -> [Int: String] {
         let data = try await call("/rest/v1/stops",

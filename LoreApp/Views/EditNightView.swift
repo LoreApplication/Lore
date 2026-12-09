@@ -57,7 +57,7 @@ struct EditNightView: View {
                         AppTextField(placeholder: "e.g. Tacos and a long walk", text: $title)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Who with?")
+                        FieldLabel(label: "Who with? (optional)")
                         AppTextField(placeholder: "A name or nickname", text: $person)
                         taggedRow
                     }

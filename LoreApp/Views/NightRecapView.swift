@@ -69,9 +69,11 @@ struct NightRecapView: View {
                     .font(.system(size: 26, weight: .bold, design: .serif))
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                (Text("with ").foregroundColor(Theme.textSecondary) +
-                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold))
-                    .font(.system(size: 14))
+                if withLine(ev.person) != nil {
+                    (Text("with ").foregroundColor(Theme.textSecondary) +
+                     Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold))
+                        .font(Theme.caption)
+                }
             }
             Spacer(minLength: 8)
             ScorePill(score: model.eveningScores[ev.id], band: bandForScore(model.eveningScores[ev.id]))

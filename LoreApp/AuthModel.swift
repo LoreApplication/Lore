@@ -101,6 +101,8 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
+        // The photo cache is large now; don't leave this account's photos for the next person.
+        URLCache.shared.removeAllCachedResponses()
         isLoggedIn = false
         currentUsername = ""
     }

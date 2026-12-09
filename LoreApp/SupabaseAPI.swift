@@ -1773,6 +1773,9 @@ final class SupabaseAPI {
     }
 
     /// Uploads JPEG data to the public `avatars` bucket, returns the public URL.
+    /// Longest side, in pixels, of an uploaded avatar.
+    static let avatarMaxPixels: CGFloat = 1024
+
     func uploadAvatar(_ jpeg: Data) async throws -> String {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let path = "\(uid)/avatar_\(Int(Date().timeIntervalSince1970)).jpg"

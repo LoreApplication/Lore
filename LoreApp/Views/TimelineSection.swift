@@ -25,11 +25,7 @@ struct TimelineSection: View {
 
     /// Stop ids, sorted into night order (after-midnight hours last).
     private var orderedIds: [String] {
-        stops.sorted { nightKey($0.timeMinutes) < nightKey($1.timeMinutes) }.map { $0.tmpId }
-    }
-
-    private func nightKey(_ minutes: Int) -> Int {
-        minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+        stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) }.map { $0.tmpId }
     }
 
     var body: some View {

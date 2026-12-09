@@ -108,7 +108,7 @@ These are in the app today. They are listed so you can recognize them, not so yo
 |---|---|---|
 | `Color(hex:)` values on `CardTheme` | `ShareCard.swift` | The exported share card's own light and dark palette. The card is an image, not app chrome, and does not follow `Theme`. `Color.init(hex: String)` exists for that card. New chrome does not call it. |
 | `.red` `.orange` `.gray` | `pinColor` in `PlacesMapView.swift` | Map pins. New score color uses `loved`, `fine`, `meh`. |
-| `.font(.system(size:))` | Map, search, spot detail, want-to-do, night recap, the share-card editor, and the share card | Fixed sizes that skipped the text styles. New text uses the five styles in section 2. The share card is an exported image and keeps fixed sizes on purpose. |
+| `.font(.system(size:))` | Map, search, spot detail, want-to-try, night recap, the share-card editor, and the share card | Fixed sizes that skipped the text styles. New text uses the five styles in section 2. The share card is an exported image and keeps fixed sizes on purpose. |
 
 ### App-level settings
 
@@ -416,7 +416,7 @@ NavigationStack {
 
 **Flow sheet** (`AddFlowView`): no nav bar. The early steps start with `StepHeader` (`display` title, `caption` subtitle in `textSecondary`). The first step passes `onClose`, the second passes `onBack`, and the rank step passes neither, so ranking cannot be backed out of once it starts. `.padding(18)`, `Theme.background`, and `.interactiveDismissDisabled()` so a swipe cannot throw away a half-logged night. Ranking steps show `ProgressDots` under the header. A step that advances by button puts it at the bottom with a trailing "→"; the last step's button names where you land ("See it in your rankings").
 
-Reach for inline text first. Three system presentations already exist, and they are the pattern to copy when you need the same thing: an `.alert` titled "Couldn't save" when a bookmark fails (`AddFlow`, `WantToDoView`), a `.confirmationDialog` when discarding photos that never uploaded (`NightPhotosSection`), and `.presentationDetents([.medium, .large])` on the map's night sheet. Do not add an alert for a validation error or a soft failure; those stay inline.
+Reach for inline text first. Three system presentations already exist, and they are the pattern to copy when you need the same thing: an `.alert` titled "Couldn't save" when a bookmark fails (`AddFlow`, `WantToTryView`), a `.confirmationDialog` when discarding photos that never uploaded (`NightPhotosSection`), and `.presentationDetents([.medium, .large])` on the map's night sheet. Do not add an alert for a validation error or a soft failure; those stay inline.
 
 ### Forms
 
@@ -650,7 +650,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 These exist in the code at `65ed768`. Do not treat them as precedent, and do not fix them as a side effect of a feature job.
 
-- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `SpotDetailView`, `WantToDoView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
+- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `SpotDetailView`, `WantToTryView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
 - **Map pins ignore the score tokens.** `pinColor` returns `.red`, `.orange`, and `.gray`. The comment above it also describes the old band cutoffs. `bandForScore` is the rule (Loved from 6.8, Fine from 3.4). New score color uses `loved`, `fine`, and `meh`.
 - **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.

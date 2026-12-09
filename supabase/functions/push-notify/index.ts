@@ -1,7 +1,8 @@
 // push-notify: turns a new night or a new friend tag into push notifications.
 //
-// NOT DEPLOYED. Nothing in the app or CI deploys this; the steps are in
-// docs/push-notifications.md.
+// DEPLOYED to uuvmkntzriiwnrqbjdtg on 2026-12-08 (version 1, JWT verification off).
+// It refuses every call until PUSH_WEBHOOK_SECRET is set. Secrets, webhooks and
+// redeploying: docs/push-notifications.md.
 //
 // Two Supabase Database Webhooks call it, on INSERT into public.nights and
 // public.night_tags. It takes only the new row's id from the webhook. Who to

@@ -175,12 +175,21 @@ final class AppModel: ObservableObject {
 
     func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
         var next = db
+        let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
+        // Same timeline order a newly logged night uses, so sort_order matches the rail.
+        let ordered = stops.enumerated().sorted { a, b in
+            let ka = nightTimelineKey(a.element.timeMinutes)
+            let kb = nightTimelineKey(b.element.timeMinutes)
+            if ka != kb { return ka < kb }
+            return a.offset < b.offset
+        }.map { $0.element }
+
         next.evenings[eveningId]?.title = title
         next.evenings[eveningId]?.person = person
         next.evenings[eveningId]?.date = date
 
-        let oldIds = Set(next.evenings[eveningId]?.stopIds ?? [])
-        let newIds = Set(stops.map { $0.tmpId })
+        let oldIds = Set(previousStopIds)
+        let newIds = Set(ordered.map { $0.tmpId })
 
         for sid in oldIds.subtracting(newIds) {
             if let v = next.items[sid] {
@@ -190,25 +199,45 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        for s in stops {
+        for s in ordered {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.timeMinutes
+            next.items[s.tmpId]?.name = s.name
+            next.items[s.tmpId]?.category = s.category
+            next.items[s.tmpId]?.subtype = s.subtype
+            next.items[s.tmpId]?.area = s.area
+            next.items[s.tmpId]?.price = s.price
         }
 
-        for s in stops where next.items[s.tmpId] == nil {
+        for s in ordered where next.items[s.tmpId] == nil {
             next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
                                         eveningId: eveningId, bucket: nil,
                                         subtype: s.subtype, area: s.area, price: s.price,
-                                        timeMinutes: s.timeMinutes)
+                                        timeMinutes: s.timeMinutes,
+                                        latitude: s.latitude, longitude: s.longitude)
             next.catRanks[s.category, default: []].append(s.tmpId)
         }
 
-        next.evenings[eveningId]?.stopIds = stops.map { $0.tmpId }
+        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }
 
         db = next
         localEditCount += 1
 
+        // Every stop stays in this list, including ones that only exist on this phone, so a
+        // real stop keeps the sort_order of its place on the timeline.
+        let serverStops: [SyncStop] = ordered.map { s in
+            let v = next.items[s.tmpId]
+            let category = v?.category ?? s.category
+            let bucket = v?.bucket
+            let rank = bucket == nil ? nil : next.catRanks[category]?.firstIndex(of: s.tmpId)
+            return SyncStop(id: s.tmpId, name: v?.name ?? s.name, category: category,
+                            subtype: v?.subtype ?? s.subtype, area: v?.area ?? s.area,
+                            highlight: next.highlights.contains(s.tmpId),
+                            bucket: bucket, categoryRank: rank,
+                            timeMinutes: v?.timeMinutes ?? s.timeMinutes,
+                            latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
+        }
         let (nightRows, stopRows) = rankRows(next)
         Task { @MainActor in
             var messages: [String] = []
@@ -217,6 +246,13 @@ final class AppModel: ObservableObject {
                                                          person: person, date: date)
             } catch {
                 messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+            }
+            if isServerUUID(eveningId) {
+                do {
+                    try await SupabaseAPI.shared.saveEditedStops(nightId: eveningId, ordered: serverStops)
+                } catch {
+                    messages.append(error.localizedDescription)
+                }
             }
             do {
                 try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -238,7 +274,7 @@ struct RootView: View {
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
-    @AppStorage("lastDebriefDate") private var lastDebriefDate = ""
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -277,7 +313,7 @@ struct RootView: View {
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
         }
-        .fullScreenCover(isPresented: $showDebrief) {
+        .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
@@ -306,16 +342,51 @@ struct RootView: View {
         }
         .onAppear {
             model.loadFromServer()
-            let today = isoString(Date())
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
-                lastDebriefDate = today
+                markMorningDebriefShown()
                 showOnboarding = true
-            } else if lastDebriefDate != today, shouldShowDebrief() {
-                lastDebriefDate = today
-                showDebrief = true
+            } else {
+                presentMorningDebriefIfNeeded()
             }
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { presentMorningDebriefIfNeeded() }
+        }
+    }
+
+    /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
+    private var morningDebriefKey: String? {
+        guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
+        return "lastDebriefDate.\(uid)"
+    }
+
+    /// Calendar day in the device timezone, so "today" matches the user's local midnight.
+    private func localDayStamp(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar.current
+        f.timeZone = .current
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    private var morningDebriefShownToday: Bool {
+        guard let key = morningDebriefKey else { return false }
+        return UserDefaults.standard.string(forKey: key) == localDayStamp()
+    }
+
+    /// At most once per user per day, never over onboarding, and only when there is
+    /// something to debrief.
+    private func presentMorningDebriefIfNeeded() {
+        guard !showDebrief, !showOnboarding, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        showDebrief = true
+    }
+
+    /// Log last night, Nothing to log, and the close button all dismiss the cover.
+    private func markMorningDebriefShown() {
+        guard let key = morningDebriefKey else { return }
+        UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
     /// Only surface the morning debrief when there's something to debrief — a

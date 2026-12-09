@@ -6,6 +6,11 @@ struct LoreApp: App {
     @StateObject private var auth = AuthModel()
     @StateObject private var location = LocationManager.shared
 
+    init() {
+        // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
+        ErrorReporter.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {

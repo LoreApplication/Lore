@@ -13,7 +13,7 @@ struct PlaceResult {
     /// Where the place is, once MapKit has resolved it. A typed name that never resolves keeps nil.
     var latitude: Double? = nil
     var longitude: Double? = nil
-    /// Same coordinate, under the names the want-to-do list uses.
+    /// Same coordinate, under the names the want-to-try list uses.
     var lat: Double? = nil
     var lng: Double? = nil
     /// MapKit has no stable place id on iOS 17 (`MKMapItem.identifier` is iOS 18),

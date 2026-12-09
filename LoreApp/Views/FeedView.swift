@@ -228,6 +228,16 @@ struct FeedView: View {
     /// Find Friends all come through here.
     @MainActor
     private func loadFirstPage() async {
+        #if DEBUG
+        if DemoMode.isOn {
+            posts = DemoData.feedPosts()
+            showingSamples = false
+            followedIds = ["demo"]
+            hasMore = false
+            isLoading = false
+            return
+        }
+        #endif
         let api = SupabaseAPI.shared
         guard api.isLoggedIn else {
             posts = FEED

@@ -49,6 +49,9 @@ struct RankStepView: View {
                 }
             }
         }
+        #if DEBUG
+        .onAppear { if DemoMode.isOn { DemoMode.autoRank(session) } }
+        #endif
         .onChange(of: session.finished) { _, finished in
             if finished, let result = session.result {
                 stageTags()

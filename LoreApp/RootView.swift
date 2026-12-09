@@ -89,7 +89,13 @@ final class AppModel: ObservableObject {
         db = next
         localEditCount += 1
         justAdded = addedId
-        if let ev = next.evenings[addedId] {
+        #if DEBUG
+        // Demo mode never saves anything to the server.
+        let demo = DemoMode.isOn
+        #else
+        let demo = false
+        #endif
+        if !demo, let ev = next.evenings[addedId] {
             let score = eveningScores[addedId]
             let stops: [SyncStop] = ev.stopIds.compactMap { sid in
                 guard let v = next.items[sid] else { return nil }
@@ -341,6 +347,9 @@ struct RootView: View {
             OnboardingView(isPresented: $showOnboarding)
         }
         .onAppear {
+            #if DEBUG
+            if DemoMode.isOn { startDemo(); return }
+            #endif
             model.loadFromServer()
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
@@ -358,6 +367,29 @@ struct RootView: View {
             if phase == .active { presentMorningDebriefIfNeeded() }
         }
     }
+
+    #if DEBUG
+    /// Puts the screen asked for by `-LoreDemoScreen` on screen, with made-up data.
+    private func startDemo() {
+        switch DemoMode.screen {
+        case "nights":
+            model.db = DemoData.nightsDB()
+            tab = .profile
+            profilePath = [.nights]
+        case "stops", "compare", "reveal":
+            model.db = DemoData.addFlowDB()
+            showAddFlow = true
+        case "preview":
+            model.db = DemoData.addFlowDB()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { showAddFlow = true }
+        case "sharecards":
+            model.db = DemoData.nightsDB()
+            DemoMode.renderShareCards()
+        default:
+            model.db = DemoData.addFlowDB()
+        }
+    }
+    #endif
 
     /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
     private var morningDebriefKey: String? {

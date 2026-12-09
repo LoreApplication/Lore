@@ -43,6 +43,9 @@
 		CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000002 /* ShareCardEditor.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
 		CB2500010000000000000001 /* ProfileStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000001 /* ProfileStats.swift */; };
+		CB3700010000000000000001 /* Leaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000001 /* Leaderboard.swift */; };
+		CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000002 /* FriendLeaderboardView.swift */; };
+		CB3700010000000000000003 /* LeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000003 /* LeaderboardTests.swift */; };
 		CB2500010000000000000002 /* YearInReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000002 /* YearInReviewView.swift */; };
 		CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489FF2FF7504400395BE1 /* AddFlow.swift */; };
 		CD448A142FF7504400395BE1 /* EditProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A012FF7504400395BE1 /* EditProfileView.swift */; };
@@ -64,6 +67,7 @@
 		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
 		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
+		RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */; };
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
 		CB22F0022FF7600100395BE1 /* FeedPostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB22F0012FF7600100395BE1 /* FeedPostTests.swift */; };
@@ -72,6 +76,9 @@
 		CB22M0022FF7600100395BE1 /* PlacesMapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB22M0012FF7600100395BE1 /* PlacesMapTests.swift */; };
 		CB22S0022FF7600100395BE1 /* NightSocialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB22S0012FF7600100395BE1 /* NightSocialTests.swift */; };
 		CB22H0022FF7600100395BE1 /* SafetyAndListHelpersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB22H0012FF7600100395BE1 /* SafetyAndListHelpersTests.swift */; };
+		SESEXP022FF7600100395BE1 /* SessionExpiryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */; };
+		NTKEY0022FF7600100395BE1 /* NightTimelineKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = NTKEY0012FF7600100395BE1 /* NightTimelineKeyTests.swift */; };
+		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -124,6 +131,9 @@
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		CB2500020000000000000001 /* ProfileStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStats.swift; sourceTree = "<group>"; };
+		CB3700020000000000000001 /* Leaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Leaderboard.swift; sourceTree = "<group>"; };
+		CB3700020000000000000002 /* FriendLeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendLeaderboardView.swift; sourceTree = "<group>"; };
+		CB3700020000000000000003 /* LeaderboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaderboardTests.swift; sourceTree = "<group>"; };
 		CB2500020000000000000002 /* YearInReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearInReviewView.swift; sourceTree = "<group>"; };
 		CD448A0C2FF7504400395BE1 /* SpotsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotsView.swift; sourceTree = "<group>"; };
 		CDC240020000000000000001 /* NightSocial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSocial.swift; sourceTree = "<group>"; };
@@ -146,6 +156,7 @@
 		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
+		RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankSessionSafetyTests.swift; sourceTree = "<group>"; };
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
 		CB22F0012FF7600100395BE1 /* FeedPostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPostTests.swift; sourceTree = "<group>"; };
@@ -154,6 +165,9 @@
 		CB22M0012FF7600100395BE1 /* PlacesMapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacesMapTests.swift; sourceTree = "<group>"; };
 		CB22S0012FF7600100395BE1 /* NightSocialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSocialTests.swift; sourceTree = "<group>"; };
 		CB22H0012FF7600100395BE1 /* SafetyAndListHelpersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafetyAndListHelpersTests.swift; sourceTree = "<group>"; };
+		SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionExpiryTests.swift; sourceTree = "<group>"; };
+		NTKEY0012FF7600100395BE1 /* NightTimelineKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTimelineKeyTests.swift; sourceTree = "<group>"; };
+		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -217,6 +231,7 @@
 				CDC240020000000000000001 /* NightSocial.swift */,
 				RRANK0012FF7600100395BE1 /* RerankView.swift */,
 				E2A6C08F3B154D7E96D4F1A9 /* WantToTryView.swift */,
+				CB3700020000000000000002 /* FriendLeaderboardView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -236,6 +251,7 @@
 			children = (
 				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
 				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
+				RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */,
 				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				CB22F0012FF7600100395BE1 /* FeedPostTests.swift */,
@@ -244,6 +260,10 @@
 				CB22M0012FF7600100395BE1 /* PlacesMapTests.swift */,
 				CB22S0012FF7600100395BE1 /* NightSocialTests.swift */,
 				CB22H0012FF7600100395BE1 /* SafetyAndListHelpersTests.swift */,
+				SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */,
+				NTKEY0012FF7600100395BE1 /* NightTimelineKeyTests.swift */,
+				CB3700020000000000000003 /* LeaderboardTests.swift */,
+				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -276,6 +296,7 @@
 				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
 				CB2500020000000000000001 /* ProfileStats.swift */,
+				CB3700020000000000000001 /* Leaderboard.swift */,
 				RKCFG0012FF7600100395BE1 /* RankingConfig.swift */,
 				RKENG0012FF7600100395BE1 /* RankingEngine.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
@@ -434,6 +455,8 @@
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,
 				3D8B71E0C5F24A69B07E2C46 /* WantToTryView.swift in Sources */,
+				CB3700010000000000000001 /* Leaderboard.swift in Sources */,
+				CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -443,6 +466,7 @@
 			files = (
 				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
 				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
+				RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */,
 				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				CB22F0022FF7600100395BE1 /* FeedPostTests.swift in Sources */,
@@ -451,6 +475,10 @@
 				CB22M0022FF7600100395BE1 /* PlacesMapTests.swift in Sources */,
 				CB22S0022FF7600100395BE1 /* NightSocialTests.swift in Sources */,
 				CB22H0022FF7600100395BE1 /* SafetyAndListHelpersTests.swift in Sources */,
+				SESEXP022FF7600100395BE1 /* SessionExpiryTests.swift in Sources */,
+				NTKEY0022FF7600100395BE1 /* NightTimelineKeyTests.swift in Sources */,
+				CB3700010000000000000003 /* LeaderboardTests.swift in Sources */,
+				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

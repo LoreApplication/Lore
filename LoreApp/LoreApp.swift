@@ -22,7 +22,16 @@ struct LoreApp: App {
             }
             .tint(Theme.accent)
             .foregroundColor(Theme.text)
-            .onOpenURL { url in handleInvite(url) }
+            .onOpenURL { url in
+                if url.scheme == "lore", url.host?.lowercased() == "reset-password" {
+                    Task { await auth.handlePasswordResetLink(url) }
+                } else {
+                    handleInvite(url)
+                }
+            }
+            .sheet(isPresented: $auth.passwordRecoveryPending) {
+                SetNewPasswordView(auth: auth)
+            }
             .task {
                 if auth.isLoggedIn {
                     location.requestPermission()

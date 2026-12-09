@@ -293,8 +293,7 @@ struct RevealStepView: View {
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
-        VStack(spacing: Theme.spaceSM) {
-            ScrollView {
+        ScrollView {
                 VStack(spacing: Theme.spaceLG) {
                     header
                     VStack(spacing: Theme.spaceSM) {
@@ -317,12 +316,19 @@ struct RevealStepView: View {
                     if let climb = result.climb { climbCard(climb) }
                 }
                 .padding(.top, Theme.spaceXL)
+                // Room under the last card so the pinned buttons never cover it.
+                .padding(.bottom, Theme.spaceXL)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: Theme.spaceSM) {
+                PrimaryButton(title: "Share the card") { showShareCard = true }
+                Button(action: onDone) {
+                    Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .padding(.vertical, 10).frame(maxWidth: .infinity)
+                }
             }
-            PrimaryButton(title: "Share the card") { showShareCard = true }
-            Button(action: onDone) {
-                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .padding(.vertical, 10).frame(maxWidth: .infinity)
-            }
+            .padding(.top, Theme.spaceSM)
+            .background(Theme.background)
         }
         .onAppear {
             guard !reduceMotion else { popped = true; return }

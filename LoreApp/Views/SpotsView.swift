@@ -134,7 +134,8 @@ struct SpotRow: View {
                 if let ev = ev {
                     Text([ev.title, ev.person.trimmingCharacters(in: .whitespacesAndNewlines)]
                             .filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if !photoURLs.isEmpty {
                     PhotoStrip(urls: photoURLs, size: 44).padding(.top, 4)

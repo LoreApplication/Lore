@@ -34,7 +34,7 @@ struct ScorePill: View {
             Text(score != nil ? band.label : "—")
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(band.color)
-                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 9)
                 .frame(minWidth: small ? 40 : 50, minHeight: small ? 24 : 32)
                 .background(band.color.opacity(0.08))
@@ -79,7 +79,7 @@ struct Chip: View {
             Image(systemName: icon).font(Theme.caption)
                 .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
             Text(name).font(Theme.caption)
-                .lineLimit(1).truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
             if highlight {
                 Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent)
             }
@@ -87,8 +87,8 @@ struct Chip: View {
         .foregroundColor(Theme.text)
         .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
         .background(highlight ? Theme.accentWash : Theme.background)
-        .overlay(Capsule().stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
-        .clipShape(Capsule())
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -102,7 +102,7 @@ struct PlaceMeta: View {
             Text(bits.joined(separator: "  ·  "))
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

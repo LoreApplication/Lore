@@ -668,11 +668,11 @@ struct ItineraryLine: View {
             }
             Text(stops.map { $0.name }.joined(separator: "  →  "))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
             if let star = stops.first(where: { $0.highlight }) {
                 Text("· \(star.name) was the highlight")
                     .font(Theme.caption).foregroundColor(Theme.accent)
-                    .lineLimit(1).layoutPriority(-1)
+                    .fixedSize(horizontal: false, vertical: true).layoutPriority(-1)
             }
         }
     }

@@ -150,15 +150,13 @@ struct LoginView: View {
     }
 }
 
-/// Login → Forgot password? Two steps: email a code, then enter the code and a new password.
-/// A correct code signs the person straight in.
+/// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app at
+/// `lore://reset-password`, which shows `SetNewPasswordView`.
 struct ForgotPasswordView: View {
     @ObservedObject var auth: AuthModel
     @State var email: String
     @Binding var isPresented: Bool
-    @State private var codeSent = false
-    @State private var code = ""
-    @State private var newPassword = ""
+    @State private var sent = false
     @State private var error: String?
     @State private var loading = false
 
@@ -169,7 +167,7 @@ struct ForgotPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button("Cancel") { isPresented = false }
+                        Button(sent ? "Done" : "Cancel") { isPresented = false }
                             .font(Theme.body).foregroundColor(Theme.textSecondary)
                     }
                     .padding(.top, Theme.spaceLG)
@@ -177,9 +175,9 @@ struct ForgotPasswordView: View {
                     Text("Reset password")
                         .font(Theme.title).foregroundColor(Theme.text)
                         .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
-                    Text(codeSent
-                         ? "If \(email) has a Lore account, we sent it a code. Enter it below with a new password."
-                         : "Enter your email and we'll send you a code to reset your password.")
+                    Text(sent
+                         ? "If \(email) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
+                         : "Enter your email and we'll send you a link to reset your password.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 24)
@@ -190,27 +188,7 @@ struct ForgotPasswordView: View {
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
-                            .disabled(codeSent)
                     }.padding(.bottom, 14)
-
-                    if codeSent {
-                        VStack(alignment: .leading, spacing: 6) {
-                            FieldLabel(label: "Code from the email")
-                            AppTextField(placeholder: "123456", text: $code)
-                                .keyboardType(.numberPad)
-                                .textContentType(.oneTimeCode)
-                        }.padding(.bottom, 14)
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            FieldLabel(label: "New password")
-                            SecureField("At least 6 characters", text: $newPassword)
-                                .textContentType(.newPassword)
-                                .font(Theme.body)
-                                .padding(Theme.spaceMD)
-                                .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-                        }.padding(.bottom, Theme.spaceSM)
-                    }
 
                     if let error = error {
                         Text(error)
@@ -220,19 +198,10 @@ struct ForgotPasswordView: View {
                     }
 
                     PrimaryButton(
-                        title: loading ? "Please wait…" : (codeSent ? "Reset password" : "Send code"),
+                        title: loading ? "Please wait…" : (sent ? "Send again" : "Send reset link"),
                         disabled: loading
-                    ) { codeSent ? reset() : send() }
+                    ) { send() }
                     .padding(.top, Theme.spaceSM)
-
-                    if codeSent {
-                        Button("Send a new code") { send() }
-                            .font(Theme.body).fontWeight(.semibold)
-                            .foregroundColor(Theme.accent)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, Theme.spaceLG)
-                            .disabled(loading)
-                    }
                 }
                 .padding(.horizontal, Theme.spaceXL)
             }
@@ -244,22 +213,85 @@ struct ForgotPasswordView: View {
         guard e.contains("@") else { error = "Enter the email you signed up with."; return }
         error = nil; loading = true
         Task {
-            error = await auth.sendPasswordResetCode(email: e)
-            if error == nil { codeSent = true; code = "" }
+            error = await auth.sendPasswordResetEmail(email: e)
+            if error == nil { sent = true }
             loading = false
         }
     }
+}
 
-    private func reset() {
-        let c = code.trimmingCharacters(in: .whitespaces)
-        guard !c.isEmpty else { error = "Enter the code from the email."; return }
-        guard newPassword.count >= 6 else { error = "Use at least 6 characters."; return }
+/// Shown when a reset link opens the app: choose a new password, then you're signed in.
+struct SetNewPasswordView: View {
+    @ObservedObject var auth: AuthModel
+    @State private var password = ""
+    @State private var confirm = ""
+    @State private var error: String?
+    @State private var loading = false
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Spacer()
+                        Button("Cancel") {
+                            SupabaseAPI.shared.clearSession()
+                            auth.passwordRecoveryPending = false
+                        }
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    }
+                    .padding(.top, Theme.spaceLG)
+
+                    Text("Choose a new password")
+                        .font(Theme.title).foregroundColor(Theme.text)
+                        .padding(.top, Theme.spaceSM).padding(.bottom, 24)
+
+                    if let linkError = auth.passwordRecoveryError {
+                        Text(linkError)
+                            .font(Theme.body).foregroundColor(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        passwordField("New password", text: $password)
+                        passwordField("Confirm new password", text: $confirm)
+
+                        if let error = error {
+                            Text(error)
+                                .font(Theme.caption).foregroundColor(Theme.accent)
+                                .padding(.vertical, Theme.spaceXS)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        PrimaryButton(title: loading ? "Please wait…" : "Save and log in",
+                                      disabled: loading) { save() }
+                            .padding(.top, Theme.spaceSM)
+                    }
+                }
+                .padding(.horizontal, Theme.spaceXL)
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    private func passwordField(_ label: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(label: label)
+            SecureField("At least 6 characters", text: text)
+                .textContentType(.newPassword)
+                .font(Theme.body)
+                .padding(Theme.spaceMD)
+                .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+        }.padding(.bottom, 14)
+    }
+
+    private func save() {
+        guard password.count >= 6 else { error = "Use at least 6 characters."; return }
+        guard password == confirm else { error = "The two passwords don't match."; return }
         error = nil; loading = true
         Task {
-            error = await auth.resetPassword(email: email.trimmingCharacters(in: .whitespaces),
-                                             code: c, newPassword: newPassword)
+            error = await auth.setNewPassword(password)
             loading = false
-            if error == nil { isPresented = false }
         }
     }
 }

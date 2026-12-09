@@ -857,27 +857,43 @@ final class SupabaseAPI {
 
     // MARK: Password reset
 
-    /// Emails a one-time code for resetting the password. Supabase answers the same way whether
-    /// or not the address has an account, so this never reveals who is signed up.
-    func sendPasswordResetCode(email: String) async throws {
-        _ = try await call("/auth/v1/recover", method: "POST", body: ["email": email], authd: false)
+    /// Where the reset email's link sends people: back into the app. Must be listed under
+    /// Supabase → Authentication → URL Configuration → Redirect URLs (see docs/password-reset.md).
+    static let passwordResetRedirect = "lore://reset-password"
+
+    /// Emails a password-reset link. Supabase answers the same way whether or not the address
+    /// has an account, so this never reveals who is signed up.
+    func sendPasswordResetEmail(email: String) async throws {
+        _ = try await call("/auth/v1/recover", method: "POST",
+                           params: ["redirect_to": Self.passwordResetRedirect],
+                           body: ["email": email], authd: false)
     }
 
-    /// Swaps the emailed code for a session, sets the new password with it, and signs in.
-    /// Needs the Supabase "Reset Password" email template to include `{{ .Token }}`
-    /// (see docs/password-reset.md).
-    func resetPassword(email: String, code: String, newPassword: String) async throws {
-        let data = try await call("/auth/v1/verify", method: "POST",
-                                  body: ["type": "recovery", "email": email, "token": code], authd: false)
-        let auth = try decode(SBAuthResponse.self, data)
-        save(auth, username: email)
+    /// The reset link opened the app with a short-lived session in its fragment. Stores it so
+    /// `setNewPassword` can use it. Nothing else in the app treats this as signed in until the
+    /// new password is set.
+    func beginPasswordRecovery(accessToken: String, refreshToken: String) async throws {
+        UserDefaults.standard.set(accessToken, forKey: kAccess)
+        UserDefaults.standard.set(refreshToken, forKey: kRefresh)
         do {
-            _ = try await call("/auth/v1/user", method: "PUT", body: ["password": newPassword])
+            let data = try await call("/auth/v1/user")
+            let user = try decode(SBUser.self, data)
+            UserDefaults.standard.set(user.id, forKey: kUID)
         } catch {
             clearSession()
             throw error
         }
-        try await finishSignIn(auth, email: email)
+    }
+
+    /// Sets the new password with the recovery session, then finishes signing in.
+    func setNewPassword(_ password: String) async throws {
+        _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password])
+        guard let access = accessToken, let uid = userId,
+              let refresh = UserDefaults.standard.string(forKey: kRefresh) else {
+            throw Err.api("That reset link has expired. Ask for a new one.")
+        }
+        try await finishSignIn(SBAuthResponse(accessToken: access, refreshToken: refresh,
+                                              user: SBUser(id: uid)), email: "")
     }
 
     /// Stores the session, then looks up the username for it.

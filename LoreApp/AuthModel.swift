@@ -44,19 +44,49 @@ final class AuthModel: ObservableObject {
         } catch { return error.localizedDescription }
     }
 
-    /// Returns a sentence to show if the code couldn't be sent.
-    func sendPasswordResetCode(email: String) async -> String? {
+    /// True while a password-reset link has opened the app and the new password isn't set yet.
+    @Published var passwordRecoveryPending = false
+    @Published var passwordRecoveryError: String?
+
+    /// Returns a sentence to show if the email couldn't be sent.
+    func sendPasswordResetEmail(email: String) async -> String? {
         do {
-            try await SupabaseAPI.shared.sendPasswordResetCode(email: email)
+            try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
         } catch { return error.localizedDescription }
     }
 
+    /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
+    @MainActor
+    func handlePasswordResetLink(_ url: URL) async {
+        var items: [String: String] = [:]
+        for part in [url.fragment, url.query].compactMap({ $0 }) {
+            for pair in part.split(separator: "&") {
+                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                if kv.count == 2 { items[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
+            }
+        }
+        if let message = items["error_description"] {
+            passwordRecoveryError = message.replacingOccurrences(of: "+", with: " ")
+            passwordRecoveryPending = true
+            return
+        }
+        guard let access = items["access_token"], let refresh = items["refresh_token"] else { return }
+        do {
+            try await SupabaseAPI.shared.beginPasswordRecovery(accessToken: access, refreshToken: refresh)
+            passwordRecoveryError = nil
+        } catch {
+            passwordRecoveryError = "That reset link didn't work. Ask for a new one."
+        }
+        passwordRecoveryPending = true
+    }
+
     /// Sets the new password and signs in. Returns a sentence to show if it failed.
     @MainActor
-    func resetPassword(email: String, code: String, newPassword: String) async -> String? {
+    func setNewPassword(_ password: String) async -> String? {
         do {
-            try await SupabaseAPI.shared.resetPassword(email: email, code: code, newPassword: newPassword)
+            try await SupabaseAPI.shared.setNewPassword(password)
+            passwordRecoveryPending = false
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
             ErrorReporter.shared.flush()

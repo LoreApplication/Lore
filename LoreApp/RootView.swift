@@ -433,6 +433,8 @@ struct RootView: View {
     @State private var compareSource: FeedPost? = nil
     @State private var showDebrief = false
     @State private var showOnboarding = false
+    /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
+    @State private var logLastNightAfterOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -496,13 +498,7 @@ struct RootView: View {
                 isPresented: $showDebrief,
                 detectedPlace: LocationManager.shared.pendingVisit?.placeName,
                 onEditNight: { id in debriefEditId = id },
-                onStartNight: {
-                    let cal = Calendar.current
-                    if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
-                        auth.prefillNightDate = isoString(yesterday)
-                    }
-                    showAddFlow = true
-                }
+                onStartNight: openAddFlowForLastNight
             )
         }
         .sheet(item: Binding(
@@ -514,8 +510,14 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
-        .fullScreenCover(isPresented: $showOnboarding) {
-            OnboardingView(isPresented: $showOnboarding)
+        .fullScreenCover(isPresented: $showOnboarding, onDismiss: {
+            if logLastNightAfterOnboarding {
+                logLastNightAfterOnboarding = false
+                openAddFlowForLastNight()
+            }
+        }) {
+            OnboardingView(isPresented: $showOnboarding,
+                           onLogLastNight: { logLastNightAfterOnboarding = true })
         }
         .onAppear {
             PerfSignpost.endLaunch()
@@ -544,6 +546,12 @@ struct RootView: View {
             feedReload += 1
             PushManager.shared.pendingRoute = nil
         }
+    }
+
+    /// "Log last night": the add flow with yesterday's date filled in.
+    private func openAddFlowForLastNight() {
+        auth.prefillNightDate = yesterdayNightDate()
+        showAddFlow = true
     }
 
     /// Per-user key. A shared key would hide the debrief for everyone else on this phone.

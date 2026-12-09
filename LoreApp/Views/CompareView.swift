@@ -113,7 +113,7 @@ struct CompareView: View {
                     content
                 }
             }
-            if me != nil && !friends.isEmpty {
+            if compareCanShare(sides) {
                 PrimaryButton(title: "Share the comparison") {
                     shareImage = render()
                     sharing = shareImage != nil

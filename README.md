@@ -2,19 +2,21 @@
 
 **Every night out, ranked.**
 
-Lore keeps every night out with friends, and every stop along the way. Log it, rank it, see where it lands.
+Lore turns your nights out into a story you can rank, relive and share.
 
-**Log the night.** Search real places from Apple Maps and add each stop: dinner, drinks, a show, the late-night slice. Lore lays them out on a timeline. Add photos and tag who was there.
+**Log a night, stop by stop.** Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop.
 
-**Rank it, don't rate it.** No star ratings. Every night starts as Loved it, It was fine or Not great. Then Lore asks one question: which was better? Pick between two and your list sorts itself. Stops get ranked too. After 10 ranked nights, scores unlock.
+**Rank it, two at a time.** Was last night better than your birthday? No star ratings. Lore asks one question: which was better? Every stop and every night starts as Loved it, It was fine or Not great, then you pick between two and your list sorts itself. Once you've ranked 10, real scores unlock.
 
-**See where it lands.** The reveal shows the night's place in your list, like #4 of your 12 nights, and the night it moved past.
+**Relive the good ones.** Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review. If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app.
 
-**With friends.** Follow friends to see their nights in your feed, and like or comment on them. Tagged in a friend's night? Rank it too, then compare your ranks.
+**Share it.** Turn a night into a torn-paper collage card and send it to the group chat. Follow friends to see their nights in your feed, and like or comment on them. The best recommendations come from people you actually know.
 
-**Keep the story.** A weekly recap of your nights, new spots and who you were out with. Badges as your nights add up. Turn any night into a torn-paper collage card to share.
+**Your list of places to go.** Save spots to Want to try, and Lore checks them off when you log a night there.
 
-**Private by design.** Lore is invite-only: join with a friend's code. Your nights are shown only to your followers and the friends you tag. With a private account, new followers need your OK. Report or block anyone, and delete your account anytime in Settings.
+**Private by design.** Lore is invite-only: join with a friend's invite code. Know someone on Lore? You know what to do. Your nights are shown only to people who follow you, and with a private account, new followers need your OK first. Report or block anyone from the menu on their night or in Find Friends, and delete your account anytime in Settings.
+
+_This matches the App Store description in [docs/app-store.md](docs/app-store.md). Change both together._
 
 ---
 

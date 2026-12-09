@@ -21,6 +21,12 @@ public struct CompareSide: Equatable {
     public var hasRanked: Bool { position != nil || bucket != nil }
 }
 
+/// Whether "Share the comparison" shows: your side is there and at least one friend has
+/// ranked. Friends who haven't ranked yet still get a card, but there's nothing to compare.
+public func compareCanShare(_ sides: [CompareSide]) -> Bool {
+    sides.contains(where: \.isMe) && sides.contains { !$0.isMe && $0.hasRanked }
+}
+
 /// The card's caption for someone who hasn't ranked the night yet.
 public func compareNotRankedCaption(isMe: Bool) -> String {
     isMe ? "Haven't ranked yet" : "Hasn't ranked yet"

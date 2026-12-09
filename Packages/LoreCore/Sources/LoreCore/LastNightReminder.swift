@@ -65,8 +65,13 @@ public func lastNightReminderShouldCancelOnOpen(now: Date, fireDate: Date, night
     nightLogged || now >= fireDate
 }
 
-/// yyyy-MM-dd of `date` in `calendar`'s time zone, without a DateFormatter.
+/// yyyy-MM-dd of `date` in `calendar`'s time zone, without a DateFormatter. Always the
+/// Gregorian year, month and day, as nights are stored: on a phone set to the Buddhist or
+/// Japanese calendar, `calendar`'s own year (2569, or 8) would never match a logged night,
+/// and tapping the reminder would date the new night to that year.
 func lastNightReminderDayString(_ date: Date, calendar: Calendar) -> String {
-    let c = calendar.dateComponents([.year, .month, .day], from: date)
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    let c = gregorian.dateComponents([.year, .month, .day], from: date)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }

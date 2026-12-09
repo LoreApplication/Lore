@@ -135,6 +135,24 @@ final class LastNightReminderTests: XCTestCase {
         XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: nil, calendar: calendar), "2026-12-05")
     }
 
+    // MARK: Non-Gregorian phone calendars
+
+    /// Regression: on a phone set to the Buddhist or Japanese calendar, the reminder's night
+    /// came out as "2569-12-04" or "0008-12-04". It never matched a logged night (stored
+    /// Gregorian), so it was never cancelled, and tapping it dated the new night to that year.
+    func testNightDatesAreGregorianOnNonGregorianCalendars() {
+        for id in [Calendar.Identifier.buddhist, .japanese] {
+            var other = Calendar(identifier: id)
+            other.timeZone = calendar.timeZone
+            XCTAssertEqual(lastNightReminderNightDate(fireDate: local(2026, 12, 5, 11), calendar: other),
+                           "2026-12-04", "\(id)")
+            XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 1), calendar: other),
+                           "2026-12-04", "\(id)")
+            XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 21), calendar: other),
+                           "2026-12-05", "\(id)")
+        }
+    }
+
     // MARK: lastNightReminderShouldCancelOnOpen
 
     /// Home at 4:30 AM, a glance at the feed, then sleep: the reminder stays.

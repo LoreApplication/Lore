@@ -2,14 +2,21 @@
 # There is no Package.swift, so this must use xcodebuild rather than `swift build`.
 # One job: build-for-testing and test-without-building share a DerivedData folder, cached
 # across runs. main has no required status checks named `build` or `test`.
+# Trivial changes only (docs/ and .md files) skip the build; any code or database file change still runs the full build.
 
 name: Swift
 
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 jobs:
   build-and-test:

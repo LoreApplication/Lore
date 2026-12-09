@@ -13,6 +13,16 @@ final class BadgeCatalogTests: XCTestCase {
         }
     }
 
+    func testLaunchKindsAreEightDistinctAndOrdered() {
+        XCTAssertEqual(BadgeKind.launch.count, 8)
+        XCTAssertEqual(Set(BadgeKind.launch).count, 8)
+        XCTAssertEqual(BadgeKind.launch.first, .regular)
+        XCTAssertTrue(BadgeKind.regular.isShownAtLaunch)
+        XCTAssertFalse(BadgeKind.loyal.isShownAtLaunch)
+        XCTAssertFalse(BadgeKind.trailblazer.isShownAtLaunch)
+        XCTAssertEqual(BadgeKind.allCases.filter(\.isShownAtLaunch).count, 8)
+    }
+
     func testTierBoundaries() {
         XCTAssertNil(BadgeCatalog.tier(for: .regular, value: 0))
         XCTAssertNil(BadgeCatalog.tier(for: .regular, value: 4))

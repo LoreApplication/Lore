@@ -15,6 +15,15 @@ public enum BadgeKind: String, CaseIterable, Codable {
     case plusOne = "plus_one"
     case dayTripper = "day_tripper"
     case trailblazer, tastemaker
+
+    /// The kinds the app shows at launch. The server keeps awarding all 16, so when the
+    /// rest unlock, people already hold the tiers they earned. This list is app-side only.
+    public static let launch: [BadgeKind] = [
+        .regular, .critic, .explorer, .onARoll, .nightOwl, .bigNight, .crew, .storyteller,
+    ]
+
+    /// Whether the app shows this kind yet.
+    public var isShownAtLaunch: Bool { BadgeKind.launch.contains(self) }
 }
 
 /// Bronze through Diamond, stored as tier 1 to 5.

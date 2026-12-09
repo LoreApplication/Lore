@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>You're invited to Lore</title><meta name="robots" content="noindex"><style>body{margin:0;background:#FFFFFF;color:#0D0C0B;font-family:-apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",Arial,sans-serif;line-height:1.6}
+main{max-width:720px;margin:0 auto;padding:56px 24px 80px}
+header{display:flex;align-items:center;justify-content:space-between;max-width:720px;margin:0 auto;padding:28px 24px 0}
+.mark{font-family:"New York","Iowan Old Style",Georgia,serif;font-style:italic;font-weight:500;font-size:28px;color:#0D0C0B;text-decoration:none;letter-spacing:-0.5px}
+.mark span{color:#E1253F}
+nav a{color:#0D0C0B;margin-left:18px;font-size:15px}
+h1,h2{font-family:"New York","Iowan Old Style",Georgia,serif;font-weight:600;line-height:1.2}
+h1{font-size:38px;margin:0 0 8px}h2{font-size:22px;margin-top:36px}
+a{color:#0D0C0B}a:hover{color:#E1253F}
+footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size:13px}
+.code{margin:28px 0 8px;padding:22px 20px;border:1px solid #E3DBD1;border-radius:16px;text-align:center}
+.code .label{font-size:13px;color:#6F675F;text-transform:uppercase;letter-spacing:1px}
+.code .value{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:32px;font-weight:600;letter-spacing:2px;word-break:break-all;margin:6px 0 14px}
+.btn{display:inline-block;border:0;border-radius:999px;padding:12px 22px;font-size:16px;font-weight:600;cursor:pointer;text-decoration:none;font-family:inherit}
+.btn-dark{background:#0D0C0B;color:#FFFFFF}.btn-dark:hover{color:#FFFFFF;background:#E1253F}
+.btn-light{background:#F3EEE6;color:#0D0C0B}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}
+.hint{color:#6F675F;font-size:14px}
+[hidden]{display:none!important}</style></head><body>
+<header><a class="mark" href="./">lore<span>.</span></a><nav><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></nav></header>
+<main><h1>You're invited to Lore</h1>
+<p>Lore is where your nights out become a story: log a night stop by stop, rank it against the rest, and see your friends' nights too.</p>
+<div class="code" id="code-box" hidden><div class="label">Your invite code</div><div class="value" id="code"></div><button class="btn btn-light" id="copy" type="button">Copy code</button></div>
+<p id="no-code" hidden>This invite link is missing its code. Ask your friend for their invite code.</p>
+<p>Lore is invite-only. Download Lore, tap <strong>Sign up</strong>, and enter this code.</p>
+<div class="actions">
+<!-- TODO: replace href="#" with the App Store link once Lore is live. -->
+<a class="btn btn-dark" id="app-store" href="#">Download on the App Store</a>
+<a class="btn btn-light" id="open-app" href="#" hidden>Open in Lore</a>
+</div>
+<p class="hint">Already have Lore? Tap <strong>Open in Lore</strong> and the code fills in for you.</p>
+</main><footer>© 2026 Noah Butler · New York, NY</footer>
+<script>
+(function () {
+  var raw = new URLSearchParams(window.location.search).get("code") || "";
+  // Only letters, digits and dashes, at most 40 characters. Anything else is dropped.
+  var code = /^[A-Za-z0-9-]{1,40}$/.test(raw) ? raw.toUpperCase() : "";
+  if (!code) { document.getElementById("no-code").hidden = false; return; }
+  document.getElementById("code").textContent = code;
+  document.getElementById("code-box").hidden = false;
+  var deepLink = "lore://invite/" + encodeURIComponent(code);
+  var open = document.getElementById("open-app");
+  open.href = deepLink;
+  open.hidden = false;
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function () {
+    var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy code"; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).then(done, function () {});
+    }
+  });
+  // On iPhone, try the app straight away. If Lore isn't installed, nothing happens and the page stays.
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    setTimeout(function () { window.location.href = deepLink; }, 300);
+  }
+})();
+</script></body></html>

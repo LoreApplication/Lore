@@ -201,12 +201,16 @@ struct NightCard: View {
                         .font(Theme.body)
                         .accessibilityLabel("Rank \(rank)")
                 } else {
+                    // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
                     Text("#\(rank)")
                         .font(Theme.body).fontWeight(.semibold)
+                        .monospacedDigit()
                         .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
-            .frame(width: 24)
+            .frame(minWidth: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ev.title)

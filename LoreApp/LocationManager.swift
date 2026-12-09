@@ -1,5 +1,6 @@
 import Foundation
 import CoreLocation
+import LoreCore
 
 struct PendingVisit: Codable {
     let placeName: String
@@ -77,9 +78,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         let name = placemark?.name ?? placemark?.thoroughfare ?? "a spot"
         let area = [placemark?.locality, placemark?.administrativeArea]
             .compactMap { $0 }.joined(separator: ", ")
-        let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"
         savePending(PendingVisit(placeName: name,
                                  area: area.isEmpty ? nil : area,
-                                 arrivalISO: df.string(from: arrival)))
+                                 arrivalISO: storedDayString(arrival)))
     }
 }

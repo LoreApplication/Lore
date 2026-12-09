@@ -586,6 +586,12 @@ final class SupabaseAPI {
             if code == "PGRST202" || code == "42883" { return true }
             return status == 404 && message.localizedCaseInsensitiveContains("username_is_available")
         }
+        /// The server has no function with this name and arguments (PGRST202 from PostgREST,
+        /// 42883 from Postgres): the migration that adds it hasn't been applied.
+        var isMissingFunction: Bool {
+            guard case .http(_, let code, _) = self else { return false }
+            return code == "PGRST202" || code == "42883"
+        }
     }
 
     /// True for ids a Postgres uuid column accepts. IDGen's "id1001" is not one.
@@ -1480,23 +1486,40 @@ final class SupabaseAPI {
 
     // MARK: Follows
 
-    /// Throws one plain line when the server refuses the follow. It refuses when there is a
-    /// block between the two accounts, in either direction, and the line doesn't say which.
-    func follow(_ targetId: String) async throws {
-        guard let uid = userId else { return }
+    /// Follows a public account straight away, or asks a private one, and returns which
+    /// happened. The server decides, in `request_follow`. While that function doesn't exist
+    /// (the friend-profiles migration isn't applied) this is the plain insert it always was.
+    /// Throws one plain line when the server refuses: it refuses when there is a block between
+    /// the two accounts, in either direction, and the line doesn't say which.
+    @discardableResult
+    func follow(_ targetId: String) async throws -> FollowState {
+        guard let uid = userId else { throw Err.api("Log in to follow people.") }
         guard !isBlocked(targetId) else { throw Err.api("Unblock this account to follow it.") }
+        var state = FollowState.following
         do {
-            _ = try await call("/rest/v1/follows", method: "POST",
-                               body: ["follower_id": uid, "following_id": targetId], prefer: "return=minimal")
+            do {
+                let data = try await call("/rest/v1/rpc/request_follow", method: "POST",
+                                          body: ["p_target": targetId])
+                guard let answer = followState(fromRPCBody: data) else {
+                    throw Err.api("Couldn't follow. Try again.")
+                }
+                state = answer
+            } catch let error as Err where error.isMissingFunction {
+                _ = try await call("/rest/v1/follows", method: "POST",
+                                   body: ["follower_id": uid, "following_id": targetId], prefer: "return=minimal")
+            }
         } catch let error as Err where error.isRefused {
             throw Err.api("Couldn't follow that account.")
         }
+        await announceFollowState(state, for: targetId)
+        return state
     }
 
     func unfollow(_ targetId: String) async throws {
         guard let uid = userId else { return }
         _ = try await call("/rest/v1/follows", method: "DELETE",
                            params: ["follower_id": "eq.\(uid)", "following_id": "eq.\(targetId)"])
+        await announceFollowState(.none, for: targetId)
     }
 
     func followingAmong(_ ids: [String]) async throws -> Set<String> {
@@ -2314,6 +2337,292 @@ extension SupabaseAPI {
             }
         }
         return names
+    }
+}
+
+// MARK: - Friend profiles + follow requests
+//
+// Backed by `users.is_private`, `follow_requests`, and the `request_follow`,
+// `accept_follow_request`, `set_account_private` and `friend_profile` functions from
+// supabase/migrations/20261208120000_friend_profiles.sql. Until that file is applied
+// follows stay immediate (see `follow`), a profile shows name and photo only, nobody has
+// any requests, and the Private account switch says it isn't switched on yet.
+
+/// How the signed-in user stands with another account.
+enum FollowState: String, Equatable {
+    case none, requested, following
+}
+
+/// Reads the JSON string `request_follow` returns. Anything else is nil, never a guess.
+func followState(fromRPCBody data: Data) -> FollowState? {
+    guard let raw = try? JSONDecoder().decode(String.self, from: data) else { return nil }
+    switch raw {
+    case "following": return .following
+    case "requested": return .requested
+    default: return nil
+    }
+}
+
+/// Someone else's account, as `friend_profile` returns it.
+struct SBFriendProfile: Decodable, Equatable {
+    let id: String
+    let username: String
+    let displayName: String?
+    let avatarUrl: String?
+    let bio: String?
+    let tasteTags: [String]
+    let isPrivate: Bool
+    /// The signed-in user follows this account.
+    let iFollow: Bool
+    /// The signed-in user has asked to follow this account and is still waiting.
+    let iRequested: Bool
+    /// This account has asked to follow the signed-in user.
+    let requestedMe: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, username, bio
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case tasteTags = "taste_tags"
+        case isPrivate = "is_private"
+        case iFollow = "i_follow"
+        case iRequested = "i_requested"
+        case requestedMe = "requested_me"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        username = try c.decode(String.self, forKey: .username)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        bio = try c.decodeIfPresent(String.self, forKey: .bio)
+        // Taste tags are decoration: a shape this build doesn't expect must not lose the profile.
+        tasteTags = (try? c.decodeIfPresent([String].self, forKey: .tasteTags)) ?? []
+        isPrivate = (try? c.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? false
+        iFollow = (try? c.decodeIfPresent(Bool.self, forKey: .iFollow)) ?? false
+        iRequested = (try? c.decodeIfPresent(Bool.self, forKey: .iRequested)) ?? false
+        requestedMe = (try? c.decodeIfPresent(Bool.self, forKey: .requestedMe)) ?? false
+    }
+
+    /// What can be shown before `friend_profile` exists: the public name and photo, and
+    /// whether the signed-in user follows them. Nobody is private yet in that world.
+    init(basic: SBProfile, iFollow: Bool) {
+        id = basic.id
+        username = basic.username
+        displayName = basic.displayName
+        avatarUrl = basic.avatarUrl
+        bio = nil
+        tasteTags = []
+        isPrivate = false
+        self.iFollow = iFollow
+        iRequested = false
+        requestedMe = false
+    }
+
+    var state: FollowState { iFollow ? .following : (iRequested ? .requested : .none) }
+}
+
+/// One `follow_requests` row.
+private struct SBFollowRequestRow: Decodable {
+    let requesterId: String
+    let targetId: String
+    let createdAt: String
+    enum CodingKeys: String, CodingKey {
+        case requesterId = "requester_id"
+        case targetId = "target_id"
+        case createdAt = "created_at"
+    }
+}
+
+/// A waiting follow request, with the other person's public profile.
+struct FollowRequest: Identifiable {
+    let profile: SBProfile
+    let createdAt: String
+    var id: String { profile.id }
+}
+
+/// The signed-in user's waiting requests, newest first on both lists.
+struct FollowRequests {
+    /// People asking to follow the signed-in user.
+    var incoming: [FollowRequest] = []
+    /// Private accounts the signed-in user has asked to follow.
+    var sent: [FollowRequest] = []
+}
+
+extension SupabaseAPI {
+    /// Posted on the main thread after a follow, an unfollow or a cancelled request, so every
+    /// Follow button showing that person can catch up. `userInfo` holds "userId" and "state"
+    /// (a `FollowState` raw value).
+    static let followStateChanged = Notification.Name("lore.followStateChanged")
+    /// Posted on the main thread when the signed-in user's waiting requests change.
+    static let followRequestsChanged = Notification.Name("lore.followRequestsChanged")
+
+    static let privateAccountsUnavailable = "Private accounts aren't switched on yet."
+
+    fileprivate func announceFollowState(_ state: FollowState, for userId: String) async {
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followStateChanged, object: nil,
+                                            userInfo: ["userId": userId, "state": state.rawValue])
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        }
+    }
+
+    private func announceRequestsChanged() async {
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        }
+    }
+
+    /// Public profiles keyed by lowercased id. Ids the view doesn't return are just absent.
+    private func publicProfiles(ids: [String]) async -> [String: SBProfile] {
+        var out: [String: SBProfile] = [:]
+        for chunk in chunked(Array(Set(ids))) {
+            guard let data = try? await call("/rest/v1/public_profiles", params: [
+                      "id": "in.(\(chunk.joined(separator: ",")))",
+                      "select": "id,username,display_name,avatar_url"
+                  ]),
+                  let rows = try? decode([SBProfile].self, data) else { continue }
+            for row in rows { out[row.id.lowercased()] = row }
+        }
+        return out
+    }
+
+    /// Someone's profile page data. Falls back to their public name and photo while the
+    /// server has no `friend_profile` function.
+    func fetchFriendProfile(userId id: String) async throws -> SBFriendProfile {
+        guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
+        do {
+            let data = try await call("/rest/v1/rpc/friend_profile", method: "POST",
+                                      body: ["p_user_id": id])
+            guard let profile = try decode([SBFriendProfile].self, data).first else {
+                throw Err.api("That account is no longer there.")
+            }
+            return profile
+        } catch let error as Err where error.isMissingFunction {
+            guard let basic = await publicProfiles(ids: [id])[id.lowercased()] else {
+                throw Err.api("Couldn't load this profile. Try again.")
+            }
+            let following = ((try? await followingAmong([id])) ?? []).contains(id)
+            return SBFriendProfile(basic: basic, iFollow: following)
+        }
+    }
+
+    /// One page of someone's nights, newest first, shaped like a feed page. The server
+    /// returns only the nights the signed-in user may see, so a private account they don't
+    /// follow comes back empty.
+    func fetchNights(of userId: String, offset: Int) async throws -> [SBNight] {
+        try await fetchFeed(followedIds: [userId], offset: offset)
+    }
+
+    /// Which of these accounts the signed-in user has asked to follow and is still waiting
+    /// on. Empty while `follow_requests` doesn't exist.
+    func requestedAmong(_ ids: [String]) async throws -> Set<String> {
+        guard let uid = userId, !ids.isEmpty else { return [] }
+        do {
+            let data = try await call("/rest/v1/follow_requests", params: [
+                "requester_id": "eq.\(uid)",
+                "target_id": "in.(\(ids.joined(separator: ",")))",
+                "select": "requester_id,target_id,created_at"
+            ])
+            return Set(try decode([SBFollowRequestRow].self, data).map { $0.targetId })
+        } catch Err.missingTable(_) {
+            return []
+        }
+    }
+
+    /// Requests sent to the signed-in user and requests they have sent, with names and photos.
+    /// Both lists are empty while `follow_requests` doesn't exist.
+    func fetchFollowRequests() async throws -> FollowRequests {
+        guard let uid = userId else { return FollowRequests() }
+        let rows: [SBFollowRequestRow]
+        do {
+            let data = try await call("/rest/v1/follow_requests", params: [
+                "or": "(requester_id.eq.\(uid),target_id.eq.\(uid))",
+                "select": "requester_id,target_id,created_at",
+                "order": "created_at.desc",
+                "limit": "200"
+            ])
+            rows = try decode([SBFollowRequestRow].self, data)
+        } catch Err.missingTable(_) {
+            return FollowRequests()
+        }
+        let me = uid.lowercased()
+        let profiles = await publicProfiles(ids: rows.flatMap { [$0.requesterId, $0.targetId] }
+            .filter { $0.lowercased() != me })
+        var out = FollowRequests()
+        for row in rows {
+            let mine = row.targetId.lowercased() == me
+            let otherId = mine ? row.requesterId : row.targetId
+            // A request still has to be answerable when the name can't be loaded.
+            let profile = profiles[otherId.lowercased()]
+                ?? SBProfile(id: otherId, username: "someone", phone: nil, displayName: nil,
+                             bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+            let request = FollowRequest(profile: profile, createdAt: row.createdAt)
+            if mine { out.incoming.append(request) } else { out.sent.append(request) }
+        }
+        return out
+    }
+
+    /// Takes back a request the signed-in user sent. Returns where things stand afterwards:
+    /// `.following` when the other person had already accepted it, otherwise `.none`.
+    @discardableResult
+    func cancelFollowRequest(to targetId: String) async throws -> FollowState {
+        guard let uid = userId else { return .none }
+        _ = try await call("/rest/v1/follow_requests", method: "DELETE",
+                           params: ["requester_id": "eq.\(uid)", "target_id": "eq.\(targetId)"])
+        let accepted = ((try? await followingAmong([targetId])) ?? []).contains(targetId)
+        let state: FollowState = accepted ? .following : .none
+        await announceFollowState(state, for: targetId)
+        return state
+    }
+
+    /// Turns down a request sent to the signed-in user. The other person isn't told.
+    func declineFollowRequest(from requesterId: String) async throws {
+        guard let uid = userId else { return }
+        _ = try await call("/rest/v1/follow_requests", method: "DELETE",
+                           params: ["requester_id": "eq.\(requesterId)", "target_id": "eq.\(uid)"])
+        await announceRequestsChanged()
+    }
+
+    /// Accepts a request sent to the signed-in user: the server turns it into a real follow.
+    func acceptFollowRequest(from requesterId: String) async throws {
+        let data = try await call("/rest/v1/rpc/accept_follow_request", method: "POST",
+                                  body: ["p_requester": requesterId])
+        await announceRequestsChanged()
+        guard (try? decode(Bool.self, data)) == true else {
+            throw Err.api("That request is no longer there.")
+        }
+    }
+
+    /// Whether the signed-in account is private. Nil while the server has no `is_private`
+    /// column, which is how the profile knows private accounts aren't available yet.
+    func fetchAccountPrivate() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users",
+                                      params: ["id": "eq.\(uid)", "select": "is_private"])
+            struct Row: Decodable { let is_private: Bool? }
+            return try decode([Row].self, data).first?.is_private ?? false
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Switches the signed-in account between private and public, and returns the setting
+    /// the server ended on. Going public accepts every request still waiting. The server
+    /// refuses to go private (LORE2) while the rules that would enforce it aren't in place.
+    func setAccountPrivate(_ isPrivate: Bool) async throws -> Bool {
+        do {
+            let data = try await call("/rest/v1/rpc/set_account_private", method: "POST",
+                                      body: ["p_private": isPrivate])
+            await announceRequestsChanged()
+            return (try? decode(Bool.self, data)) ?? isPrivate
+        } catch let error as Err {
+            var unavailable = error.isMissingFunction
+            if case .http(_, "LORE2"?, _) = error { unavailable = true }
+            throw unavailable ? Err.api(SupabaseAPI.privateAccountsUnavailable) : error
+        }
     }
 }
 

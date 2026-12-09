@@ -8,7 +8,6 @@ struct ProfileView: View {
     @StateObject private var history = ProfileStatsModel()
     @StateObject private var privacy = AccountPrivacyModel()
     @StateObject private var badges = ProfileBadgesModel()
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showEdit = false
     @State private var showSettings = false
     @State private var showYear = false
@@ -112,7 +111,7 @@ struct ProfileView: View {
             if unlocks.yearInReview {
                 yearCard(nights)
             }
-            badgesSection
+            ProfileBadgesSection(earned: badges.earned)
 
             Button(action: { showWantToTry = true }) {
                 HStack(spacing: 9) {
@@ -237,7 +236,7 @@ struct ProfileView: View {
 
     /// Zero nights: three tiles with an em dash and one line on what fills them in,
     /// instead of six tiles of zeros.
-    private var emptyStatTiles: some View {
+    var emptyStatTiles: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: 10) {
                 NavigationLink(value: ProfileDestination.nights) {
@@ -258,7 +257,7 @@ struct ProfileView: View {
 
     // MARK: Get started
 
-    private func getStartedCard(_ steps: [GetStartedStep]) -> some View {
+    func getStartedCard(_ steps: [GetStartedStep]) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: Theme.spaceMD) {
                 Text("GET STARTED")
@@ -338,33 +337,6 @@ struct ProfileView: View {
         }
         .buttonStyle(.plain)
         .padding(.top, Theme.spaceMD)
-    }
-
-    // MARK: Badges
-
-    /// Earned launch badges, two to a row (one at accessibility text sizes). The whole section
-    /// is hidden until the first tier, so a new account sees nothing here.
-    @ViewBuilder
-    private var badgesSection: some View {
-        let earned = badges.earned
-        if !earned.isEmpty {
-            let perRow = typeSize.isAccessibilitySize ? 1 : 2
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                Text("BADGES")
-                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
-                Grid(horizontalSpacing: Theme.spaceSM, verticalSpacing: Theme.spaceSM) {
-                    ForEach(Array(stride(from: 0, to: earned.count, by: perRow)), id: \.self) { start in
-                        GridRow {
-                            ForEach(earned[start..<min(start + perRow, earned.count)], id: \.kind) { badge in
-                                BadgeTile(badge: badge)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(.top, Theme.spaceXL)
-        }
     }
 
     // MARK: Year in review entry
@@ -543,6 +515,34 @@ struct StatCard: View {
         .background(accent ? Theme.accentWash : Theme.surface)
         .cornerRadius(16)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent ? Theme.accentWash : Theme.border, lineWidth: 1))
+    }
+}
+
+/// Earned launch badges on Profile, two to a row (one at accessibility text sizes). The whole
+/// section is hidden until the first tier, so a new account sees nothing here.
+struct ProfileBadgesSection: View {
+    let earned: [BadgeProgress]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if !earned.isEmpty {
+            let perRow = typeSize.isAccessibilitySize ? 1 : 2
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text("BADGES")
+                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                Grid(horizontalSpacing: Theme.spaceSM, verticalSpacing: Theme.spaceSM) {
+                    ForEach(Array(stride(from: 0, to: earned.count, by: perRow)), id: \.self) { start in
+                        GridRow {
+                            ForEach(earned[start..<min(start + perRow, earned.count)], id: \.kind) { badge in
+                                BadgeTile(badge: badge)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.top, Theme.spaceXL)
+        }
     }
 }
 

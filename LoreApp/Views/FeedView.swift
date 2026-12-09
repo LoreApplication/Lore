@@ -796,7 +796,7 @@ struct SuggestedCard: View {
 
 /// Why the feed is empty, and the two ways in: contacts (the strongest path, so it gets the
 /// filled pill) and search by username.
-private struct FeedFirstRunCard: View {
+struct FeedFirstRunCard: View {
     let onSync: () -> Void
     let onSearch: () -> Void
 
@@ -866,7 +866,7 @@ private struct FeedFirstRunCard: View {
 
 /// What a friend's night looks like in the feed. Static, tagged "Example", and never from
 /// the server: real New York places, no real person.
-private struct ExampleFeedPostCard: View {
+struct ExampleFeedPostCard: View {
     private let post = FirstRunExamples.feedPost
 
     private var stops: [FeedStop] {

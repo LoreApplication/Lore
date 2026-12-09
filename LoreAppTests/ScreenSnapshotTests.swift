@@ -1,13 +1,19 @@
 import XCTest
 import SwiftUI
 import UIKit
+import UserNotifications
 import LoreCore
 @testable import LoreApp
 
 /// Screenshots of the new screens, so they can be reviewed without a Mac. Each screen is drawn in
-/// a real window (so text fields, pickers and scroll views render) in light mode, dark mode, and a
-/// large accessibility text size. PNGs go to `Screens/` at the repo root (CI uploads them as the
-/// "Screens" artifact) and are attached to the test result.
+/// a real window (so text fields, pickers and scroll views render) at iPhone 15 size (393 x 852 pt)
+/// in light mode, dark mode, and accessibility XL text (light). PNGs go to `Screens/` at the repo
+/// root as `<screen>-<light|dark|xl>.png` (CI uploads them as the "Screens" artifact) and are
+/// attached to the test result.
+///
+/// Every screen uses in-memory fixtures; nothing here goes over the network. Screens whose data
+/// only comes from the server (Compare, Profile's Get started card, the empty Feed) are drawn from
+/// the same subviews the screen uses, filled with fixtures.
 ///
 /// The assertions only check that each screen drew something; reviewing the pictures is the point.
 @MainActor
@@ -20,10 +26,13 @@ final class ScreenSnapshotTests: XCTestCase {
         return url.appendingPathComponent("Screens", isDirectory: true)
     }()
 
+    /// iPhone 15 (and 16) points.
+    private static let phone = CGSize(width: 393, height: 852)
+
     private let variants: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, name: String)] = [
         (.light, .large, "light"),
         (.dark, .large, "dark"),
-        (.light, .accessibility2, "large-text"),
+        (.light, .accessibility3, "xl"),   // Settings > Accessibility > Larger Text: AX XL
     ]
 
     // MARK: Helpers
@@ -35,19 +44,36 @@ final class ScreenSnapshotTests: XCTestCase {
             .background(Theme.background)
     }
 
-    private func snap<V: View>(_ name: String, height: CGFloat = 844, _ view: V) throws {
+    /// A scrolling page on the app background, for screens that scroll in the app.
+    private func scrollPage<V: View>(_ view: V) -> some View {
+        ScrollView { view.padding(Theme.spaceLG) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Theme.background)
+    }
+
+    /// A tab screen as RootView pushes it: inside a navigation stack with a large title.
+    private func pushed<V: View>(_ title: String, _ view: V) -> some View {
+        NavigationStack {
+            ScrollView { view }
+                .navigationTitle(title)
+                .background(Theme.background)
+        }
+    }
+
+    private func snap<V: View>(_ name: String, height: CGFloat = ScreenSnapshotTests.phone.height,
+                               settle: TimeInterval = 0.5, _ view: V) throws {
         try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
         for v in variants {
             let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, v.size)))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
-            window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+            window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: height)
             window.overrideUserInterfaceStyle = v.style
             window.rootViewController = host
             window.isHidden = false
             host.view.frame = window.bounds
             host.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            RunLoop.main.run(until: Date().addingTimeInterval(settle))
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                 _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
@@ -65,12 +91,24 @@ final class ScreenSnapshotTests: XCTestCase {
         }
     }
 
-    private func stop(_ name: String, _ category: LoreCore.Category, _ minutes: Int, area: String? = nil) -> StopDraft {
-        StopDraft(tmpId: IDGen.next(), name: name, category: category, highlight: false,
+    private func stop(_ name: String, _ category: LoreCore.Category, _ minutes: Int, area: String? = nil,
+                      highlight: Bool = false) -> StopDraft {
+        StopDraft(tmpId: IDGen.next(), name: name, category: category, highlight: highlight,
                   area: area, timeMinutes: minutes)
     }
 
-    // MARK: Reveal (#106)
+    /// A stand-in photo: a soft two-tone gradient, so the share card's frames have something in them.
+    private func photo(_ top: UIColor, _ bottom: UIColor) -> UIImage {
+        let size = CGSize(width: 600, height: 800)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let colors = [top.cgColor, bottom.cgColor] as CFArray
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
+            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height),
+                                             options: [])
+        }
+    }
+
+    // MARK: Reveal (#106) and the first-night reveal (#126)
 
     func testRevealNewBestNight() throws {
         let result = RevealResult(
@@ -78,8 +116,8 @@ final class ScreenSnapshotTests: XCTestCase {
             stops: [], person: "Sam", title: "Tacos and a long walk", bucket: .loved,
             showNightScore: true, showStopScores: true,
             climb: RevealClimb(title: "Rooftop Fridays", wasPosition: 1, nowPosition: 2),
-            date: "2026-12-06", nightId: "n")
-        try snap("01-reveal-new-best", flowPage(RevealStepView(result: result, onDone: {})))
+            date: "2026-12-06", nightId: "n", rankedNights: 12)
+        try snap("reveal", flowPage(RevealStepView(result: result, onDone: {})))
     }
 
     func testRevealScoresLocked() throws {
@@ -88,14 +126,23 @@ final class ScreenSnapshotTests: XCTestCase {
             stops: [], person: "", title: "Noah's Friday night", bucket: .fine,
             showNightScore: false, showStopScores: false,
             climb: RevealClimb(title: "Karaoke on 2nd Ave", wasPosition: 3, nowPosition: 4),
-            date: "2026-12-05", nightId: "n")
-        try snap("02-reveal-scores-locked", flowPage(RevealStepView(result: result, onDone: {})))
+            date: "2026-12-05", nightId: "n", rankedNights: 4)
+        try snap("reveal-scores-locked", flowPage(RevealStepView(result: result, onDone: {})))
     }
 
-    // MARK: Logging and ranking (#107)
+    func testRevealFirstNight() throws {
+        let result = RevealResult(
+            nightScore: 7.0, position: 1, total: 1, aggregate: 7.0,
+            stops: [], person: "Maya", title: "Tacos and a long walk", bucket: .loved,
+            showNightScore: false, showStopScores: false,
+            climb: nil, date: "2026-12-08", nightId: "n", rankedNights: 1)
+        try snap("reveal-first-night", flowPage(RevealStepView(result: result, onDone: {})))
+    }
+
+    // MARK: Logging and Who was there (#107)
 
     func testLogNightEmpty() throws {
-        try snap("03-log-empty", flowPage(LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {})))
+        try snap("log-night-empty", flowPage(LogNightView(flow: .constant(FlowState()), auth: AuthModel(), onClose: {})))
     }
 
     func testLogNightWithStops() throws {
@@ -104,8 +151,8 @@ final class ScreenSnapshotTests: XCTestCase {
         flow.title = "Tacos and a long walk"
         flow.stops = [stop("Los Tacos No. 1", .dinner, 19 * 60 + 40, area: "Chelsea"),
                       stop("High Line", .activity, 21 * 60 + 15, area: "Chelsea"),
-                      stop("Dante", .drinks, 22 * 60 + 30, area: "West Village")]
-        try snap("04-log-with-stops", flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {})))
+                      stop("Dante", .drinks, 22 * 60 + 30, area: "West Village", highlight: true)]
+        try snap("log-night", flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {})))
     }
 
     func testRankTriageNight() throws {
@@ -115,7 +162,7 @@ final class ScreenSnapshotTests: XCTestCase {
                            hint: "You've ranked the stops — but a night is more than its parts.",
                            seed: .loved, onPick: { _ in })
         }
-        try snap("05-rank-triage-night", flowPage(view))
+        try snap("rank-triage-night", flowPage(view))
     }
 
     func testRankCompare() throws {
@@ -127,7 +174,7 @@ final class ScreenSnapshotTests: XCTestCase {
             StepHeader(title: "How did it stack up?", sub: "Now the night as a whole")
             CompareCardView(newCard: new, oppCard: old, canUndo: true, onChoose: { _ in })
         }
-        try snap("06-rank-compare", flowPage(view))
+        try snap("rank-compare", flowPage(view))
     }
 
     func testWhoWasThere() throws {
@@ -135,7 +182,7 @@ final class ScreenSnapshotTests: XCTestCase {
                        SBFriend(id: "2", username: "priya", displayName: "Priya", avatarUrl: nil)]
         let view = WhoWasThereView(person: .constant(""), tagged: .constant(friends),
                                    onSave: { _, _ in }, onSkip: {})
-        try snap("07-who-was-there", flowPage(view))
+        try snap("who-was-there", flowPage(view))
     }
 
     // MARK: Weekly recap (#108)
@@ -144,7 +191,7 @@ final class ScreenSnapshotTests: XCTestCase {
         let recap = WeeklyRecap(weekStart: "2026-11-30", weekEnd: "2026-12-06", nights: 3, stops: 7,
                                 best: RecapBest(title: "Tacos and a long walk", position: 1, total: 12),
                                 newSpots: ["Dante", "Lucien"], people: ["Sam", "Priya", "Jordan", "Mo"])
-        try snap("08-weekly-recap", WeeklyRecapView(recap: recap, streak: 3, isPresented: .constant(true)))
+        try snap("weekly-recap", WeeklyRecapView(recap: recap, streak: 3, isPresented: .constant(true)))
     }
 
     func testWeeklyRecapBanner() throws {
@@ -154,19 +201,171 @@ final class ScreenSnapshotTests: XCTestCase {
             .padding(Theme.spaceLG)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.background)
-        try snap("09-weekly-recap-card", height: 300, view)
+        try snap("weekly-recap-card", view)
     }
 
     // MARK: Compare with friends (#109)
 
+    /// CompareView loads its rows from the server, so this is its header and cards (the same
+    /// subviews it shows once loaded): you, a friend who ranked it, and one who hasn't yet.
     func testCompareWithFriends() throws {
         let sides = [CompareSide(name: "noah", position: 1, bucket: .loved, isMe: true),
                      CompareSide(name: "Sam", position: 4, bucket: .fine, isMe: false),
                      CompareSide(name: "Priya", position: nil, bucket: nil, isMe: false)]
-        let view = VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: "Tacos and a long walk", sub: "Dec 6 · you and Sam and Priya were there", onClose: {})
-            CompareCards(sides: sides)
+        let view = VStack(spacing: Theme.spaceSM) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    StepHeader(title: "Tacos and a long walk", sub: "Dec 6 · you and Sam and Priya were there",
+                               onClose: {})
+                    CompareCards(sides: sides)
+                }
+            }
+            PrimaryButton(title: "Share the comparison") {}
         }
-        try snap("10-compare-friends", flowPage(view))
+        try snap("compare-friends", flowPage(view))
+    }
+
+    // MARK: Share card, one automatic layout (#121)
+
+    private var shareData: ShareCardData {
+        ShareCardData(title: "Tacos and a long walk", person: "Sam", score: 9.4, dateLabel: "Dec 6",
+                      venues: [(name: "Los Tacos No. 1", category: .dinner),
+                               (name: "High Line", category: .activity),
+                               (name: "Dante", category: .drinks),
+                               (name: "Lucien", category: .dinner)],
+                      photoURLs: [])
+    }
+
+    private func shareCard(photos: Int) -> some View {
+        let palette: [(UIColor, UIColor)] = [(.systemOrange, .systemPink), (.systemTeal, .systemIndigo),
+                                             (.systemYellow, .systemRed), (.systemGreen, .systemBlue)]
+        var images: [String: UIImage] = [:]
+        var keys: [String] = []
+        for i in 0..<photos {
+            let key = "photo-\(i)"
+            images[key] = photo(palette[i % palette.count].0, palette[i % palette.count].1)
+            keys.append(key)
+        }
+        return ShareCardView(data: shareData, theme: .light, images: images, picked: keys)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background)
+    }
+
+    func testShareCardNoPhotos() throws { try snap("share-card-0-photos", shareCard(photos: 0)) }
+    func testShareCardOnePhoto() throws { try snap("share-card-1-photo", shareCard(photos: 1)) }
+    func testShareCardTwoPhotos() throws { try snap("share-card-2-photos", shareCard(photos: 2)) }
+    func testShareCardFourPhotos() throws { try snap("share-card-4-photos", shareCard(photos: 4)) }
+
+    /// The editor without the old Scatter / Stack / Column picker. No photo URLs, so it loads nothing.
+    func testShareCardEditor() throws {
+        try snap("share-editor", ShareCardEditor(nightId: nil, data: shareData, isPresented: .constant(true)))
+    }
+
+    // MARK: Onboarding (#124)
+
+    func testOnboarding() throws {
+        try snap("onboarding", OnboardingView(isPresented: .constant(true)))
+    }
+
+    // MARK: First five minutes: empty Nights, Feed and Spots (#126)
+
+    func testNightsEmpty() throws {
+        try snap("nights-empty", pushed("Nights", NightsView(model: AppModel())))
+    }
+
+    func testSpotsEmpty() throws {
+        try snap("spots-empty", pushed("Spots", SpotsView(model: AppModel())))
+    }
+
+    /// FeedView loads who you follow from the server before it picks the empty state, so this is
+    /// the first-run content it shows when you follow nobody, in its order.
+    func testFeedEmpty() throws {
+        let view = VStack(spacing: Theme.spaceMD) {
+            FeedFirstRunCard(onSync: {}, onSearch: {})
+            Text("WHAT YOUR FEED WILL LOOK LIKE")
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Theme.spaceSM)
+            ExampleFeedPostCard()
+            PrimaryButton(title: "Invite friends") {}
+                .padding(.top, Theme.spaceSM)
+        }
+        try snap("feed-empty", scrollPage(view))
+    }
+
+    // MARK: Profile: Get started (#125) and badges (#131)
+
+    /// The card waits for server counts in the app, so it's drawn here with fixture counts,
+    /// above the empty stat tiles a new account sees.
+    private func getStarted(nights: Int, ranked: Int, following: Int) -> some View {
+        let profile = ProfileView(model: AppModel(), auth: AuthModel())
+        let steps = getStartedSteps(nights: nights, rankedNights: ranked, following: following,
+                                    unlockAt: RankingConfig.standard.minRankedBeforeScores)
+        let page = scrollPage(VStack(alignment: .leading, spacing: 0) {
+            profile.getStartedCard(steps)
+            profile.emptyStatTiles
+        })
+        return NavigationStack { page }
+    }
+
+    func testProfileGetStartedNew() throws {
+        try snap("profile-get-started", getStarted(nights: 0, ranked: 0, following: 0))
+    }
+
+    func testProfileGetStartedPartway() throws {
+        try snap("profile-get-started-partway", getStarted(nights: 1, ranked: 1, following: 2))
+    }
+
+    func testProfileBadges() throws {
+        let rows = [BadgeCatalog.progress(for: .explorer, value: 130),   // Diamond
+                    BadgeCatalog.progress(for: .regular, value: 120),    // Platinum
+                    BadgeCatalog.progress(for: .critic, value: 40),      // Gold
+                    BadgeCatalog.progress(for: .nightOwl, value: 6),     // Silver
+                    BadgeCatalog.progress(for: .crew, value: 1),         // Bronze
+                    BadgeCatalog.progress(for: .storyteller, value: 1)]  // below Bronze: hidden
+        let view = ProfileBadgesSection(earned: BadgeShelf.earned(rows))
+        try snap("profile-badges", scrollPage(view))
+    }
+
+    // MARK: "Out last night?" reminder (#123)
+
+    /// The reminder is a local notification, so there's no in-app screen for it. This draws its
+    /// real title and body (from `makeRequest`) on a lock-screen-style banner, above the in-app
+    /// notification prompt whose copy now mentions it.
+    func testLastNightReminder() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let elevenPM = calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 23))!
+        let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
+            now: elevenPM, calendar: calendar, loggedNightDates: []))
+        // The prompt only shows once iOS says permission hasn't been asked yet.
+        Task { await PushManager.shared.refresh() }
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+
+        let banner = HStack(alignment: .top, spacing: Theme.spaceMD) {
+            RoundedRectangle(cornerRadius: 8).fill(Theme.accent).frame(width: 38, height: 38)
+                .overlay(Text("L").font(.headline).foregroundColor(Theme.onAccent))
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(request.content.title).font(.subheadline).fontWeight(.semibold)
+                    Spacer()
+                    Text("11:00 AM").font(.footnote).foregroundColor(.secondary)
+                }
+                Text(request.content.body).font(.subheadline)
+            }
+        }
+        .padding(Theme.spaceMD)
+        .background(.regularMaterial)
+        .cornerRadius(20)
+
+        let view = VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            Text("NOTIFICATION (iOS banner, drawn for review)")
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            banner
+            Text("IN-APP PROMPT")
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            NotificationPrompt()
+        }
+        try snap("last-night-reminder", scrollPage(view))
     }
 }

@@ -102,7 +102,10 @@ enum NightTagFetch {
             tags = (byNight[nightId] ?? []) + local
         }
         var seen = Set<String>()
-        return tags.map(\.friend).filter { seen.insert($0.id).inserted }
+        // A tag made earlier this session can outlive a block made since; the server's can't.
+        return tags.map(\.friend).filter {
+            !SupabaseAPI.shared.isBlocked($0.id) && seen.insert($0.id).inserted
+        }
     }
 }
 
@@ -290,6 +293,16 @@ struct FriendChip: View {
     var onRemove: (() -> Void)? = nil
 
     var body: some View {
+        if onRemove == nil {
+            // A read-only chip opens that friend's profile. One with a remove button is
+            // being edited, so it stays a plain chip.
+            ProfileLink(ref: FriendRef(friend)) { chip }
+        } else {
+            chip
+        }
+    }
+
+    private var chip: some View {
         HStack(spacing: 5) {
             FriendAvatar(friend: friend, size: 20)
             Text("@\(friend.username)")

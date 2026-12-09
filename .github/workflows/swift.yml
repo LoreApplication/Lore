@@ -1,5 +1,7 @@
-# Builds the Lore Xcode app for the iOS Simulator.
+# Builds the Lore Xcode app for the iOS Simulator, and runs the LoreAppTests unit tests on one.
 # There is no Package.swift, so this must use xcodebuild rather than `swift build`.
+# One job: build-for-testing and test-without-building share a DerivedData folder, cached
+# across runs. main has no required status checks named `build` or `test`.
 
 name: Swift
 
@@ -10,22 +12,79 @@ on:
     branches: [ "main" ]
 
 jobs:
-  build:
+  build-and-test:
     runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build for iOS Simulator
+      - name: Xcode version
+        id: xcode
+        run: |
+          set -euo pipefail
+          VERSION=$(xcodebuild -version | awk 'NR==1 { print $2 }')
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: DerivedData
+          key: ${{ runner.os }}-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('LoreApp.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-${{ steps.xcode.outputs.version }}-
+
+      - name: Pick an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devs = json.load(sys.stdin)["devices"]
+          ios = sorted((k for k in devs if "iOS" in k), reverse=True)
+          for rt in ios:
+              for d in devs[rt]:
+                  if d["name"].startswith("iPhone"):
+                      print(d["udid"]); sys.exit()
+          sys.exit("no iPhone simulator")')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$UDID"
+
+      - name: Build for testing
         run: |
           set -euo pipefail
           xcodebuild \
             -project LoreApp.xcodeproj \
             -scheme LoreApp \
             -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -configuration Debug \
+            -derivedDataPath DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build-for-testing
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project LoreApp.xcodeproj \
+            -scheme LoreApp \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -configuration Debug \
+            -derivedDataPath DerivedData \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            test-without-building
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults
+          path: TestResults.xcresult
+          if-no-files-found: ignore

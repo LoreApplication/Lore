@@ -118,10 +118,7 @@ final class RankSession: ObservableObject {
 
         var stopIds: [String] = []
         // Order stops along the night's timeline (after-midnight hours last).
-        let timed = flow.stops.sorted { a, b in
-            func key(_ m: Int) -> Int { m < 5 * 60 ? m + 24 * 60 : m }
-            return key(a.timeMinutes) < key(b.timeMinutes)
-        }
+        let timed = flow.stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) }
         for s in timed {
             let id = IDGen.next()
             work.items[id] = Venue(id: id, name: s.name, category: s.category, eveningId: eveningId,
@@ -186,8 +183,16 @@ final class RankSession: ObservableObject {
     /// Stop scores in `work` are shown only once enough stops are ranked.
     var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(work)) }
 
-    var curId: String { stage == "venue" ? newStops[stopIdx].id : eveningId }
-    var curCategory: Category? { stage == "venue" ? newStops[stopIdx].category : nil }
+    /// The item being ranked. Empty when a stop session has no stop (a re-rank of a stop that was
+    /// deleted): views gate on `isValid`, but nothing here traps if one doesn't.
+    var curId: String {
+        guard stage == "venue" else { return eveningId }
+        return newStops.indices.contains(stopIdx) ? newStops[stopIdx].id : ""
+    }
+    var curCategory: Category? {
+        guard stage == "venue", newStops.indices.contains(stopIdx) else { return nil }
+        return newStops[stopIdx].category
+    }
     var curName: String {
         stage == "venue" ? (work.items[curId]?.name ?? "") : flowTitle
     }
@@ -199,11 +204,13 @@ final class RankSession: ObservableObject {
     }
 
     private func listFor() -> [String] {
-        if stage == "venue" { return work.catRanks[curCategory!] ?? [] }
+        if stage == "venue" { return curCategory.flatMap { work.catRanks[$0] } ?? [] }
         return work.eveningRank
     }
     private func setList(_ list: [String]) {
-        if stage == "venue" { work.catRanks[curCategory!] = list }
+        if stage == "venue" {
+            if let category = curCategory { work.catRanks[category] = list }
+        }
         else { work.eveningRank = list }
     }
     private func bucketOf(_ id: String) -> Bucket? {
@@ -328,12 +335,7 @@ final class RankSession: ObservableObject {
         let pos = (work.eveningRank.firstIndex(of: eveningId) ?? 0) + 1
         let stopScores = venueScoresFor(work, config: cfg)
         let stopIds = work.evenings[eveningId]?.stopIds ?? []
-        let stops = stopIds.map { sid -> RevealStopInfo in
-            let v = work.items[sid]!
-            return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
-                                   score: stopScores[sid], highlight: work.highlights.contains(sid),
-                                   bucket: v.bucket)
-        }
+        let stops = revealStops(stopIds: stopIds, items: work.items, highlights: work.highlights, scores: stopScores)
         result = RevealResult(nightScore: escores[eveningId] ?? 0, position: pos, total: work.eveningRank.count,
                                aggregate: agg, stops: stops, person: flowPerson, title: flowTitle,
                                bucket: work.eveningBucket[eveningId],
@@ -347,12 +349,12 @@ final class RankSession: ObservableObject {
         let newCard: CardData
         let oppCard: CardData
         if stage == "venue" {
-            newCard = CardData(title: curName, sub: curCategory!.label, isNight: false, stops: [])
-            let ov = work.items[oppId]!
+            guard let category = curCategory, let ov = work.items[oppId] else { return nil }
+            newCard = CardData(title: curName, sub: category.label, isNight: false, stops: [])
             oppCard = CardData(title: ov.name, sub: subForVenue(oppId), isNight: false, stops: [])
         } else {
+            guard let oe = work.evenings[oppId] else { return nil }
             newCard = CardData(title: flowTitle, sub: "with \(flowPerson)", isNight: true, stops: stopsSummary(eveningId))
-            let oe = work.evenings[oppId]!
             oppCard = CardData(title: oe.title, sub: "with \(oe.person)", isNight: true, stops: stopsSummary(oppId))
         }
         return (newCard, oppCard)
@@ -365,10 +367,29 @@ final class RankSession: ObservableObject {
     }
 
     private func stopsSummary(_ eveningId: String) -> [(name: String, category: Category, highlight: Bool)] {
-        (work.evenings[eveningId]?.stopIds ?? []).map { sid in
-            let v = work.items[sid]!
-            return (v.name, v.category, work.highlights.contains(sid))
-        }
+        stopSummaryLines(stopIds: work.evenings[eveningId]?.stopIds ?? [],
+                         items: work.items, highlights: work.highlights)
+    }
+}
+
+/// Stops to show at the end of ranking. A night can still name a stop that was removed;
+/// those ids are skipped instead of crashing.
+func revealStops(stopIds: [String], items: [String: Venue], highlights: Set<String>,
+                 scores: [String: Double]) -> [RevealStopInfo] {
+    stopIds.compactMap { sid in
+        guard let v = items[sid] else { return nil }
+        return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
+                               score: scores[sid], highlight: highlights.contains(sid),
+                               bucket: v.bucket)
+    }
+}
+
+/// Names for the compare card. Missing stops are left off the card.
+func stopSummaryLines(stopIds: [String], items: [String: Venue],
+                      highlights: Set<String>) -> [(name: String, category: Category, highlight: Bool)] {
+    stopIds.compactMap { sid in
+        guard let v = items[sid] else { return nil }
+        return (v.name, v.category, highlights.contains(sid))
     }
 }
 

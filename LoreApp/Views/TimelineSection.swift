@@ -25,11 +25,7 @@ struct TimelineSection: View {
 
     /// Stop ids, sorted into night order (after-midnight hours last).
     private var orderedIds: [String] {
-        stops.sorted { nightKey($0.timeMinutes) < nightKey($1.timeMinutes) }.map { $0.tmpId }
-    }
-
-    private func nightKey(_ minutes: Int) -> Int {
-        minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+        stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) }.map { $0.tmpId }
     }
 
     var body: some View {
@@ -160,10 +156,12 @@ private struct TimelineStopCard: View {
                                 .font(Theme.caption)
                                 .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
                         }
+                        .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
+                        .accessibilityLabel("Remove \(stop.name)")
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -282,6 +280,7 @@ private struct TimeStepper: View {
                 .frame(width: 38, height: 24)
                 .contentShape(Rectangle())
         }
+        .accessibilityLabel(systemName == "minus" ? "15 minutes earlier" : "15 minutes later")
     }
 
     private func step(_ delta: Int) { minutes = wrap(minutes + delta) }

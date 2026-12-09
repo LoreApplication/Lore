@@ -1,0 +1,382 @@
+import SwiftUI
+
+// Report and block (CB-32): the "…" menu on someone else's night, comment or account row,
+// the report sheet it opens, and the Blocked users list on Profile.
+//
+// To add the menu somewhere new, build a `ReportTarget` and drop in
+// `ModerationMenu(target:)`. It shows nothing for your own content, for sample content,
+// and when logged out, so the call site needs no checks of its own.
+
+/// What a block does, in one sentence. Shown before blocking and above the blocked list.
+private let blockConsequence =
+    "You won't see each other's nights, comments, likes or tags, and neither of you can follow or tag the other."
+
+// MARK: - Menu
+
+/// Report and Block for one night, comment or account.
+struct ModerationMenu: View {
+    let target: ReportTarget
+    /// True draws the round button used on feed cards; false a bare glyph for rows and nav bars.
+    var circled = true
+    /// Runs once a block is saved, for a view that should close or reload when that happens.
+    var onBlocked: (() -> Void)? = nil
+
+    @State private var showReport = false
+    @State private var confirmBlock = false
+    @State private var blocking = false
+    @State private var errorText: String? = nil
+
+    var body: some View {
+        if target.isActionable {
+            Menu {
+                Button(action: { showReport = true }) {
+                    Label(target.reportLabel, systemImage: "flag")
+                }
+                Button(role: .destructive, action: { confirmBlock = true }) {
+                    Label("Block \(target.handle)", systemImage: "hand.raised")
+                }
+            } label: {
+                glyph
+            }
+            .disabled(blocking)
+            .accessibilityLabel("More options for \(target.handle)")
+            .sheet(isPresented: $showReport) {
+                ReportSheet(target: target, isPresented: $showReport, onBlocked: onBlocked)
+            }
+            .confirmationDialog("Block \(target.handle)?", isPresented: $confirmBlock,
+                                titleVisibility: .visible) {
+                Button("Block", role: .destructive) { block() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("\(blockConsequence) They aren't told.")
+            }
+            // Same pattern as a failed save from a bookmark: there is no row to put the line in.
+            .alert("Couldn't block", isPresented: Binding(
+                get: { errorText != nil },
+                set: { if !$0 { errorText = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorText ?? "")
+            }
+        }
+    }
+
+    private var glyph: some View {
+        Image(systemName: "ellipsis")
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.textSecondary)
+            .frame(width: 30, height: 30)
+            .background(circled ? Theme.background : Color.clear)
+            .clipShape(Circle())
+            .frame(width: 34, height: 34)
+            .contentShape(Rectangle())
+    }
+
+    private func block() {
+        guard !blocking else { return }
+        blocking = true
+        Task { @MainActor in
+            do {
+                try await BlockList.shared.block(target.userId)
+                onBlocked?()
+            } catch {
+                errorText = error.localizedDescription
+            }
+            blocking = false
+        }
+    }
+}
+
+// MARK: - Report sheet
+
+/// Pick a reason, add a note if you want, send. Afterwards it offers to block the account.
+struct ReportSheet: View {
+    let target: ReportTarget
+    @Binding var isPresented: Bool
+    var onBlocked: (() -> Void)? = nil
+
+    @ObservedObject private var blocks = BlockList.shared
+    @State private var reason: ReportReason? = nil
+    @State private var note = ""
+    @State private var sending = false
+    @State private var sent = false
+    @State private var blocking = false
+    @State private var failure: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    if sent { confirmation } else { form }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(target.reportLabel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    if !sent {
+                        Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var form: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            FieldLabel(label: "What's wrong?")
+            WrapHStack(spacing: 7) {
+                ForEach(ReportReason.allCases) { option in
+                    let on = reason == option
+                    Button(action: { reason = option }) {
+                        Text(option.label)
+                            .font(Theme.caption).fontWeight(.semibold)
+                            .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
+                            .padding(.horizontal, 11).padding(.vertical, 7)
+                            .background(on ? Theme.accent : Theme.surface)
+                            .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
+                            .clipShape(Capsule())
+                    }
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(label: "Anything to add? (optional)")
+            TextField("A sentence about what happened…", text: $note, axis: .vertical)
+                .font(Theme.body)
+                .foregroundColor(Theme.text)
+                .tint(Theme.accent)
+                .lineLimit(3...6)
+                .padding(Theme.spaceMD)
+                .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            Text("Only the Lore team sees reports. \(sentenceHandle) isn't told.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        failureLine
+
+        PrimaryButton(title: sending ? "Sending…" : "Send report", disabled: reason == nil || sending) {
+            send()
+        }
+        .padding(.top, Theme.spaceXS)
+    }
+
+    @ViewBuilder
+    private var confirmation: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text("Report sent.")
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            Text("The Lore team will take a look.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+        }
+
+        if blocks.contains(target.userId) {
+            Text("\(sentenceHandle) is blocked.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        } else {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Button(action: block) {
+                    Text(blocking ? "Blocking…" : "Block \(target.handle)")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                }
+                .disabled(blocking)
+                Text(blockConsequence)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+
+        failureLine
+
+        PrimaryButton(title: "Done") { isPresented = false }
+            .padding(.top, Theme.spaceXS)
+    }
+
+    @ViewBuilder
+    private var failureLine: some View {
+        if let failure {
+            Text(failure)
+                .font(Theme.caption).foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The handle at the start of a sentence: "@maya", or "This account".
+    private var sentenceHandle: String {
+        let handle = target.handle
+        return handle.hasPrefix("@") ? handle : handle.prefix(1).uppercased() + handle.dropFirst()
+    }
+
+    private func send() {
+        guard let reason, !sending else { return }
+        sending = true
+        failure = nil
+        Task { @MainActor in
+            do {
+                try await SupabaseAPI.shared.submitReport(target, reason: reason, note: note)
+                sent = true
+            } catch {
+                failure = error.localizedDescription
+            }
+            sending = false
+        }
+    }
+
+    private func block() {
+        guard !blocking else { return }
+        blocking = true
+        failure = nil
+        Task { @MainActor in
+            do {
+                try await blocks.block(target.userId)
+                isPresented = false
+                onBlocked?()
+            } catch {
+                failure = error.localizedDescription
+            }
+            blocking = false
+        }
+    }
+}
+
+// MARK: - Blocked users
+
+/// Everyone the signed-in user has blocked, each with Unblock. Opened from Profile.
+struct BlockedUsersView: View {
+    @Binding var isPresented: Bool
+
+    @State private var users: [SBProfile] = []
+    @State private var loading = true
+    @State private var loadError: String? = nil
+    @State private var busy: Set<String> = []
+    /// The row whose unblock failed, and why. Shown under that row.
+    @State private var rowFailure: (id: String, text: String)? = nil
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !users.isEmpty {
+                        Text(blockConsequence)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, Theme.spaceSM)
+                        ForEach(users) { user in row(user) }
+                        Text("Unblocking doesn't follow anyone again.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .padding(.top, Theme.spaceMD)
+                    } else if loading {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                    } else if let loadError {
+                        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                            Text(loadError)
+                                .font(Theme.caption).foregroundColor(Theme.accent)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(action: { Task { await load() } }) {
+                                Text("Try again")
+                                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                            }
+                        }
+                    } else {
+                        VStack(spacing: Theme.spaceSM) {
+                            Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
+                            Text("You haven't blocked anyone. Use the menu on a night or in Find Friends if you need to.")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 40)
+                    }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Blocked users")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    @ViewBuilder
+    private func row(_ user: SBProfile) -> some View {
+        // An account with no readable profile still gets a row, so it can be unblocked.
+        let known = !user.username.isEmpty
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Theme.spaceMD) {
+                AvatarView(url: user.avatarUrl,
+                           initial: String(user.username.prefix(1)).uppercased(),
+                           size: 38, bg: Theme.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(known ? (user.displayName?.isEmpty == false ? user.displayName! : user.username)
+                               : "Someone on Lore")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    if known {
+                        Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                }
+                Spacer()
+                if busy.contains(user.id) {
+                    ProgressView()
+                } else {
+                    Button(action: { unblock(user) }) {
+                        Text("Unblock")
+                            .font(Theme.caption).fontWeight(.semibold)
+                            .foregroundColor(Theme.accent)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Theme.accentWash)
+                            .clipShape(Capsule())
+                    }
+                    .accessibilityLabel(known ? "Unblock @\(user.username)" : "Unblock")
+                }
+            }
+            if let failure = rowFailure, failure.id == user.id {
+                Text(failure.text)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, Theme.spaceMD)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    @MainActor
+    private func load() async {
+        loading = true
+        do {
+            users = try await BlockList.shared.loadUsers()
+            loadError = nil
+        } catch SupabaseAPI.Err.api(let message) {
+            loadError = message
+        } catch {
+            loadError = "Couldn't load your blocked users. Try again."
+        }
+        loading = false
+    }
+
+    private func unblock(_ user: SBProfile) {
+        guard !busy.contains(user.id) else { return }
+        busy.insert(user.id)
+        rowFailure = nil
+        Task { @MainActor in
+            do {
+                try await BlockList.shared.unblock(user.id)
+                users.removeAll { $0.id == user.id }
+            } catch {
+                rowFailure = (user.id, error.localizedDescription)
+            }
+            busy.remove(user.id)
+        }
+    }
+}

@@ -26,15 +26,15 @@ struct EditNightView: View {
     private var nightIsOnServer: Bool { isServerUUID(eveningId) }
 
     /// Stops with no server row can't take photos (there's nothing for stop_id to reference), so
-    /// they show this instead of a picker. A stop added in this sheet never has one (saving doesn't
-    /// insert stops); for the rest it's only known once the stops fetch has worked. Without this, a
-    /// new stop's photos could be matched by name to a different stop.
+    /// they show this instead of a picker. A stop added in this sheet has no row until Save inserts
+    /// it; for the rest it's only known once the stops fetch has worked. Without this, a new stop's
+    /// photos could be matched by name to a different stop.
     private var photoBlockers: [String: String] {
         guard nightIsOnServer else { return [:] }
         var out: [String: String] = [:]
         for s in stops {
             if !openedStopIds.contains(s.tmpId) {
-                out[s.tmpId] = "This stop was added here and isn't on the server, so photos can't attach to it."
+                out[s.tmpId] = "Save the night first. Then you can add photos to this stop."
             } else if photoIndex.stopsLoaded && photoIndex.serverStopIds[s.tmpId] == nil {
                 out[s.tmpId] = "This stop isn't on the server, so photos can't attach to it."
             }
@@ -171,6 +171,7 @@ struct EditNightView: View {
                                 Image(systemName: "plus").foregroundColor(Theme.background)
                                     .frame(width: 46, height: 46).background(Theme.text).cornerRadius(Theme.radiusMD)
                             }
+                            .accessibilityLabel("Add stop")
                         }
 
                         // Search results
@@ -202,6 +203,9 @@ struct EditNightView: View {
                             }
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                        } else if searcher.hasError {
+                            Text("Couldn't reach search. Type the name and hit +.")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
 
@@ -304,33 +308,29 @@ struct EditNightView: View {
         let nm = newName.trimmingCharacters(in: .whitespaces)
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
+        let chosen = newCat
         stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true))
         newName = ""; searcher.update(query: "")
         Task {
+            // The stop is already on the night. Search only fills in the details, and the
+            // picked category stays when it can't.
             let r = await classifyVenue(nm)
             if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
-                stops[idx].category = r.category
-                stops[idx].subtype = r.tag
-                stops[idx].area = r.area
-                stops[idx].price = r.price
-                stops[idx].pending = false
+                stops[idx].apply(r, chosen: chosen, typed: true)
             }
         }
     }
 
     private func pickSuggestion(_ r: PlaceResult) {
         let tmpId = IDGen.next()
-        stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                               subtype: r.tag, area: r.area, price: r.price, pending: true))
+        let chosen = newCat
+        stops.append(StopDraft(tmpId: tmpId, name: r.name, category: newCat, highlight: false,
+                               pending: true))
         newName = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)
             if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
-                stops[idx].category = full.category
-                stops[idx].subtype = full.tag
-                stops[idx].area = full.area
-                stops[idx].price = full.price
-                stops[idx].pending = false
+                stops[idx].apply(full, chosen: chosen, typed: false)
             }
         }
     }
@@ -342,9 +342,9 @@ struct EditNightView: View {
         let picked = stops.filter { !$0.photos.isEmpty && openedStopIds.contains($0.tmpId) }
         model.updateNight(eveningId: eveningId, title: title, person: person,
                           date: date, stops: stops)
-        // updateNight doesn't touch server stops, so photos go against the stop rows fetched on
-        // open (matched by sort_order, then name). Stops without one wait in the retry list with a
-        // reason; the night is never inserted from here.
+        // Photos go against stop rows that already existed when the sheet opened. A stop added
+        // here is inserted on save, so its photos wait until the next edit, when that row exists.
+        // The night itself is never inserted from here.
         if nightIsOnServer && !picked.isEmpty {
             let groups = picked.map { s in
                 StopPhotoGroup(localStopId: s.tmpId, stopName: s.name,

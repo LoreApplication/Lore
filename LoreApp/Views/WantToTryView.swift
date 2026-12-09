@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The signed-in user's want-to-do list, presented as a sheet from Profile.
+/// The signed-in user's want-to-try list, presented as a sheet from Profile.
 /// Open items first, done items in a second group; the sort applies inside each.
-struct WantToDoView: View {
+struct WantToTryView: View {
     @Binding var isPresented: Bool
-    @StateObject private var model = WantToDoModel()
+    @StateObject private var model = WantToTryModel()
     @StateObject private var searcher = VenueSearcher()
-    @AppStorage("wantToDoSort") private var sort: WantToDoSort = .added
+    @AppStorage("wantToTrySort") private var sort: WantToTrySort = .added
     @State private var query = ""
     @State private var adding = false
     @State private var notice: String? = nil
@@ -27,7 +27,7 @@ struct WantToDoView: View {
             .background(Theme.background.ignoresSafeArea())
             .refreshable { await model.refresh() }
             .task { await model.refresh() }
-            .navigationTitle("Want to do")
+            .navigationTitle("Want to try")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -110,7 +110,7 @@ struct WantToDoView: View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.up.arrow.down")
                 .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.textSecondary)
-            ForEach(WantToDoSort.allCases) { option in
+            ForEach(WantToTrySort.allCases) { option in
                 let on = sort == option
                 Button(action: { sort = option }) {
                     Text(option.label).font(.system(size: 12, weight: .semibold))
@@ -154,13 +154,13 @@ struct WantToDoView: View {
                     .padding(.vertical, 6)
             }
             ForEach(open) { item in
-                WantToDoRow(item: item, model: model)
+                WantToTryRow(item: item, model: model)
             }
             if !done.isEmpty {
                 SectionLabel(n: done.count, unit: "done")
                     .padding(.top, 14)
                 ForEach(done) { item in
-                    WantToDoRow(item: item, model: model)
+                    WantToTryRow(item: item, model: model)
                 }
             }
         }
@@ -169,6 +169,7 @@ struct WantToDoView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "bookmark").font(.system(size: 26)).foregroundColor(Theme.border)
+                .accessibilityHidden(true)
             Text("Nothing saved yet. Add a place above, or tap Save on a friend's night.")
                 .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -202,7 +203,7 @@ struct WantToDoView: View {
         }
     }
 
-    private func finish(_ result: WantToDoSaveResult, name: String) {
+    private func finish(_ result: WantToTrySaveResult, name: String) {
         adding = false
         switch result {
         case .added:
@@ -220,9 +221,9 @@ struct WantToDoView: View {
 
 /// One saved place or night: the name, when it was added (or done), the user's
 /// note, and a menu to edit the note or remove the row.
-private struct WantToDoRow: View {
-    let item: SBWantToDo
-    @ObservedObject var model: WantToDoModel
+private struct WantToTryRow: View {
+    let item: SBWantToTry
+    @ObservedObject var model: WantToTryModel
     @State private var editing = false
     @State private var draft = ""
     @State private var busy = false
@@ -358,13 +359,13 @@ private func agoPhrase(_ iso: String) -> String? {
 // MARK: - Save bookmarks
 
 /// A small Save control that puts one place, or one whole night, on the signed-in
-/// user's want-to-do list. Separate from the "Need to try this" reaction.
+/// user's want-to-try list. Separate from the "Need to try this" reaction.
 /// A failed save shows an alert (or goes to `onFailure`) and the bookmark stays empty.
 struct SaveToListButton: View {
     /// Identifies what this control saves. Search rows get reused for other
     /// places, so saved and saving state is kept per key, not per control.
     let key: String
-    let makeDraft: () async -> WantToDoDraft
+    let makeDraft: () async -> WantToTryDraft
     var title: String? = nil
     var onDark = false
     /// When set, a failed save is reported here instead of this control's own
@@ -376,7 +377,7 @@ struct SaveToListButton: View {
     @State private var savedKeys: Set<String> = []
     @State private var errorText: String? = nil
 
-    init(draft: WantToDoDraft, title: String? = nil, onDark: Bool = false) {
+    init(draft: WantToTryDraft, title: String? = nil, onDark: Bool = false) {
         self.key = normalizedPlaceName(draft.placeName) + "|" + (draft.sourceNightId ?? "")
         self.makeDraft = { draft }
         self.title = title
@@ -386,7 +387,7 @@ struct SaveToListButton: View {
     /// For rows that resolve the place (for coordinates) only once Save is tapped.
     init(key: String, title: String? = nil, onDark: Bool = false,
          onFailure: ((String) -> Void)? = nil,
-         makeDraft: @escaping () async -> WantToDoDraft) {
+         makeDraft: @escaping () async -> WantToTryDraft) {
         self.key = key
         self.makeDraft = makeDraft
         self.title = title
@@ -420,7 +421,7 @@ struct SaveToListButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(saved ? "Saved to Want to do" : "Save to Want to do")
+        .accessibilityLabel(saved ? "Saved to Want to try" : "Save to Want to try")
         .alert("Couldn't save", isPresented: Binding(
             get: { errorText != nil },
             set: { if !$0 { errorText = nil } }
@@ -490,7 +491,7 @@ struct SaveStopsMenu: View {
 
     var body: some View {
         Menu {
-            Section("Save a stop to Want to do") {
+            Section("Save a stop to Want to try") {
                 ForEach(names, id: \.self) { name in
                     let key = normalizedPlaceName(name)
                     Button(action: { save(name) }) {
@@ -512,7 +513,7 @@ struct SaveStopsMenu: View {
             .frame(width: 28, height: 22)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("Save a stop to Want to do")
+        .accessibilityLabel("Save a stop to Want to try")
         .alert("Couldn't save", isPresented: Binding(
             get: { errorText != nil },
             set: { if !$0 { errorText = nil } }
@@ -533,7 +534,7 @@ struct SaveStopsMenu: View {
         guard !saving.contains(key), !saved.contains(key) else { return }
         saving.insert(key)
         Task {
-            let result = await WantToDoDraft(placeName: name).save()
+            let result = await WantToTryDraft(placeName: name).save()
             saving.remove(key)
             switch result {
             case .added, .alreadyOpen:

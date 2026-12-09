@@ -7,7 +7,10 @@ enum AppTab: String { case feed, profile }
 
 final class AppModel: ObservableObject {
     /// Starts empty. A signed-in account's nights come from `loadFromServer()`.
-    @Published var db: AppDatabase = emptyDatabase()
+    @Published var db: AppDatabase = emptyDatabase() {
+        // Every change to the database invalidates the cached scores below.
+        didSet { scoreCache = ScoreCache() }
+    }
     @Published var justAdded: String? = nil
     /// Short message for the sync banner. Nil hides the banner.
     @Published var syncMessage: String? = nil
@@ -16,9 +19,36 @@ final class AppModel: ObservableObject {
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
 
-    var venueScores: [String: Double] { venueScoresFor(db, config: .standard) }
+    /// Scores are computed once per database change instead of on every read. Views read
+    /// `eveningScores[id]` once per row, so recomputing each time made lists O(n²).
+    /// The day is part of the key because the recency factor (when `recencyWeight != 0`)
+    /// depends on today's date.
+    private struct ScoreCache {
+        var day: Int? = nil
+        var venue: [String: Double]? = nil
+        var evening: [String: Double]? = nil
+    }
+    private var scoreCache = ScoreCache()
 
-    var eveningScores: [String: Double] { eveningScoresFor(db, config: .standard) }
+    private func validScoreCache() -> ScoreCache {
+        let today = Calendar.current.ordinality(of: .day, in: .era, for: Date())
+        if scoreCache.day != today { scoreCache = ScoreCache(day: today) }
+        return scoreCache
+    }
+
+    var venueScores: [String: Double] {
+        if let cached = validScoreCache().venue { return cached }
+        let computed = venueScoresFor(db, config: .standard)
+        scoreCache.venue = computed
+        return computed
+    }
+
+    var eveningScores: [String: Double] {
+        if let cached = validScoreCache().evening { return cached }
+        let computed = eveningScoresFor(db, config: .standard)
+        scoreCache.evening = computed
+        return computed
+    }
 
     /// Night numbers unlock once enough nights are ranked; stops are counted separately.
     var nightScoresVisible: Bool { scoresAreVisible(rankedCount: rankedNightCount(db), config: .standard) }
@@ -105,11 +135,17 @@ final class AppModel: ObservableObject {
             let (nightRows, stopRows) = rankRows(next, excludingNight: addedId,
                                                  excludingStops: Set(ev.stopIds))
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
+            let unencodable = pendingPhotos.count - photoData.count
             Task { @MainActor in
                 var messages: [String] = []
                 var nightSaved = false
+                if unencodable > 0 {
+                    messages.append(unencodable == 1
+                        ? "1 photo couldn't be prepared for upload, so it wasn't saved."
+                        : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
+                }
                 do {
-                    try await SupabaseAPI.shared.syncNight(
+                    messages += try await SupabaseAPI.shared.syncNight(
                         id: addedId, title: ev.title, person: ev.person, date: ev.date,
                         score: score, bucket: bucket, rankIndex: rankIndex, stops: stops)
                     nightSaved = true
@@ -175,12 +211,21 @@ final class AppModel: ObservableObject {
 
     func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
         var next = db
+        let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
+        // Same timeline order a newly logged night uses, so sort_order matches the rail.
+        let ordered = stops.enumerated().sorted { a, b in
+            let ka = nightTimelineKey(a.element.timeMinutes)
+            let kb = nightTimelineKey(b.element.timeMinutes)
+            if ka != kb { return ka < kb }
+            return a.offset < b.offset
+        }.map { $0.element }
+
         next.evenings[eveningId]?.title = title
         next.evenings[eveningId]?.person = person
         next.evenings[eveningId]?.date = date
 
-        let oldIds = Set(next.evenings[eveningId]?.stopIds ?? [])
-        let newIds = Set(stops.map { $0.tmpId })
+        let oldIds = Set(previousStopIds)
+        let newIds = Set(ordered.map { $0.tmpId })
 
         for sid in oldIds.subtracting(newIds) {
             if let v = next.items[sid] {
@@ -190,25 +235,45 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        for s in stops {
+        for s in ordered {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.timeMinutes
+            next.items[s.tmpId]?.name = s.name
+            next.items[s.tmpId]?.category = s.category
+            next.items[s.tmpId]?.subtype = s.subtype
+            next.items[s.tmpId]?.area = s.area
+            next.items[s.tmpId]?.price = s.price
         }
 
-        for s in stops where next.items[s.tmpId] == nil {
+        for s in ordered where next.items[s.tmpId] == nil {
             next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
                                         eveningId: eveningId, bucket: nil,
                                         subtype: s.subtype, area: s.area, price: s.price,
-                                        timeMinutes: s.timeMinutes)
+                                        timeMinutes: s.timeMinutes,
+                                        latitude: s.latitude, longitude: s.longitude)
             next.catRanks[s.category, default: []].append(s.tmpId)
         }
 
-        next.evenings[eveningId]?.stopIds = stops.map { $0.tmpId }
+        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }
 
         db = next
         localEditCount += 1
 
+        // Every stop stays in this list, including ones that only exist on this phone, so a
+        // real stop keeps the sort_order of its place on the timeline.
+        let serverStops: [SyncStop] = ordered.map { s in
+            let v = next.items[s.tmpId]
+            let category = v?.category ?? s.category
+            let bucket = v?.bucket
+            let rank = bucket == nil ? nil : next.catRanks[category]?.firstIndex(of: s.tmpId)
+            return SyncStop(id: s.tmpId, name: v?.name ?? s.name, category: category,
+                            subtype: v?.subtype ?? s.subtype, area: v?.area ?? s.area,
+                            highlight: next.highlights.contains(s.tmpId),
+                            bucket: bucket, categoryRank: rank,
+                            timeMinutes: v?.timeMinutes ?? s.timeMinutes,
+                            latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
+        }
         let (nightRows, stopRows) = rankRows(next)
         Task { @MainActor in
             var messages: [String] = []
@@ -217,6 +282,13 @@ final class AppModel: ObservableObject {
                                                          person: person, date: date)
             } catch {
                 messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+            }
+            if isServerUUID(eveningId) {
+                do {
+                    try await SupabaseAPI.shared.saveEditedStops(nightId: eveningId, ordered: serverStops)
+                } catch {
+                    messages.append(error.localizedDescription)
+                }
             }
             do {
                 try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -234,10 +306,11 @@ struct RootView: View {
     @State private var tab: AppTab = .feed
     @State private var showAddFlow = false
     @State private var showDebrief = false
+    @State private var showOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
-    @AppStorage("lastDebriefDate") private var lastDebriefDate = ""
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -251,7 +324,8 @@ struct RootView: View {
                     ScrollView {
                         Group {
                             switch tab {
-                            case .feed: FeedView(showScores: model.nightScoresVisible)
+                            // Rebuilt when onboarding closes, so follows made there reach the feed.
+                            case .feed: FeedView(showScores: model.nightScoresVisible).id(showOnboarding)
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -275,7 +349,7 @@ struct RootView: View {
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
         }
-        .fullScreenCover(isPresented: $showDebrief) {
+        .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
@@ -299,14 +373,72 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView(isPresented: $showOnboarding)
+        }
         .onAppear {
             model.loadFromServer()
-            let today = isoString(Date())
-            if lastDebriefDate != today {
-                lastDebriefDate = today
-                showDebrief = true
+            if !Onboarding.isDone {
+                // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
+                markMorningDebriefShown()
+                showOnboarding = true
+            } else {
+                presentMorningDebriefIfNeeded()
             }
         }
+        // A friend's profile shows their nights the way the feed does: numbers once your own
+        // scores unlock. Set here, after the sheets, so every way into a profile agrees,
+        // including Profile → Follow requests and Edit night opened from the debrief.
+        .environment(\.nightScoresVisible, model.nightScoresVisible)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { presentMorningDebriefIfNeeded() }
+        }
+    }
+
+    /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
+    private var morningDebriefKey: String? {
+        guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
+        return "lastDebriefDate.\(uid)"
+    }
+
+    /// Calendar day in the device timezone, so "today" matches the user's local midnight.
+    private func localDayStamp(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar.current
+        f.timeZone = .current
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+
+    private var morningDebriefShownToday: Bool {
+        guard let key = morningDebriefKey else { return false }
+        return UserDefaults.standard.string(forKey: key) == localDayStamp()
+    }
+
+    /// At most once per user per day, never over onboarding, and only when there is
+    /// something to debrief.
+    private func presentMorningDebriefIfNeeded() {
+        guard !showDebrief, !showOnboarding, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        showDebrief = true
+    }
+
+    /// Log last night, Nothing to log, and the close button all dismiss the cover.
+    private func markMorningDebriefShown() {
+        guard let key = morningDebriefKey else { return }
+        UserDefaults.standard.set(localDayStamp(), forKey: key)
+    }
+
+    /// Only surface the morning debrief when there's something to debrief — a
+    /// night logged today or yesterday, or a location visit we detected — so it
+    /// never becomes a daily full-screen nag on quiet days.
+    @MainActor
+    private func shouldShowDebrief() -> Bool {
+        if LocationManager.shared.pendingVisit != nil { return true }
+        let cal = Calendar.current
+        let recent: Set<String> = [isoString(Date()),
+                                   isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
+        return model.db.evenings.values.contains { recent.contains($0.date) }
     }
 }
 
@@ -375,6 +507,7 @@ struct TabBarView: View {
                     .background(Theme.accent)
                     .clipShape(Circle())
             }
+            .accessibilityLabel("Log a night")
             .padding(6)
             .background(Theme.surface)
             .clipShape(Circle())

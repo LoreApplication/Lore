@@ -841,6 +841,8 @@ private struct FeedFirstRunCard: View {
             HStack(spacing: Theme.spaceMD) {
                 Image(systemName: icon)
                     .font(Theme.caption).fontWeight(.semibold)
+                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .foregroundColor(Theme.accent)
                     .frame(width: 36, height: 36)
                     .background(Theme.accentWash).clipShape(Circle())

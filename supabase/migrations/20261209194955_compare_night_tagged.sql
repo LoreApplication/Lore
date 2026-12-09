@@ -24,6 +24,15 @@
 --     rows; anon and everyone else get none. Copied unchanged.
 --   * The block filter: anyone the caller blocked or who blocked the caller is dropped,
 --     now including not-yet-ranked rows. Copied unchanged.
+--
+-- Tags hidden by a block (pass 3 review)
+--   A tag stays in night_tags after the tagger and the tagged person block each other;
+--   RLS (blocks_hide_night_tags, restrictive) hides it from everyone. This function is
+--   SECURITY DEFINER, so it skips RLS and must apply the same rule itself: a tag with
+--   lore_private.block_between(tagged_user_id, tagged_by) doesn't count for access, for
+--   a ranked copy, or as a not-yet-ranked row. Without it, another tagged friend saw a
+--   person the owner had blocked listed as "hasn't ranked yet", and someone who blocked
+--   the owner could still open the night's list. Test: supabase/tests/compare_night_tagged.sql.
 
 create or replace function public.compare_night(p_night_id uuid)
 returns table (
@@ -52,6 +61,7 @@ as $$
         or exists (
           select 1 from public.night_tags t
           where t.night_id = base.id and t.tagged_user_id = caller.uid
+            and not lore_private.block_between(t.tagged_user_id, t.tagged_by)
         )
       )
   ),
@@ -67,6 +77,7 @@ as $$
     where exists (
       select 1 from public.night_tags t
       where t.night_id = base.id and t.tagged_user_id = n.user_id
+        and not lore_private.block_between(t.tagged_user_id, t.tagged_by)
     )
   ),
   not_ranked as (
@@ -77,6 +88,7 @@ as $$
     cross join caller
     where t.tagged_user_id <> caller.uid
       and t.tagged_user_id <> base.user_id
+      and not lore_private.block_between(t.tagged_user_id, t.tagged_by)
       and not exists (
         select 1 from public.nights n
         where n.tagged_from_night_id = base.id and n.user_id = t.tagged_user_id

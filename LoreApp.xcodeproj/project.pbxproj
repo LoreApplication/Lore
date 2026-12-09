@@ -69,6 +69,7 @@
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
 		SESEXP022FF7600100395BE1 /* SessionExpiryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */; };
 		NTKEY0022FF7600100395BE1 /* NightTimelineKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = NTKEY0012FF7600100395BE1 /* NightTimelineKeyTests.swift */; };
+		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -148,6 +149,7 @@
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
 		SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionExpiryTests.swift; sourceTree = "<group>"; };
 		NTKEY0012FF7600100395BE1 /* NightTimelineKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTimelineKeyTests.swift; sourceTree = "<group>"; };
+		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -235,6 +237,7 @@
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */,
 				NTKEY0012FF7600100395BE1 /* NightTimelineKeyTests.swift */,
+				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -439,6 +442,7 @@
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				SESEXP022FF7600100395BE1 /* SessionExpiryTests.swift in Sources */,
 				NTKEY0022FF7600100395BE1 /* NightTimelineKeyTests.swift in Sources */,
+				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

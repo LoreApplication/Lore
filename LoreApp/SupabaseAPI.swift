@@ -648,12 +648,14 @@ final class SupabaseAPI {
 
     /// True when a reply means the access token was rejected as expired or invalid. PostgREST
     /// answers 401 (PGRST301/PGRST303); Storage answers 400/403 with "jwt expired" in the body.
-    private static func isExpiredSession(_ result: (Data, URLResponse)) -> Bool {
+    static func isExpiredSession(_ result: (Data, URLResponse)) -> Bool {
         guard let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 else { return false }
         if h.statusCode == 401 { return true }
         let body = (String(data: result.0, encoding: .utf8) ?? "").lowercased()
         return body.contains("jwt expired") || body.contains("pgrst301") || body.contains("pgrst303")
-            || body.contains("exp\" claim timestamp check failed")
+            // Storage's message is `"exp" claim timestamp check failed`, JSON-escaped in the body
+            // (\"exp\"), so match the part after the quotes.
+            || body.contains("claim timestamp check failed")
     }
 
     /// Several requests can hit an expired token at once (a screen loads nights, tags, photos and

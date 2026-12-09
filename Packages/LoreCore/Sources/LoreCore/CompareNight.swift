@@ -69,3 +69,9 @@ public func compareSides(rows: [(userId: String, name: String, rankIndex: Int?, 
     }
     return (me.map { [$0] } ?? []) + friends
 }
+
+/// Which card indexes go in which row: `perRow` to a row, the last row may be shorter.
+public func compareRows(_ count: Int, perRow: Int) -> [[Int]] {
+    guard count > 0, perRow > 0 else { return [] }
+    return stride(from: 0, to: count, by: perRow).map { Array($0 ..< min($0 + perRow, count)) }
+}

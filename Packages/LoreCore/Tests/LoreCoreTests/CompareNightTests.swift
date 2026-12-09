@@ -77,4 +77,12 @@ final class CompareNightTests: XCTestCase {
         ], myId: "me")
         XCTAssertEqual(sides, [CompareSide(name: "A", position: 2, bucket: nil, isMe: false)])
     }
+
+    func testCardRowsNeverLeaveAHalfWidthLoneCardOutOfItsOwnRow() {
+        XCTAssertEqual(compareRows(3, perRow: 2), [[0, 1], [2]], "a lone last card is its own row, so it can span the width")
+        XCTAssertEqual(compareRows(2, perRow: 2), [[0, 1]])
+        XCTAssertEqual(compareRows(3, perRow: 1), [[0], [1], [2]], "accessibility sizes: one card per row")
+        XCTAssertEqual(compareRows(0, perRow: 2), [])
+        XCTAssertEqual(compareRows(2, perRow: 0), [])
+    }
 }

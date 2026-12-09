@@ -5,16 +5,26 @@ import LoreCore
 // shareable recap card, and Share. Approved mockup "Weekly recap card" (Dec 9).
 
 /// Weeks whose recap card was closed, by week start, so each week shows until closed once.
+/// Kept per signed-in user, like the other per-account flags: logging out doesn't clear
+/// UserDefaults, so a shared key would let one account hide the card for another.
 enum WeeklyRecapStore {
-    private static let key = "lore.weeklyRecap.dismissed"
-    static func isDismissed(_ weekStart: String) -> Bool {
-        (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(weekStart)
+    /// Nil when nobody is signed in: then nothing is dismissed and nothing is saved.
+    static func key(userId: String?) -> String? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return "lore.weeklyRecap.dismissed.\(userId)"
     }
-    static func dismiss(_ weekStart: String) {
-        var weeks = UserDefaults.standard.stringArray(forKey: key) ?? []
+    static func isDismissed(_ weekStart: String, userId: String? = SupabaseAPI.shared.userId,
+                            defaults: UserDefaults = .standard) -> Bool {
+        guard let key = key(userId: userId) else { return false }
+        return (defaults.stringArray(forKey: key) ?? []).contains(weekStart)
+    }
+    static func dismiss(_ weekStart: String, userId: String? = SupabaseAPI.shared.userId,
+                        defaults: UserDefaults = .standard) {
+        guard let key = key(userId: userId) else { return }
+        var weeks = defaults.stringArray(forKey: key) ?? []
         guard !weeks.contains(weekStart) else { return }
         weeks.append(weekStart)
-        UserDefaults.standard.set(Array(weeks.suffix(20)), forKey: key)
+        defaults.set(Array(weeks.suffix(20)), forKey: key)
     }
 }
 

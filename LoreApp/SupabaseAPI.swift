@@ -632,6 +632,59 @@ final class SupabaseAPI {
     /// result or the thrown error and handles it as before. `label` is the
     /// method and path only, never a query string or an id.
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        let first = try await sendOnce(rq, upload: upload, label: label)
+        // An access token lasts about an hour. When the server says it has expired, swap the
+        // refresh token for a new session and try once more with the new token. Only requests
+        // sent with the user's own token are retried, so the refresh call itself (sent with the
+        // anon key) can never loop.
+        guard let sentToken = accessToken,
+              rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
+              Self.isExpiredSession(first) else { return first }
+        guard await refreshSessionShared(), let fresh = accessToken, fresh != sentToken else { return first }
+        var retry = rq
+        retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
+        return try await sendOnce(retry, upload: upload, label: label)
+    }
+
+    /// True when a reply means the access token was rejected as expired or invalid. PostgREST
+    /// answers 401 (PGRST301/PGRST303); Storage answers 400/403 with "jwt expired" in the body.
+    private static func isExpiredSession(_ result: (Data, URLResponse)) -> Bool {
+        guard let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 else { return false }
+        if h.statusCode == 401 { return true }
+        let body = (String(data: result.0, encoding: .utf8) ?? "").lowercased()
+        return body.contains("jwt expired") || body.contains("pgrst301") || body.contains("pgrst303")
+            || body.contains("exp\" claim timestamp check failed")
+    }
+
+    /// Several requests can hit an expired token at once (a screen loads nights, tags, photos and
+    /// stops together). They all wait on one refresh instead of each spending the refresh token,
+    /// which is single-use: a second swap with the same token would fail and sign the user out.
+    private let refreshLock = NSLock()
+    private var refreshTask: Task<Bool, Never>?
+
+    private func refreshSessionShared() async -> Bool {
+        refreshLock.lock()
+        let task: Task<Bool, Never>
+        if let running = refreshTask {
+            task = running
+        } else {
+            task = Task { [weak self] in
+                guard let self else { return false }
+                let before = self.accessToken
+                await self.refreshSession()
+                return self.accessToken != nil && self.accessToken != before
+            }
+            refreshTask = task
+        }
+        refreshLock.unlock()
+        let ok = await task.value
+        refreshLock.lock()
+        if refreshTask == task { refreshTask = nil }
+        refreshLock.unlock()
+        return ok
+    }
+
+    private func sendOnce(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
         let result: (Data, URLResponse)
         do {
             if let body = upload {
@@ -844,7 +897,7 @@ final class SupabaseAPI {
     /// once this returns.
     func deleteAccount() async throws {
         guard isLoggedIn else { throw DeleteAccountError.sessionExpired }
-        await refreshSession()
+        _ = await refreshSessionShared()
         var filesRemoved = false
         do {
             _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": true])
@@ -930,10 +983,10 @@ final class SupabaseAPI {
         return .failed(filesRemoved: filesRemoved)
     }
 
-    /// Swaps the stored refresh token for a new session, if it can. Nothing else in the app
-    /// refreshes yet, and an access token lasts about an hour, so without this the delete would
-    /// fail for anyone who logged in earlier than that. If the swap fails, the delete goes ahead
-    /// with the token already stored and reports an expired session itself.
+    /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through
+    /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
+    /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
+    /// the original expired-session error.
     private func refreshSession() async {
         guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
               let uid = userId, let username = storedUsername else { return }

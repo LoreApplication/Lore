@@ -84,7 +84,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] In-app **account deletion**: Profile → Delete account (`DeleteAccountView`, `delete_my_account`).
 - [x] **Report & block** (#37): report a night, comment or account, block from profiles, Find Friends rows and the feed; Profile → Blocked users to unblock. Reports land in `public.reports`.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
-- [x] Clear permission usage strings: contacts, location (when-in-use + always) and photos, with background-location mode set.
+- [x] Clear permission usage strings: contacts, location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.

@@ -27,7 +27,7 @@ Counts are characters (keywords: bytes), checked with Python. Limits are from Ap
 - **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
 - **Copyright:** © 2026 Noah Butler
 
-**Description** (1251/4000). Every claim is checked against code on `main`. Leaderboards are hidden in the app, and #43's private accounts and follow requests aren't merged, so neither is mentioned. Update this text if #43 ships first.
+**Description** (1251/4000). Every claim is checked against code on `main`. Leaderboards are hidden in the app, and #43's private accounts and follow requests weren't merged when this was written, so neither is mentioned. **To do:** #43 is now merged and its migration is applied to the live database (see [migration-history-repair.md](migration-history-repair.md)), so this text is out of date: add private accounts and follow requests, then recount the characters.
 
   Lore turns your nights out into a story you can rank, relive and share.
 
@@ -75,7 +75,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - #37 report and block: reports are Other User Content, and blocks are Other User Content. Both are already declared.
 - #56 password reset: uses the email address already declared under Contact Info. Nothing new is stored.
 - #58 invite links: the invite page (loreapplication.github.io/Lore/invite.html) has no analytics or third-party scripts and collects nothing.
-- #43 friend profiles and follow requests (not merged yet): follow requests are Other User Content, already declared.
+- #43 friend profiles and follow requests (merged): follow requests are Other User Content, already declared.
 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the one required-reason API the app uses (`UserDefaults`, reason `CA92.1`). Apple rejects uploads that use required-reason APIs without it.
 

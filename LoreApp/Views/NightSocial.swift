@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Feed card footer
 
 /// The footer of a feed card for a night that lives on the server: a like pill and
-/// the comment count, both saved to Supabase. Sample cards keep `ReactionRow`.
+/// the comment count, both saved to Supabase.
 ///
 /// The counts and the liked state live on the post, not in this view, so they
 /// survive the card being rebuilt.

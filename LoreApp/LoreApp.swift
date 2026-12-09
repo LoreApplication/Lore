@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 @main
 struct LoreApp: App {

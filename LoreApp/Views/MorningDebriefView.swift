@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct MorningDebriefView: View {
     @ObservedObject var model: AppModel

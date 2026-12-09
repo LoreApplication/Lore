@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import LoreCore
 
 // MARK: - Response models
 
@@ -388,19 +389,7 @@ struct SBFollowRow: Codable {
     enum CodingKeys: String, CodingKey { case followingId = "following_id" }
 }
 
-/// A Lore account the signed-in user follows: who the tag picker offers, and
-/// who a night's tag row shows.
-struct SBFriend: Codable, Identifiable, Hashable {
-    let id: String
-    let username: String
-    let displayName: String?
-    let avatarUrl: String?
-    enum CodingKeys: String, CodingKey {
-        case id, username
-        case displayName = "display_name"
-        case avatarUrl = "avatar_url"
-    }
-}
+// `SBFriend` (a followed account) lives in LoreCore (Models.swift), next to `NightTag`.
 
 /// A `night_tags` row with the tagged account embedded.
 struct SBNightTagRow: Decodable {
@@ -3152,16 +3141,8 @@ extension SupabaseAPI {
 // Reads only: the people the signed-in user follows, and those people's nights. Both are
 // rows the feed already reads, so there is no SQL for this. See docs/leaderboards.md.
 
-/// The parts of a `nights` row the leaderboard counts: whose night it is, and its score.
-struct SBLeaderboardNight: Decodable {
-    let id: String
-    let userId: String
-    let score: Double?
-    enum CodingKeys: String, CodingKey {
-        case id, score
-        case userId = "user_id"
-    }
-}
+// `SBLeaderboardNight` (the parts of a `nights` row the leaderboard counts) lives in
+// LoreCore (Leaderboard.swift).
 
 extension SupabaseAPI {
     /// Rows asked for per request. The server may hand back fewer than this even when there

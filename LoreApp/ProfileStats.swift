@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import LoreCore
 
 // MARK: - Flattened nights
 
@@ -31,28 +32,7 @@ struct StatNight: Identifiable {
     let stops: [StatStop]
 }
 
-private let statDayFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"   // same format `isoString(_:)` writes
-    // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
-    f.timeZone = TimeZone.gmt
-    return f
-}()
-
-/// Parses the leading yyyy-MM-dd of a stored night date. Anything else ("May 3") is nil.
-///
-/// Returns the start of that day in the current time zone. The day is read in GMT and rebuilt
-/// locally because a strict formatter returns nil for a day that has no local midnight (clocks
-/// go forward at 00:00 in Santiago, Cairo, Havana), which would leave that night undated.
-func statDay(_ s: String) -> Date? {
-    let head = s.prefix(10)
-    guard head.count == 10, let gmtDay = statDayFormatter.date(from: String(head)) else { return nil }
-    let local = Calendar.current
-    var gmt = local
-    gmt.timeZone = TimeZone.gmt
-    let parts = gmt.dateComponents([.era, .year, .month, .day], from: gmtDay)
-    return local.date(from: DateComponents(era: parts.era, year: parts.year, month: parts.month, day: parts.day))
-}
+// `statDay(_:)` lives in LoreCore (DatesAndLabels.swift).
 
 private func statKey(_ s: String) -> String {
     s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

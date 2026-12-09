@@ -2,22 +2,27 @@ import Foundation
 
 /// One entry in a best-first ranking list. Lists are normally bucket-contiguous,
 /// but the engine never regroups one that is not (see `bucketRange`).
-struct RankedItem: Equatable {
-    var id: String
-    var bucket: Bucket
+public struct RankedItem: Equatable {
+    public var id: String
+    public var bucket: Bucket
+
+    public init(id: String, bucket: Bucket) {
+        self.id = id
+        self.bucket = bucket
+    }
 }
 
 /// What the ranking UI should show next.
-enum RankStep: Equatable {
+public enum RankStep: Equatable {
     case needsChoice(newId: String, opponentId: String, comparisonIndex: Int)
     case placed(index: Int)
 }
 
 /// Pure value type that inserts one item into a ranked list by asking
 /// pairwise questions, with skip, too-tough, and undo. No UI or network.
-struct RankingEngine {
-    private(set) var items: [RankedItem]
-    var config: RankingConfig
+public struct RankingEngine {
+    public private(set) var items: [RankedItem]
+    public var config: RankingConfig
 
     /// State for the insert in progress.
     private struct Session: Equatable {
@@ -43,21 +48,21 @@ struct RankingEngine {
     private var session: Session?
     private var history: [Snapshot] = []
 
-    var canUndo: Bool { session != nil }
+    public var canUndo: Bool { session != nil }
 
-    var currentOpponentId: String? {
+    public var currentOpponentId: String? {
         guard let s = session, s.placedAt == nil, let o = s.opponentIndex, o < items.count else { return nil }
         return items[o].id
     }
 
-    init(items: [RankedItem] = [], config: RankingConfig = .standard) {
+    public init(items: [RankedItem] = [], config: RankingConfig = .standard) {
         self.items = items
         self.config = config
     }
 
     // MARK: Insert
 
-    mutating func beginInsert(id: String, bucket: Bucket) -> RankStep {
+    public mutating func beginInsert(id: String, bucket: Bucket) -> RankStep {
         history = []
         session = nil
         let before = items
@@ -81,13 +86,13 @@ struct RankingEngine {
         return question(s)
     }
 
-    mutating func newIsBetter() -> RankStep { answer(.better) }
-    mutating func opponentIsBetter() -> RankStep { answer(.worse) }
-    mutating func skip() -> RankStep { answer(.skip) }
-    mutating func tooTough() -> RankStep { answer(.tooTough) }
+    public mutating func newIsBetter() -> RankStep { answer(.better) }
+    public mutating func opponentIsBetter() -> RankStep { answer(.worse) }
+    public mutating func skip() -> RankStep { answer(.skip) }
+    public mutating func tooTough() -> RankStep { answer(.tooTough) }
 
     /// Restores the previous comparison. Nil means "back out of this insert" (nothing left to undo).
-    mutating func undo() -> RankStep? {
+    public mutating func undo() -> RankStep? {
         guard let s = session else { return nil }
         if let snap = history.popLast() {
             items = snap.items
@@ -169,7 +174,7 @@ struct RankingEngine {
     ///   the span stay where they are.
     /// - Bucket absent: an empty range just after the last row of any better bucket
     ///   (index 0 when there is none).
-    static func bucketRange(_ items: [RankedItem], _ bucket: Bucket) -> (Int, Int) {
+    public static func bucketRange(_ items: [RankedItem], _ bucket: Bucket) -> (Int, Int) {
         if let first = items.firstIndex(where: { $0.bucket == bucket }),
            let last = items.lastIndex(where: { $0.bucket == bucket }) {
             return (first, last + 1)
@@ -183,7 +188,7 @@ struct RankingEngine {
     /// `newId` goes just before its successor in `ranked` (or just after its predecessor,
     /// or first when it is the only ranked id). If the ranked order is unchanged, `full`
     /// is returned as is.
-    static func mergeRanked(into full: [String], ranked: [String], newId: String) -> [String] {
+    public static func mergeRanked(into full: [String], ranked: [String], newId: String) -> [String] {
         let rankedSet = Set(ranked)
         if full.filter({ rankedSet.contains($0) }) == ranked { return full }
         guard let k = ranked.firstIndex(of: newId) else { return full }
@@ -201,7 +206,7 @@ struct RankingEngine {
     // MARK: Scores
 
     /// Rounds to `scoreDecimalPlaces`, then clamps into `scoreFloor...scoreCeiling`.
-    static func finalize(_ raw: Double, config: RankingConfig = .standard) -> Double {
+    public static func finalize(_ raw: Double, config: RankingConfig = .standard) -> Double {
         let places = max(0, config.scoreDecimalPlaces)
         let m = pow(10.0, Double(places))
         var v = (raw * m).rounded() / m
@@ -212,13 +217,13 @@ struct RankingEngine {
     }
 
     /// Rounds only (no floor or ceiling). Used for averages shown as hints.
-    static func roundScore(_ raw: Double, config: RankingConfig = .standard) -> Double {
+    public static func roundScore(_ raw: Double, config: RankingConfig = .standard) -> Double {
         let m = pow(10.0, Double(max(0, config.scoreDecimalPlaces)))
         return (raw * m).rounded() / m
     }
 
     /// Items are best-first and grouped by bucket. Returns id -> score.
-    static func scores(items: [RankedItem], config: RankingConfig = .standard,
+    public static func scores(items: [RankedItem], config: RankingConfig = .standard,
                        recencyFactor: [String: Double] = [:],
                        friendFactor: [String: Double] = [:]) -> [String: Double] {
         var counts: [Bucket: Int] = [:]
@@ -246,7 +251,7 @@ struct RankingEngine {
     }
 
     /// 1 for today, falling linearly to 0 at `recencyFadeDays`. Unparseable dates return 0.
-    static func recencyFactor(for dateString: String, now: Date = Date(),
+    public static func recencyFactor(for dateString: String, now: Date = Date(),
                               config: RankingConfig = .standard) -> Double {
         guard config.recencyFadeDays > 0 else { return 0 }
         let f = DateFormatter()
@@ -260,7 +265,7 @@ struct RankingEngine {
     }
 
     /// Mixes the night's ranked score with its stop average.
-    static func blendedNightScore(ranked: Double, stopAverage: Double,
+    public static func blendedNightScore(ranked: Double, stopAverage: Double,
                                   config: RankingConfig = .standard) -> Double {
         let w = Swift.min(Swift.max(config.nightScoreFromStopsWeight, 0), 1)
         return finalize((1 - w) * ranked + w * stopAverage, config: config)
@@ -269,7 +274,7 @@ struct RankingEngine {
 
 /// True when a server error says a ranking column (`bucket`, `rank_index`,
 /// `category_rank`) is missing, i.e. the migration has not been applied.
-func isMissingRankingColumn(_ message: String) -> Bool {
+public func isMissingRankingColumn(_ message: String) -> Bool {
     let m = message.lowercased()
     let mentionsRankingColumn = ["bucket", "rank_index", "category_rank"].contains { m.contains($0) }
     let mentionsSchema = ["column", "schema cache", "pgrst204"].contains { m.contains($0) }

@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 final class EditNightStopSaveTests: XCTestCase {
@@ -36,10 +37,8 @@ final class EditNightStopSaveTests: XCTestCase {
         XCTAssertTrue(plan.deleteIds.isEmpty)
     }
 
-    func testAfterMidnightSortsAfterTheEvening() {
-        XCTAssertLessThan(nightTimelineKey(20 * 60), nightTimelineKey(1 * 60))
-        XCTAssertEqual(nightTimelineKey(1 * 60), 25 * 60)
-    }
+    // testAfterMidnightSortsAfterTheEvening (nightTimelineKey) moved to LoreCore:
+    // Packages/LoreCore/Tests/LoreCoreTests/EditNightStopTimelineTests.swift.
 
     func testInsertedRowUsesTheSameColumnsAsANewNight() {
         let row = stopRowBody(stop(added, name: "Tartine", minutes: 21 * 60, bucket: .loved),

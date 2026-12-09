@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// The combined stop list + timeline. Each stop is a card beside a vertical
 /// rail; its time is set with a compact stepper (tap − / +, or scroll the time),

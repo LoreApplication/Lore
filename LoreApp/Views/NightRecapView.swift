@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// A full-screen "memory" view of a single night: header + score, a photo
 /// gallery, the night's timeline (read-only), and a share-card entry point.

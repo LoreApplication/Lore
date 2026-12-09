@@ -75,30 +75,16 @@ final class OnboardingTests: XCTestCase {
         XCTAssertTrue(Onboarding.isDone)
     }
 
-    // MARK: Steps
+    // MARK: The one screen
 
-    func testStepsRunLoreLogFriendsThenFinish() {
-        XCTAssertEqual(OnboardingView.Step.allCases, [.lore, .log, .friends])
-        XCTAssertEqual(OnboardingView.Step.allCases.map { $0.rawValue }, [0, 1, 2])
-        // `advance()` finishes when there is no next step, and the first step has no back.
-        XCTAssertNil(OnboardingView.Step(rawValue: OnboardingView.Step.friends.rawValue + 1))
-        XCTAssertNil(OnboardingView.Step(rawValue: OnboardingView.Step.lore.rawValue - 1))
-    }
-
-    func testEachButtonNamesWhereItGoes() {
-        let steps = OnboardingView.Step.allCases
-        // Every step but the last moves on ("… →"); the last one lands on the feed.
-        for step in steps.dropLast() {
-            XCTAssertTrue(step.action.hasSuffix("→"), "\(step) should point at the next step")
-        }
-        XCTAssertFalse(OnboardingView.Step.friends.action.contains("→"))
-        XCTAssertTrue(OnboardingView.Step.friends.action.localizedCaseInsensitiveContains("feed"))
-        // The middle button names the step it opens.
-        XCTAssertTrue(OnboardingView.Step.log.action.hasPrefix(OnboardingView.Step.friends.title))
-        for step in steps {
-            XCTAssertFalse(step.title.isEmpty)
-            XCTAssertFalse(step.sub.isEmpty)
-        }
-        XCTAssertEqual(Set(steps.map { $0.title }).count, steps.count)
+    func testCopyMatchesTheApprovedScreen() {
+        XCTAssertEqual(OnboardingView.headline, "Your nights out, ranked")
+        // One primary that goes straight to logging; it moves into a flow, so it ends in an arrow.
+        XCTAssertEqual(OnboardingView.primaryAction, "Log last night →")
+        XCTAssertTrue(OnboardingView.primaryAction.hasSuffix("→"))
+        // The friends exit is a text link, not a second button that leads somewhere further.
+        XCTAssertEqual(OnboardingView.friendsAction, "Find friends first")
+        XCTAssertFalse(OnboardingView.friendsAction.contains("→"))
+        XCTAssertFalse(OnboardingView.subhead.isEmpty)
     }
 }

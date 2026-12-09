@@ -21,4 +21,20 @@ enum Invite {
         lines.append(link(code: code))
         return lines.joined(separator: "\n")
     }
+
+    /// The invite code a link carries, uppercased, or nil when it has none. Reads
+    /// `lore://invite/CODE` and any web link with `?code=CODE` (the invite page).
+    static func code(from url: URL) -> String? {
+        var code: String?
+        if let host = url.host, host.lowercased() == "invite" {
+            code = url.pathComponents.last
+        }
+        if code == nil,
+           let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let q = comps.queryItems?.first(where: { $0.name.lowercased() == "code" })?.value {
+            code = q
+        }
+        guard let c = code, !c.isEmpty else { return nil }
+        return c.uppercased()
+    }
 }

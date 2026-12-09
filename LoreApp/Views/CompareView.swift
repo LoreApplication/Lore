@@ -152,9 +152,7 @@ struct CompareView: View {
         loading = true
         do {
             let rows = try await SupabaseAPI.shared.compareNight(nightId: sourceNightId)
-            sides = compareSides(rows: rows.map { (userId: $0.userId, name: $0.shownName,
-                                                  rankIndex: $0.rankIndex, bucket: $0.bucket) },
-                                 myId: SupabaseAPI.shared.userId ?? "")
+            sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
             loadError = nil
         } catch {
             loadError = error.localizedDescription
@@ -204,11 +202,17 @@ struct CompareCards: View {
         return VStack(spacing: Theme.spaceXS) {
             Text(side.isMe ? "You" : side.name)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
-            Text(comparePositionLabel(side.position))
-                .font(side.position == nil ? Theme.body : Theme.display)
-                .foregroundColor(side.isMe ? Theme.accent : Theme.text)
-            if let label {
-                Text(label.label).font(Theme.caption).fontWeight(.semibold).foregroundColor(label.color)
+            if side.hasRanked {
+                Text(comparePositionLabel(side.position))
+                    .font(side.position == nil ? Theme.body : Theme.display)
+                    .foregroundColor(side.isMe ? Theme.accent : Theme.text)
+                if let label {
+                    Text(label.label).font(Theme.caption).fontWeight(.semibold).foregroundColor(label.color)
+                }
+            } else {
+                // Tagged, but no rank yet: no place, no band.
+                Text(compareNotRankedCaption(isMe: side.isMe))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
         .frame(maxWidth: .infinity)

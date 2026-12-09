@@ -16,12 +16,20 @@ public struct CompareSide: Equatable {
         self.bucket = bucket
         self.isMe = isMe
     }
+
+    /// False for someone who was there but hasn't ranked the night yet (no place, no bucket).
+    public var hasRanked: Bool { position != nil || bucket != nil }
+}
+
+/// The card's caption for someone who hasn't ranked the night yet.
+public func compareNotRankedCaption(isMe: Bool) -> String {
+    isMe ? "Haven't ranked yet" : "Hasn't ranked yet"
 }
 
 /// One line comparing your take with a friend's, by bucket (Loved / Fine / Meh).
 public func compareVerdict(me: CompareSide, friend: CompareSide) -> String {
-    guard let mine = me.bucket else { return "You haven't ranked it yet." }
-    guard let theirs = friend.bucket else { return "\(friend.name) hasn't ranked it yet." }
+    guard let mine = me.bucket else { return "You haven't ranked yet." }
+    guard let theirs = friend.bucket else { return "\(friend.name) hasn't ranked yet." }
     if mine == theirs {
         switch mine {
         case .loved: return "You and \(friend.name) both loved it."

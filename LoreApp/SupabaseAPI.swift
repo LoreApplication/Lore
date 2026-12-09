@@ -153,11 +153,6 @@ struct SyncStop {
     let longitude: Double?
 }
 
-/// After-midnight times (before 5:00) sort after the rest of the night, matching the timeline.
-func nightTimelineKey(_ minutes: Int) -> Int {
-    minutes < 5 * 60 ? minutes + 24 * 60 : minutes
-}
-
 /// One stop to insert or patch, with the `sort_order` it should have on the night.
 struct StopWrite {
     let sortOrder: Int

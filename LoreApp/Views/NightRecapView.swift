@@ -17,10 +17,8 @@ struct NightRecapView: View {
 
     private var orderedStops: [Venue] {
         let venues = (ev?.stopIds ?? []).compactMap { model.db.items[$0] }
-        return venues.sorted { nightKey($0.timeMinutes ?? 20 * 60) < nightKey($1.timeMinutes ?? 20 * 60) }
+        return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
     }
-
-    private func nightKey(_ minutes: Int) -> Int { minutes < 5 * 60 ? minutes + 24 * 60 : minutes }
 
     var body: some View {
         NavigationStack {

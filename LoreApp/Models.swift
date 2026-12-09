@@ -255,3 +255,9 @@ func todayLabel() -> String {
     f.dateFormat = "yyyy-MM-dd"
     return f.string(from: Date())
 }
+
+/// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
+/// the rest of the night, so 1:00 AM comes after 11:00 PM. Every timeline sort uses this.
+func nightTimelineKey(_ minutes: Int) -> Int {
+    minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+}

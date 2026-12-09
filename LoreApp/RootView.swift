@@ -200,7 +200,8 @@ final class AppModel: ObservableObject {
             next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
                                         eveningId: eveningId, bucket: nil,
                                         subtype: s.subtype, area: s.area, price: s.price,
-                                        timeMinutes: s.timeMinutes)
+                                        timeMinutes: s.timeMinutes,
+                                        latitude: s.latitude, longitude: s.longitude)
             next.catRanks[s.category, default: []].append(s.tmpId)
         }
 

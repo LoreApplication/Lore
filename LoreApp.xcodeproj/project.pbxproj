@@ -64,6 +64,7 @@
 		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
 		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
+		RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */; };
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
 		SESEXP022FF7600100395BE1 /* SessionExpiryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */; };
@@ -142,6 +143,7 @@
 		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
+		RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankSessionSafetyTests.swift; sourceTree = "<group>"; };
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
 		SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionExpiryTests.swift; sourceTree = "<group>"; };
@@ -228,6 +230,7 @@
 			children = (
 				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
 				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
+				RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */,
 				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				SESEXP012FF7600100395BE1 /* SessionExpiryTests.swift */,
@@ -431,6 +434,7 @@
 			files = (
 				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
 				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
+				RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */,
 				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				SESEXP022FF7600100395BE1 /* SessionExpiryTests.swift in Sources */,

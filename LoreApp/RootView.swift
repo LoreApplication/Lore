@@ -318,6 +318,9 @@ struct RootView: View {
             }
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
+                #if DEBUG
+                .modifier(DemoSheetSizing())
+                #endif
         }
         .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
@@ -363,6 +366,9 @@ struct RootView: View {
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
+        #if DEBUG
+        .overlay { DemoShareCardScreen() }
+        #endif
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { presentMorningDebriefIfNeeded() }
         }

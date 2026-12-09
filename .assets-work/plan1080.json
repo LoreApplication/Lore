@@ -1,0 +1,27 @@
+{
+  "source": ".assets-work/raw/preview-raw.mov",
+  "output": ".assets-work/out/preview/lore-preview-reels-1080x1920.mp4",
+  "width": 1080, "height": 1920, "mode": "fit",
+  "background": [0.953, 0.933, 0.902],
+  "fps": 30, "bitrate": 11000000, "keyframeInterval": 1,
+  "segments": [
+    {"srcStart": 6.55, "srcEnd": 8.05},
+    {"srcStart": 8.05, "srcEnd": 10.05},
+    {"srcStart": 10.20, "srcEnd": 12.70},
+    {"srcStart": 13.95, "srcEnd": 15.95},
+    {"srcStart": 16.00, "srcEnd": 19.00},
+    {"srcStart": 19.18, "srcEnd": 23.18}
+  ],
+  "overlays": [
+    {"png": ".assets-work/ov1080/o1-log.png", "start": 0.0, "end": 1.65, "fade": 0.12},
+    {"png": ".assets-work/ov1080/o2-stops.png", "start": 3.6, "end": 5.95},
+    {"png": ".assets-work/ov1080/o3-which.png", "start": 8.1, "end": 10.95},
+    {"png": ".assets-work/ov1080/o4-landed.png", "start": 11.25, "end": 15.5},
+    {"png": ".assets-work/ov1080/t1-plus.png", "start": 1.12, "end": 1.47, "fade": 0.06},
+    {"png": ".assets-work/ov1080/t2-addstops.png", "start": 3.18, "end": 3.5, "fade": 0.06},
+    {"png": ".assets-work/ov1080/t3-rank.png", "start": 5.68, "end": 6.0, "fade": 0.06},
+    {"png": ".assets-work/ov1080/t4-loved.png", "start": 7.66, "end": 7.98, "fade": 0.06},
+    {"png": ".assets-work/ov1080/t5-pick-nye.png", "start": 9.4, "end": 9.66, "fade": 0.06},
+    {"png": ".assets-work/ov1080/t6-pick-lateshow.png", "start": 10.72, "end": 11.0, "fade": 0.06}
+  ]
+}

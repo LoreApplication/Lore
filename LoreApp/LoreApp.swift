@@ -70,7 +70,7 @@ struct LoreApp: App {
 /// App Store screenshot / preview mode. Launch with `-LoreDemoMode -LoreDemoScreen <screen>`.
 /// It skips sign-in, fills the app with made-up nights and friends, and blocks every
 /// network request, so nothing touches the real backend or real people's data.
-/// Screens: nights, stops, compare, reveal, feed, signup, sharecards, preview.
+/// Screens: nights, stops, compare, reveal, feed, signup, sharecards, sharecard1-3, preview.
 /// Placeholder photos are read from the app's Documents/demo-photos folder (copied in by
 /// the asset script); none of this code exists in Release builds.
 enum DemoMode {
@@ -81,6 +81,14 @@ enum DemoMode {
         URLProtocol.registerClass(DemoURLProtocol.self)
         UserDefaults.standard.set(true, forKey: "push.promptDismissed")
         Onboarding.markDone()
+    }
+
+    /// The stops step scrolls to the bottom in screenshots and the preview, so all three
+    /// stops and "Rank this night →" are on screen. Nil leaves normal scrolling alone. On iPad
+    /// the demo sheet is tall enough to fit it all, so it needs no anchor.
+    static var stopsScrollAnchor: UnitPoint? {
+        isOn && ["stops", "preview"].contains(screen) && UIDevice.current.userInterfaceIdiom != .pad
+            ? .bottom : nil
     }
 
     /// The add flow's starting state for the current screen.
@@ -110,7 +118,10 @@ enum DemoMode {
         guard ["compare", "reveal", "preview"].contains(target) else { return }
         let slow = target == "preview"
         Task { @MainActor in
-            func pause(_ s: Double) async { if slow { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) } }
+            // Screenshots still wait a beat per step: answering in the same turn the sheet
+            // appears hung the add flow's form sheet on iPad.
+            func pause(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64((slow ? s : 0.05) * 1e9)) }
+            if !slow { try? await Task.sleep(nanoseconds: 800_000_000) }   // let the sheet settle
             await pause(0.35)
             // Each stop: "Loved it" (no earlier ranked stops, so no stop comparisons).
             while session.stage == "venue" && session.mode == "triage" {
@@ -147,6 +158,54 @@ enum DemoMode {
     }
 }
 
+/// iPad screenshots: the add flow's form sheet is too short to show all three stops, so in
+/// demo mode on iPad the sheet uses the taller page size. Normal runs are unchanged.
+struct DemoSheetSizing: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), DemoMode.isOn, UIDevice.current.userInterfaceIdiom == .pad {
+            content.presentationSizing(.page)
+        } else {
+            content
+        }
+    }
+}
+
+/// Demo `stops` and `preview`: the stops step opens at the bottom and stays there as stops
+/// are added. Only the starting offset and size changes are anchored. Anchoring alignment
+/// too (what the role-less `defaultScrollAnchor` does) pushes content shorter than the sheet,
+/// like the preview's stops step before any stops, to the bottom with a gap above the header.
+/// On iOS 17, which has no anchor roles, the step scrolls normally.
+struct DemoStopsScrollAnchor: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), let anchor = DemoMode.stopsScrollAnchor {
+            content
+                .defaultScrollAnchor(anchor, for: .initialOffset)
+                .defaultScrollAnchor(anchor, for: .sizeChanges)
+        } else {
+            content
+        }
+    }
+}
+
+/// Demo screens `sharecard1`…`sharecard3`: one example share card at its real size
+/// (360x640 pt), centered on black over the whole app. On a 3x screen the card is exactly
+/// 1080x1920 px, so a simulator screenshot can be cropped to the clean card.
+struct DemoShareCardScreen: View {
+    var body: some View {
+        if DemoMode.isOn, DemoMode.screen.hasPrefix("sharecard"),
+           let n = Int(DemoMode.screen.dropFirst("sharecard".count)),
+           DemoData.shareCards().indices.contains(n - 1) {
+            let card = DemoData.shareCards()[n - 1]
+            ZStack {
+                Color.black
+                ShareCardView(data: card.data, layout: card.layout, theme: card.theme,
+                              images: card.images, picked: nil)
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+
 /// Fails every request, except demo photos, which it serves from Documents/demo-photos.
 final class DemoURLProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -176,6 +235,11 @@ enum DemoData {
         return try? Data(contentsOf: dir.appendingPathComponent(file))
     }
     static func image(_ name: String) -> UIImage? { photoData("\(name).jpg").flatMap { UIImage(data: $0) } }
+    /// URLs for the named photos that are installed. A missing photo is left off the post,
+    /// so a simulator without Documents/demo-photos shows text-only posts, not broken images.
+    static func photoURLs(_ names: String...) -> [String] {
+        names.filter { photoData("\($0).jpg") != nil }.map(photoURL)
+    }
 
     struct Stop { let name: String; let category: Category; var subtype: String? = nil; let area: String; let time: Int }
     struct Night { let id: String; let title: String; let person: String; let date: String; let bucket: Bucket; let stops: [Stop] }
@@ -246,7 +310,7 @@ enum DemoData {
                      when: "2h", dateLabel: "Dec 5", title: "Oysters, then a jazz set", person: "Jess", score: 8.9,
                      stops: [FeedStop(name: "Oyster Bar", category: .dinner, subtype: nil, highlight: false, repeatCount: 1, timeMinutes: 19 * 60 + 30),
                              FeedStop(name: "Jazz Club", category: .activity, subtype: "Concert", highlight: false, repeatCount: 1, timeMinutes: 22 * 60)],
-                     photoURLs: [photoURL("wine"), photoURL("cheese")],
+                     photoURLs: photoURLs("wine", "cheese"),
                      tagged: [friend("jess")], rankContext: "a standout night", streak: nil,
                      reactions: [:], comments: 3, isThrowback: false,
                      ownerId: "00000000-0000-4000-8000-000000000b01", nightId: "00000000-0000-4000-8000-000000000a01",
@@ -255,7 +319,7 @@ enum DemoData {
                      when: "Yesterday", dateLabel: "Dec 4", title: "Rooftop, then late dumplings", person: "the crew", score: 7.6,
                      stops: [FeedStop(name: "Rooftop Bar", category: .drinks, subtype: nil, highlight: false, repeatCount: 1, timeMinutes: 18 * 60 + 30),
                              FeedStop(name: "Dumpling House", category: .dinner, subtype: nil, highlight: false, repeatCount: 1, timeMinutes: 21 * 60)],
-                     photoURLs: [photoURL("rooftop"), photoURL("dumplings")],
+                     photoURLs: photoURLs("rooftop", "dumplings"),
                      tagged: [friend("maya"), friend("jess")], rankContext: "a great night", streak: nil,
                      reactions: [:], comments: 1, isThrowback: false,
                      ownerId: "00000000-0000-4000-8000-000000000b02", nightId: "00000000-0000-4000-8000-000000000a02",
@@ -264,7 +328,7 @@ enum DemoData {
                      when: "2d", dateLabel: "Dec 3", title: "Diner fries at 2am", person: "Sam", score: 8.2,
                      stops: [FeedStop(name: "Dive Bar", category: .drinks, subtype: nil, highlight: false, repeatCount: 1, timeMinutes: 22 * 60 + 30),
                              FeedStop(name: "Corner Diner", category: .dinner, subtype: nil, highlight: false, repeatCount: 1, timeMinutes: 2 * 60)],
-                     photoURLs: [photoURL("diner"), photoURL("3am")],
+                     photoURLs: photoURLs("diner", "3am"),
                      tagged: [friend("sam")], rankContext: "a great night", streak: nil,
                      reactions: [:], comments: 2, isThrowback: false,
                      ownerId: "00000000-0000-4000-8000-000000000b03", nightId: "00000000-0000-4000-8000-000000000a03",

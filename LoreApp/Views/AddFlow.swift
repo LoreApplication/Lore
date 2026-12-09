@@ -272,6 +272,10 @@ struct StopsStepView: View {
                 .padding(.top, 14)
             }
         }
+        #if DEBUG
+        // Demo mode: keep the last stop and "Rank this night →" in frame.
+        .modifier(DemoStopsScrollAnchor())
+        #endif
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .alert("Couldn't save", isPresented: Binding(
             get: { bookmarkError != nil },

@@ -104,8 +104,6 @@ final class FeedPostTests: XCTestCase {
         XCTAssertEqual(post.likes, 0)
         XCTAssertFalse(post.likedByMe)
         XCTAssertEqual(post.comments, 0)
-        XCTAssertTrue(post.reactions.isEmpty)
-        XCTAssertFalse(post.isThrowback)
         XCTAssertTrue(post.isServerNight)
     }
 
@@ -140,10 +138,13 @@ final class FeedPostTests: XCTestCase {
 
     // MARK: FeedPost
 
+    private func plainPost(id: String, when: String = "") -> FeedPost {
+        FeedPost(id: id, who: "w", initials: "W", when: when, title: "t", person: "p",
+                 score: 0, stops: [], rankContext: "", comments: 0)
+    }
+
     func testDateLineJoinsDateAndAgeAndSkipsBlanks() {
-        var post = FeedPost(id: nightId, who: "w", initials: "W", when: "2h", title: "t", person: "p",
-                            score: 0, stops: [], rankContext: "", streak: nil, reactions: [:],
-                            comments: 0, isThrowback: false)
+        var post = plainPost(id: nightId, when: "2h")
         post.dateLabel = "Dec 5"
         XCTAssertEqual(post.dateLine, "Dec 5 · 2h")
         post.dateLabel = nil
@@ -152,24 +153,12 @@ final class FeedPostTests: XCTestCase {
         XCTAssertEqual(post.dateLine, "2h")
     }
 
-    func testSampleFeedNeverTalksToTheServer() {
-        XCTAssertFalse(FEED.isEmpty)
-        XCTAssertEqual(Set(FEED.map { $0.id }).count, FEED.count, "sample ids must be unique")
-        for post in FEED {
-            XCTAssertFalse(post.isServerNight, post.id)
-            XCTAssertNil(post.nightId, post.id)
-            XCTAssertNil(post.ownerId, post.id)
-        }
-    }
-
     func testServerNightNeedsBothAUUIDAndAnOwner() {
-        var post = FEED[0]
-        post.ownerId = ownerId
-        XCTAssertFalse(post.isServerNight, "sample id with an owner is still not a server night")
+        var local = plainPost(id: "id1001")
+        local.ownerId = ownerId
+        XCTAssertFalse(local.isServerNight, "a non-uuid id with an owner is still not a server night")
 
-        let real = FeedPost(id: nightId, who: "w", initials: "W", when: "", title: "t", person: "p",
-                            score: 0, stops: [], rankContext: "", streak: nil, reactions: [:],
-                            comments: 0, isThrowback: false)
+        let real = plainPost(id: nightId)
         XCTAssertFalse(real.isServerNight, "no owner")
         var owned = real
         owned.ownerId = ownerId

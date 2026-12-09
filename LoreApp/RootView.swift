@@ -19,6 +19,18 @@ final class AppModel: ObservableObject {
     private var didStartLoad = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
+    /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
+    /// another in order. A new stop is saved after the Save that came before it, and
+    /// back-to-back rank writes land in the order they were made, so older rank rows can't
+    /// overwrite newer ones.
+    private let rankWrites = SerialTaskQueue()
+    /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
+    var editNightServer: EditNightServer = SupabaseAPI.shared
+
+    /// Waits until every server write queued so far has run. Used by tests.
+    func serverWritesDone() async {
+        await rankWrites.enqueue {}.value
+    }
 
     /// Scores are computed once per database change instead of on every read. Views read
     /// `eveningScores[id]` once per row, so recomputing each time made lists O(n²).
@@ -199,7 +211,7 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let (nightRows, stopRows) = rankRows(next)
-        Task { @MainActor in
+        rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
                 try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -210,7 +222,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
+    /// Saves an Edit Night edit. Returns every stop id in timeline order (the index is the
+    /// `sort_order` each stop gets).
+    ///
+    /// A stop in `stops` that isn't in the database yet (one just added in Edit Night) is not
+    /// added here, locally or on the server: a stop is never saved without its rank. It keeps
+    /// its slot in the timeline, so the other stops' `sort_order` leaves room for it. Edit Night
+    /// ranks it next, then `saveRankedNewStop` adds it with its rank.
+    @discardableResult
+    func updateNight(eveningId: String, title: String, person: String, date: String,
+                     stops: [StopDraft]) -> [String] {
         var next = db
         let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
         // Same timeline order a newly logged night uses, so sort_order matches the rail.
@@ -236,7 +257,8 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        for s in ordered {
+        // New stops (not in the database) are held back until they are ranked.
+        for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.timeMinutes
@@ -247,22 +269,14 @@ final class AppModel: ObservableObject {
             next.items[s.tmpId]?.price = s.price
         }
 
-        for s in ordered where next.items[s.tmpId] == nil {
-            next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
-                                        eveningId: eveningId, bucket: nil,
-                                        subtype: s.subtype, area: s.area, price: s.price,
-                                        timeMinutes: s.timeMinutes,
-                                        latitude: s.latitude, longitude: s.longitude)
-            next.catRanks[s.category, default: []].append(s.tmpId)
-        }
-
-        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }
+        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }.filter { next.items[$0] != nil }
 
         db = next
         localEditCount += 1
 
-        // Every stop stays in this list, including ones that only exist on this phone, so a
-        // real stop keeps the sort_order of its place on the timeline.
+        // Every stop stays in this list, including ones that only exist on this phone and the
+        // held-back new ones, so a real stop keeps the sort_order of its place on the timeline.
+        // A new stop has no bucket here, and `saveEditedStops` never inserts a stop without one.
         let serverStops: [SyncStop] = ordered.map { s in
             let v = next.items[s.tmpId]
             let category = v?.category ?? s.category
@@ -276,23 +290,60 @@ final class AppModel: ObservableObject {
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
         }
         let (nightRows, stopRows) = rankRows(next)
-        Task { @MainActor in
+        let server = editNightServer
+        rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
-                try await SupabaseAPI.shared.updateNight(id: eveningId, title: title,
-                                                         person: person, date: date)
+                try await server.updateNight(id: eveningId, title: title, person: person, date: date)
             } catch {
                 messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
             }
             if isServerUUID(eveningId) {
                 do {
-                    try await SupabaseAPI.shared.saveEditedStops(nightId: eveningId, ordered: serverStops)
+                    try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
                 } catch {
                     messages.append(error.localizedDescription)
                 }
             }
             do {
-                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+            self.report(messages)
+        }
+        return ordered.map { $0.tmpId }
+    }
+
+    /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
+    /// with the stop in it and ranked, and `params` the save-together call, both from
+    /// `EditNightNewStops.finishRanking`. The stop reaches the server in that one call, stop and
+    /// rank together, after any earlier Edit Night writes; then the other stops' shifted places
+    /// follow, as for any rank. Once saved, a matching Want to Try row is marked done. If the call
+    /// fails, the banner says so and nothing unranked is left on the server. The returned task
+    /// finishes when the server writes are done.
+    @discardableResult
+    func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
+        db = next
+        localEditCount += 1
+        let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
+        let server = editNightServer
+        return rankWrites.enqueue { @MainActor in
+            var messages: [String] = []
+            if isServerUUID(params.nightId) {
+                do {
+                    try await server.saveRankedNewStop(params)
+                } catch {
+                    self.report([EditedStopsFailedError(reason: error.localizedDescription).localizedDescription])
+                    return
+                }
+                // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
+                do {
+                    try await server.markWantToTryDone(matching: [(name: params.name, placeId: nil)])
+                } catch { /* best effort */ }
+            }
+            do {
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
                 messages.append(error.localizedDescription)
             }
@@ -380,6 +431,7 @@ struct RootView: View {
             OnboardingView(isPresented: $showOnboarding)
         }
         .onAppear {
+            PerfSignpost.endLaunch()
             model.loadFromServer()
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.

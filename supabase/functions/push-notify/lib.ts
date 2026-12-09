@@ -1,0 +1,403 @@
+// push-notify's logic, kept free of I/O so lib_test.ts can run it offline.
+// index.ts wires it to Deno.serve, the database and Apple.
+//
+// Nothing here reads the environment or the network: secrets, the clock,
+// sending and deleting are passed in.
+
+export type Kind = "friend_night" | "night_tag" | "test";
+export type Alert = { title: string; body?: string };
+
+/** One device to notify, as the push_targets functions return it. */
+export type Target = {
+  user_id: string;
+  token: string;
+  environment: string; // "sandbox" | "production"
+  actor: string; // username of whoever logged the night or did the tagging
+  night_id: string;
+  night_title: string;
+};
+
+export type Summary = {
+  devices: number;
+  sent: number;
+  /** "<status> <Apple's reason>" → how many devices got it. */
+  failed: Record<string, number>;
+  /** Tokens Apple said are dead, deleted from device_tokens. */
+  removed: number;
+};
+
+export type SendResult = { ok: boolean; status: number; reason: string; diedAt?: number };
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const HEX_TOKEN = /^[0-9a-f]{32,512}$/;
+export const DEFAULT_BUNDLE_ID = "com.noahbutler.LoreApp";
+/** The shortest PUSH_WEBHOOK_SECRET accepted. Shorter (or unset) refuses every call. */
+export const MIN_SECRET_LENGTH = 16;
+
+// --- The gate ---
+
+/**
+ * True when `given` is the webhook secret. Fails closed when the secret is
+ * unset or too short. Both sides are hashed first, so the comparison takes
+ * the same time whatever their lengths and wherever they first differ.
+ */
+export async function secretMatches(
+  expected: string | undefined | null,
+  given: string | undefined | null,
+): Promise<boolean> {
+  if (!expected || expected.length < MIN_SECRET_LENGTH) return false;
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+    crypto.subtle.digest("SHA-256", enc.encode(given ?? "")),
+  ]);
+  const a = new Uint8Array(x);
+  const b = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+// --- What the call asks for ---
+
+export type Parsed =
+  | { kind: "test"; userId: string }
+  | { kind: "night"; id: string }
+  | { kind: "tag"; id: string }
+  | { kind: "ignore"; reason: string }
+  | { kind: "invalid"; reason: string };
+
+/**
+ * Reads the body of a call. Only the row id is taken from it; everything else
+ * comes from the database. `invalid` is a malformed call (answer 400);
+ * `ignore` is a well-formed call for something push-notify doesn't handle
+ * (answer 200, so a webhook on another table or event doesn't look broken).
+ */
+export function parsePayload(payload: unknown): Parsed {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return { kind: "invalid", reason: "body must be a JSON object" };
+  }
+  const p = payload as Record<string, unknown>;
+
+  // Setup check: {"type":"TEST","user_id":"<uuid>"}.
+  if (p.type === "TEST") {
+    return typeof p.user_id === "string" && UUID.test(p.user_id)
+      ? { kind: "test", userId: p.user_id }
+      : { kind: "invalid", reason: "user_id must be a user's uuid" };
+  }
+
+  if (p.type !== "INSERT" || p.schema !== "public") {
+    return { kind: "ignore", reason: "not an insert into public" };
+  }
+  if (p.table !== "nights" && p.table !== "night_tags") {
+    return { kind: "ignore", reason: "table not handled" };
+  }
+  const record = p.record as Record<string, unknown> | null | undefined;
+  const id = typeof record === "object" && record !== null ? record.id : undefined;
+  if (typeof id !== "string" || !UUID.test(id)) {
+    return { kind: "invalid", reason: "record.id must be a uuid" };
+  }
+  return p.table === "nights" ? { kind: "night", id } : { kind: "tag", id };
+}
+
+// --- The request handler ---
+
+export type Handlers = {
+  /** PUSH_WEBHOOK_SECRET, read per call so a newly set secret takes effect. */
+  secret: () => string | undefined;
+  sendTest: (userId: string) => Promise<Summary>;
+  notifyNight: (id: string) => Promise<Summary>;
+  notifyTag: (id: string) => Promise<Summary>;
+  /** Keeps background work alive after the response (EdgeRuntime.waitUntil). */
+  background: (work: Promise<unknown>) => void;
+  log?: (line: string) => void;
+  logError?: (msg: string, e: unknown) => void;
+};
+
+export async function handleRequest(req: Request, h: Handlers): Promise<Response> {
+  if (req.method !== "POST") {
+    return json({ error: "POST only" }, 405, { allow: "POST" });
+  }
+  // Fails closed: with no secret set, nobody gets in.
+  if (!(await secretMatches(h.secret(), req.headers.get("x-push-secret")))) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
+  const logError = h.logError ?? ((m, e) => console.error(m, errorText(e)));
+  try {
+    const parsed = parsePayload(await req.json().catch(() => undefined));
+    switch (parsed.kind) {
+      case "invalid":
+        return json({ error: parsed.reason }, 400);
+      case "ignore":
+        return json({ ignored: parsed.reason });
+      case "test":
+        // Answers with what Apple said, so it runs before replying.
+        return json(await h.sendTest(parsed.userId));
+      case "night":
+      case "tag": {
+        const table = parsed.kind === "night" ? "nights" : "night_tags";
+        const work = parsed.kind === "night" ? h.notifyNight(parsed.id) : h.notifyTag(parsed.id);
+        // Answer the webhook now and finish in the background: the webhook
+        // stops waiting after a few seconds, and a night waits on purpose.
+        // The outcome goes to the function's logs (ids and counts only).
+        const log = h.log ?? console.log;
+        h.background(
+          work
+            .then((summary) => log(JSON.stringify({ table, id: parsed.id, ...summary })))
+            .catch((e) => logError("push-notify failed", e)),
+        );
+        return json({ accepted: true }, 202);
+      }
+    }
+  } catch (e) {
+    logError("push-notify failed", e);
+    // The caller holds the webhook secret; the text says which setting is
+    // missing (docs/push-notifications.md, step 6).
+    return json({ error: errorText(e) }, 500);
+  }
+}
+
+// --- Wording ---
+
+/** Keeps the payload well under Apple's 4 KB limit whatever the text is. */
+export function clip(text: string | null | undefined, max = 140): string | undefined {
+  const s = (text ?? "").trim();
+  if (!s) return undefined;
+  const chars = Array.from(s);
+  return chars.length > max ? chars.slice(0, max - 1).join("") + "…" : s;
+}
+
+/** usernames have no length limit in the schema, so they're clipped too. */
+function who(t: Target): string {
+  return clip(t.actor, 40) ?? "Someone";
+}
+
+export function nightAlert(t: Target): Alert {
+  return { title: `${who(t)} logged a night`, body: clip(t.night_title) };
+}
+
+export function tagAlert(t: Target): Alert {
+  return { title: `${who(t)} tagged you in a night`, body: clip(t.night_title) };
+}
+
+export function testAlert(): Alert {
+  return { title: "Lore", body: "Notifications are working." };
+}
+
+// --- One request to Apple ---
+
+export type ApnsRequest = {
+  url: string;
+  headers: Record<string, string>;
+  body: string;
+};
+
+/** The request for one device, or null when the token isn't a token. */
+export function buildApnsRequest(
+  t: Target,
+  kind: Kind,
+  alert: Alert,
+  jwt: string,
+  opts: { bundleId: string; nowSeconds: number },
+): ApnsRequest | null {
+  // The token goes into the URL path, so nothing but hex.
+  if (typeof t.token !== "string" || !HEX_TOKEN.test(t.token)) return null;
+  const host = t.environment === "production" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
+
+  const headers: Record<string, string> = {
+    authorization: `bearer ${jwt}`,
+    "apns-topic": opts.bundleId,
+    "apns-push-type": "alert",
+    "apns-priority": "10",
+    // Day-old news about a night out isn't worth waking a phone for.
+    "apns-expiration": String(opts.nowSeconds + 24 * 60 * 60),
+    "content-type": "application/json",
+  };
+  const body: Record<string, unknown> = { aps: { alert, sound: "default" }, type: kind };
+  if (t.night_id) {
+    // One visible notification per night: if two ever do arrive for the same
+    // night, the later replaces the earlier.
+    headers["apns-collapse-id"] = `night-${t.night_id}`;
+    body.night_id = t.night_id;
+  }
+  return { url: `https://${host}/3/device/${t.token}`, headers, body: JSON.stringify(body) };
+}
+
+/** Apple's error body: {"reason": "...", "timestamp": <ms>}; the timestamp only comes with a 410. */
+export function readApnsError(status: number, info: unknown): SendResult {
+  const i = (typeof info === "object" && info !== null ? info : {}) as Record<string, unknown>;
+  return {
+    ok: false,
+    status,
+    reason: typeof i.reason === "string" ? i.reason : "",
+    diedAt: status === 410 && typeof i.timestamp === "number" ? i.timestamp : undefined,
+  };
+}
+
+/**
+ * A failure that never reached Apple. Only the error's kind is kept: a fetch
+ * error's message carries the URL, and the URL carries the device token.
+ */
+export function networkFailure(e: unknown): SendResult {
+  const name = e instanceof Error || e instanceof DOMException ? e.name : "";
+  const reason = name === "TimeoutError"
+    ? "Timeout"
+    : name === "AbortError"
+    ? "Aborted"
+    : "NetworkError";
+  return { ok: false, status: 0, reason };
+}
+
+/** Apple refused the provider token itself: mint a new one next time. */
+export function providerTokenRejected(r: SendResult): boolean {
+  return r.status === 403 &&
+    (r.reason === "ExpiredProviderToken" || r.reason === "InvalidProviderToken");
+}
+
+// --- Fan-out ---
+
+export type DeliverDeps = {
+  jwt: () => Promise<string>;
+  send: (req: ApnsRequest) => Promise<SendResult>;
+  /** Deletes a token Apple called dead; returns how many rows went. */
+  removeDead: (token: string, diedAt?: number) => Promise<number>;
+  /** Called when Apple rejects the provider token. */
+  dropJwt: () => void;
+  bundleId: string;
+  now: () => number; // ms
+  batchSize?: number;
+};
+
+export async function deliver(
+  targets: Target[],
+  kind: Kind,
+  copy: (t: Target) => Alert,
+  deps: DeliverDeps,
+): Promise<Summary> {
+  const summary: Summary = { devices: targets.length, sent: 0, failed: {}, removed: 0 };
+  if (targets.length === 0) return summary;
+
+  const jwt = await deps.jwt();
+  const size = deps.batchSize ?? 20;
+  let jwtDropped = false;
+  for (let i = 0; i < targets.length; i += size) {
+    const batch = targets.slice(i, i + size);
+    const results = await Promise.all(batch.map((t) => {
+      const req = buildApnsRequest(t, kind, copy(t), jwt, {
+        bundleId: deps.bundleId,
+        nowSeconds: Math.floor(deps.now() / 1000),
+      });
+      return req
+        ? deps.send(req).catch(networkFailure)
+        : Promise.resolve<SendResult>({ ok: false, status: 0, reason: "NotAToken" });
+    }));
+    for (const [n, r] of results.entries()) {
+      if (r.ok) {
+        summary.sent += 1;
+        continue;
+      }
+      const key = `${r.status} ${r.reason}`;
+      summary.failed[key] = (summary.failed[key] ?? 0) + 1;
+      if (providerTokenRejected(r) && !jwtDropped) {
+        deps.dropJwt();
+        jwtDropped = true;
+      }
+      // 410: Apple says this token is no longer in use (app deleted, or the
+      // person logged out). Nothing else is safe to treat as dead; a
+      // BadDeviceToken can just mean the wrong environment.
+      if (r.status === 410) {
+        summary.removed += await deps.removeDead(batch[n].token, r.diedAt).catch(() => 0);
+      }
+    }
+  }
+  return summary;
+}
+
+// --- Apple's provider token ---
+
+/** The .p8 file's text, however its line breaks survived being pasted. */
+export function pemToDer(pem: string): Uint8Array<ArrayBuffer> {
+  const base64 = pem
+    .replace(/-----[^-]+-----/g, "")
+    .replace(/\\n/g, "")
+    .replace(/\s+/g, "");
+  const binary = atob(base64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+export function base64url(input: string | Uint8Array): string {
+  const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** An ES256 JWT for APNs, signed with the .p8 key. */
+export async function mintProviderToken(
+  keyId: string,
+  teamId: string,
+  pem: string,
+  nowSeconds: number,
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToDer(pem),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const unsigned = `${base64url(JSON.stringify({ alg: "ES256", kid: keyId }))}.${
+    base64url(JSON.stringify({ iss: teamId, iat: nowSeconds }))
+  }`;
+  // WebCrypto returns the raw r||s signature, which is the form a JWT wants.
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    key,
+    new TextEncoder().encode(unsigned),
+  );
+  return `${unsigned}.${base64url(new Uint8Array(signature))}`;
+}
+
+/**
+ * Apple wants the same token reused for a while (it rejects ones older than an
+ * hour, and objects to a new one more than every 20 minutes), so keep it for
+ * up to 40 minutes. Concurrent callers share one mint.
+ */
+export class ProviderTokenCache {
+  #entry: { value: Promise<string>; issuedAt: number } | null = null;
+  constructor(private maxAgeSeconds = 40 * 60) {}
+
+  get(nowSeconds: number, mint: (nowSeconds: number) => Promise<string>): Promise<string> {
+    if (this.#entry && nowSeconds - this.#entry.issuedAt < this.maxAgeSeconds) {
+      return this.#entry.value;
+    }
+    const value = mint(nowSeconds);
+    const entry = { value, issuedAt: nowSeconds };
+    this.#entry = entry;
+    // A failed mint (a secret missing) isn't kept.
+    value.catch(() => {
+      if (this.#entry === entry) this.#entry = null;
+    });
+    return value;
+  }
+
+  invalidate(): void {
+    this.#entry = null;
+  }
+}
+
+// --- Small things ---
+
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...extra },
+  });
+}

@@ -43,6 +43,17 @@ public func stopSummaryLines(stopIds: [String], items: [String: Venue],
     }
 }
 
+/// Stops an Edit Night save added that still have no bucket, in the night's saved order.
+/// `opened` is the night's stop ids when the sheet opened. A stop that was already on the
+/// night is never returned, ranked or not, so a ranked stop is never ranked again.
+public func addedStopsToRank(eveningId: String, opened: [String], db: AppDatabase) -> [String] {
+    let before = Set(opened)
+    return (db.evenings[eveningId]?.stopIds ?? []).filter { sid in
+        guard !before.contains(sid), let v = db.items[sid] else { return false }
+        return v.bucket == nil
+    }
+}
+
 /// Weighted average of a night's stop scores. Starred stops count `highlightWeight`,
 /// others `unhighlightedWeight`.
 public func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: RankingConfig = .standard) -> Double {

@@ -19,6 +19,11 @@ final class AppModel: ObservableObject {
     private var didStartLoad = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
+    /// Server writes from Edit Night saves and re-ranks, run one after another in order. A stop
+    /// that an Edit Night save inserts has its row before a re-rank patches its bucket, and
+    /// back-to-back re-ranks land in the order they were made, so older rank rows can't
+    /// overwrite newer ones.
+    private let rankWrites = SerialTaskQueue()
 
     /// Scores are computed once per database change instead of on every read. Views read
     /// `eveningScores[id]` once per row, so recomputing each time made lists O(n²).
@@ -199,7 +204,7 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let (nightRows, stopRows) = rankRows(next)
-        Task { @MainActor in
+        rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
                 try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -276,7 +281,7 @@ final class AppModel: ObservableObject {
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
         }
         let (nightRows, stopRows) = rankRows(next)
-        Task { @MainActor in
+        rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
                 try await SupabaseAPI.shared.updateNight(id: eveningId, title: title,

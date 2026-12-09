@@ -22,6 +22,9 @@ struct RerankView: View {
         return false
     }
 
+    /// No bucket yet: a stop just added in Edit Night, ranked for the first time.
+    private var isFirstRank: Bool { session.isValid && session.originalBucket == nil }
+
     private var subtitle: String {
         let place = session.currentPositionText.map { "Now \($0)" }
         if isNight { return place ?? "Rank this night again" }
@@ -29,9 +32,20 @@ struct RerankView: View {
         return parts.isEmpty ? "Rank this stop again" : parts.joined(separator: " · ")
     }
 
+    private var title: String {
+        if isNight { return isFirstRank ? "Rank this night" : "Re-rank this night" }
+        return isFirstRank ? "Rank this stop" : "Re-rank this stop"
+    }
+
+    private var hint: String {
+        isFirstRank
+            ? "Pick a bucket, then compare it with the others in it. Close to leave it unranked."
+            : "Pick a bucket, then compare it with the others in it. Close to keep it where it is."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: isNight ? "Re-rank this night" : "Re-rank this stop",
+            StepHeader(title: title,
                        sub: subtitle,
                        onClose: { isPresented = false })
 
@@ -45,7 +59,7 @@ struct RerankView: View {
                         name: isNight ? session.flowTitle : session.curName,
                         isEvening: isNight,
                         person: session.flowPerson,
-                        hint: "Pick a bucket, then compare it with the others in it. Close to keep it where it is.",
+                        hint: hint,
                         seed: session.originalBucket,
                         seedLabel: "current",
                         onPick: { b in session.beginSearch(b) }

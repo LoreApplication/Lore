@@ -3,6 +3,8 @@ import LoreCore
 
 struct SpotsView: View {
     @ObservedObject var model: AppModel
+    /// "Log last night →" on the empty state: the add flow, dated yesterday.
+    var onLogLastNight: () -> Void = {}
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Saved photos of each stop, by local venue id. Empty until night_photos.stop_id exists.
     @State private var photosByStop: [String: [String]] = [:]
@@ -11,7 +13,10 @@ struct SpotsView: View {
         let showScores = model.stopScoresVisible
         let scores = model.venueScores
         VStack(alignment: .leading, spacing: 22) {
-            if !showScores {
+            if spotsShowsFirstRun(catRanks: model.db.catRanks) {
+                // No unlock hint until there's a spot (design/v3 First5Spots).
+                SpotsFirstRun(onLogLastNight: onLogLastNight)
+            } else if !showScores {
                 ScoreUnlockHint(remaining: model.stopsToUnlockScores, unit: "spots")
             }
             ForEach(Category.allCases) { cat in
@@ -60,6 +65,52 @@ struct SpotsView: View {
     }
 }
 
+/// Spots with no spots: where spots come from, a two-row example of one category, and
+/// "Log last night →".
+private struct SpotsFirstRun: View {
+    let onLogLastNight: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            VStack(spacing: Theme.spaceSM) {
+                Image(systemName: "mappin").font(Theme.display).foregroundColor(Theme.border)
+                    .accessibilityHidden(true)
+                Text("No spots yet. Every stop you log lands here, ranked against places like it.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceXL)
+
+            exampleSection
+
+            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+        }
+    }
+
+    private var exampleSection: some View {
+        let cat = FirstRunExamples.spotsCategory
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
+                    .accessibilityHidden(true)
+                Text(cat.label.uppercased())
+                    .font(Theme.caption).bold()
+                    .foregroundColor(Theme.text)
+                ExampleTag()
+            }
+            ForEach(Array(FirstRunExamples.spots.enumerated()), id: \.offset) { i, spot in
+                // Scores are always hidden with no spots, so the pill shows the band label.
+                // The score is only there so the pill draws that label instead of "—".
+                SpotRow(index: i + 1, v: spot.venue(id: "example-spot-\(i)", eveningId: ""),
+                        ev: nil, score: 0, showScore: false, canSave: false)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct SpotRow: View {
     let index: Int
     let v: Venue
@@ -68,6 +119,8 @@ struct SpotRow: View {
     /// False until stop scores unlock: the pill shows Loved / Fine / Meh instead of a number.
     var showScore: Bool = true
     var photoURLs: [String] = []
+    /// False on example rows, which can't be saved to a list.
+    var canSave: Bool = true
     var body: some View {
         HStack(spacing: 10) {
             Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
@@ -88,7 +141,9 @@ struct SpotRow: View {
                 }
             }
             Spacer(minLength: 0)
-            SaveToListButton(draft: WantToTryDraft(placeName: v.name))
+            if canSave {
+                SaveToListButton(draft: WantToTryDraft(placeName: v.name))
+            }
             ScorePill(score: score,
                       band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
                       small: true, hidden: !showScore)

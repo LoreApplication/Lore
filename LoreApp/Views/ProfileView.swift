@@ -23,6 +23,7 @@ struct ProfileView: View {
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let nights = history.nights(with: model)
@@ -329,6 +330,7 @@ struct ProfileView: View {
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     Text("See who's logged the most nights")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
@@ -367,16 +369,24 @@ struct ProfileView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(String(year)) in review")
                         .font(Theme.title).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        if history.isFirstLoad {
+                            .fixedSize(horizontal: false, vertical: true)
+                        if yearCardShowsSpinner(isFirstLoad: history.isFirstLoad, nightCount: review.stats.nightCount) {
                             ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
                         }
                     }
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text("See it →")
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                    }
                 }
                 Spacer(minLength: 0)
-                Text("See it →")
-                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text("See it →")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                }
             }
             .padding(14)
             .background(Theme.surface)
@@ -756,4 +766,24 @@ func countLabel(_ n: Int, _ unit: String) -> String {
 /// One decimal, or an em dash when there is no score.
 func scoreText(_ score: Double?) -> String {
     score.map { String(format: "%.1f", $0) } ?? "—"
+}
+
+
+/// Spinner beside the year card's summary: only while the first load is still running AND there
+/// are nights to count. With no nights it sat next to "No nights logged yet this year." forever.
+func yearCardShowsSpinner(isFirstLoad: Bool, nightCount: Int) -> Bool {
+    isFirstLoad && nightCount > 0
+}
+
+/// Two stat tiles side by side; stacked at accessibility text sizes so labels never truncate.
+struct StatTileRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if size.isAccessibilitySize {
+            VStack(spacing: 10) { content() }
+        } else {
+            HStack(spacing: 10) { content() }
+        }
+    }
 }

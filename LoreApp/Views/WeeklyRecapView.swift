@@ -48,6 +48,10 @@ struct WeeklyRecapBanner: View {
     let onOpen: () -> Void
     let onDismiss: () -> Void
 
+    /// The arrow is joined to "recap" with a no-break space, so at large text it stays on the
+    /// same line as the word instead of dropping onto a line of its own.
+    static let openLabel = "See your recap\u{00A0}→"
+
     var body: some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
             Button(action: onOpen) {
@@ -55,7 +59,7 @@ struct WeeklyRecapBanner: View {
                     Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
                         .multilineTextAlignment(.leading)
-                    Text("See your recap →").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    Text(WeeklyRecapBanner.openLabel).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -136,13 +140,39 @@ struct WeeklyRecapView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(spacing: Theme.spaceSM) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    StepHeader(title: "Your week", sub: recap.weekLabel, onClose: { isPresented = false })
-                    WeeklyRecapCard(recap: recap, streak: streak)
-                }
+        // Normal text: the card on top and Share / Not now pinned under it. When they don't fit
+        // (large accessibility text), everything scrolls together, so the buttons never cover
+        // New spots, Out with or the streak row.
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: Theme.spaceSM) {
+                recapContent
+                Spacer(minLength: 0)
+                actionButtons
             }
+            ScrollView {
+                VStack(spacing: Theme.spaceSM) {
+                    recapContent
+                    actionButtons
+                }
+                .padding(.bottom, Theme.spaceLG)
+            }
+        }
+        .padding(18)
+        .background(Theme.background.ignoresSafeArea())
+        .sheet(isPresented: $sharing) {
+            if let img = shareImage { ShareSheet(items: [img]) }
+        }
+    }
+
+    private var recapContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: "Your week", sub: recap.weekLabel, onClose: { isPresented = false })
+            WeeklyRecapCard(recap: recap, streak: streak)
+        }
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: Theme.spaceSM) {
             PrimaryButton(title: "Share") {
                 shareImage = render()
                 sharing = shareImage != nil
@@ -151,11 +181,6 @@ struct WeeklyRecapView: View {
                 Text("Not now").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
-        }
-        .padding(18)
-        .background(Theme.background.ignoresSafeArea())
-        .sheet(isPresented: $sharing) {
-            if let img = shareImage { ShareSheet(items: [img]) }
         }
     }
 

@@ -1,5 +1,5 @@
 import XCTest
-@testable import LoreApp
+@testable import LoreCore
 
 final class RankSessionSafetyTests: XCTestCase {
 

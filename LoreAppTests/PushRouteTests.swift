@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// Payload → route for a tapped notification. The payload shape comes from

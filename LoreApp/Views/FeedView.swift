@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// The friend leaderboard sheet: the signed-in user and the people they follow, ranked by
 /// nights logged or by average night score. Opened from Profile.

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 // Someone else's profile: who they are, their taste, and the nights they let you see.
 // Your own Profile tab stays the place to edit and change settings.

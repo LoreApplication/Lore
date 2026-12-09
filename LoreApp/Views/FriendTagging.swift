@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 // Friend tags: real Lore accounts (people you follow) tagged on a night, or on
 // one of its stops. The typed "Who with?" name stays as it is; tags are extra.

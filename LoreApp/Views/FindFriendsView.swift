@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// An invite on its way out: who it's for (nil means "pick in Messages") and how it leaves.
 private struct InviteDraft: Identifiable {

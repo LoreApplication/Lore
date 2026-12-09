@@ -36,7 +36,6 @@
 		CD448A112FF7504400395BE1 /* NightPhotosSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A062FF7504400395BE1 /* NightPhotosSection.swift */; };
 		CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0B2FF7504400395BE1 /* ShareSheet.swift */; };
 		CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300012FF7504400395BE1 /* MessageComposer.swift */; };
-		CB2300042FF7504400395BE1 /* Invite.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300032FF7504400395BE1 /* Invite.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
 		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
 		CDAA00010000000000000003 /* NightRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000003 /* NightRecapView.swift */; };
@@ -63,9 +62,9 @@
 		CDFA00010000000000000001 /* FriendTagging.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDFA00020000000000000001 /* FriendTagging.swift */; };
 		CDDA00010000000000000001 /* DeleteAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDDA00020000000000000001 /* DeleteAccountView.swift */; };
 		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
-		RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKCFG0012FF7600100395BE1 /* RankingConfig.swift */; };
-		RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKENG0012FF7600100395BE1 /* RankingEngine.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
+		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
+		4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -111,7 +110,6 @@
 		CD448A0A2FF7504400395BE1 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
 		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		CB2300012FF7504400395BE1 /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
-		CB2300032FF7504400395BE1 /* Invite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Invite.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000003 /* NightRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightRecapView.swift; sourceTree = "<group>"; };
@@ -138,8 +136,6 @@
 		PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		IN0100012FF7600100395BE1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		PH0100012FF7600100395BE1 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
-		RKCFG0012FF7600100395BE1 /* RankingConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingConfig.swift; sourceTree = "<group>"; };
-		RKENG0012FF7600100395BE1 /* RankingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngine.swift; sourceTree = "<group>"; };
 		RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoreAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -158,6 +154,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */,
+				4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -165,6 +162,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -251,7 +249,6 @@
 				CDB10C020000000000000001 /* BlockList.swift */,
 				CDB000020000000000000002 /* LoreApp.entitlements */,
 				6F2E97915C464578AB37DBC6 /* FeedData.swift */,
-				CB2300032FF7504400395BE1 /* Invite.swift */,
 				00364E1673C54BA19EEBDD24 /* LoreApp.swift */,
 				CB2600042FF7600100395BE1 /* MetricKitReporter.swift */,
 				86C58B142B5B46AA9D954454 /* Models.swift */,
@@ -259,8 +256,6 @@
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
 				CB2500020000000000000001 /* ProfileStats.swift */,
 				CB3700020000000000000001 /* Leaderboard.swift */,
-				RKCFG0012FF7600100395BE1 /* RankingConfig.swift */,
-				RKENG0012FF7600100395BE1 /* RankingEngine.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
@@ -289,6 +284,9 @@
 			dependencies = (
 			);
 			name = LoreApp;
+			packageProductDependencies = (
+				4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */,
+			);
 			productName = LoreApp;
 			productReference = E42A1AE622D145AE9290B833 /* LoreApp.app */;
 			productType = "com.apple.product-type.application";
@@ -309,6 +307,9 @@
 				A5C0DE5E1A0000000000A001 /* LoreAppTests */,
 			);
 			name = LoreAppTests;
+			packageProductDependencies = (
+				4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */,
+			);
 			productName = LoreAppTests;
 			productReference = RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -341,6 +342,9 @@
 				Base,
 			);
 			mainGroup = B7F6DDD0032049A98633E732;
+			packageReferences = (
+				4F1C9A2E6B7D4E0C8A3B5D21 /* XCLocalSwiftPackageReference "Packages/LoreCore" */,
+			);
 			productRefGroup = 021987877650470B91343AE3 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -392,7 +396,6 @@
 				CD448A112FF7504400395BE1 /* NightPhotosSection.swift in Sources */,
 				CD448A122FF7504400395BE1 /* ShareSheet.swift in Sources */,
 				CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */,
-				CB2300042FF7504400395BE1 /* Invite.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
 				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
 				CDAA00010000000000000003 /* NightRecapView.swift in Sources */,
@@ -417,8 +420,6 @@
 				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
 				CB2500010000000000000001 /* ProfileStats.swift in Sources */,
 				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
-				RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */,
-				RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */,
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,
 				3D8B71E0C5F24A69B07E2C46 /* WantToTryView.swift in Sources */,
@@ -686,6 +687,24 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		4F1C9A2E6B7D4E0C8A3B5D21 /* XCLocalSwiftPackageReference "Packages/LoreCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/LoreCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoreCore;
+		};
+		4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoreCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5FC968301A2B41678751E23C /* Project object */;
 }

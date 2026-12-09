@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import LoreCore
 @testable import LoreApp
 
 /// Map helpers: how stops are grouped into pins, and how a pin is colored.
@@ -17,28 +18,8 @@ final class PlacesMapTests: XCTestCase {
                 score: score, createdAt: "2026-12-01T00:00:00Z", stops: stops)
     }
 
-    // MARK: placeKey
-
-    func testKeyIgnoresCaseAccentsAndExtraSpaces() {
-        let a = placeKey(name: "Café  Rosé", latitude: 37.7749, longitude: -122.4194)
-        let b = placeKey(name: " cafe rose ", latitude: 37.7749, longitude: -122.4194)
-        let c = placeKey(name: "CAFE\tROSE", latitude: 37.7749, longitude: -122.4194)
-        XCTAssertEqual(a, b)
-        XCTAssertEqual(a, c)
-        XCTAssertNotEqual(a, placeKey(name: "Cafe Rosa", latitude: 37.7749, longitude: -122.4194))
-    }
-
-    func testKeyRoundsCoordinatesToFourPlaces() {
-        // About 11 m: points a few metres apart share a pin.
-        let base = placeKey(name: "Bar", latitude: 37.77491, longitude: -122.41941)
-        XCTAssertEqual(base, placeKey(name: "Bar", latitude: 37.77494, longitude: -122.41938))
-        // A block away is a different pin.
-        XCTAssertNotEqual(base, placeKey(name: "Bar", latitude: 37.7760, longitude: -122.41941))
-        XCTAssertNotEqual(base, placeKey(name: "Bar", latitude: 37.77491, longitude: -122.4210))
-        // Southern latitudes round the same way.
-        XCTAssertEqual(placeKey(name: "Bar", latitude: -33.86882, longitude: 151.20929),
-                       placeKey(name: "Bar", latitude: -33.86878, longitude: 151.20932))
-    }
+    // placeKey (the grouping key) is in LoreCore; its tests are in
+    // Packages/LoreCore/Tests/LoreCoreTests/PlaceKeyTests.swift.
 
     // MARK: placePins
 

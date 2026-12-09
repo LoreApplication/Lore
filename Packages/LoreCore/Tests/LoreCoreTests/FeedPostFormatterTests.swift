@@ -1,0 +1,27 @@
+import XCTest
+@testable import LoreCore
+
+/// The date and timeline formatters a feed card uses. Moved from FeedPostTests (LoreAppTests);
+/// the feed card itself (`SBNight.toFeedPost`, `FeedPost`) stays in the app and is tested there.
+final class FeedPostFormatterTests: XCTestCase {
+
+    // MARK: Formatters
+
+    func testNightTimelineKeyPutsSmallHoursLast() {
+        // 1:00 AM and 4:59 AM belong to the night before, so they sort after 11:00 PM.
+        XCTAssertLessThan(nightTimelineKey(23 * 60), nightTimelineKey(60))
+        XCTAssertLessThan(nightTimelineKey(23 * 60), nightTimelineKey(4 * 60 + 59))
+        // From 5:00 AM on it's a new day and sorts before the evening.
+        XCTAssertLessThan(nightTimelineKey(5 * 60), nightTimelineKey(21 * 60))
+        XCTAssertEqual(nightTimelineKey(5 * 60), 5 * 60)
+        XCTAssertEqual(nightTimelineKey(0), 24 * 60)
+    }
+
+    func testFormatDateLabelLeavesNonISODatesAlone() {
+        XCTAssertEqual(formatDateLabel("May 3"), "May 3")
+        XCTAssertEqual(formatDateLabel("2026-12"), "2026-12")
+        XCTAssertEqual(formatDateLabel(""), "")
+        // An ISO day is reformatted (locale decides the exact text).
+        XCTAssertNotEqual(formatDateLabel("2026-12-05"), "2026-12-05")
+    }
+}

@@ -2,8 +2,8 @@
 # Fast, repeatable local test runs for Lore. See AGENTS.md, "Fast, repeatable test runs".
 #
 # Usage:
-#   scripts/test.sh                         # build once, then run the full test suite
-#   scripts/test.sh --only LeaderboardTests # build once, then run one test class
+#   scripts/test.sh                         # build once, then run the full LoreAppTests suite
+#   scripts/test.sh --only FeedPostTests    # build once, then run one test class
 #   scripts/test.sh --skip-build            # rerun tests without rebuilding
 #
 # Optional: DERIVED_DATA_PATH=<path> overrides the shared build cache

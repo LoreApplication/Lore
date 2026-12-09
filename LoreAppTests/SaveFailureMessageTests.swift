@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// A night's friend tags used to fail silently (`try?`). These lock in the lines the app

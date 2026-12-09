@@ -67,6 +67,10 @@
 		RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */; };
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
+		DSPHLP022FF7600100395BE1 /* DisplayHelpersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DSPHLP012FF7600100395BE1 /* DisplayHelpersTests.swift */; };
+		CNTMCH022FF7600100395BE1 /* ContactMatchingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CNTMCH012FF7600100395BE1 /* ContactMatchingTests.swift */; };
+		DPLNKP022FF7600100395BE1 /* DeepLinkParsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DPLNKP012FF7600100395BE1 /* DeepLinkParsingTests.swift */; };
+		PRFSTT022FF7600100395BE1 /* ProfileStatsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = PRFSTT012FF7600100395BE1 /* ProfileStatsTests.swift */; };
 		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -145,6 +149,10 @@
 		RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankSessionSafetyTests.swift; sourceTree = "<group>"; };
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
+		DSPHLP012FF7600100395BE1 /* DisplayHelpersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayHelpersTests.swift; sourceTree = "<group>"; };
+		CNTMCH012FF7600100395BE1 /* ContactMatchingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactMatchingTests.swift; sourceTree = "<group>"; };
+		DPLNKP012FF7600100395BE1 /* DeepLinkParsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkParsingTests.swift; sourceTree = "<group>"; };
+		PRFSTT012FF7600100395BE1 /* ProfileStatsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStatsTests.swift; sourceTree = "<group>"; };
 		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -231,6 +239,10 @@
 				RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */,
 				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
+				DSPHLP012FF7600100395BE1 /* DisplayHelpersTests.swift */,
+				CNTMCH012FF7600100395BE1 /* ContactMatchingTests.swift */,
+				DPLNKP012FF7600100395BE1 /* DeepLinkParsingTests.swift */,
+				PRFSTT012FF7600100395BE1 /* ProfileStatsTests.swift */,
 				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
 			);
 			path = LoreAppTests;
@@ -434,6 +446,10 @@
 				RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */,
 				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
+				DSPHLP022FF7600100395BE1 /* DisplayHelpersTests.swift in Sources */,
+				CNTMCH022FF7600100395BE1 /* ContactMatchingTests.swift in Sources */,
+				DPLNKP022FF7600100395BE1 /* DeepLinkParsingTests.swift in Sources */,
+				PRFSTT022FF7600100395BE1 /* ProfileStatsTests.swift in Sources */,
 				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

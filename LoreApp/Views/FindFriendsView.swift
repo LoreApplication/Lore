@@ -20,6 +20,8 @@ struct FindFriendsView: View {
     @State private var results: [SBProfile] = []
     @State private var suggested: [SBProfile] = []
     @State private var following: Set<String> = []
+    /// Private accounts asked but not answered yet. Their pill reads "Requested".
+    @State private var requested: Set<String> = []
     @State private var loading = false
     @State private var contactState: ContactPermission = .notDetermined
     @State private var syncing = false
@@ -83,6 +85,8 @@ struct FindFriendsView: View {
             }
         }
         .background(Theme.background)
+        // This screen is always in a sheet, so it presents profiles itself.
+        .friendProfileHost()
         .onAppear {
             canText = MessageComposer.canSendText
             contactState = ContactSync.permissionStatus()
@@ -90,6 +94,11 @@ struct FindFriendsView: View {
         }
         .task {
             if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
+        }
+        // A follow made on someone's profile page shows on their row here too.
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+            guard let change = followStateChange(note) else { return }
+            setState(change.state, for: change.userId)
         }
         .sheet(item: $inviteDraft) { draft in
             if draft.viaMessages {
@@ -261,24 +270,21 @@ struct FindFriendsView: View {
     @ViewBuilder
     private func row(_ user: SBProfile) -> some View {
         HStack(spacing: Theme.spaceMD) {
-            AvatarView(url: user.avatarUrl,
-                       initial: String(user.username.prefix(1)).uppercased(),
-                       size: 38, bg: Theme.accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            // The avatar and name open their profile.
+            ProfileLink(ref: FriendRef(user)) {
+                HStack(spacing: Theme.spaceMD) {
+                    AvatarView(url: user.avatarUrl,
+                               initial: String(user.username.prefix(1)).uppercased(),
+                               size: 38, bg: Theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        Text("@\(user.username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                }
             }
             Spacer()
-            let isF = following.contains(user.id)
-            Button(action: { toggleFollow(user) }) {
-                Text(isF ? "Following" : "Follow")
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(isF ? Theme.textSecondary : Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(isF ? Theme.border : Theme.accent)
-                    .cornerRadius(Theme.radiusLG)
-            }
+            FollowPill(state: state(for: user.id)) { toggleFollow(user) }
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
@@ -314,6 +320,7 @@ struct FindFriendsView: View {
             if let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone { onLore.append(mine) }
             invitable = ContactSync.contacts(contacts, notMatching: onLore)
             following = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
+            requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(matches.map { $0.id })) ?? [])
         } catch let e {
             error = e.localizedDescription
             invitable = contacts   // matching failed, but inviting still works
@@ -374,6 +381,7 @@ struct FindFriendsView: View {
                     results = r
                     let f = (try? await SupabaseAPI.shared.followingAmong(r.map { $0.id })) ?? []
                     following.formUnion(f)
+                    requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(r.map { $0.id })) ?? [])
                     loading = false
                 }
             } catch let e {
@@ -382,15 +390,29 @@ struct FindFriendsView: View {
         }
     }
 
+    private func state(for userId: String) -> FollowState {
+        if following.contains(userId) { return .following }
+        return requested.contains(userId) ? .requested : .none
+    }
+
+    private func setState(_ state: FollowState, for userId: String) {
+        if state == .following { following.insert(userId) } else { following.remove(userId) }
+        if state == .requested { requested.insert(userId) } else { requested.remove(userId) }
+    }
+
+    /// Follow, unfollow, or take back a request, whichever the pill is showing. A private
+    /// account answers a follow with "Requested"; the server decides which it is.
     private func toggleFollow(_ user: SBProfile) {
         Task {
             do {
-                if following.contains(user.id) {
+                switch state(for: user.id) {
+                case .following:
                     try await SupabaseAPI.shared.unfollow(user.id)
-                    following.remove(user.id)
-                } else {
-                    try await SupabaseAPI.shared.follow(user.id)
-                    following.insert(user.id)
+                    setState(.none, for: user.id)
+                case .requested:
+                    setState(try await SupabaseAPI.shared.cancelFollowRequest(to: user.id), for: user.id)
+                case .none:
+                    setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
                 }
             } catch let e { error = e.localizedDescription }
         }

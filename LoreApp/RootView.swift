@@ -316,6 +316,10 @@ struct RootView: View {
                 showDebrief = true
             }
         }
+        // A friend's profile shows their nights the way the feed does: numbers once your own
+        // scores unlock. Set here, after the sheets, so every way into a profile agrees,
+        // including Profile → Follow requests and Edit night opened from the debrief.
+        .environment(\.nightScoresVisible, model.nightScoresVisible)
     }
 
     /// Only surface the morning debrief when there's something to debrief — a

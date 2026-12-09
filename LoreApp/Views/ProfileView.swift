@@ -5,6 +5,7 @@ struct ProfileView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
+    @StateObject private var privacy = AccountPrivacyModel()
     @State private var showEdit = false
     @State private var showYear = false
     @State private var showMap = false
@@ -97,6 +98,10 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
 
+            // Follow requests and the Private account switch.
+            AccountPrivacySection(privacy: privacy)
+                .padding(.top, 10)
+
             if history.phase == .failed {
                 HistoryStatusLine(history: history).padding(.top, 12)
             }
@@ -138,6 +143,7 @@ struct ProfileView: View {
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 90)
         .task { await profile.load() }
         .task { await history.load() }
+        .task { await privacy.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }

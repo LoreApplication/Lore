@@ -140,8 +140,11 @@ struct FeedView: View {
         }
         .task { await loadFirstPage() }
         .task { await loadInviteCode(); await loadSuggested() }
-        // Following from the suggested row changes the feed's audience too.
-        .onChange(of: followingSuggested) { _, _ in
+        // Following or unfollowing changes the feed's audience, wherever it happens: the
+        // suggested row, Find Friends, or someone's profile page. Every one of them posts
+        // this, so it is the only trigger. (Watching `followingSuggested` as well loaded
+        // the feed twice for each follow made from the suggested row.)
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             Task { await reloadIfFollowsChanged() }
         }
         .sheet(isPresented: $showShare) {
@@ -164,6 +167,11 @@ struct FeedView: View {
                     }
             }
         }
+        // Profiles opened from a card, a tag or a suggestion are presented from here, so a
+        // feed reload underneath can't close one. They show that person's nights the way
+        // this feed does: numbers once the signed-in user's scores unlock.
+        .friendProfileHost()
+        .environment(\.nightScoresVisible, showScores)
     }
 
     private func loadInviteCode() async {
@@ -451,12 +459,20 @@ struct FeedPostCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 9) {
-                AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
+                // The avatar and the byline open the author's profile. Sample cards have no author.
+                ProfileLink(ref: authorRef) {
+                    AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
+                }
                 VStack(alignment: .leading, spacing: 1) {
-                    (Text(post.who).fontWeight(.bold) +
-                     Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
-                        .font(Theme.body).foregroundColor(Theme.text)
-                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    ProfileLink(ref: authorRef) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            (Text(post.who).fontWeight(.bold) +
+                             Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
+                                .font(Theme.body).foregroundColor(Theme.text)
+                                .multilineTextAlignment(.leading)
+                            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        }
+                    }
                     if !post.tagged.isEmpty {
                         FeedTaggedRow(friends: post.tagged)
                             .foregroundColor(Theme.textSecondary)
@@ -538,6 +554,13 @@ struct FeedPostCard: View {
         }
     }
 
+    /// Who a tap on the byline opens. Nil for example content, which has no real author.
+    private var authorRef: FriendRef? {
+        guard !isSample, let ownerId = post.ownerId else { return nil }
+        return FriendRef(id: ownerId, username: post.who == "someone" ? "" : post.who,
+                         avatarURL: post.avatarURL)
+    }
+
     private var shareData: ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
@@ -584,11 +607,17 @@ struct FeedTaggedRow: View {
         HStack(spacing: 6) {
             Image(systemName: "person.2.fill").imageScale(.small)
             ForEach(friends.prefix(Self.shown)) { friend in
-                HStack(spacing: 3) {
-                    AvatarView(url: friend.avatarURL,
-                               initial: String(friend.username.prefix(1)).uppercased(),
-                               size: 16, bg: Color(.systemGray2))
-                    Text(friend.username).lineLimit(1)
+                // Each tagged friend opens their profile.
+                ProfileLink(ref: FriendRef(id: friend.id, username: friend.username,
+                                           avatarURL: friend.avatarURL)) {
+                    HStack(spacing: 3) {
+                        AvatarView(url: friend.avatarURL,
+                                   initial: String(friend.username.prefix(1)).uppercased(),
+                                   size: 16, bg: Color(.systemGray2))
+                        Text(friend.username).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(friend.username)
                 }
             }
             if friends.count > Self.shown {
@@ -596,7 +625,8 @@ struct FeedTaggedRow: View {
             }
         }
         .font(.caption)
-        .accessibilityElement(children: .ignore)
+        // The names stay reachable one by one, now that each is a button.
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Tagged: " + friends.map { $0.username }.joined(separator: ", "))
     }
 }
@@ -742,6 +772,8 @@ struct ThrowbackCard: View {
 struct SuggestedRow: View {
     let suggested: [SBProfile]
     @Binding var following: Set<String>
+    /// Private accounts asked but not answered yet.
+    @State private var requested: Set<String> = []
 
     var body: some View {
         if suggested.isEmpty {
@@ -753,7 +785,7 @@ struct SuggestedRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(suggested) { user in
-                            SuggestedCard(user: user, isFollowing: following.contains(user.id)) {
+                            SuggestedCard(user: user, state: state(for: user.id)) {
                                 toggle(user)
                             }
                         }
@@ -764,18 +796,43 @@ struct SuggestedRow: View {
             .background(Theme.surface)
             .cornerRadius(Theme.radiusLG)
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+            .task(id: suggested.map { $0.id }) {
+                requested = (try? await SupabaseAPI.shared.requestedAmong(suggested.map { $0.id })) ?? []
+            }
+            // A follow made on someone's profile page shows on their card here too.
+            .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+                guard let change = followStateChange(note),
+                      suggested.contains(where: { $0.id == change.userId }) else { return }
+                setState(change.state, for: change.userId)
+            }
         }
+    }
+
+    private func state(for userId: String) -> FollowState {
+        if following.contains(userId) { return .following }
+        return requested.contains(userId) ? .requested : .none
+    }
+
+    private func setState(_ state: FollowState, for userId: String) {
+        if state == .following {
+            if !following.contains(userId) { following.insert(userId) }
+        } else if following.contains(userId) {
+            following.remove(userId)
+        }
+        if state == .requested { requested.insert(userId) } else { requested.remove(userId) }
     }
 
     private func toggle(_ user: SBProfile) {
         Task {
             do {
-                if following.contains(user.id) {
+                switch state(for: user.id) {
+                case .following:
                     try await SupabaseAPI.shared.unfollow(user.id)
-                    following.remove(user.id)
-                } else {
-                    try await SupabaseAPI.shared.follow(user.id)
-                    following.insert(user.id)
+                    setState(.none, for: user.id)
+                case .requested:
+                    setState(try await SupabaseAPI.shared.cancelFollowRequest(to: user.id), for: user.id)
+                case .none:
+                    setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
                 }
             } catch { /* ignore */ }
         }
@@ -784,22 +841,28 @@ struct SuggestedRow: View {
 
 struct SuggestedCard: View {
     let user: SBProfile
-    let isFollowing: Bool
+    let state: FollowState
     let onTap: () -> Void
     var body: some View {
         VStack(spacing: Theme.spaceSM) {
-            AvatarView(url: user.avatarUrl,
-                       initial: String(user.username.prefix(1)).uppercased(),
-                       size: 52, bg: Theme.accent)
-            Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                .lineLimit(1)
+            // The avatar and name open their profile.
+            ProfileLink(ref: FriendRef(user)) {
+                VStack(spacing: Theme.spaceSM) {
+                    AvatarView(url: user.avatarUrl,
+                               initial: String(user.username.prefix(1)).uppercased(),
+                               size: 52, bg: Theme.accent)
+                    Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .lineLimit(1)
+                }
+            }
             Button(action: onTap) {
-                Text(isFollowing ? "Following" : "Follow")
+                Text(state == .following ? "Following" : (state == .requested ? "Requested" : "Follow"))
                     .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(isFollowing ? Theme.textSecondary : Theme.onAccent)
-                    .padding(.horizontal, 14).padding(.vertical, 5)
-                    .background(isFollowing ? Theme.border : Theme.accent)
+                    .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
+                    .background(state == .none ? Theme.accent : Theme.border)
                     .cornerRadius(Theme.radiusLG)
             }
         }

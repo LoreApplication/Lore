@@ -290,6 +290,16 @@ struct FriendChip: View {
     var onRemove: (() -> Void)? = nil
 
     var body: some View {
+        if onRemove == nil {
+            // A read-only chip opens that friend's profile. One with a remove button is
+            // being edited, so it stays a plain chip.
+            ProfileLink(ref: FriendRef(friend)) { chip }
+        } else {
+            chip
+        }
+    }
+
+    private var chip: some View {
         HStack(spacing: 5) {
             FriendAvatar(friend: friend, size: 20)
             Text("@\(friend.username)")

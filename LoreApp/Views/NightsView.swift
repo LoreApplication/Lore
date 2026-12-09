@@ -133,6 +133,9 @@ struct NightsView: View {
         .sheet(isPresented: $showSearch) {
             SearchView(model: model, isPresented: $showSearch)
         }
+        // A tagged friend's profile, opened from a night here or from Edit night, shows
+        // their nights with numbers once your own scores unlock, like the feed does.
+        .environment(\.nightScoresVisible, showScores)
     }
 
     @State private var shareNightId: String? = nil

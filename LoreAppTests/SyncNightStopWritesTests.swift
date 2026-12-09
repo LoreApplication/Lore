@@ -11,7 +11,7 @@ final class SyncNightStopWritesTests: XCTestCase {
     private let second = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
     private let third = "cccccccc-cccc-cccc-cccc-cccccccccccc"
 
-    private func stop(_ id: String, name: String, category: Category = .dinner,
+    private func stop(_ id: String, name: String, category: LoreCore.Category = .dinner,
                       bucket: Bucket? = .loved, rank: Int? = 0, highlight: Bool = false,
                       minutes: Int? = nil, lat: Double? = nil, lng: Double? = nil) -> SyncStop {
         SyncStop(id: id, name: name, category: category, subtype: "Ramen", area: "Mission",

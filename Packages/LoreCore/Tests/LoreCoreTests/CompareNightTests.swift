@@ -24,9 +24,21 @@ final class CompareNightTests: XCTestCase {
 
     func testUnranked() {
         XCTAssertEqual(compareVerdict(me: side("You", nil, me: true), friend: side("Sam", .loved)),
-                       "You haven't ranked it yet.")
+                       "You haven't ranked yet.")
         XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: side("Sam", nil)),
-                       "Sam hasn't ranked it yet.")
+                       "Sam hasn't ranked yet.")
+    }
+
+    /// A tagged friend who hasn't ranked (compare_night's row with no night): no place, no
+    /// bucket, and the card says so in the same words as the verdict line.
+    func testNotRankedYet() {
+        let sam = CompareSide(name: "Sam", position: nil, bucket: nil, isMe: false)
+        XCTAssertFalse(sam.hasRanked)
+        XCTAssertTrue(side("Sam", .fine, nil).hasRanked)
+        XCTAssertTrue(side("Sam", nil, 3).hasRanked)
+        XCTAssertEqual(compareNotRankedCaption(isMe: false), "Hasn't ranked yet")
+        XCTAssertEqual(compareNotRankedCaption(isMe: true), "Haven't ranked yet")
+        XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: sam), "Sam hasn't ranked yet.")
     }
 
     func testPositionLabel() {

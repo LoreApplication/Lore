@@ -1623,6 +1623,14 @@ final class SupabaseAPI {
         return out
     }
 
+    /// Sets only who a night was with ("Who was there?"), leaving title and date as they are.
+    func updateNightPerson(id: String, person: String) async throws {
+        _ = try await call("/rest/v1/nights", method: "PATCH",
+                           params: ["id": "eq.\(id)"],
+                           body: ["person": person],
+                           prefer: "return=minimal")
+    }
+
     func updateNight(id: String, title: String, person: String, date: String) async throws {
         _ = try await call("/rest/v1/nights", method: "PATCH",
                            params: ["id": "eq.\(id)"],

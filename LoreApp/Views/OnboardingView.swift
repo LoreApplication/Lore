@@ -95,10 +95,11 @@ struct OnboardingView: View {
 
     private static let exampleDB: AppDatabase = {
         var db = AppDatabase()
-        db.items["example-1"] = Venue(id: "example-1", name: "La Taqueria",
-                                      category: .dinner, eveningId: "example")
-        db.items["example-2"] = Venue(id: "example-2", name: "El Techo",
-                                      category: .drinks, eveningId: "example")
+        // Real NYC spots: Lore launches in New York.
+        db.items["example-1"] = Venue(id: "example-1", name: "Los Tacos No. 1",
+                                      category: .dinner, eveningId: "example", area: "Chelsea")
+        db.items["example-2"] = Venue(id: "example-2", name: "Westlight",
+                                      category: .drinks, eveningId: "example", area: "Williamsburg")
         db.highlights = ["example-2"]
         return db
     }()

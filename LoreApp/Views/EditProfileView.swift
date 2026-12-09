@@ -38,6 +38,7 @@ struct EditProfileView: View {
                                         .clipShape(Circle())
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                                 }
+                                .accessibilityLabel("Change photo")
                             }
                             Text("Change photo").font(Theme.body).fontWeight(.semibold)
                                 .foregroundColor(Theme.accent)

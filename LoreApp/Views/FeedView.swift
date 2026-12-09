@@ -493,6 +493,7 @@ struct FeedPostCard: View {
                         .background(Theme.background)
                         .clipShape(Circle())
                 }
+                .accessibilityLabel("Share night")
                 // Report or block. Shows nothing on your own nights and on sample cards.
                 if let nightId = post.nightId, let ownerId = post.ownerId {
                     ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))

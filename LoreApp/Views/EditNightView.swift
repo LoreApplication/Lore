@@ -171,6 +171,7 @@ struct EditNightView: View {
                                 Image(systemName: "plus").foregroundColor(Theme.background)
                                     .frame(width: 46, height: 46).background(Theme.text).cornerRadius(Theme.radiusMD)
                             }
+                            .accessibilityLabel("Add stop")
                         }
 
                         // Search results

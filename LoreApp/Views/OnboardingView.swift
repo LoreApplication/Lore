@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// First-run state. Kept per account on this device, so a second account still gets the intro.
 enum Onboarding {

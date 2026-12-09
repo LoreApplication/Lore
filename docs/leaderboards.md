@@ -61,11 +61,12 @@ Two boards. A chip at the top switches between them.
 
 | File | What it holds |
 |---|---|
-| `LoreApp/Leaderboard.swift` | The sort (`Leaderboard.standings`), the totals, and `LeaderboardModel`, which loads them |
+| `Packages/LoreCore/Sources/LoreCore/Leaderboard.swift` | The sort (`Leaderboard.standings`), the totals, and the row type `SBLeaderboardNight` |
+| `LoreApp/Leaderboard.swift` | `LeaderboardModel`, which loads them |
 | `LoreApp/Views/FriendLeaderboardView.swift` | The sheet and its rows |
 | `LoreApp/Views/ProfileView.swift` | The Profile row that opens it |
 | `LoreApp/SupabaseAPI.swift` | `fetchLeaderboardProfiles` and `fetchLeaderboardNights`, at the end of the file |
-| `LoreAppTests/LeaderboardTests.swift` | Tests for the sort, ties, the 10-night threshold, and that you stay on the board |
+| `Packages/LoreCore/Tests/LoreCoreTests/LeaderboardTests.swift` | Tests for the sort, ties, the 10-night threshold, and that you stay on the board (`swift test --package-path Packages/LoreCore`) |
 
 ## Limits
 

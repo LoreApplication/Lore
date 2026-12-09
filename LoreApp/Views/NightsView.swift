@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct NightsView: View {
     @ObservedObject var model: AppModel

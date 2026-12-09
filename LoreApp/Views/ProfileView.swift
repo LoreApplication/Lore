@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct ProfileView: View {
     @ObservedObject var model: AppModel

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct SectionLabel: View {
     let n: Int

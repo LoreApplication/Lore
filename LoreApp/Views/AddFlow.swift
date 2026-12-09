@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct AddFlowView: View {
     @ObservedObject var model: AppModel

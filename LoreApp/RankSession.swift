@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import LoreCore
 
 struct StopDraft: Identifiable {
     let tmpId: String
@@ -29,15 +30,6 @@ struct FlowState {
     var stops: [StopDraft] = []
     var photos: [UIImage] = []
     var result: RevealResult? = nil
-}
-
-struct RevealStopInfo {
-    let name: String
-    let category: Category
-    let subtype: String?
-    let score: Double?
-    let highlight: Bool
-    let bucket: Bucket?
 }
 
 struct RevealResult {
@@ -362,31 +354,4 @@ final class RankSession: ObservableObject {
     }
 }
 
-/// Stops to show at the end of ranking. A night can still name a stop that was removed;
-/// those ids are skipped instead of crashing.
-func revealStops(stopIds: [String], items: [String: Venue], highlights: Set<String>,
-                 scores: [String: Double]) -> [RevealStopInfo] {
-    stopIds.compactMap { sid in
-        guard let v = items[sid] else { return nil }
-        return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
-                               score: scores[sid], highlight: highlights.contains(sid),
-                               bucket: v.bucket)
-    }
-}
-
-/// Names for the compare card. Missing stops are left off the card.
-func stopSummaryLines(stopIds: [String], items: [String: Venue],
-                      highlights: Set<String>) -> [(name: String, category: Category, highlight: Bool)] {
-    stopIds.compactMap { sid in
-        guard let v = items[sid] else { return nil }
-        return (v.name, v.category, highlights.contains(sid))
-    }
-}
-
-/// Weighted average of a night's stop scores. Starred stops count `highlightWeight`,
-/// others `unhighlightedWeight`.
-func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: RankingConfig = .standard) -> Double {
-    guard let ev = work.evenings[eveningId] else { return 0 }
-    let scores = venueScoresFor(work, config: config)
-    return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
-}
+// `revealStops`, `stopSummaryLines` and `aggregateFor` live in LoreCore (RankSessionHelpers.swift).

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// Search across your nights and places. Night matches scan title, person, and
 /// each stop's name/area; place matches scan name/area/subtype/category. Results

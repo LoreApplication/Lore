@@ -30,7 +30,7 @@ struct RankStepView: View {
                     name: session.mode == "triage" ? session.curName : session.flowTitle,
                     isEvening: session.mode == "eveningTriage",
                     person: session.flowPerson,
-                    hint: session.mode == "eveningTriage"
+                    hint: session.mode == "eveningTriage" && !session.newStops.isEmpty
                         ? (session.stopScoresVisible
                             ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
                             : "You've ranked the stops — but a night is more than its parts.")

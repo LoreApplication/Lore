@@ -68,6 +68,7 @@
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
 		SVFAIL022FF7600100395BE1 /* SaveFailureMessageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVFAIL012FF7600100395BE1 /* SaveFailureMessageTests.swift */; };
+		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -146,6 +147,7 @@
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
 		SVFAIL012FF7600100395BE1 /* SaveFailureMessageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveFailureMessageTests.swift; sourceTree = "<group>"; };
+		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -232,6 +234,7 @@
 				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				SVFAIL012FF7600100395BE1 /* SaveFailureMessageTests.swift */,
+				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -435,6 +438,7 @@
 				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				SVFAIL022FF7600100395BE1 /* SaveFailureMessageTests.swift in Sources */,
+				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

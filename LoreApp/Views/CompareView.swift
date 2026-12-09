@@ -1,0 +1,180 @@
+import SwiftUI
+import LoreCore
+
+// Compare with friends: you and the friends who were there each ranked the same night.
+// Approved mockup "Compare with friends" (Dec 9). Data: compare_night(p_night_id), which
+// returns the owner's night and each tagged friend's linked copy (nights.tagged_from_night_id).
+
+/// Your own rankings of nights friends tagged you in: original night id -> your copy's id.
+enum RankedCopies {
+    private static let key = "lore.rankedCopies"
+    private static var all: [String: String] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    }
+    static func copy(of source: String) -> String? { all[source.lowercased()] }
+    static func source(of copy: String) -> String? {
+        all.first { $0.value.lowercased() == copy.lowercased() }?.key
+    }
+    static func record(source: String, copy: String) {
+        var map = all
+        map[source.lowercased()] = copy.lowercased()
+        UserDefaults.standard.set(map, forKey: key)
+    }
+}
+
+/// A feed card asks the root view to open the add flow for "Rank it too".
+final class RankTooRouter: ObservableObject {
+    static let shared = RankTooRouter()
+    @Published var request: FeedPost? = nil
+}
+
+extension FlowState {
+    /// Starts ranking a friend's night as your own: same title, date and stops, linked back to it.
+    /// Goes straight to ranking; there is nothing to log.
+    init(rankingTaggedNight post: FeedPost) {
+        self.init()
+        phase = "rank"
+        title = post.title
+        person = post.who == "someone" ? "" : post.who
+        date = post.nightDate.map { String($0.prefix(10)) } ?? todayLabel()
+        stops = post.stops.enumerated().map { i, s in
+            StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category, highlight: false,
+                      subtype: s.subtype, timeMinutes: s.timeMinutes ?? defaultStopTime(i))
+        }
+        taggedFromNightId = post.nightId
+    }
+}
+
+struct CompareView: View {
+    /// The original night (the owner's), whoever is looking.
+    let sourceNightId: String
+    let title: String
+    let dateLabel: String
+    @Binding var isPresented: Bool
+
+    @State private var sides: [CompareSide] = []
+    @State private var loading = true
+    @State private var loadError: String? = nil
+    @State private var shareImage: UIImage? = nil
+    @State private var sharing = false
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var me: CompareSide? { sides.first { $0.isMe } }
+    private var friends: [CompareSide] { sides.filter { !$0.isMe } }
+
+    var body: some View {
+        VStack(spacing: Theme.spaceSM) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    StepHeader(title: title, sub: subtitle, onClose: { isPresented = false })
+                    content
+                }
+            }
+            if me != nil && !friends.isEmpty {
+                PrimaryButton(title: "Share the comparison") {
+                    shareImage = render()
+                    sharing = shareImage != nil
+                }
+            }
+        }
+        .padding(18)
+        .background(Theme.background.ignoresSafeArea())
+        .task { await load() }
+        .sheet(isPresented: $sharing) {
+            if let img = shareImage { ShareSheet(items: [img]) }
+        }
+    }
+
+    private var subtitle: String {
+        let names = friends.map(\.name)
+        let who = names.isEmpty ? "" : "you and \(personFromNames(names)) were there"
+        return [dateLabel, who].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading && sides.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+        } else if let loadError, sides.isEmpty {
+            Text("Couldn't load the comparison. \(loadError)")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else if friends.isEmpty {
+            Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else {
+            CompareCards(sides: sides)
+        }
+    }
+
+    private func load() async {
+        loading = true
+        do {
+            let rows = try await SupabaseAPI.shared.compareNight(nightId: sourceNightId)
+            sides = compareSides(rows: rows.map { (userId: $0.userId, name: $0.shownName,
+                                                  rankIndex: $0.rankIndex, bucket: $0.bucket) },
+                                 myId: SupabaseAPI.shared.userId ?? "")
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+        }
+        loading = false
+    }
+
+    @MainActor
+    private func render() -> UIImage? {
+        let content = VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text(title).font(Theme.title).foregroundColor(Theme.text)
+            CompareCards(sides: sides)
+            Text("Lore").font(Theme.title).foregroundColor(Theme.text)
+        }
+        .frame(width: 360)
+        .padding(Theme.spaceXL)
+        .background(Theme.background)
+        .environment(\.colorScheme, colorScheme)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = displayScale
+        return renderer.uiImage
+    }
+}
+
+/// Two-column cards, you first, then one verdict line per friend.
+struct CompareCards: View {
+    let sides: [CompareSide]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: Theme.spaceMD),
+                                GridItem(.flexible(), spacing: Theme.spaceMD)],
+                      spacing: Theme.spaceMD) {
+                ForEach(Array(sides.enumerated()), id: \.offset) { _, side in card(side) }
+            }
+            if let me = sides.first(where: \.isMe) {
+                ForEach(Array(sides.filter { !$0.isMe }.enumerated()), id: \.offset) { _, friend in
+                    Text(compareVerdict(me: me, friend: friend))
+                        .font(Theme.body).foregroundColor(Theme.text)
+                }
+            }
+        }
+    }
+
+    private func card(_ side: CompareSide) -> some View {
+        let label = side.bucket.map { band(for: $0) }
+        return VStack(spacing: Theme.spaceXS) {
+            Text(side.isMe ? "You" : side.name)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+            Text(comparePositionLabel(side.position))
+                .font(side.position == nil ? Theme.body : Theme.display)
+                .foregroundColor(side.isMe ? Theme.accent : Theme.text)
+            if let label {
+                Text(label.label).font(Theme.caption).fontWeight(.semibold).foregroundColor(label.color)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
+            .stroke(side.isMe ? Theme.accent : Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}

@@ -30,6 +30,8 @@ struct FlowState {
     var stops: [StopDraft] = []
     var photos: [UIImage] = []
     var result: RevealResult? = nil
+    /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
+    var taggedFromNightId: String? = nil
 }
 
 struct RevealResult {

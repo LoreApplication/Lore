@@ -13,6 +13,15 @@ struct NightRecapView: View {
     @State private var loadingPhotos = true
     @State private var showShareCard = false
     @State private var showEdit = false
+    @State private var showCompare = false
+
+    /// The original night to compare on: this one, or the friend's night it was ranked from.
+    /// Only shown when someone else could have ranked it (it has tags, or it's a copy).
+    private var compareSourceId: String? {
+        if let source = RankedCopies.source(of: eveningId) { return source }
+        guard SupabaseAPI.isUUID(eveningId), !(model.db.nightTags[eveningId] ?? []).isEmpty else { return nil }
+        return eveningId
+    }
 
     private var ev: Evening? { model.db.evenings[eveningId] }
 
@@ -50,6 +59,12 @@ struct NightRecapView: View {
             .task { await loadPhotos() }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
+            }
+            .sheet(isPresented: $showCompare) {
+                if let source = compareSourceId {
+                    CompareView(sourceNightId: source, title: ev?.title ?? "",
+                                dateLabel: formatDateLabel(ev?.date ?? ""), isPresented: $showCompare)
+                }
             }
             .sheet(isPresented: $showEdit) {
                 EditNightView(eveningId: eveningId, model: model, isPresented: $showEdit)
@@ -132,6 +147,13 @@ struct NightRecapView: View {
     private func actions(_ ev: Evening) -> some View {
         VStack(spacing: 10) {
             PrimaryButton(title: "Share this night") { showShareCard = true }
+            if compareSourceId != nil {
+                Button(action: { showCompare = true }) {
+                    Text("Compare with friends")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                }
+            }
             Button(action: { showEdit = true }) {
                 Text("Edit night")
                     .font(.system(size: 14.5, weight: .semibold))

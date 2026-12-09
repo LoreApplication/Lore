@@ -1103,6 +1103,14 @@ final class SupabaseAPI {
         }
     }
 
+    /// Everyone who ranked a shared night: the owner's row and each tagged friend's linked copy.
+    /// Pass the original night's id. Empty for local-only ids.
+    func compareNight(nightId: String) async throws -> [SBCompareRow] {
+        guard SupabaseAPI.isUUID(nightId) else { return [] }
+        let data = try await call("/rest/v1/rpc/compare_night", method: "POST", body: ["p_night_id": nightId])
+        return try decode([SBCompareRow].self, data)
+    }
+
     /// Tags friends on the whole night after it's saved ("Who was there?" after the reveal).
     /// Returns a line to show when the tags didn't reach the server.
     func addNightTags(friendIds: [String], nightId: String) async -> String? {
@@ -1157,7 +1165,8 @@ final class SupabaseAPI {
     /// Returns lines for things that didn't save even though the night did (tagged friends).
     @discardableResult
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws -> [String] {
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String? = nil) async throws -> [String] {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
         let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
@@ -1174,6 +1183,8 @@ final class SupabaseAPI {
             if let s = score, s.isFinite { nb["score"] = s }
             if let b = bucket { nb["bucket"] = b.rawValue }
             if let r = rankIndex { nb["rank_index"] = r }
+            // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
+            if let source = taggedFromNightId, SupabaseAPI.isUUID(source) { nb["tagged_from_night_id"] = source }
             missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
             nightSaved = true
             if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
@@ -3211,5 +3222,31 @@ extension SupabaseAPI {
             }
         }
         return rows
+    }
+}
+
+/// One row of `compare_night(p_night_id)`.
+struct SBCompareRow: Decodable, Equatable {
+    let userId: String
+    let username: String
+    let displayName: String?
+    let avatarUrl: String?
+    let nightId: String
+    let bucket: String?
+    let rankIndex: Int?
+    let isOwner: Bool
+    enum CodingKeys: String, CodingKey {
+        case username, bucket
+        case userId = "user_id"
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case nightId = "night_id"
+        case rankIndex = "rank_index"
+        case isOwner = "is_owner"
+    }
+
+    var shownName: String {
+        if let d = displayName, !d.isEmpty { return d }
+        return username
     }
 }

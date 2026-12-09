@@ -1,0 +1,57 @@
+import Foundation
+
+// Compare with friends: how each person who was there ranked the same night.
+
+/// One person's take on a shared night.
+public struct CompareSide: Equatable {
+    public let name: String
+    /// 1-based place in that person's own ranked nights. Nil when not ranked.
+    public let position: Int?
+    public let bucket: Bucket?
+    public let isMe: Bool
+
+    public init(name: String, position: Int?, bucket: Bucket?, isMe: Bool) {
+        self.name = name
+        self.position = position
+        self.bucket = bucket
+        self.isMe = isMe
+    }
+}
+
+/// One line comparing your take with a friend's, by bucket (Loved / Fine / Meh).
+public func compareVerdict(me: CompareSide, friend: CompareSide) -> String {
+    guard let mine = me.bucket else { return "You haven't ranked it yet." }
+    guard let theirs = friend.bucket else { return "\(friend.name) hasn't ranked it yet." }
+    if mine == theirs {
+        switch mine {
+        case .loved: return "You and \(friend.name) both loved it."
+        case .fine: return "You and \(friend.name) both thought it was fine."
+        case .meh: return "Neither you nor \(friend.name) loved it."
+        }
+    }
+    return mine.rank < theirs.rank
+        ? "You liked it more than \(friend.name) did."
+        : "\(friend.name) liked it more than you did."
+}
+
+/// "#4" for a rank, "Not ranked" without one.
+public func comparePositionLabel(_ position: Int?) -> String {
+    position.map { "#\($0)" } ?? "Not ranked"
+}
+
+/// The sides to show, you first, then friends in the order the server returned them.
+/// Rows for someone other than `myId` count as friends; a row for you is used once.
+public func compareSides(rows: [(userId: String, name: String, rankIndex: Int?, bucket: String?)],
+                         myId: String) -> [CompareSide] {
+    var me: CompareSide? = nil
+    var friends: [CompareSide] = []
+    var seen = Set<String>()
+    for r in rows {
+        guard seen.insert(r.userId.lowercased()).inserted else { continue }
+        let side = CompareSide(name: r.name, position: r.rankIndex.map { $0 + 1 },
+                               bucket: r.bucket.flatMap(Bucket.init(rawValue:)),
+                               isMe: r.userId.lowercased() == myId.lowercased())
+        if side.isMe { me = side } else { friends.append(side) }
+    }
+    return (me.map { [$0] } ?? []) + friends
+}

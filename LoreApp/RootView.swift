@@ -157,8 +157,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = []) {
+    func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
+                taggedFromNightId: String? = nil) {
         db = next
+        if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
         syncingNights.insert(addedId)
         localEditCount += 1
         justAdded = addedId
@@ -190,7 +192,8 @@ final class AppModel: ObservableObject {
                 do {
                     messages += try await SupabaseAPI.shared.syncNight(
                         id: addedId, title: ev.title, person: ev.person, date: ev.date,
-                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops)
+                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops,
+                        taggedFromNightId: taggedFromNightId)
                     nightSaved = true
                 } catch let e as RankingColumnsMissingError {
                     nightSaved = true
@@ -358,6 +361,11 @@ struct RootView: View {
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
     @State private var showAddFlow = false
+    /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
+    @State private var addPrefill: FlowState? = nil
+    @ObservedObject private var rankToo = RankTooRouter.shared
+    /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
+    @State private var compareSource: FeedPost? = nil
     @State private var showDebrief = false
     @State private var showOnboarding = false
     @State private var debriefEditId: String? = nil
@@ -393,14 +401,26 @@ struct RootView: View {
                 TabBarView(tab: $tab, onAdd: { showAddFlow = true })
             }
         }
+        .onChange(of: rankToo.request?.id) { _, id in
+            guard id != nil, let post = rankToo.request else { return }
+            rankToo.request = nil
+            Task { @MainActor in await openRankToo(post) }
+        }
+        .sheet(item: $compareSource) { post in
+            CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                        dateLabel: post.dateLabel ?? "",
+                        isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
+        }
         .sheet(isPresented: $showAddFlow, onDismiss: {
+            addPrefill = nil
             if didLogNight {
                 didLogNight = false
                 tab = .profile
                 profilePath = [.nights]
             }
         }) {
-            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
+            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
+                        prefill: addPrefill)
         }
         .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
@@ -486,6 +506,22 @@ struct RootView: View {
     }
 
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
+    /// "Rank it too": if you already ranked this night (another device, a reinstall), compare
+    /// instead of making a second copy. Otherwise rank it as your own night, linked to theirs.
+    @MainActor
+    private func openRankToo(_ post: FeedPost) async {
+        guard let source = post.nightId else { return }
+        let me = SupabaseAPI.shared.userId?.lowercased()
+        if let rows = try? await SupabaseAPI.shared.compareNight(nightId: source),
+           let mine = rows.first(where: { !$0.isOwner && $0.userId.lowercased() == me }) {
+            RankedCopies.record(source: source, copy: mine.nightId)
+            compareSource = post
+            return
+        }
+        addPrefill = FlowState(rankingTaggedNight: post)
+        showAddFlow = true
+    }
+
     private func markMorningDebriefShown() {
         guard let key = morningDebriefKey else { return }
         UserDefaults.standard.set(localDayStamp(), forKey: key)

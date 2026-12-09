@@ -55,7 +55,8 @@ struct RankStepView: View {
                 stageTags()
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
                 stageStopPhotos()
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos)
+                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                             taggedFromNightId: flow.taggedFromNightId)
                 flow.result = result
                 flow.phase = "reveal"
             }

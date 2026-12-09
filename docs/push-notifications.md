@@ -127,7 +127,53 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 - **No rate limit.** Someone who logs five nights in a row sends their followers five notifications.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
-- **Private accounts** (#43, open): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
+- **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
+
+## Copy library (for review)
+
+Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261209060000_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
+
+### Rules for any push copy
+
+- **The promise.** The in-app card says "Only about people you follow. Nothing else." The Settings footer says "Lore tells you when someone you follow logs a night or tags you in one." A push that isn't about someone the person follows (reminders, recaps, weekend prompts) breaks that promise. Change the card and the footer first, and give those pushes their own switch. There is no in-app switch today, only iOS Settings.
+- **Names.** Lore has no first name. Use `{username}`, as typed and lowercase, like today's "maya logged a night". `display_name` is optional and often empty. The Consultant's `{firstName}` is written as `{username}` below.
+- **Only real events.** The Consultant's own rule, and the right one: a push can only claim something the database recorded.
+- **Length.** The Consultant's 90-character cap (title plus body, after substitution) is a good target for lock screens. Today's body is the night's title, clipped at 140, so it can go past 90. Clipping to fit is a function change.
+- **Lock screen.** Today's body shows the night's title. People who want less on the lock screen can use iOS's "Show Previews".
+
+### Exists today
+
+| Trigger | Today's copy | Alternates (Consultant, accurate) | Not used |
+|---|---|---|---|
+| Someone you follow logs a night (`friend_night`) | **{username} logged a night** / {night title} | — (the Consultant had no line for this) | |
+| Someone you follow tags you in a night (`night_tag`) | **{username} tagged you in a night** / {night title} | 05 **You were there** / {username} tagged you in a night. · 06 **A familiar story** / {username} added you to the night. · 07 **One for the group** / You've been tagged in a new night. | 08 "{username} shared a memory with you" doesn't say it's a tag. |
+
+Keeping today's copy is the recommendation. The night's title as the body tells you which night it was, and the Consultant's alternates drop it. 07 is the option if lock-screen privacy matters more: it doesn't name the tagger.
+
+### Proposed (no trigger exists)
+
+Each of these needs new server work. None of the data or functions below exist on `main` unless the row says so. Most also break the promise above.
+
+| Trigger | Consultant lines worth keeping | What it would take | Breaks the promise? |
+|---|---|---|---|
+| Invite accepted | 25 **They're in** / {username} accepted your invite. · 26 **Invite well spent** / {username} is officially on Lore. | A trigger on `invites` (written by `redeem_invite`). The new person already follows the inviter automatically, so this could honestly say "{username} joined with your invite and is following you." Drop 28 "You and {username} are now connected": the follow goes one way only. Drop 27: it says the invite "made it", which is the wrong moment. | Yes: the inviter doesn't follow the new person yet. |
+| Friend joined | 01 **A familiar face** / {username} just joined Lore. | The server can't know who has your number: contacts are matched and not stored. It could only work for the inviter (see above) or by storing contacts, which the privacy policy says Lore doesn't do. Drop 02 to 04. | Yes |
+| Friend ranked one of your spots | 11 **Taste in common** / {username} visited one of your go-to spots. | A way to match the same place across two people's stops. Stops store a name, area and coordinates, but no place id. Drop 09 "ranked one of your favorites" (it isn't known which spots are someone's favorites in a way a push can claim) and 10 "Someone in your circle" (vague). The Consultant flagged this one too. | No, if the friend is someone you follow |
+| Streak reminder (Sunday) | 13 **A week in review** / Been out this week? Add it whenever you're ready. · 16 **Before the week ends** / Anything worth remembering from this week? | A scheduler (none exists: no pg_cron, no scheduled function), each person's time zone, and an opt-out. Profile shows weekly streaks ("Weeks in a row"), so the idea fits. Drop 15 "Keep your memories up to date, if you like" (says "memories", not "nights"). | Yes |
+| Weekly recap | — | There's no weekly recap on `main`. Drop 21 to 24 until there is one. | Yes |
+| Friday / Saturday | 31 **The weekend begins** / Somewhere familiar or somewhere new? · 34 **The usual, or something new?** / See what your friends have been loving. | A scheduler and a marketing opt-in. Drop 33 and 36 (no reason to open the app). | Yes |
+| Inactive two weeks | 38 **Still here** / Your favorite nights are right where you left them. · 40 **From your circle** / See what your friends have been up to lately. | A scheduler and a last-active date (not stored today). | Yes |
+
+### The Consultant's delivery rules, checked
+
+| Rule | Today |
+|---|---|
+| At most two non-transactional pushes a week; Friday or Saturday, not both; inactivity once per period | Today there are none, so this only matters once any of the proposed pushes ship. Adopt it as the cap. |
+| Batch joins; de-duplicate invite accepted and joined | Would apply to the proposed pushes. Today's two already de-duplicate: a tagged follower gets only the tag push, and `apns-collapse-id` is `night-<id>`. |
+| Local time, quiet hours | None. Pushes go out when the event happens. "No rate limit" under Things to know still applies. |
+| Respect opt-outs | iOS Settings only. No per-type switch. |
+| 90-character cap after substitution | Not enforced (title clipped at 140). |
+| Only claims backed by real events | Holds for the two that exist. |
 
 ## Undo
 

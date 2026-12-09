@@ -4,7 +4,7 @@ import Foundation
 /// `LoreApp.handleInvite` reads the code back out of the link, and signup checks it.
 /// Every place that sends an invite (share sheet, Messages) builds its text here.
 enum Invite {
-    static let baseURL = "https://lore.app/invite"
+    static let baseURL = "https://loreapplication.github.io/Lore/invite.html"
 
     static func link(code: String?) -> String {
         guard let code = code, !code.isEmpty else { return baseURL }

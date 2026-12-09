@@ -15,9 +15,10 @@ Migration: `supabase/migrations/20261208120000_friend_profiles.sql`
 
 ## Noah: what to run
 
+0. **Apply PR #62 first** (and `report_block`, which is already live). This file refuses to run without #62.
 1. Open the Supabase SQL editor for the Lore project. Open `supabase/migrations/20261208120000_friend_profiles.sql`, copy the **whole file**, paste it, and press Run. Run it as postgres, which is the editor's default.
 2. It is one transaction. If anything fails, nothing changes; send Ben the red error text. "canceling statement due to lock timeout" only means the database was busy: run it again.
-3. When it works, the result is a 10-row checklist. Read every line (next section).
+3. When it works, the result is a 11-row checklist. Read every line (next section).
 4. It is safe to run again at any time.
 
 ### Reading the checklist
@@ -34,6 +35,7 @@ Migration: `supabase/migrations/20261208120000_friend_profiles.sql`
 | 8 | A private account's photo files can't be signed by non-followers | `ok` |
 | 9 | People can switch their account to private | `ok` |
 | 10 | Night photo links | `ok`, or the NOTE below |
+| 11 | Blocking someone also cancels waiting follow requests | `ok` |
 
 What the other answers mean:
 
@@ -159,7 +161,8 @@ Sending a request gives no access at all. Only **Accept** does, or the owner swi
 
 ## Two things that depend on other branches
 
-- **`ben/report-block` (not merged).** Its trigger on `follows` refuses any follow written by someone other than the follower. Accepting a request is exactly that: A writes "B follows A". If both files are applied as they are, **Accept will fail**, and so will switching a private account back to public while requests are waiting. Whichever merges second needs a small fix in that trigger (let it pass when a waiting request from the follower to the caller exists). Also, blocking someone does not yet stop them sending you a follow request; that check belongs with the same fix.
+- **PR #62 (`claude/db-review`) must be applied first.** The follows trigger from `20261208091000_report_block.sql` refuses any follow written while someone else is signed in. Accepting a request is exactly that: A writes "B follows A". Without #62, **Accept fails**, and so does switching a private account back to public while requests are waiting. #62 keeps the block check and drops only that identity check. This file now checks for it and stops with a plain message ("Apply PR #62 ... first") before changing anything.
+- **Blocks.** `request_follow` refuses when either person has blocked the other, `friend_profile` returns no row in that case, blocking also deletes any waiting request between the two, and accepting or switching to public skips blocked people instead of failing.
 - **Row level security on the main tables.** See NOT ENFORCED above. Private accounts only turn on once `20261208050000_rls_policies.sql` is live.
 
 ## Undo

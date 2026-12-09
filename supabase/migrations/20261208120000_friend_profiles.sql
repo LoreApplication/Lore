@@ -14,6 +14,20 @@
 -- statement due to lock timeout", the database was busy for a moment: nothing
 -- changed, run it again.
 --
+-- Apply order: PR #62 (db-review fixes) FIRST. This file stops with a clear
+-- message if it has not been applied. Why: the follow check that came with
+-- blocking refuses any follow written while someone else is signed in, which is
+-- exactly what accepting a request does, so without #62 "Accept" and
+-- "switch back to public" always fail. #62 keeps the block check and drops
+-- only that identity check.
+--
+-- Block handling in this file (added in the "friend profiles fixes" PR):
+--   * request_follow refuses when either person has blocked the other.
+--   * friend_profile returns nothing when either person has blocked the other.
+--   * Blocking someone also deletes any waiting follow request between the two.
+--   * Accepting, or switching to public, skips anyone who is blocked either way
+--     instead of failing the whole call.
+--
 -- Until this is applied the app still works: following is immediate for
 -- everyone, as it is today, a friend's profile shows their name and photo
 -- only, and the Private account switch says "Private accounts aren't switched
@@ -121,6 +135,23 @@ begin
                    and tablename in ('users', 'follows', 'nights')
                    and tableowner <> current_user) then
     raise exception 'Run this as postgres (the SQL editor''s default), not %', current_user;
+  end if;
+
+  -- Blocks (20261208091000_report_block.sql) must be live: this file calls
+  -- lore_private.block_between and extends lore_private.blocks_remove_follows.
+  if to_regprocedure('lore_private.block_between(uuid,uuid)') is null
+     or to_regprocedure('lore_private.blocks_remove_follows()') is null then
+    raise exception 'Apply 20261208091000_report_block.sql first (lore_private.block_between / blocks_remove_follows are missing)';
+  end if;
+
+  -- PR #62 must be applied first. Without it the follows block trigger refuses
+  -- any follow written while another account is signed in, so
+  -- accept_follow_request and set_account_private(false) would always fail.
+  if exists (select 1
+             from pg_proc p
+             where p.oid = to_regprocedure('lore_private.follows_block_guard()')
+               and pg_get_functiondef(p.oid) ~* 'follower_id\s+is\s+distinct\s+from') then
+    raise exception 'Apply PR #62 (20261209050000_db_review_fixes.sql) first: lore_private.follows_block_guard still refuses follows written for someone else, which would make Accept fail. Nothing was changed.';
   end if;
 end $$;
 
@@ -459,6 +490,11 @@ begin
     raise exception 'That account is no longer there.' using errcode = 'P0002';
   end if;
 
+  -- Either of you has blocked the other: no follow, no request.
+  if lore_private.block_between(v_uid, p_target) then
+    raise exception 'You can''t follow this account.' using errcode = '42501';
+  end if;
+
   -- Already following: nothing to do, and no request should be left behind.
   if exists (select 1 from public.follows f
              where f.follower_id = v_uid and f.following_id = p_target) then
@@ -506,6 +542,11 @@ begin
   where r.requester_id = p_requester and r.target_id = v_uid;
 
   if not found then
+    return false;
+  end if;
+
+  -- Blocked since they asked: the request is gone (deleted above), no follow.
+  if lore_private.block_between(p_requester, v_uid) then
     return false;
   end if;
 
@@ -558,6 +599,7 @@ begin
     from public.follow_requests r
     where r.target_id = v_uid
       and exists (select 1 from public.users u where u.id = r.requester_id)
+      and not lore_private.block_between(r.requester_id, r.target_id)
       and not exists (select 1 from public.follows f
                       where f.follower_id = r.requester_id
                         and f.following_id = r.target_id)
@@ -568,6 +610,28 @@ begin
   end if;
 
   return p_private;
+end $$;
+
+-- Blocking someone also removes any follow request waiting between the two of
+-- you. Same function the blocks trigger already uses (20261208091000_report_block),
+-- with the follow_requests delete added; owner and grants are kept by
+-- create or replace.
+create or replace function lore_private.blocks_remove_follows()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+begin
+  delete from public.follows f
+  where (f.follower_id = new.blocker_id and f.following_id = new.blocked_id)
+     or (f.follower_id = new.blocked_id and f.following_id = new.blocker_id);
+
+  delete from public.follow_requests r
+  where (r.requester_id = new.blocker_id and r.target_id = new.blocked_id)
+     or (r.requester_id = new.blocked_id and r.target_id = new.blocker_id);
+
+  return null;
 end $$;
 
 -- One account, for the profile page: the same four public fields the
@@ -608,7 +672,8 @@ as $$
                  where r.requester_id = u.id and r.target_id = auth.uid())
   from public.users u
   where auth.uid() is not null
-    and u.id = p_user_id;
+    and u.id = p_user_id
+    and not lore_private.block_between(auth.uid(), u.id);
 $$;
 
 -- Signed-in people only. service_role gets EXECUTE too, for the dashboard; it
@@ -736,6 +801,12 @@ from (
          case when public.friend_profiles_enforced()
               then 'ok'
               else 'NOT YET: the switch answers "Private accounts aren''t switched on yet." until lines 3 to 6 all say ok.' end
+  union all
+  select 11, 'Blocking someone also cancels waiting follow requests',
+         case when exists (select 1 from pg_proc p
+                           where p.oid = to_regprocedure('lore_private.blocks_remove_follows()')
+                             and pg_get_functiondef(p.oid) ilike '%follow_requests%')
+              then 'ok' else 'MISSING: run this file again' end
   union all
   select 10, 'Night photo links',
          case when coalesce((select b.public from storage.buckets b where b.id = 'night-photos'), false)

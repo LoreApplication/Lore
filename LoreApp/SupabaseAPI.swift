@@ -253,6 +253,49 @@ func rankedStopRow(_ p: AddStopWithRankParams) -> [String: Any]? {
     return row
 }
 
+/// How `syncNight` writes a new night's stops. Index in `stops` is each stop's `sort_order`.
+struct NewNightStopWrites {
+    /// Ranked stops, in timeline order: each saved with its rank in one call,
+    /// `add_stop_with_rank` (through `SupabaseAPI.saveRankedNewStop`).
+    let ranked: [AddStopWithRankParams]
+    /// Anything else, as plain `stops` rows: a stop with no bucket or no category rank, or
+    /// every stop when the night was saved without rank columns (the server has none).
+    let rows: [[String: Any]]
+}
+
+/// Splits a new night's stops for `syncNight`. `rankingColumns` is false when the night's own
+/// insert found no rank columns on the server; then nothing goes through `add_stop_with_rank`
+/// (it needs them) and every row is sent as before, without rank.
+func newNightStopWrites(_ stops: [SyncStop], nightId: String, rankingColumns: Bool) -> NewNightStopWrites {
+    var ranked: [AddStopWithRankParams] = []
+    var rows: [[String: Any]] = []
+    for (i, s) in stops.enumerated() {
+        if rankingColumns, let bucket = s.bucket, let rank = s.categoryRank {
+            ranked.append(AddStopWithRankParams(
+                nightId: nightId, stopId: s.id, name: s.name, category: s.category,
+                subtype: s.subtype, area: s.area, highlight: s.highlight,
+                sortOrder: i, timeMinutes: s.timeMinutes,
+                latitude: s.latitude, longitude: s.longitude,
+                bucket: bucket, categoryRank: rank))
+        } else {
+            rows.append(stopRowBody(s, nightId: nightId, sortOrder: i, includeRanking: rankingColumns))
+        }
+    }
+    return NewNightStopWrites(ranked: ranked, rows: rows)
+}
+
+extension AddStopWithRankParams {
+    /// The same stop and rank with no coordinates, for a server without the
+    /// stop_coordinates migration (as `syncNight`'s row insert has always retried).
+    var withoutCoordinates: AddStopWithRankParams {
+        AddStopWithRankParams(nightId: nightId, stopId: stopId, name: name, category: category,
+                              subtype: subtype, area: area, highlight: highlight,
+                              sortOrder: sortOrder, timeMinutes: timeMinutes,
+                              latitude: nil, longitude: nil,
+                              bucket: bucket, categoryRank: categoryRank)
+    }
+}
+
 /// The server writes Edit Night makes. `SupabaseAPI` in the app; tests swap in a fake
 /// (`AppModel.editNightServer`) so nothing goes over the network.
 protocol EditNightServer {
@@ -1191,7 +1234,8 @@ final class SupabaseAPI {
     }
 
     /// Saves a new night and its stops, including bucket and rank order, then uploads
-    /// any staged stop photos and ticks matching want-to-try places.
+    /// any staged stop photos and ticks matching want-to-try places. Each ranked stop is saved
+    /// with its rank in one call, `add_stop_with_rank` (see `newNightStopWrites`).
     /// Throws `RankingColumnsMissingError` after saving if the server lacks the rank columns.
     /// Returns lines for things that didn't save even though the night did (tagged friends).
     @discardableResult
@@ -1220,9 +1264,24 @@ final class SupabaseAPI {
             }
 
             if !stops.isEmpty {
-                let sb: [[String: Any]] = stops.enumerated().map { i, s in
-                    stopRowBody(s, nightId: id, sortOrder: i, includeRanking: !missing)
+                let writes = newNightStopWrites(stops, nightId: id, rankingColumns: !missing)
+                // A ranked stop is saved with its rank in one call (add_stop_with_rank), so it
+                // never lands unranked. One call per stop, in timeline order; the first failure
+                // stops the rest and surfaces as NightSavedStopsFailedError.
+                for p in writes.ranked {
+                    do {
+                        do {
+                            try await saveRankedNewStop(p)
+                        } catch let err as Err where err.isMissingColumn && p.latitude != nil {
+                            // Only before the stop_coordinates migration: same stop and rank, no coordinates.
+                            try await saveRankedNewStop(p.withoutCoordinates)
+                        }
+                    } catch {
+                        throw NightSavedStopsFailedError(reason: error.localizedDescription,
+                                                         alsoFailed: warnings)
+                    }
                 }
+                let sb = writes.rows
                 let groups = Dictionary(grouping: sb) { $0.keys.sorted().joined(separator: ",") }
                 for key in groups.keys.sorted() {
                     do {

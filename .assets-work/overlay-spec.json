@@ -1,0 +1,16 @@
+{
+  "pills": [
+    {"name": "o1-log", "text": "Log your night.", "cy": 0.50},
+    {"name": "o2-stops", "text": "Every stop, in order.", "cy": 0.12},
+    {"name": "o3-which", "text": "Which was better?", "cy": 0.31},
+    {"name": "o4-landed", "text": "See where it landed.", "small": "Invite-only in NYC.", "cy": 0.69}
+  ],
+  "taps": [
+    {"name": "t1-plus", "sx": 660, "sy": 2560},
+    {"name": "t2-addstops", "sx": 660, "sy": 2636},
+    {"name": "t3-rank", "sx": 660, "sy": 2636},
+    {"name": "t4-loved", "sx": 330, "sy": 2292},
+    {"name": "t5-pick-nye", "sx": 660, "sy": 1400},
+    {"name": "t6-pick-lateshow", "sx": 660, "sy": 1888}
+  ]
+}

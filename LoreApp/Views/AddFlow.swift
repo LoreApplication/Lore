@@ -32,7 +32,30 @@ struct AddFlowView: View {
         .padding(18)
         .background(Theme.background)
         .interactiveDismissDisabled()
+        #if DEBUG
+        .onAppear { startDemo() }
+        #endif
     }
+
+    #if DEBUG
+    /// Demo mode: opens on the step asked for. In `preview` it walks through the
+    /// details and stops steps on a timer, for the App Preview recording.
+    private func startDemo() {
+        guard DemoMode.isOn, let f = DemoMode.initialFlow() else { return }
+        flow = f
+        guard DemoMode.screen == "preview" else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            flow.phase = "stops"
+            for stop in DemoData.nyeStops() {
+                try? await Task.sleep(nanoseconds: 550_000_000)
+                withAnimation { flow.stops.append(stop) }
+            }
+            try? await Task.sleep(nanoseconds: 850_000_000)
+            flow.phase = "rank"
+        }
+    }
+    #endif
 }
 
 // MARK: - Step 1: Details
@@ -250,6 +273,10 @@ struct StopsStepView: View {
                 .padding(.top, 14)
             }
         }
+        #if DEBUG
+        // Demo mode: keep the last stop and "Rank this night →" in frame.
+        .modifier(DemoStopsScrollAnchor())
+        #endif
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .alert("Couldn't save", isPresented: Binding(
             get: { bookmarkError != nil },

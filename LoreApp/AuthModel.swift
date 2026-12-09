@@ -9,6 +9,15 @@ final class AuthModel: ObservableObject {
     @Published var prefillNightDate: String? = nil
 
     init() {
+        #if DEBUG
+        if DemoMode.isOn {
+            // Signed in as a made-up account, except on the signup screen.
+            isLoggedIn = DemoMode.screen != "signup"
+            currentUsername = "alex"
+            if DemoMode.screen == "signup" { pendingInviteCode = "YOURCODE" }
+            return
+        }
+        #endif
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
     }

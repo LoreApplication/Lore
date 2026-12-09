@@ -852,6 +852,36 @@ final class SupabaseAPI {
         let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
+        try await finishSignIn(auth, email: email)
+    }
+
+    // MARK: Password reset
+
+    /// Emails a one-time code for resetting the password. Supabase answers the same way whether
+    /// or not the address has an account, so this never reveals who is signed up.
+    func sendPasswordResetCode(email: String) async throws {
+        _ = try await call("/auth/v1/recover", method: "POST", body: ["email": email], authd: false)
+    }
+
+    /// Swaps the emailed code for a session, sets the new password with it, and signs in.
+    /// Needs the Supabase "Reset Password" email template to include `{{ .Token }}`
+    /// (see docs/password-reset.md).
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        let data = try await call("/auth/v1/verify", method: "POST",
+                                  body: ["type": "recovery", "email": email, "token": code], authd: false)
+        let auth = try decode(SBAuthResponse.self, data)
+        save(auth, username: email)
+        do {
+            _ = try await call("/auth/v1/user", method: "PUT", body: ["password": newPassword])
+        } catch {
+            clearSession()
+            throw error
+        }
+        try await finishSignIn(auth, email: email)
+    }
+
+    /// Stores the session, then looks up the username for it.
+    private func finishSignIn(_ auth: SBAuthResponse, email: String) async throws {
         // Store the token before reading users: that table no longer answers anon requests.
         save(auth, username: email)
         let pd: Data

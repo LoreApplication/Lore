@@ -44,6 +44,28 @@ final class AuthModel: ObservableObject {
         } catch { return error.localizedDescription }
     }
 
+    /// Returns a sentence to show if the code couldn't be sent.
+    func sendPasswordResetCode(email: String) async -> String? {
+        do {
+            try await SupabaseAPI.shared.sendPasswordResetCode(email: email)
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    /// Sets the new password and signs in. Returns a sentence to show if it failed.
+    @MainActor
+    func resetPassword(email: String, code: String, newPassword: String) async -> String? {
+        do {
+            try await SupabaseAPI.shared.resetPassword(email: email, code: code, newPassword: newPassword)
+            currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+            isLoggedIn = true
+            ErrorReporter.shared.flush()
+            PushManager.shared.sessionDidStart()
+            LocationManager.shared.startMonitoring()
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
     @MainActor
     func logOut() {
         // Before the session goes: removing this device's push token needs it.

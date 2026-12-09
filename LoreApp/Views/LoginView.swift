@@ -10,6 +10,7 @@ struct LoginView: View {
     @State private var inviteCode = ""
     @State private var error: String?
     @State private var loading = false
+    @State private var showReset = false
 
     enum Mode { case signIn, signUp }
 
@@ -67,6 +68,14 @@ struct LoginView: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                     }.padding(.bottom, Theme.spaceSM)
 
+                    if mode == .signIn {
+                        Button("Forgot password?") { showReset = true }
+                            .font(Theme.caption).fontWeight(.semibold)
+                            .foregroundColor(Theme.accent)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.bottom, Theme.spaceSM)
+                    }
+
                     if let error = error {
                         Text(error)
                             .font(Theme.caption).foregroundColor(Theme.accent)
@@ -107,6 +116,9 @@ struct LoginView: View {
                 }
                 .padding(.horizontal, Theme.spaceXL)
             }
+            .sheet(isPresented: $showReset) {
+                ForgotPasswordView(auth: auth, email: email, isPresented: $showReset)
+            }
             .onAppear { applyPendingInvite() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
         }
@@ -134,6 +146,120 @@ struct LoginView: View {
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
             }
             loading = false
+        }
+    }
+}
+
+/// Login → Forgot password? Two steps: email a code, then enter the code and a new password.
+/// A correct code signs the person straight in.
+struct ForgotPasswordView: View {
+    @ObservedObject var auth: AuthModel
+    @State var email: String
+    @Binding var isPresented: Bool
+    @State private var codeSent = false
+    @State private var code = ""
+    @State private var newPassword = ""
+    @State private var error: String?
+    @State private var loading = false
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { isPresented = false }
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    }
+                    .padding(.top, Theme.spaceLG)
+
+                    Text("Reset password")
+                        .font(Theme.title).foregroundColor(Theme.text)
+                        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
+                    Text(codeSent
+                         ? "If \(email) has a Lore account, we sent it a code. Enter it below with a new password."
+                         : "Enter your email and we'll send you a code to reset your password.")
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 24)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        FieldLabel(label: "Email")
+                        AppTextField(placeholder: "you@example.com", text: $email)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.emailAddress)
+                            .autocorrectionDisabled()
+                            .disabled(codeSent)
+                    }.padding(.bottom, 14)
+
+                    if codeSent {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FieldLabel(label: "Code from the email")
+                            AppTextField(placeholder: "123456", text: $code)
+                                .keyboardType(.numberPad)
+                                .textContentType(.oneTimeCode)
+                        }.padding(.bottom, 14)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            FieldLabel(label: "New password")
+                            SecureField("At least 6 characters", text: $newPassword)
+                                .textContentType(.newPassword)
+                                .font(Theme.body)
+                                .padding(Theme.spaceMD)
+                                .background(Theme.surface).cornerRadius(Theme.radiusMD)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                        }.padding(.bottom, Theme.spaceSM)
+                    }
+
+                    if let error = error {
+                        Text(error)
+                            .font(Theme.caption).foregroundColor(Theme.accent)
+                            .padding(.vertical, Theme.spaceXS)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    PrimaryButton(
+                        title: loading ? "Please wait…" : (codeSent ? "Reset password" : "Send code"),
+                        disabled: loading
+                    ) { codeSent ? reset() : send() }
+                    .padding(.top, Theme.spaceSM)
+
+                    if codeSent {
+                        Button("Send a new code") { send() }
+                            .font(Theme.body).fontWeight(.semibold)
+                            .foregroundColor(Theme.accent)
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, Theme.spaceLG)
+                            .disabled(loading)
+                    }
+                }
+                .padding(.horizontal, Theme.spaceXL)
+            }
+        }
+    }
+
+    private func send() {
+        let e = email.trimmingCharacters(in: .whitespaces)
+        guard e.contains("@") else { error = "Enter the email you signed up with."; return }
+        error = nil; loading = true
+        Task {
+            error = await auth.sendPasswordResetCode(email: e)
+            if error == nil { codeSent = true; code = "" }
+            loading = false
+        }
+    }
+
+    private func reset() {
+        let c = code.trimmingCharacters(in: .whitespaces)
+        guard !c.isEmpty else { error = "Enter the code from the email."; return }
+        guard newPassword.count >= 6 else { error = "Use at least 6 characters."; return }
+        error = nil; loading = true
+        Task {
+            error = await auth.resetPassword(email: email.trimmingCharacters(in: .whitespaces),
+                                             code: c, newPassword: newPassword)
+            loading = false
+            if error == nil { isPresented = false }
         }
     }
 }

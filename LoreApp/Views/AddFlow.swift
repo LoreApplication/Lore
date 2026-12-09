@@ -175,7 +175,10 @@ struct WhoWasThereView: View {
                                 Button { toggle(friend) } label: {
                                     HStack(spacing: Theme.spaceXS) {
                                         FriendAvatar(friend: friend, size: 20)
-                                        Text(friend.shownName).font(Theme.caption).fontWeight(.semibold).lineLimit(1)
+                                        // Wraps at large text sizes instead of cutting a long name off.
+                                        Text(friend.shownName).font(Theme.caption).fontWeight(.semibold)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
                                     }
                                     .foregroundColor(on ? Theme.onAccent : Theme.text)
                                     .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
@@ -265,12 +268,17 @@ struct StopSearchField: View {
     /// A failed bookmark save from a suggestion row. Shown here because the row
     /// is gone once the suggestions clear (picking one, tapping +).
     @State private var bookmarkError: String? = nil
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: Theme.spaceSM) {
                 ZStack(alignment: .trailing) {
-                    TextField("Search a place", text: $name)
+                    TextField("Search a place", text: $name, prompt: Text(""))
+                        .focused($searchFocused)
+                        .modifier(WrappingPlaceholder(text: "Search a place", isShown: name.isEmpty) {
+                            searchFocused = true
+                        })
                         .font(Theme.body)
                         .submitLabel(.done)
                         .onSubmit(addStop)
@@ -310,7 +318,9 @@ struct StopSearchField: View {
                                         .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
                                         .accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text).lineLimit(1)
+                                        Text(r.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
                                         PlaceMeta(area: r.area, price: r.price)
                                     }
                                     Spacer()

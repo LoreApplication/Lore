@@ -229,6 +229,34 @@ func stopRowBody(_ stop: SyncStop, nightId: String, sortOrder: Int, includeRanki
     return row
 }
 
+/// The `stops` rows `syncNight` inserts for a new night, in night order (index is `sort_order`).
+/// Rank columns are always included, so a ranked stop is never sent without its rank.
+func syncNightStopRows(_ stops: [SyncStop], nightId: String) -> [[String: Any]] {
+    stops.enumerated().map { i, s in
+        stopRowBody(s, nightId: nightId, sortOrder: i, includeRanking: true)
+    }
+}
+
+/// Whether a failed `syncNight` stops insert is sent once more without coordinates: only when
+/// a column other than a rank column is missing (the stop_coordinates migration) and the rows
+/// have coordinates. A missing rank column is never retried, so the insert fails instead of
+/// saving stops without their rank.
+func retriesSyncStopsWithoutCoordinates(_ error: Error, rows: [[String: Any]]) -> Bool {
+    guard (error as? SupabaseAPI.Err)?.isMissingColumn == true,
+          !isMissingRankingColumn(error.localizedDescription) else { return false }
+    return rows.contains { $0["latitude"] != nil }
+}
+
+/// The same rows without `latitude` and `longitude`. Every other column, rank included, stays.
+func stopRowsWithoutCoordinates(_ rows: [[String: Any]]) -> [[String: Any]] {
+    rows.map { row in
+        var copy = row
+        copy.removeValue(forKey: "latitude")
+        copy.removeValue(forKey: "longitude")
+        return copy
+    }
+}
+
 /// Fields an existing stop row can change in Edit Night. The id stays, and rank columns are left alone.
 func stopDetailPatch(_ stop: SyncStop, sortOrder: Int) -> [String: Any] {
     var row = stopRowBody(stop, nightId: "", sortOrder: sortOrder, includeRanking: false)
@@ -1326,26 +1354,19 @@ final class SupabaseAPI {
                 let sb = writes.rows
                 let groups = Dictionary(grouping: sb) { $0.keys.sorted().joined(separator: ",") }
                 for key in groups.keys.sorted() {
+                    let rows = groups[key] ?? []
                     do {
-                        if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: groups[key] ?? []) {
-                            missing = true
+                        do {
+                            _ = try await call("/rest/v1/stops", method: "POST", body: rows,
+                                               prefer: "return=minimal")
+                        } catch let err where retriesSyncStopsWithoutCoordinates(err, rows: rows) {
+                            _ = try await call("/rest/v1/stops", method: "POST",
+                                               body: stopRowsWithoutCoordinates(rows),
+                                               prefer: "return=minimal")
                         }
                     } catch {
-                        let rows = groups[key] ?? []
-                        if (error as? Err)?.isMissingColumn == true, rows.contains(where: { $0["latitude"] != nil }) {
-                            let plain = rows.map { row -> [String: Any] in
-                                var copy = row
-                                copy.removeValue(forKey: "latitude")
-                                copy.removeValue(forKey: "longitude")
-                                return copy
-                            }
-                            if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: plain) {
-                                missing = true
-                            }
-                        } else {
-                            throw NightSavedStopsFailedError(reason: error.localizedDescription,
-                                                             alsoFailed: warnings)
-                        }
+                        throw NightSavedStopsFailedError(reason: error.localizedDescription,
+                                                         alsoFailed: warnings)
                     }
                 }
             }

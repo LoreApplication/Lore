@@ -8,7 +8,7 @@ struct ProfileView: View {
     @State private var showEdit = false
     @State private var showYear = false
     @State private var showMap = false
-    @State private var showWantToDo = false
+    @State private var showWantToTry = false
     @State private var showDeleteAccount = false
 
     var body: some View {
@@ -60,11 +60,11 @@ struct ProfileView: View {
             statTiles(st)
             yearCard(nights)
 
-            Button(action: { showWantToDo = true }) {
+            Button(action: { showWantToTry = true }) {
                 HStack(spacing: 9) {
                     Image(systemName: "bookmark").foregroundColor(Theme.accent)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Want to do").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        Text("Want to try").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         Text("Places and nights you've saved to try")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
@@ -147,8 +147,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showMap) {
             PlacesMapView(model: model, isPresented: $showMap)
         }
-        .sheet(isPresented: $showWantToDo) {
-            WantToDoView(isPresented: $showWantToDo)
+        .sheet(isPresented: $showWantToTry) {
+            WantToTryView(isPresented: $showWantToTry)
         }
         .sheet(isPresented: $showDeleteAccount) {
             DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)

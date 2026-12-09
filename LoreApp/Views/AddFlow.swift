@@ -201,7 +201,7 @@ struct StopsStepView: View {
                                     }
                                     .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 10)
                                 }
-                                // Save for later: adds the venue to the want-to-do list,
+                                // Save for later: adds the venue to the want-to-try list,
                                 // not to tonight's stops. Resolves it first for coordinates.
                                 SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
                                     let full = await searcher.resolve(r)
@@ -264,39 +264,32 @@ struct StopsStepView: View {
         let nm = name.trimmingCharacters(in: .whitespaces)
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
+        let chosen = cat
         let provisional = cat == .activity ? subtype : nil
         flow.stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, subtype: provisional, pending: true, timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; subtype = nil; searcher.update(query: "")
         Task {
+            // The stop is already on the night. Search only fills in the details, and the
+            // picked category stays when it can't.
             let r = await classifyVenue(nm)
             if let idx = flow.stops.firstIndex(where: { $0.tmpId == tmpId }) {
-                flow.stops[idx].category = r.category
-                flow.stops[idx].subtype = r.tag ?? provisional
-                flow.stops[idx].area = r.area
-                flow.stops[idx].price = r.price
-                flow.stops[idx].latitude = r.latitude
-                flow.stops[idx].longitude = r.longitude
-                flow.stops[idx].pending = false
+                flow.stops[idx].apply(r, chosen: chosen, chosenSubtype: provisional, typed: true)
             }
         }
     }
 
     private func pickSuggestion(_ r: PlaceResult) {
         let tmpId = IDGen.next()
-        flow.stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                                     subtype: r.tag, area: r.area, price: r.price, pending: true,
+        let chosen = cat
+        let provisional = cat == .activity ? subtype : nil
+        flow.stops.append(StopDraft(tmpId: tmpId, name: r.name, category: cat, highlight: false,
+                                     subtype: provisional, pending: true,
                                      timeMinutes: defaultStopTime(flow.stops.count)))
         name = ""; searcher.update(query: ""); subtype = nil
         Task {
             let full = await searcher.resolve(r)
             if let idx = flow.stops.firstIndex(where: { $0.tmpId == tmpId }) {
-                flow.stops[idx].category = full.category
-                flow.stops[idx].subtype = full.tag
-                flow.stops[idx].area = full.area
-                flow.stops[idx].price = full.price
-                flow.stops[idx].latitude = full.latitude
-                flow.stops[idx].longitude = full.longitude
-                flow.stops[idx].pending = false
+                flow.stops[idx].apply(full, chosen: chosen, chosenSubtype: provisional, typed: false)
             }
         }
     }

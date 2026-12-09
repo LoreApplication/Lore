@@ -1,10 +1,8 @@
-# Lore — Privacy Policy (DRAFT)
+# Lore — Privacy Policy
 
-> **Draft for review.** This is an engineering first draft to speed up launch prep, **not legal advice**. Have counsel review before publishing, and fill every `[bracketed]` placeholder. Apple requires a public privacy-policy URL and matching App Privacy "nutrition labels" in App Store Connect.
-
-**Effective date:** [DATE]
-**Who we are:** Lore ("we", "us") — [legal entity / sole proprietor name], [contact address].
-**Contact:** [privacy@yourdomain.com]
+**Effective date:** December 8, 2026
+**Who we are:** Lore ("we", "us") is operated by Noah Butler, New York, NY, USA.
+**Contact:** nbutler070@gmail.com
 
 ## Summary
 Lore lets you log date nights, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your location, contacts, and photo library, to make those features work. We don't sell your data.
@@ -45,13 +43,13 @@ You can delete your account in the app (Profile → **Delete account**, under Lo
 - Revoke Location, Contacts, Photos, or Notifications anytime in iOS Settings.
 - Edit or delete your nights and profile in the app.
 - Delete your account (above).
-- [Region-specific rights — e.g. GDPR/UK access & erasure, CCPA — to be completed by counsel for the regions you launch in.]
+- Ask us for a copy of your data, or to correct or delete it, by emailing nbutler070@gmail.com. We answer within 30 days.
+- If you're in the EU, UK or a similar region, you can also object to or restrict how we use your data, and complain to your local data protection authority.
+- If you're a California resident, you have the rights the CCPA gives you. We don't sell or share your personal information for advertising.
 
 ## Children
-Lore is not directed to children under [13 / the minimum age for your regions], and we don't knowingly collect their data. [Confirm your App Store age rating and minimum age.]
+Lore is not directed to children under 13, and we don't knowingly collect their data. If you think a child under 13 has an account, email nbutler070@gmail.com and we'll delete it.
 
 ## Changes
 We'll update this policy as the app changes and revise the effective date; material changes will be surfaced in-app or by notice.
 
----
-*Placeholders to fill before publishing: legal entity name, contact email/address, effective date, minimum age, and region-specific rights sections.*

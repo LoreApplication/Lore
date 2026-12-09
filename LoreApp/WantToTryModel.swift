@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// One row to add to the want-to-do list. A place uses the venue name. A whole
+/// One row to add to the want-to-try list. A place uses the venue name. A whole
 /// night uses the night title and, for real nights only, the night's id.
 /// `note` is the user's own text; nothing here fills it in for them.
-struct WantToDoDraft {
+struct WantToTryDraft {
     var placeName: String
     var placeId: String? = nil
     var lat: Double? = nil
@@ -13,21 +13,21 @@ struct WantToDoDraft {
 
     /// A venue from search or a typed name run through `classifyVenue`.
     /// `name` overrides the place's name with what the person saw or typed.
-    static func place(_ p: PlaceResult, name: String? = nil) -> WantToDoDraft {
-        WantToDoDraft(placeName: name ?? p.name, placeId: p.placeId, lat: p.lat, lng: p.lng)
+    static func place(_ p: PlaceResult, name: String? = nil) -> WantToTryDraft {
+        WantToTryDraft(placeName: name ?? p.name, placeId: p.placeId, lat: p.lat, lng: p.lng)
     }
 
     /// A whole night from the feed: one row under the night title, not one per stop.
     /// Sample cards never send a night id.
-    static func night(_ post: FeedPost, isSample: Bool) -> WantToDoDraft {
-        WantToDoDraft(placeName: post.title, sourceNightId: isSample ? nil : post.nightId)
+    static func night(_ post: FeedPost, isSample: Bool) -> WantToTryDraft {
+        WantToTryDraft(placeName: post.title, sourceNightId: isSample ? nil : post.nightId)
     }
 
     /// Saves for the signed-in user. A failure comes back as `.failed` with a short
     /// message, so every Save control has to show it instead of looking successful.
-    func save() async -> WantToDoSaveResult {
+    func save() async -> WantToTrySaveResult {
         do {
-            let r = try await SupabaseAPI.shared.addWantToDo(
+            let r = try await SupabaseAPI.shared.addWantToTry(
                 placeName: placeName, placeId: placeId, lat: lat, lng: lng,
                 note: note, sourceNightId: sourceNightId)
             return r.created ? .added(r.row) : .alreadyOpen(r.row)
@@ -38,14 +38,14 @@ struct WantToDoDraft {
 }
 
 /// What happened when a draft was saved.
-enum WantToDoSaveResult {
-    case added(SBWantToDo)
+enum WantToTrySaveResult {
+    case added(SBWantToTry)
     /// An open row with the same normalized name was already there; nothing was inserted.
-    case alreadyOpen(SBWantToDo)
+    case alreadyOpen(SBWantToTry)
     case failed(String)
 }
 
-enum WantToDoSort: String, CaseIterable, Identifiable {
+enum WantToTrySort: String, CaseIterable, Identifiable {
     case added, name
     var id: String { rawValue }
     var label: String {
@@ -57,8 +57,8 @@ enum WantToDoSort: String, CaseIterable, Identifiable {
 }
 
 @MainActor
-final class WantToDoModel: ObservableObject {
-    @Published var items: [SBWantToDo] = []
+final class WantToTryModel: ObservableObject {
+    @Published var items: [SBWantToTry] = []
     @Published var loading = false
     @Published var loaded = false
     /// Set when the list couldn't load.
@@ -67,7 +67,7 @@ final class WantToDoModel: ObservableObject {
     func refresh() async {
         loading = true
         do {
-            items = try await SupabaseAPI.shared.fetchWantToDo()
+            items = try await SupabaseAPI.shared.fetchWantToTry()
             loadError = nil
         } catch {
             loadError = error.localizedDescription
@@ -77,16 +77,16 @@ final class WantToDoModel: ObservableObject {
     }
 
     /// Open items (`done_at` is null), shown first.
-    func openItems(sortedBy sort: WantToDoSort) -> [SBWantToDo] {
+    func openItems(sortedBy sort: WantToTrySort) -> [SBWantToTry] {
         Self.sorted(items.filter { !$0.isDone }, by: sort)
     }
 
     /// Done items, the second group, sorted the same way.
-    func doneItems(sortedBy sort: WantToDoSort) -> [SBWantToDo] {
+    func doneItems(sortedBy sort: WantToTrySort) -> [SBWantToTry] {
         Self.sorted(items.filter { $0.isDone }, by: sort)
     }
 
-    func add(_ draft: WantToDoDraft) async -> WantToDoSaveResult {
+    func add(_ draft: WantToTryDraft) async -> WantToTrySaveResult {
         let result = await draft.save()
         switch result {
         case .added(let row), .alreadyOpen(let row):
@@ -98,24 +98,24 @@ final class WantToDoModel: ObservableObject {
     }
 
     /// Returns nil on success, or a short error to show.
-    func updateNote(_ item: SBWantToDo, to note: String) async -> String? {
+    func updateNote(_ item: SBWantToTry, to note: String) async -> String? {
         do {
-            let row = try await SupabaseAPI.shared.updateWantToDoNote(id: item.id, note: note)
+            let row = try await SupabaseAPI.shared.updateWantToTryNote(id: item.id, note: note)
             upsert(row)
             return nil
         } catch { return error.localizedDescription }
     }
 
     /// Returns nil on success, or a short error to show.
-    func delete(_ item: SBWantToDo) async -> String? {
+    func delete(_ item: SBWantToTry) async -> String? {
         do {
-            try await SupabaseAPI.shared.deleteWantToDo(id: item.id)
+            try await SupabaseAPI.shared.deleteWantToTry(id: item.id)
             items.removeAll { $0.id == item.id }
             return nil
         } catch { return error.localizedDescription }
     }
 
-    private func upsert(_ row: SBWantToDo) {
+    private func upsert(_ row: SBWantToTry) {
         if let i = items.firstIndex(where: { $0.id == row.id }) {
             items[i] = row
         } else {
@@ -124,7 +124,7 @@ final class WantToDoModel: ObservableObject {
     }
 
     /// Date added: newest first. Name: A to Z, ignoring case. Ties fall back to newest first.
-    static func sorted(_ rows: [SBWantToDo], by sort: WantToDoSort) -> [SBWantToDo] {
+    static func sorted(_ rows: [SBWantToTry], by sort: WantToTrySort) -> [SBWantToTry] {
         let keyed = rows.map { (row: $0, added: supabaseDate($0.createdAt) ?? .distantPast) }
         return keyed.sorted { a, b in
             if sort == .name {

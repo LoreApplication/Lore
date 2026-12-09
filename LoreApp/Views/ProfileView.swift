@@ -34,6 +34,8 @@ struct ProfileView: View {
                 Button(action: { showEdit = true }) {
                     Image(systemName: "pencil")
                         .font(Theme.body.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -43,6 +45,8 @@ struct ProfileView: View {
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape")
                         .font(Theme.body.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -224,6 +228,8 @@ struct ProfileView: View {
             HStack(spacing: 12) {
                 Image(systemName: "calendar")
                     .font(Theme.body.weight(.semibold))
+                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .foregroundColor(Theme.accent)
                     .frame(width: 36, height: 36)
                     .background(Theme.accentWash).clipShape(Circle())

@@ -200,6 +200,8 @@ struct FindFriendsView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "square.and.arrow.up")
                         .font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 38, height: 38)
                         .background(Theme.accentWash).clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {

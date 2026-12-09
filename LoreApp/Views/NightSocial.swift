@@ -177,6 +177,8 @@ struct NightCommentsView: View {
                 Button(action: { pendingDelete = comment }) {
                     Image(systemName: "xmark")
                         .font(Theme.caption.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.textSecondary)
                         .frame(width: 34, height: 34)
                         .background(Theme.surface).clipShape(Circle())

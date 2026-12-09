@@ -53,6 +53,8 @@ struct ProfileView: View {
                 Button(action: { showEdit = true }) {
                     Image(systemName: "pencil")
                         .font(Theme.body.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -62,6 +64,8 @@ struct ProfileView: View {
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape")
                         .font(Theme.body.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -281,14 +285,14 @@ struct ProfileView: View {
 
     // MARK: Unlocks
 
-    /// Nights dated in the year the Year in review opens on: this year, or early in January
-    /// the latest year with nights. Same count as the review's own night total.
+    /// The most nights dated in any one year. Counting only the year the review opens on hid
+    /// the entry (the only way into Year in review) as soon as January's first night was
+    /// logged, taking last year's review away with it.
     private func nightsInReviewYear(_ nights: [StatNight]) -> Int {
         let calendar = Calendar.current
-        let year = YearReview.defaultYear(for: nights, now: Date(), calendar: calendar)
-        return nights.filter { n in
-            n.day.map { calendar.component(.year, from: $0) == year } ?? false
-        }.count
+        return yearInReviewUnlockNights(nightYears: nights.compactMap { n in
+            n.day.map { calendar.component(.year, from: $0) }
+        })
     }
 
     /// One lightweight request for the follow count. Following someone happens on other
@@ -340,6 +344,8 @@ struct ProfileView: View {
             HStack(spacing: 12) {
                 Image(systemName: "calendar")
                     .font(Theme.body.weight(.semibold))
+                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .foregroundColor(Theme.accent)
                     .frame(width: 36, height: 36)
                     .background(Theme.accentWash).clipShape(Circle())

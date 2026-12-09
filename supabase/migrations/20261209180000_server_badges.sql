@@ -22,7 +22,8 @@
 -- after you did.
 
 create schema if not exists lore_private;
-revoke all on schema lore_private from public, anon, authenticated;
+-- authenticated keeps USAGE on purpose: existing RLS policies call lore_private.block_between etc.
+revoke all on schema lore_private from public, anon;
 
 -- 1. Thresholds ---------------------------------------------------------------------
 create table if not exists public.badge_tiers (

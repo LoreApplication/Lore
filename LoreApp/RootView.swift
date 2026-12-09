@@ -105,11 +105,17 @@ final class AppModel: ObservableObject {
             let (nightRows, stopRows) = rankRows(next, excludingNight: addedId,
                                                  excludingStops: Set(ev.stopIds))
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
+            let unencodable = pendingPhotos.count - photoData.count
             Task { @MainActor in
                 var messages: [String] = []
                 var nightSaved = false
+                if unencodable > 0 {
+                    messages.append(unencodable == 1
+                        ? "1 photo couldn't be prepared for upload, so it wasn't saved."
+                        : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
+                }
                 do {
-                    try await SupabaseAPI.shared.syncNight(
+                    messages += try await SupabaseAPI.shared.syncNight(
                         id: addedId, title: ev.title, person: ev.person, date: ev.date,
                         score: score, bucket: bucket, rankIndex: rankIndex, stops: stops)
                     nightSaved = true
@@ -350,6 +356,10 @@ struct RootView: View {
                 presentMorningDebriefIfNeeded()
             }
         }
+        // A friend's profile shows their nights the way the feed does: numbers once your own
+        // scores unlock. Set here, after the sheets, so every way into a profile agrees,
+        // including Profile → Follow requests and Edit night opened from the debrief.
+        .environment(\.nightScoresVisible, model.nightScoresVisible)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { presentMorningDebriefIfNeeded() }
         }

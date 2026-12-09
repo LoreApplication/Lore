@@ -8,18 +8,16 @@ Counts are characters (keywords: bytes), checked with Python. Limits are from Ap
 | Field | Limit | Count | Value |
 |---|---|---|---|
 | App name | 30 | 4 | Lore |
-| Subtitle, option A | 30 | 23 | Your nights out, ranked |
-| Subtitle, option B | 30 | 30 | Log, rank & relive date nights |
-| Promotional text, option A | 170 | 156 | Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage. |
-| Promotional text, option B | 170 | 145 | Turn date nights into a ranked history you'll actually revisit. Log each stop, compare nights head to head, and see where your friends have been. |
-| Keywords | 100 bytes | 100 | restaurant,bar,cocktail,couples,diary,journal,places,timeline,collage,friends,map,dinner,review,wine |
+| Subtitle | 30 | 24 | Every night out, ranked. |
+| Promotional text | 170 | 156 | Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage. |
+| Keywords | 100 bytes | 97 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,collage,friends,map,dinner,review |
 | Description | 4000 | 1251 | below |
 
-**Noah picks:** one subtitle (A or B) and one promotional text (A or B). Promotional text can be changed any time without a new build. Everything else needs a new version.
+**Positioning:** nights out with friends (never date night or couples). The subtitle is Ben's pick from #88. Promotional text can be changed any time without a new build. Everything else needs a new version.
 
 **Keyword rules applied:**
 - No other app or company names. "beli" is removed, because Apple says "Names of other apps or companies aren't allowed".
-- No words that are already in the name or either subtitle (lore, night, rank, date, log). Apple already indexes those.
+- No words that are already in the name or subtitle (lore, rank). "night out" is kept on purpose (Ben's call in #88). Apple already indexes those.
 - No spaces after commas.
 - Every keyword is longer than two characters.
 

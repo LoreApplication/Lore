@@ -59,19 +59,17 @@ final class AuthModel: ObservableObject {
     /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
     @MainActor
     func handlePasswordResetLink(_ url: URL) async {
-        var items: [String: String] = [:]
-        for part in [url.fragment, url.query].compactMap({ $0 }) {
-            for pair in part.split(separator: "&") {
-                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
-                if kv.count == 2 { items[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
-            }
-        }
-        if let message = items["error_description"] {
-            passwordRecoveryError = message.replacingOccurrences(of: "+", with: " ")
+        let access: String, refresh: String
+        switch PasswordResetLink.parse(url) {
+        case .ignore:
+            return
+        case .error(let message):
+            passwordRecoveryError = message
             passwordRecoveryPending = true
             return
+        case .tokens(let a, let r):
+            access = a; refresh = r
         }
-        guard let access = items["access_token"], let refresh = items["refresh_token"] else { return }
         do {
             try await SupabaseAPI.shared.beginPasswordRecovery(accessToken: access, refreshToken: refresh)
             passwordRecoveryError = nil
@@ -144,5 +142,33 @@ final class AuthModel: ObservableObject {
         isLoggedIn = false
         currentUsername = ""
         return nil
+    }
+}
+
+/// What a `lore://reset-password` link carries. Supabase puts the recovery session in the
+/// fragment (`#access_token=…&refresh_token=…&type=recovery`), or an error in the query or fragment.
+enum PasswordResetLink: Equatable {
+    case tokens(access: String, refresh: String)
+    case error(String)
+    /// Not a usable reset link (no tokens, no error). The app does nothing.
+    case ignore
+
+    static func isResetLink(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "lore" && url.host?.lowercased() == "reset-password"
+    }
+
+    static func parse(_ url: URL) -> PasswordResetLink {
+        var items: [String: String] = [:]
+        for part in [url.fragment, url.query].compactMap({ $0 }) {
+            for pair in part.split(separator: "&") {
+                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                if kv.count == 2 { items[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
+            }
+        }
+        if let message = items["error_description"] {
+            return .error(message.replacingOccurrences(of: "+", with: " "))
+        }
+        guard let access = items["access_token"], let refresh = items["refresh_token"] else { return .ignore }
+        return .tokens(access: access, refresh: refresh)
     }
 }

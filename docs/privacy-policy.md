@@ -37,7 +37,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find and
   - When you block someone, each of you stops seeing the other's nights, tags, likes and comments.
   - A share card you export is an image file. Once it leaves the app, anyone you send it to can see and forward it.
 - **Links to photos:** profile photos and saved share cards are stored at web addresses that anyone with the exact link can open. Photos on nights are stored the same way for now.
-- **Service providers:** we use Supabase (database, authentication, file storage), Apple Push Notification service (notifications) and Apple Maps (place search and place names: what you type in the place search, and the location of a place Lore noticed, go to Apple). They process data on our behalf.
+- **Service providers:** we use Supabase (database, authentication, file storage), Apple Push Notification service (notifications) and Apple Maps (place search: what you type in the place search goes to Apple). They process data on our behalf.
 - **Legal:** we may disclose information if required by law, or where necessary to address fraud, security or safety issues.
 - **We do not sell your personal information.**
 

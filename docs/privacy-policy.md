@@ -7,19 +7,19 @@
 **Contact:** [privacy@yourdomain.com]
 
 ## Summary
-Lore lets you log date nights, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your approximate location, contacts, and photo library, to make those features work. We don't sell your data.
+Lore lets you log date nights, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your location, contacts, and photo library, to make those features work. We don't sell your data.
 
 ## What we collect
 
 **You give us directly**
-- Account: username, display name, optional bio and avatar, and the email used to sign in.
+- Account: username, display name, optional bio and avatar, the email and password used to sign in, and your phone number (so friends who have it can find you).
 - Invite code used to join (invite-only signup).
 - Content you create: nights, places/stops, times, ratings and rankings, notes, and photos you add.
 - Social actions: who you follow, tags, likes, and comments.
 
 **With your permission (iOS will prompt)**
-- **Location:** if you allow it, we use visit/dwell detection (including in the background) to notice when you've spent time at a place, so we can suggest logging it. You can decline or revoke this in iOS Settings; the app works without it.
-- **Contacts:** if you allow it, we read contacts to help you find and invite friends. We use them to match/invite and don't upload your whole address book for any other purpose.
+- **Location:** if you allow it, we use visit/dwell detection (including in the background) to notice when you've spent time at a place, so we can suggest logging it. That detection runs on your phone. When you log a night, we store the location of each place you add (from Apple Maps), so your nights can appear on your map. You can decline or revoke location access in iOS Settings; the app works without it.
+- **Contacts:** if you allow it, we read the phone numbers in your contacts and send them to our server only to check which friends already use Lore. We don't store them, and we never show anyone else's phone number to you.
 - **Photos:** if you allow it, we access photos you pick to attach to a night or a share card.
 - **Notifications:** a device token so we can send push notifications (e.g. tags, friends' nights). You can turn these off.
 
@@ -39,7 +39,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find/inv
 Your data is stored with our backend provider (Supabase). We apply row-level security so users can only access data they're permitted to. We keep your data while your account is active.
 
 ## Deleting your account
-You can delete your account in the app ([Profile → Settings → Delete account]). Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. See also Apple's requirement that account-bearing apps offer in-app deletion.
+You can delete your account in the app (Profile → **Delete account**, under Log out). Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. See also Apple's requirement that account-bearing apps offer in-app deletion.
 
 ## Your choices
 - Revoke Location, Contacts, Photos, or Notifications anytime in iOS Settings.
@@ -54,4 +54,4 @@ Lore is not directed to children under [13 / the minimum age for your regions], 
 We'll update this policy as the app changes and revise the effective date; material changes will be surfaced in-app or by notice.
 
 ---
-*Placeholders to fill before publishing: legal entity name, contact email/address, effective date, exact in-app deletion path, minimum age, and region-specific rights sections.*
+*Placeholders to fill before publishing: legal entity name, contact email/address, effective date, minimum age, and region-specific rights sections.*

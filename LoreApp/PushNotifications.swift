@@ -36,6 +36,9 @@ final class PushManager: NSObject, ObservableObject {
     /// in-app prompt doesn't flash for someone who has already answered.
     @Published private(set) var status: UNAuthorizationStatus? = nil
 
+    /// Set when a notification is tapped; RootView acts on it and clears it.
+    @Published var pendingRoute: PushRoute? = nil
+
     private let center = UNUserNotificationCenter.current()
     private let kToken = "push.deviceToken"
     /// "<user id>|<token>" once this launch has stored the token for that user.
@@ -159,7 +162,37 @@ final class PushManager: NSObject, ObservableObject {
     }
 }
 
+/// Where tapping a notification should take you. Built from the push payload
+/// that `supabase/functions/push-notify` sends: `{"type": ..., "night_id": ...}`.
+/// Pure so it can be unit-tested.
+enum PushRoute: Equatable {
+    /// A friend logged a night, or tagged you in one. Both show up in the feed.
+    case feedNight(nightId: String)
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let type = userInfo["type"] as? String,
+              type == "friend_night" || type == "night_tag",
+              let raw = userInfo["night_id"] as? String,
+              UUID(uuidString: raw) != nil
+        else { return nil }
+        self = .feedNight(nightId: raw.lowercased())
+    }
+}
+
 extension PushManager: UNUserNotificationCenterDelegate {
+    /// A notification was tapped. Remember where it points; RootView reads
+    /// `pendingRoute` and switches to the feed. Runs on cold launch too, since the
+    /// delegate is set in `didFinishLaunchingWithOptions`.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let route = PushRoute(userInfo: response.notification.request.content.userInfo)
+        Task { @MainActor in
+            if let route { PushManager.shared.pendingRoute = route }
+            completionHandler()
+        }
+    }
+
     /// Show the banner while Lore is open too. Nothing in the app surfaces a
     /// friend's new night on its own.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,

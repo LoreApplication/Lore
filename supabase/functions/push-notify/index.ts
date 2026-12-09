@@ -4,8 +4,10 @@
 // It refuses every call until PUSH_WEBHOOK_SECRET is set. Secrets, webhooks and
 // redeploying: docs/push-notifications.md.
 //
-// Two Supabase Database Webhooks call it, on INSERT into public.nights and
-// public.night_tags. It takes only the new row's id from the webhook. Who to
+// Two database triggers call it through pg_net, on INSERT into public.nights and
+// public.night_tags (supabase/migrations/20261209060000_push_webhooks.sql). They send
+// the Database-Webhook payload shape with only the row id, and the x-push-secret
+// header read from Vault. It takes only the new row's id from the call. Who to
 // notify, the username and the night's title all come from the database, via
 // push_targets_for_night / push_targets_for_tag
 // (supabase/migrations/20261208070100_device_tokens.sql), which is also where

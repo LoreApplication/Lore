@@ -1578,6 +1578,10 @@ final class SupabaseAPI {
 
     // MARK: Friend tags
 
+    /// Where the tag picker reads other people's names. Not `users`: its RLS only returns your
+    /// own row, so reading friends from it gave the picker an empty list.
+    static let taggableFriendsTable = "public_profiles"
+
     /// Accounts the signed-in user follows, for the tag picker: `follows`
     /// first, then those users. Never the whole users table.
     func fetchTaggableFriends() async throws -> [SBFriend] {
@@ -1585,17 +1589,20 @@ final class SupabaseAPI {
         let fd = try await call("/rest/v1/follows",
                                 params: ["follower_id": "eq.\(uid)", "select": "following_id"])
         let follows = try decode([SBFollowRow].self, fd)
-        let ids = Array(Set(follows.map { $0.followingId })).filter { $0 != uid && !isBlocked($0) }
+        let ids = SupabaseAPI.removingBlocked(Array(Set(follows.map { $0.followingId })),
+                                              blocked: blockedIds, id: { $0 }).filter { $0 != uid }
         var friends: [SBFriend] = []
-        // In chunks so a long follow list can't overflow the URL.
+        // In chunks so a long follow list can't overflow the URL. Other people's names come
+        // from `public_profiles`: `users` only returns your own row since RLS is on.
         for start in stride(from: 0, to: ids.count, by: 100) {
             let chunk = ids[start..<min(start + 100, ids.count)]
-            let data = try await call("/rest/v1/users", params: [
+            let data = try await call("/rest/v1/\(SupabaseAPI.taggableFriendsTable)", params: [
                 "id": "in.(\(chunk.joined(separator: ",")))",
                 "select": "id,username,display_name,avatar_url"
             ])
             friends += try decode([SBFriend].self, data)
         }
+        friends = SupabaseAPI.removingBlocked(friends, blocked: blockedIds, id: { $0.id })
         return friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
     }
 
@@ -1851,6 +1858,9 @@ final class SupabaseAPI {
     }
 
     /// Uploads JPEG data to the public `avatars` bucket, returns the public URL.
+    /// Longest side, in pixels, of an uploaded avatar.
+    static let avatarMaxPixels: CGFloat = 1024
+
     func uploadAvatar(_ jpeg: Data) async throws -> String {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let path = "\(uid)/avatar_\(Int(Date().timeIntervalSince1970)).jpg"
@@ -2207,8 +2217,9 @@ final class SupabaseAPI {
             let batch = Array(phones[start..<min(start + batchSize, phones.count)])
             let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
                                       body: ["phones": batch])
-            for user in try decode([SBProfile].self, data)
-            where !isBlocked(user.id) && seen.insert(user.id).inserted {
+            let batchUsers = SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+                                                         blocked: blockedIds, id: { $0.id })
+            for user in batchUsers where seen.insert(user.id).inserted {
                 found.append(user)
             }
         }
@@ -2223,7 +2234,8 @@ final class SupabaseAPI {
             "select": "id,username,display_name,avatar_url",
             "limit": "20"
         ])
-        return try decode([SBProfile].self, data).filter { !isBlocked($0.id) }
+        return SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+                                           blocked: blockedIds, id: { $0.id })
     }
 }
 
@@ -2991,6 +3003,15 @@ extension SupabaseAPI {
         return blockedIds.contains(id.lowercased())
     }
 
+    /// `items` without anyone in `blocked` (lowercased ids, as `blockedIds` stores them),
+    /// in the same order. Every list of people built from search, contacts or follows goes
+    /// through this, so a blocked account never shows up as someone to find, follow or tag.
+    /// The server hides blocked accounts too; this covers what's already on the phone.
+    static func removingBlocked<T>(_ items: [T], blocked: Set<String>, id: (T) -> String) -> [T] {
+        guard !blocked.isEmpty else { return items }
+        return items.filter { !blocked.contains(id($0).lowercased()) }
+    }
+
     private func rememberBlocked(_ ids: Set<String>) {
         UserDefaults.standard.set(ids.sorted(), forKey: SupabaseAPI.kBlocked)
     }
@@ -3163,7 +3184,7 @@ extension SupabaseAPI {
                 out += try decode([SBFriend].self, try await call("/rest/v1/users", params: params))
             }
         }
-        return out
+        return SupabaseAPI.removingBlocked(out, blocked: blockedIds, id: { $0.id })
     }
 
     /// Every night logged by `userIds`, as owner and score only. Callers pass the signed-in

@@ -7,7 +7,10 @@ enum AppTab: String { case feed, profile }
 
 final class AppModel: ObservableObject {
     /// Starts empty. A signed-in account's nights come from `loadFromServer()`.
-    @Published var db: AppDatabase = emptyDatabase()
+    @Published var db: AppDatabase = emptyDatabase() {
+        // Every change to the database invalidates the cached scores below.
+        didSet { scoreCache = ScoreCache() }
+    }
     @Published var justAdded: String? = nil
     /// Short message for the sync banner. Nil hides the banner.
     @Published var syncMessage: String? = nil
@@ -16,9 +19,36 @@ final class AppModel: ObservableObject {
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
 
-    var venueScores: [String: Double] { venueScoresFor(db, config: .standard) }
+    /// Scores are computed once per database change instead of on every read. Views read
+    /// `eveningScores[id]` once per row, so recomputing each time made lists O(n²).
+    /// The day is part of the key because the recency factor (when `recencyWeight != 0`)
+    /// depends on today's date.
+    private struct ScoreCache {
+        var day: Int? = nil
+        var venue: [String: Double]? = nil
+        var evening: [String: Double]? = nil
+    }
+    private var scoreCache = ScoreCache()
 
-    var eveningScores: [String: Double] { eveningScoresFor(db, config: .standard) }
+    private func validScoreCache() -> ScoreCache {
+        let today = Calendar.current.ordinality(of: .day, in: .era, for: Date())
+        if scoreCache.day != today { scoreCache = ScoreCache(day: today) }
+        return scoreCache
+    }
+
+    var venueScores: [String: Double] {
+        if let cached = validScoreCache().venue { return cached }
+        let computed = venueScoresFor(db, config: .standard)
+        scoreCache.venue = computed
+        return computed
+    }
+
+    var eveningScores: [String: Double] {
+        if let cached = validScoreCache().evening { return cached }
+        let computed = eveningScoresFor(db, config: .standard)
+        scoreCache.evening = computed
+        return computed
+    }
 
     /// Night numbers unlock once enough nights are ranked; stops are counted separately.
     var nightScoresVisible: Bool { scoresAreVisible(rankedCount: rankedNightCount(db), config: .standard) }
@@ -274,6 +304,8 @@ struct RootView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
     @State private var tab: AppTab = .feed
+    /// Bumped when a notification is tapped, so the feed reloads.
+    @State private var feedReload = 0
     @State private var showAddFlow = false
     @State private var showDebrief = false
     @State private var showOnboarding = false
@@ -295,7 +327,7 @@ struct RootView: View {
                         Group {
                             switch tab {
                             // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed: FeedView(showScores: model.nightScoresVisible).id(showOnboarding)
+                            case .feed: FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -362,6 +394,15 @@ struct RootView: View {
         .environment(\.nightScoresVisible, model.nightScoresVisible)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { presentMorningDebriefIfNeeded() }
+        }
+        // A tapped notification is about a friend's night, which lives in the feed.
+        // Go there and rebuild it so the new night is loaded.
+        .onReceive(PushManager.shared.$pendingRoute) { route in
+            guard route != nil else { return }
+            profilePath = []
+            tab = .feed
+            feedReload += 1
+            PushManager.shared.pendingRoute = nil
         }
     }
 
@@ -477,6 +518,7 @@ struct TabBarView: View {
                     .background(Theme.accent)
                     .clipShape(Circle())
             }
+            .accessibilityLabel("Log a night")
             .padding(6)
             .background(Theme.surface)
             .clipShape(Circle())

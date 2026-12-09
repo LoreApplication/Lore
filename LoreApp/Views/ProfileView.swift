@@ -37,6 +37,7 @@ struct ProfileView: View {
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
                 }
+                .accessibilityLabel("Edit profile")
                 // Blocked users, Log out, Delete account and the rest live in Settings.
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape")

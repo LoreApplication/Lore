@@ -1,0 +1,39 @@
+# Release checklist: Xcode → TestFlight
+
+For Noah, once the paid Apple Developer membership is active. About 20 minutes the first time.
+
+## One-time setup
+1. **Xcode → Settings → Apple Accounts.** Sign in with the Apple ID that paid. Under Teams you should see a team *without* "(Personal Team)".
+2. **Project → LoreApp target → Signing & Capabilities**
+   - "Automatically manage signing": on.
+   - **Team**: the paid team (not "Personal Team"). The project currently says `84B3JYWRP9`. If your paid team ID is different, picking it here updates the project. Commit that one-line change.
+   - Bundle Identifier: `com.noahbutler.LoreApp` (leave it).
+   - Push Notifications: already in the entitlements file (`LoreApp/LoreApp.entitlements`, `aps-environment`). If Xcode shows a "Push Notifications" warning, click **+ Capability → Push Notifications** once and it will register the App ID.
+3. **App Store Connect → My Apps → +**: New App, iOS, name **Lore**, language English (U.S.), bundle ID `com.noahbutler.LoreApp`, SKU `lore-ios`, Full Access. (Claude can do this in Chrome.)
+
+## Every build
+1. Bump the build number: target → General → **Build** (`CURRENT_PROJECT_VERSION`). Increase it by 1 for every upload (1, 2, 3…). Change **Version** (`MARKETING_VERSION`, 1.0) only for a new App Store release.
+2. Top bar destination: **Any iOS Device (arm64)**.
+3. **Product → Archive.** Wait for the Organizer window.
+4. **Distribute App → App Store Connect → Distribute.** Keep the defaults: upload symbols on, automatic signing.
+5. Export compliance won't be asked: `ITSAppUsesNonExemptEncryption = NO` is in Info.plist (HTTPS only).
+6. Wait 10–30 minutes for processing. You'll get an email when it's ready in App Store Connect → TestFlight.
+
+## TestFlight
+- **Internal testing** (no Apple review, instant): App Store Connect → Users and Access → add Ben (`bwwils109@gmail.com`) with the **Developer** or **App Manager** role. Then go to TestFlight → Internal Testing → **+** group "Team", and add yourself and Ben. Both get an email to install via the TestFlight app.
+- **External testers** (friends, up to 10,000): needs a short Beta App Review (usually under a day). Add a group under External Testing and paste the reviewer notes from `docs/app-store.md`.
+
+## Before "Submit for Review"
+Work through `docs/app-store.md` → Review-readiness checklist. The open items are the reviewer demo account, screenshots and the age rating.
+
+## Already configured in the project (no action)
+| Setting | Value |
+|---|---|
+| Devices | iPhone only (`TARGETED_DEVICE_FAMILY = 1`), portrait |
+| Minimum iOS | 17.0 |
+| App icon | 1024×1024 RGB PNG, no alpha |
+| Privacy manifest | `LoreApp/PrivacyInfo.xcprivacy` (no tracking, UserDefaults CA92.1) |
+| Permission strings | Contacts, Location (when in use + always), Photos (read + add) |
+| Background modes | none (visit detection doesn't need one) |
+| URL scheme | `lore://` (invites, password reset) |
+| Dev-only code | `LOREDEV` invite bypass and debug logging compile only in Debug |

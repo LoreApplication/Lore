@@ -58,6 +58,7 @@ struct NightPhotosSection: View {
                                     .foregroundColor(Theme.onScrim)
                                     .background(Circle().fill(Theme.scrim))
                             }
+                            .accessibilityLabel("Remove photo \(i + 1)")
                             .padding(Theme.spaceXS)
                         }
                     }

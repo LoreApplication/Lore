@@ -1,5 +1,5 @@
 import Foundation
-import Contacts
+@preconcurrency import Contacts
 
 enum ContactPermission { case notDetermined, granted, denied }
 

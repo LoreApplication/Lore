@@ -632,6 +632,56 @@ final class SupabaseAPI {
     /// result or the thrown error and handles it as before. `label` is the
     /// method and path only, never a query string or an id.
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        let first = try await sendOnce(rq, upload: upload, label: label)
+        // An access token lasts about an hour. When the server says it has expired, swap the
+        // refresh token for a new session and try once more with the new token. Only requests
+        // sent with the user's own token are retried, so the refresh call itself (sent with the
+        // anon key) can never loop.
+        guard let sentToken = accessToken,
+              rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
+              Self.isExpiredSession(first) else { return first }
+        guard await refreshSessionShared(), let fresh = accessToken, fresh != sentToken else { return first }
+        var retry = rq
+        retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
+        return try await sendOnce(retry, upload: upload, label: label)
+    }
+
+    /// True when a reply means the access token was rejected as expired or invalid. PostgREST
+    /// answers 401 (PGRST301/PGRST303); Storage answers 400/403 with "jwt expired" in the body.
+    private static func isExpiredSession(_ result: (Data, URLResponse)) -> Bool {
+        guard let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 else { return false }
+        if h.statusCode == 401 { return true }
+        let body = (String(data: result.0, encoding: .utf8) ?? "").lowercased()
+        return body.contains("jwt expired") || body.contains("pgrst301") || body.contains("pgrst303")
+            || body.contains("exp\" claim timestamp check failed")
+    }
+
+    /// Several requests can hit an expired token at once (a screen loads nights, tags, photos and
+    /// stops together). They all wait on one refresh instead of each spending the refresh token,
+    /// which is single-use: a second swap with the same token would fail and sign the user out.
+    private let refreshLock = NSLock()
+    private var refreshTask: Task<Bool, Never>?
+
+    private func refreshSessionShared() async -> Bool {
+        let task: Task<Bool, Never> = refreshLock.withLock {
+            if let running = refreshTask { return running }
+            let started = Task { [weak self] () -> Bool in
+                guard let self else { return false }
+                let before = self.accessToken
+                await self.refreshSession()
+                return self.accessToken != nil && self.accessToken != before
+            }
+            refreshTask = started
+            return started
+        }
+        let ok = await task.value
+        refreshLock.withLock {
+            if refreshTask == task { refreshTask = nil }
+        }
+        return ok
+    }
+
+    private func sendOnce(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
         let result: (Data, URLResponse)
         do {
             if let body = upload {
@@ -802,6 +852,52 @@ final class SupabaseAPI {
         let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
+        try await finishSignIn(auth, email: email)
+    }
+
+    // MARK: Password reset
+
+    /// Where the reset email's link sends people: back into the app. Must be listed under
+    /// Supabase → Authentication → URL Configuration → Redirect URLs (see docs/password-reset.md).
+    static let passwordResetRedirect = "lore://reset-password"
+
+    /// Emails a password-reset link. Supabase answers the same way whether or not the address
+    /// has an account, so this never reveals who is signed up.
+    func sendPasswordResetEmail(email: String) async throws {
+        _ = try await call("/auth/v1/recover", method: "POST",
+                           params: ["redirect_to": Self.passwordResetRedirect],
+                           body: ["email": email], authd: false)
+    }
+
+    /// The reset link opened the app with a short-lived session in its fragment. Stores it so
+    /// `setNewPassword` can use it. Nothing else in the app treats this as signed in until the
+    /// new password is set.
+    func beginPasswordRecovery(accessToken: String, refreshToken: String) async throws {
+        UserDefaults.standard.set(accessToken, forKey: kAccess)
+        UserDefaults.standard.set(refreshToken, forKey: kRefresh)
+        do {
+            let data = try await call("/auth/v1/user")
+            let user = try decode(SBUser.self, data)
+            UserDefaults.standard.set(user.id, forKey: kUID)
+        } catch {
+            clearSession()
+            throw error
+        }
+    }
+
+    /// Sets the new password with the recovery session, then finishes signing in.
+    func setNewPassword(_ password: String) async throws {
+        _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password])
+        guard let access = accessToken, let uid = userId,
+              let refresh = UserDefaults.standard.string(forKey: kRefresh) else {
+            throw Err.api("That reset link has expired. Ask for a new one.")
+        }
+        try await finishSignIn(SBAuthResponse(accessToken: access, refreshToken: refresh,
+                                              user: SBUser(id: uid)), email: "")
+    }
+
+    /// Stores the session, then looks up the username for it.
+    private func finishSignIn(_ auth: SBAuthResponse, email: String) async throws {
         // Store the token before reading users: that table no longer answers anon requests.
         save(auth, username: email)
         let pd: Data
@@ -844,7 +940,7 @@ final class SupabaseAPI {
     /// once this returns.
     func deleteAccount() async throws {
         guard isLoggedIn else { throw DeleteAccountError.sessionExpired }
-        await refreshSession()
+        _ = await refreshSessionShared()
         var filesRemoved = false
         do {
             _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": true])
@@ -930,10 +1026,10 @@ final class SupabaseAPI {
         return .failed(filesRemoved: filesRemoved)
     }
 
-    /// Swaps the stored refresh token for a new session, if it can. Nothing else in the app
-    /// refreshes yet, and an access token lasts about an hour, so without this the delete would
-    /// fail for anyone who logged in earlier than that. If the swap fails, the delete goes ahead
-    /// with the token already stored and reports an expired session itself.
+    /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through
+    /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
+    /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
+    /// the original expired-session error.
     private func refreshSession() async {
         guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
               let uid = userId, let username = storedUsername else { return }

@@ -4,7 +4,7 @@ People can report a night, a comment or an account, and block another account.
 
 **Status:** the code is on `ben/report-block`. The SQL has **not** been run. Until Noah does the steps below, the app behaves as it does today, except that Report answers "Reporting isn't switched on yet." and Block answers "Blocking isn't switched on yet."
 
-**Not verified:** the app builds, but nobody has tapped through it in a simulator, and the SQL has never been run against a database (there was none to run it on). The two-account test below is the first real run. Do it before telling anyone the feature is live.
+**Not verified:** the app builds, but nobody has tapped through it in a simulator, and the SQL has never been run against a database (there was none to run it on). It has been reviewed several times by reading, which is not the same thing. The two-account test below is the first real run. Do it before telling anyone the feature is live.
 
 ## Contents
 
@@ -95,7 +95,9 @@ A table with eleven rows. This is what "it worked" looks like:
 | `NOT ENFORCED: row level security is off on public.…` | The rule was added, but that table has no row level security yet, so the database isn't hiding anything on it. The app still hides blocked people on its own. | Apply `20261208050000_rls_policies.sql` (read `docs/security-rls.md` first), then run this file again. |
 | `MISSING` | Something didn't get created. | Run the file again. If it still says MISSING, tell Ben and include the line. |
 
-If you see a red error instead of a table, nothing was changed. Send Ben the error text.
+If you see a red error instead of a table, nothing was changed. If the error says `canceling statement due to lock timeout`, the database was busy for a moment: run the file again. For any other error, send Ben the text.
+
+If the editor warns that the query has destructive operations, that is the `drop policy` and `drop trigger` lines. They only remove this file's own rules, so that a re-run can put them back. Confirm and run.
 
 ### 5. Check it any time
 
@@ -270,24 +272,32 @@ You need two accounts, A and B. Two phones is easiest; one phone works if you lo
 
 Do these while B has A blocked (between steps 6 and 13). Replace `<A_ID>` and `<B_ID>` with the two user ids. Each block ends in `rollback`, so nothing is saved.
 
+Run the three blocks **one at a time**: the editor shows one result per run. The first two each end in a single line of numbers.
+
 ```sql
--- As B, who blocked A
+-- 1. As B, who blocked A. Expect: nights_of_a_seen = 0, my_blocks = 1 or more.
 begin;
 select set_config('request.jwt.claims', '{"sub":"<B_ID>","role":"authenticated"}', true);
 set local role authenticated;
-select count(*) from public.nights where user_id = '<A_ID>';   -- 0
-select blocked_id from public.blocks;                          -- A, and only B's own blocks
+select (select count(*) from public.nights where user_id = '<A_ID>') as nights_of_a_seen,
+       (select count(*) from public.blocks) as my_blocks;
 rollback;
+```
 
--- As A, who was blocked
+```sql
+-- 2. As A, who was blocked. Expect: nights_of_b_seen = 0, and my_blocks = 0
+--    (A can't see that B blocked them; it is more than 0 only if A has blocked someone too).
 begin;
 select set_config('request.jwt.claims', '{"sub":"<A_ID>","role":"authenticated"}', true);
 set local role authenticated;
-select count(*) from public.nights where user_id = '<B_ID>';   -- 0
-select count(*) from public.blocks;                            -- 0: A can't see that B blocked them
+select (select count(*) from public.nights where user_id = '<B_ID>') as nights_of_b_seen,
+       (select count(*) from public.blocks) as my_blocks;
 rollback;
+```
 
--- As A: things that must fail (run one at a time; each error ends the block)
+```sql
+-- 3. As A: things that must fail. As written it tries the follow; to try another,
+--    put "--" in front of the insert and remove the "--" from one of the lines below it.
 begin;
 select set_config('request.jwt.claims', '{"sub":"<A_ID>","role":"authenticated"}', true);
 set local role authenticated;
@@ -297,7 +307,7 @@ insert into public.follows (follower_id, following_id) values ('<A_ID>', '<B_ID>
 rollback;
 ```
 
-If the two `count(*)` lines return more than 0, the checklist will be saying `NOT ENFORCED` for nights: row level security is off there.
+If `nights_of_a_seen` or `nights_of_b_seen` is more than 0, the checklist will be saying `NOT ENFORCED` for nights: row level security is off there.
 
 ## Things to know
 
@@ -333,11 +343,21 @@ This removes the feature from the database: **every block and every report is de
 ```sql
 begin;
 
+-- If a table is busy, give up after five seconds instead of making the app wait.
+set local lock_timeout = '5s';
+
 drop policy if exists blocks_hide_nights on public.nights;
 drop policy if exists blocks_hide_stops on public.stops;
 drop policy if exists blocks_hide_night_photos on public.night_photos;
-drop policy if exists lore_blocks_hide_night_photos on storage.objects;
 drop trigger if exists blocks_no_follow on public.follows;
+
+-- The Storage rule. If the checklist said it was never added, there is nothing to remove.
+do $$
+begin
+  drop policy if exists lore_blocks_hide_night_photos on storage.objects;
+exception when insufficient_privilege then
+  raise warning 'Could not remove the Storage rule (%).', sqlerrm;
+end $$;
 
 do $$
 begin
@@ -361,5 +381,7 @@ drop schema if exists lore_private cascade;
 notify pgrst, 'reload schema';
 commit;
 ```
+
+If it stops with `canceling statement due to lock timeout`, the database was busy for a moment and nothing was removed: run it again.
 
 Follows that a block removed are not restored by this.

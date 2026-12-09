@@ -10,6 +10,8 @@
 -- It is one transaction: if any statement fails, nothing changes. It is safe
 -- to run again. The last thing it does is print a checklist; every line of
 -- that checklist should say "ok" (see "Reading the checklist" in the doc).
+-- If it stops with "canceling statement due to lock timeout", the database
+-- was busy for a moment: nothing changed, run it again.
 --
 -- Until this is applied the app still works: Report answers "Reporting isn't
 -- switched on yet." and Block answers "Blocking isn't switched on yet."
@@ -61,6 +63,11 @@
 -- file grants it the new tables and functions explicitly.
 
 begin;
+
+-- Adding a rule to a table needs a brief exclusive lock on it. If something
+-- else is holding that table, give up after five seconds instead of making
+-- the app wait behind this file. Nothing is changed; run the file again.
+set local lock_timeout = '5s';
 
 -- 0. Preconditions ------------------------------------------------------------
 do $$
@@ -293,13 +300,30 @@ create trigger blocks_remove_follows
 -- for every way a follow can be written (the app, redeem_invite, the
 -- dashboard), and so nothing that rebuilds the follows policies can drop it.
 -- 42501 is the same code an RLS refusal uses; the app shows one plain line.
+--
+-- A signed-in person may only write a follow of their own, and someone using
+-- the app's key without signing in may not write one at all. Both are refused
+-- here, with the same words, before the block list is looked at. This trigger
+-- runs before the follows policies, so without that check anyone could send a
+-- follow in someone else's name and read from the answer whether those two
+-- people have a block between them. The not-signed-in half matters until
+-- 20261208050000_rls_policies.sql is applied: before that, the key inside the
+-- app can be enough to write to follows. The app and redeem_invite only ever
+-- write the caller's own follow, signed in. The dashboard and the SQL editor
+-- are neither signed in nor anonymous, and are not affected by that check.
 create or replace function lore_private.follows_block_guard()
 returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog, public
 as $$
+declare
+  v_uid uuid := auth.uid();
 begin
+  if (v_uid is not null or coalesce(auth.jwt() ->> 'role', '') = 'anon')
+     and new.follower_id is distinct from v_uid then
+    raise exception 'You can''t follow this account.' using errcode = '42501';
+  end if;
   if lore_private.block_between(new.follower_id, new.following_id) then
     raise exception 'You can''t follow this account.' using errcode = '42501';
   end if;
@@ -343,6 +367,11 @@ create policy blocks_hide_night_photos on public.night_photos
 -- The guard function is created either way; it is only attached if the table
 -- exists. It SKIPS a blocked tag instead of failing: the app saves a night's
 -- tags in one request, and one blocked name must not lose the others.
+--
+-- A tag written in someone else's name is passed straight on without looking
+-- at the block list: the night_tags insert rule refuses it either way. This
+-- trigger runs before that rule, so checking blocks first would let anyone
+-- learn whether two other people have a block between them.
 create or replace function lore_private.night_tags_block_guard()
 returns trigger
 language plpgsql
@@ -350,6 +379,9 @@ security definer
 set search_path = pg_catalog, public
 as $$
 begin
+  if auth.uid() is not null and new.tagged_by is distinct from auth.uid() then
+    return new;
+  end if;
   if lore_private.block_between(new.tagged_by, new.tagged_user_id) then
     return null;
   end if;

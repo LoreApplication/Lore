@@ -268,6 +268,8 @@ struct RootView: View {
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
     @State private var tab: AppTab = .feed
+    /// Bumped when a notification is tapped, so the feed reloads.
+    @State private var feedReload = 0
     @State private var showAddFlow = false
     @State private var showDebrief = false
     @State private var showOnboarding = false
@@ -289,7 +291,7 @@ struct RootView: View {
                         Group {
                             switch tab {
                             // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed: FeedView(showScores: model.nightScoresVisible).id(showOnboarding)
+                            case .feed: FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -352,6 +354,15 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { presentMorningDebriefIfNeeded() }
+        }
+        // A tapped notification is about a friend's night, which lives in the feed.
+        // Go there and rebuild it so the new night is loaded.
+        .onReceive(PushManager.shared.$pendingRoute) { route in
+            guard route != nil else { return }
+            profilePath = []
+            tab = .feed
+            feedReload += 1
+            PushManager.shared.pendingRoute = nil
         }
     }
 

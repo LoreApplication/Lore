@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 let TASTE_TAG_OPTIONS = [
     "Natural wine", "Dive bars", "Omakase", "Rooftops", "Live music", "Hole-in-the-wall",
@@ -50,5 +51,22 @@ final class ProfileModel: ObservableObject {
             avatarUrl = url
             return nil
         } catch { return error.localizedDescription }
+    }
+}
+
+/// The badges on your own Profile. Each load asks the server to recount (cheap and
+/// idempotent), then reads live progress. A failed read keeps what is already showing.
+@MainActor
+final class ProfileBadgesModel: ObservableObject {
+    /// Launch kinds with a tier, highest first. Empty hides the section.
+    @Published private(set) var earned: [BadgeProgress] = []
+
+    func load() async {
+        let api = SupabaseAPI.shared
+        guard api.isLoggedIn else { return }
+        // A failed recount still leaves progress readable: it is computed live.
+        _ = try? await api.refreshMyBadges()
+        guard let rows = try? await api.fetchMyBadgeProgress() else { return }
+        earned = BadgeShelf.earned(rows)
     }
 }

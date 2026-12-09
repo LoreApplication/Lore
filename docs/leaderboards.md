@@ -29,7 +29,7 @@ The row only shows once you follow at least 3 people (`ProfileUnlocks.leaderboar
 - **Not:** people who follow you but whom you don't follow, people you have blocked (a block also ends the follow on the server), accounts that have been deleted, or anyone else.
 - **Private accounts and follow requests** do not exist on this branch's base, so every follow counts. If they are added later, `SupabaseAPI.fetchFollowedIds()` has to return only accepted follows. The feed and this board both read that function, so fixing it there fixes both.
 
-If you follow nobody, there is no board. The sheet says "No friends on the board yet. Follow a few to see how your nights stack up." and has a **Find friends** button. It never shows made-up standings. (The old `LeaderboardCard` in `FeedView.swift` had fake people on it. It is still hidden and is not used here.)
+If you follow nobody, there is no board. The sheet says "No friends on the board yet. Follow a few to see how your nights stack up." and has a **Find friends** button. It never shows made-up standings. (The old `LeaderboardCard` in `FeedView.swift`, which had fake people on it, has been removed.)
 
 ## How it sorts
 

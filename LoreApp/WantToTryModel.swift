@@ -18,9 +18,8 @@ struct WantToTryDraft {
     }
 
     /// A whole night from the feed: one row under the night title, not one per stop.
-    /// Sample cards never send a night id.
-    static func night(_ post: FeedPost, isSample: Bool) -> WantToTryDraft {
-        WantToTryDraft(placeName: post.title, sourceNightId: isSample ? nil : post.nightId)
+    static func night(_ post: FeedPost) -> WantToTryDraft {
+        WantToTryDraft(placeName: post.title, sourceNightId: post.nightId)
     }
 
     /// Saves for the signed-in user. A failure comes back as `.failed` with a short

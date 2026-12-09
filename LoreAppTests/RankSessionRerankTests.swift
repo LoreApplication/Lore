@@ -168,6 +168,40 @@ final class RankSessionRerankTests: XCTestCase {
         XCTAssertEqual(s.work.eveningRank, db.eveningRank)
     }
 
+    /// A stop added in Edit Night is appended to its category with no bucket in the rank
+    /// sheet's copy, then ranked. Before the fix the sheet called that spot "Now #3 of 3 in
+    /// Dinner", though the stop had never been ranked.
+    func testAddedStopWithNoBucketShowsNoPositionAndRanksIntoItsCategory() {
+        var db = nightsDB()
+        db.items["d1"] = Venue(id: "d1", name: "D1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "D2", category: .dinner, eveningId: "n2", bucket: .fine)
+        db.items["new"] = Venue(id: "new", name: "New", category: .dinner, eveningId: "n1", bucket: nil)
+        db.catRanks[.dinner] = ["d1", "d2", "new"]
+        let s = RankSession(rerank: .stop("new"), db: db)
+        s.engineConfig = rerankConfig()
+        XCTAssertTrue(s.isValid)
+        XCTAssertNil(s.originalBucket)
+        XCTAssertNil(s.currentPositionText)
+
+        s.beginSearch(.loved)
+        XCTAssertNil(s.currentPositionText, "still not a rank while comparing")
+        XCTAssertEqual(s.compareCards()?.oppCard.title, "D1")
+        s.answerCompare(newIsBetter: true)
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.work.catRanks[.dinner], ["new", "d1", "d2"])
+        XCTAssertEqual(s.work.items["new"]?.bucket, .loved)
+    }
+
+    /// An already-ranked stop still shows where it sits (unchanged).
+    func testRankedStopStillShowsItsPosition() {
+        var db = nightsDB()
+        db.items["d1"] = Venue(id: "d1", name: "D1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "D2", category: .dinner, eveningId: "n2", bucket: .fine)
+        db.catRanks[.dinner] = ["d1", "d2"]
+        XCTAssertEqual(RankSession(rerank: .stop("d2"), db: db).currentPositionText, "#2 of 2 in Dinner")
+        XCTAssertEqual(RankSession(rerank: .night("n2"), db: db).currentPositionText, "#2 of 3")
+    }
+
     // MARK: Score visibility in the app model
 
     /// Night numbers follow ranked nights only; stop numbers follow ranked stops only.

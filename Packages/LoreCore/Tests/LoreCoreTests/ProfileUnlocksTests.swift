@@ -52,3 +52,27 @@ final class ProfileUnlocksTests: XCTestCase {
                        ProfileUnlocks(yearInReview: true, leaderboard: true))
     }
 }
+
+/// Year in review stays unlocked once any one year has had enough nights.
+final class YearInReviewUnlockNightsTests: XCTestCase {
+
+    func testCountsTheBusiestYear() {
+        XCTAssertEqual(yearInReviewUnlockNights(nightYears: []), 0)
+        XCTAssertEqual(yearInReviewUnlockNights(nightYears: [2026, 2026, 2025]), 2)
+    }
+
+    /// Regression: 12 nights in 2026, then the first night of 2027 on Jan 2. Counting only the
+    /// review year (now 2027, one night) hid the entry and last year's review with it.
+    func testFirstNightOfTheNewYearKeepsLastYearsReview() {
+        let years = Array(repeating: 2026, count: 12) + [2027]
+        let count = yearInReviewUnlockNights(nightYears: years)
+        XCTAssertEqual(count, 12)
+        XCTAssertTrue(profileUnlocks(nightsThisYear: count, followingCount: nil).yearInReview)
+    }
+
+    func testNoYearAtTheThresholdStaysHidden() {
+        let years = Array(repeating: 2025, count: 9) + Array(repeating: 2026, count: 9)
+        XCTAssertFalse(profileUnlocks(nightsThisYear: yearInReviewUnlockNights(nightYears: years),
+                                      followingCount: nil).yearInReview)
+    }
+}

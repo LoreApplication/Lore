@@ -9,6 +9,11 @@ struct LoreApp: App {
     init() {
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         ErrorReporter.start()
+        // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
+        // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
+        // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
+        URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024,
+                                   diskCapacity: 200 * 1024 * 1024)
     }
 
     var body: some Scene {

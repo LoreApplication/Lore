@@ -38,7 +38,10 @@ final class ProfileModel: ObservableObject {
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {
-        guard let data = image.jpegData(compressionQuality: 0.8) else {
+        // Avatars show at 100 pt at most, so 1024 px is plenty. Full-size phone photos made
+        // 5–12 MB uploads and downloads for a thumbnail.
+        guard let data = image.preparedForUpload(maxPixels: SupabaseAPI.avatarMaxPixels)
+            .jpegData(compressionQuality: 0.8) else {
             ErrorReporter.shared.report(message: "Avatar JPEG encoding returned no data", source: "profile.avatar_encode")
             return "Couldn't process image."
         }

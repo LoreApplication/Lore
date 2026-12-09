@@ -354,7 +354,7 @@ struct StatCard: View {
 }
 
 /// One earned badge: the medal, the badge name, the tier, and how far to the next tier
-/// ("12 to Platinum", left off at Diamond). Read-only at launch: tapping does nothing.
+/// ("12 to Platinum"; the count at Diamond). Read-only at launch: tapping does nothing.
 struct BadgeTile: View {
     let badge: BadgeProgress
     var body: some View {

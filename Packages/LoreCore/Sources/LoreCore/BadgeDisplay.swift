@@ -111,9 +111,12 @@ extension BadgeProgress {
         return next - value
     }
 
-    /// "12 to Platinum". Nil at Diamond.
+    /// "12 to Platinum". At Diamond there is nothing left to climb, so it shows the badge's
+    /// count instead ("150"). Nil below Bronze, or when the server's numbers leave nothing to show.
     public var progressCaption: String? {
-        guard let remaining = remainingToNext, let nextTier = tier?.next else { return nil }
+        guard let tier = tier else { return nil }
+        if tier == .diamond { return "\(value)" }
+        guard let remaining = remainingToNext, let nextTier = tier.next else { return nil }
         return "\(remaining) to \(nextTier.displayName)"
     }
 

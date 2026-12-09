@@ -78,8 +78,9 @@ final class BadgeDisplayTests: XCTestCase {
         XCTAssertEqual(row(.critic, 138, .gold, next: 150).progressCaption, "12 to Platinum")
         XCTAssertEqual(row(.regular, 14, .bronze, next: 15).progressCaption, "1 to Silver")
         XCTAssertEqual(row(.crew, 74, .platinum, next: 75).progressCaption, "1 to Diamond")
-        XCTAssertNil(row(.crew, 80, .diamond, next: nil).progressCaption, "nothing past Diamond")
-        XCTAssertNil(row(.crew, 80, .diamond, next: 999).progressCaption, "nothing past Diamond")
+        XCTAssertEqual(row(.crew, 80, .diamond, next: nil).progressCaption, "80", "Diamond shows its count")
+        XCTAssertEqual(row(.crew, 80, .diamond, next: 999).progressCaption, "80", "Diamond shows its count")
+        XCTAssertNil(row(.crew, 0, nil, next: 1).progressCaption, "not earned: no caption")
         XCTAssertNil(row(.crew, 3, .silver, next: nil).progressCaption)
         XCTAssertNil(row(.crew, 4, .silver, next: 4).progressCaption, "never \"0 to Gold\"")
     }
@@ -90,7 +91,7 @@ final class BadgeDisplayTests: XCTestCase {
             for threshold in BadgeCatalog.thresholds[kind] ?? [] {
                 let p = BadgeCatalog.progress(for: kind, value: threshold)
                 if p.tier == .diamond {
-                    XCTAssertNil(p.progressCaption, "\(kind)")
+                    XCTAssertEqual(p.progressCaption, "\(threshold)", "\(kind): Diamond shows its count")
                 } else {
                     let next = p.nextThreshold ?? 0
                     XCTAssertEqual(p.progressCaption, "\(next - threshold) to \(p.tier?.next?.displayName ?? "?")", "\(kind)")
@@ -101,7 +102,7 @@ final class BadgeDisplayTests: XCTestCase {
 
     func testAccessibilityLabel() {
         XCTAssertEqual(row(.critic, 138, .gold, next: 150).accessibilityLabel, "Critic, Gold. 12 to Platinum.")
-        XCTAssertEqual(row(.nightOwl, 150, .diamond, next: nil).accessibilityLabel, "Night owl, Diamond.")
+        XCTAssertEqual(row(.nightOwl, 150, .diamond, next: nil).accessibilityLabel, "Night owl, Diamond. 150.")
         XCTAssertEqual(row(.onARoll, 2, .bronze, next: 5).accessibilityLabel, "On a roll, Bronze. 3 to Silver.")
     }
 

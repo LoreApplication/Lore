@@ -1,7 +1,5 @@
--- DRAFT: compare-with-friends read path. NOT APPLIED. Ben owns migrations.
--- Kept in supabase/drafts/ (not supabase/migrations/) so no tool picks it up.
--- When Ben approves, it moves to supabase/migrations/ with a timestamped name.
--- See docs/compare-with-friends-plan.md for the open question this depends on.
+-- compare-with-friends read path. Applied to the live database on Dec 9, 2026 as version 20261209143834.
+-- See docs/compare-with-friends-plan.md for the design decision (link column).
 --
 -- Goal: two people tagged on the same night can see how each of them ranked it.
 -- Read-only for callers. No existing policy, grant or table is changed except one

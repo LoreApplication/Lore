@@ -663,24 +663,21 @@ final class SupabaseAPI {
     private var refreshTask: Task<Bool, Never>?
 
     private func refreshSessionShared() async -> Bool {
-        refreshLock.lock()
-        let task: Task<Bool, Never>
-        if let running = refreshTask {
-            task = running
-        } else {
-            task = Task { [weak self] in
+        let task: Task<Bool, Never> = refreshLock.withLock {
+            if let running = refreshTask { return running }
+            let started = Task { [weak self] () -> Bool in
                 guard let self else { return false }
                 let before = self.accessToken
                 await self.refreshSession()
                 return self.accessToken != nil && self.accessToken != before
             }
-            refreshTask = task
+            refreshTask = started
+            return started
         }
-        refreshLock.unlock()
         let ok = await task.value
-        refreshLock.lock()
-        if refreshTask == task { refreshTask = nil }
-        refreshLock.unlock()
+        refreshLock.withLock {
+            if refreshTask == task { refreshTask = nil }
+        }
         return ok
     }
 

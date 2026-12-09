@@ -22,6 +22,8 @@
 		B41F9D72E6A84C0D9A35C7E8 /* WantToDoModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E58A1D94B4F2B8E61A0D5 /* WantToDoModel.swift */; };
 		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
 		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
+		CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2600022FF7600100395BE1 /* ErrorReporter.swift */; };
+		CB2600032FF7600100395BE1 /* MetricKitReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2600042FF7600100395BE1 /* MetricKitReporter.swift */; };
 		CD2E67E52FF1DA47004A59CE /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD2E67E42FF1DA47004A59CE /* MapKit.framework */; };
 		CD4489C62FF74F4C00395BE1 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD4489C52FF74F4C00395BE1 /* LocationManager.swift */; };
 		CDB000010000000000000001 /* PushNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDB000020000000000000001 /* PushNotifications.swift */; };
@@ -83,6 +85,8 @@
 		7C3E58A1D94B4F2B8E61A0D5 /* WantToDoModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WantToDoModel.swift; sourceTree = "<group>"; };
 		86C58B142B5B46AA9D954454 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
+		CB2600022FF7600100395BE1 /* ErrorReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReporter.swift; sourceTree = "<group>"; };
+		CB2600042FF7600100395BE1 /* MetricKitReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricKitReporter.swift; sourceTree = "<group>"; };
 		CD2E67E42FF1DA47004A59CE /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
 		CD4489C52FF74F4C00395BE1 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
 		CDB000020000000000000001 /* PushNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotifications.swift; sourceTree = "<group>"; };
@@ -233,12 +237,14 @@
 				PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */,
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
+				CB2600022FF7600100395BE1 /* ErrorReporter.swift */,
 				CD4489C52FF74F4C00395BE1 /* LocationManager.swift */,
 				CDB000020000000000000001 /* PushNotifications.swift */,
 				CDB000020000000000000002 /* LoreApp.entitlements */,
 				6F2E97915C464578AB37DBC6 /* FeedData.swift */,
 				CB2300032FF7504400395BE1 /* Invite.swift */,
 				00364E1673C54BA19EEBDD24 /* LoreApp.swift */,
+				CB2600042FF7600100395BE1 /* MetricKitReporter.swift */,
 				86C58B142B5B46AA9D954454 /* Models.swift */,
 				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
@@ -351,6 +357,8 @@
 			files = (
 				CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */,
 				88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */,
+				CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */,
+				CB2600032FF7600100395BE1 /* MetricKitReporter.swift in Sources */,
 				93EE8A046364491788497995 /* FeedData.swift in Sources */,
 				977C246C7458490DA11D7CE9 /* LoreApp.swift in Sources */,
 				CD969FC030C7ABB600090738 /* TimelineSection.swift in Sources */,

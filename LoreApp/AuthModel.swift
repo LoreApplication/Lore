@@ -22,6 +22,7 @@ final class AuthModel: ObservableObject {
                                                 inviteCode: inviteCode)
             currentUsername = username
             isLoggedIn = true
+            ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             // Deleting an account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
@@ -35,6 +36,7 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signIn(email: email, password: password)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
+            ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             // Deleting an account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()

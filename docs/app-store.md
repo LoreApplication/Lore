@@ -31,10 +31,11 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | User Content → **Other User Content** | Nights, stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try) | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do` |
 | Identifiers → **User ID** | Account id | Supabase Auth |
 | Identifiers → **Device ID** | APNs push token | `device_tokens` (#17) |
+| Diagnostics → **Crash Data** | Crash reports from MetricKit, saved with the signed-in user id | `app_errors` (#22) |
+| Diagnostics → **Other Diagnostic Data** | App and request error reports, saved with the signed-in user id | `app_errors` (#22) |
 
-**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Coarse location (precise covers it), Usage data, Diagnostics.
+**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Coarse location (precise covers it), Usage data.
 
-**When #22 (crash reporting) merges:** add Diagnostics → **Crash Data** and **Other Diagnostic Data**, linked to the user (reports are saved with the signed-in user id in `app_errors`), purpose App Functionality. Add the same two types to `PrivacyInfo.xcprivacy`.
 
 **When #37 (report and block) merges:** reports are Other User Content (already declared). No new type.
 

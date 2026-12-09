@@ -514,6 +514,7 @@ struct ShareCardEditor: View {
             rendered = img
             showShare = true
         } else {
+            ErrorReporter.shared.report(message: "Share card render returned no image", source: "share_card.render")
             status = "Couldn't build the card. Try again."
         }
     }

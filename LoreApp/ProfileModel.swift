@@ -38,7 +38,10 @@ final class ProfileModel: ObservableObject {
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {
-        guard let data = image.jpegData(compressionQuality: 0.8) else { return "Couldn't process image." }
+        guard let data = image.jpegData(compressionQuality: 0.8) else {
+            ErrorReporter.shared.report(message: "Avatar JPEG encoding returned no data", source: "profile.avatar_encode")
+            return "Couldn't process image."
+        }
         do {
             let url = try await SupabaseAPI.shared.uploadAvatar(data)
             avatarUrl = url

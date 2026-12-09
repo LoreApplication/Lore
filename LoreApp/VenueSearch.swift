@@ -183,6 +183,7 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        ErrorReporter.shared.report(error, source: "place_search.complete")
         Task { @MainActor in
             guard !self.activeQuery.isEmpty else { return }
             self.results = []

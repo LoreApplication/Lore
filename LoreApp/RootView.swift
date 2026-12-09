@@ -80,6 +80,11 @@ final class AppModel: ObservableObject {
                 if self.localEditCount == editsAtStart {
                     self.db = lib.db
                 }
+                // "Rank it too" links come from the server; the phone's map is only a cache.
+                if let links = lib.copyLinks {
+                    RankedCopies.refresh(serverNights: links,
+                                         keepCopies: self.syncingNights.union(self.syncedNights))
+                }
                 if !lib.rankingColumnsAvailable {
                     self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
                 }
@@ -126,7 +131,7 @@ final class AppModel: ObservableObject {
     /// right away; the server writes run once the night's first save lands (or now, if it has).
     func addPeople(nightId: String, person: String, friends: [SBFriend]) {
         let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let ev = db.evenings[nightId], !who.isEmpty || !friends.isEmpty else { return }
+        guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
         var next = db
         if !who.isEmpty { next.evenings[nightId]?.person = who }
         var tags = next.nightTags[nightId] ?? []
@@ -136,13 +141,15 @@ final class AppModel: ObservableObject {
         db = next
         localEditCount += 1
 
-        let title = ev.title, date = ev.date
         let ids = fresh.map(\.id)
         let job: () async -> [String] = {
             var out: [String] = []
             if !who.isEmpty {
+                // Only the person, read when the write runs: the job can wait behind photo uploads,
+                // and an Edit Night save made meanwhile must not be overwritten with older values.
+                let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
                 do {
-                    try await SupabaseAPI.shared.updateNight(id: nightId, title: title, person: who, date: date)
+                    try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
                 } catch {
                     out.append("Who you were with didn't save: \(error.localizedDescription)")
                 }
@@ -160,6 +167,8 @@ final class AppModel: ObservableObject {
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
         db = next
+        // Recorded now so a second "Rank it too" tap during the save opens the comparison;
+        // taken back below if the night doesn't reach the server.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
         syncingNights.insert(addedId)
         localEditCount += 1
@@ -217,6 +226,11 @@ final class AppModel: ObservableObject {
                     messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
                 }
                 self.syncingNights.remove(addedId)
+                // A copy that never saved can't be compared, and the night is gone after a
+                // relaunch: without this the feed card would say "Compare your ranks" for good.
+                if !nightSaved, let source = taggedFromNightId {
+                    RankedCopies.forget(source: source, copy: addedId)
+                }
                 let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
                 if nightSaved {
                     self.syncedNights.insert(addedId)
@@ -512,18 +526,33 @@ struct RootView: View {
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
     /// "Rank it too": if you already ranked this night (another device, a reinstall), compare
     /// instead of making a second copy. Otherwise rank it as your own night, linked to theirs.
+    /// If compare_night fails, the copy on this phone (filled from the server when your nights
+    /// load) decides; with none, it says it couldn't check rather than risk a duplicate copy.
     @MainActor
     private func openRankToo(_ post: FeedPost) async {
         guard let source = post.nightId else { return }
         let me = SupabaseAPI.shared.userId?.lowercased()
-        if let rows = try? await SupabaseAPI.shared.compareNight(nightId: source),
-           let mine = rows.first(where: { !$0.isOwner && $0.userId.lowercased() == me }) {
-            RankedCopies.record(source: source, copy: mine.nightId)
-            compareSource = post
-            return
+        let lookup: RankTooLookup
+        do {
+            let rows = try await SupabaseAPI.shared.compareNight(nightId: source)
+            if let mine = rows.first(where: { !$0.isOwner && $0.userId.lowercased() == me }) {
+                RankedCopies.record(source: source, copy: mine.nightId)
+                lookup = .found(copyId: mine.nightId)
+            } else {
+                lookup = .notFound
+            }
+        } catch {
+            lookup = .failed
         }
-        addPrefill = FlowState(rankingTaggedNight: post)
-        showAddFlow = true
+        switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
+        case .compare:
+            compareSource = post
+        case .rank:
+            addPrefill = FlowState(rankingTaggedNight: post)
+            showAddFlow = true
+        case .cantCheck:
+            model.syncMessage = rankTooCantCheckMessage
+        }
     }
 
     /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.

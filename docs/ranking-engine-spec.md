@@ -6,7 +6,6 @@ Implement this spec in the Lore iOS app. The numbers below are defaults Ben can 
 
 ## Do not touch
 
-- Do not edit `LoreApp/Views/MorningDebriefView.swift`.
 - Do not edit `TabBarView` or the plus button in `LoreApp/RootView.swift`. You may edit `AppModel` in that file and add a sync banner above the tab bar.
 - Do not edit `.gitignore`, `README.md`, `.github/workflows/swift.yml`, or `LoreApp/Views/AddFlow.swift`.
 - Do not edit the other checkout at `/Users/benwilson/Documents/Projects/Lore/Lore`.

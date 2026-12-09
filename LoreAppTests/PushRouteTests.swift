@@ -32,4 +32,29 @@ final class PushRouteTests: XCTestCase {
         XCTAssertNil(PushRoute(userInfo: ["type": "friend_night", "night_id": 42]))
         XCTAssertNil(PushRoute(userInfo: [:]))
     }
+
+    // MARK: "Out last night?" reminder (local notification)
+
+    func testLastNightReminderOpensTheAddFlowDatedThatNight() {
+        let route = PushRoute(userInfo: ["type": "last_night", "night_date": "2026-12-04"])
+        XCTAssertEqual(route, .logLastNight(nightDate: "2026-12-04"))
+    }
+
+    func testLastNightReminderWithoutAUsableDateStillOpensTheAddFlow() {
+        XCTAssertEqual(PushRoute(userInfo: ["type": "last_night"]), .logLastNight(nightDate: nil))
+        XCTAssertEqual(PushRoute(userInfo: ["type": "last_night", "night_date": "Dec 4"]),
+                       .logLastNight(nightDate: nil))
+        XCTAssertEqual(PushRoute(userInfo: ["type": "last_night", "night_date": 20261204]),
+                       .logLastNight(nightDate: nil))
+    }
+
+    /// The payload `LastNightReminderScheduler` builds routes back to the add flow.
+    func testScheduledReminderPayloadRoutesToTheAddFlow() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 22)))
+        let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
+            now: now, calendar: calendar, loggedNightDates: []))
+        XCTAssertEqual(PushRoute(userInfo: request.content.userInfo), .logLastNight(nightDate: "2026-12-04"))
+    }
 }

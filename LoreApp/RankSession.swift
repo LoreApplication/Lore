@@ -132,7 +132,8 @@ final class RankSession: ObservableObject {
             newStops.append((id, s.category))
             stopIds.append(id)
         }
-        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
+        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds,
+                                           loggedAt: Date())
         // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
         // go straight to the night, instead of a blank "Stop 1 of 0" card.
         if newStops.isEmpty {

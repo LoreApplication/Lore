@@ -36,8 +36,8 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 | `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
 | `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
 | `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
-| `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
-| `background` | `#F3EEE6` | `#12100E` | Page | Root shell, sheets, flows, login, and the morning debrief. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
+| `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields. |
+| `background` | `#F3EEE6` | `#12100E` | Page | Root shell, sheets, flows, and login. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
 | `loved` | `#1F6B45` | `#8FCBAA` | Loved scores | The "Loved it" band only. Never a button, link, or icon that is not a score. |
 | `fine` | `#6E5220` | `#E2C48A` | Fine scores | The "It was fine" band only. A missing score uses this band. |
 | `meh` | `#6E5A54` | `#CDB5AC` | Meh scores | The "Not great" band only. |
@@ -48,7 +48,7 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 
 ### How surfaces stack
 
-- The tab shell, sheets, flows, login, and the morning debrief set `Theme.background`. Cards and fields on top are `Theme.surface`.
+- The tab shell, sheets, flows, and login set `Theme.background`. Cards and fields on top are `Theme.surface`.
 - `RootView` paints `Theme.background` once behind everything. Tab content does not need a second page color unless it is a pushed screen building its own stack.
 - Inside a `surface` card, a recessed element goes back to `Theme.background` (an off reaction pill, an unselected `Chip`).
 - Depth comes from `border`, not shadows. The shadows that remain are on the exported share card, which is an image, not app chrome. The add button has no shadow.
@@ -78,7 +78,6 @@ Map pins are the exception that should not spread. `pinColor(for:)` in `PlacesMa
 - On `accent`: `onAccent`. Secondary text on that fill is `onAccent` at 0.75 to 0.85 opacity (the throwback card).
 - On `accentWash`: `accent` for actions and icons, `text` for reading text.
 - On `scrim`: `onScrim`.
-- The morning debrief is an ordinary page: `background`, a `surface` card, `text`, an `accent` primary button, and a secondary button that is `text` inside a `border` stroke. It does not use a separate dark treatment.
 
 ### Fills, not gradients
 
@@ -135,7 +134,7 @@ Five Dynamic Type styles, all on `Theme`. Point sizes below are the default cont
 
 Serif marks the things the app is about. That is exactly `display`, `title`, and `score`:
 
-- the wordmark, a flow headline, the debrief greeting, a stat value, avatar initials (`display`)
+- the wordmark, a flow headline, a stat value, avatar initials (`display`)
 - the title of a night, or the name of a place when it is the headline of a card (`title`)
 - a score numeral (`score`)
 
@@ -145,9 +144,9 @@ A night's rank ("#4") and the times are `body`, not serif. Everything else is `b
 
 | Style | Use it for |
 |---|---|
-| `display` | "Lore" on the header and on login. `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
-| `score` | `ScorePill` when it shows a number. Per-stop scores on the reveal. The throwback score. The debrief score. |
-| `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name, the debrief night title, the "Log it before the details fade." prompt. Also the add button's `plus`. |
+| `display` | "Lore" on the header and on login. `StepHeader` title. The reveal's night title and its hero score or rank. `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
+| `score` | `ScorePill` when it shows a number. Per-stop scores on the reveal. The throwback score. |
+| `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name. Also the add button's `plus`. |
 | `body` | Button labels, inputs, row titles and names, body copy, empty-state copy, the feed byline, text links, triage option labels, a night's "#4", the time stepper. Add `.fontWeight(.semibold)` where the text is a title or a control. |
 | `caption` | Field labels, chips, pills, tags, metadata, timestamps, help under a field, inline errors, status text, overlines, tab labels, `StepHeader` subtitles, prompts above a choice, "vs", the band label inside a hidden `ScorePill`. |
 
@@ -190,7 +189,7 @@ Symbols take the same tokens: `Image(systemName:).font(Theme.caption)` rather th
 
 ### Screen structure
 
-Most screens are a `ScrollView` wrapping one leading-aligned `VStack`. Short fixed screens (the first add step, the rank steps, the debrief) are a plain `VStack` with a `Spacer`. Only the rank steps, the reveal, and empty states center their content. The friend picker uses a `List`, and the photo pager uses a `TabView`. Nothing uses `Form` or `Divider()`.
+Most screens are a `ScrollView` wrapping one leading-aligned `VStack`. Short fixed screens (the first add step, the rank steps) are a plain `VStack` with a `Spacer`. Only the rank steps, the reveal, and empty states center their content. The friend picker uses a `List`, and the photo pager uses a `TabView`. Nothing uses `Form` or `Divider()`.
 
 `RootView` sets `Theme.background` behind the header, the tab content, and the tab bar. Nights and Spots are pushed on the profile `NavigationStack`, and each destination is its own `ScrollView`.
 
@@ -200,11 +199,11 @@ Most screens are a `ScrollView` wrapping one leading-aligned `VStack`. Short fix
 |---|---|---|
 | Tab content (Feed, Profile, and the pushed Nights and Spots) | `spaceLG` (16) | Top is `spaceSM` (8). Profile's top padding is a literal 14. **Bottom is a literal 90** to clear the tab bar and the raised add button. 90 is not a `Theme` constant; it stays 90. |
 | Sheets and the add flow | literal 18 | `.padding(18)` on all sides. The header uses 18 horizontally and on top. 18 is not a spacing token. Match it on a new sheet so the sheet lines up with Edit night; do not invent a token for it. |
-| Login, morning debrief | `spaceXL` (24) | The debrief pads the page with `spaceXL`. Login uses the same page color with its own top padding on the wordmark. |
+| Login | `spaceXL` (24) | Login uses the page color with its own top padding on the wordmark. |
 
 ### Vertical rhythm
 
-Prefer a spacing token. The code also uses a few literals (6 between a `FieldLabel` and its field, 14 under a `StepHeader`, 10 between stacked debrief buttons, 22 above a profile overline). Those are existing. A new gap should be `spaceXS`, `spaceSM`, `spaceMD`, `spaceLG`, or `spaceXL`.
+Prefer a spacing token. The code also uses a few literals (6 between a `FieldLabel` and its field, 14 under a `StepHeader`, 22 above a profile overline). Those are existing. A new gap should be `spaceXS`, `spaceSM`, `spaceMD`, `spaceLG`, or `spaceXL`.
 
 | Between | Spacing |
 |---|---|
@@ -222,7 +221,6 @@ Prefer a spacing token. The code also uses a few literals (6 between a `FieldLab
 |---|---|
 | Feed post, throwback | `spaceLG` (16) |
 | `NightCard` | `spaceMD` (12) |
-| Debrief card | literal 18 |
 | Text field | `spaceMD` (12), from `AppTextField` |
 
 ### Corner radii
@@ -231,11 +229,11 @@ Prefer a spacing token. The code also uses a few literals (6 between a `FieldLab
 |---|---|
 | Capsule | Chips and tags. Some action pills get a close result from `radiusLG` (16) on a short label; new pills can use `Capsule()`. |
 | Circle | Avatars, icon buttons, the add button |
-| `radiusLG` (16) | Cards, `PrimaryButton`, the invite button, the throwback card, the debrief card |
+| `radiusLG` (16) | Cards, `PrimaryButton`, the invite button, the throwback card |
 | `radiusMD` (12) | Text fields, inline row cards, photo thumbnails, the add-stop button, `ScorePill` |
 | `radiusSM` (8) | Small icon tiles in search results |
 
-Write `Theme.radiusMD` and `Theme.radiusLG`, including on the stroke overlay. A few overlays still spell `12` or `16` next to a constant of the same value. The debrief's secondary button spells `14`, which is not a token. New work uses 8, 12, or 16 through the constants.
+Write `Theme.radiusMD` and `Theme.radiusLG`, including on the stroke overlay. A few overlays still spell `12` or `16` next to a constant of the same value. New work uses 8, 12, or 16 through the constants.
 
 ### Borders and dividers
 
@@ -249,7 +247,7 @@ Write `Theme.radiusMD` and `Theme.radiusLG`, including on the stroke overlay. A 
 
 ### Touch targets
 
-`StepHeader` back and close are 34 pt circles. The debrief close button is 36. The add button is 52. The add-stop button is 46. For a new icon button use at least a 34 pt circle, and prefer a 44 pt tappable area.
+`StepHeader` back and close are 34 pt circles. The add button is 52. The add-stop button is 46. For a new icon button use at least a 34 pt circle, and prefer a 44 pt tappable area.
 
 ---
 
@@ -329,7 +327,7 @@ Text(label)
 
 A softer selected state (`accent` text on `accentWash`, `accent` stroke) is for a choice that should not compete with a solid chip nearby: reaction pills, and activity subtypes under an already solid category chip. Subtype chips use a dashed `border` until selected.
 
-**On a page, not on a dark special case.** The debrief's main action is the same `accent` / `onAccent` / `radiusLG` button as `PrimaryButton`. The dismissal is `text` inside a `border` stroke. There is no white-on-dark button style.
+**On a page, not on a dark special case.** A screen's main action is the same `accent` / `onAccent` / `radiusLG` button as `PrimaryButton`. A dismissal is `text` inside a `border` stroke. There is no white-on-dark button style.
 
 **Toolbar buttons.** In sheet nav bars, plain system text buttons. "Cancel" goes leading in `textSecondary`. "Done" goes trailing in `accent` when it means finished, leading in `textSecondary` when it means leave. New sheets: leading and `textSecondary` for "leave without saving", trailing and `accent` for "finished".
 
@@ -381,7 +379,7 @@ To add a tab: add a case to `AppTab`, a branch in `RootView`'s `switch tab`, a s
 |---|---|---|
 | `.sheet` with a nav bar | Editing one thing, or a self-contained tool | `EditNightView`, `EditProfileView`, `ShareCardEditor`, `FindFriendsView` |
 | `.sheet` with `StepHeader` | A multi-step creation flow | `AddFlowView` |
-| `.fullScreenCover` | A once-a-day moment that deserves the whole screen | `MorningDebriefView` |
+| `.fullScreenCover` | A first-run moment that deserves the whole screen | `OnboardingView` |
 | `ShareSheet` | Handing content to iOS | Invite link, share card image |
 | `NavigationLink` push | Drilling into your own data | Profile → Nights, Spots, and the map |
 
@@ -503,7 +501,6 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `envelope.fill` | Invite |
 | `clock.arrow.circlepath` | "On this day" throwback |
 | `camera.fill` | Change photo |
-| `moon.stars.fill` | Last night (debrief) |
 | `point.topleft.down.curvedto.point.bottomright.up` | Itinerary |
 | `person.slash`, `person.crop.circle.badge.questionmark`, `person.crop.circle.badge.xmark` | Empty and permission states for people |
 | `lock` | Scores still hidden (`ScoreUnlockHint`) |
@@ -654,7 +651,7 @@ These exist in the code at `65ed768`. Do not treat them as precedent, and do not
 
 - **Fixed point sizes.** `PlacesMapView`, `SearchView`, `SpotDetailView`, `WantToTryView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
 - **Map pins ignore the score tokens.** `pinColor` returns `.red`, `.orange`, and `.gray`. The comment above it also describes the old band cutoffs. `bandForScore` is the rule (Loved from 6.8, Fine from 3.4). New score color uses `loved`, `fine`, and `meh`.
-- **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
+- **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.
 - **Highlight and `accent` are the same hue.** On the reveal, a starred stop's category icon and an ordinary one are both `accent`. The star is what marks the highlight. Do not invent a second hue to tell them apart.
 - **The share card is a separate palette.** `CardTheme` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
@@ -676,7 +673,7 @@ What that merge made current, and what this guide now treats as the rules:
 - One action hue, `accent`, plus `onAccent` and `accentWash`. Score bands have their own colors, `loved`, `fine`, and `meh`, and those are not buttons or links.
 - Type is `display`, `score`, `title`, `body`, and `caption`. Serif is the first three. Rank numerals and times are `body`.
 - Spacing is `spaceXS` through `spaceXL` (4, 8, 12, 16, 24). Radii are `radiusSM`, `radiusMD`, and `radiusLG` (8, 12, 16).
-- Chrome fills are flat. The invite button, the throwback card, and the debrief use `accent`, `background`, and `surface`, not a gradient and not a separate dark screen.
+- Chrome fills are flat. The invite button and the throwback card use `accent`, `background`, and `surface`, not a gradient and not a separate dark screen.
 - Avatars are `accent` with an `onAccent` initial. `scrim` and `onScrim` cover photos and do not flip with the color scheme.
 
 Earlier hue-named colors are not in `Theme`. Do not bring them back, and do not add a color beyond the tokens in section 1. If a screen still uses a fixed point size or a map pin's system color, match the tokens in this guide instead of matching that screen.

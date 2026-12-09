@@ -10,6 +10,11 @@ struct FeedStop {
     var timeMinutes: Int? = nil
     /// Photos tied to this stop (needs night_photos.stop_id; empty until that column exists).
     var photoURLs: [String] = []
+    /// From the feed's `stops(*)`. Nil for old stops and names MapKit never resolved.
+    /// "Rank it too" copies these, so the copy's stops show on your map.
+    var area: String? = nil
+    var latitude: Double? = nil
+    var longitude: Double? = nil
 }
 
 enum ReactionKind: String, CaseIterable {
@@ -130,7 +135,8 @@ extension SBNight {
                      category: Category(rawValue: s.category) ?? .other,
                      subtype: s.subtype, highlight: s.highlight, repeatCount: 1,
                      timeMinutes: s.timeMinutes,
-                     photoURLs: photos.filter { $0.stopId != nil && $0.stopId == s.id }.map { $0.url })
+                     photoURLs: photos.filter { $0.stopId != nil && $0.stopId == s.id }.map { $0.url },
+                     area: s.area, latitude: s.latitude, longitude: s.longitude)
         }
         // The night strip keeps photos with no stop (old rows, or no stop_id in the select).
         let stopIds = Set(sorted.compactMap { $0.id })

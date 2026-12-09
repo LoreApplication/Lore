@@ -14,6 +14,8 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     @State private var showEdit = false
     @State private var showCompare = false
+    /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle

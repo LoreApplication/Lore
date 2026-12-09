@@ -80,6 +80,11 @@ final class AppModel: ObservableObject {
                 if self.localEditCount == editsAtStart {
                     self.db = lib.db
                 }
+                // "Rank it too" links come from the server; the phone's map is only a cache.
+                if let links = lib.copyLinks {
+                    RankedCopies.refresh(serverNights: links,
+                                         keepCopies: self.syncingNights.union(self.syncedNights))
+                }
                 if !lib.rankingColumnsAvailable {
                     self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
                 }
@@ -517,18 +522,33 @@ struct RootView: View {
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
     /// "Rank it too": if you already ranked this night (another device, a reinstall), compare
     /// instead of making a second copy. Otherwise rank it as your own night, linked to theirs.
+    /// If compare_night fails, the copy on this phone (filled from the server when your nights
+    /// load) decides; with none, it says it couldn't check rather than risk a duplicate copy.
     @MainActor
     private func openRankToo(_ post: FeedPost) async {
         guard let source = post.nightId else { return }
         let me = SupabaseAPI.shared.userId?.lowercased()
-        if let rows = try? await SupabaseAPI.shared.compareNight(nightId: source),
-           let mine = rows.first(where: { !$0.isOwner && $0.userId.lowercased() == me }) {
-            RankedCopies.record(source: source, copy: mine.nightId)
-            compareSource = post
-            return
+        let lookup: RankTooLookup
+        do {
+            let rows = try await SupabaseAPI.shared.compareNight(nightId: source)
+            if let mine = rows.first(where: { !$0.isOwner && $0.userId.lowercased() == me }) {
+                RankedCopies.record(source: source, copy: mine.nightId)
+                lookup = .found(copyId: mine.nightId)
+            } else {
+                lookup = .notFound
+            }
+        } catch {
+            lookup = .failed
         }
-        addPrefill = FlowState(rankingTaggedNight: post)
-        showAddFlow = true
+        switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
+        case .compare:
+            compareSource = post
+        case .rank:
+            addPrefill = FlowState(rankingTaggedNight: post)
+            showAddFlow = true
+        case .cantCheck:
+            model.syncMessage = rankTooCantCheckMessage
+        }
     }
 
     private func markMorningDebriefShown() {

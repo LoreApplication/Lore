@@ -68,6 +68,7 @@
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
 		PSHRT0022FF7600100395BE1 /* PushRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = PSHRT0012FF7600100395BE1 /* PushRouteTests.swift */; };
+		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -146,6 +147,7 @@
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
 		PSHRT0012FF7600100395BE1 /* PushRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushRouteTests.swift; sourceTree = "<group>"; };
+		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -232,6 +234,7 @@
 				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				PSHRT0012FF7600100395BE1 /* PushRouteTests.swift */,
+				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -435,6 +438,7 @@
 				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				PSHRT0022FF7600100395BE1 /* PushRouteTests.swift in Sources */,
+				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

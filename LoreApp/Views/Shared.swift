@@ -128,15 +128,20 @@ struct PrimaryButton: View {
 struct AppTextField: View {
     let placeholder: String
     @Binding var text: String
-    /// Wraps long text and placeholders onto up to three lines instead of cutting them off.
+    /// Wraps long typed text onto up to three lines instead of scrolling it sideways.
+    /// The placeholder always wraps (see `WrappingPlaceholder`).
     var wraps: Bool = false
     /// What VoiceOver calls the field (and what a screenshot page can caption it with).
     /// Defaults to the placeholder.
     var label: String? = nil
+    @FocusState private var focused: Bool
     var body: some View {
-        TextField(placeholder, text: $text, axis: wraps ? .vertical : .horizontal)
+        // VoiceOver reads `label` (or the placeholder); the visible placeholder is drawn below.
+        TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
             .lineLimit(wraps ? 1...3 : 1...1)
             .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
+            .focused($focused)
+            .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty) { focused = true })
             .font(Theme.body)
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
@@ -144,6 +149,31 @@ struct AppTextField: View {
             .background(Theme.surface)
             .cornerRadius(Theme.radiusMD)
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
+    }
+}
+
+/// A text field's placeholder drawn as SwiftUI Text behind the field, so at accessibility text
+/// sizes it wraps and the field grows to fit it. UIKit's own placeholder stays one line tall and
+/// is cut off (even on a vertical-axis field). At default sizes it fits on one line, so the
+/// field's size doesn't change. Pair it with an empty `prompt:` on the TextField. Tapping the
+/// placeholder's extra lines (below the field's own line) focuses the field.
+struct WrappingPlaceholder: ViewModifier {
+    let text: String
+    let isShown: Bool
+    var onTap: () -> Void = {}
+    func body(content: Content) -> some View {
+        ZStack(alignment: .topLeading) {
+            if isShown {
+                Text(text)
+                    .foregroundColor(Color(uiColor: .placeholderText))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTap)
+                    .accessibilityHidden(true)
+            }
+            content
+        }
     }
 }
 

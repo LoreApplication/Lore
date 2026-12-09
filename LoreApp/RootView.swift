@@ -17,6 +17,9 @@ final class AppModel: ObservableObject {
     @Published var syncMessage: String? = nil
 
     private var didStartLoad = false
+    /// True once the signed-in user's nights have come back from the server. Until then (and
+    /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
+    @Published private(set) var libraryLoaded = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
     /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
@@ -97,6 +100,7 @@ final class AppModel: ObservableObject {
                     RankedCopies.refresh(serverNights: links,
                                          keepCopies: self.syncingNights.union(self.syncedNights))
                 }
+                self.libraryLoaded = true
                 if !lib.rankingColumnsAvailable {
                     self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
                 }
@@ -105,6 +109,16 @@ final class AppModel: ObservableObject {
                 self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
             }
         }
+    }
+
+    /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
+    /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
+    /// true while a load runs (and after one succeeds), so this never starts a second load.
+    func retryLoadIfNeeded() {
+        guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
+                                     libraryLoaded: libraryLoaded,
+                                     loadInFlight: didStartLoad) else { return }
+        loadFromServer()
     }
 
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
@@ -535,7 +549,10 @@ struct RootView: View {
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { presentMorningDebriefIfNeeded() }
+            if phase == .active {
+                model.retryLoadIfNeeded()
+                presentMorningDebriefIfNeeded()
+            }
         }
         // A tapped notification is about a friend's night, which lives in the feed.
         // Go there and rebuild it so the new night is loaded.

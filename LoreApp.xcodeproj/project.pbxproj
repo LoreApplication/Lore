@@ -67,8 +67,10 @@
 		RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
 		SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */; };
+		RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */; };
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
+		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -146,8 +148,10 @@
 		RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngineTests.swift; sourceTree = "<group>"; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 		SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankAndScoreVisibilityTests.swift; sourceTree = "<group>"; };
+		RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankSessionSafetyTests.swift; sourceTree = "<group>"; };
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
+		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -232,9 +236,11 @@
 			children = (
 				RKTST0052FF7600100395BE1 /* RankingEngineTests.swift */,
 				SVTST0012FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift */,
+				RKSF0012FF7600100395BE1 /* RankSessionSafetyTests.swift */,
 				EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */,
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				CDF360020000000000000003 /* FriendProfilesTests.swift */,
+				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -436,9 +442,11 @@
 			files = (
 				RKTST0062FF7600100395BE1 /* RankingEngineTests.swift in Sources */,
 				SVTST0022FF7600100395BE1 /* RerankAndScoreVisibilityTests.swift in Sources */,
+				RKSF0022FF7600100395BE1 /* RankSessionSafetyTests.swift in Sources */,
 				EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */,
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				CDF360010000000000000003 /* FriendProfilesTests.swift in Sources */,
+				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

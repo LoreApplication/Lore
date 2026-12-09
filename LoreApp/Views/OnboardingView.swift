@@ -21,53 +21,60 @@ struct OnboardingView: View {
     static let friendsAction = "Find friends first"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(Self.headline)
-                        .font(Theme.display).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.spaceXL)
-                    Text(Self.subhead)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXL)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Self.headline)
+                    .font(Theme.display).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXL)
+                Text(Self.subhead)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXL)
 
-                    NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB,
-                              fresh: false, bucket: .loved, showScore: false)
-                    Text("Example night")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
+                NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB,
+                          fresh: false, bucket: .loved, showScore: false)
+                Text("Example night")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
 
-                    VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                        OnboardingRow(icon: "plus", title: "Log it the morning after",
-                                      detail: "Who you were with and where you stopped.")
-                        OnboardingRow(icon: "sparkle", title: "Rank it, don't rate it",
-                                      detail: "Give your gut take, then pick between two nights.")
-                        OnboardingRow(icon: "person.badge.plus", title: "Bring your friends",
-                                      detail: "Their nights show up in your feed.")
-                    }
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    OnboardingRow(icon: "plus", title: "Log it the morning after",
+                                  detail: "Who you were with and where you stopped.")
+                    OnboardingRow(icon: "sparkle", title: "Rank it, don't rate it",
+                                  detail: "Give your gut take, then pick between two nights.")
+                    OnboardingRow(icon: "person.badge.plus", title: "Bring your friends",
+                                  detail: "Their nights show up in your feed.")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Room to scroll the last row clear of the pinned buttons.
+                .padding(.bottom, Theme.spaceLG)
             }
-
-            PrimaryButton(title: Self.primaryAction) {
-                Onboarding.markDone()
-                onLogLastNight()
-                isPresented = false
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // The buttons are pinned below the scrolling content, so at large text sizes
+        // the content scrolls above them instead of sitting underneath.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: Theme.spaceSM) {
+                PrimaryButton(title: Self.primaryAction) {
+                    Onboarding.markDone()
+                    onLogLastNight()
+                    isPresented = false
+                }
+                Button(action: {
+                    Onboarding.markDone()
+                    showFindFriends = true
+                }) {
+                    Text(Self.friendsAction)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
             }
             .padding(.top, Theme.spaceLG)
-            Button(action: {
-                Onboarding.markDone()
-                showFindFriends = true
-            }) {
-                Text(Self.friendsAction)
-                    .font(Theme.body).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .padding(.top, Theme.spaceSM)
+            .background(Theme.background)
         }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)

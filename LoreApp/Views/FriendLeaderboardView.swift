@@ -86,10 +86,10 @@ struct FriendLeaderboardView: View {
 
     @ViewBuilder
     private var standings: some View {
-        HStack(spacing: Theme.spaceSM) {
-            ForEach(LeaderboardMetric.allCases) { option in
-                metricChip(option)
-            }
+        // Side by side, or stacked when both chips don't fit at a large text size.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.spaceSM) { metricChips }
+            VStack(alignment: .leading, spacing: Theme.spaceSM) { metricChips }
         }
 
         Text(caption)
@@ -116,6 +116,7 @@ struct FriendLeaderboardView: View {
         Button(action: { showFindFriends = true }) {
             Text("Find more friends")
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Theme.spaceXL)
@@ -149,6 +150,12 @@ struct FriendLeaderboardView: View {
         }
     }
 
+    private var metricChips: some View {
+        ForEach(LeaderboardMetric.allCases) { option in
+            metricChip(option)
+        }
+    }
+
     private func metricChip(_ option: LeaderboardMetric) -> some View {
         let on = metric == option
         return Button(action: { metric = option }) {
@@ -170,37 +177,73 @@ struct LeaderboardRow: View {
     let entry: LeaderboardEntry
     let metric: LeaderboardMetric
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The place column grows with "#12" so the avatars still line up.
+    @ScaledMetric(relativeTo: .body) private var placeWidth: CGFloat = 30
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
+
     var body: some View {
-        HStack(spacing: Theme.spaceMD) {
-            place.frame(minWidth: 30)
-            AvatarView(url: entry.person.avatarUrl,
-                       initial: String(entry.person.username.prefix(1)).uppercased(),
-                       size: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Theme.spaceSM) {
-                    Text(entry.person.name)
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .lineLimit(1)
-                    if entry.person.isMe {
-                        Text("you")
-                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                            .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
-                            .background(Theme.accentWash).clipShape(Capsule())
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Place and avatar on one line, then the name and the number under them at
+                // full width, so neither is cut short.
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(spacing: Theme.spaceMD) {
+                        place.frame(minWidth: placeWidth)
+                        avatar
                     }
+                    who
+                    value
                 }
-                if !entry.person.username.isEmpty {
-                    Text("@\(entry.person.username)")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Theme.spaceMD) {
+                    place.frame(minWidth: placeWidth)
+                    avatar
+                    who
+                    Spacer(minLength: Theme.spaceSM)
+                    value
                 }
             }
-            Spacer(minLength: Theme.spaceSM)
-            value
         }
         .padding(.vertical, Theme.spaceMD)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
+    }
+
+    private var avatar: some View {
+        // Capped so it doesn't crowd the row at the largest sizes.
+        AvatarView(url: entry.person.avatarUrl,
+                   initial: String(entry.person.username.prefix(1)).uppercased(),
+                   size: min(avatarSize, 56))
+    }
+
+    /// Name, the "you" tag, and @username. One line each at the usual sizes; they wrap at the
+    /// accessibility sizes, where they have the row to themselves.
+    private var who: some View {
+        let large = typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: Theme.spaceSM) {
+                Text(entry.person.name)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .lineLimit(large ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: large)
+                if entry.person.isMe {
+                    Text("you")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
+                        .background(Theme.accentWash).clipShape(Capsule())
+                        .fixedSize()
+                }
+            }
+            if !entry.person.username.isEmpty {
+                Text("@\(entry.person.username)")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .lineLimit(large ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: large)
+            }
+        }
     }
 
     /// A trophy for the top three, "#4" after that, and a dash for no place yet.
@@ -221,7 +264,7 @@ struct LeaderboardRow: View {
         case .nights:
             Text(countLabel(entry.nights, "night"))
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
         case .average:
             if let average = entry.average {
                 ScorePill(score: average, band: bandForScore(average), small: true)

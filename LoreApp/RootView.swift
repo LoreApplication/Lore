@@ -126,7 +126,7 @@ final class AppModel: ObservableObject {
     /// right away; the server writes run once the night's first save lands (or now, if it has).
     func addPeople(nightId: String, person: String, friends: [SBFriend]) {
         let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let ev = db.evenings[nightId], !who.isEmpty || !friends.isEmpty else { return }
+        guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
         var next = db
         if !who.isEmpty { next.evenings[nightId]?.person = who }
         var tags = next.nightTags[nightId] ?? []
@@ -136,13 +136,15 @@ final class AppModel: ObservableObject {
         db = next
         localEditCount += 1
 
-        let title = ev.title, date = ev.date
         let ids = fresh.map(\.id)
         let job: () async -> [String] = {
             var out: [String] = []
             if !who.isEmpty {
+                // Only the person, read when the write runs: the job can wait behind photo uploads,
+                // and an Edit Night save made meanwhile must not be overwritten with older values.
+                let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
                 do {
-                    try await SupabaseAPI.shared.updateNight(id: nightId, title: title, person: who, date: date)
+                    try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
                 } catch {
                     out.append("Who you were with didn't save: \(error.localizedDescription)")
                 }
@@ -160,6 +162,8 @@ final class AppModel: ObservableObject {
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
         db = next
+        // Recorded now so a second "Rank it too" tap during the save opens the comparison;
+        // taken back below if the night doesn't reach the server.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
         syncingNights.insert(addedId)
         localEditCount += 1
@@ -217,6 +221,11 @@ final class AppModel: ObservableObject {
                     messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
                 }
                 self.syncingNights.remove(addedId)
+                // A copy that never saved can't be compared, and the night is gone after a
+                // relaunch: without this the feed card would say "Compare your ranks" for good.
+                if !nightSaved, let source = taggedFromNightId {
+                    RankedCopies.forget(source: source, copy: addedId)
+                }
                 let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
                 if nightSaved {
                     self.syncedNights.insert(addedId)

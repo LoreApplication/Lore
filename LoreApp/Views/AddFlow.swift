@@ -28,7 +28,9 @@ struct AddFlowView: View {
             case "log":
                 LogNightView(flow: $flow, auth: auth, onClose: { isPresented = false })
             case "rank":
-                RankStepView(flow: $flow, tags: tags, model: model)
+                // "Rank it too" opens straight on ranking, so it needs its own way out.
+                RankStepView(flow: $flow, tags: tags, model: model,
+                             onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
             case "reveal":
                 if let result = flow.result {
                     // A friend's night you ranked already says who you were with.
@@ -53,6 +55,9 @@ struct AddFlowView: View {
         .background(Theme.background)
         .interactiveDismissDisabled()
     }
+
+    /// Leaves without saving (nothing is committed before ranking finishes).
+    private func closeFlow() { isPresented = false }
 
     private func finish() {
         didLogNight = true

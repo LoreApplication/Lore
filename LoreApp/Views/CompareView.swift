@@ -20,6 +20,23 @@ enum RankedCopies {
         map[source.lowercased()] = copy.lowercased()
         UserDefaults.standard.set(map, forKey: key)
     }
+    /// Drops the record, but only if it still points at `copy` (a later copy may have replaced it).
+    static func forget(source: String, copy: String) {
+        var map = all
+        guard map[source.lowercased()] == copy.lowercased() else { return }
+        map.removeValue(forKey: source.lowercased())
+        UserDefaults.standard.set(map, forKey: key)
+    }
+}
+
+/// The night "Compare with friends" opens on, or nil to hide the button: the friend's night
+/// this one was ranked from, else this night when it's on the server and has tags (server or local).
+func compareSource(nightId: String, rankedFrom: String?, tagFetch: NightTagFetch,
+                   localTags: [NightTag]) -> String? {
+    if let rankedFrom { return rankedFrom }
+    guard SupabaseAPI.isUUID(nightId),
+          !tagFetch.friends(on: nightId, local: localTags).isEmpty else { return nil }
+    return nightId
 }
 
 /// A feed card asks the root view to open the add flow for "Rank it too".

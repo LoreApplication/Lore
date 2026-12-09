@@ -86,7 +86,7 @@ struct OnboardingView: View {
     private var skipButton: some View {
         Button(action: finish) {
             Text("Skip")
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(Theme.caption.weight(.semibold))
                 .foregroundColor(Theme.textSecondary)
                 .frame(minWidth: 44, minHeight: 34, alignment: .trailing)
                 .contentShape(Rectangle())
@@ -113,7 +113,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 0) {
             NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB, fresh: false)
             Text("Example night — log yours to start your rankings.")
-                .font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8).padding(.bottom, 24)
             VStack(alignment: .leading, spacing: 16) {
@@ -166,7 +166,7 @@ struct OnboardingView: View {
                               detail: "Search by username or sync your contacts.")
                 Button(action: { showFindFriends = true }) {
                     Text("Find friends")
-                        .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onAccent)
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.onAccent)
                         .fixedSize()
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(Theme.accent).clipShape(Capsule())
@@ -203,15 +203,15 @@ private struct OnboardingRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.body.weight(.semibold))
                 .foregroundColor(Theme.accent)
                 .frame(width: 28, height: 28)
                 .background(Theme.accentWash).cornerRadius(8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                    .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                 Text(detail)
-                    .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

@@ -1,15 +1,13 @@
-# Lore — Terms of Service (DRAFT)
+# Lore — Terms of Service
 
-> **Draft for review.** Engineering first draft to speed up launch prep, **not legal advice**. Have counsel review and fill every `[bracketed]` placeholder before publishing.
-
-**Effective date:** [DATE]
-**Provider:** [legal entity / name], contact [support@yourdomain.com]
+**Effective date:** December 8, 2026
+**Provider:** Noah Butler, New York, NY, USA. Contact: nbutler070@gmail.com
 
 ## 1. Acceptance
 By creating an account or using Lore, you agree to these Terms and to the Privacy Policy. If you don't agree, don't use the app.
 
 ## 2. Eligibility & accounts
-- You must be at least [13 / your minimum age] to use Lore.
+- You must be at least 13 to use Lore.
 - Signup is invite-only; don't share or misuse invite codes.
 - You're responsible for activity on your account and for keeping your login secure.
 
@@ -22,7 +20,7 @@ By creating an account or using Lore, you agree to these Terms and to the Privac
 Don't: break the law; harass, threaten, or abuse others; post illegal, hateful, or sexually exploitative content; impersonate anyone; scrape, reverse-engineer, or disrupt the service; or upload malware.
 
 ## 5. Community safety
-Lore includes tools to **report and block** users and content. We may remove content or suspend accounts that violate these Terms. [Describe your moderation/response commitment — required context for App Store review of apps with user-generated content.]
+Lore includes tools to **report and block** users and content. We may remove content or suspend accounts that violate these Terms. There is no tolerance for objectionable content or abusive users. Blocking someone hides their nights, photos, tags, likes and comments from you right away. We review every report within 24 hours, and remove content and suspend accounts that break these Terms.
 
 ## 6. Third-party services
 Lore relies on providers including Supabase and Apple. Your use may also be subject to their terms. Maps links open third-party map apps/sites.
@@ -31,16 +29,14 @@ Lore relies on providers including Supabase and Apple. Your use may also be subj
 You can delete your account anytime in the app. We may suspend or terminate accounts that violate these Terms or to protect the service or its users.
 
 ## 8. Disclaimers & liability
-The service is provided "as is," without warranties. To the maximum extent permitted by law, [entity] is not liable for indirect or consequential damages. [Counsel to finalize warranty disclaimer and liability cap for your jurisdiction.]
+The service is provided "as is," without warranties. To the maximum extent permitted by law, Noah Butler is not liable for indirect, incidental or consequential damages, and total liability for any claim is limited to the amount you paid for Lore in the 12 months before it (Lore is free, so that is $0). Some places don't allow these limits, so they may not apply to you.
 
 ## 9. Changes
 We may update these Terms; we'll revise the effective date and surface material changes in-app or by notice. Continued use means acceptance.
 
 ## 10. Governing law
-These Terms are governed by the laws of [state/country], excluding conflict-of-laws rules. [Add dispute-resolution/venue or arbitration clause as counsel advises.]
+These Terms are governed by the laws of the State of New York, USA, excluding conflict-of-laws rules. Disputes go to the state or federal courts in New York County, New York.
 
 ## 11. Contact
-Questions: [support@yourdomain.com].
+Questions: nbutler070@gmail.com.
 
----
-*Placeholders to fill before publishing: entity name, contact email, effective date, minimum age, moderation commitment, warranty/liability, and governing law/disputes.*

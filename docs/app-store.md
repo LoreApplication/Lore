@@ -10,9 +10,9 @@
 - **Description (draft):**
   Lore is where your nights out become a story. Log a date night stop by stop, lay it out on a timeline, and rank it against every other night with quick "which was better?" comparisons. Revisit any night as a full recap, see all your nights at a favorite place, and search your whole history. When a night's worth sharing, build a torn-paper collage card and send it to friends. Invite-only, built for two.
 - **Keywords (100 chars, comma-separated):** date night,rank,review,restaurant,bar,couples,log,diary,places,nights,share,collage,beli
-- **Support URL:** [https://yourdomain.com/support]
+- **Support URL:** https://loreapplication.github.io/Lore/
 - **Marketing URL:** [optional]
-- **Privacy Policy URL (required):** [public URL hosting docs/privacy-policy.md]
+- **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
 - **Age rating:** [set in App Store Connect; social + user photos + user-generated content → likely 12+ or 17+ depending on moderation answers]
 
 ## App Privacy "nutrition label" map

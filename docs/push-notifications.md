@@ -115,14 +115,15 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 | `"403 InvalidProviderToken"` | The Key ID, Team ID and private key don't belong together. |
 | `"400 BadDeviceToken"` | The token's environment doesn't match the build, or the key was limited to one environment. |
 | `"400 DeviceTokenNotForTopic"` | The bundle id isn't `com.noahbutler.LoreApp`. Set `APNS_BUNDLE_ID`. |
-| `"0 …"` | The function couldn't reach Apple at all. |
+| `"0 Timeout"` / `"0 NetworkError"` | The function couldn't reach Apple at all. |
+| `{"error":"user_id must be a user's uuid"}` (400) | The TEST call's `user_id` isn't a uuid. |
 | `{"error":"…"}` | A secret is missing, or the `.p8` didn't paste in whole. The text says which. |
 
 3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. About 10 seconds later B gets "A logged a night", and tapping it opens B's feed. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
 
 ## Things to know
 
-- **Wording** lives in `notifyNight` and `notifyTag` in `supabase/functions/push-notify/index.ts`. Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
+- **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
 - **No rate limit.** Someone who logs five nights in a row sends their followers five notifications.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.

@@ -2041,7 +2041,9 @@ final class SupabaseAPI {
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        // Goes through `send` like the other uploads, so an expired login is refreshed and the
+        // upload retried once with the new token (#50, #60).
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
         let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let body = String(data: data, encoding: .utf8) ?? ""

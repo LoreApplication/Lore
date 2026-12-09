@@ -36,6 +36,12 @@ public struct RecapBest: Equatable {
     /// 1-based place in all the user's ranked nights.
     public let position: Int
     public let total: Int
+
+    public init(title: String, position: Int, total: Int) {
+        self.title = title
+        self.position = position
+        self.total = total
+    }
 }
 
 public struct WeeklyRecap: Equatable {
@@ -49,6 +55,17 @@ public struct WeeklyRecap: Equatable {
     public let newSpots: [String]
     /// People named on the week's nights or tagged on them, first seen first, no repeats.
     public let people: [String]
+
+    public init(weekStart: String, weekEnd: String, nights: Int, stops: Int, best: RecapBest?,
+                newSpots: [String], people: [String]) {
+        self.weekStart = weekStart
+        self.weekEnd = weekEnd
+        self.nights = nights
+        self.stops = stops
+        self.best = best
+        self.newSpots = newSpots
+        self.people = people
+    }
 
     /// "3 nights out, 7 stops"
     public var headline: String {

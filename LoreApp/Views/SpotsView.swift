@@ -32,6 +32,7 @@ struct SpotsView: View {
                                         photoURLs: photosByStop[id] ?? [])
                                     .contentShape(Rectangle())
                                     .onTapGesture { detailSpot = v }
+                                    .accessibilityAddTraits(.isButton)
                             }
                         }
                     }

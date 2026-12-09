@@ -47,6 +47,8 @@ struct NightsView: View {
                           onEdit: { editingId = ev.id })
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens the night's recap")
                     .contextMenu {
                         if model.rerankEnabled {
                             Button { rerankId = ev.id } label: {
@@ -110,6 +112,7 @@ struct NightsView: View {
                 Button(action: { showSearch = true }) {
                     Image(systemName: "magnifyingglass").foregroundColor(Theme.accent)
                 }
+                .accessibilityLabel("Search nights")
             }
         }
         .sheet(isPresented: $showSearch) {
@@ -196,6 +199,7 @@ struct NightCard: View {
                     Image(systemName: "trophy.fill")
                         .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
                         .font(Theme.body)
+                        .accessibilityLabel("Rank \(rank)")
                 } else {
                     Text("#\(rank)")
                         .font(Theme.body).fontWeight(.semibold)

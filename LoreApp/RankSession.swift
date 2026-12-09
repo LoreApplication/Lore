@@ -175,8 +175,16 @@ final class RankSession: ObservableObject {
     /// Stop scores in `work` are shown only once enough stops are ranked.
     var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(work)) }
 
-    var curId: String { stage == "venue" ? newStops[stopIdx].id : eveningId }
-    var curCategory: Category? { stage == "venue" ? newStops[stopIdx].category : nil }
+    /// The item being ranked. Empty when a stop session has no stop (a re-rank of a stop that was
+    /// deleted): views gate on `isValid`, but nothing here traps if one doesn't.
+    var curId: String {
+        guard stage == "venue" else { return eveningId }
+        return newStops.indices.contains(stopIdx) ? newStops[stopIdx].id : ""
+    }
+    var curCategory: Category? {
+        guard stage == "venue", newStops.indices.contains(stopIdx) else { return nil }
+        return newStops[stopIdx].category
+    }
     var curName: String {
         stage == "venue" ? (work.items[curId]?.name ?? "") : flowTitle
     }
@@ -188,11 +196,13 @@ final class RankSession: ObservableObject {
     }
 
     private func listFor() -> [String] {
-        if stage == "venue" { return work.catRanks[curCategory!] ?? [] }
+        if stage == "venue" { return curCategory.flatMap { work.catRanks[$0] } ?? [] }
         return work.eveningRank
     }
     private func setList(_ list: [String]) {
-        if stage == "venue" { work.catRanks[curCategory!] = list }
+        if stage == "venue" {
+            if let category = curCategory { work.catRanks[category] = list }
+        }
         else { work.eveningRank = list }
     }
     private func bucketOf(_ id: String) -> Bucket? {

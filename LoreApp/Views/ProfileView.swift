@@ -39,6 +39,7 @@ struct ProfileView: View {
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
                 }
+                .accessibilityLabel("Edit profile")
             }
             .padding(.bottom, profile.bio.isEmpty && profile.tasteTags.isEmpty ? 20 : 12)
 

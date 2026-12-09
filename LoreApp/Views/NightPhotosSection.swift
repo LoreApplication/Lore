@@ -58,6 +58,7 @@ struct NightPhotosSection: View {
                                     .foregroundColor(Theme.onScrim)
                                     .background(Circle().fill(Theme.scrim))
                             }
+                            .accessibilityLabel("Remove photo \(i + 1)")
                             .padding(Theme.spaceXS)
                         }
                     }
@@ -72,12 +73,30 @@ struct NightPhotosSection: View {
                 for item in items {
                     // Checked on every photo, so a second picker session can't go past the cap.
                     guard room > 0 else { break }
-                    guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                    // A photo that won't load (e.g. iCloud original not downloaded) is skipped.
+                    // No UI for it yet (needs a design decision), so at least report it.
+                    let data: Data
+                    do {
+                        guard let d = try await item.loadTransferable(type: Data.self) else {
+                            ErrorReporter.shared.report(message: "picked photo loaded as nil",
+                                                        source: "NightPhotosSection.loadTransferable")
+                            continue
+                        }
+                        data = d
+                    } catch {
+                        ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+                        continue
+                    }
                     // Decode and shrink off the main thread; picker data can be full resolution.
                     let shrunk = await Task.detached(priority: .userInitiated) {
                         PickedImage(image: UIImage(data: data)?.preparedForUpload())
                     }.value
-                    if let img = shrunk.image, room > 0 { images.append(img) }
+                    if let img = shrunk.image, room > 0 {
+                        images.append(img)
+                    } else if shrunk.image == nil {
+                        ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
+                                                    source: "NightPhotosSection.decode")
+                    }
                 }
                 pickerItems = []
                 loading = false

@@ -304,6 +304,7 @@ struct FindFriendsView: View {
     private func emptyState(icon: String, text: String) -> some View {
         VStack(spacing: Theme.spaceSM) {
             Image(systemName: icon).font(Theme.display).foregroundColor(Theme.border)
+                .accessibilityHidden(true)
             Text(text).font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
         }

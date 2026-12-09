@@ -179,6 +179,7 @@ struct StopsStepView: View {
                         Image(systemName: "plus").foregroundColor(Theme.background)
                             .frame(width: 46, height: 46).background(Theme.text).cornerRadius(Theme.radiusMD)
                     }
+                    .accessibilityLabel("Add stop")
                 }
                 .padding(.bottom, Theme.spaceSM)
 
@@ -326,9 +327,11 @@ struct StopRowEditing: View {
                 Image(systemName: stop.highlight ? "star.fill" : "star")
                     .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
             }
+            .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
             Button(action: onRemove) {
                 Image(systemName: "xmark").foregroundColor(Theme.textSecondary).font(Theme.caption)
             }
+            .accessibilityLabel("Remove \(stop.name)")
         }
         .padding(11)
         .background(Theme.surface).cornerRadius(Theme.radiusMD)

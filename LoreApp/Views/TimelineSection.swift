@@ -157,10 +157,12 @@ private struct TimelineStopCard: View {
                                 .font(Theme.caption)
                                 .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
                         }
+                        .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
+                        .accessibilityLabel("Remove \(stop.name)")
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -279,6 +281,7 @@ private struct TimeStepper: View {
                 .frame(width: 38, height: 24)
                 .contentShape(Rectangle())
         }
+        .accessibilityLabel(systemName == "minus" ? "15 minutes earlier" : "15 minutes later")
     }
 
     private func step(_ delta: Int) { minutes = wrap(minutes + delta) }

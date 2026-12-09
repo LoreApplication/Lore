@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 @main
 struct LoreApp: App {
@@ -9,6 +10,11 @@ struct LoreApp: App {
     init() {
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         ErrorReporter.start()
+        // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
+        // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
+        // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
+        URLCache.shared = URLCache(memoryCapacity: 50 * 1024 * 1024,
+                                   diskCapacity: 200 * 1024 * 1024)
     }
 
     var body: some Scene {
@@ -23,7 +29,7 @@ struct LoreApp: App {
             .tint(Theme.accent)
             .foregroundColor(Theme.text)
             .onOpenURL { url in
-                if url.scheme == "lore", url.host?.lowercased() == "reset-password" {
+                if PasswordResetLink.isResetLink(url) {
                     Task { await auth.handlePasswordResetLink(url) }
                 } else {
                     handleInvite(url)
@@ -42,17 +48,8 @@ struct LoreApp: App {
     }
 
     private func handleInvite(_ url: URL) {
-        var code: String?
-        if let host = url.host, host.lowercased() == "invite" {
-            code = url.pathComponents.last
-        }
-        if code == nil,
-           let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let q = comps.queryItems?.first(where: { $0.name.lowercased() == "code" })?.value {
-            code = q
-        }
-        if let c = code, !c.isEmpty {
-            auth.pendingInviteCode = c.uppercased()
+        if let code = Invite.code(from: url) {
+            auth.pendingInviteCode = code
         }
     }
 }

@@ -21,6 +21,15 @@ struct ScorePill: View {
     /// When true the number is replaced by the band label (Loved it / It was fine / Not great).
     var hidden: Bool = false
     var body: some View {
+        pill.accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        guard let score else { return "Not scored yet" }
+        return hidden ? band.label : "Score \(String(format: "%.1f", score)), \(band.label)"
+    }
+
+    @ViewBuilder private var pill: some View {
         if hidden {
             Text(score != nil ? band.label : "—")
                 .font(Theme.caption).fontWeight(.semibold)
@@ -164,6 +173,7 @@ struct StepHeader: View {
                         Image(systemName: "arrow.left").foregroundColor(Theme.text)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                     }
+                    .accessibilityLabel("Back")
                 } else { Spacer().frame(width: 34) }
                 Spacer()
                 if let onClose = onClose {
@@ -171,6 +181,7 @@ struct StepHeader: View {
                         Image(systemName: "xmark").foregroundColor(Theme.textSecondary)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                     }
+                    .accessibilityLabel("Close")
                 }
             }
             .padding(.bottom, 6)

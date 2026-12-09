@@ -107,6 +107,7 @@ struct SearchView: View {
                 Button(action: { query = "" }) {
                     Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
                 }
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(12)
@@ -127,6 +128,7 @@ struct SearchView: View {
                           db: model.db, fresh: false)
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -140,6 +142,7 @@ struct SearchView: View {
                         score: model.venueScores[v.id])
                     .contentShape(Rectangle())
                     .onTapGesture { detailSpot = v }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }

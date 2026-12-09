@@ -77,8 +77,12 @@ final class ScreenSnapshotTests: XCTestCase {
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                 _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
+            // At accessibility XL text, the reviewed screens must not overlap, spill sideways or cut off.
+            // Checked before the window is torn down; the PNG below is still written when it fails.
+            let problems = (v.name == "xl" && Self.xlChecked.contains(name)) ? xlProblems(in: window) : []
             window.isHidden = true
             window.rootViewController = nil
+            XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(8).joined(separator: "; "))
 
             let file = "\(name)-\(v.name).png"
             let png = try XCTUnwrap(image.pngData(), file)
@@ -89,6 +93,89 @@ final class ScreenSnapshotTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+    }
+
+
+    // MARK: XL layout checks
+
+    /// Screens Ben's #134 reviews flagged at XL text. At accessibility XL each must have no
+    /// overlapping elements, nothing pushed past the screen's side edges, and no label cut off.
+    private static let xlChecked: Set<String> = [
+        "reveal", "reveal-scores-locked", "reveal-first-night", "weekly-recap", "weekly-recap-card",
+        "last-night-reminder", "onboarding", "log-night", "log-night-empty", "rank-triage-night",
+        "rank-compare", "who-was-there", "compare-friends", "share-card-2-photos", "share-card-4-photos",
+        "share-editor", "nights-empty", "spots-empty", "feed-empty", "profile-get-started",
+        "profile-get-started-partway", "profile-badges", "profile-earned-entries", "year-in-review",
+        "a11y-controls", "search",
+    ]
+
+    /// A leaf accessibility element: what it says and where it is, in window coordinates.
+    private struct XLElement { let label: String; let frame: CGRect }
+
+    /// Walks the view tree and SwiftUI's accessibility elements, collecting leaf elements that have
+    /// a frame on screen. Containers (elements that hold other elements) are walked, not collected.
+    private func xlElements(in root: UIView) -> [XLElement] {
+        var out: [XLElement] = []
+        func visit(_ object: NSObject, depth: Int) {
+            guard depth < 40 else { return }
+            if let children = object.accessibilityElements as? [NSObject], !children.isEmpty {
+                for child in children { visit(child, depth: depth + 1) }
+                return
+            }
+            let count = object.accessibilityElementCount()
+            if count != NSNotFound, count > 0 {
+                for i in 0..<count {
+                    if let child = object.accessibilityElement(at: i) as? NSObject { visit(child, depth: depth + 1) }
+                }
+                return
+            }
+            if let view = object as? UIView, !view.isAccessibilityElement {
+                for sub in view.subviews where !sub.isHidden && sub.alpha > 0.01 { visit(sub, depth: depth + 1) }
+                return
+            }
+            let label = (object.accessibilityLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let frame = object.accessibilityFrame
+            if !label.isEmpty, frame.width > 1, frame.height > 1 { out.append(XLElement(label: label, frame: frame)) }
+        }
+        visit(root, depth: 0)
+        return out
+    }
+
+    /// Problems at XL text: partial overlaps between elements, elements past the left or right edge,
+    /// and UILabels whose text needs more room than they have. Elements that sit fully inside
+    /// another (a label inside its card) are fine. Vertical overflow is fine: screens scroll.
+    /// SwiftUI draws most Text itself, so a clipped SwiftUI Text shows up here only as an overlap
+    /// or an off-screen frame, not as a "cut off" label.
+    private func xlProblems(in window: UIWindow) -> [String] {
+        var problems: [String] = []
+        let bounds = window.bounds
+        let elements = xlElements(in: window.rootViewController?.view ?? window)
+            .filter { $0.frame.maxY > 0 && $0.frame.minY < bounds.height }
+        for e in elements where e.frame.minX < -1 || e.frame.maxX > bounds.width + 1 {
+            problems.append("off the side of the screen: \"\(e.label.prefix(40))\" \(e.frame.integral)")
+        }
+        for (i, a) in elements.enumerated() {
+            for b in elements[(i + 1)...] {
+                let overlap = a.frame.intersection(b.frame)
+                guard !overlap.isNull, overlap.width > 2, overlap.height > 2 else { continue }
+                // One inside the other (within a point) is a container and its content.
+                if a.frame.insetBy(dx: -1, dy: -1).contains(b.frame) { continue }
+                if b.frame.insetBy(dx: -1, dy: -1).contains(a.frame) { continue }
+                problems.append("overlap: \"\(a.label.prefix(30))\" \(a.frame.integral) and \"\(b.label.prefix(30))\" \(b.frame.integral)")
+            }
+        }
+        func scanLabels(_ view: UIView) {
+            if let label = view as? UILabel, let text = label.text, !text.isEmpty, label.bounds.width > 1,
+               label.numberOfLines == 0 {
+                let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                if needed.height > label.bounds.height + 1 {
+                    problems.append("label cut off: \"\(text.prefix(40))\"")
+                }
+            }
+            view.subviews.forEach(scanLabels)
+        }
+        scanLabels(window)
+        return problems
     }
 
     private func stop(_ name: String, _ category: LoreCore.Category, _ minutes: Int, area: String? = nil,
@@ -291,6 +378,9 @@ final class ScreenSnapshotTests: XCTestCase {
                 .padding(.top, Theme.spaceSM)
         }
         try snap("feed-empty", scrollPage(view))
+        // The page scrolls in the app; a tall render shows the example card and Invite friends,
+        // which sit below the fold of a single phone-height shot at XL text.
+        try snap("feed-empty-tall", height: 2400, scrollPage(view))
     }
 
     // MARK: Profile: Get started (#125) and badges (#131)
@@ -343,8 +433,10 @@ final class ScreenSnapshotTests: XCTestCase {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: "Name your night", sub: "Step 1 of 3", onBack: {}, onClose: {})
                     FieldLabel(label: "Night name")
-                    AppTextField(placeholder: "Friday night", text: $empty)
-                    AppTextField(placeholder: "Friday night", text: $filled)
+                    Text("Empty").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    AppTextField(placeholder: "Friday night", text: $empty, label: "Night name, empty")
+                    Text("Filled").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    AppTextField(placeholder: "Friday night", text: $filled, label: "Night name, filled")
                     Text("See it →")
                         .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
                         .padding(Theme.spaceMD)
@@ -367,7 +459,10 @@ final class ScreenSnapshotTests: XCTestCase {
     }
 
     func testYearInReviewEmpty() throws {
-        try snap("year-in-review", YearInReviewView(model: AppModel(), history: ProfileStatsModel(),
+        // The first load has finished (with no nights), so no spinner is left on screen.
+        let history = ProfileStatsModel()
+        history.finishLoadForPreview()
+        try snap("year-in-review", YearInReviewView(model: AppModel(), history: history,
                                                     isPresented: .constant(true)))
     }
 

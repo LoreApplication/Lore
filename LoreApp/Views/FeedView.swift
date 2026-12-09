@@ -478,6 +478,8 @@ struct FeedPostCard: View {
     var isSample = false
     @State private var showShareCard = false
     @State private var showCompare = false
+    /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 9) {

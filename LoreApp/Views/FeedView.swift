@@ -236,6 +236,9 @@ struct FeedView: View {
             isLoading = false
             return
         }
+        // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
+        let perf = PerfSignpost.begin("feed.firstPage")
+        defer { PerfSignpost.end(perf) }
         generation += 1
         let gen = generation
         loadMoreTask?.cancel()

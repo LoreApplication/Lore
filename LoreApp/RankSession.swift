@@ -53,7 +53,8 @@ struct RevealResult {
     var nightId: String = ""
 }
 
-/// Something already in the user's lists that is being ranked again.
+/// Something in the user's lists that is being ranked again, or (a stop just added in Edit
+/// Night) ranked for the first time.
 enum RerankTarget: Equatable, Identifiable {
     case night(String)
     case stop(String)
@@ -170,8 +171,10 @@ final class RankSession: ObservableObject {
     }
 
     /// Where the item sits right now, e.g. "#3 of 12" or "#2 of 5 in Dinner".
+    /// Nil for an item that had no bucket when the sheet opened (a stop just added in Edit
+    /// Night): it is only appended to its list, so its index there isn't a rank.
     var currentPositionText: String? {
-        guard isValid else { return nil }
+        guard isValid, originalBucket != nil else { return nil }
         let list = listFor()
         guard let i = list.firstIndex(of: curId) else { return nil }
         if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
@@ -233,6 +236,8 @@ final class RankSession: ObservableObject {
     var canUndo: Bool { engine?.canUndo ?? false }
 
     func beginSearch(_ bucket: Bucket) {
+        let perf = PerfSignpost.begin("rank.begin")
+        defer { PerfSignpost.end(perf) }
         // Read the list before writing the new bucket, so an already-ranked id
         // is seen in its old bucket.
         let current = rankedItems()
@@ -245,7 +250,10 @@ final class RankSession: ObservableObject {
     }
 
     func answerCompare(newIsBetter: Bool) {
+        // Timed after the guard, so a stray tap with no comparison open logs nothing.
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = newIsBetter ? e.newIsBetter() : e.opponentIsBetter()
         engine = e
         handle(step)
@@ -253,6 +261,8 @@ final class RankSession: ObservableObject {
 
     func skipCompare() {
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = e.skip()
         engine = e
         handle(step)
@@ -260,6 +270,8 @@ final class RankSession: ObservableObject {
 
     func tooTough() {
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = e.tooTough()
         engine = e
         handle(step)
@@ -327,7 +339,10 @@ final class RankSession: ObservableObject {
     @Published var finished = false
     var result: RevealResult? = nil
 
+    /// Builds the reveal (scores, position, stop list).
     private func finish() {
+        let perf = PerfSignpost.begin("rank.reveal")
+        defer { PerfSignpost.end(perf) }
         let cfg = RankingConfig.standard
         let escores = eveningScoresFor(work, config: cfg)
         let pos = (work.eveningRank.firstIndex(of: eveningId) ?? 0) + 1

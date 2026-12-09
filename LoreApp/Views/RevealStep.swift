@@ -116,6 +116,7 @@ struct TriageCardView: View {
     let onPick: (Bucket) -> Void
 
     var body: some View {
+        ScrollView {
         VStack(spacing: 0) {
             VStack(spacing: Theme.spaceXS) {
                 if isEvening {
@@ -144,6 +145,7 @@ struct TriageCardView: View {
                     .font(Theme.caption).foregroundColor(Theme.accent)
                     .padding(Theme.spaceMD).frame(maxWidth: .infinity)
                     .background(Theme.accentWash).cornerRadius(Theme.radiusMD)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceMD)
             }
 
@@ -160,9 +162,11 @@ struct TriageCardView: View {
                         HStack(spacing: Theme.spaceMD) {
                             Circle().fill(info.color).frame(width: 9, height: 9)
                             Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer()
                             if seed == b {
                                 Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(Theme.spaceLG)
@@ -172,6 +176,7 @@ struct TriageCardView: View {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -186,38 +191,61 @@ struct CompareCardView: View {
     /// Tag on the card being ranked ("new", or "re-rank" for an existing item).
     var newTag: String = "new"
     let onChoose: (Bool) -> Void
+    /// The taller of the two cards, so both are the same shape at any text size.
+    @State private var cardHeight: CGFloat = 0
+
+    private var undoButton: some View {
+        Button(action: onUndo) {
+            Text("Undo").foregroundColor(canUndo ? Theme.accent : Theme.textSecondary.opacity(0.5))
+        }
+        .disabled(!canUndo)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Text("Which was better?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, Theme.spaceMD)
-            Spacer()
-            VStack(spacing: Theme.spaceMD) {
-                ChoiceCardView(data: newCard, isNew: true, tag: newTag) { onChoose(true) }
-                Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
-                ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
-            }
-            HStack(spacing: Theme.spaceXL) {
-                Button(action: onUndo) {
-                    Text("Undo").foregroundColor(canUndo ? Theme.accent : Theme.textSecondary.opacity(0.5))
+            ScrollView {
+                VStack(spacing: Theme.spaceMD) {
+                    ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: cardHeight) { onChoose(true) }
+                    Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
+                    ChoiceCardView(data: oppCard, isNew: false, minHeight: cardHeight) { onChoose(false) }
                 }
-                .disabled(!canUndo)
-                Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
-                Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                .onPreferenceChange(ChoiceCardHeightKey.self) { cardHeight = $0 }
+                // Undo / Skip / Too tough sit on one row when they fit, and stack when they don't.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceXL) {
+                        undoButton
+                        Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
+                        Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                    }
+                    VStack(spacing: Theme.spaceMD) {
+                        undoButton
+                        Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
+                        Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                    }
+                }
+                .font(Theme.caption)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Theme.spaceLG)
             }
-            .font(Theme.caption)
-            .frame(maxWidth: .infinity)
-            .padding(.top, Theme.spaceLG)
-            Spacer()
         }
     }
+}
+
+/// Each compare card reports its natural height; the screen gives both the larger one.
+struct ChoiceCardHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 struct ChoiceCardView: View {
     let data: CardData
     let isNew: Bool
     var tag: String = "new"
+    /// Minimum height, so two cards on one screen match.
+    var minHeight: CGFloat = 0
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -242,6 +270,10 @@ struct ChoiceCardView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.spaceLG)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: ChoiceCardHeightKey.self, value: geo.size.height)
+            })
+            .frame(minHeight: minHeight, alignment: .top)
             .background(Theme.surface)
             .cornerRadius(Theme.radiusLG)
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))

@@ -83,3 +83,18 @@ public func statDay(_ s: String) -> Date? {
     let parts = gmt.dateComponents([.era, .year, .month, .day], from: gmtDay)
     return local.date(from: DateComponents(era: parts.era, year: parts.year, month: parts.month, day: parts.day))
 }
+
+/// "Dec 6, 2026" for a yyyy-MM-dd date: the one format the date pill uses everywhere, whatever
+/// the device's short-date style. Anything else comes back unchanged.
+public func formatDateLabelLong(_ s: String) -> String {
+    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
+    let parts = s.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return s }
+    var comps = DateComponents()
+    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
+    guard let date = Calendar.current.date(from: comps) else { return s }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "MMM d, yyyy"
+    return f.string(from: date)
+}

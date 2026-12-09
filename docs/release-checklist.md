@@ -33,7 +33,7 @@ Work through `docs/app-store.md` → Review-readiness checklist. The open items 
 | Minimum iOS | 17.0 |
 | App icon | 1024×1024 RGB PNG, no alpha |
 | Privacy manifest | `LoreApp/PrivacyInfo.xcprivacy` (no tracking, UserDefaults CA92.1) |
-| Permission strings | Contacts, Location (when in use + always), Photos (read + add) |
-| Background modes | none (visit detection doesn't need one) |
+| Permission strings | Contacts, Photos (read + add). No location |
+| Background modes | none |
 | URL scheme | `lore://` (invites, password reset) |
 | Dev-only code | `LOREDEV` invite bypass and debug logging compile only in Debug |

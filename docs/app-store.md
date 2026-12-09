@@ -60,7 +60,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Contact Info → **Email Address** | Sign-in email | Supabase Auth signup / login |
 | Contact Info → **Phone Number** | Your own phone number | Signup profile (`users.phone`), used so friends can find you |
 | Contacts → **Contacts** | Phone numbers from your address book, sent to the server only to look up which friends are on Lore; not stored | `ContactSync` → `match_contacts` |
-| Location → **Precise Location** | Coordinates of the places you log (stored on each stop). Background visit detection runs on the device and isn't uploaded on its own | MapKit venue search, `stops.latitude/longitude`; `LocationManager` (CLVisit) |
+| Location → **Precise Location** | Coordinates of the places you log (stored on each stop, from Apple Maps). The app never reads the device's location (no Core Location since the morning check-in was cut) | MapKit venue search, `stops.latitude/longitude` |
 | User Content → **Photos or Videos** | Photos you attach to nights, stops, avatars and share cards | Photo picker → Storage buckets |
 | User Content → **Other User Content** | Nights, stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try) | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do` |
 | Identifiers → **User ID** | Account id | Supabase Auth |
@@ -84,7 +84,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] In-app **account deletion**: Profile → Settings (gear) → Delete account (`DeleteAccountView`, `delete_my_account`).
 - [x] **Report & block** (#37): report a night, comment or account, block from profiles, Find Friends rows and the feed; Profile → Settings → Blocked users to unblock. Reports land in `public.reports`.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
-- [x] Clear permission usage strings: contacts, location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
+- [x] Clear permission usage strings: contacts, photos (read) and photos (add, for Save Image on share cards). No location permission and no background modes: the app doesn't use Core Location.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
@@ -133,7 +133,7 @@ The 6 screens to capture, in this order, using the demo account with real-lookin
 
 ## Reviewer notes (paste into App Review → Notes)
 "Lore is invite-only. Sign in with the demo account in Sign-in Information; it already has a few nights logged so every screen has content.
-• Location: 'Always' is optional. It lets Lore notice places you stay a while (CLVisit) and suggest logging that night the next morning. The app is fully usable with 'While Using' or with location off.
+• Lore doesn't ask for location. Places come from Apple Maps search.
 • Contacts are read only when you tap Find Friends → sync contacts. Numbers are matched on the server and not stored.
 • Photos come from the picker only when you add one to a night.
 • User content: report any night, comment or account from its ••• menu; block from a profile. Reports are reviewed within 24 hours.

@@ -24,8 +24,6 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
-            LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -38,8 +36,6 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
-            LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -89,7 +85,6 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -99,6 +94,8 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
+        // The reminder is about this account's night.
+        LastNightReminderScheduler.cancel()
         // The photo cache is large now; don't leave this account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
         isLoggedIn = false
@@ -127,13 +124,12 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.clearSession()
         // Photos still waiting to upload, and their files on disk.
         StopPhotoUploads.shared.removeAll()
-        // A detected visit waiting for the morning debrief.
-        LocationManager.shared.stopMonitoring()
-        LocationManager.shared.clearPending()
+        // A "Log last night?" reminder waiting to fire.
+        LastNightReminderScheduler.cancel()
         // Photos and avatars the image loader kept.
         URLCache.shared.removeAllCachedResponses()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
-        // sort order, the last debrief date), including keys added after this was written.
+        // sort order), including keys added after this was written.
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }

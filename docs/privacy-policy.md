@@ -5,21 +5,20 @@
 **Contact:** nbutler070@gmail.com
 
 ## Summary
-Lore lets you log your nights out, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your location, contacts, and photo library, to make those features work. We don't sell your data.
+Lore lets you log your nights out, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and — only with your permission — your contacts and photo library, to make those features work. We don't sell your data.
 
 ## What we collect
 
 **You give us directly**
 - Account: username, display name, optional bio and avatar, the email and password used to sign in, and your phone number (so friends who have it can find you).
 - Invite code used to join (invite-only signup).
-- Content you create: nights, places/stops, times, ratings and rankings, notes, and photos you add.
+- Content you create: nights, places/stops, times, ratings and rankings, notes, and photos you add. When you add a place, we store its location from Apple Maps, so your nights can appear on your map. Lore does not read your phone's location.
 - Social actions: who you follow, tags, likes, and comments.
 
 **With your permission (iOS will prompt)**
-- **Location:** if you allow it, we use visit/dwell detection (including in the background) to notice when you've spent time at a place, so we can suggest logging it. That detection runs on your phone. When you log a night, we store the location of each place you add (from Apple Maps), so your nights can appear on your map. You can decline or revoke location access in iOS Settings; the app works without it.
 - **Contacts:** if you allow it, we read the phone numbers in your contacts and send them to our server only to check which friends already use Lore. We don't store them, and we never show anyone else's phone number to you.
 - **Photos:** if you allow it, we access photos you pick to attach to a night or a share card.
-- **Notifications:** a device token so we can send push notifications (e.g. tags, friends' nights). You can turn these off.
+- **Notifications:** a device token so we can send push notifications (e.g. tags, friends' nights). If notifications are on, the app may also remind you the morning after a night out to log it; that reminder is set on your phone and sends us nothing. You can turn these off.
 
 **Automatically**
 - Basic technical/diagnostic data, including crash and error reports, to keep the app working.
@@ -40,7 +39,7 @@ Your data is stored with our backend provider (Supabase). We apply row-level sec
 You can delete your account in the app (Profile → Settings → **Delete account**, under Log out). Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. See also Apple's requirement that account-bearing apps offer in-app deletion.
 
 ## Your choices
-- Revoke Location, Contacts, Photos, or Notifications anytime in iOS Settings.
+- Revoke Contacts, Photos, or Notifications anytime in iOS Settings.
 - Edit or delete your nights and profile in the app.
 - Delete your account (above).
 - Ask us for a copy of your data, or to correct or delete it, by emailing nbutler070@gmail.com. We answer within 30 days.

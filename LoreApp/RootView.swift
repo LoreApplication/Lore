@@ -6,67 +6,170 @@ enum ProfileDestination: Hashable { case nights, spots }
 enum AppTab: String { case feed, profile }
 
 final class AppModel: ObservableObject {
-    @Published var db: AppDatabase = seedDatabase()
+    /// Starts empty. A signed-in account's nights come from `loadFromServer()`.
+    @Published var db: AppDatabase = emptyDatabase()
     @Published var justAdded: String? = nil
+    /// Short message for the sync banner. Nil hides the banner.
+    @Published var syncMessage: String? = nil
 
-    var venueScores: [String: Double] {
-        var out: [String: Double] = [:]
-        for (_, ids) in db.catRanks {
-            let ordered = ids.compactMap { id -> (id: String, bucket: Bucket)? in
-                guard let v = db.items[id], let b = v.bucket else { return nil }
-                return (id, b)
-            }
-            out.merge(computeScores(ordered)) { _, new in new }
-        }
-        return out
-    }
+    private var didStartLoad = false
+    /// Bumped on every local change, so a slow server load can't overwrite a new night.
+    private var localEditCount = 0
 
-    var eveningScores: [String: Double] {
-        let ordered = db.eveningRank.compactMap { id -> (id: String, bucket: Bucket)? in
-            guard let b = db.eveningBucket[id] else { return nil }
-            return (id, b)
-        }
-        return computeScores(ordered)
-    }
+    var venueScores: [String: Double] { venueScoresFor(db, config: .standard) }
+
+    var eveningScores: [String: Double] { eveningScoresFor(db, config: .standard) }
+
+    /// Night numbers unlock once enough nights are ranked; stops are counted separately.
+    var nightScoresVisible: Bool { scoresAreVisible(rankedCount: rankedNightCount(db), config: .standard) }
+    var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(db), config: .standard) }
+    var nightsToUnlockScores: Int { rankedNeededForScores(rankedCount: rankedNightCount(db), config: .standard) }
+    var stopsToUnlockScores: Int { rankedNeededForScores(rankedCount: rankedStopCount(db), config: .standard) }
+
+    /// Re-rank controls show only while `allowRerank` is on.
+    var rerankEnabled: Bool { RankingConfig.standard.allowRerank != 0 }
 
     var aggregate: [String: Double] {
         let vs = venueScores
         var out: [String: Double] = [:]
         for ev in db.evenings.values {
-            var wsum = 0.0, w = 0.0
-            for sid in ev.stopIds {
-                let wt: Double = db.highlights.contains(sid) ? 2 : 1
-                wsum += (vs[sid] ?? 0) * wt
-                w += wt
-            }
-            out[ev.id] = w > 0 ? ((wsum / w) * 10).rounded() / 10 : 0
+            out[ev.id] = stopAverage(ev, scores: vs, highlights: db.highlights, config: .standard)
         }
         return out
     }
 
+    /// Replaces the local database with the signed-in user's nights from Supabase.
+    func loadFromServer() {
+        guard !didStartLoad, SupabaseAPI.shared.isLoggedIn else { return }
+        didStartLoad = true
+        let editsAtStart = localEditCount
+        Task { @MainActor in
+            do {
+                let lib = try await SupabaseAPI.shared.fetchMyLibrary()
+                if self.localEditCount == editsAtStart {
+                    self.db = lib.db
+                }
+                if !lib.rankingColumnsAvailable {
+                    self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
+                }
+            } catch {
+                self.didStartLoad = false
+                self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// Rank fields for every ranked night and stop, for `syncRankPositions`.
+    private func rankRows(_ d: AppDatabase, excludingNight: String? = nil,
+                          excludingStops: Set<String> = []) -> ([NightRankRow], [StopRankRow]) {
+        let scores = eveningScoresFor(d, config: .standard)
+        var nights: [NightRankRow] = []
+        for (i, id) in d.eveningRank.enumerated() where id != excludingNight {
+            guard let b = d.eveningBucket[id] else { continue }
+            nights.append(NightRankRow(id: id, bucket: b, rankIndex: i, score: scores[id]))
+        }
+        var stops: [StopRankRow] = []
+        for (_, ids) in d.catRanks {
+            for (i, sid) in ids.enumerated() where !excludingStops.contains(sid) {
+                guard let b = d.items[sid]?.bucket else { continue }
+                stops.append(StopRankRow(id: sid, bucket: b, categoryRank: i))
+            }
+        }
+        return (nights, stops)
+    }
+
+    @MainActor
+    private func report(_ messages: [String]) {
+        var seen = Set<String>()
+        let unique = messages.filter { seen.insert($0).inserted }
+        if !unique.isEmpty { syncMessage = unique.joined(separator: "\n") }
+    }
+
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = []) {
         db = next
+        localEditCount += 1
         justAdded = addedId
         if let ev = next.evenings[addedId] {
             let score = eveningScores[addedId]
-            let stops: [(name: String, category: Category, subtype: String?, area: String?, highlight: Bool, timeMinutes: Int?)] =
-                ev.stopIds.compactMap { sid in
-                    guard let v = next.items[sid] else { return nil }
-                    return (v.name, v.category, v.subtype, v.area, next.highlights.contains(sid), v.timeMinutes)
-                }
+            let stops: [SyncStop] = ev.stopIds.compactMap { sid in
+                guard let v = next.items[sid] else { return nil }
+                return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
+                                area: v.area, highlight: next.highlights.contains(sid),
+                                bucket: v.bucket,
+                                categoryRank: v.bucket == nil ? nil : next.catRanks[v.category]?.firstIndex(of: sid),
+                                timeMinutes: v.timeMinutes,
+                                latitude: v.latitude, longitude: v.longitude)
+            }
+            let bucket = next.eveningBucket[addedId]
+            let rankIndex = bucket == nil ? nil : next.eveningRank.firstIndex(of: addedId)
+            let (nightRows, stopRows) = rankRows(next, excludingNight: addedId,
+                                                 excludingStops: Set(ev.stopIds))
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
-            Task {
-                try? await SupabaseAPI.shared.syncNight(
-                    id: addedId, title: ev.title, person: ev.person,
-                    date: ev.date, score: score, stops: stops
-                )
-                if !photoData.isEmpty {
-                    await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+            Task { @MainActor in
+                var messages: [String] = []
+                var nightSaved = false
+                do {
+                    try await SupabaseAPI.shared.syncNight(
+                        id: addedId, title: ev.title, person: ev.person, date: ev.date,
+                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops)
+                    nightSaved = true
+                } catch let e as RankingColumnsMissingError {
+                    nightSaved = true
+                    messages.append(e.localizedDescription)
+                } catch let e as NightSavedStopsFailedError {
+                    nightSaved = true
+                    messages.append(e.localizedDescription)
+                } catch {
+                    messages.append("Your night didn't save to the server: \(error.localizedDescription)")
                 }
+                // Neighbors' scores shift too. Without the rank columns this still
+                // updates `score` (the rank fields are dropped on retry).
+                if nightSaved {
+                    do {
+                        try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                    } catch {
+                        messages.append(error.localizedDescription)
+                    }
+                }
+                if nightSaved && !photoData.isEmpty {
+                    messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                }
+                self.report(messages)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
+        }
+    }
+
+    /// Saves a finished re-rank. Only the rank fields (night order and buckets, each
+    /// category's order, and stop buckets) are taken from `ranked`; scores recompute from
+    /// them. The server gets the same rows as any other save, through `syncRankPositions`.
+    func applyRerank(_ ranked: AppDatabase) {
+        var next = db
+        next.eveningRank = ranked.eveningRank
+        next.eveningBucket = ranked.eveningBucket
+        next.catRanks = ranked.catRanks
+        for (id, v) in ranked.items { next.items[id]?.bucket = v.bucket }
+
+        let unchanged = next.eveningRank == db.eveningRank
+            && next.eveningBucket == db.eveningBucket
+            && next.catRanks == db.catRanks
+            && next.items.mapValues { $0.bucket } == db.items.mapValues { $0.bucket }
+        guard !unchanged else { return }
+
+        db = next
+        localEditCount += 1
+
+        let (nightRows, stopRows) = rankRows(next)
+        Task { @MainActor in
+            var messages: [String] = []
+            do {
+                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+            self.report(messages)
         }
     }
 
@@ -104,10 +207,23 @@ final class AppModel: ObservableObject {
         next.evenings[eveningId]?.stopIds = stops.map { $0.tmpId }
 
         db = next
+        localEditCount += 1
 
-        Task {
-            try? await SupabaseAPI.shared.updateNight(id: eveningId, title: title,
-                                                      person: person, date: date)
+        let (nightRows, stopRows) = rankRows(next)
+        Task { @MainActor in
+            var messages: [String] = []
+            do {
+                try await SupabaseAPI.shared.updateNight(id: eveningId, title: title,
+                                                         person: person, date: date)
+            } catch {
+                messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+            }
+            do {
+                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+            self.report(messages)
         }
     }
 }
@@ -118,6 +234,7 @@ struct RootView: View {
     @State private var tab: AppTab = .feed
     @State private var showAddFlow = false
     @State private var showDebrief = false
+    @State private var showOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -128,11 +245,15 @@ struct RootView: View {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 HeaderView(tab: tab)
+                if let message = model.syncMessage {
+                    SyncBanner(message: message) { model.syncMessage = nil }
+                }
                 NavigationStack(path: $profilePath) {
                     ScrollView {
                         Group {
                             switch tab {
-                            case .feed: FeedView()
+                            // Rebuilt when onboarding closes, so follows made there reach the feed.
+                            case .feed: FeedView(showScores: model.nightScoresVisible).id(showOnboarding)
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -180,13 +301,33 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView(isPresented: $showOnboarding)
+        }
         .onAppear {
+            model.loadFromServer()
             let today = isoString(Date())
-            if lastDebriefDate != today {
+            if !Onboarding.isDone {
+                // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
+                lastDebriefDate = today
+                showOnboarding = true
+            } else if lastDebriefDate != today, shouldShowDebrief() {
                 lastDebriefDate = today
                 showDebrief = true
             }
         }
+    }
+
+    /// Only surface the morning debrief when there's something to debrief — a
+    /// night logged today or yesterday, or a location visit we detected — so it
+    /// never becomes a daily full-screen nag on quiet days.
+    @MainActor
+    private func shouldShowDebrief() -> Bool {
+        if LocationManager.shared.pendingVisit != nil { return true }
+        let cal = Calendar.current
+        let recent: Set<String> = [isoString(Date()),
+                                   isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
+        return model.db.evenings.values.contains { recent.contains($0.date) }
     }
 }
 
@@ -213,6 +354,30 @@ struct HeaderView: View {
         .padding(.bottom, Theme.spaceMD)
         .background(Theme.surface)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+}
+
+/// Blush, wine-colored row under the header for sync problems. Dismissible.
+struct SyncBanner: View {
+    let message: String
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(message)
+                .font(Theme.caption).foregroundColor(Theme.accent)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(Theme.caption).bold().foregroundColor(Theme.accent)
+            }
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(12)
+        .background(Theme.accentWash)
+        .cornerRadius(10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 }
 

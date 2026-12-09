@@ -2,7 +2,7 @@
 
 WIP. No feature code is in this commit. This file is the research and the plan so the next agent can implement without re-reading the app from scratch.
 
-Base: `origin/main` at `69628fb` (merge of PR #2, timeline slider). Branch: `ben/want-to-do`.
+Base: `origin/main` at `69628fb` (merge of PR #2, timeline slider). Branch: `ben/want-to-try`.
 
 ## What is done
 
@@ -53,8 +53,8 @@ Owner-only RLS: every policy must use `auth.uid() = user_id`. Select, insert, up
    - A stop the user already ranked: `LoreApp/Views/SpotsView.swift` (`SpotRow`). Editing nights is optional; `EditNightView` is another place a bookmark can sit if it stays a few lines.
 7. Mark done when a night is logged. Hook this inside `SupabaseAPI.syncNight` after the stops POST succeeds, passing the stop names. That avoids editing `AppModel.commit` in `RootView.swift`. Match open rows (`done_at` is null) whose normalized `place_name` equals a logged stop name: trim, lowercase, collapse internal spaces. If both sides have a `place_id`, match on that too.
 8. Register every new `.swift` file in `LoreApp.xcodeproj/project.pbxproj`: `PBXBuildFile`, `PBXFileReference`, the right group (`LoreApp` or `Views`), and the Sources build phase. Copy the style of `TimelineSection.swift`, which landed on main in PR #2. A missing Sources entry compiles locally in some setups and fails GitHub Actions.
-9. Commit in small steps on `ben/want-to-do`. Before every push: `git pull --rebase origin main`. Resolve conflicts by hand and keep both sides. Never force-push, never commit to `main`, never merge, never `reset --hard`, never take `--ours` or `--theirs` for a whole file. Keep every `pbxproj` reference from both sides.
-10. Open the PR into `main` titled `Add want-to-do list` only once the feature is actually in the branch. CI is `.github/workflows/swift.yml`: `xcodebuild` for the iOS Simulator on macOS. This VM cannot run Xcode. Watch that check and fix compile errors until it is green.
+9. Commit in small steps on `ben/want-to-try`. Before every push: `git pull --rebase origin main`. Resolve conflicts by hand and keep both sides. Never force-push, never commit to `main`, never merge, never `reset --hard`, never take `--ours` or `--theirs` for a whole file. Keep every `pbxproj` reference from both sides.
+10. Open the PR into `main` titled `Add want-to-try list` only once the feature is actually in the branch. CI is `.github/workflows/swift.yml`: `xcodebuild` for the iOS Simulator on macOS. This VM cannot run Xcode. Watch that check and fix compile errors until it is green.
 
 Suggested files (names can change, the split should not):
 

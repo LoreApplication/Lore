@@ -18,6 +18,14 @@ final class AccountPrivacyModel: ObservableObject {
     /// People waiting on an answer from the signed-in user.
     @Published private(set) var incomingCount = 0
 
+    /// What the Private account switch does, then what it doesn't. Shown under the switch on
+    /// Profile and in Settings.
+    var explanation: String {
+        isPrivate
+            ? "New followers need your OK before they see your nights. People who already follow you still can."
+            : "Anyone on Lore can follow you and see your nights."
+    }
+
     func load() async {
         do {
             if let value = try await SupabaseAPI.shared.fetchAccountPrivate() {
@@ -112,7 +120,7 @@ struct AccountPrivacySection: View {
                 .tint(Theme.accent)
                 .disabled(!privacy.available || privacy.saving)
 
-                Text(privacy.note ?? helpLine)
+                Text(privacy.note ?? privacy.explanation)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -143,13 +151,6 @@ struct AccountPrivacySection: View {
         case 1: return "1 person is waiting on you"
         default: return "\(privacy.incomingCount) people are waiting on you"
         }
-    }
-
-    /// What the switch does, then what it doesn't.
-    private var helpLine: String {
-        privacy.isPrivate
-            ? "New followers need your OK before they see your nights. People who already follow you still can."
-            : "Anyone on Lore can follow you and see your nights."
     }
 }
 

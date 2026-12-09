@@ -8,11 +8,10 @@ struct ProfileView: View {
     @StateObject private var history = ProfileStatsModel()
     @StateObject private var privacy = AccountPrivacyModel()
     @State private var showEdit = false
-    @State private var showBlocked = false
+    @State private var showSettings = false
     @State private var showYear = false
     @State private var showMap = false
     @State private var showWantToTry = false
-    @State private var showDeleteAccount = false
     @State private var showLeaderboard = false
 
     var body: some View {
@@ -40,6 +39,15 @@ struct ProfileView: View {
                         .background(Theme.accentWash).clipShape(Circle())
                 }
                 .accessibilityLabel("Edit profile")
+                // Blocked users, Log out, Delete account and the rest live in Settings.
+                Button(action: { showSettings = true }) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(Theme.accentWash).clipShape(Circle())
+                }
+                .accessibilityLabel("Settings")
             }
             .padding(.bottom, profile.bio.isEmpty && profile.tasteTags.isEmpty ? 20 : 12)
 
@@ -144,46 +152,6 @@ struct ProfileView: View {
                 bandsSection(st)
                 categoriesSection(st)
             }
-
-            // Account settings live here until there is a settings screen of its own.
-            Text("SETTINGS")
-                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                .padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceMD)
-
-            Button(action: { showBlocked = true }) {
-                HStack(spacing: 9) {
-                    Image(systemName: "hand.raised").foregroundColor(Theme.accent)
-                    Text("Blocked users")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                }
-                .padding(Theme.spaceMD)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Button(action: { auth.logOut() }) {
-                Text("Log out")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(Theme.accent)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, Theme.spaceXL)
-
-            // Quieter than Log out on purpose. It only opens the two-step sheet; nothing is
-            // deleted from here.
-            Button(action: { showDeleteAccount = true }) {
-                Text("Delete account")
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .padding(.vertical, Theme.spaceSM)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, Theme.spaceSM)
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 90)
         .task { await profile.load() }
@@ -192,8 +160,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
-        .sheet(isPresented: $showBlocked) {
-            BlockedUsersView(isPresented: $showBlocked)
+        .sheet(isPresented: $showSettings) {
+            SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
         }
         .sheet(isPresented: $showYear) {
             YearInReviewView(model: model, history: history, isPresented: $showYear)
@@ -208,9 +176,6 @@ struct ProfileView: View {
             FriendLeaderboardView(isPresented: $showLeaderboard,
                                   scoresVisible: model.nightScoresVisible,
                                   nightsToUnlock: model.nightsToUnlockScores)
-        }
-        .sheet(isPresented: $showDeleteAccount) {
-            DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)
         }
     }
 

@@ -82,9 +82,6 @@ struct FeedView: View {
             // Suggested to follow (empty for now until contacts/graph populate)
             SuggestedRow(suggested: suggested, following: $followingSuggested)
 
-            // Leaderboard hidden until it's backed by real data — the card showed
-            // hardcoded standings (fake people/counts) to real users.
-
             if isLoading {
                 ProgressView().padding(.vertical, 50)
             } else {
@@ -437,40 +434,6 @@ private struct PullToRefreshProbe: UIViewRepresentable {
     }
 }
 
-// MARK: - Leaderboard
-
-struct LeaderboardCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
-                Text("THIS MONTH").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-            }
-            HStack(spacing: 0) {
-                LeaderboardSlot(name: "You", count: 3, isYou: true)
-                LeaderboardSlot(name: "Maya", count: 5, isYou: false)
-                LeaderboardSlot(name: "Sam", count: 2, isYou: false)
-            }
-        }
-        .padding(14)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
-    }
-}
-
-struct LeaderboardSlot: View {
-    let name: String; let count: Int; let isYou: Bool
-    var body: some View {
-        VStack(spacing: 3) {
-            Text("\(count)").font(Theme.title).foregroundColor(isYou ? Theme.accent : Theme.text)
-            Text(isYou ? "You" : name).font(Theme.caption).fontWeight(isYou ? .bold : nil).foregroundColor(Theme.text)
-            Text("9+ nights").font(Theme.caption).foregroundColor(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 // MARK: - Post card
 
 struct FeedPostCard: View {
@@ -607,23 +570,6 @@ struct FeedPostCard: View {
             photoURLs: urls, photoStops: photoStops,
             bandLabel: bandForScore(post.score).label
         )
-    }
-}
-
-/// A night's first photo, in a fixed shape so a card keeps its height while the image loads.
-struct FeedFirstPhoto: View {
-    let url: String
-    var body: some View {
-        Theme.border
-            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .overlay {
-                AsyncImage(url: URL(string: url)) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    }
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 

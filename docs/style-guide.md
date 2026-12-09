@@ -657,7 +657,6 @@ These exist in the code at `65ed768`. Do not treat them as precedent, and do not
 - **Highlight and `accent` are the same hue.** On the reveal, a starred stop's category icon and an ordinary one are both `accent`. The star is what marks the highlight. Do not invent a second hue to tell them apart.
 - **The share card is a separate palette.** `CardTheme` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
 - **Fields restyled by hand.** `SecureField` repeats `AppTextField`'s modifiers inline.
-- **Dead code.** `StopRowEditing` in `AddFlow.swift` is not referenced. `TimelineSection` replaced it. Do not copy from it.
 - **The rank step has no exit.** No back or close once ranking starts, and swipe-to-dismiss is disabled for the whole add flow.
 - **The failed-upload banner uses system chrome.** `StopPhotoRetryBanner` fills with `.secondarySystemBackground`, tints text with `.secondary`, and uses `.borderedProminent` / `.bordered` buttons. New chrome uses `Theme` tokens and `PrimaryButton` or a pill instead.
 

@@ -10,7 +10,7 @@ final class EditNightStopSaveTests: XCTestCase {
     private func stop(_ id: String, name: String, minutes: Int, bucket: Bucket? = nil) -> SyncStop {
         SyncStop(id: id, name: name, category: .dinner, subtype: "Ramen", area: "Mission",
                  highlight: true, bucket: bucket, categoryRank: bucket == nil ? nil : 0,
-                 timeMinutes: minutes)
+                 timeMinutes: minutes, latitude: nil, longitude: nil)
     }
 
     func testNewStopIsInsertedAndKeepsItsPlaceOnTheTimeline() {

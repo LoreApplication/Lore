@@ -22,6 +22,9 @@ final class AuthModel: ObservableObject {
                                                 inviteCode: inviteCode)
             currentUsername = username
             isLoggedIn = true
+            PushManager.shared.sessionDidStart()
+            // Deleting an account stops visit detection. Does nothing without location permission.
+            LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -32,13 +35,60 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signIn(email: email, password: password)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
+            PushManager.shared.sessionDidStart()
+            // Deleting an account stops visit detection. Does nothing without location permission.
+            LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
     }
 
+    @MainActor
     func logOut() {
+        // Before the session goes: removing this device's push token needs it.
+        PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
         isLoggedIn = false
         currentUsername = ""
+    }
+
+    /// Deletes the account for good, then clears this phone and returns to the login screen.
+    /// Returns a sentence to show if the server step failed. In that case nothing on this phone
+    /// has changed and the person is still logged in.
+    @MainActor
+    func deleteAccount() async -> String? {
+        // A photo that lands in Storage after the account is gone would be left behind.
+        guard StopPhotoUploads.shared.busyNights.isEmpty else {
+            return "Some photos are still uploading. Give them a moment, then try again."
+        }
+        do {
+            try await SupabaseAPI.shared.deleteAccount()
+        } catch {
+            return error.localizedDescription
+        }
+
+        // The account no longer exists. Nothing below can fail, so the phone is never left
+        // half cleared.
+        // Push first: it reads the stored device token and session before they go.
+        PushManager.shared.sessionWillEnd()
+        SupabaseAPI.shared.clearSession()
+        // Photos still waiting to upload, and their files on disk.
+        StopPhotoUploads.shared.removeAll()
+        // A detected visit waiting for the morning debrief.
+        LocationManager.shared.stopMonitoring()
+        LocationManager.shared.clearPending()
+        // Photos and avatars the image loader kept.
+        URLCache.shared.removeAllCachedResponses()
+        // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
+        // sort order, the last debrief date), including keys added after this was written.
+        if let domain = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
+        pendingInviteCode = ""
+        prefillNightDate = nil
+        // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
+        // nights, profile and lists that RootView owned.
+        isLoggedIn = false
+        currentUsername = ""
+        return nil
     }
 }

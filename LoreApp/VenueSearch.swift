@@ -10,8 +10,10 @@ struct PlaceResult {
     let price: Int?
     /// kept so we can resolve a typed suggestion straight to a full place without re-searching
     let completion: MKLocalSearchCompletion?
-    /// From `MKMapItem.placemark.coordinate` once the place resolves (`resolve` or
-    /// `classifyVenue`). A typed name that never resolves keeps these nil.
+    /// Where the place is, once MapKit has resolved it. A typed name that never resolves keeps nil.
+    var latitude: Double? = nil
+    var longitude: Double? = nil
+    /// Same coordinate, under the names the want-to-do list uses.
     var lat: Double? = nil
     var lng: Double? = nil
     /// MapKit has no stable place id on iOS 17 (`MKMapItem.identifier` is iOS 18),
@@ -47,6 +49,8 @@ private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchComplet
     let (cat, tag) = mapCategory(item.pointOfInterestCategory)
     let coord = item.placemark.coordinate
     let hasCoord = CLLocationCoordinate2DIsValid(coord)
+    let lat = hasCoord ? coord.latitude : nil
+    let lng = hasCoord ? coord.longitude : nil
     return PlaceResult(
         name: item.name ?? completion?.title ?? "",
         category: cat,
@@ -54,8 +58,10 @@ private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchComplet
         area: areaString(from: item.placemark),
         price: nil,
         completion: completion,
-        lat: hasCoord ? coord.latitude : nil,
-        lng: hasCoord ? coord.longitude : nil
+        latitude: lat,
+        longitude: lng,
+        lat: lat,
+        lng: lng
     )
 }
 
@@ -130,5 +136,6 @@ func classifyVenue(_ name: String) async -> PlaceResult {
     let resolved = mapItemToResult(item)
     // keep the name the person actually typed rather than the matched venue's official name
     return PlaceResult(name: name, category: resolved.category, tag: resolved.tag, area: resolved.area, price: resolved.price, completion: nil,
+                       latitude: resolved.latitude, longitude: resolved.longitude,
                        lat: resolved.lat, lng: resolved.lng, placeId: resolved.placeId)
 }

@@ -24,24 +24,55 @@ enum ReactionKind: String, CaseIterable {
     }
 }
 
+/// A friend tagged on a night. `id` is the tagged user's id.
+struct FeedTaggedFriend: Identifiable {
+    let id: String
+    let username: String
+    let avatarURL: String?
+}
+
 struct FeedPost: Identifiable {
     let id: String
     let who: String
     let initials: String
+    var avatarURL: String? = nil
+    /// How long ago the night was posted ("2h").
     let when: String
+    /// The night's own date ("Dec 5"). Sample posts don't have one.
+    var dateLabel: String? = nil
     let title: String
     let person: String
     let score: Double
     let stops: [FeedStop]
     var photoURLs: [String] = []
+    var tagged: [FeedTaggedFriend] = []
     let rankContext: String
     let streak: String?
     var reactions: [ReactionKind: Int]
-    let comments: Int
+    /// Which reactions this user has tapped. Kept on the post because feed cards are
+    /// built lazily, and a card's own state doesn't survive scrolling out of view.
+    var pickedReactions: Set<ReactionKind> = []
+    /// Sample data on sample posts; the server's count on a real night.
+    var comments: Int
     let isThrowback: Bool
+    /// The user id of the night's owner. Only `SBNight.toFeedPost()` sets it;
+    /// sample posts in `FEED` leave it nil.
+    var ownerId: String? = nil
     /// The Supabase night id. Only `SBNight.toFeedPost()` sets it; sample cards in
     /// `FEED` leave it nil, so saving one never sends a night id.
     var nightId: String? = nil
+    /// Likes from Supabase. Kept on the post, not in the card, so they outlive
+    /// any one card view.
+    var likes: Int = 0
+    var likedByMe: Bool = false
+
+    /// A night that exists on the server, so likes and comments can be saved against it.
+    var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
+
+    /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
+    var dateLine: String {
+        [dateLabel ?? "", when].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 }
 
 let FEED: [FeedPost] = [
@@ -104,11 +135,20 @@ extension SBNight {
         let who = users?.username ?? "someone"
         let initial = String(who.prefix(1)).uppercased()
         let rankCtx = sc >= 9 ? "a standout night" : sc >= 7 ? "a great night" : sc >= 5 ? "a solid night" : "a rough one"
+        var seenTagged = Set<String>()
+        let tagged: [FeedTaggedFriend] = (nightTags ?? []).compactMap { tag in
+            guard let user = tag.tagged, let userId = tag.taggedUserId,
+                  seenTagged.insert(userId).inserted else { return nil }
+            return FeedTaggedFriend(id: userId, username: user.username, avatarURL: user.avatarUrl)
+        }
         return FeedPost(id: id, who: who, initials: initial,
-                        when: timeAgo(createdAt), title: title, person: person,
+                        avatarURL: users?.avatarUrl,
+                        when: timeAgo(createdAt), dateLabel: formatDateLabel(date),
+                        title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: nightLevel,
+                        tagged: tagged,
                         rankContext: rankCtx,
                         streak: nil, reactions: [:], comments: 0, isThrowback: false,
-                        nightId: id)
+                        ownerId: userId, nightId: id)
     }
 }

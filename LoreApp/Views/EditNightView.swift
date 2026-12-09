@@ -10,6 +10,7 @@ struct EditNightView: View {
     @State private var date: String = ""
     @State private var stops: [StopDraft] = []
     @State private var loading = false
+    @State private var tagFetch: NightTagFetch = .idle
     /// The night or stop being re-ranked (sheet). Re-rank saves on its own when it finishes.
     @State private var rerank: RerankTarget? = nil
 
@@ -57,6 +58,7 @@ struct EditNightView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Who with?")
                         AppTextField(placeholder: "A name or nickname", text: $person)
+                        taggedRow
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
@@ -223,6 +225,10 @@ struct EditNightView: View {
             }
         }
         .onAppear { populate() }
+        .task {
+            guard SupabaseAPI.isUUID(eveningId) else { return }
+            tagFetch = await NightTagFetch.load(nightIds: [eveningId])
+        }
         .task(id: uploads.landed) { await loadPhotos() }
         .sheet(item: $rerank) { target in
             RerankView(target: target, model: model,
@@ -266,6 +272,15 @@ struct EditNightView: View {
         let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
         guard !Task.isCancelled else { return }
         photoIndex = index
+    }
+
+    /// Lore accounts tagged on this night, under the typed name. Read-only here.
+    @ViewBuilder private var taggedRow: some View {
+        let tagged = tagFetch.friends(on: eveningId, local: model.db.nightTags[eveningId] ?? [])
+        if !tagged.isEmpty {
+            TaggedFriendsRow(friends: tagged, caption: "Tagged on Lore")
+                .padding(.top, 2)
+        }
     }
 
     private func populate() {

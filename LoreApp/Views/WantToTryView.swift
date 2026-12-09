@@ -234,6 +234,8 @@ private struct WantToTryRow: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: icon)
                     .font(Theme.caption.weight(.semibold))
+                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .foregroundColor(item.isDone ? Theme.textSecondary : Theme.accent)
                     .frame(width: 28, height: 28)
                     .background(item.isDone ? Theme.border.opacity(0.5) : Theme.accentWash)

@@ -115,6 +115,8 @@ private struct OnboardingRow: View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
             Image(systemName: icon)
                 .font(Theme.caption.weight(.semibold))
+                // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundColor(Theme.accent)
                 .frame(width: 28, height: 28)
                 .background(Theme.accentWash).cornerRadius(Theme.radiusSM)

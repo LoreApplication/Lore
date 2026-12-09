@@ -27,7 +27,7 @@ enum Invite {
     static func code(from url: URL) -> String? {
         var code: String?
         if let host = url.host, host.lowercased() == "invite" {
-            code = url.pathComponents.last
+            code = url.pathComponents.last(where: { $0 != "/" })
         }
         if code == nil,
            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),

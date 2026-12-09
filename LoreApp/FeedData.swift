@@ -44,7 +44,7 @@ struct FeedPost: Identifiable {
     var comments: Int
     /// The user id of the night's owner. `SBNight.toFeedPost()` sets it.
     var ownerId: String? = nil
-    /// The night's stored date ("yyyy-MM-dd"), for "Rank it too". Only real nights have one.
+    /// The night's stored date ("yyyy-MM-dd"), for "Rank it too".
     var nightDate: String? = nil
     /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil

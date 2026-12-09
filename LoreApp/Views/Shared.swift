@@ -224,3 +224,19 @@ struct WrapHStack: Layout {
         }
     }
 }
+
+/// The tag on example content in the first-run screens (Nights, Spots, Feed), so an
+/// example never reads as a real night or a real spot.
+struct ExampleTag: View {
+    var body: some View {
+        Text(FirstRunExamples.label)
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.textSecondary)
+            .padding(.horizontal, Theme.spaceSM).padding(.vertical, Theme.spaceXS)
+            // `background` with a hairline, not a `border` fill: keeps the label at AA contrast.
+            .background(Theme.background)
+            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+            .clipShape(Capsule())
+            .accessibilityLabel(FirstRunExamples.label)
+    }
+}

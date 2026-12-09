@@ -8,7 +8,7 @@ Migration: `supabase/migrations/20261208090000_delete_account.sql`
 
 ## What the person sees
 
-1. Profile → scroll to the bottom → **Delete account**, under Log out.
+1. Profile → the gear button (Settings) → **Delete account**, the last row, under Log out.
 2. **Step 1, "This is permanent."** A list of what goes: nights, stops and rankings, photos and share cards, follows in both directions and tags, saved places, the profile, username and login. Cancel closes it. **Continue →** goes on.
 3. **Step 2, "Last check."** They type their username. The **Delete my account** button stays grey until it matches.
 4. The button reads "Deleting…". The sheet can't be swiped away while it works.
@@ -156,7 +156,7 @@ Use an account you don't care about. **Never test this on your own account. Ther
    select id, username from public.users where username = 'deleteme';
    ```
 5. Run the two **leftover checks** below, with that id pasted in. This is the "before": several rows show numbers above 0.
-6. In the app: Profile → **Delete account** → **Continue →** → type `deleteme` → **Delete my account**. You should land on the login screen within a few seconds.
+6. In the app: Profile → gear (Settings) → **Delete account** → **Continue →** → type `deleteme` → **Delete my account**. You should land on the login screen within a few seconds.
 7. Run the two leftover checks again. This is the "after" (expected results are under each query).
 8. Try to log in as the throwaway. You should get "Invalid login credentials".
 9. Log in as yourself. If you followed `deleteme`, that follow is gone and its night is not in your feed.

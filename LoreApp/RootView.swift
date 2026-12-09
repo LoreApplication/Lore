@@ -94,6 +94,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
+    /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
+    /// true while a load runs (and after one succeeds), so this never starts a second load.
+    func retryLoadIfNeeded() {
+        guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
+                                     libraryLoaded: libraryLoaded,
+                                     loadInFlight: didStartLoad) else { return }
+        loadFromServer()
+    }
+
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
     private func rankRows(_ d: AppDatabase, excludingNight: String? = nil,
                           excludingStops: Set<String> = []) -> ([NightRankRow], [StopRankRow]) {
@@ -398,7 +408,10 @@ struct RootView: View {
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { presentMorningDebriefIfNeeded() }
+            if phase == .active {
+                model.retryLoadIfNeeded()
+                presentMorningDebriefIfNeeded()
+            }
         }
         // A tapped notification is about a friend's night, which lives in the feed.
         // Go there and rebuild it so the new night is loaded.

@@ -3413,7 +3413,9 @@ struct SBCompareRow: Decodable, Equatable {
     let username: String
     let displayName: String?
     let avatarUrl: String?
-    let nightId: String
+    /// The night this person ranked (the owner's, or their linked copy). Nil for a tagged
+    /// friend who hasn't ranked it yet; `bucket` and `rankIndex` are nil then too.
+    let nightId: String?
     let bucket: String?
     let rankIndex: Int?
     let isOwner: Bool
@@ -3431,4 +3433,30 @@ struct SBCompareRow: Decodable, Equatable {
         if let d = displayName, !d.isEmpty { return d }
         return username
     }
+
+    /// False for a tagged friend who hasn't ranked the night yet (no night id).
+    var hasRanked: Bool { nightId != nil }
+}
+
+/// One person's row as `compareSides` takes it.
+typealias CompareSideRow = (userId: String, name: String, rankIndex: Int?, bucket: String?)
+
+/// `compare_night`'s rows for `compareSides`. A row that hasn't ranked yet has no place and no
+/// bucket, whatever else it says. If one person has both kinds of row, the ranked one is used.
+func compareSideRows(_ rows: [SBCompareRow]) -> [CompareSideRow] {
+    let ranked = Set(rows.filter(\.hasRanked).map { $0.userId.lowercased() })
+    return rows.compactMap { r -> CompareSideRow? in
+        guard r.hasRanked else {
+            if ranked.contains(r.userId.lowercased()) { return nil }
+            return (userId: r.userId, name: r.shownName, rankIndex: nil, bucket: nil)
+        }
+        return (userId: r.userId, name: r.shownName, rankIndex: r.rankIndex, bucket: r.bucket)
+    }
+}
+
+/// Your own ranked copy of the night among `compare_night`'s rows, or nil. A row for you
+/// with no night id means you were tagged but haven't ranked it yet: not a copy.
+func myRankedCopyId(in rows: [SBCompareRow], me: String?) -> String? {
+    guard let me = me?.lowercased() else { return nil }
+    return rows.first { !$0.isOwner && $0.userId.lowercased() == me && $0.hasRanked }?.nightId
 }

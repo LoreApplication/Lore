@@ -89,7 +89,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
 - [ ] Demo account for the reviewer (signup is invite-only). Noah creates it and puts the login in App Review → Sign-in information.
-- [ ] Screenshots: iPhone (Dynamic Island) plus iPad 13" while iPad is supported. See "Screenshots" below; Ben's #33 captures them.
+- [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
 - [ ] Age rating questionnaire: answers below, expected 13+.
 - [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
 
@@ -121,7 +121,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 ## Screenshots
 Requirements (App Store Connect Help, "Screenshot specifications"): at least 1 and up to 10 per size, PNG or JPEG with **no transparency**, portrait.
 - **iPhone (required):** iPhone with Dynamic Island, medium display: **1206 × 2622** (or 1179 × 2556). Recommended: also upload the large Dynamic Island display set, **1320 × 2868** (or 1290 × 2796), so the biggest phones don't get scaled-down art.
-- **iPad 13" (required while the app supports iPad):** **2064 × 2752** (or 2048 × 2732). The project currently has `TARGETED_DEVICE_FAMILY = "1,2"`, so Lore installs on iPad and iPad screenshots are mandatory. If the release-config PR switches the project to iPhone-only (`"1"`), skip iPad. Apple then shows the iPhone app on iPad in compatibility mode.
+- **iPad 13":** not needed. `TARGETED_DEVICE_FAMILY = 1` (iPhone-only) is on main since #64, so Apple shows the iPhone app on iPad in compatibility mode.
 
 The 6 screens to capture, in this order, using the demo account with real-looking nights (Ben's #33 screenshot tour can produce them):
 1. **Nights list with scores unlocked.** Caption: "Every night out, ranked."

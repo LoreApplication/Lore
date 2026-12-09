@@ -25,7 +25,9 @@ as $$
   )
 $$;
 revoke all on function lore_private.night_hidden_for(uuid, uuid) from public;
-grant execute on function lore_private.night_hidden_for(uuid, uuid) to anon, authenticated;
+grant execute on function lore_private.night_hidden_for(uuid, uuid) to authenticated;
+-- anon has no SELECT path to nights or their children today, so the child policies
+-- below are for authenticated only.
 
 -- 3. RESTRICTIVE policies: they narrow every existing SELECT policy, so a private night
 --    disappears for others however they would have seen it (follow, tag, feed).
@@ -34,23 +36,23 @@ create policy private_nights_owner_only on public.nights
   using (visibility <> 'private' or user_id = (select auth.uid()));
 
 create policy private_nights_hide_stops on public.stops
-  as restrictive for select to anon, authenticated
+  as restrictive for select to authenticated
   using (not lore_private.night_hidden_for(night_id, (select auth.uid())));
 
 create policy private_nights_hide_tags on public.night_tags
-  as restrictive for select to anon, authenticated
+  as restrictive for select to authenticated
   using (not lore_private.night_hidden_for(night_id, (select auth.uid())));
 
 create policy private_nights_hide_photos on public.night_photos
-  as restrictive for select to anon, authenticated
+  as restrictive for select to authenticated
   using (not lore_private.night_hidden_for(night_id, (select auth.uid())));
 
 create policy private_nights_hide_likes on public.night_likes
-  as restrictive for select to anon, authenticated
+  as restrictive for select to authenticated
   using (not lore_private.night_hidden_for(night_id, (select auth.uid())));
 
 create policy private_nights_hide_comments on public.night_comments
-  as restrictive for select to anon, authenticated
+  as restrictive for select to authenticated
   using (not lore_private.night_hidden_for(night_id, (select auth.uid())));
 
 -- FOR BEN, before applying (things RLS above does not cover):

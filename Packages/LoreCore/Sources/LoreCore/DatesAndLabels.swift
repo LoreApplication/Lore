@@ -97,3 +97,18 @@ public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current
     let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
+
+/// "Dec 6, 2026" for a yyyy-MM-dd date: the one format the date pill uses everywhere, whatever
+/// the device's short-date style. Anything else comes back unchanged.
+public func formatDateLabelLong(_ s: String) -> String {
+    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
+    let parts = s.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return s }
+    var comps = DateComponents()
+    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
+    guard let date = Calendar.current.date(from: comps) else { return s }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "MMM d, yyyy"
+    return f.string(from: date)
+}

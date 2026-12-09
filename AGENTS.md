@@ -35,7 +35,7 @@ Tests that need the app (views, `AppModel`, `RankSession`, `SupabaseAPI` decodin
 scripts/test.sh
 ```
 
-That script uses the dedicated `Lore Test iPhone` simulator. The equivalent `xcodebuild` commands are under "Fast, repeatable test runs" below. Xcode builds the LoreCore package as part of the app, so nothing extra is needed for it.
+That script runs the LoreCore tests first, then uses the dedicated `Lore Test iPhone` simulator for the app tests. The equivalent `xcodebuild` commands are under "Fast, repeatable test runs" below. Xcode builds the LoreCore package as part of the app, so nothing extra is needed for it.
 
 ## Fast, repeatable test runs
 
@@ -145,12 +145,12 @@ xcrun simctl shutdown "Lore Test iPhone" && xcrun simctl boot "Lore Test iPhone"
 
 ### Helper script
 
-`scripts/test.sh` does steps 1–3: it creates `Lore Test iPhone` if missing, boots it, builds once with the shared cache, and runs the tests without rebuilding.
+`scripts/test.sh` runs the LoreCore tests (`swift test`), then does steps 1–3: it creates `Lore Test iPhone` if missing, boots it, builds once with the shared cache, and runs the tests without rebuilding. It exits non-zero if either suite fails.
 
 ```sh
-scripts/test.sh                          # full LoreAppTests suite
-scripts/test.sh --only FeedPostTests     # one test class (step 4)
-scripts/test.sh --skip-build             # rerun tests without rebuilding
+scripts/test.sh                          # LoreCore + full LoreAppTests suite
+scripts/test.sh --only FeedPostTests     # one LoreAppTests class (step 4); skips LoreCore
+scripts/test.sh --skip-build             # LoreCore + rerun app tests without rebuilding
 DERIVED_DATA_PATH=.derived scripts/test.sh   # per-worktree cache for parallel agents
 ```
 

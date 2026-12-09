@@ -1,6 +1,8 @@
 # Migration history repair (issue #81)
 
-**Status: draft. Not applied.** Ben owns the live database and runs this, or says OK first.
+**Status: applied (#92).** Applied to the live database on Dec 9, 2026 with one guarded SQL update of 22 rows instead of the script. The history now matches the files.
+
+**Note:** migrations applied through the Supabase connector or MCP record the time they were applied, not the file version. Either use the CLI or fix the version row afterward.
 
 ## Problem
 The live database recorded each migration under the time it was applied. The files in `supabase/migrations/` use their own version numbers. `supabase db push` would see no match and try to run every file again.

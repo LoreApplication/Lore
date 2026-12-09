@@ -37,6 +37,16 @@ final class EditNightStopSaveTests: XCTestCase {
         XCTAssertTrue(plan.deleteIds.isEmpty)
     }
 
+    /// "Remove this stop" on the rank sheet after Save saves the night again without that
+    /// stop. Save already inserted its row, so the second save deletes it and inserts nothing.
+    func testRemovingAnAddedStopAfterSaveDeletesTheRowSaveInserted() {
+        let ordered = [stop(kept, name: "Ippudo", minutes: 19 * 60, bucket: .loved)]
+        let plan = planEditedStopSync(ordered: ordered, serverStopIds: [kept, added])
+        XCTAssertTrue(plan.insert.isEmpty)
+        XCTAssertEqual(plan.update.map { $0.stop.id }, [kept])
+        XCTAssertEqual(plan.deleteIds, [added])
+    }
+
     // testAfterMidnightSortsAfterTheEvening (nightTimelineKey) moved to LoreCore:
     // Packages/LoreCore/Tests/LoreCoreTests/EditNightStopTimelineTests.swift.
 

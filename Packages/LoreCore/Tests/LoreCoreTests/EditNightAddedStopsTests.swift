@@ -78,6 +78,50 @@ final class EditNightAddedStopsTests: XCTestCase {
         XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db), ["c"])
     }
 
+    // MARK: Asked again after each rank sheet closes (every added stop must be ranked)
+
+    /// What `updateNight` does when the rank sheet's "Remove this stop" saves the night again
+    /// without that stop.
+    private func removeStop(_ id: String, from db: inout AppDatabase) {
+        if let v = db.items[id] { db.catRanks[v.category]?.removeAll { $0 == id } }
+        db.items.removeValue(forKey: id)
+        db.evenings["n1"]?.stopIds.removeAll { $0 == id }
+    }
+
+    func testRankedStopDropsOutAndTheNextOneIsOffered() {
+        var db = openedNight()
+        addStop("c", .coffee, to: &db)
+        addStop("d", .dinner, to: &db)
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db).first, "c")
+        db.items["c"]?.bucket = .loved
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db), ["d"])
+        db.items["d"]?.bucket = .meh
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db), [],
+                       "all added stops ranked, so Edit Night closes")
+    }
+
+    func testRemovedStopDropsOutAndTheNextOneIsOffered() {
+        var db = openedNight()
+        addStop("c", .coffee, to: &db)
+        addStop("d", .dinner, to: &db)
+        removeStop("c", from: &db)
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db), ["d"])
+        removeStop("d", from: &db)
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db), [])
+        XCTAssertEqual(db.evenings["n1"]?.stopIds, ["a", "b"], "the stops that were there stay")
+    }
+
+    /// Before, Edit Night worked down a list it built at Save, so a rank sheet that closed
+    /// without ranking moved on and left that stop unranked. Asking again offers it again.
+    func testStopClosedWithoutRankingIsOfferedAgain() {
+        var db = openedNight()
+        addStop("c", .coffee, to: &db)
+        addStop("d", .dinner, to: &db)
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db).first, "c")
+        // The sheet for "c" closed and nothing changed.
+        XCTAssertEqual(addedStopsToRank(eveningId: "n1", opened: ["a", "b"], db: db).first, "c")
+    }
+
     func testUnknownNightRanksNothing() {
         var db = openedNight()
         addStop("c", .coffee, to: &db)

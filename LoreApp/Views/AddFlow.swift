@@ -79,25 +79,34 @@ struct LogNightView: View {
     }
 
     var body: some View {
-        VStack(spacing: Theme.spaceMD) {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: "New night out", onClose: onClose)
 
-                    HStack {
+                    HStack(alignment: .center, spacing: Theme.spaceSM) {
                         FieldLabel(label: "When")
-                        Spacer()
-                        DatePicker("When", selection: Binding(
-                            get: { isoDate(flow.date) ?? Date() },
-                            set: { flow.date = isoString($0) }
-                        ), in: ...Date(), displayedComponents: .date)
-                        .labelsHidden()
-                        .datePickerStyle(.compact)
+                        Spacer(minLength: Theme.spaceSM)
+                        // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
+                        Text(formatDateLabelLong(flow.date))
+                            .font(Theme.body).foregroundColor(Theme.text)
+                            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+                            .background(Theme.surface)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+                            .overlay(
+                                DatePicker("When", selection: Binding(
+                                    get: { isoDate(flow.date) ?? Date() },
+                                    set: { flow.date = isoString($0) }
+                                ), in: ...Date(), displayedComponents: .date)
+                                .labelsHidden()
+                                .datePickerStyle(.compact)
+                                .opacity(0.02)
+                            )
                     }
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Name the night (optional)")
-                        AppTextField(placeholder: "e.g. Tacos and a long walk", text: $flow.title)
+                        AppTextField(placeholder: "e.g. Tacos and a long walk", text: $flow.title, wraps: true)
                     }
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -113,14 +122,18 @@ struct LogNightView: View {
                         }
                     }
                 }
-            }
-            .scrollDismissesKeyboard(.interactively)
+                // Room under the last card so the pinned button never covers it.
+                .padding(.bottom, Theme.spaceXL)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             PrimaryButton(title: "Rank this night →", disabled: !ready) {
                 if flow.title.trimmingCharacters(in: .whitespaces).isEmpty {
                     flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
                 }
                 flow.phase = "rank"
             }
+            .background(Theme.background)
         }
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .onAppear {

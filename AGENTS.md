@@ -13,17 +13,13 @@ These rules apply to every AI coding agent on this repo: Claude Code, Cursor / G
 
 ## How to run the tests
 
-Tests live in `LoreAppTests/` and run in CI (`.github/workflows/swift.yml`) on every PR. To run them locally, use Xcode (Product > Test, or Cmd+U) or:
+Tests live in `LoreAppTests/` and run in CI (`.github/workflows/swift.yml`) on every PR. CI picks its own iPhone simulator. To run them locally, use Xcode (Product > Test, or Cmd+U) or:
 
 ```sh
-xcodebuild test \
-  -project LoreApp.xcodeproj \
-  -scheme LoreApp \
-  -destination 'platform=iOS Simulator,name=iPhone 16' \
-  CODE_SIGNING_ALLOWED=NO
+scripts/test.sh
 ```
 
-(Use any installed iPhone simulator name.)
+That script uses the dedicated `Lore Test iPhone` simulator. The equivalent `xcodebuild` commands are under "Fast, repeatable test runs" below.
 
 ## Fast, repeatable test runs
 

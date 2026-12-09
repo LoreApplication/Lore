@@ -250,15 +250,28 @@ struct MyLibrary {
 
 /// The night (or stop) saved, but the server has no ranking columns yet.
 struct RankingColumnsMissingError: LocalizedError {
+    /// Other things that didn't save alongside, e.g. tagged friends. Shown after the main line.
+    var alsoFailed: [String] = []
     var errorDescription: String? {
-        "Your night saved, but rankings aren't stored on the server until the ranking migration is applied."
+        (["Your night saved, but rankings aren't stored on the server until the ranking migration is applied."]
+         + alsoFailed).joined(separator: " ")
     }
+}
+
+/// The line shown when a new night's friend tags didn't reach the server. Pure, so it can be tested.
+func nightTagsFailedMessage(count: Int, reason: String) -> String {
+    let who = count == 1 ? "1 tagged friend" : "\(count) tagged friends"
+    return "Your night saved, but \(who) didn't: \(reason)"
 }
 
 /// The night row saved, but inserting its stops failed.
 struct NightSavedStopsFailedError: LocalizedError {
     let reason: String
-    var errorDescription: String? { "Your night saved, but its stops didn't: \(reason)" }
+    /// Other things that didn't save alongside, e.g. tagged friends. Shown after the main line.
+    var alsoFailed: [String] = []
+    var errorDescription: String? {
+        (["Your night saved, but its stops didn't: \(reason)"] + alsoFailed).joined(separator: " ")
+    }
 }
 
 /// Edit Night changed the stops, but writing those rows failed.
@@ -586,6 +599,12 @@ final class SupabaseAPI {
             if code == "PGRST202" || code == "42883" { return true }
             return status == 404 && message.localizedCaseInsensitiveContains("username_is_available")
         }
+        /// The server has no function with this name and arguments (PGRST202 from PostgREST,
+        /// 42883 from Postgres): the migration that adds it hasn't been applied.
+        var isMissingFunction: Bool {
+            guard case .http(_, let code, _) = self else { return false }
+            return code == "PGRST202" || code == "42883"
+        }
     }
 
     /// True for ids a Postgres uuid column accepts. IDGen's "id1001" is not one.
@@ -648,12 +667,14 @@ final class SupabaseAPI {
 
     /// True when a reply means the access token was rejected as expired or invalid. PostgREST
     /// answers 401 (PGRST301/PGRST303); Storage answers 400/403 with "jwt expired" in the body.
-    private static func isExpiredSession(_ result: (Data, URLResponse)) -> Bool {
+    static func isExpiredSession(_ result: (Data, URLResponse)) -> Bool {
         guard let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 else { return false }
         if h.statusCode == 401 { return true }
         let body = (String(data: result.0, encoding: .utf8) ?? "").lowercased()
         return body.contains("jwt expired") || body.contains("pgrst301") || body.contains("pgrst303")
-            || body.contains("exp\" claim timestamp check failed")
+            // Storage's message is `"exp" claim timestamp check failed`, JSON-escaped in the body
+            // (\"exp\"), so match the part after the quotes.
+            || body.contains("claim timestamp check failed")
     }
 
     /// Several requests can hit an expired token at once (a screen loads nights, tags, photos and
@@ -1042,15 +1063,21 @@ final class SupabaseAPI {
 
     // MARK: Nights + Stops
 
-    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async {
-        guard !tags.isEmpty else { return }
+    /// Inserts the tags staged for a new night. Returns a line to show when they didn't
+    /// reach the server (nil when they did, or there was nothing to send). Doesn't throw:
+    /// the night itself already saved, so a tag failure mustn't read as a failed night.
+    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async -> String? {
+        guard !tags.isEmpty else { return nil }
         // `night_tags.night_id` is a uuid. IDGen's "id1001" nights can't be
         // referenced, so their tags stay on the local night only.
-        guard SupabaseAPI.isUUID(nightId) else { return }
+        guard SupabaseAPI.isUUID(nightId) else { return nil }
         var stopIds: [Int: String] = [:]
         if tags.contains(where: { $0.stopIndex != nil }) {
-            guard let ids = try? await stopIdsBySortOrder(nightId: nightId) else { return }
-            stopIds = ids
+            do {
+                stopIds = try await stopIdsBySortOrder(nightId: nightId)
+            } catch {
+                return nightTagsFailedMessage(count: tags.count, reason: error.localizedDescription)
+            }
         }
         var seen = Set<String>()
         var rows: [[String: Any]] = []
@@ -1068,8 +1095,13 @@ final class SupabaseAPI {
             if let sid = stopId { row["stop_id"] = sid } else { row["stop_id"] = NSNull() }
             rows.append(row)
         }
-        guard !rows.isEmpty else { return }
-        _ = try? await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
+        guard !rows.isEmpty else { return nil }
+        do {
+            _ = try await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
+            return nil
+        } catch {
+            return nightTagsFailedMessage(count: rows.count, reason: error.localizedDescription)
+        }
     }
 
     /// Server ids of a night's stops, keyed by `sort_order` (their position in the night).
@@ -1114,8 +1146,10 @@ final class SupabaseAPI {
     /// Saves a new night and its stops, including bucket and rank order, then uploads
     /// any staged stop photos and ticks matching want-to-try places.
     /// Throws `RankingColumnsMissingError` after saving if the server lacks the rank columns.
+    /// Returns lines for things that didn't save even though the night did (tagged friends).
+    @discardableResult
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws {
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws -> [String] {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
         let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
@@ -1126,6 +1160,7 @@ final class SupabaseAPI {
         }
         var missing = false
         var nightSaved = false
+        var warnings: [String] = []
         do {
             var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
             if let s = score, s.isFinite { nb["score"] = s }
@@ -1133,7 +1168,9 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
             nightSaved = true
-            await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid)
+            if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
+                warnings.append(w)
+            }
 
             if !stops.isEmpty {
                 let sb: [[String: Any]] = stops.enumerated().map { i, s in
@@ -1158,13 +1195,16 @@ final class SupabaseAPI {
                                 missing = true
                             }
                         } else {
-                            throw NightSavedStopsFailedError(reason: error.localizedDescription)
+                            throw NightSavedStopsFailedError(reason: error.localizedDescription,
+                                                             alsoFailed: warnings)
                         }
                     }
                 }
             }
             let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
-            await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid)
+            if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid) {
+                warnings.append(w)
+            }
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
                                          stopNames: stops.map { $0.name })
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
@@ -1178,7 +1218,8 @@ final class SupabaseAPI {
             throw error
         }
         if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
-        if missing { throw RankingColumnsMissingError() }
+        if missing { throw RankingColumnsMissingError(alsoFailed: warnings) }
+        return warnings
     }
 
     /// PATCHes rank fields on nights and stops that already exist, so an insert
@@ -1478,23 +1519,40 @@ final class SupabaseAPI {
 
     // MARK: Follows
 
-    /// Throws one plain line when the server refuses the follow. It refuses when there is a
-    /// block between the two accounts, in either direction, and the line doesn't say which.
-    func follow(_ targetId: String) async throws {
-        guard let uid = userId else { return }
+    /// Follows a public account straight away, or asks a private one, and returns which
+    /// happened. The server decides, in `request_follow`. While that function doesn't exist
+    /// (the friend-profiles migration isn't applied) this is the plain insert it always was.
+    /// Throws one plain line when the server refuses: it refuses when there is a block between
+    /// the two accounts, in either direction, and the line doesn't say which.
+    @discardableResult
+    func follow(_ targetId: String) async throws -> FollowState {
+        guard let uid = userId else { throw Err.api("Log in to follow people.") }
         guard !isBlocked(targetId) else { throw Err.api("Unblock this account to follow it.") }
+        var state = FollowState.following
         do {
-            _ = try await call("/rest/v1/follows", method: "POST",
-                               body: ["follower_id": uid, "following_id": targetId], prefer: "return=minimal")
+            do {
+                let data = try await call("/rest/v1/rpc/request_follow", method: "POST",
+                                          body: ["p_target": targetId])
+                guard let answer = followState(fromRPCBody: data) else {
+                    throw Err.api("Couldn't follow. Try again.")
+                }
+                state = answer
+            } catch let error as Err where error.isMissingFunction {
+                _ = try await call("/rest/v1/follows", method: "POST",
+                                   body: ["follower_id": uid, "following_id": targetId], prefer: "return=minimal")
+            }
         } catch let error as Err where error.isRefused {
             throw Err.api("Couldn't follow that account.")
         }
+        await announceFollowState(state, for: targetId)
+        return state
     }
 
     func unfollow(_ targetId: String) async throws {
         guard let uid = userId else { return }
         _ = try await call("/rest/v1/follows", method: "DELETE",
                            params: ["follower_id": "eq.\(uid)", "following_id": "eq.\(targetId)"])
+        await announceFollowState(.none, for: targetId)
     }
 
     func followingAmong(_ ids: [String]) async throws -> Set<String> {
@@ -1510,6 +1568,10 @@ final class SupabaseAPI {
 
     // MARK: Friend tags
 
+    /// Where the tag picker reads other people's names. Not `users`: its RLS only returns your
+    /// own row, so reading friends from it gave the picker an empty list.
+    static let taggableFriendsTable = "public_profiles"
+
     /// Accounts the signed-in user follows, for the tag picker: `follows`
     /// first, then those users. Never the whole users table.
     func fetchTaggableFriends() async throws -> [SBFriend] {
@@ -1517,17 +1579,20 @@ final class SupabaseAPI {
         let fd = try await call("/rest/v1/follows",
                                 params: ["follower_id": "eq.\(uid)", "select": "following_id"])
         let follows = try decode([SBFollowRow].self, fd)
-        let ids = Array(Set(follows.map { $0.followingId })).filter { $0 != uid && !isBlocked($0) }
+        let ids = SupabaseAPI.removingBlocked(Array(Set(follows.map { $0.followingId })),
+                                              blocked: blockedIds, id: { $0 }).filter { $0 != uid }
         var friends: [SBFriend] = []
-        // In chunks so a long follow list can't overflow the URL.
+        // In chunks so a long follow list can't overflow the URL. Other people's names come
+        // from `public_profiles`: `users` only returns your own row since RLS is on.
         for start in stride(from: 0, to: ids.count, by: 100) {
             let chunk = ids[start..<min(start + 100, ids.count)]
-            let data = try await call("/rest/v1/users", params: [
+            let data = try await call("/rest/v1/\(SupabaseAPI.taggableFriendsTable)", params: [
                 "id": "in.(\(chunk.joined(separator: ",")))",
                 "select": "id,username,display_name,avatar_url"
             ])
             friends += try decode([SBFriend].self, data)
         }
+        friends = SupabaseAPI.removingBlocked(friends, blocked: blockedIds, id: { $0.id })
         return friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
     }
 
@@ -1642,7 +1707,17 @@ final class SupabaseAPI {
         rq.httpMethod = "DELETE"
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-        _ = try? await URLSession.shared.data(for: rq)
+        // Best effort: the person is logging out either way. A token left behind means this
+        // phone may still get pushes for the old account, so make the failure visible to us.
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: rq)
+            if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+                ErrorReporter.shared.reportHTTP(status: h.statusCode, body: data,
+                                                request: "DELETE /rest/v1/device_tokens")
+            }
+        } catch {
+            ErrorReporter.shared.reportTransport(error, request: "DELETE /rest/v1/device_tokens")
+        }
     }
 
     // MARK: Want to try
@@ -1773,6 +1848,9 @@ final class SupabaseAPI {
     }
 
     /// Uploads JPEG data to the public `avatars` bucket, returns the public URL.
+    /// Longest side, in pixels, of an uploaded avatar.
+    static let avatarMaxPixels: CGFloat = 1024
+
     func uploadAvatar(_ jpeg: Data) async throws -> String {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let path = "\(uid)/avatar_\(Int(Date().timeIntervalSince1970)).jpg"
@@ -1973,7 +2051,9 @@ final class SupabaseAPI {
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        // Goes through `send` like the other uploads, so an expired login is refreshed and the
+        // upload retried once with the new token (#50, #60).
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
         let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let body = String(data: data, encoding: .utf8) ?? ""
@@ -2127,8 +2207,9 @@ final class SupabaseAPI {
             let batch = Array(phones[start..<min(start + batchSize, phones.count)])
             let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
                                       body: ["phones": batch])
-            for user in try decode([SBProfile].self, data)
-            where !isBlocked(user.id) && seen.insert(user.id).inserted {
+            let batchUsers = SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+                                                         blocked: blockedIds, id: { $0.id })
+            for user in batchUsers where seen.insert(user.id).inserted {
                 found.append(user)
             }
         }
@@ -2143,7 +2224,8 @@ final class SupabaseAPI {
             "select": "id,username,display_name,avatar_url",
             "limit": "20"
         ])
-        return try decode([SBProfile].self, data).filter { !isBlocked($0.id) }
+        return SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+                                           blocked: blockedIds, id: { $0.id })
     }
 }
 
@@ -2306,6 +2388,292 @@ extension SupabaseAPI {
     }
 }
 
+// MARK: - Friend profiles + follow requests
+//
+// Backed by `users.is_private`, `follow_requests`, and the `request_follow`,
+// `accept_follow_request`, `set_account_private` and `friend_profile` functions from
+// supabase/migrations/20261208120000_friend_profiles.sql. Until that file is applied
+// follows stay immediate (see `follow`), a profile shows name and photo only, nobody has
+// any requests, and the Private account switch says it isn't switched on yet.
+
+/// How the signed-in user stands with another account.
+enum FollowState: String, Equatable {
+    case none, requested, following
+}
+
+/// Reads the JSON string `request_follow` returns. Anything else is nil, never a guess.
+func followState(fromRPCBody data: Data) -> FollowState? {
+    guard let raw = try? JSONDecoder().decode(String.self, from: data) else { return nil }
+    switch raw {
+    case "following": return .following
+    case "requested": return .requested
+    default: return nil
+    }
+}
+
+/// Someone else's account, as `friend_profile` returns it.
+struct SBFriendProfile: Decodable, Equatable {
+    let id: String
+    let username: String
+    let displayName: String?
+    let avatarUrl: String?
+    let bio: String?
+    let tasteTags: [String]
+    let isPrivate: Bool
+    /// The signed-in user follows this account.
+    let iFollow: Bool
+    /// The signed-in user has asked to follow this account and is still waiting.
+    let iRequested: Bool
+    /// This account has asked to follow the signed-in user.
+    let requestedMe: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, username, bio
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case tasteTags = "taste_tags"
+        case isPrivate = "is_private"
+        case iFollow = "i_follow"
+        case iRequested = "i_requested"
+        case requestedMe = "requested_me"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        username = try c.decode(String.self, forKey: .username)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        bio = try c.decodeIfPresent(String.self, forKey: .bio)
+        // Taste tags are decoration: a shape this build doesn't expect must not lose the profile.
+        tasteTags = (try? c.decodeIfPresent([String].self, forKey: .tasteTags)) ?? []
+        isPrivate = (try? c.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? false
+        iFollow = (try? c.decodeIfPresent(Bool.self, forKey: .iFollow)) ?? false
+        iRequested = (try? c.decodeIfPresent(Bool.self, forKey: .iRequested)) ?? false
+        requestedMe = (try? c.decodeIfPresent(Bool.self, forKey: .requestedMe)) ?? false
+    }
+
+    /// What can be shown before `friend_profile` exists: the public name and photo, and
+    /// whether the signed-in user follows them. Nobody is private yet in that world.
+    init(basic: SBProfile, iFollow: Bool) {
+        id = basic.id
+        username = basic.username
+        displayName = basic.displayName
+        avatarUrl = basic.avatarUrl
+        bio = nil
+        tasteTags = []
+        isPrivate = false
+        self.iFollow = iFollow
+        iRequested = false
+        requestedMe = false
+    }
+
+    var state: FollowState { iFollow ? .following : (iRequested ? .requested : .none) }
+}
+
+/// One `follow_requests` row.
+private struct SBFollowRequestRow: Decodable {
+    let requesterId: String
+    let targetId: String
+    let createdAt: String
+    enum CodingKeys: String, CodingKey {
+        case requesterId = "requester_id"
+        case targetId = "target_id"
+        case createdAt = "created_at"
+    }
+}
+
+/// A waiting follow request, with the other person's public profile.
+struct FollowRequest: Identifiable {
+    let profile: SBProfile
+    let createdAt: String
+    var id: String { profile.id }
+}
+
+/// The signed-in user's waiting requests, newest first on both lists.
+struct FollowRequests {
+    /// People asking to follow the signed-in user.
+    var incoming: [FollowRequest] = []
+    /// Private accounts the signed-in user has asked to follow.
+    var sent: [FollowRequest] = []
+}
+
+extension SupabaseAPI {
+    /// Posted on the main thread after a follow, an unfollow or a cancelled request, so every
+    /// Follow button showing that person can catch up. `userInfo` holds "userId" and "state"
+    /// (a `FollowState` raw value).
+    static let followStateChanged = Notification.Name("lore.followStateChanged")
+    /// Posted on the main thread when the signed-in user's waiting requests change.
+    static let followRequestsChanged = Notification.Name("lore.followRequestsChanged")
+
+    static let privateAccountsUnavailable = "Private accounts aren't switched on yet."
+
+    fileprivate func announceFollowState(_ state: FollowState, for userId: String) async {
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followStateChanged, object: nil,
+                                            userInfo: ["userId": userId, "state": state.rawValue])
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        }
+    }
+
+    private func announceRequestsChanged() async {
+        await MainActor.run {
+            NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        }
+    }
+
+    /// Public profiles keyed by lowercased id. Ids the view doesn't return are just absent.
+    private func publicProfiles(ids: [String]) async -> [String: SBProfile] {
+        var out: [String: SBProfile] = [:]
+        for chunk in chunked(Array(Set(ids))) {
+            guard let data = try? await call("/rest/v1/public_profiles", params: [
+                      "id": "in.(\(chunk.joined(separator: ",")))",
+                      "select": "id,username,display_name,avatar_url"
+                  ]),
+                  let rows = try? decode([SBProfile].self, data) else { continue }
+            for row in rows { out[row.id.lowercased()] = row }
+        }
+        return out
+    }
+
+    /// Someone's profile page data. Falls back to their public name and photo while the
+    /// server has no `friend_profile` function.
+    func fetchFriendProfile(userId id: String) async throws -> SBFriendProfile {
+        guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
+        do {
+            let data = try await call("/rest/v1/rpc/friend_profile", method: "POST",
+                                      body: ["p_user_id": id])
+            guard let profile = try decode([SBFriendProfile].self, data).first else {
+                throw Err.api("That account is no longer there.")
+            }
+            return profile
+        } catch let error as Err where error.isMissingFunction {
+            guard let basic = await publicProfiles(ids: [id])[id.lowercased()] else {
+                throw Err.api("Couldn't load this profile. Try again.")
+            }
+            let following = ((try? await followingAmong([id])) ?? []).contains(id)
+            return SBFriendProfile(basic: basic, iFollow: following)
+        }
+    }
+
+    /// One page of someone's nights, newest first, shaped like a feed page. The server
+    /// returns only the nights the signed-in user may see, so a private account they don't
+    /// follow comes back empty.
+    func fetchNights(of userId: String, offset: Int) async throws -> [SBNight] {
+        try await fetchFeed(followedIds: [userId], offset: offset)
+    }
+
+    /// Which of these accounts the signed-in user has asked to follow and is still waiting
+    /// on. Empty while `follow_requests` doesn't exist.
+    func requestedAmong(_ ids: [String]) async throws -> Set<String> {
+        guard let uid = userId, !ids.isEmpty else { return [] }
+        do {
+            let data = try await call("/rest/v1/follow_requests", params: [
+                "requester_id": "eq.\(uid)",
+                "target_id": "in.(\(ids.joined(separator: ",")))",
+                "select": "requester_id,target_id,created_at"
+            ])
+            return Set(try decode([SBFollowRequestRow].self, data).map { $0.targetId })
+        } catch Err.missingTable(_) {
+            return []
+        }
+    }
+
+    /// Requests sent to the signed-in user and requests they have sent, with names and photos.
+    /// Both lists are empty while `follow_requests` doesn't exist.
+    func fetchFollowRequests() async throws -> FollowRequests {
+        guard let uid = userId else { return FollowRequests() }
+        let rows: [SBFollowRequestRow]
+        do {
+            let data = try await call("/rest/v1/follow_requests", params: [
+                "or": "(requester_id.eq.\(uid),target_id.eq.\(uid))",
+                "select": "requester_id,target_id,created_at",
+                "order": "created_at.desc",
+                "limit": "200"
+            ])
+            rows = try decode([SBFollowRequestRow].self, data)
+        } catch Err.missingTable(_) {
+            return FollowRequests()
+        }
+        let me = uid.lowercased()
+        let profiles = await publicProfiles(ids: rows.flatMap { [$0.requesterId, $0.targetId] }
+            .filter { $0.lowercased() != me })
+        var out = FollowRequests()
+        for row in rows {
+            let mine = row.targetId.lowercased() == me
+            let otherId = mine ? row.requesterId : row.targetId
+            // A request still has to be answerable when the name can't be loaded.
+            let profile = profiles[otherId.lowercased()]
+                ?? SBProfile(id: otherId, username: "someone", phone: nil, displayName: nil,
+                             bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+            let request = FollowRequest(profile: profile, createdAt: row.createdAt)
+            if mine { out.incoming.append(request) } else { out.sent.append(request) }
+        }
+        return out
+    }
+
+    /// Takes back a request the signed-in user sent. Returns where things stand afterwards:
+    /// `.following` when the other person had already accepted it, otherwise `.none`.
+    @discardableResult
+    func cancelFollowRequest(to targetId: String) async throws -> FollowState {
+        guard let uid = userId else { return .none }
+        _ = try await call("/rest/v1/follow_requests", method: "DELETE",
+                           params: ["requester_id": "eq.\(uid)", "target_id": "eq.\(targetId)"])
+        let accepted = ((try? await followingAmong([targetId])) ?? []).contains(targetId)
+        let state: FollowState = accepted ? .following : .none
+        await announceFollowState(state, for: targetId)
+        return state
+    }
+
+    /// Turns down a request sent to the signed-in user. The other person isn't told.
+    func declineFollowRequest(from requesterId: String) async throws {
+        guard let uid = userId else { return }
+        _ = try await call("/rest/v1/follow_requests", method: "DELETE",
+                           params: ["requester_id": "eq.\(requesterId)", "target_id": "eq.\(uid)"])
+        await announceRequestsChanged()
+    }
+
+    /// Accepts a request sent to the signed-in user: the server turns it into a real follow.
+    func acceptFollowRequest(from requesterId: String) async throws {
+        let data = try await call("/rest/v1/rpc/accept_follow_request", method: "POST",
+                                  body: ["p_requester": requesterId])
+        await announceRequestsChanged()
+        guard (try? decode(Bool.self, data)) == true else {
+            throw Err.api("That request is no longer there.")
+        }
+    }
+
+    /// Whether the signed-in account is private. Nil while the server has no `is_private`
+    /// column, which is how the profile knows private accounts aren't available yet.
+    func fetchAccountPrivate() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users",
+                                      params: ["id": "eq.\(uid)", "select": "is_private"])
+            struct Row: Decodable { let is_private: Bool? }
+            return try decode([Row].self, data).first?.is_private ?? false
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Switches the signed-in account between private and public, and returns the setting
+    /// the server ended on. Going public accepts every request still waiting. The server
+    /// refuses to go private (LORE2) while the rules that would enforce it aren't in place.
+    func setAccountPrivate(_ isPrivate: Bool) async throws -> Bool {
+        do {
+            let data = try await call("/rest/v1/rpc/set_account_private", method: "POST",
+                                      body: ["p_private": isPrivate])
+            await announceRequestsChanged()
+            return (try? decode(Bool.self, data)) ?? isPrivate
+        } catch let error as Err {
+            var unavailable = error.isMissingFunction
+            if case .http(_, "LORE2"?, _) = error { unavailable = true }
+            throw unavailable ? Err.api(SupabaseAPI.privateAccountsUnavailable) : error
+        }
+    }
+}
+
 // MARK: - Stop photo matching
 
 /// True for ids a uuid column accepts. Seed nights ("e1") and IDGen ids ("id1001") only exist on
@@ -2431,7 +2799,10 @@ final class StopPhotoUploads: ObservableObject {
             for jpeg in group.jpegs {
                 let id = UUID().uuidString.lowercased()
                 fresh[id] = jpeg
-                try? jpeg.write(to: file(id), options: .atomic)
+                // Kept in memory for this run either way; the disk copy is what survives a relaunch.
+                do { try jpeg.write(to: file(id), options: .atomic) } catch {
+                    ErrorReporter.shared.report(error, source: "StopPhotoUploads.stage write")
+                }
                 added.append(PendingStopPhoto(id: id, nightId: nightId, localStopId: group.localStopId,
                                               stopName: group.stopName, sortOrder: group.sortOrder,
                                               stopId: group.stopId, url: nil, problem: nil))
@@ -2531,8 +2902,11 @@ final class StopPhotoUploads: ObservableObject {
 
     private func save() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(items) {
-            try? data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+        do {
+            let data = try JSONEncoder().encode(items)
+            try data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+        } catch {
+            ErrorReporter.shared.report(error, source: "StopPhotoUploads.save queue")
         }
     }
 }
@@ -2617,6 +2991,15 @@ extension SupabaseAPI {
     func isBlocked(_ id: String?) -> Bool {
         guard let id = id else { return false }
         return blockedIds.contains(id.lowercased())
+    }
+
+    /// `items` without anyone in `blocked` (lowercased ids, as `blockedIds` stores them),
+    /// in the same order. Every list of people built from search, contacts or follows goes
+    /// through this, so a blocked account never shows up as someone to find, follow or tag.
+    /// The server hides blocked accounts too; this covers what's already on the phone.
+    static func removingBlocked<T>(_ items: [T], blocked: Set<String>, id: (T) -> String) -> [T] {
+        guard !blocked.isEmpty else { return items }
+        return items.filter { !blocked.contains(id($0).lowercased()) }
     }
 
     private func rememberBlocked(_ ids: Set<String>) {
@@ -2751,5 +3134,82 @@ extension SupabaseAPI {
             // P0001: the database's own one-line reason ("That night is no longer there.").
             throw Err.api(code == "P0001" ? message : "Couldn't send your report. Try again.")
         }
+    }
+}
+
+// MARK: - Friend leaderboard
+//
+// Reads only: the people the signed-in user follows, and those people's nights. Both are
+// rows the feed already reads, so there is no SQL for this. See docs/leaderboards.md.
+
+/// The parts of a `nights` row the leaderboard counts: whose night it is, and its score.
+struct SBLeaderboardNight: Decodable {
+    let id: String
+    let userId: String
+    let score: Double?
+    enum CodingKeys: String, CodingKey {
+        case id, score
+        case userId = "user_id"
+    }
+}
+
+extension SupabaseAPI {
+    /// Rows asked for per request. The server may hand back fewer than this even when there
+    /// are more, so paging stops on an empty page and never on a short one.
+    static let leaderboardPageSize = 1000
+    /// Stops a loop if the server keeps answering. Far more nights than a circle of friends has.
+    private static let leaderboardMaxPages = 100
+
+    /// Names and avatars for these accounts. An id with no readable account is left out.
+    func fetchLeaderboardProfiles(ids: [String]) async throws -> [SBFriend] {
+        var out: [SBFriend] = []
+        for chunk in chunked(ids, size: 100) {
+            let params = ["id": "in.(\(chunk.joined(separator: ",")))",
+                          "select": "id,username,display_name,avatar_url"]
+            do {
+                out += try decode([SBFriend].self, try await call("/rest/v1/public_profiles", params: params))
+            } catch let error where isFeedSchemaError(error) {
+                // No `public_profiles` view: a database from before the RLS migration, where
+                // `users` still answers for everyone.
+                out += try decode([SBFriend].self, try await call("/rest/v1/users", params: params))
+            }
+        }
+        return SupabaseAPI.removingBlocked(out, blocked: blockedIds, id: { $0.id })
+    }
+
+    /// Every night logged by `userIds`, as owner and score only. Callers pass the signed-in
+    /// user and the people they follow; the filter names those ids, so no one else's night
+    /// can come back even on a database with no row level security.
+    func fetchLeaderboardNights(userIds: [String]) async throws -> [SBLeaderboardNight] {
+        guard isLoggedIn else { return [] }
+        var rows: [SBLeaderboardNight] = []
+        // Counted across every chunk, so the cap is on the whole load, not per 100 people.
+        var pages = 0
+        for chunk in chunked(userIds, size: 100) {
+            // Pages by id, not by offset, so a night logged mid-load can't shift a row
+            // onto two pages or off both.
+            var after: String? = nil
+            while true {
+                var params = [
+                    "user_id": "in.(\(chunk.joined(separator: ",")))",
+                    "select": "id,user_id,score",
+                    "order": "id.asc",
+                    "limit": "\(SupabaseAPI.leaderboardPageSize)",
+                ]
+                if let after { params["id"] = "gt.\(after)" }
+                let page = try decode([SBLeaderboardNight].self,
+                                      try await call("/rest/v1/nights", params: params))
+                guard let last = page.last?.id, last != after else { break }
+                // Better no board than one that quietly stopped counting. This is only reached
+                // with a non-empty page in hand, so a load of exactly the cap still finishes.
+                guard pages < SupabaseAPI.leaderboardMaxPages else {
+                    throw Err.api("Couldn't load the leaderboard. Try again.")
+                }
+                rows += page
+                after = last
+                pages += 1
+            }
+        }
+        return rows
     }
 }

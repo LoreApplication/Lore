@@ -325,6 +325,27 @@ extension AddStopWithRankParams {
     }
 }
 
+/// Splits a new night's staged stop photos for `syncNight` once its stops have been sent:
+/// photos of stops that reached the server (`savedStopIds`, which counts a 23505 "already saved")
+/// still upload; only photos of stops that didn't save are marked failed. A photo belongs to the
+/// stop at its `sortOrder`, the same match `uploadStagedStopPhotos` makes, or to its `stopId`
+/// when it already has one.
+func stagedPhotosBySavedStop(_ staged: [PendingStopPhoto], stops: [SyncStop],
+                             savedStopIds: Set<String>) -> (saved: [PendingStopPhoto], unsaved: [PendingStopPhoto]) {
+    let saved = Set(savedStopIds.map { $0.lowercased() })
+    var upload: [PendingStopPhoto] = []
+    var failed: [PendingStopPhoto] = []
+    for item in staged {
+        let stopId = item.stopId ?? (stops.indices.contains(item.sortOrder) ? stops[item.sortOrder].id : nil)
+        if let stopId, saved.contains(stopId.lowercased()) {
+            upload.append(item)
+        } else {
+            failed.append(item)
+        }
+    }
+    return (upload, failed)
+}
+
 /// The server writes Edit Night makes. `SupabaseAPI` in the app; tests swap in a fake
 /// (`AppModel.editNightServer`) so nothing goes over the network.
 protocol EditNightServer {
@@ -1302,7 +1323,8 @@ final class SupabaseAPI {
     /// with its rank in one call, `add_stop_with_rank` (see `newNightStopWrites`).
     /// Throws `RankingColumnsMissingError` after saving if the nights table lacks the rank columns.
     /// Stops are never saved without their rank: a failed stop write throws `NightSavedStopsFailedError`,
-    /// which says how many of the night's stops did save.
+    /// which says how many of the night's stops did save. The staged photos of the stops that did
+    /// save still upload; only those of stops that didn't are marked failed (`stagedPhotosBySavedStop`).
     /// Returns lines for things that didn't save even though the night did (tagged friends).
     @discardableResult
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
@@ -1317,7 +1339,11 @@ final class SupabaseAPI {
         }
         var missing = false
         var nightSaved = false
+        // Stops that reached the server (or already had), so a partial failure only fails the
+        // photos of the stops that didn't save.
+        var savedStopIds = Set<String>()
         var warnings: [String] = []
+        let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
         do {
             var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
             if let s = score, s.isFinite { nb["score"] = s }
@@ -1352,6 +1378,7 @@ final class SupabaseAPI {
                                                          saved: savedStops, total: stops.count)
                     }
                     savedStops += 1
+                    if let sid = p.stopId { savedStopIds.insert(sid) }
                 }
                 // Stops without a full rank, as rows. Never retried without their rank columns.
                 let sb = writes.rows
@@ -1372,9 +1399,9 @@ final class SupabaseAPI {
                                                          saved: savedStops, total: stops.count)
                     }
                     savedStops += rows.count
+                    savedStopIds.formUnion(rows.compactMap { $0["id"] as? String })
                 }
             }
-            let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
             if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid) {
                 warnings.append(w)
             }
@@ -1384,9 +1411,12 @@ final class SupabaseAPI {
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
             let reason = !isServerUUID(id) ? Self.notOnServer
-                : nightSaved ? "The stops didn't save, so these photos have nothing to attach to."
+                : nightSaved ? "This stop didn't save, so its photos have nothing to attach to."
                 : "This night didn't save to the server, so its photos can't attach."
-            await StopPhotoUploads.shared.fail(staged, reason: reason)
+            let split = stagedPhotosBySavedStop(staged, stops: stops, savedStopIds: savedStopIds)
+            await uploadStagedStopPhotos(split.saved, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
+                                         stopNames: stops.map { $0.name })
+            await StopPhotoUploads.shared.fail(split.unsaved, reason: reason)
             if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
             throw error
         }

@@ -1503,7 +1503,7 @@ final class SupabaseAPI {
                 }
             }
             let logged = plan.insert.map { (name: $0.stop.name, placeId: nil as String?) }
-            do { try await markWantToDoDone(matching: logged) } catch { /* best effort */ }
+            do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         }
 
         for write in plan.update {

@@ -21,7 +21,7 @@ final class GetStartedTests: XCTestCase {
         XCTAssertEqual(s.map(\.progressLabel), [nil, nil, "0 of 3", "0 of \(unlockAt)"])
         XCTAssertEqual(getStartedDoneCount(s), 1)
         XCTAssertFalse(getStartedAllDone(s))
-        XCTAssertTrue(getStartedCardVisible(s, following: 0, dismissed: false))
+        XCTAssertTrue(getStartedCardVisible(s, following: 0, libraryLoaded: true, dismissed: false))
     }
 
     func testRankStepUsesTheScoresThreshold() {
@@ -37,7 +37,7 @@ final class GetStartedTests: XCTestCase {
         XCTAssertEqual(s.map(\.progressLabel), [nil, nil, "2 of 3", "4 of \(unlockAt)"])
         XCTAssertEqual(getStartedDoneCount(s), 2)
         XCTAssertFalse(getStartedAllDone(s))
-        XCTAssertTrue(getStartedCardVisible(s, following: 2, dismissed: false))
+        XCTAssertTrue(getStartedCardVisible(s, following: 2, libraryLoaded: true, dismissed: false))
     }
 
     func testOneShortOfEachThreshold() {
@@ -68,7 +68,7 @@ final class GetStartedTests: XCTestCase {
         XCTAssertEqual(s.map(\.progressLabel), [nil, nil, nil, nil])
         XCTAssertEqual(getStartedDoneCount(s), 4)
         XCTAssertTrue(getStartedAllDone(s))
-        XCTAssertFalse(getStartedCardVisible(s, following: 8, dismissed: false))
+        XCTAssertFalse(getStartedCardVisible(s, following: 8, libraryLoaded: true, dismissed: false))
     }
 
     func testAllDoneExactlyAtThresholds() {
@@ -82,19 +82,29 @@ final class GetStartedTests: XCTestCase {
         XCTAssertNil(s[2].progress)
         XCTAssertNil(s[2].progressLabel)
         XCTAssertFalse(getStartedAllDone(s))
-        XCTAssertTrue(getStartedCardVisible(s, following: nil, dismissed: false))
+        // Unknown isn't 0: the card waits for the count instead of showing the step unchecked.
+        XCTAssertFalse(getStartedCardVisible(s, following: nil, libraryLoaded: true, dismissed: false))
     }
 
     /// Everything else done and following unknown: keep the card hidden instead of flashing it.
     func testFollowingUnknownWithEverythingElseDoneStaysHidden() {
         let s = steps(nights: 30, ranked: 30, following: nil)
         XCTAssertFalse(getStartedAllDone(s))
-        XCTAssertFalse(getStartedCardVisible(s, following: nil, dismissed: false))
+        XCTAssertFalse(getStartedCardVisible(s, following: nil, libraryLoaded: true, dismissed: false))
+    }
+
+    /// Regression: before the library loads (or when it can't, offline) nights and ranked
+    /// nights read 0, so an existing user saw "Rank 10 nights 0 of 10" flash in, and an
+    /// offline user saw the card with the wrong progress.
+    func testHiddenUntilTheLibraryHasLoaded() {
+        let s = steps(nights: 0, ranked: 0, following: 5)
+        XCTAssertFalse(getStartedCardVisible(s, following: 5, libraryLoaded: false, dismissed: false))
+        XCTAssertTrue(getStartedCardVisible(s, following: 5, libraryLoaded: true, dismissed: false))
     }
 
     func testDismissedHidesTheCard() {
         let s = steps(nights: 0, ranked: 0, following: 0)
-        XCTAssertFalse(getStartedCardVisible(s, following: 0, dismissed: true))
+        XCTAssertFalse(getStartedCardVisible(s, following: 0, libraryLoaded: true, dismissed: true))
     }
 
     func testCountsAreClampedForDisplay() {

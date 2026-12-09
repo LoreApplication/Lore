@@ -17,6 +17,9 @@ final class AppModel: ObservableObject {
     @Published var syncMessage: String? = nil
 
     private var didStartLoad = false
+    /// True once the signed-in user's nights have come back from the server. Until then (and
+    /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
+    @Published private(set) var libraryLoaded = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
 
@@ -80,6 +83,7 @@ final class AppModel: ObservableObject {
                 if self.localEditCount == editsAtStart {
                     self.db = lib.db
                 }
+                self.libraryLoaded = true
                 if !lib.rankingColumnsAvailable {
                     self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
                 }

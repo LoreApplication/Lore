@@ -72,11 +72,13 @@ public func getStartedDoneCount(_ steps: [GetStartedStep]) -> Int {
 /// Whether Profile shows the card.
 ///
 /// Hidden once dismissed (the user tapped Hide, or every step was done once; the app keeps
-/// that flag so the card never comes back) and when every step is done. While the following
-/// count is unknown and every other step is done, it also stays hidden, so a user who has
-/// finished everything doesn't see the card flash in before their follow count loads.
-public func getStartedCardVisible(_ steps: [GetStartedStep], following: Int?, dismissed: Bool) -> Bool {
-    if dismissed || getStartedAllDone(steps) { return false }
-    if following == nil && steps.filter({ $0.kind != .follow }).allSatisfy(\.done) { return false }
-    return true
+/// that flag so the card never comes back) and when every step is done. It also waits until
+/// the counts are known: the user's library has loaded (`libraryLoaded`; before that, or
+/// offline, nights and ranked nights read 0) and the following count has loaded (nil is
+/// unknown, not 0). Otherwise an existing user sees the card flash in with "0 of 10", and an
+/// offline one sees it with the wrong progress.
+public func getStartedCardVisible(_ steps: [GetStartedStep], following: Int?, libraryLoaded: Bool,
+                                  dismissed: Bool) -> Bool {
+    if dismissed || !libraryLoaded || following == nil { return false }
+    return !getStartedAllDone(steps)
 }

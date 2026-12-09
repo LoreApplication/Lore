@@ -33,9 +33,11 @@ struct ProfileView: View {
                                     following: followingCount,
                                     unlockAt: RankingConfig.standard.minRankedBeforeScores)
         let stepsDone = getStartedAllDone(steps)
-        // Wait for the first history load so an existing user doesn't see the card flash in.
+        // Wait for the first history load and the library load so an existing user doesn't see
+        // the card flash in, and an offline one doesn't see it with the wrong counts.
         let showGetStarted = !history.isFirstLoad
-            && getStartedCardVisible(steps, following: followingCount, dismissed: getStartedDismissed)
+            && getStartedCardVisible(steps, following: followingCount, libraryLoaded: model.libraryLoaded,
+                                     dismissed: getStartedDismissed)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 13) {
                 AvatarView(url: profile.avatarUrl,

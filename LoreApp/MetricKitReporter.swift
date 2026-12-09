@@ -1,5 +1,6 @@
 import Foundation
 import MetricKit
+import os
 
 /// Subscribes to Apple's MetricKit (CB-26). iOS collects crash, hang, CPU,
 /// disk-write and slow-launch diagnostics on the device and hands them to the
@@ -181,5 +182,46 @@ final class MetricKitReporter: NSObject, MXMetricManagerSubscriber {
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+}
+
+// MARK: - Perf signposts
+
+/// Timing points for performance testing (docs/perf/README.md). Measures only: it changes no
+/// behavior, and nothing is stored or sent. Each interval shows in Instruments (os_signpost,
+/// subsystem = the bundle id, category "perf") and as one debug-level log line,
+/// `perf <name> <ms> ms`, in `log stream --level debug` or Console with debug messages on.
+/// Debug-level lines stay in memory; they aren't written to the on-disk log store.
+enum PerfSignpost {
+    struct Interval {
+        fileprivate let name: StaticString
+        fileprivate let state: OSSignpostIntervalState
+        fileprivate let start: ContinuousClock.Instant
+    }
+
+    private static let subsystem = Bundle.main.bundleIdentifier ?? "LoreApp"
+    private static let signposter = OSSignposter(subsystem: subsystem, category: "perf")
+    private static let logger = Logger(subsystem: subsystem, category: "perf")
+
+    /// Each interval gets its own signpost id, so overlapping ones (two feed pages) stay apart.
+    static func begin(_ name: StaticString) -> Interval {
+        Interval(name: name, state: signposter.beginInterval(name, id: signposter.makeSignpostID()), start: .now)
+    }
+
+    static func end(_ interval: Interval) {
+        signposter.endInterval(interval.name, interval.state)
+        let elapsed = (ContinuousClock.now - interval.start).components
+        let ms = Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
+        logger.debug("perf \(interval.name.description, privacy: .public) \(ms, format: .fixed(precision: 1), privacy: .public) ms")
+    }
+
+    /// App start to the first screen. Both calls happen on the main thread.
+    private static var launch: Interval?
+    static func beginLaunch() { launch = begin("launch.firstScreen") }
+    /// Only the first call after launch counts.
+    static func endLaunch() {
+        guard let interval = launch else { return }
+        launch = nil
+        end(interval)
     }
 }

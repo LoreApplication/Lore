@@ -11,6 +11,8 @@ struct LoreApp: App {
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
 
     init() {
+        // Ends when RootView (or, signed out, LoginView) first appears.
+        PerfSignpost.beginLaunch()
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         ErrorReporter.start()
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
@@ -27,6 +29,7 @@ struct LoreApp: App {
                     RootView(auth: auth)
                 } else {
                     LoginView(auth: auth)
+                        .onAppear { PerfSignpost.endLaunch() }
                 }
             }
             .tint(Theme.accent)

@@ -16,12 +16,23 @@ struct ProfileView: View {
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
+    /// The "Get started" card was hidden with its Hide control, or every step was done once.
+    /// Stored per user so the card never comes back.
+    @State private var getStartedDismissed = GetStartedStore.isDismissed()
 
     var body: some View {
         let nights = history.nights(with: model)
         let st = NightStats(nights: nights)
         // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
         let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: followingCount)
+        let steps = getStartedSteps(nights: max(st.nightCount, model.db.evenings.count),
+                                    rankedNights: rankedNightCount(model.db),
+                                    following: followingCount,
+                                    unlockAt: RankingConfig.standard.minRankedBeforeScores)
+        let stepsDone = getStartedAllDone(steps)
+        // Wait for the first history load so an existing user doesn't see the card flash in.
+        let showGetStarted = !history.isFirstLoad
+            && getStartedCardVisible(steps, following: followingCount, dismissed: getStartedDismissed)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 13) {
                 AvatarView(url: profile.avatarUrl,
@@ -32,8 +43,11 @@ struct ProfileView: View {
                         .font(Theme.score).foregroundColor(Theme.text)
                     Text("@\(auth.currentUsername)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    // With no nights the empty stat tiles say it; "0 nights · 0 spots" adds nothing.
+                    if st.nightCount > 0 {
+                        Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
                 }
                 Spacer()
                 Button(action: { showEdit = true }) {
@@ -75,7 +89,15 @@ struct ProfileView: View {
                 .padding(.bottom, 20)
             }
 
-            statTiles(st)
+            if showGetStarted {
+                getStartedCard(steps)
+            }
+
+            if st.nightCount == 0 {
+                emptyStatTiles
+            } else {
+                statTiles(st)
+            }
             if unlocks.yearInReview {
                 yearCard(nights)
             }
@@ -128,15 +150,8 @@ struct ProfileView: View {
                 HistoryStatusLine(history: history).padding(.top, 12)
             }
 
-            if st.nightCount == 0 {
-                VStack(spacing: 8) {
-                    Image(systemName: "heart").font(Theme.score).foregroundColor(Theme.border)
-                    Text("No nights logged yet. Tap + to log your first.")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
-            } else {
+            // With no nights, the empty tiles and their caption above stand in for these sections.
+            if st.nightCount > 0 {
                 peopleSection(st)
                 placesSection(st)
                 bandsSection(st)
@@ -144,6 +159,10 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 90)
+        // Once every step is done the card is gone for good, even if a count drops later.
+        .onChange(of: stepsDone, initial: true) { _, done in
+            if done { dismissGetStarted() }
+        }
         .task { await profile.load() }
         .task { await history.load() }
         .task { await privacy.load() }
@@ -198,6 +217,66 @@ struct ProfileView: View {
             StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
         }
         .padding(.top, 10)
+    }
+
+    /// Zero nights: three tiles with an em dash and one line on what fills them in,
+    /// instead of six tiles of zeros.
+    private var emptyStatTiles: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            HStack(spacing: 10) {
+                NavigationLink(value: ProfileDestination.nights) {
+                    StatCard(icon: "heart", label: "Nights logged", value: "—")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(value: ProfileDestination.spots) {
+                    StatCard(icon: "mappin", label: "Spots ranked", value: "—")
+                }
+                .buttonStyle(.plain)
+                StatCard(icon: "trophy", label: "Top night", value: "—")
+            }
+            Text("Your stats, top spots and streaks fill in as you log.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Get started
+
+    private func getStartedCard(_ steps: [GetStartedStep]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            HStack(spacing: Theme.spaceMD) {
+                Text("GET STARTED")
+                    .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+                Spacer(minLength: 0)
+                Text("\(getStartedDoneCount(steps)) of \(steps.count)")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
+                Button(action: { withAnimation { dismissGetStarted() } }) {
+                    Text("Hide")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .padding(.vertical, Theme.spaceXS)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hide get started")
+            }
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                GetStartedRow(step: step)
+                if i < steps.count - 1 {
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                }
+            }
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .padding(.bottom, Theme.spaceMD)
+    }
+
+    private func dismissGetStarted() {
+        GetStartedStore.markDismissed()
+        getStartedDismissed = true
     }
 
     // MARK: Unlocks
@@ -333,6 +412,69 @@ struct ProfileView: View {
             sectionTitle("WHERE YOU GO")
             CategoryBars(counts: st.catCounts)
         }
+    }
+}
+
+// MARK: - Get started
+
+/// Remembers, per signed-in user, that the "Get started" card was hidden or finished.
+private enum GetStartedStore {
+    private static var key: String? {
+        guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
+        return "profile.getStartedDismissed.\(uid)"
+    }
+
+    static func isDismissed() -> Bool {
+        guard let key else { return false }
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    static func markDismissed() {
+        guard let key else { return }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+}
+
+/// One checklist row: an accent check when done, an empty ring when not, the step, and
+/// "N of M" on the trailing edge while a counted step is unfinished.
+struct GetStartedRow: View {
+    let step: GetStartedStep
+    @ScaledMetric(relativeTo: .body) private var mark: CGFloat = 22
+
+    var body: some View {
+        HStack(spacing: Theme.spaceMD) {
+            Group {
+                if step.done {
+                    Image(systemName: "checkmark")
+                        .font(Theme.caption).fontWeight(.bold)
+                        .foregroundColor(Theme.onAccent)
+                        .frame(width: mark, height: mark)
+                        .background(Theme.accent).clipShape(Circle())
+                } else {
+                    Circle().stroke(Theme.border, lineWidth: 1)
+                        .frame(width: mark, height: mark)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(step.title)
+                    .font(Theme.body).fontWeight(step.done ? Font.Weight.regular : Font.Weight.semibold)
+                    .foregroundColor(step.done ? Theme.textSecondary : Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !step.done, let detail = step.detail {
+                    Text(detail)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if let progress = step.progressLabel {
+                Text(progress).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(.vertical, Theme.spaceXS)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(step.done ? "Done" : "Not done")
     }
 }
 

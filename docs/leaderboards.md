@@ -2,7 +2,7 @@
 
 A leaderboard of you and the people you follow. It is not a global board: nobody you don't follow is ever on it.
 
-**Status:** the code is on `ben/leaderboards`. It builds, and its tests compile. Nobody has tapped through it in a simulator yet, and the tests in `LoreAppTests/LeaderboardTests.swift` have not been run (running them needs a simulator).
+**Status:** merged to `main` (#49). The sort and its tests moved into the `LoreCore` package in #89 (see Files below). When this was written, nobody had tapped through it in a simulator.
 
 ## SQL for Noah
 

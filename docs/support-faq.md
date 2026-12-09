@@ -43,7 +43,7 @@ Yes. Go to **Profile → gear (Settings) → Private account**, or use the Priva
 Yes, as a picture. Tap **Share** on a night (press and hold it in your nights list, or **Share this night** on the night itself), pick a layout and photos, then send the card anywhere or tap **Save Image**. It's an image, so anyone you send it to can see it and pass it on. There's no web link to a night.
 
 ### 13. How do I block someone?
-Tap **•••** on one of their nights in your Feed, or next to their name in Find Friends, then **Block @name**. You'll stop seeing each other's nights, tags, likes and comments, and neither of you can follow or tag the other. They aren't told. To unblock: **Profile → gear (Settings) → Blocked users → Unblock**. Unblocking doesn't follow anyone again.
+Tap **•••** on one of their nights in your Feed, or next to their name in Find Friends, then **Block @name**. You'll stop seeing each other's nights, tags, likes and comments, and neither of you can follow or tag the other. They aren't told. To unblock: **Profile → gear (Settings) → Blocked people → Unblock**. Unblocking doesn't follow anyone again.
 
 ### 14. How do I report someone or something?
 Tap **•••** on a night in your Feed (**Report night**) or next to a person in Find Friends (**Report account**). Pick a reason, add a note if you want, and tap **Send report**. Only the Lore team sees reports, and the person isn't told. We review every report within 24 hours. To report a comment, email us; there's no in-app button for comments yet.

@@ -76,7 +76,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
   - Also check that B sees none of A's nights in the Feed, on A's profile or on the map until accepted. A still appears in Find Friends search; that's by design.
 - [ ] **09 Block.**
   - Expected: from ••• on a Feed night or in Find Friends → **Block @name**, each side loses the other's nights, tags, likes and comments. Following again fails ("Couldn't follow that account."). The blocked person can't be tagged. Night notifications stop.
-  - **Unblock** in Settings → Blocked users brings things back but not the follow.
+  - **Unblock** in Settings → Blocked people brings things back but not the follow.
   - Check both accounts.
 - [ ] **10 Report.**
   - Expected: ••• → **Report night** or **Report account** → reason → **Send report** → "Report sent." A second report of the same thing still says "Report sent." and adds no row. A failure says "Couldn't send your report. Try again."

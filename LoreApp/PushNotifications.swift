@@ -239,22 +239,17 @@ struct NotificationPrompt: View {
                         .font(Theme.caption).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 14) {
-                    Button {
-                        Task { await push.requestPermission() }
-                    } label: {
-                        Text("Turn on notifications")
-                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.onAccent)
-                            .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Theme.accent).clipShape(Capsule())
+                // Side by side when they fit; stacked, with a full-width pill that wraps
+                // between words, when large text leaves no room.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 14) {
+                        turnOnButton(fullWidth: false)
+                        notNowButton
                     }
-                    if dismissible {
-                        Button {
-                            dismissed = true
-                        } label: {
-                            Text("Not now")
-                                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
-                        }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: Theme.spaceMD) {
+                        turnOnButton(fullWidth: true)
+                        notNowButton
                     }
                 }
                 Text("Only about people you follow, and your own nights.")
@@ -265,6 +260,32 @@ struct NotificationPrompt: View {
             .background(Theme.surface)
             .cornerRadius(16)
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+        }
+    }
+
+    private func turnOnButton(fullWidth: Bool) -> some View {
+        Button {
+            Task { await push.requestPermission() }
+        } label: {
+            Text("Turn on notifications")
+                .font(.system(.footnote, weight: .semibold)).foregroundColor(Theme.onAccent)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .background(Theme.accent).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    @ViewBuilder private var notNowButton: some View {
+        if dismissible {
+            Button {
+                dismissed = true
+            } label: {
+                Text("Not now")
+                    .font(.system(.footnote, weight: .semibold)).foregroundColor(Theme.textSecondary)
+                    .padding(.vertical, 6)
+            }
         }
     }
 }

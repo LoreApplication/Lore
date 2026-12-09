@@ -14,12 +14,13 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 **You give us directly**
 - Account: username, display name, optional bio, taste tags and avatar, and the email and password used to sign in. If you add a phone number at signup (it's optional), we keep it so friends who have your number can find you.
 - Invite: the invite code you joined with, and a record of who invited you and who you invited (Lore is invite-only).
-- Content you create: nights, places/stops, times, ratings and rankings, notes, photos you add, share cards you save, and places you save to Want to try (with their location). When you add a place, we store its location from Apple Maps, so your nights can appear on your map. Lore does not read your phone's location.
+- Content you create: nights, places/stops, times, ratings and rankings, notes, photos you add, share cards you save, and places you save to Want to try (with their location).
 - The names you type in "Who with?" on a night. These can be names of people who don't use Lore.
 - Social actions: who you follow, follow requests, tags, likes, comments, and the accounts you block.
 - Reports: if you report a night or an account, the reason, any note you add, and a copy of the night's title as it was when you reported it.
 
 **With your permission (iOS will prompt)**
+- **Location:** Lore does not read your phone's location. When you add a place to a night, we store that place's location from Apple Maps, so your nights can appear on your map.
 - **Contacts:** if you allow it, we read the phone numbers in your contacts and send them to our server only to check which friends already use Lore. We don't store them, and we never show anyone else's phone number to you. Names in your contacts stay on your phone.
 - **Photos:** if you allow it, we access photos you pick to attach to a stop or a share card. If you tap Save Image on a share card, we add that image to your photo library.
 - **Notifications:** a device token so we can send push notifications (when someone you follow logs a night or tags you in one). If notifications are on, the app may also remind you the morning after a night out to log it; that reminder is set on your phone and sends us nothing. You can turn these off.
@@ -37,7 +38,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find and
   - When you block someone, each of you stops seeing the other's nights, tags, likes and comments.
   - A share card you export is an image file. Once it leaves the app, anyone you send it to can see and forward it.
 - **Links to photos:** profile photos and saved share cards are stored at web addresses that anyone with the exact link can open. Photos on nights are stored the same way for now.
-- **Service providers:** we use Supabase (database, authentication, file storage), Apple Push Notification service (notifications) and Apple Maps (place search: what you type in the place search goes to Apple). They process data on our behalf.
+- **Service providers:** we use Supabase (database, authentication, file storage), Apple Push Notification service (notifications) and Apple Maps (place search and place names: what you type in the place search,). They process data on our behalf.
 - **Legal:** we may disclose information if required by law, or where necessary to address fraud, security or safety issues.
 - **We do not sell your personal information.**
 

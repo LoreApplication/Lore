@@ -1,0 +1,331 @@
+import SwiftUI
+
+// MARK: - Feed card footer
+
+/// The footer of a feed card for a night that lives on the server: a like pill and
+/// the comment count, both saved to Supabase. Sample cards keep `ReactionRow`.
+///
+/// The counts and the liked state live on the post, not in this view, so they
+/// survive the card being rebuilt.
+struct NightSocialRow: View {
+    @Binding var post: FeedPost
+    @State private var liking = false
+    @State private var likeFailed = false
+    @State private var showComments = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Button(action: toggleLike) {
+                    HStack(spacing: 4) {
+                        Image(systemName: post.likedByMe ? "heart.fill" : "heart").font(.system(size: 10.5))
+                        Text("\(post.likes)").font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(post.likedByMe ? Theme.accentWash : Theme.background)
+                    .overlay(Capsule().stroke(post.likedByMe ? Theme.accent : Theme.border, lineWidth: 1))
+                    .clipShape(Capsule())
+                }
+                .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
+                .accessibilityValue("\(post.likes)")
+
+                Spacer()
+
+                Button(action: { showComments = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "message")
+                        Text("\(post.comments)")
+                    }
+                    .foregroundColor(Theme.textSecondary).font(.system(size: 12.5, weight: .semibold))
+                    // Room around the glyph so the count is easy to hit.
+                    .padding(.leading, 16).padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Comments")
+                .accessibilityValue("\(post.comments)")
+            }
+
+            if likeFailed {
+                Text("Couldn't save your like. Try again.")
+                    .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(.top, 10)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+        .sheet(isPresented: $showComments) {
+            NightCommentsView(post: $post, isPresented: $showComments)
+        }
+    }
+
+    /// Flips the like straight away, then tells the server. A tap while a request
+    /// is still out is ignored, so the server always ends up where the pill is.
+    private func toggleLike() {
+        guard !liking else { return }
+        let wasLiked = post.likedByMe
+        let nightId = post.id
+        liking = true
+        likeFailed = false
+        post.likedByMe = !wasLiked
+        post.likes = max(0, post.likes + (wasLiked ? -1 : 1))
+        Task { @MainActor in
+            do {
+                if wasLiked {
+                    try await SupabaseAPI.shared.unlikeNight(nightId)
+                } else {
+                    try await SupabaseAPI.shared.likeNight(nightId)
+                }
+            } catch {
+                // Put the pill back to what the server still has.
+                post.likedByMe = wasLiked
+                post.likes = max(0, post.likes + (wasLiked ? 1 : -1))
+                likeFailed = true
+            }
+            liking = false
+        }
+    }
+}
+
+// MARK: - Comments sheet
+
+/// The comments on one night: the thread, oldest first, with a field to add to it.
+/// You can delete your own comments, and any comment on your own night.
+struct NightCommentsView: View {
+    @Binding var post: FeedPost
+    @Binding var isPresented: Bool
+
+    @State private var comments: [SBNightComment] = []
+    @State private var loading = true
+    @State private var loadFailed = false
+    @State private var draft = ""
+    @State private var sending = false
+    /// A send or delete that didn't go through. Shown above the field.
+    @State private var failure: String?
+    @State private var pendingDelete: SBNightComment?
+    /// Comments with a delete on its way. A second delete of the same comment
+    /// would come back as a failure even though the first one worked.
+    @State private var deleting: Set<String> = []
+
+    /// Not while the thread is loading: the answer could land after the send and
+    /// replace the list with one that doesn't have the new comment in it yet.
+    private var canSend: Bool {
+        !sending && !loading && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var deleteDialogShown: Binding<Bool> {
+        Binding(get: { pendingDelete != nil },
+                set: { shown in if !shown { pendingDelete = nil } })
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if loading {
+                            ProgressView()
+                                .frame(maxWidth: .infinity).padding(.vertical, 50)
+                        } else if loadFailed {
+                            loadFailedState
+                        } else if comments.isEmpty {
+                            emptyState
+                        } else {
+                            ForEach(comments) { comment in
+                                row(comment).id(comment.id)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                // Keep the newest comment in view: on first load, and after sending one.
+                .onChange(of: comments.last?.id) { _, newest in
+                    guard let newest = newest else { return }
+                    withAnimation { proxy.scrollTo(newest, anchor: .bottom) }
+                }
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            .navigationTitle("Comments")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }
+                        .foregroundColor(Theme.accent)
+                }
+            }
+            .confirmationDialog("Delete this comment?", isPresented: deleteDialogShown,
+                                titleVisibility: .visible, presenting: pendingDelete) { comment in
+                Button("Delete comment", role: .destructive) { delete(comment) }
+            }
+            .task { await load() }
+        }
+    }
+
+    // MARK: Rows
+
+    private func row(_ comment: SBNightComment) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                byline(comment)
+                Text(comment.body)
+                    .font(.system(size: 13.5)).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            if canDelete(comment) {
+                Button(action: { pendingDelete = comment }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.surface).clipShape(Circle())
+                }
+                .accessibilityLabel("Delete comment")
+                .disabled(deleting.contains(comment.id))
+            }
+        }
+        .padding(.vertical, 12)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    /// "priya · 2h", the same shape as the byline on a feed card.
+    private func byline(_ comment: SBNightComment) -> Text {
+        let when = timeAgo(comment.createdAt)
+        return (Text(comment.username ?? "someone").fontWeight(.bold) +
+                Text(when.isEmpty ? "" : " · \(when)").foregroundColor(Theme.textSecondary))
+            .font(.system(size: 13.5)).foregroundColor(Theme.text)
+    }
+
+    /// The server enforces this too; here it only decides whether to show the button.
+    private func canDelete(_ comment: SBNightComment) -> Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return comment.userId.lowercased() == me || post.ownerId?.lowercased() == me
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "message").font(.system(size: 26)).foregroundColor(Theme.border)
+            Text("No comments yet. Be the first to say something.")
+                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+    }
+
+    private var loadFailedState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "message").font(.system(size: 26)).foregroundColor(Theme.border)
+            Text("Couldn't load comments.")
+                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+            Button(action: { Task { await load() } }) {
+                Text("Try again")
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
+            }
+            // Not while a comment is on its way: the send reloads the thread itself,
+            // and a second load started here could finish last without the comment.
+            .disabled(sending)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+    }
+
+    // MARK: Composer
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let failure = failure {
+                Text(failure)
+                    .font(.system(size: 12.5)).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                // Multi-line, so it can't be an AppTextField; same modifiers by hand.
+                TextField("Add a comment…", text: $draft, axis: .vertical)
+                    .font(.system(size: 15))
+                    .foregroundColor(Theme.text)
+                    .tint(Theme.accent)
+                    .lineLimit(1...4)
+                    .padding(12)
+                    .background(Theme.surface)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                    .onChange(of: draft) { _, text in
+                        if text.unicodeScalars.count > SupabaseAPI.commentMaxLength {
+                            draft = SupabaseAPI.clampedComment(text)
+                        }
+                    }
+                Button(action: send) {
+                    Text(sending ? "Sending…" : "Send")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(canSend ? Theme.onAccent : Theme.textSecondary)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(canSend ? Theme.accent : Theme.border)
+                        .clipShape(Capsule())
+                }
+                .disabled(!canSend)
+                // Sits level with the last line of the field as the field grows.
+                .padding(.bottom, 6)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .background(Theme.background)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+    }
+
+    // MARK: Actions
+
+    @MainActor
+    private func load() async {
+        loading = true
+        loadFailed = false
+        do {
+            comments = try await SupabaseAPI.shared.fetchComments(nightId: post.id)
+            // A full page may not be the whole thread, so only then leave the count alone.
+            if comments.count < SupabaseAPI.commentPageSize { post.comments = comments.count }
+        } catch {
+            loadFailed = true
+        }
+        loading = false
+    }
+
+    private func send() {
+        guard canSend else { return }
+        let text = draft
+        sending = true
+        failure = nil
+        Task { @MainActor in
+            do {
+                let comment = try await SupabaseAPI.shared.addComment(nightId: post.id, body: text)
+                post.comments += 1
+                draft = ""
+                if loadFailed {
+                    // The thread never loaded, so the new comment alone would pass for
+                    // the whole of it. Fetch the real thing, new comment included.
+                    await load()
+                } else {
+                    comments.append(comment)
+                }
+            } catch {
+                failure = "Couldn't send your comment. Try again."
+            }
+            sending = false
+        }
+    }
+
+    private func delete(_ comment: SBNightComment) {
+        guard !deleting.contains(comment.id) else { return }
+        deleting.insert(comment.id)
+        failure = nil
+        Task { @MainActor in
+            do {
+                try await SupabaseAPI.shared.deleteComment(id: comment.id)
+                comments.removeAll { $0.id == comment.id }
+                post.comments = max(0, post.comments - 1)
+            } catch {
+                failure = "Couldn't delete that comment. Try again."
+            }
+            deleting.remove(comment.id)
+        }
+    }
+}

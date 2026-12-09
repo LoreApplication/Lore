@@ -1,0 +1,349 @@
+import SwiftUI
+
+/// One calendar year of nights: the counts, the shape of the year, what stood out,
+/// and the nights worth remembering. Opened from Profile.
+struct YearInReviewView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var history: ProfileStatsModel
+    @Binding var isPresented: Bool
+    /// Nil until a year is picked, so the default can follow the data as it loads.
+    @State private var pickedYear: Int? = nil
+
+    var body: some View {
+        let calendar = Calendar.current
+        let now = Date()
+        let nights = history.nights(with: model)
+        let years = YearReview.years(for: nights, now: now, calendar: calendar)
+        let year = pickedYear ?? YearReview.defaultYear(for: nights, now: now, calendar: calendar)
+        let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
+        let isCurrent = year == calendar.component(.year, from: now)
+        let hasNights = review.stats.nightCount > 0
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text("Your \(String(year))")
+                                .font(.system(size: 24, weight: .semibold, design: .serif))
+                                .foregroundColor(Theme.text)
+                            if history.isFirstLoad && hasNights {
+                                ProgressView().scaleEffect(0.7)
+                            }
+                        }
+                        Text(isCurrent ? "Every night you've logged this year, so far."
+                                       : "Every night you logged that year.")
+                            .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                    }
+
+                    if years.count > 1 {
+                        WrapHStack(spacing: 6) {
+                            ForEach(years, id: \.self) { y in
+                                yearChip(y, on: y == year)
+                            }
+                        }
+                    }
+
+                    if history.phase == .failed {
+                        HistoryStatusLine(history: history)
+                    }
+
+                    if hasNights {
+                        YearReviewContent(review: review, calendar: calendar, showScores: model.nightScoresVisible)
+                    } else if history.isFirstLoad {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                    } else {
+                        VStack(spacing: 8) {
+                            Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(Theme.border)
+                            Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
+                                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+                    }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Year in review")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+
+    private func yearChip(_ y: Int, on: Bool) -> some View {
+        Button(action: { pickedYear = y }) {
+            Text(String(y))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .background(on ? Theme.accent : Theme.surface)
+                .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
+                .clipShape(Capsule())
+        }
+    }
+}
+
+// MARK: - Content
+
+private struct YearReviewContent: View {
+    let review: YearReview
+    let calendar: Calendar
+    let showScores: Bool
+
+    var body: some View {
+        let st = review.stats
+        let highlights = highlightItems
+
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
+                StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
+            }
+            HStack(spacing: 10) {
+                StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
+                         value: showScores ? scoreText(st.avg) : "—", accent: true)
+                StatCard(icon: "flame", label: "Longest weekly streak",
+                         value: st.longestStreak.map { "\($0)" } ?? "—")
+            }
+        }
+
+        section("NIGHTS BY MONTH") {
+            MonthBars(counts: review.monthCounts, calendar: calendar)
+                .padding(14)
+                .background(Theme.surface)
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+        }
+
+        if !highlights.isEmpty {
+            section("WHAT STOOD OUT") {
+                VStack(spacing: 0) {
+                    ForEach(Array(highlights.enumerated()), id: \.offset) { i, item in
+                        HighlightRow(item: item, isLast: i == highlights.count - 1)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 4)
+                .background(Theme.surface)
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+            }
+        }
+
+        if st.scoredCount > 0 {
+            section("HOW THE NIGHTS LANDED") {
+                ScoreBandBars(counts: st.bandCounts)
+                    .padding(14)
+                    .background(Theme.surface)
+                    .cornerRadius(16)
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+            }
+        }
+
+        if !review.topNights.isEmpty {
+            section("NIGHTS TO REMEMBER") {
+                VStack(spacing: 10) {
+                    ForEach(Array(review.topNights.enumerated()), id: \.element.id) { i, night in
+                        YearNightCard(night: night, rank: i + 1, showScores: showScores)
+                    }
+                }
+            }
+        }
+
+        if let rough = review.roughOne {
+            section("AND A ROUGH ONE") {
+                YearNightCard(night: rough, rank: nil, showScores: showScores)
+            }
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+            content()
+        }
+    }
+
+    /// Only claims that the data can back: a "most" needs at least two, a busiest month needs no tie.
+    private var highlightItems: [HighlightItem] {
+        let st = review.stats
+        let months = calendar.standaloneMonthSymbols
+        var items: [HighlightItem] = []
+        if let p = st.people.first, p.nights >= 2 {
+            items.append(HighlightItem(icon: "flame", label: "Most nights out with",
+                                       value: p.name, trailing: "\(p.nights)×"))
+        }
+        if let p = st.places.first, p.visits >= 2 {
+            items.append(HighlightItem(icon: "mappin", label: "Most-visited spot",
+                                       value: p.name, trailing: "\(p.visits)×"))
+        }
+        if let p = review.topHighlight {
+            items.append(HighlightItem(icon: "star.fill", isStar: true, label: "The highlight of the most nights",
+                                       value: p.name, trailing: "\(p.highlights)×"))
+        }
+        if let c = review.topCategory {
+            items.append(HighlightItem(icon: c.category.icon, label: "You mostly went for",
+                                       value: c.category.label, trailing: countLabel(c.stops, "stop")))
+        }
+        if let m = review.busiestMonth, months.indices.contains(m) {
+            items.append(HighlightItem(icon: "calendar", label: "Busiest month",
+                                       value: months[m], trailing: countLabel(review.monthCounts[m], "night")))
+        }
+        if let n = review.longestItinerary {
+            items.append(HighlightItem(icon: "point.topleft.down.curvedto.point.bottomright.up",
+                                       label: "Longest itinerary",
+                                       value: n.title, trailing: countLabel(n.stops.count, "stop")))
+        }
+        return items
+    }
+}
+
+// MARK: - Pieces
+
+private struct HighlightItem {
+    let icon: String
+    var isStar: Bool = false
+    let label: String
+    let value: String
+    let trailing: String
+}
+
+private struct HighlightRow: View {
+    let item: HighlightItem
+    let isLast: Bool
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: item.icon).font(.system(size: 15))
+                .foregroundColor(item.isStar ? Theme.fine : Theme.accent)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
+                Text(item.value).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Text(item.trailing).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+        }
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) {
+            if !isLast { Rectangle().fill(Theme.border).frame(height: 1) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.label) \(item.value), \(item.trailing)")
+    }
+}
+
+/// Nights per month as slim columns on one baseline. One series, so one color and no legend;
+/// each column carries its own count, with the peak set in ink.
+private struct MonthBars: View {
+    let counts: [Int]
+    let calendar: Calendar
+    private let plotHeight: CGFloat = 56
+
+    var body: some View {
+        let peak = max(1, counts.max() ?? 1)
+        let initials = calendar.veryShortStandaloneMonthSymbols
+        VStack(spacing: 4) {
+            VStack(spacing: 0) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(counts.indices, id: \.self) { i in
+                        VStack(spacing: 2) {
+                            if counts[i] > 0 {
+                                Text("\(counts[i])")
+                                    .font(.system(size: 11, weight: counts[i] == peak ? .semibold : .regular))
+                                    .foregroundColor(counts[i] == peak ? Theme.text : Theme.textSecondary)
+                                    .lineLimit(1).fixedSize()
+                                UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
+                                    .fill(Theme.accent)
+                                    .frame(maxWidth: 24)
+                                    .frame(height: max(4, plotHeight * CGFloat(counts[i]) / CGFloat(peak)))
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                Rectangle().fill(Theme.border).frame(height: 1)
+            }
+            HStack(spacing: 4) {
+                ForEach(counts.indices, id: \.self) { i in
+                    Text(initials.indices.contains(i) ? initials[i] : "")
+                        .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenSummary)
+    }
+
+    private var spokenSummary: String {
+        let names = calendar.standaloneMonthSymbols
+        let parts = counts.indices.compactMap { i -> String? in
+            guard counts[i] > 0, names.indices.contains(i) else { return nil }
+            return "\(names[i]) \(counts[i])"
+        }
+        return "Nights by month. " + parts.joined(separator: ", ")
+    }
+}
+
+/// A night in the year's list. Same anatomy as `NightCard`, built from a `StatNight`
+/// so it can show nights that only exist on the server.
+private struct YearNightCard: View {
+    let night: StatNight
+    /// Position within the year. Nil hides the rank column.
+    let rank: Int?
+    let showScores: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if let rank = rank {
+                Group {
+                    if rank == 1 {
+                        Image(systemName: "trophy.fill").font(.system(size: 15)).foregroundColor(Theme.fine)
+                            .accessibilityLabel("Best night of the year")
+                    } else {
+                        Text("#\(rank)")
+                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .foregroundColor(Theme.textSecondary)
+                    }
+                }
+                .frame(width: 24)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(night.title)
+                    .font(.system(size: 17, weight: .semibold, design: .serif))
+                    .foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                byline.font(.system(size: 12))
+                if !night.stops.isEmpty {
+                    WrapHStack(spacing: 5) {
+                        ForEach(Array(night.stops.enumerated()), id: \.offset) { _, s in
+                            Chip(name: s.name, icon: s.category.icon, highlight: s.highlight)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+            }
+            Spacer(minLength: 0)
+            ScorePill(score: night.score, band: bandForScore(night.score), hidden: !showScores)
+        }
+        .padding(12)
+        .background(Theme.surface)
+        .cornerRadius(16)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private var byline: Text {
+        let date = Text(formatDateLabel(String(night.date.prefix(10)))).foregroundColor(Theme.textSecondary)
+        let person = night.person.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !person.isEmpty else { return date }
+        return Text("with ").foregroundColor(Theme.textSecondary) +
+            Text(person).foregroundColor(Theme.text).fontWeight(.semibold) +
+            Text(" · ").foregroundColor(Theme.textSecondary) + date
+    }
+}

@@ -439,9 +439,9 @@ private struct SBSignedURL: Decodable {
     let signedURL: String?
 }
 
-/// One row of the signed-in user's want-to-do list. A saved place uses the venue
+/// One row of the signed-in user's want-to-try list. A saved place uses the venue
 /// name; a saved whole night uses the night title and carries `sourceNightId`.
-struct SBWantToDo: Codable, Identifiable {
+struct SBWantToTry: Codable, Identifiable {
     let id: String
     let userId: String
     let placeName: String
@@ -489,7 +489,7 @@ func timeAgo(_ iso: String) -> String {
     return "\(Int(s / 86400))d"
 }
 
-/// Want-to-do matching key: trimmed, lowercased, internal whitespace collapsed.
+/// Want-to-try matching key: trimmed, lowercased, internal whitespace collapsed.
 /// "  Trick   Dog " and "trick dog" are the same place.
 func normalizedPlaceName(_ name: String) -> String {
     name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
@@ -615,7 +615,7 @@ final class SupabaseAPI {
             }
             rq.httpBody = try JSONSerialization.data(withJSONObject: b)
         }
-        let (data, resp) = try await URLSession.shared.data(for: rq)
+        let (data, resp) = try await send(rq, label: "\(method) \(path)")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
@@ -625,8 +625,68 @@ final class SupabaseAPI {
         return data
     }
 
+    /// Runs a request and tells `ErrorReporter` about a failure on the way
+    /// past: no answer at all, or an error status. The caller still gets the
+    /// result or the thrown error and handles it as before. `label` is the
+    /// method and path only, never a query string or an id.
+    private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        let result: (Data, URLResponse)
+        do {
+            if let body = upload {
+                result = try await URLSession.shared.upload(for: rq, from: body)
+            } else {
+                result = try await URLSession.shared.data(for: rq)
+            }
+        } catch {
+            ErrorReporter.shared.reportTransport(error, request: label)
+            throw error
+        }
+        if let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 {
+            ErrorReporter.shared.reportHTTP(status: h.statusCode, body: result.0, request: label)
+        }
+        return result
+    }
+
     private func decode<T: Decodable>(_ t: T.Type, _ data: Data) throws -> T {
-        try JSONDecoder().decode(t, from: data)
+        do {
+            return try JSONDecoder().decode(t, from: data)
+        } catch {
+            // The server sent a shape the app doesn't expect. Callers often
+            // swallow this with `try?`, so report it here.
+            ErrorReporter.shared.report(error, source: "decode \(T.self)")
+            throw error
+        }
+    }
+
+    // MARK: Error reports
+
+    enum ReportOutcome { case stored, rejected, retryLater }
+
+    /// Inserts one row into `app_errors` as the logged-in user. Only
+    /// `ErrorReporter` calls this. It does not go through `call` or `send`,
+    /// so a report that fails to send is never itself reported.
+    func postErrorReport(_ row: [String: Any]) async -> ReportOutcome {
+        guard let token = accessToken else { return .retryLater }
+        guard JSONSerialization.isValidJSONObject(row),
+              let body = try? JSONSerialization.data(withJSONObject: row) else { return .rejected }
+        var rq = URLRequest(url: makeURL("/rest/v1/app_errors"))
+        rq.httpMethod = "POST"
+        rq.timeoutInterval = 20
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        rq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        // The app may insert but not read this table, so ask for nothing back.
+        rq.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        rq.httpBody = body
+        guard let (_, resp) = try? await URLSession.shared.data(for: rq),
+              let http = resp as? HTTPURLResponse else { return .retryLater }
+        switch http.statusCode {
+        case 200..<300: return .stored
+        case 409: return .stored                         // this id is already there from an earlier try
+        case 401, 403, 404, 408, 429: return .retryLater // expired session, table or grant not there yet, slow down
+        case 400..<500: return .rejected                 // the row itself is the problem; trying again can't help
+        default: return .retryLater                      // server trouble
+        }
     }
 
     // MARK: Auth
@@ -953,7 +1013,7 @@ final class SupabaseAPI {
     }
 
     /// Saves a new night and its stops, including bucket and rank order, then uploads
-    /// any staged stop photos and ticks matching want-to-do places.
+    /// any staged stop photos and ticks matching want-to-try places.
     /// Throws `RankingColumnsMissingError` after saving if the server lacks the rank columns.
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws {
@@ -1009,7 +1069,7 @@ final class SupabaseAPI {
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
                                          stopNames: stops.map { $0.name })
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
-            do { try await markWantToDoDone(matching: logged) } catch { /* best effort */ }
+            do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
             let reason = !isServerUUID(id) ? Self.notOnServer
                 : nightSaved ? "The stops didn't save, so these photos have nothing to attach to."
@@ -1471,30 +1531,30 @@ final class SupabaseAPI {
         _ = try? await URLSession.shared.data(for: rq)
     }
 
-    // MARK: Want to do
+    // MARK: Want to try
 
-    /// The signed-in user's want-to-do rows, newest first.
-    func fetchWantToDo() async throws -> [SBWantToDo] {
+    /// The signed-in user's want-to-try rows, newest first.
+    func fetchWantToTry() async throws -> [SBWantToTry] {
         guard let uid = userId else { return [] }
         let data = try await call("/rest/v1/want_to_do", params: [
             "user_id": "eq.\(uid)",
             "select": "*",
             "order": "created_at.desc"
         ])
-        return try decode([SBWantToDo].self, data)
+        return try decode([SBWantToTry].self, data)
     }
 
     /// Adds a row for the signed-in user. `user_id` always comes from this session,
     /// never from a feed post's author. If an open row already has the same
     /// normalized name, nothing is inserted and that row comes back with
     /// `created == false`. A name that only matches done rows gets a new open row.
-    func addWantToDo(placeName: String, placeId: String? = nil, lat: Double? = nil, lng: Double? = nil,
-                     note: String? = nil, sourceNightId: String? = nil) async throws -> (row: SBWantToDo, created: Bool) {
+    func addWantToTry(placeName: String, placeId: String? = nil, lat: Double? = nil, lng: Double? = nil,
+                     note: String? = nil, sourceNightId: String? = nil) async throws -> (row: SBWantToTry, created: Bool) {
         guard let uid = userId else { throw Err.api("Sign in to save places.") }
         let name = placeName.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard !name.isEmpty else { throw Err.api("Add a place name first.") }
         let key = normalizedPlaceName(name)
-        if let existing = try await openWantToDo(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
+        if let existing = try await openWantToTry(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
             return (existing, false)
         }
         var body: [String: Any] = ["user_id": uid, "place_name": name]
@@ -1511,19 +1571,19 @@ final class SupabaseAPI {
             // Two saves of the same name can both pass the check above. The
             // migration's unique index on open names rejects the second insert,
             // so hand back the row that won. Any other failure is still thrown.
-            if let existing = try? await openWantToDo(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
+            if let existing = try? await openWantToTry(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
                 return (existing, false)
             }
             throw error
         }
-        guard let row = try decode([SBWantToDo].self, data).first else {
+        guard let row = try decode([SBWantToTry].self, data).first else {
             throw Err.api("The server didn't send the saved row back.")
         }
         return (row, true)
     }
 
     /// Sets a row's note. An empty note clears the column.
-    func updateWantToDoNote(id: String, note: String) async throws -> SBWantToDo {
+    func updateWantToTryNote(id: String, note: String) async throws -> SBWantToTry {
         guard let uid = userId else { throw Err.api("Sign in to edit notes.") }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         var body: [String: Any] = ["note": NSNull()]
@@ -1531,13 +1591,13 @@ final class SupabaseAPI {
         let data = try await call("/rest/v1/want_to_do", method: "PATCH",
                                   params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"],
                                   body: body, prefer: "return=representation")
-        guard let row = try decode([SBWantToDo].self, data).first else {
+        guard let row = try decode([SBWantToTry].self, data).first else {
             throw Err.api("That item is no longer on your list.")
         }
         return row
     }
 
-    func deleteWantToDo(id: String) async throws {
+    func deleteWantToTry(id: String) async throws {
         guard let uid = userId else { throw Err.api("Sign in to edit your list.") }
         _ = try await call("/rest/v1/want_to_do", method: "DELETE",
                            params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"])
@@ -1545,12 +1605,12 @@ final class SupabaseAPI {
 
     /// Marks the signed-in user's open rows done when a logged stop matches:
     /// same normalized name and, when both sides carry a place id, the same id.
-    func markWantToDoDone(matching stops: [(name: String, placeId: String?)]) async throws {
+    func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {
         guard let uid = userId else { return }
         let logged = stops.map { (key: normalizedPlaceName($0.name), placeId: $0.placeId) }
             .filter { !$0.key.isEmpty }
         guard !logged.isEmpty else { return }
-        let hits = try await openWantToDo(uid: uid).filter { row in
+        let hits = try await openWantToTry(uid: uid).filter { row in
             let key = normalizedPlaceName(row.placeName)
             return logged.contains { stop in
                 guard stop.key == key else { return false }
@@ -1567,13 +1627,13 @@ final class SupabaseAPI {
     }
 
     /// Open rows only (`done_at` is null), for the duplicate check and done-marking.
-    private func openWantToDo(uid: String) async throws -> [SBWantToDo] {
+    private func openWantToTry(uid: String) async throws -> [SBWantToTry] {
         let data = try await call("/rest/v1/want_to_do", params: [
             "user_id": "eq.\(uid)",
             "done_at": "is.null",
             "select": "*"
         ])
-        return try decode([SBWantToDo].self, data)
+        return try decode([SBWantToTry].self, data)
     }
 
     // MARK: Profile
@@ -1609,7 +1669,7 @@ final class SupabaseAPI {
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.setValue("true", forHTTPHeaderField: "x-upsert")
         rq.httpBody = jpeg
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/avatars")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
             throw Err.api(msg)
@@ -1627,7 +1687,7 @@ final class SupabaseAPI {
         rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.httpBody = jpeg
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
             throw Err.api(msg)
@@ -1925,7 +1985,7 @@ final class SupabaseAPI {
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.setValue("true", forHTTPHeaderField: "x-upsert")
         rq.httpBody = jpeg
-        let (data, resp) = try await URLSession.shared.upload(for: rq, from: jpeg)
+        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-cards")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
             throw Err.api(msg)

@@ -85,7 +85,7 @@ struct SpotRow: View {
                 }
             }
             Spacer(minLength: 0)
-            SaveToListButton(draft: WantToDoDraft(placeName: v.name))
+            SaveToListButton(draft: WantToTryDraft(placeName: v.name))
             ScorePill(score: score,
                       band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
                       small: true, hidden: !showScore)

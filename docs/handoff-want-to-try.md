@@ -1,8 +1,8 @@
-# Want-to-do handoff
+# Want-to-try handoff
 
 WIP. No feature code is in this commit. This file is the research and the plan so the next agent can implement without re-reading the app from scratch.
 
-Base: `origin/main` at `69628fb` (merge of PR #2, timeline slider). Branch: `ben/want-to-do`.
+Base: `origin/main` at `69628fb` (merge of PR #2, timeline slider). Branch: `ben/want-to-try`.
 
 ## What is done
 
@@ -53,14 +53,14 @@ Owner-only RLS: every policy must use `auth.uid() = user_id`. Select, insert, up
    - A stop the user already ranked: `LoreApp/Views/SpotsView.swift` (`SpotRow`). Editing nights is optional; `EditNightView` is another place a bookmark can sit if it stays a few lines.
 7. Mark done when a night is logged. Hook this inside `SupabaseAPI.syncNight` after the stops POST succeeds, passing the stop names. That avoids editing `AppModel.commit` in `RootView.swift`. Match open rows (`done_at` is null) whose normalized `place_name` equals a logged stop name: trim, lowercase, collapse internal spaces. If both sides have a `place_id`, match on that too.
 8. Register every new `.swift` file in `LoreApp.xcodeproj/project.pbxproj`: `PBXBuildFile`, `PBXFileReference`, the right group (`LoreApp` or `Views`), and the Sources build phase. Copy the style of `TimelineSection.swift`, which landed on main in PR #2. A missing Sources entry compiles locally in some setups and fails GitHub Actions.
-9. Commit in small steps on `ben/want-to-do`. Before every push: `git pull --rebase origin main`. Resolve conflicts by hand and keep both sides. Never force-push, never commit to `main`, never merge, never `reset --hard`, never take `--ours` or `--theirs` for a whole file. Keep every `pbxproj` reference from both sides.
-10. Open the PR into `main` titled `Add want-to-do list` only once the feature is actually in the branch. CI is `.github/workflows/swift.yml`: `xcodebuild` for the iOS Simulator on macOS. This VM cannot run Xcode. Watch that check and fix compile errors until it is green.
+9. Commit in small steps on `ben/want-to-try`. Before every push: `git pull --rebase origin main`. Resolve conflicts by hand and keep both sides. Never force-push, never commit to `main`, never merge, never `reset --hard`, never take `--ours` or `--theirs` for a whole file. Keep every `pbxproj` reference from both sides.
+10. Open the PR into `main` titled `Add want-to-try list` only once the feature is actually in the branch. CI is `.github/workflows/swift.yml`: `xcodebuild` for the iOS Simulator on macOS. This VM cannot run Xcode. Watch that check and fix compile errors until it is green.
 
 Suggested files (names can change, the split should not):
 
 - `supabase/migrations/20261208040000_want_to_do.sql`
-- `LoreApp/WantToDoModel.swift`
-- `LoreApp/Views/WantToDoView.swift`
+- `LoreApp/WantToTryModel.swift`
+- `LoreApp/Views/WantToTryView.swift`
 - Edits: `SupabaseAPI.swift`, `ProfileView.swift`, `FeedView.swift`, `AddFlow.swift`, `SpotsView.swift`, `project.pbxproj`
 - Leave `RootView.swift` and `Theme.swift` untouched unless a rebase forces a conflict.
 
@@ -74,7 +74,7 @@ Suggested files (names can change, the split should not):
 - `id` and `created_at` can be database defaults. Insert with `Prefer: return=representation` so the app gets the row back.
 - Send nulls as `NSNull()` only when the column must be cleared. Omitting a key is fine on insert.
 - Dates stay strings, matching `SBNight.createdAt`. `timeAgo` already parses Supabase timestamps with and without fractional seconds.
-- `place_id` will usually be null. MapKit on iOS 17 does not give a stable place id. `MKMapItem.identifier` is iOS 18. Latitude and longitude come from `item.placemark.coordinate` after `VenueSearcher.resolve` or `classifyVenue`. `PlaceResult` does not carry coordinates today. Add them in the want-to-do path, or extend `PlaceResult` with optional `lat`, `lng`, and `placeId`. A typed name that never resolves stays null for all three.
+- `place_id` will usually be null. MapKit on iOS 17 does not give a stable place id. `MKMapItem.identifier` is iOS 18. Latitude and longitude come from `item.placemark.coordinate` after `VenueSearcher.resolve` or `classifyVenue`. `PlaceResult` does not carry coordinates today. Add them in the want-to-try path, or extend `PlaceResult` with optional `lat`, `lng`, and `placeId`. A typed name that never resolves stays null for all three.
 
 SQL shape to check against the live tables before writing the migration:
 
@@ -120,7 +120,7 @@ Grant the `authenticated` role the usual privileges if other tables do that in N
 
 - Night ids are not UUIDs. `IDGen` in `Models.swift` makes ids like `id1001`. Seed evenings are `e1`, `e2`, `e3`. `syncNight` posts that string as `nights.id`. A uuid foreign key on `source_night_id` will reject real saves. Confirm with the Supabase OpenAPI doc (`GET /rest/v1/` plus the anon key) or Noah's table list before locking the column type.
 - The sample feed in `FeedData.swift` (`FEED`, ids `f1`…`f5`) is not in Supabase. `FeedView.loadFeed` keeps it when the network feed is empty. Saving a sample card must not send `source_night_id`, or a foreign key will fail. Real cards come from `SBNight.toFeedPost()` and use the night's real id.
-- `AppModel.updateNight` only PATCHes the night title, person, and date. Stops added in `EditNightView` stay on the device. Marking want-to-do done from that path will not see a server stop. The reliable hook is `syncNight`, which runs from `AppModel.commit` after the ranking flow.
+- `AppModel.updateNight` only PATCHes the night title, person, and date. Stops added in `EditNightView` stay on the device. Marking want-to-try done from that path will not see a server stop. The reliable hook is `syncNight`, which runs from `AppModel.commit` after the ranking flow.
 - `syncNight`'s stop tuple now includes `timeMinutes`. Main changed this in PR #2. Do not revert that parameter. Stops also have `time_minutes` in `SBStopRow`.
 - `ReactionKind.tryIt` is already a bookmark-shaped reaction ("Need to try this") on the feed. The Save action is separate. Do not reuse the reaction toggle for the list.
 - Parallel branches that must not be overwritten:

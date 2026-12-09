@@ -169,6 +169,7 @@ struct WantToTryView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "bookmark").font(.system(size: 26)).foregroundColor(Theme.border)
+                .accessibilityHidden(true)
             Text("Nothing saved yet. Add a place above, or tap Save on a friend's night.")
                 .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)

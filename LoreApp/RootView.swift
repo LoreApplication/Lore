@@ -507,6 +507,7 @@ struct TabBarView: View {
                     .background(Theme.accent)
                     .clipShape(Circle())
             }
+            .accessibilityLabel("Log a night")
             .padding(6)
             .background(Theme.surface)
             .clipShape(Circle())

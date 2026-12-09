@@ -1370,6 +1370,8 @@ final class SupabaseAPI {
     func fetchFeed(followedIds: [String], offset: Int) async throws -> [SBNight] {
         let authors = followedIds.filter { !isBlocked($0) }
         guard isLoggedIn, !authors.isEmpty else { return [] }
+        let perf = PerfSignpost.begin("feed.fetch")
+        defer { PerfSignpost.end(perf) }
         var params = [
             "user_id": "in.(\(authors.joined(separator: ",")))",
             "order": "created_at.desc,id.desc",
@@ -2287,6 +2289,8 @@ final class SupabaseAPI {
 
     func searchUsers(_ query: String) async throws -> [SBProfile] {
         guard let uid = userId, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        let perf = PerfSignpost.begin("search.users")
+        defer { PerfSignpost.end(perf) }
         let data = try await call("/rest/v1/public_profiles", params: [
             "username": "ilike.*\(query)*",
             "id": "neq.\(uid)",

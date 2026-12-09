@@ -19,13 +19,6 @@ struct ShareCardData {
     var bandLabel: String? = nil
 }
 
-enum CardLayout: String, CaseIterable, Identifiable {
-    case scatter = "Scatter"
-    case stack   = "Stack"
-    case column  = "Column"
-    var id: String { rawValue }
-}
-
 enum CardTheme: String, CaseIterable, Identifiable {
     case light = "Light"
     case dark  = "Dark"
@@ -169,7 +162,6 @@ private struct Placement { let x: CGFloat; let y: CGFloat; let rot: Double; let 
 
 struct ShareCardView: View {
     let data: ShareCardData
-    let layout: CardLayout
     let theme: CardTheme
     /// Pre-fetched images (so the renderer is synchronous): night photos keyed by URL, photos
     /// from the library by a local key.
@@ -179,7 +171,7 @@ struct ShareCardView: View {
     var picked: [String]? = nil
 
     /// Each layout has four torn frames, so the card holds at most this many photos.
-    static let maxPhotos = 4
+    static let maxPhotos = CardLayout.maxPhotos
 
     // Collage box size inside the card padding.
     private let box = CGSize(width: 304, height: 404)
@@ -254,9 +246,11 @@ struct ShareCardView: View {
         return i < data.venues.count ? data.venues[i] : (name: "Add a stop", category: Category.dinner)
     }
 
+    /// The frames for `count` photos, in the layout the card picks for that many
+    /// (`CardLayout.forPhotoCount`).
     private func placements(_ count: Int) -> [Placement] {
         let all: [Placement]
-        switch layout {
+        switch CardLayout.forPhotoCount(count) {
         case .scatter:
             all = [
                 Placement(x: 98,  y: 118, rot: -6, w: 168, h: 186),

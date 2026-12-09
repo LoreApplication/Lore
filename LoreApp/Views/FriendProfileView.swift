@@ -238,6 +238,19 @@ final class FriendProfileModel: ObservableObject {
         avatarURL = ref.avatarURL
     }
 
+    /// Preview only (#134 screenshots): a loaded profile that never asks the server.
+    func fillForPreview(_ loaded: SBFriendProfile) {
+        didLoad = true
+        profile = loaded
+        username = loaded.username
+        displayName = loaded.displayName
+        avatarURL = loaded.avatarUrl
+        state = loaded.state
+        requestedMe = loaded.requestedMe
+        loading = false
+        loadFailed = false
+    }
+
     var isMe: Bool { SupabaseAPI.shared.userId?.lowercased() == userId.lowercased() }
     var isPrivate: Bool { profile?.isPrivate ?? false }
     /// The server decides what comes back; this only decides whether to ask and what to say.
@@ -420,6 +433,11 @@ struct FriendProfileView: View {
 
     init(ref: FriendRef) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref))
+    }
+
+    /// For the #134 preview's screenshots, with a model filled from fixtures.
+    init(model: FriendProfileModel) {
+        _model = StateObject(wrappedValue: model)
     }
 
     var body: some View {

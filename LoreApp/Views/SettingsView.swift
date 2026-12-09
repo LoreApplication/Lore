@@ -10,6 +10,8 @@ struct SettingsView: View {
     /// Profile's own model, so the Private account switch agrees in both places.
     @ObservedObject var privacy: AccountPrivacyModel
     @Binding var isPresented: Bool
+    /// Preview only (#134 screenshots): shown instead of asking the server for the address.
+    var previewEmail: String? = nil
 
     @ObservedObject private var push = PushManager.shared
     @AppStorage(AppearancePreference.storageKey)
@@ -304,6 +306,11 @@ struct SettingsView: View {
 
     @MainActor
     private func loadEmail() async {
+        if let previewEmail {
+            email = previewEmail
+            emailLoaded = true
+            return
+        }
         // Any failure falls back to the @username; never an error here.
         email = try? await SupabaseAPI.shared.fetchSignedInEmail()
         emailLoaded = true

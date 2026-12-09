@@ -107,6 +107,9 @@ final class ScreenSnapshotTests: XCTestCase {
         "share-editor", "nights-empty", "spots-empty", "feed-empty", "profile-get-started",
         "profile-get-started-partway", "profile-badges", "profile-earned-entries", "year-in-review",
         "a11y-controls", "search",
+        // Dynamic Type part 2 (#137)
+        "settings", "login", "login-signup", "delete-account", "follow-requests", "friend-profile",
+        "friend-leaderboard", "friend-tagging", "friend-picker", "night-photos",
     ]
 
     /// A leaf accessibility element: what it says and where it is, in window coordinates.
@@ -520,5 +523,113 @@ final class ScreenSnapshotTests: XCTestCase {
             NotificationPrompt()
         }
         try snap("last-night-reminder", scrollPage(view))
+    }
+
+    // MARK: Dynamic Type, part 2 (#137)
+
+    private let taggable = [
+        SBFriend(id: "f1", username: "sam", displayName: "Sam", avatarUrl: nil),
+        SBFriend(id: "f2", username: "priya_k", displayName: "Priya", avatarUrl: nil),
+        SBFriend(id: "f3", username: "maya_fernandez_okonkwo", displayName: "Maya Fernández-Okonkwo",
+                 avatarUrl: nil),
+        SBFriend(id: "f4", username: "jordan", displayName: nil, avatarUrl: nil),
+    ]
+
+    private func profile(_ id: String, _ username: String, _ name: String?) -> SBProfile {
+        SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil,
+                  avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+    }
+
+    /// Signed in as "maya_f" with an email on file, a public account with two requests waiting.
+    func testSettings() throws {
+        let auth = AuthModel()
+        auth.currentUsername = "maya_f"
+        let privacy = AccountPrivacyModel()
+        privacy.fillForPreview(isPrivate: false, incoming: 2)
+        try snap("settings", SettingsView(auth: auth, profile: ProfileModel(), privacy: privacy,
+                                          isPresented: .constant(true),
+                                          previewEmail: "maya.fernandez@example.com"))
+    }
+
+    func testLogin() throws {
+        try snap("login", LoginView(auth: AuthModel()))
+        try snap("login-signup", LoginView(auth: AuthModel(), startMode: .signUp))
+    }
+
+    func testDeleteAccount() throws {
+        let auth = AuthModel()
+        auth.currentUsername = "maya_f"
+        try snap("delete-account", DeleteAccountView(auth: auth, isPresented: .constant(true)))
+    }
+
+    func testFollowRequests() throws {
+        let requests = FollowRequests(
+            incoming: [FollowRequest(profile: profile("r1", "riley", "Riley"), createdAt: "2026-12-08T22:10:00Z"),
+                       FollowRequest(profile: profile("r2", "alexandra_montgomery",
+                                                      "Alexandra Montgomery-Whitfield"),
+                                     createdAt: "2026-12-07T19:00:00Z")],
+            sent: [FollowRequest(profile: profile("r3", "jordan_r", nil), createdAt: "2026-12-05T12:00:00Z")])
+        try snap("follow-requests", FollowRequestsView(isPresented: .constant(true), preview: requests))
+    }
+
+    /// A private account that has asked to follow you: header, their request, bio, taste tags,
+    /// and the locked note where their nights would be.
+    func testFriendProfile() throws {
+        let json = """
+        {"id": "u3", "username": "jordan_r", "display_name": "Jordan Reyes-Castillo", "avatar_url": null,
+         "bio": "Natural wine, late dinners, and any karaoke bar that stays open past two.",
+         "taste_tags": ["Wine bars", "Karaoke", "Late dinners"], "is_private": true,
+         "i_follow": false, "i_requested": false, "requested_me": true}
+        """
+        let loaded = try JSONDecoder().decode(SBFriendProfile.self, from: Data(json.utf8))
+        let model = FriendProfileModel(ref: FriendRef(id: "u3"))
+        model.fillForPreview(loaded)
+        try snap("friend-profile", NavigationStack { FriendProfileView(model: model) })
+    }
+
+    func testFriendLeaderboard() throws {
+        let people = [LeaderboardPerson(id: "me", username: "maya_f", displayName: "Maya", isMe: true),
+                      LeaderboardPerson(id: "f1", username: "sam", displayName: "Sam"),
+                      LeaderboardPerson(id: "f2", username: "alexandra_montgomery",
+                                        displayName: "Alexandra Montgomery-Whitfield"),
+                      LeaderboardPerson(id: "f3", username: "jordan")]
+        let tallies = ["me": LeaderboardTally(nights: 23, scoredNights: 20, scoreSum: 150),
+                       "f1": LeaderboardTally(nights: 41, scoredNights: 38, scoreSum: 270),
+                       "f2": LeaderboardTally(nights: 148, scoredNights: 140, scoreSum: 1036),
+                       "f3": LeaderboardTally(nights: 6, scoredNights: 6, scoreSum: 40)]
+        let board = LeaderboardModel()
+        board.fillForPreview(people: people, tallies: tallies)
+        try snap("friend-leaderboard", FriendLeaderboardView(isPresented: .constant(true), scoresVisible: true,
+                                                             nightsToUnlock: 0, board: board))
+    }
+
+    /// The tag controls: the night's tagged chips with Tag more, a night's read-only row,
+    /// and a stop's control with and without a friend.
+    func testFriendTagging() throws {
+        let view = VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            FieldLabel(label: "Tagged on the night")
+            NightTagsField(tagged: .constant(Array(taggable.prefix(3))))
+            NightTagsField(tagged: .constant([]))
+            TaggedFriendsRow(friends: taggable, caption: "With")
+            StopTagControl(tagged: .constant(taggable[2]), onPick: {})
+            StopTagControl(tagged: .constant(nil), onPick: {})
+        }
+        try snap("friend-tagging", scrollPage(view))
+    }
+
+    func testFriendPicker() throws {
+        try snap("friend-picker", FriendPicker(title: "Tag friends", selection: .constant([taggable[0]]),
+                                               previewFriends: taggable))
+    }
+
+    /// Empty, two photos picked, and full (two of two).
+    func testNightPhotos() throws {
+        let two = [photo(.systemOrange, .systemPink), photo(.systemTeal, .systemIndigo)]
+        let view = VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            NightPhotosSection(images: .constant([]), thumbSize: 72)
+            NightPhotosSection(images: .constant(two), thumbSize: 72)
+            NightPhotosSection(images: .constant(two), maxCount: 2, thumbSize: 72)
+        }
+        try snap("night-photos", scrollPage(view))
     }
 }

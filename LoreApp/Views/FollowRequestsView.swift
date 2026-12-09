@@ -43,6 +43,14 @@ final class AccountPrivacyModel: ObservableObject {
         await refreshRequests()
     }
 
+    /// Preview only (#134 screenshots): the switch as if the server had answered.
+    func fillForPreview(isPrivate: Bool, incoming: Int) {
+        self.isPrivate = isPrivate
+        available = true
+        note = nil
+        incomingCount = incoming
+    }
+
     func refreshRequests() async {
         if let requests = try? await SupabaseAPI.shared.fetchFollowRequests() {
             incomingCount = requests.incoming.count
@@ -159,6 +167,8 @@ struct AccountPrivacySection: View {
 /// Requests sent to you (accept or decline) and requests you've sent (cancel).
 struct FollowRequestsView: View {
     @Binding var isPresented: Bool
+    /// Preview only (#134 screenshots): shown instead of loading from the server.
+    var preview: FollowRequests? = nil
 
     @State private var requests = FollowRequests()
     @State private var loading = true
@@ -292,6 +302,12 @@ struct FollowRequestsView: View {
 
     @MainActor
     private func load() async {
+        if let preview {
+            requests = preview
+            loadFailed = false
+            loading = false
+            return
+        }
         do {
             requests = try await SupabaseAPI.shared.fetchFollowRequests()
             loadFailed = false

@@ -1,5 +1,5 @@
 import Foundation
-import Contacts
+@preconcurrency import Contacts
 
 enum ContactPermission { case notDetermined, granted, denied }
 
@@ -52,7 +52,10 @@ struct ContactSync {
                             }
                         }
                     }
-                } catch { /* ignore, return what we have */ }
+                } catch {
+                    // Return what we have, but say that the read stopped early.
+                    ErrorReporter.shared.report(error, source: "contacts.enumerate")
+                }
                 cont.resume()
             }
         }

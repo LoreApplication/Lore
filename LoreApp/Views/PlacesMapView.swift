@@ -118,6 +118,8 @@ struct PlacesMapView: View {
     @State private var opened: OpenedNight? = nil
     /// Bumped by "Try again" so the load task restarts.
     @State private var attempt = 0
+    /// Blocking someone from a night's sheet closes it and reloads the pins without them.
+    @ObservedObject private var blocks = BlockList.shared
 
     private var selectedPin: PlacePin? { pins.first { $0.id == selectedPinId } }
 
@@ -146,6 +148,11 @@ struct PlacesMapView: View {
             }
         }
         .task(id: "\(scope.rawValue)#\(attempt)") { await load() }
+        .onChange(of: blocks.ids) { _, _ in
+            guard scope == .friends else { return }
+            opened = nil
+            attempt += 1
+        }
         .sheet(item: $opened) { item in
             switch item {
             case .local(let id):
@@ -352,6 +359,10 @@ private struct ServerNightSheet: View {
                         }
                         Spacer(minLength: 0)
                         ScorePill(score: night.score, band: bandForScore(night.score))
+                        // Report or block. Shows nothing when the night is your own.
+                        ModerationMenu(target: .night(id: night.id, ownerId: night.userId,
+                                                      ownerName: night.users?.username ?? ""),
+                                       circled: false)
                     }
 
                     Text("THE STOPS")

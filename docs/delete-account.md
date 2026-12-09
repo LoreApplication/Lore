@@ -149,7 +149,7 @@ Use an account you don't care about. **Never test this on your own account. Ther
 3. Give the account something to delete:
    - change its photo (Profile → pencil),
    - log a night with at least one stop and one photo,
-   - save a place (Profile → Want to do),
+   - save a place (Profile → Want to try),
    - follow someone (Find Friends).
 4. Find its id. Copy the `id` value:
    ```sql

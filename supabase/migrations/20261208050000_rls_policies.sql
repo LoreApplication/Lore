@@ -78,6 +78,9 @@ end $$;
 
 -- 2. Drop every existing policy on the six app tables ----------------------
 -- A leftover USING (true) policy would be OR'd with ours and cancel them.
+-- The block rules from 20261208091000_report_block.sql are kept: they are
+-- RESTRICTIVE, so they are ANDed with ours and can only hide more, never less.
+-- Dropping them would quietly let blocked people see each other's nights again.
 do $$
 declare
   r record;
@@ -86,6 +89,7 @@ begin
     select tablename, policyname from pg_policies
     where schemaname = 'public'
       and tablename in ('users', 'invites', 'follows', 'nights', 'stops', 'night_photos')
+      and not (permissive = 'RESTRICTIVE' and policyname like 'blocks\_%')
   loop
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
   end loop;

@@ -30,6 +30,8 @@ struct FeedView: View {
     @State private var inviteCode: String? = nil
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
+    /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
+    @ObservedObject private var blocks = BlockList.shared
 
     init(showScores: Bool) {
         self.showScores = showScores
@@ -140,11 +142,18 @@ struct FeedView: View {
         }
         .task { await loadFirstPage() }
         .task { await loadInviteCode(); await loadSuggested() }
+        .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
         // suggested row, Find Friends, or someone's profile page. Every one of them posts
         // this, so it is the only trigger. (Watching `followingSuggested` as well loaded
         // the feed twice for each follow made from the suggested row.)
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
+            Task { await reloadIfFollowsChanged() }
+        }
+        // A block takes that person's nights and tags off the screen straight away, then
+        // reloads: the server has dropped the follow, so the pages are counted differently.
+        .onChange(of: blocks.ids) { _, _ in
+            hideBlocked()
             Task { await reloadIfFollowsChanged() }
         }
         .sheet(isPresented: $showShare) {
@@ -193,6 +202,17 @@ struct FeedView: View {
             suggested = matches
             followingSuggested = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
         }
+    }
+
+    /// Drops what is already loaded from anyone on the block list. The queries leave the same
+    /// people out, and the database hides them by itself; this is only for what is on screen.
+    private func hideBlocked() {
+        guard !showingSamples else { return }
+        posts.removeAll { blocks.contains($0.ownerId) }
+        for i in posts.indices where posts[i].tagged.contains(where: { blocks.contains($0.id) }) {
+            posts[i].tagged.removeAll { blocks.contains($0.id) }
+        }
+        suggested.removeAll { blocks.contains($0.id) }
     }
 
     private func binding(for post: FeedPost) -> Binding<FeedPost> {
@@ -488,6 +508,10 @@ struct FeedPostCard: View {
                         .frame(width: 30, height: 30)
                         .background(Theme.background)
                         .clipShape(Circle())
+                }
+                // Report or block. Shows nothing on your own nights and on sample cards.
+                if let nightId = post.nightId, let ownerId = post.ownerId {
+                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
                 }
             }
             .padding(.bottom, 10)

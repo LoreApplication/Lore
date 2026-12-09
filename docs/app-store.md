@@ -10,9 +10,9 @@
 - **Description (draft):**
   Lore is where your nights out become a story. Log a date night stop by stop, lay it out on a timeline, and rank it against every other night with quick "which was better?" comparisons. Revisit any night as a full recap, see all your nights at a favorite place, and search your whole history. When a night's worth sharing, build a torn-paper collage card and send it to friends. Invite-only, built for two.
 - **Keywords (100 chars, comma-separated):** date night,rank,review,restaurant,bar,couples,log,diary,places,nights,share,collage,beli
-- **Support URL:** [https://yourdomain.com/support]
+- **Support URL:** https://loreapplication.github.io/Lore/
 - **Marketing URL:** [optional]
-- **Privacy Policy URL (required):** [public URL hosting docs/privacy-policy.md]
+- **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
 - **Age rating:** [set in App Store Connect; social + user photos + user-generated content → likely 12+ or 17+ depending on moderation answers]
 
 ## App Privacy "nutrition label" map
@@ -31,10 +31,11 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | User Content → **Other User Content** | Nights, stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try) | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do` |
 | Identifiers → **User ID** | Account id | Supabase Auth |
 | Identifiers → **Device ID** | APNs push token | `device_tokens` (#17) |
+| Diagnostics → **Crash Data** | Crash reports from MetricKit, saved with the signed-in user id | `app_errors` (#22) |
+| Diagnostics → **Other Diagnostic Data** | App and request error reports, saved with the signed-in user id | `app_errors` (#22) |
 
-**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Coarse location (precise covers it), Usage data, Diagnostics.
+**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Coarse location (precise covers it), Usage data.
 
-**When #22 (crash reporting) merges:** add Diagnostics → **Crash Data** and **Other Diagnostic Data**, linked to the user (reports are saved with the signed-in user id in `app_errors`), purpose App Functionality. Add the same two types to `PrivacyInfo.xcprivacy`.
 
 **When #37 (report and block) merges:** reports are Other User Content (already declared). No new type.
 

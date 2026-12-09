@@ -102,7 +102,10 @@ enum NightTagFetch {
             tags = (byNight[nightId] ?? []) + local
         }
         var seen = Set<String>()
-        return tags.map(\.friend).filter { seen.insert($0.id).inserted }
+        // A tag made earlier this session can outlive a block made since; the server's can't.
+        return tags.map(\.friend).filter {
+            !SupabaseAPI.shared.isBlocked($0.id) && seen.insert($0.id).inserted
+        }
     }
 }
 

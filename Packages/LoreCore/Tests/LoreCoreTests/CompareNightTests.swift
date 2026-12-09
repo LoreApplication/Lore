@@ -41,6 +41,17 @@ final class CompareNightTests: XCTestCase {
         XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: sam), "Sam hasn't ranked yet.")
     }
 
+    func testShareNeedsAFriendWhoRanked() {
+        let me = CompareSide(name: "noah", position: 2, bucket: .fine, isMe: true)
+        let ranked = CompareSide(name: "Mollie", position: 1, bucket: .loved, isMe: false)
+        let notYet = CompareSide(name: "Sam", position: nil, bucket: nil, isMe: false)
+        XCTAssertTrue(compareCanShare([me, ranked]))
+        XCTAssertTrue(compareCanShare([me, notYet, ranked]))
+        XCTAssertFalse(compareCanShare([me, notYet]), "nothing to compare with friends who haven't ranked")
+        XCTAssertFalse(compareCanShare([me]))
+        XCTAssertFalse(compareCanShare([ranked]), "no side for you")
+    }
+
     func testPositionLabel() {
         XCTAssertEqual(comparePositionLabel(4), "#4")
         XCTAssertEqual(comparePositionLabel(nil), "Not ranked")

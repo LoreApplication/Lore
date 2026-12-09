@@ -13,10 +13,15 @@ struct ProfileView: View {
     @State private var showMap = false
     @State private var showWantToTry = false
     @State private var showLeaderboard = false
+    /// How many people the user follows. Nil until loaded (or if it couldn't load), which
+    /// keeps the friend leaderboard entry hidden.
+    @State private var followingCount: Int? = nil
 
     var body: some View {
         let nights = history.nights(with: model)
         let st = NightStats(nights: nights)
+        // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
+        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: followingCount)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 13) {
                 AvatarView(url: profile.avatarUrl,
@@ -71,7 +76,9 @@ struct ProfileView: View {
             }
 
             statTiles(st)
-            yearCard(nights)
+            if unlocks.yearInReview {
+                yearCard(nights)
+            }
 
             Button(action: { showWantToTry = true }) {
                 HStack(spacing: 9) {
@@ -110,26 +117,9 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
 
-            Button(action: { showLeaderboard = true }) {
-                HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "trophy").foregroundColor(Theme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Friend leaderboard")
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        Text("See who's logged the most nights")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                }
-                .padding(Theme.spaceMD)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            if unlocks.leaderboard {
+                leaderboardCard
             }
-            .buttonStyle(.plain)
-            .padding(.top, Theme.spaceMD)
             // Follow requests and the Private account switch.
             AccountPrivacySection(privacy: privacy)
                 .padding(.top, 10)
@@ -157,12 +147,14 @@ struct ProfileView: View {
         .task { await profile.load() }
         .task { await history.load() }
         .task { await privacy.load() }
+        .task { await loadFollowingCount() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
         }
+        // The year card above is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {
             YearInReviewView(model: model, history: history, isPresented: $showYear)
         }
@@ -206,6 +198,51 @@ struct ProfileView: View {
             StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
         }
         .padding(.top, 10)
+    }
+
+    // MARK: Unlocks
+
+    /// Nights dated in the year the Year in review opens on: this year, or early in January
+    /// the latest year with nights. Same count as the review's own night total.
+    private func nightsInReviewYear(_ nights: [StatNight]) -> Int {
+        let calendar = Calendar.current
+        let year = YearReview.defaultYear(for: nights, now: Date(), calendar: calendar)
+        return nights.filter { n in
+            n.day.map { calendar.component(.year, from: $0) == year } ?? false
+        }.count
+    }
+
+    /// One lightweight request for the follow count. Following someone happens on other
+    /// screens, so this reloads each time Profile appears.
+    private func loadFollowingCount() async {
+        if let ids = try? await SupabaseAPI.shared.fetchFollowedIds() {
+            followingCount = ids.count
+        }
+    }
+
+    // MARK: Friend leaderboard entry
+
+    private var leaderboardCard: some View {
+        Button(action: { showLeaderboard = true }) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "trophy").foregroundColor(Theme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Friend leaderboard")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Text("See who's logged the most nights")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+            }
+            .padding(Theme.spaceMD)
+            .background(Theme.surface)
+            .cornerRadius(Theme.radiusMD)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Theme.spaceMD)
     }
 
     // MARK: Year in review entry

@@ -20,6 +20,8 @@ The timestamp `20261208130000` was set aside for a migration. It is not used.
 
 Profile → **Friend leaderboard**, the row under "Map of places". It opens as a sheet.
 
+The row only shows once you follow at least 3 people (`ProfileUnlocks.leaderboardFollowing` in `Packages/LoreCore/Sources/LoreCore/ProfileUnlocks.swift`). Profile loads the count with `fetchFollowedIds()` and keeps the row hidden until it has loaded. There is no "locked" placeholder.
+
 ## Who is on the board
 
 - **You.** You are always on the board, marked "you", even with no nights logged.

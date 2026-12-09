@@ -442,7 +442,7 @@ VStack(spacing: Theme.spaceSM) {
 - The icon is `border`. It is decoration, not a call to action.
 - One sentence: what is missing, then what to do about it.
 - End of a list: a single `caption` sentence in `textSecondary`, "You're all caught up."
-- Placeholder content is labeled as such: "Example content — follow friends to see real nights."
+- Never show made-up people or nights. With nothing real to show, show the empty state.
 - A missing value inside a layout is an em dash, "—", never "N/A" or 0.
 - If a section has nothing to show and nothing to ask, render nothing (`SuggestedRow` returns `EmptyView()`).
 

@@ -432,6 +432,7 @@ struct FeedPostCard: View {
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
     @State private var showShareCard = false
+    @State private var showCompare = false
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 9) {
@@ -443,7 +444,7 @@ struct FeedPostCard: View {
                     ProfileLink(ref: authorRef) {
                         VStack(alignment: .leading, spacing: 1) {
                             (Text(post.who).fontWeight(.bold) +
-                             Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
+                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
                                 .font(Theme.body).foregroundColor(Theme.text)
                                 .multilineTextAlignment(.leading)
                             Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -495,6 +496,18 @@ struct FeedPostCard: View {
             }
             .padding(.top, 11)
 
+            // You were tagged: rank the night as your own, then compare ranks.
+            if let source = taggedSourceId {
+                let ranked = RankedCopies.copy(of: source) != nil
+                Button {
+                    if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
+                } label: {
+                    Text(ranked ? "Compare your ranks →" : "You were there. Rank it too →")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                }
+                .padding(.top, Theme.spaceMD)
+            }
+
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
                 if !stop.photoURLs.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -522,6 +535,19 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
+        .sheet(isPresented: $showCompare) {
+            CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                        dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+        }
+    }
+
+    /// The night's id when the signed-in user is tagged on someone else's real night.
+    private var taggedSourceId: String? {
+        guard let nightId = post.nightId,
+              let me = SupabaseAPI.shared.userId?.lowercased(),
+              post.ownerId?.lowercased() != me,
+              post.tagged.contains(where: { $0.id.lowercased() == me }) else { return nil }
+        return nightId
     }
 
     /// Who a tap on the byline opens.

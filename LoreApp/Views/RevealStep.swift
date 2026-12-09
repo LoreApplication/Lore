@@ -23,7 +23,7 @@ struct RankStepView: View {
                     ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
                     : "Now the night as a whole"
             )
-            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, 18)
+            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
 
             if session.mode == "triage" || session.mode == "eveningTriage" {
                 TriageCardView(
@@ -55,7 +55,8 @@ struct RankStepView: View {
                 stageTags()
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
                 stageStopPhotos()
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos)
+                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                             taggedFromNightId: flow.taggedFromNightId)
                 flow.result = result
                 flow.phase = "reveal"
             }
@@ -114,24 +115,25 @@ struct TriageCardView: View {
         VStack(spacing: 0) {
             VStack(spacing: Theme.spaceXS) {
                 if isEvening {
-                    HStack(spacing: 5) {
+                    HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "sparkles").foregroundColor(Theme.accent).font(Theme.caption)
+                            .accessibilityHidden(true)
                         Text("The whole night").font(Theme.caption).bold().foregroundColor(Theme.accent)
-                    }.padding(.bottom, 6)
+                    }.padding(.bottom, Theme.spaceSM)
                 }
                 Text(name)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
-                if isEvening {
-                    Text("with \(person)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                if isEvening, let line = withLine(person) {
+                    Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(26)
+            .padding(Theme.spaceXL)
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 2))
             .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 1))
 
             if let hint = hint {
                 Text(hint)
@@ -141,17 +143,17 @@ struct TriageCardView: View {
                     .padding(.top, Theme.spaceMD)
             }
 
-            Spacer(minLength: 24)
+            Spacer(minLength: Theme.spaceXL)
 
             Text(isEvening ? "Overall, how did it feel?" : "Your gut take?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, Theme.spaceMD)
 
-            VStack(spacing: 9) {
+            VStack(spacing: Theme.spaceSM) {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                     let info = band(for: b)
                     Button(action: { onPick(b) }) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Theme.spaceMD) {
                             Circle().fill(info.color).frame(width: 9, height: 9)
                             Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                             Spacer()
@@ -159,10 +161,10 @@ struct TriageCardView: View {
                                 Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
                             }
                         }
-                        .padding(14)
+                        .padding(Theme.spaceLG)
                         .background(seed == b ? info.color.opacity(0.08) : Theme.surface)
-                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(info.color, lineWidth: 1.5))
                         .cornerRadius(Theme.radiusMD)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(info.color, lineWidth: 1))
                     }
                 }
             }
@@ -185,14 +187,14 @@ struct CompareCardView: View {
         VStack(spacing: 0) {
             Text("Which was better?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .padding(.bottom, 14)
+                .padding(.bottom, Theme.spaceMD)
             Spacer()
             VStack(spacing: Theme.spaceMD) {
                 ChoiceCardView(data: newCard, isNew: true, tag: newTag) { onChoose(true) }
                 Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
                 ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
             }
-            HStack(spacing: 28) {
+            HStack(spacing: Theme.spaceXL) {
                 Button(action: onUndo) {
                     Text("Undo").foregroundColor(canUndo ? Theme.accent : Theme.textSecondary.opacity(0.5))
                 }
@@ -200,9 +202,9 @@ struct CompareCardView: View {
                 Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
                 Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
             }
-            .font(.system(size: 12.5))
+            .font(Theme.caption)
             .frame(maxWidth: .infinity)
-            .padding(.top, 16)
+            .padding(.top, Theme.spaceLG)
             Spacer()
         }
     }
@@ -227,104 +229,128 @@ struct ChoiceCardView: View {
                 Text(data.title).font(Theme.title).foregroundColor(Theme.text)
                 Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 if data.isNight, !data.stops.isEmpty {
-                    WrapHStack(spacing: 5) {
+                    WrapHStack(spacing: Theme.spaceXS) {
                         ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in
                             Chip(name: s.name, icon: s.category.icon, highlight: s.highlight)
                         }
-                    }.padding(.top, 9)
+                    }.padding(.top, Theme.spaceSM)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
+            .padding(Theme.spaceLG)
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1.5))
             .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
         }
     }
 }
 
+/// The end of the add flow: the night's rank and score, and the night it moved past.
+/// Combines mockups A (score pop) and C (climb the list), per Ben's Dec 9 review.
 struct RevealStepView: View {
     let result: RevealResult
     let onDone: () -> Void
+    @State private var showShareCard = false
+    @State private var popped = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
-        let delta = RankingEngine.roundScore(result.nightScore - result.aggregate)
-        ScrollView {
-            VStack(spacing: 0) {
-                Text("YOUR NIGHT WITH \(result.person.uppercased())")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                Text(result.title)
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, Theme.spaceXS)
-
-                VStack(spacing: 2) {
-                    if result.showNightScore {
-                        Text(String(format: "%.1f", result.nightScore))
-                            .font(Theme.display).foregroundColor(band.color)
-                        Text("\(band.label) · ranked #\(result.position) of \(result.total)")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    } else {
-                        // Scores are still locked: show the rank and the bucket, no number.
+        VStack(spacing: Theme.spaceSM) {
+            ScrollView {
+                VStack(spacing: Theme.spaceLG) {
+                    header
+                    VStack(spacing: Theme.spaceSM) {
                         Text("#\(result.position)")
-                            .font(Theme.display).foregroundColor(band.color)
-                        Text("\(band.label) · of \(result.total)")
+                            .font(Theme.display).foregroundColor(Theme.accent)
+                        ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
+                        Text(revealHeadline(position: result.position, total: result.total))
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .multilineTextAlignment(.center)
                     }
-                }
-                .padding(.vertical, 20)
+                    .padding(.vertical, Theme.spaceXL)
+                    .scaleEffect(popped || reduceMotion ? 1 : 0.85)
+                    .opacity(popped || reduceMotion ? 1 : 0)
+                    .accessibilityElement(children: .combine)
 
-                // The delta compares night and stop numbers, so it needs both unlocked.
-                if delta != 0 && result.showNightScore && result.showStopScores {
-                    Group {
-                        if delta > 0 {
-                            (Text("Your gut put it ") +
-                             Text("\(abs(delta), specifier: "%.1f") above").foregroundColor(Theme.accent).fontWeight(.bold) +
-                             Text(" its stop average — the night was more than its parts."))
-                        } else {
-                            (Text("Your gut put it ") +
-                             Text("\(abs(delta), specifier: "%.1f") below").foregroundColor(Theme.textSecondary).fontWeight(.bold) +
-                             Text(" the stop average. Off night, even with good spots."))
-                        }
-                    }
-                    .font(Theme.body).foregroundColor(Theme.text)
-                    .padding(14).frame(maxWidth: .infinity)
-                    .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                    if let climb = result.climb { climbCard(climb) }
                 }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("THE STOPS").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.bottom, Theme.spaceSM).padding(.top, 18)
-                    ForEach(Array(result.stops.enumerated()), id: \.offset) { _, s in
-                        let sb = displayBand(bucket: s.bucket, score: s.score,
-                                             scoresVisible: result.showStopScores)
-                        HStack(spacing: 10) {
-                            Image(systemName: s.category.icon).foregroundColor(s.highlight ? Theme.accent : Theme.accent)
-                            HStack(spacing: Theme.spaceXS) {
-                                Text(s.name).font(Theme.body).foregroundColor(Theme.text)
-                                if let st = s.subtype { Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary) }
-                                if s.highlight { Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent) }
-                            }
-                            Spacer()
-                            if result.showStopScores {
-                                Text(s.score != nil ? String(format: "%.1f", s.score!) : "—")
-                                    .font(Theme.score).foregroundColor(sb.color)
-                            } else {
-                                Text(s.bucket != nil ? sb.label : "—")
-                                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(sb.color)
-                            }
-                        }
-                        .padding(.vertical, 10)
-                        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
-                    }
-                }
-
-                PrimaryButton(title: "See it in your rankings") { onDone() }
-                    .padding(.top, 20)
+                .padding(.top, Theme.spaceXL)
+            }
+            PrimaryButton(title: "Share the card") { showShareCard = true }
+            Button(action: onDone) {
+                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
         }
+        .onAppear {
+            guard !reduceMotion else { popped = true; return }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
+        }
+        .sheet(isPresented: $showShareCard) {
+            // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
+            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: Theme.spaceSM) {
+            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+                                     person: result.person)
+            if !sub.isEmpty {
+                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Text(result.title)
+                .font(Theme.display).foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func climbCard(_ climb: RevealClimb) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Theme.spaceMD) {
+                Text("#\(result.position)")
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .frame(minWidth: 36, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(result.title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Text("New").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up").foregroundColor(Theme.accent).accessibilityHidden(true)
+            }
+            .padding(Theme.spaceMD)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            HStack(spacing: Theme.spaceMD) {
+                Text("#\(climb.nowPosition)")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .frame(minWidth: 36, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(climb.title).font(Theme.body).foregroundColor(Theme.text)
+                    Text("Was #\(climb.wasPosition)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Theme.spaceMD)
+        }
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var shareData: ShareCardData {
+        ShareCardData(
+            title: result.title, person: result.person,
+            // Hidden until night scores unlock; a nil score hides the number on the card.
+            score: result.showNightScore ? result.nightScore : nil,
+            dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+            venues: result.stops.map { (name: $0.name, category: $0.category) },
+            photoURLs: [],
+            bandLabel: result.bucket.map { band(for: $0).label }
+        )
     }
 }

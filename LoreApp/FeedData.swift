@@ -39,6 +39,8 @@ struct FeedPost: Identifiable {
     var comments: Int
     /// The user id of the night's owner. `SBNight.toFeedPost()` sets it.
     var ownerId: String? = nil
+    /// The night's stored date ("yyyy-MM-dd"), for "Rank it too". Only real nights have one.
+    var nightDate: String? = nil
     /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil
     /// Likes from Supabase. Kept on the post, not in the card, so they outlive
@@ -90,6 +92,6 @@ extension SBNight {
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,
                         rankContext: rankCtx,
-                        comments: 0, ownerId: userId, nightId: id)
+                        comments: 0, ownerId: userId, nightDate: date, nightId: id)
     }
 }

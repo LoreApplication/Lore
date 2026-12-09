@@ -1,0 +1,57 @@
+import XCTest
+@testable import LoreCore
+
+final class CompareNightTests: XCTestCase {
+    private func side(_ name: String, _ bucket: Bucket?, _ pos: Int? = 1, me: Bool = false) -> CompareSide {
+        CompareSide(name: name, position: pos, bucket: bucket, isMe: me)
+    }
+
+    func testSameBucket() {
+        XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: side("Sam", .loved)),
+                       "You and Sam both loved it.")
+        XCTAssertEqual(compareVerdict(me: side("You", .fine, me: true), friend: side("Sam", .fine)),
+                       "You and Sam both thought it was fine.")
+        XCTAssertEqual(compareVerdict(me: side("You", .meh, me: true), friend: side("Sam", .meh)),
+                       "Neither you nor Sam loved it.")
+    }
+
+    func testDifferentBuckets() {
+        XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: side("Sam", .fine)),
+                       "You liked it more than Sam did.")
+        XCTAssertEqual(compareVerdict(me: side("You", .meh, me: true), friend: side("Sam", .fine)),
+                       "Sam liked it more than you did.")
+    }
+
+    func testUnranked() {
+        XCTAssertEqual(compareVerdict(me: side("You", nil, me: true), friend: side("Sam", .loved)),
+                       "You haven't ranked it yet.")
+        XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: side("Sam", nil)),
+                       "Sam hasn't ranked it yet.")
+    }
+
+    func testPositionLabel() {
+        XCTAssertEqual(comparePositionLabel(4), "#4")
+        XCTAssertEqual(comparePositionLabel(nil), "Not ranked")
+    }
+
+    func testSidesPutMeFirstAndConvertRankIndex() {
+        let sides = compareSides(rows: [
+            (userId: "OWNER", name: "Mollie", rankIndex: 0, bucket: "loved"),
+            (userId: "me", name: "noah", rankIndex: 3, bucket: "fine"),
+            (userId: "sam", name: "Sam", rankIndex: nil, bucket: nil),
+        ], myId: "ME")
+        XCTAssertEqual(sides, [
+            CompareSide(name: "noah", position: 4, bucket: .fine, isMe: true),
+            CompareSide(name: "Mollie", position: 1, bucket: .loved, isMe: false),
+            CompareSide(name: "Sam", position: nil, bucket: nil, isMe: false),
+        ])
+    }
+
+    func testSidesSkipRepeatsAndBadBuckets() {
+        let sides = compareSides(rows: [
+            (userId: "a", name: "A", rankIndex: 1, bucket: "great"),
+            (userId: "A", name: "A again", rankIndex: 0, bucket: "loved"),
+        ], myId: "me")
+        XCTAssertEqual(sides, [CompareSide(name: "A", position: 2, bucket: nil, isMe: false)])
+    }
+}

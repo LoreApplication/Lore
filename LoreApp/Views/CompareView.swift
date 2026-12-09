@@ -20,6 +20,13 @@ enum RankedCopies {
         map[source.lowercased()] = copy.lowercased()
         UserDefaults.standard.set(map, forKey: key)
     }
+    /// Drops the record, but only if it still points at `copy` (a later copy may have replaced it).
+    static func forget(source: String, copy: String) {
+        var map = all
+        guard map[source.lowercased()] == copy.lowercased() else { return }
+        map.removeValue(forKey: source.lowercased())
+        UserDefaults.standard.set(map, forKey: key)
+    }
 }
 
 /// The night "Compare with friends" opens on, or nil to hide the button: the friend's night

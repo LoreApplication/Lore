@@ -33,4 +33,16 @@ final class CompareSourceTests: XCTestCase {
         XCTAssertEqual(compareSource(nightId: night, rankedFrom: "source", tagFetch: .idle, localTags: []),
                        "source")
     }
+
+    /// A "Rank it too" copy that didn't reach the server is forgotten, so the feed card goes back
+    /// to "Rank it too" instead of opening an empty comparison for good.
+    func testRankedCopiesForgetDropsOnlyTheSameCopy() {
+        let source = "test-source-\(UUID().uuidString)", copy = "test-copy-\(UUID().uuidString)"
+        RankedCopies.record(source: source, copy: copy)
+        RankedCopies.forget(source: source, copy: "another-copy")
+        XCTAssertEqual(RankedCopies.copy(of: source), copy.lowercased(), "a newer copy is kept")
+        RankedCopies.forget(source: source, copy: copy.uppercased())
+        XCTAssertNil(RankedCopies.copy(of: source))
+        XCTAssertNil(RankedCopies.source(of: copy))
+    }
 }

@@ -162,6 +162,8 @@ final class AppModel: ObservableObject {
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
         db = next
+        // Recorded now so a second "Rank it too" tap during the save opens the comparison;
+        // taken back below if the night doesn't reach the server.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
         syncingNights.insert(addedId)
         localEditCount += 1
@@ -219,6 +221,11 @@ final class AppModel: ObservableObject {
                     messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
                 }
                 self.syncingNights.remove(addedId)
+                // A copy that never saved can't be compared, and the night is gone after a
+                // relaunch: without this the feed card would say "Compare your ranks" for good.
+                if !nightSaved, let source = taggedFromNightId {
+                    RankedCopies.forget(source: source, copy: addedId)
+                }
                 let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
                 if nightSaved {
                     self.syncedNights.insert(addedId)

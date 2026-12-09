@@ -591,9 +591,9 @@ struct RootView: View {
         let lookup: RankTooLookup
         do {
             let rows = try await SupabaseAPI.shared.compareNight(nightId: source)
-            if let mine = rows.first(where: { !$0.isOwner && $0.userId.lowercased() == me }) {
-                RankedCopies.record(source: source, copy: mine.nightId)
-                lookup = .found(copyId: mine.nightId)
+            if let copyId = myRankedCopyId(in: rows, me: me) {
+                RankedCopies.record(source: source, copy: copyId)
+                lookup = .found(copyId: copyId)
             } else {
                 lookup = .notFound
             }

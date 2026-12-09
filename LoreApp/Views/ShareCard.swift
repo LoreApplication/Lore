@@ -11,6 +11,11 @@ struct ShareCardData {
     let dateLabel: String
     let venues: [(name: String, category: Category)]
     let photoURLs: [String]
+    /// The stop each photo in `photoURLs` was taken at, as an index into `venues`. Night-level
+    /// photos (and every photo while `night_photos.stop_id` is missing) aren't in here.
+    var photoStops: [String: Int] = [:]
+    /// Shown instead of the number while night scores are still locked (score is nil then).
+    var bandLabel: String? = nil
 }
 
 enum CardLayout: String, CaseIterable, Identifiable {
@@ -25,10 +30,10 @@ enum CardTheme: String, CaseIterable, Identifiable {
     case dark  = "Dark"
     var id: String { rawValue }
 
-    var bg: Color { self == .light ? Theme.paper : Color(hex: "211A1E") }
-    var ink: Color { self == .light ? Theme.ink : .white }
-    var muted: Color { self == .light ? Theme.muted : Color(hex: "C4B8BE") }
-    var accent: Color { Theme.rose }
+    var bg: Color { self == .light ? Color(hex: "FCF8F5") : Color(hex: "211A1E") }
+    var ink: Color { self == .light ? Color(hex: "1C151A") : .white }
+    var muted: Color { self == .light ? Color(hex: "8A7C82") : Color(hex: "C4B8BE") }
+    var accent: Color { Color(hex: "C2185B") }
     var chipBg: Color { self == .light ? Color(hex: "ECE4DC") : Color.white.opacity(0.10) }
     /// Color of the torn-paper frame around each photo.
     var frame: Color { self == .light ? .white : Color(hex: "F3EEE9") }
@@ -115,11 +120,21 @@ private struct TornPhoto: View {
                 if let img = image {
                     Image(uiImage: img).resizable().scaledToFill()
                 } else {
+                    // No photo picked: an empty slot, not a stand-in photo. The paper is light in
+                    // both themes, so the slot uses the light theme's colors.
                     ZStack {
-                        theme.chipBg
-                        Image(systemName: category.icon)
-                            .font(.system(size: 26))
-                            .foregroundColor(theme.muted)
+                        CardTheme.light.chipBg
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(CardTheme.light.muted.opacity(0.55),
+                                          style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                            .padding(8)
+                        VStack(spacing: 8) {
+                            Image(systemName: "photo.on.rectangle.angled")
+                                .font(.system(size: 28))
+                            Text("No photos picked")
+                                .font(.system(size: 13, weight: .semibold, design: .serif))
+                        }
+                        .foregroundColor(CardTheme.light.muted)
                     }
                 }
             }
@@ -135,7 +150,7 @@ private struct TornPhoto: View {
                         .font(.system(size: 12.5, weight: .bold, design: .serif))
                         .lineLimit(1)
                 }
-                .foregroundColor(Theme.ink)
+                .foregroundColor(Color(hex: "1C151A"))
                 .padding(.horizontal, 9).padding(.vertical, 5)
                 .background(TornRect(seed: seed &+ 7, jitter: 2.2, step: 8).fill(theme.label))
                 .shadow(color: .black.opacity(0.14), radius: 3, x: 0, y: 2)
@@ -155,8 +170,15 @@ struct ShareCardView: View {
     let data: ShareCardData
     let layout: CardLayout
     let theme: CardTheme
-    /// Pre-fetched images keyed by URL (so the renderer is synchronous).
+    /// Pre-fetched images (so the renderer is synchronous): night photos keyed by URL, photos
+    /// from the library by a local key.
     let images: [String: UIImage]
+    /// The photos picked for the card, in collage order, as keys into `images`. nil puts the
+    /// loaded `data.photoURLs` on the card in their own order, as before photos could be picked.
+    var picked: [String]? = nil
+
+    /// Each layout has four torn frames, so the card holds at most this many photos.
+    static let maxPhotos = 4
 
     // Collage box size inside the card padding.
     private let box = CGSize(width: 304, height: 404)
@@ -201,13 +223,35 @@ struct ShareCardView: View {
                 Text(String(format: "%.1f", s))
                     .font(.system(size: 42, weight: .bold, design: .serif))
                     .foregroundColor(theme.accent)
+            } else if let label = data.bandLabel {
+                Text(label)
+                    .font(.system(size: 16, weight: .semibold, design: .serif))
+                    .foregroundColor(theme.accent)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 88, alignment: .trailing)
             }
         }
     }
 
     // MARK: Collage
 
-    private var imgs: [UIImage] { data.photoURLs.compactMap { images[$0] } }
+    /// The photos on the card in collage order (at most `maxPhotos`), each with its stop when
+    /// known. A key whose image isn't loaded is skipped.
+    private var shown: [(image: UIImage, stop: Int?)] {
+        let keys = picked ?? data.photoURLs
+        var out: [(image: UIImage, stop: Int?)] = []
+        for key in keys where out.count < Self.maxPhotos {
+            if let image = images[key] { out.append((image: image, stop: data.photoStops[key])) }
+        }
+        return out
+    }
+
+    /// The stop named on frame `i`: the photo's own stop when it has one, otherwise the stop at
+    /// that position (the card's original rule).
+    private func frameVenue(_ i: Int, stop: Int?) -> (name: String, category: Category) {
+        if let stop = stop, data.venues.indices.contains(stop) { return data.venues[stop] }
+        return i < data.venues.count ? data.venues[i] : (name: "Add a stop", category: Category.dinner)
+    }
 
     private func placements(_ count: Int) -> [Placement] {
         let all: [Placement]
@@ -239,36 +283,42 @@ struct ShareCardView: View {
 
     @ViewBuilder
     private var collage: some View {
-        let photos = imgs
-        let n = min(max(photos.count, photos.isEmpty ? 1 : photos.count), 4)
-        let spots = placements(n)
+        let photos = shown
         ZStack {
             // Decorative stickers behind the photos
             decoration
 
-            ForEach(Array(spots.enumerated()), id: \.offset) { i, p in
-                let venue = i < data.venues.count ? data.venues[i] : (name: "Add a stop", category: Category.dinner)
-                TornPhoto(
-                    image: photos.isEmpty ? nil : photos[i % photos.count],
-                    name: venue.name,
-                    category: venue.category,
-                    theme: theme,
-                    seed: i * 101 + 17,
-                    size: CGSize(width: p.w, height: p.h)
-                )
-                .rotationEffect(.degrees(p.rot))
-                .position(x: p.x, y: p.y)
-            }
-
             if photos.isEmpty {
-                Text("Add photos to your night")
-                    .font(.system(size: 12.5))
-                    .foregroundColor(theme.muted)
-                    .position(x: box.width / 2, y: box.height - 8)
+                emptyFrame
+            } else {
+                // One frame per photo, in the order picked; a photo is never repeated.
+                ForEach(Array(placements(photos.count).enumerated()), id: \.offset) { i, p in
+                    let venue = frameVenue(i, stop: photos[i].stop)
+                    TornPhoto(
+                        image: photos[i].image,
+                        name: venue.name,
+                        category: venue.category,
+                        theme: theme,
+                        seed: i * 101 + 17,
+                        size: CGSize(width: p.w, height: p.h)
+                    )
+                    .rotationEffect(.degrees(p.rot))
+                    .position(x: p.x, y: p.y)
+                }
             }
         }
         .frame(width: box.width, height: box.height)
         .clipped()
+    }
+
+    /// Nothing picked: one empty torn frame in the middle (still labeled with the first stop),
+    /// instead of a stand-in photo.
+    private var emptyFrame: some View {
+        let venue = frameVenue(0, stop: nil)
+        return TornPhoto(image: nil, name: venue.name, category: venue.category, theme: theme,
+                         seed: 17, size: CGSize(width: 220, height: 250))
+            .rotationEffect(.degrees(-3))
+            .position(x: box.width / 2, y: box.height / 2 - 6)
     }
 
     private var decoration: some View {
@@ -280,7 +330,7 @@ struct ShareCardView: View {
                 .position(x: box.width - 26, y: 40)
             Image(systemName: "sparkle")
                 .font(.system(size: 20))
-                .foregroundColor(Theme.amber)
+                .foregroundColor(Color(hex: "C98A2E"))
                 .position(x: 24, y: box.height - 40)
             Image(systemName: "sparkle")
                 .font(.system(size: 13))

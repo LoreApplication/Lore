@@ -26,5 +26,7 @@ Package.resolved
 # Secrets
 GoogleService-Info.plist
 *.p12
+*.p8
 *.mobileprovision
 .env
+.lore-test-login.txt

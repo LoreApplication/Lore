@@ -25,6 +25,8 @@ struct FindFriendsView: View {
     @State private var syncing = false
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>? = nil
+    /// Blocked accounts never show here. Unblocking is on Profile, under Blocked users.
+    @ObservedObject private var blocks = BlockList.shared
 
     // Invites
     @State private var invitable: [DeviceContact] = []
@@ -90,6 +92,12 @@ struct FindFriendsView: View {
         }
         .task {
             if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
+        }
+        // Blocking from a row's menu takes that row away. The block also ended the follow.
+        .onChange(of: blocks.ids) { _, _ in
+            results.removeAll { blocks.contains($0.id) }
+            suggested.removeAll { blocks.contains($0.id) }
+            following = following.filter { !blocks.contains($0) }
         }
         .sheet(item: $inviteDraft) { draft in
             if draft.viaMessages {
@@ -279,6 +287,7 @@ struct FindFriendsView: View {
                     .background(isF ? Theme.border : Theme.accent)
                     .cornerRadius(Theme.radiusLG)
             }
+            ModerationMenu(target: .user(id: user.id, name: user.username), circled: false)
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
@@ -392,6 +401,7 @@ struct FindFriendsView: View {
                     try await SupabaseAPI.shared.follow(user.id)
                     following.insert(user.id)
                 }
+                error = nil
             } catch let e { error = e.localizedDescription }
         }
     }

@@ -6,6 +6,7 @@ struct ProfileView: View {
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
     @State private var showEdit = false
+    @State private var showBlocked = false
     @State private var showYear = false
     @State private var showMap = false
     @State private var showWantToTry = false
@@ -116,6 +117,27 @@ struct ProfileView: View {
                 categoriesSection(st)
             }
 
+            // Account settings live here until there is a settings screen of its own.
+            Text("SETTINGS")
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                .padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceMD)
+
+            Button(action: { showBlocked = true }) {
+                HStack(spacing: 9) {
+                    Image(systemName: "hand.raised").foregroundColor(Theme.accent)
+                    Text("Blocked users")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(Theme.spaceMD)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
             Button(action: { auth.logOut() }) {
                 Text("Log out")
                     .font(.system(size: 13.5, weight: .semibold))
@@ -140,6 +162,9 @@ struct ProfileView: View {
         .task { await history.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showBlocked) {
+            BlockedUsersView(isPresented: $showBlocked)
         }
         .sheet(isPresented: $showYear) {
             YearInReviewView(model: model, history: history, isPresented: $showYear)

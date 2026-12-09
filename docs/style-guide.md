@@ -278,6 +278,7 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
 | `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
+| `ModerationMenu(target:circled:onBlocked:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. |
 
 ### Buttons
 
@@ -504,6 +505,9 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `point.topleft.down.curvedto.point.bottomright.up` | Itinerary |
 | `person.slash`, `person.crop.circle.badge.questionmark`, `person.crop.circle.badge.xmark` | Empty and permission states for people |
 | `lock` | Scores still hidden (`ScoreUnlockHint`) |
+| `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
+| `flag` | Report |
+| `hand.raised` | Block, and the Blocked users list |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 

@@ -548,7 +548,8 @@ final class SupabaseAPI {
     }
 
     func clearSession() {
-        [kAccess, kRefresh, kUID, kUsername, kInviteCode].forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked]
+            .forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }
 
     // MARK: Errors
@@ -570,6 +571,12 @@ final class SupabaseAPI {
         /// insert. That is what `night_photos.stop_id` returns until its migration is applied.
         var isMissingColumn: Bool {
             if case .http(_, let code, _) = self { return code == "42703" || code == "PGRST204" }
+            return false
+        }
+        /// The database said no to a write (42501): a row level security policy, or the
+        /// trigger that stops a follow across a block.
+        var isRefused: Bool {
+            if case .http(_, let code, _) = self { return code == "42501" }
             return false
         }
         /// PostgREST has no function with this name and argument (PGRST202), or Postgres
@@ -951,7 +958,8 @@ final class SupabaseAPI {
         }
         var seen = Set<String>()
         var rows: [[String: Any]] = []
-        for t in tags {
+        // The server skips a tag across a block; not sending it keeps the request honest.
+        for t in tags where !isBlocked(t.taggedUserId) {
             var stopId: String? = nil
             if let i = t.stopIndex {
                 guard let sid = stopIds[i] else { continue }   // that stop never reached the server
@@ -1169,7 +1177,9 @@ final class SupabaseAPI {
     /// Index into `feedSelects` that page 0 settled on. Later pages start there.
     private var feedSelectIndex = 0
 
-    /// Ids of the people the signed-in user follows. The user's own id is never included.
+    /// Ids of the people the signed-in user follows. The user's own id is never included,
+    /// and neither is anyone they have blocked (a block removes the follow on the server;
+    /// this covers the moment before that is known here).
     func fetchFollowedIds() async throws -> [String] {
         guard let uid = userId else { return [] }
         let data = try await call("/rest/v1/follows",
@@ -1177,14 +1187,16 @@ final class SupabaseAPI {
         var seen: Set<String> = [uid]
         return try decode([SBFollowRow].self, data)
             .map { $0.followingId }
-            .filter { seen.insert($0).inserted }
+            .filter { !isBlocked($0) && seen.insert($0).inserted }
     }
 
     /// One page of nights posted by `followedIds`, newest first. The server filters on those ids.
+    /// Blocked accounts are taken out of the filter, and their tags out of other people's nights.
     func fetchFeed(followedIds: [String], offset: Int) async throws -> [SBNight] {
-        guard isLoggedIn, !followedIds.isEmpty else { return [] }
+        let authors = followedIds.filter { !isBlocked($0) }
+        guard isLoggedIn, !authors.isEmpty else { return [] }
         var params = [
-            "user_id": "in.(\(followedIds.joined(separator: ",")))",
+            "user_id": "in.(\(authors.joined(separator: ",")))",
             "order": "created_at.desc,id.desc",
             "limit": "\(SupabaseAPI.feedPageSize)",
             "offset": "\(offset)",
@@ -1198,6 +1210,9 @@ final class SupabaseAPI {
                 let data = try await call("/rest/v1/nights", params: params)
                 feedSelectIndex = index
                 nights = try decode([SBNight].self, data)
+                for i in nights.indices {
+                    nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
+                }
                 break
             } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
                 index += 1
@@ -1333,7 +1348,8 @@ final class SupabaseAPI {
         if friends {
             let fd = try await call("/rest/v1/follows",
                                     params: ["follower_id": "eq.\(uid)", "select": "following_id"])
-            let ids = try decode([SBFollowRow].self, fd).map { $0.followingId }.filter { $0 != uid }
+            let ids = try decode([SBFollowRow].self, fd).map { $0.followingId }
+                .filter { $0 != uid && !isBlocked($0) }
             guard !ids.isEmpty else { return [] }
             owner = "in.(\(ids.joined(separator: ",")))"
         } else {
@@ -1366,10 +1382,17 @@ final class SupabaseAPI {
 
     // MARK: Follows
 
+    /// Throws one plain line when the server refuses the follow. It refuses when there is a
+    /// block between the two accounts, in either direction, and the line doesn't say which.
     func follow(_ targetId: String) async throws {
         guard let uid = userId else { return }
-        _ = try await call("/rest/v1/follows", method: "POST",
-                           body: ["follower_id": uid, "following_id": targetId], prefer: "return=minimal")
+        guard !isBlocked(targetId) else { throw Err.api("Unblock this account to follow it.") }
+        do {
+            _ = try await call("/rest/v1/follows", method: "POST",
+                               body: ["follower_id": uid, "following_id": targetId], prefer: "return=minimal")
+        } catch let error as Err where error.isRefused {
+            throw Err.api("Couldn't follow that account.")
+        }
     }
 
     func unfollow(_ targetId: String) async throws {
@@ -1398,7 +1421,7 @@ final class SupabaseAPI {
         let fd = try await call("/rest/v1/follows",
                                 params: ["follower_id": "eq.\(uid)", "select": "following_id"])
         let follows = try decode([SBFollowRow].self, fd)
-        let ids = Array(Set(follows.map { $0.followingId })).filter { $0 != uid }
+        let ids = Array(Set(follows.map { $0.followingId })).filter { $0 != uid && !isBlocked($0) }
         var friends: [SBFriend] = []
         // In chunks so a long follow list can't overflow the URL.
         for start in stride(from: 0, to: ids.count, by: 100) {
@@ -1425,7 +1448,7 @@ final class SupabaseAPI {
         ])
         var out: [String: [NightTag]] = [:]
         for row in try decode([SBNightTagRow].self, data) {
-            guard let friend = row.tagged else { continue }
+            guard let friend = row.tagged, !isBlocked(friend.id) else { continue }
             out[row.nightId, default: []].append(NightTag(friend: friend, stopId: row.stopId))
         }
         return out
@@ -2008,7 +2031,8 @@ final class SupabaseAPI {
             let batch = Array(phones[start..<min(start + batchSize, phones.count)])
             let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
                                       body: ["phones": batch])
-            for user in try decode([SBProfile].self, data) where seen.insert(user.id).inserted {
+            for user in try decode([SBProfile].self, data)
+            where !isBlocked(user.id) && seen.insert(user.id).inserted {
                 found.append(user)
             }
         }
@@ -2023,7 +2047,7 @@ final class SupabaseAPI {
             "select": "id,username,display_name,avatar_url",
             "limit": "20"
         ])
-        return try decode([SBProfile].self, data)
+        return try decode([SBProfile].self, data).filter { !isBlocked($0.id) }
     }
 }
 
@@ -2413,6 +2437,223 @@ final class StopPhotoUploads: ObservableObject {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(items) {
             try? data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+        }
+    }
+}
+
+// MARK: - Reports + Blocks
+//
+// Backed by `reports`, `blocks` and the rules in
+// supabase/migrations/20261208091000_report_block.sql. Until that file is applied these
+// calls throw "… isn't switched on yet." and nothing else in the app changes.
+
+/// Why something is being reported. The raw values are what the `reports.reason` check allows.
+enum ReportReason: String, CaseIterable, Identifiable {
+    case spam, harassment, inappropriate, other
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .spam: return "Spam"
+        case .harassment: return "Harassment"
+        case .inappropriate: return "Inappropriate content"
+        case .other: return "Something else"
+        }
+    }
+}
+
+/// What a report is about, and the account behind it (who Block would block).
+enum ReportTarget {
+    case night(id: String, ownerId: String, ownerName: String)
+    case comment(id: String, authorId: String, authorName: String)
+    case user(id: String, name: String)
+
+    /// The account that posted the night, wrote the comment, or is being reported.
+    var userId: String {
+        switch self {
+        case .night(_, let id, _), .comment(_, let id, _), .user(let id, _): return id
+        }
+    }
+
+    /// "@maya", or "this account" when the username isn't known.
+    var handle: String {
+        let name: String
+        switch self {
+        case .night(_, _, let n), .comment(_, _, let n), .user(_, let n): name = n
+        }
+        return name.isEmpty ? "this account" : "@\(name)"
+    }
+
+    /// Menu item and sheet title.
+    var reportLabel: String {
+        switch self {
+        case .night: return "Report night"
+        case .comment: return "Report comment"
+        case .user: return "Report account"
+        }
+    }
+
+    /// False for your own things, for sample content, and when logged out: there is nothing
+    /// to report or block, so the menu doesn't show.
+    var isActionable: Bool {
+        let api = SupabaseAPI.shared
+        guard api.isLoggedIn, let me = api.userId, SupabaseAPI.isUUID(userId),
+              userId.lowercased() != me.lowercased() else { return false }
+        switch self {
+        case .night(let id, _, _), .comment(let id, _, _): return SupabaseAPI.isUUID(id)
+        case .user: return true
+        }
+    }
+}
+
+extension SupabaseAPI {
+    /// `reports.note` allows 1000 characters, counted the way `unicodeScalars` does.
+    static let reportNoteMaxLength = 1000
+
+    fileprivate static let kBlocked = "sb.blocked"
+
+    /// Ids (lowercased) of the accounts the signed-in user has blocked, as last heard from the
+    /// server. Kept in UserDefaults so every query can check it without a request, and cleared
+    /// with the session. The server enforces blocks on its own; this is for what's on screen.
+    var blockedIds: Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: SupabaseAPI.kBlocked) ?? [])
+    }
+
+    func isBlocked(_ id: String?) -> Bool {
+        guard let id = id else { return false }
+        return blockedIds.contains(id.lowercased())
+    }
+
+    private func rememberBlocked(_ ids: Set<String>) {
+        UserDefaults.standard.set(ids.sorted(), forKey: SupabaseAPI.kBlocked)
+    }
+
+    private struct BlockRow: Decodable {
+        let blockedId: String
+        enum CodingKeys: String, CodingKey { case blockedId = "blocked_id" }
+    }
+
+    /// The signed-in user's blocks, newest first. Only ever their own: nobody can read who
+    /// has blocked them.
+    private func fetchBlockRows(uid: String) async throws -> [BlockRow] {
+        do {
+            let data = try await call("/rest/v1/blocks", params: [
+                "blocker_id": "eq.\(uid)",
+                "select": "blocked_id",
+                "order": "created_at.desc"
+            ])
+            return try decode([BlockRow].self, data)
+        } catch Err.missingTable(_) {
+            throw Err.api("Blocking isn't switched on yet.")
+        } catch is Err {
+            throw Err.api("Couldn't load your blocked users. Try again.")
+        }
+    }
+
+    /// Asks the server who the signed-in user has blocked and remembers the answer.
+    @discardableResult
+    func fetchBlockedIds() async throws -> Set<String> {
+        guard let uid = userId else { return [] }
+        let ids = Set(try await fetchBlockRows(uid: uid).map { $0.blockedId.lowercased() })
+        // A log out while this was in flight has already cleared the list. Leave it cleared.
+        if userId == uid { rememberBlocked(ids) }
+        return ids
+    }
+
+    /// The accounts the signed-in user has blocked, newest block first, for the Blocked users
+    /// list. An account whose profile can't be read still gets a row, so it can be unblocked.
+    func fetchBlockedUsers() async throws -> [SBProfile] {
+        guard let uid = userId else { return [] }
+        let ids = try await fetchBlockRows(uid: uid).map { $0.blockedId }
+        if userId == uid { rememberBlocked(Set(ids.map { $0.lowercased() })) }
+        var profiles: [String: SBProfile] = [:]
+        for chunk in chunked(ids) {
+            let data = try await call("/rest/v1/public_profiles", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,username,display_name,avatar_url"
+            ])
+            for row in try decode([SBProfile].self, data) { profiles[row.id.lowercased()] = row }
+        }
+        return ids.map { id in
+            profiles[id.lowercased()] ?? SBProfile(id: id, username: "", phone: nil, displayName: nil,
+                                                   bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+        }
+    }
+
+    /// Blocks an account. Blocking someone who is already blocked is a no-op, not an error.
+    /// The server removes the follows between the two accounts and hides each one's nights,
+    /// tags, likes and comments from the other.
+    func blockUser(_ targetId: String) async throws {
+        guard let uid = userId, SupabaseAPI.isUUID(targetId),
+              targetId.lowercased() != uid.lowercased() else {
+            throw Err.api("Couldn't block that account.")
+        }
+        do {
+            _ = try await call("/rest/v1/blocks", method: "POST",
+                               params: ["on_conflict": "blocker_id,blocked_id"],
+                               body: ["blocker_id": uid, "blocked_id": targetId],
+                               prefer: "resolution=ignore-duplicates,return=minimal")
+        } catch Err.missingTable(_) {
+            throw Err.api("Blocking isn't switched on yet.")
+        } catch is Err {
+            throw Err.api("Couldn't block that account. Try again.")
+        }
+        if userId == uid { rememberBlocked(blockedIds.union([targetId.lowercased()])) }
+    }
+
+    /// Removes a block. Hidden nights and comments can be seen again; the follows that the
+    /// block removed do not come back.
+    func unblockUser(_ targetId: String) async throws {
+        guard let uid = userId, SupabaseAPI.isUUID(targetId) else {
+            throw Err.api("Couldn't unblock that account.")
+        }
+        do {
+            _ = try await call("/rest/v1/blocks", method: "DELETE",
+                               params: ["blocker_id": "eq.\(uid)", "blocked_id": "eq.\(targetId)"])
+        } catch Err.missingTable(_) {
+            throw Err.api("Blocking isn't switched on yet.")
+        } catch is Err {
+            throw Err.api("Couldn't unblock that account. Try again.")
+        }
+        if userId == uid { rememberBlocked(blockedIds.subtracting([targetId.lowercased()])) }
+    }
+
+    /// Trimmed, and cut to what the database accepts.
+    static func clampedReportNote(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count > reportNoteMaxLength else { return trimmed }
+        return String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(reportNoteMaxLength)))
+    }
+
+    /// Sends a report. Reports are write-only: nothing here, or anywhere else in the app, can
+    /// read one back. The server works out whose night or comment it is and who sent the report,
+    /// so neither is sent from here. Reporting the same thing twice is a no-op, not an error.
+    func submitReport(_ target: ReportTarget, reason: ReportReason, note: String) async throws {
+        guard isLoggedIn, target.isActionable else {
+            throw Err.api("Couldn't send your report.")
+        }
+        var body: [String: Any] = ["reason": reason.rawValue]
+        switch target {
+        case .night(let id, _, _):
+            body["target_type"] = "night"
+            body["target_night_id"] = id
+        case .comment(let id, _, _):
+            body["target_type"] = "comment"
+            body["target_comment_id"] = id
+        case .user(let id, _):
+            body["target_type"] = "user"
+            body["target_user_id"] = id
+        }
+        let text = SupabaseAPI.clampedReportNote(note)
+        if !text.isEmpty { body["note"] = text }
+        do {
+            _ = try await call("/rest/v1/reports", method: "POST", body: body, prefer: "return=minimal")
+        } catch Err.missingTable(_) {
+            throw Err.api("Reporting isn't switched on yet.")
+        } catch Err.http(_, let code, let message) {
+            // 23505: this person already has an open report on this thing.
+            if code == "23505" { return }
+            // P0001: the database's own one-line reason ("That night is no longer there.").
+            throw Err.api(code == "P0001" ? message : "Couldn't send your report. Try again.")
         }
     }
 }

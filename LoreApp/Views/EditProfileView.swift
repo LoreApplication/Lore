@@ -119,6 +119,8 @@ struct EditProfileView: View {
                     Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
+            // Profile's own load may have failed (offline). Try again here before anything is saved.
+            .task { await profile.load() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
                 Task {

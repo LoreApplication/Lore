@@ -12,19 +12,6 @@ struct FeedStop {
     var photoURLs: [String] = []
 }
 
-enum ReactionKind: String, CaseIterable {
-    case tryIt = "Need to try this"
-    case overrated = "Overrated"
-    case saving = "Saving for date night"
-    var icon: String {
-        switch self {
-        case .tryIt: return "bookmark"
-        case .overrated: return "hand.thumbsdown"
-        case .saving: return "heart"
-        }
-    }
-}
-
 /// A friend tagged on a night. `id` is the tagged user's id.
 struct FeedTaggedFriend: Identifiable {
     let id: String
@@ -39,7 +26,7 @@ struct FeedPost: Identifiable {
     var avatarURL: String? = nil
     /// How long ago the night was posted ("2h").
     let when: String
-    /// The night's own date ("Dec 5"). Sample posts don't have one.
+    /// The night's own date ("Dec 5").
     var dateLabel: String? = nil
     let title: String
     let person: String
@@ -48,19 +35,11 @@ struct FeedPost: Identifiable {
     var photoURLs: [String] = []
     var tagged: [FeedTaggedFriend] = []
     let rankContext: String
-    let streak: String?
-    var reactions: [ReactionKind: Int]
-    /// Which reactions this user has tapped. Kept on the post because feed cards are
-    /// built lazily, and a card's own state doesn't survive scrolling out of view.
-    var pickedReactions: Set<ReactionKind> = []
-    /// Sample data on sample posts; the server's count on a real night.
+    /// The server's comment count.
     var comments: Int
-    let isThrowback: Bool
-    /// The user id of the night's owner. Only `SBNight.toFeedPost()` sets it;
-    /// sample posts in `FEED` leave it nil.
+    /// The user id of the night's owner. `SBNight.toFeedPost()` sets it.
     var ownerId: String? = nil
-    /// The Supabase night id. Only `SBNight.toFeedPost()` sets it; sample cards in
-    /// `FEED` leave it nil, so saving one never sends a night id.
+    /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil
     /// Likes from Supabase. Kept on the post, not in the card, so they outlive
     /// any one card view.
@@ -75,44 +54,6 @@ struct FeedPost: Identifiable {
         [dateLabel ?? "", when].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
-
-let FEED: [FeedPost] = [
-    FeedPost(id: "f1", who: "Priya", initials: "P", when: "2h",
-             title: "Tacos, then the Mission rooftop", person: "Devin", score: 8.6,
-             stops: [FeedStop(name: "La Taqueria", category: .dinner, subtype: nil, highlight: false, repeatCount: 1),
-                     FeedStop(name: "El Techo", category: .drinks, subtype: nil, highlight: true, repeatCount: 4)],
-             rankContext: "her 3rd best night ever",
-             streak: "4-night streak with Devin",
-             reactions: [.tryIt: 4, .saving: 2], comments: 2, isThrowback: false),
-    FeedPost(id: "f2", who: "Maya", initials: "M", when: "5h",
-             title: "Warriors game & late noodles", person: "Alex", score: 9.1,
-             stops: [FeedStop(name: "Chase Center", category: .activity, subtype: "Sporting event", highlight: true, repeatCount: 2),
-                     FeedStop(name: "Mensho", category: .dinner, subtype: nil, highlight: false, repeatCount: 1)],
-             rankContext: "just became her #2 of all time",
-             streak: nil,
-             reactions: [.tryIt: 9, .saving: 3], comments: 4, isThrowback: false),
-    FeedPost(id: "f3", who: "Sam", initials: "S", when: "Yesterday",
-             title: "Comedy night that fell flat", person: "Riley", score: 4.2,
-             stops: [FeedStop(name: "Cobb's Comedy", category: .activity, subtype: "Comedy", highlight: false, repeatCount: 1),
-                     FeedStop(name: "Rye", category: .drinks, subtype: nil, highlight: false, repeatCount: 1)],
-             rankContext: "his 2nd worst night this year",
-             streak: nil,
-             reactions: [.overrated: 5], comments: 5, isThrowback: false),
-    FeedPost(id: "f4", who: "Jordan", initials: "J", when: "2d",
-             title: "Slow morning, long walk", person: "Casey", score: 7.4,
-             stops: [FeedStop(name: "Reveille", category: .coffee, subtype: nil, highlight: false, repeatCount: 1),
-                     FeedStop(name: "Lands End", category: .activity, subtype: "Outdoors", highlight: true, repeatCount: 3)],
-             rankContext: "right in the middle of her pack",
-             streak: "3rd night out this month",
-             reactions: [.tryIt: 2], comments: 1, isThrowback: false),
-    FeedPost(id: "f5", who: "Maya", initials: "M", when: "1 year ago",
-             title: "Rooftop & ramen", person: "Sam", score: 9.4,
-             stops: [FeedStop(name: "Ippudo", category: .dinner, subtype: "Ramen", highlight: false, repeatCount: 2),
-                     FeedStop(name: "Westlight", category: .drinks, subtype: nil, highlight: true, repeatCount: 5)],
-             rankContext: "still her #1 of all time",
-             streak: nil,
-             reactions: [.saving: 6], comments: 3, isThrowback: true),
-]
 
 let ACTIVITY_TYPES = ["Concert", "Sporting event", "Comedy", "Theater", "Movie", "Museum", "Arcade", "Outdoors"]
 
@@ -149,7 +90,6 @@ extension SBNight {
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,
                         rankContext: rankCtx,
-                        streak: nil, reactions: [:], comments: 0, isThrowback: false,
-                        ownerId: userId, nightId: id)
+                        comments: 0, ownerId: userId, nightId: id)
     }
 }

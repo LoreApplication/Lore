@@ -450,6 +450,7 @@ struct RootView: View {
             OnboardingView(isPresented: $showOnboarding)
         }
         .onAppear {
+            PerfSignpost.endLaunch()
             model.loadFromServer()
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.

@@ -42,18 +42,35 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the one required-reason API the app uses (`UserDefaults`, reason `CA92.1`). Apple rejects uploads that use required-reason APIs without it.
 
 ## Review-readiness checklist (Apple commonly checks)
-- [ ] Public Privacy Policy URL live and matching the App Privacy answers.
-- [ ] In-app **account deletion** reachable (Ben #36) — Apple requires it for account-based apps.
-- [ ] **Report & block** for user content (Ben #37) — required for apps with user-generated content; also add an EULA/no-tolerance-for-objectionable-content note.
-- [ ] Clear permission usage strings — ✅ present in build settings (contacts, location when-in-use + always, photos) with background-location mode set.
+- [x] Public Privacy Policy URL live and matching the App Privacy answers (loreapplication.github.io/Lore/privacy.html).
+- [x] In-app **account deletion**: Profile → Delete account (`DeleteAccountView`, `delete_my_account`).
+- [x] **Report & block** (#37): report a night, comment or account, block from profiles, Find Friends rows and the feed; Profile → Blocked users to unblock. Reports land in `public.reports`.
+- [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
+- [x] Clear permission usage strings: contacts, location (when-in-use + always) and photos, with background-location mode set.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
-- [ ] Demo account / invite code for the reviewer (signup is invite-only) — provide one in App Review notes.
-- [ ] Screenshots for required device sizes (Ben #33 captures these).
-- [ ] App icon (all sizes).
-- [ ] Export compliance (uses HTTPS only → usually "exempt," confirm).
+- [x] App icon: 1024×1024 PNG, no transparency (#44).
+- [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
+- [ ] Demo account for the reviewer (signup is invite-only). Noah creates it and puts the login in App Review → Sign-in information.
+- [ ] Screenshots for required device sizes (Ben #33).
+- [ ] Age rating questionnaire (see below).
+- [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
 
-## Reviewer notes (draft to paste into App Review)
-"Lore is invite-only. Use invite code [REVIEWER_CODE] to create an account. Location is optional and only powers 'log this night' suggestions; the app is fully usable without it. Contacts and photos are used only when you tap to find friends or add a photo."
+## Age rating answers (App Store Connect → App Information → Age Rating)
+Lore has no violence, gambling, drugs, sexual content or medical content of its own. What matters is that users post photos, comments and tags and can message nothing privately.
+- **User-generated content:** Yes. Moderation: report + block, reports reviewed within 24 hours.
+- **Social / messaging between users:** Yes (comments, tags, follows). No private chat.
+- **Alcohol references:** answer "Infrequent/Mild". Nights out often include bars, and stops can be bars.
+- **Unrestricted web access:** No.
+- Everything else: None.
+The Terms set a minimum age of 13, so the resulting rating should be at least that. Pick the higher option if the questionnaire offers a choice.
+
+## Reviewer notes (paste into App Review → Notes)
+"Lore is invite-only. Sign in with the demo account in Sign-in Information; it already has a few nights logged so every screen has content.
+• Location: 'Always' is optional. It lets Lore notice places you stay a while (CLVisit) and suggest logging that night the next morning. The app is fully usable with 'While Using' or with location off.
+• Contacts are read only when you tap Find Friends → sync contacts. Numbers are matched on the server and not stored.
+• Photos come from the picker only when you add one to a night.
+• User content: report any night, comment or account from its ••• menu; block from a profile. Reports are reviewed within 24 hours.
+• Account deletion: Profile → Delete account."
 
 ---
-*Placeholders to fill: support/marketing/privacy URLs, age-rating answers, and reviewer invite code.*
+*Still to fill: reviewer demo login (in App Store Connect, not this file) and screenshots.*

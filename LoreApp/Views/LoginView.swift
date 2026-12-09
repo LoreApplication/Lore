@@ -80,6 +80,18 @@ struct LoginView: View {
                     ) { submit() }
                     .padding(.top, Theme.spaceSM)
 
+                    if mode == .signUp {
+                        // App Review guideline 1.2: people agree to the terms (no tolerance for
+                        // objectionable content or abusive users) before they can post anything.
+                        Text("By signing up, you agree to the [Terms](https://loreapplication.github.io/Lore/terms.html) and [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html). Lore has no tolerance for objectionable content or abusive users.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .tint(Theme.accent)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, Theme.spaceSM)
+                    }
+
                     Button(action: {
                         mode = mode == .signIn ? .signUp : .signIn
                         error = nil

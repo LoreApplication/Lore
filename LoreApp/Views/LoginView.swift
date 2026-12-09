@@ -235,10 +235,7 @@ struct SetNewPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button("Cancel") {
-                            SupabaseAPI.shared.clearSession()
-                            auth.passwordRecoveryPending = false
-                        }
+                        Button("Cancel") { auth.cancelPasswordRecovery() }
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                     }
                     .padding(.top, Theme.spaceLG)

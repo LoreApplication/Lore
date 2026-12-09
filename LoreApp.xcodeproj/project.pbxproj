@@ -61,7 +61,6 @@
 		CD3A7E0230D1F00000A1B2C3 /* PlacesMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3A7E0130D1F00000A1B2C3 /* PlacesMapView.swift */; };
 		CDFA00010000000000000001 /* FriendTagging.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDFA00020000000000000001 /* FriendTagging.swift */; };
 		CDDA00010000000000000001 /* DeleteAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDDA00020000000000000001 /* DeleteAccountView.swift */; };
-		PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = PH0100012FF7600100395BE1 /* PhotoLibrary.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
 		5E7700010000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7700020000000000000001 /* SettingsView.swift */; };
 		5E7700010000000000000002 /* SettingsLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7700020000000000000002 /* SettingsLogic.swift */; };
@@ -137,7 +136,6 @@
 		FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModel.swift; sourceTree = "<group>"; };
 		PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		IN0100012FF7600100395BE1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		PH0100012FF7600100395BE1 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
 		RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoreAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 		5E7700020000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -257,7 +255,6 @@
 				00364E1673C54BA19EEBDD24 /* LoreApp.swift */,
 				CB2600042FF7600100395BE1 /* MetricKitReporter.swift */,
 				86C58B142B5B46AA9D954454 /* Models.swift */,
-				PH0100012FF7600100395BE1 /* PhotoLibrary.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
 				CB2500020000000000000001 /* ProfileStats.swift */,
 				CB3700020000000000000001 /* Leaderboard.swift */,
@@ -423,7 +420,6 @@
 				CDB000010000000000000001 /* PushNotifications.swift in Sources */,
 				CDB10C010000000000000001 /* BlockList.swift in Sources */,
 				CDB10C010000000000000002 /* ReportBlock.swift in Sources */,
-				PH0100022FF7600100395BE1 /* PhotoLibrary.swift in Sources */,
 				CB2500010000000000000001 /* ProfileStats.swift in Sources */,
 				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,

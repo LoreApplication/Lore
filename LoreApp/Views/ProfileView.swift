@@ -11,6 +11,7 @@ struct ProfileView: View {
     @State private var showMap = false
     @State private var showWantToTry = false
     @State private var showDeleteAccount = false
+    @State private var showLeaderboard = false
 
     var body: some View {
         let nights = history.nights(with: model)
@@ -98,6 +99,27 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
 
+            Button(action: { showLeaderboard = true }) {
+                HStack(spacing: Theme.spaceSM) {
+                    Image(systemName: "trophy").foregroundColor(Theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Friend leaderboard")
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        Text("See who's logged the most nights")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                }
+                .padding(Theme.spaceMD)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusMD)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, Theme.spaceMD)
+
             if history.phase == .failed {
                 HistoryStatusLine(history: history).padding(.top, 12)
             }
@@ -174,6 +196,11 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $showWantToTry) {
             WantToTryView(isPresented: $showWantToTry)
+        }
+        .sheet(isPresented: $showLeaderboard) {
+            FriendLeaderboardView(isPresented: $showLeaderboard,
+                                  scoresVisible: model.nightScoresVisible,
+                                  nightsToUnlock: model.nightsToUnlockScores)
         }
         .sheet(isPresented: $showDeleteAccount) {
             DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)

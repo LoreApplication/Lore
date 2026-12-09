@@ -14,13 +14,17 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     @State private var showEdit = false
     @State private var showCompare = false
+    /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The night's tags from the server. `model.db.nightTags` only has tags added on this
+    /// phone since launch, so a tagged night loaded from the server needs these.
+    @State private var tagFetch: NightTagFetch = .idle
 
     /// The original night to compare on: this one, or the friend's night it was ranked from.
     /// Only shown when someone else could have ranked it (it has tags, or it's a copy).
     private var compareSourceId: String? {
-        if let source = RankedCopies.source(of: eveningId) { return source }
-        guard SupabaseAPI.isUUID(eveningId), !(model.db.nightTags[eveningId] ?? []).isEmpty else { return nil }
-        return eveningId
+        compareSource(nightId: eveningId, rankedFrom: RankedCopies.source(of: eveningId),
+                      tagFetch: tagFetch, localTags: model.db.nightTags[eveningId] ?? [])
     }
 
     private var ev: Evening? { model.db.evenings[eveningId] }
@@ -57,6 +61,10 @@ struct NightRecapView: View {
                 }
             }
             .task { await loadPhotos() }
+            .task {
+                guard SupabaseAPI.isUUID(eveningId) else { return }
+                tagFetch = await NightTagFetch.load(nightIds: [eveningId])
+            }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
             }

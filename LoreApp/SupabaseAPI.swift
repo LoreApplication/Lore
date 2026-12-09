@@ -129,6 +129,10 @@ struct SBNight: Codable, Identifiable {
     var nightTags: [SBNightTag]?
     var bucket: String? = nil
     var rankIndex: Int? = nil
+    /// The friend's night this one was ranked from ("Rank it too"). Null on your own nights,
+    /// on rows saved before the column existed, and when the original was deleted.
+    /// Only `fetchMyLibrary`'s richest select asks for it.
+    var taggedFromNightId: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users, bucket
         case userId = "user_id"
@@ -136,6 +140,7 @@ struct SBNight: Codable, Identifiable {
         case nightPhotos = "night_photos"
         case nightTags = "night_tags"
         case rankIndex = "rank_index"
+        case taggedFromNightId = "tagged_from_night_id"
     }
 }
 
@@ -329,6 +334,10 @@ struct MyLibrary {
     let db: AppDatabase
     /// False when the server has not had the rank migration applied yet.
     let rankingColumnsAvailable: Bool
+    /// Every night loaded, oldest first, with the friend's night it was ranked from.
+    /// Nil when the select couldn't ask for `tagged_from_night_id`: the links are unknown,
+    /// so `RankedCopies` keeps its cache as is.
+    var copyLinks: [RankedCopyLink]? = nil
 }
 
 /// The night (or stop) saved, but the server has no ranking columns yet.
@@ -404,6 +413,11 @@ enum DeleteAccountError: LocalizedError, Equatable {
 /// Builds the local database from the server's nights and nested stops.
 /// Nights sort by `rank_index` (missing last, then `created_at`). Stops in each
 /// category sort by `category_rank` (missing last, then `sort_order`, then id).
+/// Each loaded night with the friend's night it was ranked from (nil on old rows and own nights).
+func libraryCopyLinks(_ nights: [SBNight]) -> [RankedCopyLink] {
+    nights.map { RankedCopyLink(nightId: $0.id, taggedFromNightId: $0.taggedFromNightId) }
+}
+
 func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
     var db = emptyDatabase()
 
@@ -1403,6 +1417,10 @@ final class SupabaseAPI {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let withRanks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
+        // "Rank it too" links. Asked for on top of everything else, so a database without the
+        // column steps down to `withRanks` and loses only the links.
+        let withLinks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,tagged_from_night_id,"
+            + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
         let ranksOnly = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,bucket,category_rank)"
         let withoutRanks = "id,user_id,title,person,date,score,created_at,"
@@ -1414,19 +1432,26 @@ final class SupabaseAPI {
             (error as? Err)?.isMissingColumn == true || isMissingRankingColumn(error.localizedDescription)
         }
         var available = true
+        var linksAsked = true
         let data: Data
         do {
-            data = try await call("/rest/v1/nights", params: params(withRanks))
-        } catch let err where missingColumn(err) {
+            data = try await call("/rest/v1/nights", params: params(withLinks))
+        } catch let err0 where missingColumn(err0) {
+            linksAsked = false
             do {
-                data = try await call("/rest/v1/nights", params: params(ranksOnly))
-            } catch let err2 where missingColumn(err2) {
-                available = false
-                data = try await call("/rest/v1/nights", params: params(withoutRanks))
+                data = try await call("/rest/v1/nights", params: params(withRanks))
+            } catch let err where missingColumn(err) {
+                do {
+                    data = try await call("/rest/v1/nights", params: params(ranksOnly))
+                } catch let err2 where missingColumn(err2) {
+                    available = false
+                    data = try await call("/rest/v1/nights", params: params(withoutRanks))
+                }
             }
         }
         let nights = try decode([SBNight].self, data)
-        return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available)
+        return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available,
+                         copyLinks: linksAsked ? libraryCopyLinks(nights) : nil)
     }
 
     // MARK: Feed

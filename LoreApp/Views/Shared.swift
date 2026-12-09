@@ -130,9 +130,13 @@ struct AppTextField: View {
     @Binding var text: String
     /// Wraps long text and placeholders onto up to three lines instead of cutting them off.
     var wraps: Bool = false
+    /// What VoiceOver calls the field (and what a screenshot page can caption it with).
+    /// Defaults to the placeholder.
+    var label: String? = nil
     var body: some View {
         TextField(placeholder, text: $text, axis: wraps ? .vertical : .horizontal)
             .lineLimit(wraps ? 1...3 : 1...1)
+            .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
             .font(Theme.body)
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
@@ -245,4 +249,10 @@ struct ExampleTag: View {
             .clipShape(Capsule())
             .accessibilityLabel(FirstRunExamples.label)
     }
+}
+
+/// The accessibility label for an `AppTextField`: the explicit label when it has one, else the placeholder.
+func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> String {
+    let trimmed = label?.trimmingCharacters(in: .whitespaces) ?? ""
+    return trimmed.isEmpty ? placeholder : trimmed
 }

@@ -1,0 +1,243 @@
+import SwiftUI
+
+/// The friend leaderboard sheet: the signed-in user and the people they follow, ranked by
+/// nights logged or by average night score. Opened from Profile.
+struct FriendLeaderboardView: View {
+    @Binding var isPresented: Bool
+    /// Whether the signed-in user's own night scores have unlocked. Until they have, no night
+    /// score is shown anywhere in the app, so the "Avg night" board stays locked too.
+    let scoresVisible: Bool
+    /// Nights the signed-in user still has to rank before scores unlock.
+    let nightsToUnlock: Int
+
+    @StateObject private var board = LeaderboardModel()
+    @State private var metric: LeaderboardMetric = .nights
+    @State private var showFindFriends = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !board.hasLoaded {
+                        firstLoad
+                    } else if board.hasNoFriends {
+                        noFriends
+                    } else {
+                        standings
+                    }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Friend leaderboard")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+            .navigationDestination(isPresented: $showFindFriends) {
+                FindFriendsView()
+                    .navigationTitle("Find friends")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .task { await board.load() }
+        // Following or blocking someone in Find friends changes who belongs on the board.
+        .onChange(of: showFindFriends) { _, showing in
+            if !showing { Task { await board.load() } }
+        }
+    }
+
+    // MARK: States
+
+    @ViewBuilder
+    private var firstLoad: some View {
+        if board.failed {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text("Couldn't load the leaderboard. Check your connection and try again.")
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                retryLink
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+        }
+    }
+
+    /// Following nobody: no standings to show, so point at Find friends instead.
+    private var noFriends: some View {
+        VStack(spacing: Theme.spaceXL) {
+            VStack(spacing: Theme.spaceSM) {
+                Image(systemName: "trophy").font(Theme.display).foregroundColor(Theme.border)
+                Text("No friends on the board yet. Follow a few to see how your nights stack up.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceXL).padding(.horizontal, Theme.spaceSM)
+            // A follow made in Find friends only shows after the reload. If that reload fails,
+            // say so, or this reads as if the follow didn't count.
+            if board.failed { refreshFailed }
+            PrimaryButton(title: "Find friends") { showFindFriends = true }
+        }
+    }
+
+    @ViewBuilder
+    private var standings: some View {
+        HStack(spacing: Theme.spaceSM) {
+            ForEach(LeaderboardMetric.allCases) { option in
+                metricChip(option)
+            }
+        }
+
+        Text(caption)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, Theme.spaceMD)
+
+        if board.failed {
+            refreshFailed.padding(.top, Theme.spaceMD)
+        }
+
+        if metric == .average && !scoresVisible {
+            ScoreUnlockHint(remaining: nightsToUnlock, unit: "nights")
+                .padding(.top, Theme.spaceLG)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(board.standings(metric)) { entry in
+                    LeaderboardRow(entry: entry, metric: metric)
+                }
+            }
+            .padding(.top, Theme.spaceSM)
+        }
+
+        Button(action: { showFindFriends = true }) {
+            Text("Find more friends")
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Theme.spaceXL)
+    }
+
+    private var caption: String {
+        switch metric {
+        case .nights:
+            return "Every night logged, all time. You and the people you follow."
+        case .average:
+            let needed = Leaderboard.scoredNightsToPlace()
+            return "Average night score, all time. It takes \(countLabel(needed, "ranked night")) to place."
+        }
+    }
+
+    /// A refresh failed after a board had already loaded. What loaded before stays on screen.
+    private var refreshFailed: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text("Couldn't refresh the leaderboard. Showing the last one that loaded.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            retryLink
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var retryLink: some View {
+        Button(action: { Task { await board.load() } }) {
+            Text("Try again")
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+        }
+    }
+
+    private func metricChip(_ option: LeaderboardMetric) -> some View {
+        let on = metric == option
+        return Button(action: { metric = option }) {
+            Text(option.label)
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .background(on ? Theme.accent : Theme.surface)
+                .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// One person on the board: place, avatar, name, and the number they are ranked by.
+struct LeaderboardRow: View {
+    let entry: LeaderboardEntry
+    let metric: LeaderboardMetric
+
+    var body: some View {
+        HStack(spacing: Theme.spaceMD) {
+            place.frame(minWidth: 30)
+            AvatarView(url: entry.person.avatarUrl,
+                       initial: String(entry.person.username.prefix(1)).uppercased(),
+                       size: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: Theme.spaceSM) {
+                    Text(entry.person.name)
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .lineLimit(1)
+                    if entry.person.isMe {
+                        Text("you")
+                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                            .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
+                            .background(Theme.accentWash).clipShape(Capsule())
+                    }
+                }
+                if !entry.person.username.isEmpty {
+                    Text("@\(entry.person.username)")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: Theme.spaceSM)
+            value
+        }
+        .padding(.vertical, Theme.spaceMD)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    /// A trophy for the top three, "#4" after that, and a dash for no place yet.
+    @ViewBuilder
+    private var place: some View {
+        switch entry.rank {
+        case 1?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.accent)
+        case 2?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.textSecondary)
+        case 3?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.border)
+        case let rank?: Text("#\(rank)").font(Theme.body).foregroundColor(Theme.textSecondary)
+        case nil: Text("—").font(Theme.body).foregroundColor(Theme.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private var value: some View {
+        switch metric {
+        case .nights:
+            Text(countLabel(entry.nights, "night"))
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .lineLimit(1)
+        case .average:
+            if let average = entry.average {
+                ScorePill(score: average, band: bandForScore(average), small: true)
+            } else {
+                Text("—").font(Theme.body).foregroundColor(Theme.textSecondary)
+            }
+        }
+    }
+
+    private var spoken: String {
+        let who = entry.person.isMe ? "\(entry.person.name), you" : entry.person.name
+        let placed = entry.rank.map { "Number \($0)" } ?? "Not placed yet"
+        let what: String
+        switch metric {
+        case .nights: what = countLabel(entry.nights, "night")
+        case .average: what = entry.average.map { "average night \(scoreText($0))" } ?? "no average yet"
+        }
+        return "\(placed), \(who), \(what)"
+    }
+}

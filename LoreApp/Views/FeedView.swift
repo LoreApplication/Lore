@@ -55,6 +55,7 @@ struct FeedView: View {
                 .background(Theme.accent)
                 .cornerRadius(Theme.radiusLG)
             }
+            .accessibilityIdentifier("feed.invite")
 
             // Find friends (secondary). The hint doubles as the feed's empty state.
             HStack {
@@ -73,6 +74,7 @@ struct FeedView: View {
                     .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
                     .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
                 }
+                .accessibilityIdentifier("feed.findFriends")
             }
 
             // Offers push notifications; gone once iOS has an answer.

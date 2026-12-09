@@ -76,6 +76,7 @@ jobs:
             -configuration Debug \
             -derivedDataPath DerivedData \
             -resultBundlePath TestResults.xcresult \
+            -only-testing:LoreAppTests \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \

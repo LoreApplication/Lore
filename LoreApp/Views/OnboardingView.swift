@@ -62,6 +62,7 @@ struct OnboardingView: View {
 
             Spacer(minLength: 16)
             PrimaryButton(title: step.action) { advance() }
+                .accessibilityIdentifier("onboarding.next")
         }
         .padding(24)
         .background(Theme.background.ignoresSafeArea())
@@ -90,6 +91,7 @@ struct OnboardingView: View {
                 .frame(minWidth: 44, minHeight: 34, alignment: .trailing)
                 .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("onboarding.skip")
     }
 
     private var onBack: (() -> Void)? {

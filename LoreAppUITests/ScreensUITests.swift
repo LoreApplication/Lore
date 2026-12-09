@@ -28,9 +28,25 @@ final class ScreensUITests: XCTestCase {
         password = account.password
         signedInEmail = account.email
         friendUsername = friend.username
-        if let problem = createOnServer(account) {
+        if let problem = createOnServer(account, inviteCode: tourInviteCode) {
+            // Nothing after this can sign in, so stop here with the reason.
             notes.append("account: \(scrub(problem))")
-        } else if let problem = createOnServer(friend) {
+            _ = dropAllFollows()
+            XCTFail("Could not create the throwaway account: \(scrub(problem))")
+            finish(minimum: 0)
+            return
+        }
+        // redeem_invite also made the throwaway follow whoever owns the real code. Drop
+        // that before the app opens, or the feed screenshots show a real person's nights.
+        if let problem = dropAllFollows() {
+            notes.append("unfollow the code's owner: \(scrub(problem))")
+            XCTFail("The throwaway still follows the invite code's owner: \(scrub(problem))")
+            finish(minimum: 0)
+            return
+        }
+        if shotInviteCode.isEmpty {
+            notes.append("friend account: the profile insert did not return the throwaway's own invite code")
+        } else if let problem = createOnServer(friend, inviteCode: shotInviteCode) {
             notes.append("friend account: \(scrub(problem))")
         } else if let problem = follow() {
             notes.append("follow: \(scrub(problem))")
@@ -44,6 +60,7 @@ final class ScreensUITests: XCTestCase {
 
         guard openSignUp() else {
             notes.append("could not open the sign-up form")
+            XCTFail("Could not open the sign-up form")
             finish(minimum: 1)
             return
         }
@@ -69,46 +86,60 @@ final class ScreensUITests: XCTestCase {
         }
 
         handleAlerts(capture: true)
-        if app.buttons["Nothing to log"].waitForExistence(timeout: 8) {
-            shot("morning-debrief")
-            app.buttons["Nothing to log"].tap()
-        } else if app.buttons["Looks good"].exists {
-            shot("morning-debrief")
-            app.buttons["Looks good"].tap()
-        } else if app.staticTexts["Log last night"].exists {
+        // A new account gets the first-run onboarding as a full-screen cover. The feed
+        // is still in the accessibility tree underneath it, so its buttons "exist" but
+        // are not hittable until the cover is gone.
+        finishOnboarding()
+
+        let findFriends = app.buttons[feedFindFriends]
+        let invite = app.buttons[feedInvite]
+        let debrief = app.buttons.matching(NSPredicate(format: "label == 'Nothing to log' OR label == 'Looks good'")).firstMatch
+        waitUntil(20) { (findFriends.exists && findFriends.isHittable) || debrief.exists || self.app.staticTexts["Log last night"].exists }
+        if debrief.exists || app.staticTexts["Log last night"].exists {
             shot("morning-debrief")
             if app.buttons["Nothing to log"].exists { app.buttons["Nothing to log"].tap() }
+            else if app.buttons["Looks good"].exists { app.buttons["Looks good"].tap() }
         }
 
         waitUntil(20) {
             self.app.staticTexts["You're all caught up."].exists
                 || self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Example content'")).firstMatch.exists
+                || self.app.staticTexts["Follow friends to see their nights"].exists
+                || self.app.staticTexts["No nights from the people you follow yet."].exists
         }
         dismissBanner()
         shot("feed")
         app.swipeUp()
-        pause(0.6)
         shot("feed-post")
 
-        app.swipeDown()
-        pause(0.3)
-        if app.buttons["Find Friends"].firstMatch.waitForExistence(timeout: 4) {
-            app.buttons["Find Friends"].firstMatch.tap()
-            _ = app.staticTexts["Sync contacts"].waitForExistence(timeout: 6)
-                || app.navigationBars["Find Friends"].waitForExistence(timeout: 4)
-            pause(0.4)
-            shot("find-friends")
-            if app.buttons["Done"].firstMatch.exists { app.buttons["Done"].firstMatch.tap() }
+        if scrollUpUntilHittable(findFriends) {
+            findFriends.tap()
+            let sheet = app.navigationBars["Find Friends"]
+            if sheet.waitForExistence(timeout: 8) {
+                waitUntil(8) { !self.app.activityIndicators.firstMatch.exists }
+                shot("find-friends")
+                let done = sheet.buttons["Done"]
+                if done.exists { done.tap() } else { app.swipeDown() }
+                if !sheet.waitForNonExistence(timeout: 6) {
+                    notes.append("Find Friends sheet did not close")
+                }
+            } else {
+                notes.append("Find Friends sheet did not open")
+            }
         } else {
-            notes.append("could not open Find Friends")
+            notes.append("could not open Find Friends: \(findFriends.exists ? "covered or offscreen" : "missing")")
+            XCTFail("Find Friends never became hittable")
         }
 
-        if app.buttons["Invite friends to Lore"].firstMatch.waitForExistence(timeout: 4) {
-            app.buttons["Invite friends to Lore"].firstMatch.tap()
-            pause(2.0)
-            shot("invite-share")
+        if scrollUpUntilHittable(invite) {
+            invite.tap()
+            if waitForShareSheet(timeout: 10) {
+                shot("invite-share")
+            } else {
+                notes.append("invite share sheet did not appear")
+            }
             dismissShareSheet()
-            if !app.buttons["Invite friends to Lore"].waitForExistence(timeout: 4) {
+            if !waitHittable(invite, timeout: 6) {
                 relaunchToFeed()
             }
         } else {
@@ -174,8 +205,22 @@ final class ScreensUITests: XCTestCase {
         )
     }
 
-    /// nil means the account exists and has a profile row.
-    private func createOnServer(_ account: Account) -> String? {
+    /// The server rejects a profile with no redeemed invite (users_require_invite), so
+    /// the first throwaway account needs a real code. CI passes the
+    /// LORE_TOUR_INVITE_CODE secret as TEST_RUNNER_LORE_TOUR_INVITE_CODE, which
+    /// xcodebuild hands to this process without the prefix. The friend account
+    /// redeems the first account's own new code (`shotInviteCode`), never the real one,
+    /// so it does not follow the real code's owner either.
+    private let tourInviteCode = ProcessInfo.processInfo.environment["LORE_TOUR_INVITE_CODE"]?
+        .trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+    private var shotInviteCode = ""
+
+    /// nil means the account exists and has a profile row. Same order as the app's
+    /// signUp: auth signup, redeem_invite, then the profile insert.
+    private func createOnServer(_ account: Account, inviteCode: String) -> String? {
+        guard !inviteCode.isEmpty else {
+            return "no invite code. Set LORE_TOUR_INVITE_CODE (CI secret of the same name)."
+        }
         let (status, obj) = post("/auth/v1/signup", body: [
             "email": account.email,
             "password": account.password
@@ -186,7 +231,18 @@ final class ScreensUITests: XCTestCase {
               let uid = user["id"] as? String else {
             return "signup HTTP \(status) \(scrub(message(from: obj)))"
         }
-        let (profileStatus, profileObj) = post("/rest/v1/users", body: [
+        let isShot = account.username.hasPrefix("shot")
+        if isShot {
+            // Set before redeem_invite, so a later failure can still drop its follow.
+            signedInToken = token
+            signedInId = uid
+        }
+        let (redeemStatus, redeemed) = post("/rest/v1/rpc/redeem_invite", body: ["code": inviteCode], token: token)
+        guard redeemStatus == 200, redeemed as? Bool == true else {
+            return "redeem_invite HTTP \(redeemStatus) returned \(redeemed.map { "\($0)" } ?? "nothing"); the invite code was not accepted"
+        }
+        // The server replaces this invite_code with its own random one and returns it.
+        let (profileStatus, profileObj) = post("/rest/v1/users?select=invite_code", body: [
             "id": uid,
             "username": account.username,
             "invite_code": "SCREEN01"
@@ -194,13 +250,31 @@ final class ScreensUITests: XCTestCase {
         guard profileStatus == 201 || profileStatus == 200 else {
             return "profile HTTP \(profileStatus) \(scrub(message(from: profileObj)))"
         }
-        if account.username.hasPrefix("shot") {
-            signedInToken = token
-            signedInId = uid
+        if isShot {
+            if let code = (profileObj as? [[String: Any]])?.first?["invite_code"] as? String, !code.isEmpty {
+                shotInviteCode = code
+            }
         } else {
             friendId = uid
         }
         return nil
+    }
+
+    /// Deletes every follow the throwaway has, then checks none is left. Run before the
+    /// friend follow: redeem_invite made the throwaway follow the real code's owner,
+    /// even a private account, and the feed would show that person's nights.
+    private func dropAllFollows() -> String? {
+        guard !signedInToken.isEmpty, !signedInId.isEmpty else { return "missing ids" }
+        let filter = "follower_id=eq.\(signedInId)"
+        let (status, obj) = send("DELETE", "/rest/v1/follows?\(filter)", body: nil, token: signedInToken)
+        guard status == 200 || status == 204 else {
+            return "delete HTTP \(status) \(scrub(message(from: obj)))"
+        }
+        let (checkStatus, rows) = send("GET", "/rest/v1/follows?\(filter)&select=following_id", body: nil, token: signedInToken)
+        guard checkStatus == 200, let left = rows as? [Any] else {
+            return "check HTTP \(checkStatus) \(scrub(message(from: rows)))"
+        }
+        return left.isEmpty ? nil : "\(left.count) follow(s) left after the delete"
     }
 
     private var signedInToken = ""
@@ -231,21 +305,28 @@ final class ScreensUITests: XCTestCase {
     }
 
     private func post(_ path: String, body: [String: Any], token: String?) -> (Int, Any?) {
+        send("POST", path, body: body, token: token)
+    }
+
+    private func send(_ method: String, _ path: String, body: [String: Any]?, token: String?) -> (Int, Any?) {
         guard let url = URL(string: supabaseBase + path) else { return (0, nil) }
         var request = URLRequest(url: url)
-        request.httpMethod = "POST"
+        request.httpMethod = method
         request.setValue(supabaseAnon, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(token ?? supabaseAnon)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("return=representation", forHTTPHeaderField: "Prefer")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
         let sem = DispatchSemaphore(value: 0)
         var status = 0
         var obj: Any?
         URLSession.shared.dataTask(with: request) { data, response, _ in
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if let data, !data.isEmpty {
-                obj = try? JSONSerialization.jsonObject(with: data)
+                // RPCs like redeem_invite answer with a bare JSON boolean.
+                obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
             }
             sem.signal()
         }.resume()
@@ -255,11 +336,18 @@ final class ScreensUITests: XCTestCase {
 
     // MARK: - Sign in
 
+    /// Right after a cold launch the first tap on the link can be dropped (seen locally:
+    /// the tap registered and the form stayed on log in), so tap again until it switches.
     private func openSignUp() -> Bool {
-        if app.staticTexts["Create your account."].exists { return true }
-        return tapContains("Don't have an account? Sign up", timeout: 6)
-            && (app.staticTexts["Create your account."].waitForExistence(timeout: 4)
-                || app.textFields["yourname"].waitForExistence(timeout: 4))
+        let form = app.staticTexts["Create your account."]
+        if form.exists { return true }
+        let link = app.buttons["Don't have an account? Sign up"]
+        for _ in 0..<3 {
+            guard waitHittable(link, timeout: 6) else { break }
+            link.tap()
+            if form.waitForExistence(timeout: 3) { return true }
+        }
+        return form.exists
     }
 
     private func signupMessage() -> String {
@@ -298,6 +386,67 @@ final class ScreensUITests: XCTestCase {
         if waitUntil(12, { self.inApp() }) { return true }
         shot("signin-result")
         return false
+    }
+
+    /// Accessibility identifiers on the feed's top buttons (FeedView).
+    private let feedFindFriends = "feed.findFriends"
+    private let feedInvite = "feed.invite"
+
+    /// Walks the three onboarding steps, capturing each, then waits for the cover to
+    /// go. Falls back to Skip if a step's button can't be pressed.
+    private func finishOnboarding() {
+        let next = app.buttons["onboarding.next"]
+        guard next.waitForExistence(timeout: 10) else { return }
+        let steps = [("Your nights out, ranked", "onboarding"),
+                     ("The morning after", "onboarding-log"),
+                     ("Bring your friends", "onboarding-friends")]
+        for (title, slug) in steps {
+            guard app.staticTexts[title].waitForExistence(timeout: 5), waitHittable(next, timeout: 5) else {
+                notes.append("onboarding step '\(title)' did not show")
+                break
+            }
+            shotOnce(slug)
+            next.tap()
+        }
+        // The last tap closes the cover. Only fall back once it has had time to go, so
+        // nothing taps a button that is mid-dismissal and then gone.
+        if next.waitForNonExistence(timeout: 4) { return }
+        let skip = app.buttons["onboarding.skip"]
+        if waitHittable(skip, timeout: 3) { skip.tap() } else if waitHittable(next, timeout: 2) { next.tap() }
+        if !next.waitForNonExistence(timeout: 8) {
+            notes.append("onboarding cover did not close")
+        }
+    }
+
+    @discardableResult
+    private func waitHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"),
+                                              object: element)
+        return XCTWaiter().wait(for: [ready], timeout: timeout) == .completed
+    }
+
+    /// The feed's top buttons scroll away once the feed has been swiped. Swipe back
+    /// down until the element can be tapped. A sheet or cover over it fails this too.
+    private func scrollUpUntilHittable(_ element: XCUIElement) -> Bool {
+        guard element.waitForExistence(timeout: 8) else { return false }
+        for _ in 0..<4 {
+            if waitHittable(element, timeout: 2) { return true }
+            app.swipeDown()
+        }
+        return waitHittable(element, timeout: 2)
+    }
+
+    private func shareSheetHosts() -> [XCUIApplication] {
+        [app,
+         XCUIApplication(bundleIdentifier: "com.apple.SharingUIService"),
+         XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+    }
+
+    private func waitForShareSheet(timeout: TimeInterval) -> Bool {
+        waitUntil(timeout) {
+            self.shareSheetHosts().contains { $0.buttons["Close"].exists }
+                || self.app.otherElements["ActivityListView"].exists
+        }
     }
 
     private func inApp() -> Bool {
@@ -697,10 +846,11 @@ final class ScreensUITests: XCTestCase {
         app.terminate()
         app.launch()
         handleAlerts(capture: false)
-        if app.buttons["Nothing to log"].waitForExistence(timeout: 4) {
-            app.buttons["Nothing to log"].tap()
-        }
-        _ = app.buttons["Invite friends to Lore"].waitForExistence(timeout: 10)
+        let invite = app.buttons[feedInvite]
+        let nothing = app.buttons["Nothing to log"]
+        waitUntil(10) { (invite.exists && invite.isHittable) || nothing.exists }
+        if nothing.exists { nothing.tap() }
+        _ = waitHittable(invite, timeout: 10)
     }
 
     @discardableResult
@@ -774,20 +924,13 @@ final class ScreensUITests: XCTestCase {
     }
 
     private func dismissShareSheet() {
-        let hosts = [
-            app,
-            XCUIApplication(bundleIdentifier: "com.apple.SharingUIService"),
-            XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        ]
-        for host in hosts {
-            if host.buttons["Close"].exists {
-                host.buttons["Close"].tap()
-                pause(0.5)
-                return
-            }
+        for host in shareSheetHosts() where host.buttons["Close"].exists {
+            let close = host.buttons["Close"]
+            close.tap()
+            _ = close.waitForNonExistence(timeout: 4)
+            return
         }
         app.swipeDown()
-        pause(0.4)
     }
 
     private func dismissBanner() {

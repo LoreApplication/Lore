@@ -81,7 +81,14 @@ jobs:
 
       - name: Run the screenshot test
         id: test
+        env:
+          # The server only accepts a profile that redeemed a real invite code.
+          # xcodebuild passes TEST_RUNNER_* to the test process without the prefix.
+          TEST_RUNNER_LORE_TOUR_INVITE_CODE: ${{ secrets.LORE_TOUR_INVITE_CODE }}
         run: |
+          if [ -z "$TEST_RUNNER_LORE_TOUR_INVITE_CODE" ]; then
+            echo "::error::Add the LORE_TOUR_INVITE_CODE repository secret (a real Lore invite code). The server rejects throwaway accounts without one."
+          fi
           set +e
           rm -rf "$GITHUB_WORKSPACE/TestResults.xcresult"
           xcodebuild test \

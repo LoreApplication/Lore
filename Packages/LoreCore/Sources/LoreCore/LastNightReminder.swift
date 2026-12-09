@@ -75,3 +75,53 @@ func lastNightReminderDayString(_ date: Date, calendar: Calendar) -> String {
     let c = gregorian.dateComponents([.year, .month, .day], from: date)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
+
+// MARK: - Sharing a night with the morning debrief
+
+/// Which one thing asks about a night out, so the morning debrief and the "Out last night?"
+/// reminder never both ask about the same night.
+public enum LastNightPrompt: Equatable {
+    /// The night is already logged: nothing asks to log it.
+    case none
+    /// Visit detection found a place for that night and location is allowed: the morning
+    /// debrief ("Looks like you were at …") asks, and the reminder isn't set (or is dropped).
+    case morningDebrief
+    /// Otherwise the reminder asks, and a detected visit doesn't bring up the debrief.
+    case reminder
+}
+
+/// The rule for night `nightDate` (yyyy-MM-dd, the evening):
+/// 1. Logged already: `.none`.
+/// 2. The reminder for that night already went off (`reminderWentOff`): `.reminder`. It has
+///    asked, so a visit that turns up later (say, leaving home at noon) doesn't ask again.
+/// 3. Location allowed and a fresh detected visit belongs to that night
+///    (`visitNightDate`): `.morningDebrief`. The detected place makes the debrief the better
+///    prompt, so it takes precedence.
+/// 4. Otherwise: `.reminder`.
+public func lastNightPrompt(nightDate: String, nightLogged: Bool, reminderWentOff: Bool,
+                            locationAuthorized: Bool, visitNightDate: String?) -> LastNightPrompt {
+    if nightLogged { return .none }
+    if reminderWentOff { return .reminder }
+    if locationAuthorized, visitNightDate == nightDate { return .morningDebrief }
+    return .reminder
+}
+
+/// The night (yyyy-MM-dd, the evening) a detected visit belongs to. A visit that began
+/// before 5 AM is part of the night before (`nightAfterMidnightEndHour`, the timeline rule);
+/// otherwise it's the day it began.
+public func visitNightDate(arrivedAt: Date, calendar: Calendar) -> String {
+    let day = calendar.startOfDay(for: arrivedAt)
+    if calendar.component(.hour, from: arrivedAt) < nightAfterMidnightEndHour,
+       let dayBefore = calendar.date(byAdding: .day, value: -1, to: day) {
+        return lastNightReminderDayString(dayBefore, calendar: calendar)
+    }
+    return lastNightReminderDayString(day, calendar: calendar)
+}
+
+/// True when the reminder set for `scheduledNight`, firing at `scheduledFire`, has gone off
+/// for night `nightDate` by `now` (the `reminderWentOff` input to `lastNightPrompt`).
+public func lastNightReminderWentOff(scheduledNight: String?, scheduledFire: Date?,
+                                     nightDate: String, now: Date) -> Bool {
+    guard let scheduledNight, let scheduledFire else { return false }
+    return scheduledNight == nightDate && now >= scheduledFire
+}

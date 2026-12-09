@@ -90,6 +90,21 @@ final class LastNightReminderSchedulerTests: XCTestCase {
         XCTAssertFalse(LastNightReminderScheduler.covers([:], nightDates: ["2026-12-04"]))
     }
 
+    /// The morning debrief has the night when location is allowed and a visit was detected
+    /// for it, so no reminder is built. Without permission, or for another night's visit,
+    /// the reminder is built as usual.
+    func testNoReminderWhenTheDebriefHasThatNight() {
+        XCTAssertNil(LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: [],
+            locationAuthorized: true, visitNightDate: "2026-12-04"))
+        XCTAssertNotNil(LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: [],
+            locationAuthorized: false, visitNightDate: "2026-12-04"))
+        XCTAssertNotNil(LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: [],
+            locationAuthorized: true, visitNightDate: "2026-12-03"))
+    }
+
     private func night(_ date: String, loggedAt: Date?) -> Evening {
         Evening(id: UUID().uuidString, title: "", person: "", date: date, stopIds: [], loggedAt: loggedAt)
     }

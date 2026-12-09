@@ -123,12 +123,13 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 
 ## "Out last night?" reminder (local, no server)
 
-Besides pushes, the app sets one local notification itself (`LastNightReminderScheduler` in `LoreApp/PushNotifications.swift`; timing in `Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift`). It replaced the morning check-in screen and the location-based visit detection, which were cut.
+Besides pushes, the app sets one local notification itself (`LastNightReminderScheduler` in `LoreApp/PushNotifications.swift`; timing in `Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift`). It works alongside the morning debrief (location-based visit detection), not instead of it.
 
 - **When it's set:** Lore goes to the background between 6 PM and 4 AM local time. It fires at 11:00 the next morning (or that same morning, after midnight): **Out last night?** / Log it while it's fresh.
 - **One at a time:** it always uses the identifier `lore.lastNightReminder`, so leaving the app again replaces it.
 - **When it's dropped:** that night is logged (a night logged before 5 AM and dated that day counts as the evening before, the same after-midnight rule as timelines, so it never stands in for the next night); Lore is opened after that night is logged; or the person logs out or deletes the account. Just opening Lore the next morning keeps it.
 - **Permission:** only set when notifications are already allowed. It never shows the system prompt.
+- **With the morning debrief:** only one of them asks about a night (`lastNightPrompt` in LoreCore, tests in `LastNightPromptTests`). If location is allowed and visit detection found a place for that night, the debrief ("Looks like you were at …") asks, so the reminder isn't set, or is dropped as soon as the visit is recorded. Otherwise the reminder asks, and that visit doesn't bring up the debrief. Once the reminder has gone off for a night, a visit for that night recorded later (say, leaving home at noon) doesn't bring up the debrief either. The debrief can still show a recap of a night that's already logged; that isn't asking to log it.
 - **Tapping it** opens the add flow, dated to that night. The payload is `{"type": "last_night", "night_date": "yyyy-MM-dd", "night_dates": [...]}`, read by `PushRoute`.
 
 ## Things to know

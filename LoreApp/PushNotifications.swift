@@ -297,12 +297,22 @@ struct NotificationPrompt: View {
 /// so a newer one replaces the old one. Only scheduled when notifications are already
 /// allowed; this never asks for permission. Timing rules live in LoreCore
 /// (`lastNightReminderDate` and friends) so they can be tested without a simulator.
+///
+/// Sharing a night with the morning debrief (`lastNightPrompt` in LoreCore): when location
+/// is allowed and visit detection found a place for that night, the debrief asks about it
+/// and the reminder is not set, or is dropped once the visit shows up. Otherwise the
+/// reminder asks, and the debrief doesn't come up for that visit; once the reminder has gone
+/// off, a visit for that night found later doesn't bring up the debrief either. Never both
+/// for one night.
 enum LastNightReminderScheduler {
     static let identifier = "lore.lastNightReminder"
     /// `type` in the payload, which `PushRoute` reads when the reminder is tapped.
     static let payloadType = "last_night"
     /// The evening the reminder asks about (yyyy-MM-dd); the add flow is dated to it.
     static let nightDateKey = "night_date"
+    /// The reminder last set: its night and fire time, so the debrief can tell the reminder
+    /// already went off for a night (`wentOff(forNight:)`).
+    private static let scheduledKey = "lore.lastNightReminder.scheduled"
 
     /// The nights (evenings, yyyy-MM-dd) that `evenings` are about, for matching against a
     /// reminder's night. A night logged after midnight is dated that day but is about the
@@ -312,13 +322,19 @@ enum LastNightReminderScheduler {
         Set(evenings.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: calendar) })
     }
 
-    /// The reminder for leaving the app at `now`, or nil when it's not during a night out
-    /// or that night is already in `loggedNightDates` (from `loggedNightDates(_:calendar:)`).
+    /// The reminder for leaving the app at `now`, or nil when it's not during a night out,
+    /// that night is already in `loggedNightDates` (from `loggedNightDates(_:calendar:)`), or
+    /// the morning debrief has that night (location allowed and `visitNightDate` is it).
     static func makeRequest(now: Date, calendar: Calendar,
-                            loggedNightDates: Set<String>) -> UNNotificationRequest? {
+                            loggedNightDates: Set<String>,
+                            locationAuthorized: Bool = false,
+                            visitNightDate: String? = nil) -> UNNotificationRequest? {
         guard let fire = lastNightReminderDate(now: now, calendar: calendar) else { return nil }
         let nightDate = lastNightReminderNightDate(fireDate: fire, calendar: calendar)
-        guard !loggedNightDates.contains(nightDate) else { return nil }
+        // Set only during that night, before 11:00, so it can't have gone off yet.
+        guard lastNightPrompt(nightDate: nightDate, nightLogged: loggedNightDates.contains(nightDate),
+                              reminderWentOff: false, locationAuthorized: locationAuthorized,
+                              visitNightDate: visitNightDate) == .reminder else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = "Out last night?"
@@ -337,14 +353,23 @@ enum LastNightReminderScheduler {
     }
 
     /// Lore went to the background. Sets (or replaces) the reminder when it's during a
-    /// night out, that night isn't logged yet, and notifications are already allowed.
-    static func appDidEnterBackground(loggedNightDates: Set<String>, now: Date = Date()) {
+    /// night out, that night isn't logged yet, the debrief doesn't have it, and
+    /// notifications are already allowed.
+    static func appDidEnterBackground(loggedNightDates: Set<String>, locationAuthorized: Bool,
+                                      visitNightDate: String?, now: Date = Date()) {
         guard let request = makeRequest(now: now, calendar: .current,
-                                        loggedNightDates: loggedNightDates) else { return }
+                                        loggedNightDates: loggedNightDates,
+                                        locationAuthorized: locationAuthorized,
+                                        visitNightDate: visitNightDate) else { return }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
+                if let night = request.content.userInfo[Self.nightDateKey] as? String,
+                   let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() {
+                    UserDefaults.standard.set([Self.nightDateKey: night, "fire": fire.timeIntervalSince1970],
+                                              forKey: Self.scheduledKey)
+                }
                 center.add(request)
             default:
                 break
@@ -353,19 +378,28 @@ enum LastNightReminderScheduler {
     }
 
     /// Lore came forward. Drops the reminder only when the night it asks about is already
-    /// logged (`loggedNightDates`) or its time has passed. Just opening the app the morning
-    /// after keeps it.
-    static func appDidBecomeActive(loggedNightDates: Set<String>, now: Date = Date()) {
+    /// logged (`loggedNightDates`), its time has passed, or the morning debrief now has that
+    /// night (a visit for it was detected while location is allowed). Just opening the app
+    /// the morning after keeps it.
+    static func appDidBecomeActive(loggedNightDates: Set<String>, locationAuthorized: Bool,
+                                   visitNightDate: String?, now: Date = Date()) {
         let id = identifier
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             guard let request = requests.first(where: { $0.identifier == id }) else { return }
             let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now
-            guard lastNightReminderShouldCancelOnOpen(
-                now: now, fireDate: fire,
-                nightLogged: Self.covers(request.content.userInfo, nightDates: loggedNightDates))
+            let nightLogged = Self.covers(request.content.userInfo, nightDates: loggedNightDates)
+            let debriefHasIt = (request.content.userInfo[Self.nightDateKey] as? String).map {
+                // Still pending, so it hasn't gone off.
+                lastNightPrompt(nightDate: $0, nightLogged: nightLogged, reminderWentOff: false,
+                                locationAuthorized: locationAuthorized,
+                                visitNightDate: visitNightDate) == .morningDebrief
+            } ?? false
+            guard debriefHasIt
+                    || lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: nightLogged)
             else { return }
             center.removePendingNotificationRequests(withIdentifiers: [id])
+            if now < fire { Self.forgetScheduled() }
         }
     }
 
@@ -373,12 +407,46 @@ enum LastNightReminderScheduler {
     /// drop the reminder, and take it out of Notification Center if it already went off.
     /// A night logged after midnight is about the evening before (`nightOfDate`).
     static func nightLogged(date: String, now: Date = Date()) {
-        let nights: Set<String> = [nightOfDate(date, loggedAt: now, calendar: .current)]
+        remove(forNights: [nightOfDate(date, loggedAt: now, calendar: .current)])
+    }
+
+    /// Visit detection found a place for `nightDate` (location is allowed, or it couldn't
+    /// have): the morning debrief asks about that night now, so drop a reminder for it that
+    /// hasn't gone off. One that already went off keeps the night (`lastNightPrompt`).
+    static func visitDetected(nightDate: String) {
+        let id = identifier
+        let center = UNUserNotificationCenter.current()
+        center.getPendingNotificationRequests { requests in
+            if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: [nightDate]) }) {
+                center.removePendingNotificationRequests(withIdentifiers: [id])
+                Self.forgetScheduled()
+            }
+        }
+    }
+
+    /// True when the reminder for `nightDate` has already gone off: it asked about that
+    /// night, so the morning debrief doesn't.
+    static func wentOff(forNight nightDate: String, now: Date = Date(),
+                        defaults: UserDefaults = .standard) -> Bool {
+        let saved = defaults.dictionary(forKey: scheduledKey)
+        return lastNightReminderWentOff(
+            scheduledNight: saved?[nightDateKey] as? String,
+            scheduledFire: (saved?["fire"] as? Double).map(Date.init(timeIntervalSince1970:)),
+            nightDate: nightDate, now: now)
+    }
+
+    private static func forgetScheduled() {
+        UserDefaults.standard.removeObject(forKey: scheduledKey)
+    }
+
+    /// Takes the reminder out, pending or already delivered, when it asks about one of `nights`.
+    private static func remove(forNights nights: Set<String>) {
         let id = identifier
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: nights) }) {
                 center.removePendingNotificationRequests(withIdentifiers: [id])
+                Self.forgetScheduled()
             }
         }
         center.getDeliveredNotifications { delivered in
@@ -394,5 +462,6 @@ enum LastNightReminderScheduler {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        forgetScheduled()
     }
 }

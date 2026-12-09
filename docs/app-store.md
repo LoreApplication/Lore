@@ -30,6 +30,7 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
 **Description** (1569/4000, was 1251). Every claim is checked against code on `main` (rechecked Dec 9 in the consultant audit, see [consultant-audit.md](consultant-audit.md)). Changes in that pass:
 - Private accounts and follow requests (#43, live) are now mentioned.
 - Two wrong paths are fixed. Report and block are in the ••• menu on a night and in Find Friends, not on a profile page. Delete account is in Settings, not on Profile itself.
+- The morning suggestion is described as what it is: a screen shown when you open the app, not a reminder notification.
 - The verdicts use the app's fixed labels (Loved it, It was fine, Not great), and stops are ranked as well as nights.
 - Two accurate lines from the Consultant draft were folded in: "Was last night better than your birthday?" and "The best recommendations come from people you actually know."
 - Leaderboards are still left out. The earlier note said they were hidden in the app. Only the feed leaderboard is hidden; Profile → Friend leaderboard is live. Adding a line for it is Noah's call.
@@ -45,7 +46,7 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
   Was last night better than your birthday? No star ratings. Lore asks one question: which was better? Every stop and every night starts as Loved it, It was fine or Not great, then you pick between two and your list sorts itself. Once you've ranked 10, real scores unlock.
 
   RELIVE THE GOOD ONES
-  Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review.
+  Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review. If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app.
 
   SHARE IT
   Turn a night into a torn-paper collage card and send it to the group chat. Follow friends to see their nights in your feed, and like or comment on them. The best recommendations come from people you actually know.
@@ -78,7 +79,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Contact Info → **Email Address** | Sign-in email | Supabase Auth signup / login |
 | Contact Info → **Phone Number** | Your own phone number | Signup profile (`users.phone`), used so friends can find you |
 | Contacts → **Contacts** | Phone numbers from your address book, sent to the server only to look up which friends are on Lore; not stored | `ContactSync` → `match_contacts` |
-| Location → **Precise Location** | Coordinates of the places you log (stored on each stop) and of places saved to Want to try. The app never reads the device's location (no Core Location) | MapKit venue search, `stops.latitude/longitude`, `want_to_do.lat/lng` |
+| Location → **Precise Location** | Coordinates of the places you log (stored on each stop) and of places saved to Want to try. Visit detection runs on the device and isn't uploaded on its own | MapKit venue search, `stops.latitude/longitude`, `want_to_do.lat/lng`; `LocationManager` (CLVisit) |
 | User Content → **Photos or Videos** | Photos you attach to nights, stops, avatars and share cards | Photo picker → Storage buckets |
 | User Content → **Other User Content** | Nights (including the free-text "Who with?" names), stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try), bio and taste tags, follows and follow requests, blocks and reports | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do`, `users.bio/taste_tags`, `follows`, `follow_requests`, `blocks`, `reports` |
 | Identifiers → **User ID** | Account id | Supabase Auth |
@@ -106,11 +107,12 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked people. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
 - [ ] **Decide: reporting gaps.** Comments can't be reported in the app (`ModerationMenu` isn't on comment rows), and a friend's profile page has no Report or Block. Guideline 1.2 asks for a way to report objectionable content, and comments are user content. Either add the menu to comments and profiles before submission (`docs/report-block.md` → "For whoever adds comments" has the two lines), or accept the risk.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
-- [x] Clear permission usage strings: contacts, photos (read) and photos (add, for Save Image on share cards). No location permission and no background modes: the app doesn't use Core Location.
+- [x] Clear permission usage strings: contacts, location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
 - [ ] Demo account for the reviewer (signup is invite-only). Noah creates it and puts the login in App Review → Sign-in information. Sign it up with a real invite code (the server refuses a profile without a redeemed invite, `users_require_invite`). Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
+- [ ] **Decide: "Always" location.** The app ships an "Always" location string but only ever asks for While Using (`LocationManager.requestAlways()` has no callers). Check on a device that visit detection still works with While Using. Then either ask for Always somewhere or remove the Always string. The reviewer notes below describe today's behavior.
 - [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fix it on gh-pages.
 - [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
 - [ ] Age rating questionnaire: answers below, expected 13+.
@@ -160,14 +162,14 @@ Alternate captions from the Consultant draft that match a real screen (Noah's pi
 Updated Dec 9 in the consultant audit. Every path below was checked against `SettingsView.swift`, `FeedView.swift`, `FindFriendsView.swift` and `ReportBlock.swift` on `main`, but not tapped through in a running build. Changes:
 - The opening summary and the suggested path come from the Consultant draft, corrected.
 - Report and block now point at the ••• menus that exist. The old note said "block from a profile", and profile pages have no menu.
-- Location says the app doesn't ask for it.
+- Location now says what the app asks for (While Using only).
 - Notifications are a new line.
 
 If the "Decide: reporting gaps" item above adds Report to comments or profiles, add that here too.
 
 "Lore is an invite-only iPhone app for logging nights out with friends: you add each stop of a night, rank it against your earlier nights, and follow friends to see theirs. The demo account in Sign-in Information is already signed up, so no invite code is needed. It follows a few accounts and has nights logged, so every screen has content.
 Suggested path: tap + to log a night with two stops, rank it ('Which was better?'), see where it lands, then open the Feed and tap a friend's name to see their profile.
-• Lore doesn't ask for location. Places come from Apple Maps search.
+• Location: Lore asks for 'While Using' only, and it's optional. It lets Lore notice a place you stayed a while and suggest logging that night the next time you open the app. Everything works with location off.
 • Contacts are read only in Feed → Find Friends: first when you tap Sync contacts and allow access, then each time Find Friends opens. Only phone numbers are sent; they're matched on the server and not stored.
 • Photos come from the picker only when you add one to a stop. Saving a share card to Photos uses the add-only permission.
 • Notifications are offered from a card in the Feed (and in Find Friends once you follow someone), never at launch, and are only about people you follow.

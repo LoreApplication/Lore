@@ -1,0 +1,650 @@
+// Offline tests for push-notify's logic. No network, no database, no real
+// secrets: every secret and token here is made up, and the APNs key is
+// generated fresh for each run.
+//
+//   deno test supabase/functions/push-notify/
+
+import { strict as assert } from "node:assert";
+import {
+  type ApnsRequest,
+  base64url,
+  buildApnsRequest,
+  clip,
+  deliver,
+  type DeliverDeps,
+  handleRequest,
+  type Handlers,
+  mintProviderToken,
+  networkFailure,
+  nightAlert,
+  parsePayload,
+  pemToDer,
+  ProviderTokenCache,
+  readApnsError,
+  secretMatches,
+  type SendResult,
+  type Summary,
+  tagAlert,
+  type Target,
+} from "./lib.ts";
+
+const SECRET = "test-secret-0123456789abcdef"; // fake, test-only
+const NIGHT_ID = "11111111-2222-4333-8444-555555555555";
+const TAG_ID = "66666666-7777-4888-9999-aaaaaaaaaaaa";
+const USER_ID = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
+const TOKEN_A = "a".repeat(64); // fake device tokens
+const TOKEN_B = "b".repeat(64);
+
+function target(over: Partial<Target> = {}): Target {
+  return {
+    user_id: USER_ID,
+    token: TOKEN_A,
+    environment: "sandbox",
+    actor: "maya",
+    night_id: NIGHT_ID,
+    night_title: "Rooftop then karaoke",
+    ...over,
+  };
+}
+
+const EMPTY: Summary = { devices: 0, sent: 0, failed: {}, removed: 0 };
+
+// --- secretMatches ---
+
+Deno.test("secretMatches: exact secret passes", async () => {
+  assert.equal(await secretMatches(SECRET, SECRET), true);
+});
+
+Deno.test("secretMatches: wrong, longer, shorter or missing secret fails", async () => {
+  assert.equal(await secretMatches(SECRET, SECRET.slice(0, -1) + "X"), false);
+  assert.equal(await secretMatches(SECRET, SECRET + "x"), false);
+  assert.equal(await secretMatches(SECRET, SECRET.slice(1)), false);
+  assert.equal(await secretMatches(SECRET, ""), false);
+  assert.equal(await secretMatches(SECRET, null), false);
+});
+
+Deno.test("secretMatches: fails closed when the secret is unset or too short", async () => {
+  assert.equal(await secretMatches(undefined, ""), false);
+  assert.equal(await secretMatches("", ""), false);
+  assert.equal(await secretMatches("short", "short"), false);
+  assert.equal(await secretMatches("x".repeat(15), "x".repeat(15)), false);
+  assert.equal(await secretMatches("x".repeat(16), "x".repeat(16)), true);
+});
+
+// --- parsePayload ---
+
+Deno.test("parsePayload: night and tag inserts", () => {
+  assert.deepEqual(
+    parsePayload({ type: "INSERT", schema: "public", table: "nights", record: { id: NIGHT_ID } }),
+    { kind: "night", id: NIGHT_ID },
+  );
+  assert.deepEqual(
+    parsePayload({ type: "INSERT", schema: "public", table: "night_tags", record: { id: TAG_ID } }),
+    { kind: "tag", id: TAG_ID },
+  );
+});
+
+Deno.test("parsePayload: TEST needs a uuid", () => {
+  assert.deepEqual(parsePayload({ type: "TEST", user_id: USER_ID }), {
+    kind: "test",
+    userId: USER_ID,
+  });
+  assert.equal(parsePayload({ type: "TEST" }).kind, "invalid");
+  assert.equal(parsePayload({ type: "TEST", user_id: "nope" }).kind, "invalid");
+  assert.equal(parsePayload({ type: "TEST", user_id: 42 }).kind, "invalid");
+});
+
+Deno.test("parsePayload: malformed bodies are invalid", () => {
+  for (const body of [undefined, null, "INSERT", 7, [], [{ type: "INSERT" }]]) {
+    assert.equal(parsePayload(body).kind, "invalid", JSON.stringify(body));
+  }
+  for (
+    const record of [undefined, null, {}, { id: 5 }, { id: "not-a-uuid" }, { id: `${NIGHT_ID}/x` }]
+  ) {
+    assert.equal(
+      parsePayload({ type: "INSERT", schema: "public", table: "nights", record }).kind,
+      "invalid",
+      JSON.stringify(record),
+    );
+  }
+});
+
+Deno.test("parsePayload: other events, schemas and tables are ignored", () => {
+  const base = { type: "INSERT", schema: "public", table: "nights", record: { id: NIGHT_ID } };
+  assert.equal(parsePayload({ ...base, type: "UPDATE" }).kind, "ignore");
+  assert.equal(parsePayload({ ...base, type: "DELETE" }).kind, "ignore");
+  assert.equal(parsePayload({ ...base, schema: "auth" }).kind, "ignore");
+  assert.equal(parsePayload({ ...base, table: "users" }).kind, "ignore");
+  // The table name isn't echoed back.
+  assert.deepEqual(parsePayload({ ...base, table: "<script>" }), {
+    kind: "ignore",
+    reason: "table not handled",
+  });
+});
+
+// --- handleRequest ---
+
+type Calls = {
+  test: string[];
+  night: string[];
+  tag: string[];
+  background: Promise<unknown>[];
+  logs: string[];
+  errors: string[];
+};
+
+function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
+  const calls: Calls = { test: [], night: [], tag: [], background: [], logs: [], errors: [] };
+  const h: Handlers = {
+    secret: () => SECRET,
+    sendTest: (id) => {
+      calls.test.push(id);
+      return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    notifyNight: (id) => {
+      calls.night.push(id);
+      return Promise.resolve({ ...EMPTY, devices: 2, sent: 2 });
+    },
+    notifyTag: (id) => {
+      calls.tag.push(id);
+      return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    background: (w) => calls.background.push(w),
+    log: (l) => calls.logs.push(l),
+    logError: (m, e) => calls.errors.push(`${m}: ${e instanceof Error ? e.message : e}`),
+    ...over,
+  };
+  return { h, calls };
+}
+
+function post(body: unknown, secret: string | null = SECRET, method = "POST"): Request {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (secret !== null) headers["x-push-secret"] = secret;
+  return new Request("http://localhost/push-notify", {
+    method,
+    headers,
+    body: method === "GET" ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+const nightInsert = { type: "INSERT", schema: "public", table: "nights", record: { id: NIGHT_ID } };
+
+Deno.test("handleRequest: non-POST is 405 with Allow", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(post(null, SECRET, "GET"), h);
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.get("allow"), "POST");
+  assert.equal(calls.night.length, 0);
+});
+
+Deno.test("handleRequest: missing or wrong secret is 401 and does nothing", async () => {
+  for (const secret of [null, "", "wrong-secret-0123456789", SECRET + "x", SECRET.toUpperCase()]) {
+    const { h, calls } = handlers();
+    const res = await handleRequest(post(nightInsert, secret), h);
+    assert.equal(res.status, 401);
+    assert.deepEqual(await res.json(), { error: "Unauthorized" });
+    assert.equal(calls.night.length + calls.tag.length + calls.test.length, 0);
+  }
+});
+
+Deno.test("handleRequest: unset server secret refuses even an empty header", async () => {
+  const { h, calls } = handlers({ secret: () => undefined });
+  const res = await handleRequest(post(nightInsert, ""), h);
+  assert.equal(res.status, 401);
+  assert.equal(calls.night.length, 0);
+});
+
+Deno.test("handleRequest: the auth check runs before the body is read", async () => {
+  const { h } = handlers();
+  const res = await handleRequest(post("{not json", "wrong"), h);
+  assert.equal(res.status, 401);
+});
+
+Deno.test("handleRequest: malformed JSON or payload is 400", async () => {
+  const { h, calls } = handlers();
+  assert.equal((await handleRequest(post("{not json"), h)).status, 400);
+  assert.equal((await handleRequest(post({ ...nightInsert, record: { id: "x" } }), h)).status, 400);
+  assert.equal((await handleRequest(post({ type: "TEST", user_id: "x" }), h)).status, 400);
+  assert.equal(calls.night.length + calls.test.length, 0);
+});
+
+Deno.test("handleRequest: other tables or events are 200 ignored", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(post({ ...nightInsert, type: "UPDATE" }), h);
+  assert.equal(res.status, 200);
+  assert.ok("ignored" in (await res.json()));
+  assert.equal(calls.night.length, 0);
+});
+
+Deno.test("handleRequest: a night insert is 202 and runs in the background", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(post(nightInsert), h);
+  assert.equal(res.status, 202);
+  assert.deepEqual(await res.json(), { accepted: true });
+  assert.deepEqual(calls.night, [NIGHT_ID]);
+  assert.equal(calls.background.length, 1);
+  await Promise.all(calls.background);
+  assert.deepEqual(JSON.parse(calls.logs[0]), {
+    table: "nights",
+    id: NIGHT_ID,
+    ...EMPTY,
+    devices: 2,
+    sent: 2,
+  });
+});
+
+Deno.test("handleRequest: a tag insert goes to notifyTag", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(
+    post({ type: "INSERT", schema: "public", table: "night_tags", record: { id: TAG_ID } }),
+    h,
+  );
+  assert.equal(res.status, 202);
+  assert.deepEqual(calls.tag, [TAG_ID]);
+  assert.equal(calls.night.length, 0);
+});
+
+Deno.test("handleRequest: a background failure is logged, not thrown", async () => {
+  const { h, calls } = handlers({
+    notifyNight: () => Promise.reject(new Error("push_targets_for_night: boom")),
+  });
+  const res = await handleRequest(post(nightInsert), h);
+  assert.equal(res.status, 202);
+  await Promise.all(calls.background); // must not reject
+  assert.equal(calls.errors.length, 1);
+  assert.match(calls.errors[0], /boom/);
+});
+
+Deno.test("handleRequest: TEST answers with the summary", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(post({ type: "TEST", user_id: USER_ID }), h);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ...EMPTY, devices: 1, sent: 1 });
+  assert.deepEqual(calls.test, [USER_ID]);
+});
+
+Deno.test("handleRequest: TEST failure (e.g. APNs secrets unset) is 500 with the reason", async () => {
+  const { h } = handlers({
+    sendTest: () =>
+      Promise.reject(new Error("APNS_KEY_ID, APNS_TEAM_ID and APNS_PRIVATE_KEY must all be set")),
+  });
+  const res = await handleRequest(post({ type: "TEST", user_id: USER_ID }), h);
+  assert.equal(res.status, 500);
+  assert.match((await res.json()).error, /APNS_KEY_ID/);
+});
+
+// --- Wording ---
+
+Deno.test("clip: trims, drops empty, and cuts long text by characters", () => {
+  assert.equal(clip(null), undefined);
+  assert.equal(clip("   "), undefined);
+  assert.equal(clip("  hi  "), "hi");
+  const long = "🍸".repeat(200);
+  const out = clip(long)!;
+  assert.equal(Array.from(out).length, 140);
+  assert.ok(out.endsWith("…"));
+  assert.equal(clip("x".repeat(140)), "x".repeat(140));
+});
+
+Deno.test("nightAlert and tagAlert wording", () => {
+  assert.deepEqual(nightAlert(target()), {
+    title: "maya logged a night",
+    body: "Rooftop then karaoke",
+  });
+  assert.deepEqual(tagAlert(target()), {
+    title: "maya tagged you in a night",
+    body: "Rooftop then karaoke",
+  });
+  assert.equal(nightAlert(target({ night_title: "" })).body, undefined);
+});
+
+Deno.test("alerts clip a huge username so the payload stays under 4 KB", async () => {
+  const t = target({ actor: "u".repeat(5000), night_title: "n".repeat(5000) });
+  const req = buildApnsRequest(t, "friend_night", nightAlert(t), "jwt", {
+    bundleId: "b",
+    nowSeconds: 0,
+  })!;
+  assert.ok(new TextEncoder().encode(req.body).length < 4096);
+  assert.ok(Array.from(nightAlert(t).title).length < 60);
+  // and an empty username still reads well
+  assert.equal(nightAlert(target({ actor: "" })).title, "Someone logged a night");
+  await Promise.resolve();
+});
+
+// --- buildApnsRequest ---
+
+Deno.test("buildApnsRequest: sandbox vs production host, headers and body", () => {
+  const t = target();
+  const sandbox = buildApnsRequest(t, "friend_night", nightAlert(t), "JWT", {
+    bundleId: "com.example",
+    nowSeconds: 1000,
+  })!;
+  assert.equal(sandbox.url, `https://api.sandbox.push.apple.com/3/device/${TOKEN_A}`);
+  assert.equal(sandbox.headers.authorization, "bearer JWT");
+  assert.equal(sandbox.headers["apns-topic"], "com.example");
+  assert.equal(sandbox.headers["apns-push-type"], "alert");
+  assert.equal(sandbox.headers["apns-expiration"], String(1000 + 86400));
+  assert.equal(sandbox.headers["apns-collapse-id"], `night-${NIGHT_ID}`);
+  assert.ok(new TextEncoder().encode(sandbox.headers["apns-collapse-id"]).length <= 64);
+  assert.deepEqual(JSON.parse(sandbox.body), {
+    aps: {
+      alert: { title: "maya logged a night", body: "Rooftop then karaoke" },
+      sound: "default",
+    },
+    type: "friend_night",
+    night_id: NIGHT_ID,
+  });
+
+  const prod = buildApnsRequest(
+    target({ environment: "production" }),
+    "night_tag",
+    { title: "x" },
+    "J",
+    {
+      bundleId: "b",
+      nowSeconds: 0,
+    },
+  )!;
+  assert.equal(prod.url, `https://api.push.apple.com/3/device/${TOKEN_A}`);
+});
+
+Deno.test("buildApnsRequest: test push has no night and no collapse id", () => {
+  const t = target({ night_id: "", actor: "", night_title: "" });
+  const req = buildApnsRequest(t, "test", { title: "Lore" }, "J", {
+    bundleId: "b",
+    nowSeconds: 0,
+  })!;
+  assert.equal(req.headers["apns-collapse-id"], undefined);
+  assert.equal(JSON.parse(req.body).night_id, undefined);
+});
+
+Deno.test("buildApnsRequest: refuses anything but a hex token (no path injection)", () => {
+  for (
+    const token of [
+      "",
+      "ABCDEF".repeat(8),
+      "a".repeat(31),
+      "a".repeat(513),
+      "../../x" + "a".repeat(40),
+      "a".repeat(40) + "?x=1",
+    ]
+  ) {
+    assert.equal(
+      buildApnsRequest(target({ token }), "test", { title: "x" }, "J", {
+        bundleId: "b",
+        nowSeconds: 0,
+      }),
+      null,
+      token,
+    );
+  }
+});
+
+// --- Apple's answers ---
+
+Deno.test("readApnsError: reason, and the timestamp only for 410", () => {
+  assert.deepEqual(readApnsError(410, { reason: "Unregistered", timestamp: 1700000000000 }), {
+    ok: false,
+    status: 410,
+    reason: "Unregistered",
+    diedAt: 1700000000000,
+  });
+  assert.equal(readApnsError(400, { reason: "BadDeviceToken", timestamp: 5 }).diedAt, undefined);
+  assert.deepEqual(readApnsError(500, null), {
+    ok: false,
+    status: 500,
+    reason: "",
+    diedAt: undefined,
+  });
+  assert.equal(readApnsError(400, { reason: { nested: true } }).reason, "");
+});
+
+Deno.test("networkFailure: never carries the error message (it holds the URL and token)", () => {
+  const leaky = new TypeError(
+    `error sending request for url (https://api.push.apple.com/3/device/${TOKEN_A})`,
+  );
+  const r = networkFailure(leaky);
+  assert.deepEqual(r, { ok: false, status: 0, reason: "NetworkError" });
+  assert.ok(!JSON.stringify(r).includes(TOKEN_A));
+  assert.equal(networkFailure(new DOMException("t", "TimeoutError")).reason, "Timeout");
+  assert.equal(networkFailure(new DOMException("a", "AbortError")).reason, "Aborted");
+  assert.equal(networkFailure("weird").reason, "NetworkError");
+});
+
+// --- deliver ---
+
+type Fake = {
+  deps: DeliverDeps;
+  sent: ApnsRequest[];
+  removed: Array<[string, number | undefined]>;
+  dropped: number;
+  jwtCalls: number;
+};
+
+function fakeDeps(
+  answer: (req: ApnsRequest) => SendResult | Promise<SendResult>,
+  over: Partial<DeliverDeps> = {},
+): Fake {
+  const f: Fake = {
+    sent: [],
+    removed: [],
+    dropped: 0,
+    jwtCalls: 0,
+    deps: undefined as unknown as DeliverDeps,
+  };
+  f.deps = {
+    bundleId: "com.example",
+    now: () => 1_000_000,
+    jwt: () => {
+      f.jwtCalls += 1;
+      return Promise.resolve("JWT");
+    },
+    dropJwt: () => {
+      f.dropped += 1;
+    },
+    send: async (req) => {
+      f.sent.push(req);
+      return await answer(req);
+    },
+    removeDead: (token, diedAt) => {
+      f.removed.push([token, diedAt]);
+      return Promise.resolve(1);
+    },
+    ...over,
+  };
+  return f;
+}
+
+const OK: SendResult = { ok: true, status: 200, reason: "" };
+
+Deno.test("deliver: no targets sends nothing and mints no JWT", async () => {
+  const f = fakeDeps(() => OK);
+  assert.deepEqual(await deliver([], "friend_night", nightAlert, f.deps), EMPTY);
+  assert.equal(f.jwtCalls, 0);
+  assert.equal(f.sent.length, 0);
+});
+
+Deno.test("deliver: counts sends and batches", async () => {
+  const targets = Array.from(
+    { length: 45 },
+    (_, i) => target({ token: i.toString(16).padStart(64, "0") }),
+  );
+  const f = fakeDeps(() => OK, { batchSize: 20 });
+  const s = await deliver(targets, "friend_night", nightAlert, f.deps);
+  assert.deepEqual(s, { devices: 45, sent: 45, failed: {}, removed: 0 });
+  assert.equal(f.sent.length, 45);
+  assert.equal(f.jwtCalls, 1);
+});
+
+Deno.test("deliver: 410 Unregistered removes the token, with Apple's timestamp", async () => {
+  const f = fakeDeps((req) =>
+    req.url.endsWith(TOKEN_B) ? readApnsError(410, { reason: "Unregistered", timestamp: 1234 }) : OK
+  );
+  const s = await deliver([target(), target({ token: TOKEN_B })], "night_tag", tagAlert, f.deps);
+  assert.deepEqual(s, { devices: 2, sent: 1, failed: { "410 Unregistered": 1 }, removed: 1 });
+  assert.deepEqual(f.removed, [[TOKEN_B, 1234]]);
+});
+
+Deno.test("deliver: 400 BadDeviceToken is counted but the token is kept", async () => {
+  const f = fakeDeps(() => readApnsError(400, { reason: "BadDeviceToken" }));
+  const s = await deliver([target()], "friend_night", nightAlert, f.deps);
+  assert.deepEqual(s.failed, { "400 BadDeviceToken": 1 });
+  assert.equal(s.removed, 0);
+  assert.equal(f.removed.length, 0);
+});
+
+Deno.test("deliver: a failed delete doesn't stop the rest", async () => {
+  const f = fakeDeps(() => readApnsError(410, { reason: "Unregistered" }), {
+    removeDead: () => Promise.reject(new Error("db down")),
+  });
+  const s = await deliver(
+    [target(), target({ token: TOKEN_B })],
+    "friend_night",
+    nightAlert,
+    f.deps,
+  );
+  assert.deepEqual(s, { devices: 2, sent: 0, failed: { "410 Unregistered": 2 }, removed: 0 });
+});
+
+Deno.test("deliver: a bad token is never sent", async () => {
+  const f = fakeDeps(() => OK);
+  const s = await deliver(
+    [target({ token: "../oops" }), target()],
+    "friend_night",
+    nightAlert,
+    f.deps,
+  );
+  assert.deepEqual(s, { devices: 2, sent: 1, failed: { "0 NotAToken": 1 }, removed: 0 });
+  assert.equal(f.sent.length, 1);
+});
+
+Deno.test("deliver: a thrown network error is summarised without the token", async () => {
+  const f = fakeDeps((req) => {
+    throw new TypeError(`error sending request for url (${req.url})`);
+  });
+  const s = await deliver([target()], "friend_night", nightAlert, f.deps);
+  assert.deepEqual(s.failed, { "0 NetworkError": 1 });
+  assert.ok(!JSON.stringify(s).includes(TOKEN_A));
+});
+
+Deno.test("deliver: a rejected provider token is dropped once", async () => {
+  const f = fakeDeps(() => readApnsError(403, { reason: "ExpiredProviderToken" }));
+  const s = await deliver(
+    [target(), target({ token: TOKEN_B })],
+    "friend_night",
+    nightAlert,
+    f.deps,
+  );
+  assert.deepEqual(s.failed, { "403 ExpiredProviderToken": 2 });
+  assert.equal(f.dropped, 1);
+});
+
+Deno.test("deliver: other 403s keep the provider token", async () => {
+  const f = fakeDeps(() => readApnsError(403, { reason: "BadCertificateEnvironment" }));
+  await deliver([target()], "friend_night", nightAlert, f.deps);
+  assert.equal(f.dropped, 0);
+});
+
+Deno.test("deliver: a missing APNs key fails the whole delivery", async () => {
+  const f = fakeDeps(() => OK, {
+    jwt: () => Promise.reject(new Error("APNS_KEY_ID ... must all be set")),
+  });
+  await assert.rejects(deliver([target()], "friend_night", nightAlert, f.deps), /APNS_KEY_ID/);
+  assert.equal(f.sent.length, 0);
+});
+
+// --- Provider token ---
+
+async function throwawayPem(): Promise<{ pem: string; publicKey: CryptoKey }> {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+    "sign",
+    "verify",
+  ]);
+  const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  let bin = "";
+  for (const b of der) bin += String.fromCharCode(b);
+  const b64 = btoa(bin).match(/.{1,64}/g)!.join("\n");
+  return {
+    pem: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
+    publicKey: pair.publicKey,
+  };
+}
+
+function fromBase64url(s: string): Uint8Array<ArrayBuffer> {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+Deno.test("mintProviderToken: ES256 JWT with kid/iss/iat that verifies", async () => {
+  const { pem, publicKey } = await throwawayPem();
+  const jwt = await mintProviderToken("KEYID12345", "TEAMID1234", pem, 1_700_000_000);
+  const [h, p, sig] = jwt.split(".");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(fromBase64url(h))), {
+    alg: "ES256",
+    kid: "KEYID12345",
+  });
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(fromBase64url(p))), {
+    iss: "TEAMID1234",
+    iat: 1_700_000_000,
+  });
+  assert.equal(fromBase64url(sig).length, 64); // raw r||s
+  const ok = await crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-256" },
+    publicKey,
+    fromBase64url(sig),
+    new TextEncoder().encode(`${h}.${p}`),
+  );
+  assert.equal(ok, true);
+});
+
+Deno.test("pemToDer: survives literal \\n and squashed line breaks", async () => {
+  const { pem } = await throwawayPem();
+  const expected = pemToDer(pem);
+  assert.deepEqual(pemToDer(pem.replace(/\n/g, "\\n")), expected);
+  assert.deepEqual(pemToDer(pem.replace(/\n/g, " ")), expected);
+  assert.deepEqual(pemToDer(pem.replace(/\n/g, "\r\n")), expected);
+});
+
+Deno.test("base64url: no padding or url-unsafe characters", () => {
+  assert.equal(base64url(new Uint8Array([0xfb, 0xff, 0xfe])), "-__-");
+  assert.equal(base64url("a"), "YQ");
+});
+
+Deno.test("ProviderTokenCache: reuses for 40 minutes, then re-mints", async () => {
+  const cache = new ProviderTokenCache();
+  let mints = 0;
+  const mint = (now: number) => {
+    mints += 1;
+    return Promise.resolve(`jwt-${now}`);
+  };
+  assert.equal(await cache.get(0, mint), "jwt-0");
+  assert.equal(await cache.get(39 * 60, mint), "jwt-0");
+  assert.equal(await cache.get(40 * 60, mint), `jwt-${40 * 60}`);
+  assert.equal(mints, 2);
+});
+
+Deno.test("ProviderTokenCache: concurrent callers share one mint", async () => {
+  const cache = new ProviderTokenCache();
+  let mints = 0;
+  const mint = async (now: number) => {
+    mints += 1;
+    await new Promise((r) => setTimeout(r, 5));
+    return `jwt-${now}`;
+  };
+  const all = await Promise.all([cache.get(0, mint), cache.get(0, mint), cache.get(1, mint)]);
+  assert.deepEqual(all, ["jwt-0", "jwt-0", "jwt-0"]);
+  assert.equal(mints, 1);
+});
+
+Deno.test("ProviderTokenCache: invalidate and failed mints aren't kept", async () => {
+  const cache = new ProviderTokenCache();
+  let n = 0;
+  const mint = () => Promise.resolve(`jwt-${++n}`);
+  assert.equal(await cache.get(0, mint), "jwt-1");
+  cache.invalidate();
+  assert.equal(await cache.get(1, mint), "jwt-2");
+
+  const failing = new ProviderTokenCache();
+  await assert.rejects(failing.get(0, () => Promise.reject(new Error("unset"))), /unset/);
+  assert.equal(await failing.get(1, () => Promise.resolve("ok")), "ok");
+});

@@ -691,14 +691,18 @@ final class SupabaseAPI {
         return c.url!
     }
 
+    /// `bearer` sends that token instead of the stored session's (the password-reset session).
+    /// A request sent with it is never refresh-and-retried by `send`, which only does that for the
+    /// stored session's own token.
     private func call(_ path: String, method: String = "GET", params: [String: String] = [:],
-                      body: Any? = nil, prefer: String? = nil, authd: Bool = true) async throws -> Data {
+                      body: Any? = nil, prefer: String? = nil, authd: Bool = true,
+                      bearer: String? = nil) async throws -> Data {
         var rq = URLRequest(url: makeURL(path, params: params))
         rq.httpMethod = method
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
         rq.setValue("application/json", forHTTPHeaderField: "Accept")
-        rq.setValue("Bearer \((authd ? accessToken : nil) ?? anon)", forHTTPHeaderField: "Authorization")
+        rq.setValue("Bearer \(bearer ?? (authd ? accessToken : nil) ?? anon)", forHTTPHeaderField: "Authorization")
         if let p = prefer { rq.setValue(p, forHTTPHeaderField: "Prefer") }
         if let b = body {
             // JSONSerialization raises (crashes) on NaN or infinity instead of throwing.
@@ -961,20 +965,31 @@ final class SupabaseAPI {
                            body: ["email": email], authd: false)
     }
 
-    /// The reset link opened the app with a short-lived session in its fragment. Stores it so
-    /// `setNewPassword` can use it. Nothing else in the app treats this as signed in until the
-    /// new password is set.
+    /// The session a reset link carried, held in memory only until the new password is set.
+    /// It is kept apart from the stored session on purpose: someone already signed in who opens a
+    /// reset link and then cancels (or whose link fails) stays signed in exactly as before.
+    private struct RecoverySession { let access: String; let refresh: String; let uid: String }
+    private let recoveryLock = NSLock()
+    private var recoverySession: RecoverySession?
+    private var recovery: RecoverySession? {
+        get { recoveryLock.withLock { recoverySession } }
+        set { recoveryLock.withLock { recoverySession = newValue } }
+    }
+
+    /// The reset link opened the app with a short-lived session in its fragment. Checks it and
+    /// holds it so `setNewPassword` can use it. The stored session is not touched: nothing in the
+    /// app treats the reset session as signed in until the new password is set.
     func beginPasswordRecovery(accessToken: String, refreshToken: String) async throws {
-        UserDefaults.standard.set(accessToken, forKey: kAccess)
-        UserDefaults.standard.set(refreshToken, forKey: kRefresh)
-        do {
-            let data = try await call("/auth/v1/user")
-            let user = try decode(SBUser.self, data)
-            UserDefaults.standard.set(user.id, forKey: kUID)
-        } catch {
-            clearSession()
-            throw error
-        }
+        recovery = nil
+        let data = try await call("/auth/v1/user", bearer: accessToken)
+        let user = try decode(SBUser.self, data)
+        recovery = RecoverySession(access: accessToken, refresh: refreshToken, uid: user.id)
+    }
+
+    /// Drops the reset session (Cancel, or a link that didn't work). The stored session, if any,
+    /// is left as it was.
+    func discardPasswordRecovery() {
+        recovery = nil
     }
 
     /// The signed-in account's email, for Settings to show. Read-only: it reads Supabase Auth's
@@ -987,15 +1002,16 @@ final class SupabaseAPI {
         return email?.isEmpty == false ? email : nil
     }
 
-    /// Sets the new password with the recovery session, then finishes signing in.
+    /// Sets the new password with the reset session, then signs in with it, replacing any
+    /// stored session. If the password can't be set, the stored session is left as it was.
     func setNewPassword(_ password: String) async throws {
-        _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password])
-        guard let access = accessToken, let uid = userId,
-              let refresh = UserDefaults.standard.string(forKey: kRefresh) else {
+        guard let r = recovery else {
             throw Err.api("That reset link has expired. Ask for a new one.")
         }
-        try await finishSignIn(SBAuthResponse(accessToken: access, refreshToken: refresh,
-                                              user: SBUser(id: uid)), email: "")
+        _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password], bearer: r.access)
+        recovery = nil
+        try await finishSignIn(SBAuthResponse(accessToken: r.access, refreshToken: r.refresh,
+                                              user: SBUser(id: r.uid)), email: "")
     }
 
     /// Stores the session, then looks up the username for it.

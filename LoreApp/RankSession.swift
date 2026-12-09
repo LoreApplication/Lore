@@ -118,10 +118,7 @@ final class RankSession: ObservableObject {
 
         var stopIds: [String] = []
         // Order stops along the night's timeline (after-midnight hours last).
-        let timed = flow.stops.sorted { a, b in
-            func key(_ m: Int) -> Int { m < 5 * 60 ? m + 24 * 60 : m }
-            return key(a.timeMinutes) < key(b.timeMinutes)
-        }
+        let timed = flow.stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) }
         for s in timed {
             let id = IDGen.next()
             work.items[id] = Venue(id: id, name: s.name, category: s.category, eveningId: eveningId,

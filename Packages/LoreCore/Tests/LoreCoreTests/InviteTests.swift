@@ -1,5 +1,5 @@
 import XCTest
-@testable import LoreApp
+@testable import LoreCore
 
 /// `Invite` builds every invite text the app sends (share sheet and Messages).
 /// Expected links are built from `Invite.baseURL` rather than spelled out, so these

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// One calendar year of nights: the counts, the shape of the year, what stood out,
 /// and the nights worth remembering. Opened from Profile.

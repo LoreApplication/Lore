@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct FeedStop {
     let name: String

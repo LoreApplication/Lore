@@ -1,5 +1,5 @@
 import XCTest
-@testable import LoreApp
+@testable import LoreCore
 
 /// A night runs past midnight: stops before 5 AM sort after the evening ones.
 final class NightTimelineKeyTests: XCTestCase {

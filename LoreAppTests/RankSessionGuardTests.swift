@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// A stop session with no stop to rank (a re-rank opened on a stop that was deleted) must

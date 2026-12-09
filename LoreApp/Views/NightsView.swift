@@ -41,30 +41,11 @@ struct NightsView: View {
                           db: model.db, fresh: model.justAdded == ev.id,
                           bucket: model.db.eveningBucket[ev.id], showScore: showScores,
                           photoURLs: photosByNight[ev.id] ?? [],
-                          tagged: taggedFriends(ev))
+                          tagged: taggedFriends(ev),
+                          onShare: { prepareShare(ev) },
+                          onEdit: { editingId = ev.id })
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
-                    .overlay(alignment: .topTrailing) {
-                        HStack(spacing: 6) {
-                            Button(action: { prepareShare(ev) }) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(Theme.caption).fontWeight(.semibold)
-                                    .foregroundColor(Theme.accent)
-                                    .frame(width: 30, height: 30)
-                                    .background(Theme.accentWash)
-                                    .clipShape(Circle())
-                            }
-                            Button(action: { editingId = ev.id }) {
-                                Image(systemName: "pencil")
-                                    .font(Theme.caption).fontWeight(.semibold)
-                                    .foregroundColor(Theme.textSecondary)
-                                    .frame(width: 30, height: 30)
-                                    .background(Theme.background)
-                                    .clipShape(Circle())
-                            }
-                        }
-                        .padding(10)
-                    }
                     .contextMenu {
                         if model.rerankEnabled {
                             Button { rerankId = ev.id } label: {
@@ -199,6 +180,9 @@ struct NightCard: View {
     var photoURLs: [String] = []
     /// Lore accounts tagged on this night or one of its stops.
     var tagged: [SBFriend] = []
+    /// Share and edit buttons, shown above the score pill when set.
+    var onShare: (() -> Void)? = nil
+    var onEdit: (() -> Void)? = nil
 
     var body: some View {
         let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
@@ -233,9 +217,40 @@ struct NightCard: View {
                 }
             }
             Spacer(minLength: 0)
-            // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
-            ScorePill(score: (showScore || bucket != nil) ? score : nil,
-                      band: band, hidden: !showScore)
+            VStack(alignment: .trailing, spacing: 8) {
+                // The buttons sit in their own row above the pill, so neither covers the other.
+                if onShare != nil || onEdit != nil {
+                    HStack(spacing: 6) {
+                        if let onShare {
+                            Button(action: onShare) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.accentWash)
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Share night")
+                        }
+                        if let onEdit {
+                            Button(action: onEdit) {
+                                Image(systemName: "pencil")
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.textSecondary)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.background)
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Edit night")
+                        }
+                    }
+                }
+                // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
+                ScorePill(score: (showScore || bucket != nil) ? score : nil,
+                          band: band, hidden: !showScore)
+            }
         }
         .padding(Theme.spaceMD)
         .background(Theme.surface)

@@ -2755,3 +2755,80 @@ extension SupabaseAPI {
         }
     }
 }
+
+// MARK: - Friend leaderboard
+//
+// Reads only: the people the signed-in user follows, and those people's nights. Both are
+// rows the feed already reads, so there is no SQL for this. See docs/leaderboards.md.
+
+/// The parts of a `nights` row the leaderboard counts: whose night it is, and its score.
+struct SBLeaderboardNight: Decodable {
+    let id: String
+    let userId: String
+    let score: Double?
+    enum CodingKeys: String, CodingKey {
+        case id, score
+        case userId = "user_id"
+    }
+}
+
+extension SupabaseAPI {
+    /// Rows asked for per request. The server may hand back fewer than this even when there
+    /// are more, so paging stops on an empty page and never on a short one.
+    static let leaderboardPageSize = 1000
+    /// Stops a loop if the server keeps answering. Far more nights than a circle of friends has.
+    private static let leaderboardMaxPages = 100
+
+    /// Names and avatars for these accounts. An id with no readable account is left out.
+    func fetchLeaderboardProfiles(ids: [String]) async throws -> [SBFriend] {
+        var out: [SBFriend] = []
+        for chunk in chunked(ids, size: 100) {
+            let params = ["id": "in.(\(chunk.joined(separator: ",")))",
+                          "select": "id,username,display_name,avatar_url"]
+            do {
+                out += try decode([SBFriend].self, try await call("/rest/v1/public_profiles", params: params))
+            } catch let error where isFeedSchemaError(error) {
+                // No `public_profiles` view: a database from before the RLS migration, where
+                // `users` still answers for everyone.
+                out += try decode([SBFriend].self, try await call("/rest/v1/users", params: params))
+            }
+        }
+        return out
+    }
+
+    /// Every night logged by `userIds`, as owner and score only. Callers pass the signed-in
+    /// user and the people they follow; the filter names those ids, so no one else's night
+    /// can come back even on a database with no row level security.
+    func fetchLeaderboardNights(userIds: [String]) async throws -> [SBLeaderboardNight] {
+        guard isLoggedIn else { return [] }
+        var rows: [SBLeaderboardNight] = []
+        // Counted across every chunk, so the cap is on the whole load, not per 100 people.
+        var pages = 0
+        for chunk in chunked(userIds, size: 100) {
+            // Pages by id, not by offset, so a night logged mid-load can't shift a row
+            // onto two pages or off both.
+            var after: String? = nil
+            while true {
+                var params = [
+                    "user_id": "in.(\(chunk.joined(separator: ",")))",
+                    "select": "id,user_id,score",
+                    "order": "id.asc",
+                    "limit": "\(SupabaseAPI.leaderboardPageSize)",
+                ]
+                if let after { params["id"] = "gt.\(after)" }
+                let page = try decode([SBLeaderboardNight].self,
+                                      try await call("/rest/v1/nights", params: params))
+                guard let last = page.last?.id, last != after else { break }
+                // Better no board than one that quietly stopped counting. This is only reached
+                // with a non-empty page in hand, so a load of exactly the cap still finishes.
+                guard pages < SupabaseAPI.leaderboardMaxPages else {
+                    throw Err.api("Couldn't load the leaderboard. Try again.")
+                }
+                rows += page
+                after = last
+                pages += 1
+            }
+        }
+        return rows
+    }
+}

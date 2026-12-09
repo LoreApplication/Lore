@@ -126,7 +126,7 @@ Besides pushes, the app sets one local notification itself (`LastNightReminderSc
 
 - **When it's set:** Lore goes to the background between 6 PM and 4 AM local time. It fires at 11:00 the next morning (or that same morning, after midnight): **Out last night?** / Log it while it's fresh.
 - **One at a time:** it always uses the identifier `lore.lastNightReminder`, so leaving the app again replaces it.
-- **When it's dropped:** a night dated the evening before (or the reminder's own day, for nights logged after midnight) is logged; Lore is opened that morning between 4:00 and 11:00; or the person logs out or deletes the account.
+- **When it's dropped:** that night is logged (a night logged before 5 AM and dated that day counts as the evening before, the same after-midnight rule as timelines, so it never stands in for the next night); Lore is opened after that night is logged; or the person logs out or deletes the account. Just opening Lore the next morning keeps it.
 - **Permission:** only set when notifications are already allowed. It never shows the system prompt.
 - **Tapping it** opens the add flow, dated to that night. The payload is `{"type": "last_night", "night_date": "yyyy-MM-dd", "night_dates": [...]}`, read by `PushRoute`.
 

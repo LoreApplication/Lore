@@ -51,24 +51,46 @@ final class LastNightReminderSchedulerTests: XCTestCase {
     }
 
     func testNoReminderWhenThatNightIsAlreadyLogged() {
-        // Logged with the evening's date...
+        // Logged in the evening with the evening's date...
+        let evening = [night("2026-12-04", loggedAt: local(2026, 12, 4, 22))]
         XCTAssertNil(LastNightReminderScheduler.makeRequest(
-            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: ["2026-12-04"]))
+            now: local(2026, 12, 4, 23), calendar: calendar,
+            loggedNightDates: LastNightReminderScheduler.loggedNightDates(evening, calendar: calendar)))
         // ...or after midnight, with that day's date.
+        let afterMidnight = [night("2026-12-05", loggedAt: local(2026, 12, 5, 1))]
         XCTAssertNil(LastNightReminderScheduler.makeRequest(
-            now: local(2026, 12, 5, 2), calendar: calendar, loggedNightDates: ["2026-12-05"]))
+            now: local(2026, 12, 5, 2), calendar: calendar,
+            loggedNightDates: LastNightReminderScheduler.loggedNightDates(afterMidnight, calendar: calendar)))
         // An older night doesn't count.
+        let older = [night("2026-12-01", loggedAt: local(2026, 12, 2, 12))]
         XCTAssertNotNil(LastNightReminderScheduler.makeRequest(
-            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: ["2026-12-01"]))
+            now: local(2026, 12, 4, 23), calendar: calendar,
+            loggedNightDates: LastNightReminderScheduler.loggedNightDates(older, calendar: calendar)))
+    }
+
+    /// Regression: Friday's night logged at 1 AM Saturday is dated Saturday. It used to
+    /// count as Saturday's night, so leaving the app Saturday evening set no reminder.
+    func testFridayLoggedAfterMidnightDoesNotStandInForSaturday() {
+        let friday = [night("2026-12-05", loggedAt: local(2026, 12, 5, 1))]
+        let logged = LastNightReminderScheduler.loggedNightDates(friday, calendar: calendar)
+        XCTAssertEqual(logged, ["2026-12-04"])
+        let request = LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 5, 21), calendar: calendar, loggedNightDates: logged)
+        XCTAssertEqual(request?.content.userInfo["night_date"] as? String, "2026-12-05")
     }
 
     func testLoggingThatNightCancelsAndOtherNightsDont() throws {
         let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
             now: local(2026, 12, 4, 21), calendar: calendar, loggedNightDates: []))
         let info = request.content.userInfo
-        XCTAssertTrue(LastNightReminderScheduler.covers(info, nightDate: "2026-12-04"))
-        XCTAssertTrue(LastNightReminderScheduler.covers(info, nightDate: "2026-12-05"))
-        XCTAssertFalse(LastNightReminderScheduler.covers(info, nightDate: "2026-12-03"))
-        XCTAssertFalse(LastNightReminderScheduler.covers([:], nightDate: "2026-12-04"))
+        XCTAssertTrue(LastNightReminderScheduler.covers(info, nightDates: ["2026-12-04"]))
+        // Saturday's own night (dated Saturday, logged Saturday evening) isn't Friday's.
+        XCTAssertFalse(LastNightReminderScheduler.covers(info, nightDates: ["2026-12-05"]))
+        XCTAssertFalse(LastNightReminderScheduler.covers(info, nightDates: ["2026-12-03"]))
+        XCTAssertFalse(LastNightReminderScheduler.covers([:], nightDates: ["2026-12-04"]))
+    }
+
+    private func night(_ date: String, loggedAt: Date?) -> Evening {
+        Evening(id: UUID().uuidString, title: "", person: "", date: date, stopIds: [], loggedAt: loggedAt)
     }
 }

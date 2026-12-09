@@ -121,7 +121,8 @@ final class RankSession: ObservableObject {
             newStops.append((id, s.category))
             stopIds.append(id)
         }
-        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
+        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds,
+                                           loggedAt: Date())
     }
 
     /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).

@@ -282,33 +282,37 @@ enum LastNightReminderScheduler {
     static let payloadType = "last_night"
     /// The evening the reminder asks about (yyyy-MM-dd); the add flow is dated to it.
     static let nightDateKey = "night_date"
-    /// Night dates that mean that night is already logged.
-    static let coveredDatesKey = "night_dates"
+
+    /// The nights (evenings, yyyy-MM-dd) that `evenings` are about, for matching against a
+    /// reminder's night. A night logged after midnight is dated that day but is about the
+    /// evening before (`nightOfDate`), so it doesn't stand in for the next night.
+    static func loggedNightDates<C: Collection>(_ evenings: C, calendar: Calendar) -> Set<String>
+    where C.Element == Evening {
+        Set(evenings.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: calendar) })
+    }
 
     /// The reminder for leaving the app at `now`, or nil when it's not during a night out
-    /// or that night is already in `loggedNightDates`.
+    /// or that night is already in `loggedNightDates` (from `loggedNightDates(_:calendar:)`).
     static func makeRequest(now: Date, calendar: Calendar,
                             loggedNightDates: Set<String>) -> UNNotificationRequest? {
         guard let fire = lastNightReminderDate(now: now, calendar: calendar) else { return nil }
-        let nightDates = lastNightReminderNightDates(fireDate: fire, calendar: calendar)
-        guard let nightDate = nightDates.first,
-              !nightDates.contains(where: { loggedNightDates.contains($0) }) else { return nil }
+        let nightDate = lastNightReminderNightDate(fireDate: fire, calendar: calendar)
+        guard !loggedNightDates.contains(nightDate) else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = "Out last night?"
         content.body = "Log it while it's fresh."
         content.sound = .default
-        content.userInfo = ["type": payloadType,
-                            nightDateKey: nightDate,
-                            coveredDatesKey: nightDates]
+        content.userInfo = ["type": payloadType, nightDateKey: nightDate]
         let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
         let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
         return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
     }
 
-    /// True when a reminder's payload is about the night dated `nightDate`.
-    static func covers(_ userInfo: [AnyHashable: Any], nightDate: String) -> Bool {
-        (userInfo[coveredDatesKey] as? [String])?.contains(nightDate) ?? false
+    /// True when a reminder's payload asks about a night in `nightDates` (evenings, as
+    /// `loggedNightDates(_:calendar:)` gives them).
+    static func covers(_ userInfo: [AnyHashable: Any], nightDates: Set<String>) -> Bool {
+        (userInfo[nightDateKey] as? String).map { nightDates.contains($0) } ?? false
     }
 
     /// Lore went to the background. Sets (or replaces) the reminder when it's during a
@@ -327,33 +331,38 @@ enum LastNightReminderScheduler {
         }
     }
 
-    /// Lore came forward. Opening it the morning after, before 11:00, means the person is
-    /// already here, so the reminder is dropped. Opening it during the night keeps it.
-    static func appDidBecomeActive(now: Date = Date()) {
+    /// Lore came forward. Drops the reminder only when the night it asks about is already
+    /// logged (`loggedNightDates`) or its time has passed. Just opening the app the morning
+    /// after keeps it.
+    static func appDidBecomeActive(loggedNightDates: Set<String>, now: Date = Date()) {
         let id = identifier
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
-            guard let request = requests.first(where: { $0.identifier == id }),
-                  let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
-                  lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, calendar: .current)
+            guard let request = requests.first(where: { $0.identifier == id }) else { return }
+            let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now
+            guard lastNightReminderShouldCancelOnOpen(
+                now: now, fireDate: fire,
+                nightLogged: Self.covers(request.content.userInfo, nightDates: loggedNightDates))
             else { return }
             center.removePendingNotificationRequests(withIdentifiers: [id])
         }
     }
 
-    /// A night was logged. If it's the night the reminder is about, drop the reminder,
-    /// and take it out of Notification Center if it already went off.
-    static func nightLogged(date: String) {
+    /// A night dated `date` was logged at `now`. If it's the night the reminder is about,
+    /// drop the reminder, and take it out of Notification Center if it already went off.
+    /// A night logged after midnight is about the evening before (`nightOfDate`).
+    static func nightLogged(date: String, now: Date = Date()) {
+        let nights: Set<String> = [nightOfDate(date, loggedAt: now, calendar: .current)]
         let id = identifier
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
-            if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDate: date) }) {
+            if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: nights) }) {
                 center.removePendingNotificationRequests(withIdentifiers: [id])
             }
         }
         center.getDeliveredNotifications { delivered in
             if delivered.contains(where: { $0.request.identifier == id
-                                           && Self.covers($0.request.content.userInfo, nightDate: date) }) {
+                                           && Self.covers($0.request.content.userInfo, nightDates: nights) }) {
                 center.removeDeliveredNotifications(withIdentifiers: [id])
             }
         }

@@ -63,15 +63,20 @@ public struct Evening: Identifiable, Codable {
     public var stopIds: [String]
     /// Score the server sent for a night that has no local bucket (legacy rows).
     public var serverScore: Double? = nil
+    /// When the night was logged (the server's `created_at`), or nil when unknown. A night
+    /// logged after midnight keeps the add flow's default date of that day, so this tells
+    /// which night it's about (`nightOfDate`).
+    public var loggedAt: Date? = nil
 
     public init(id: String, title: String, person: String, date: String, stopIds: [String],
-                serverScore: Double? = nil) {
+                serverScore: Double? = nil, loggedAt: Date? = nil) {
         self.id = id
         self.title = title
         self.person = person
         self.date = date
         self.stopIds = stopIds
         self.serverScore = serverScore
+        self.loggedAt = loggedAt
     }
 }
 

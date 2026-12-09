@@ -147,6 +147,6 @@ private let isoWithFraction: ISO8601DateFormatter = {
 private let isoPlain = ISO8601DateFormatter()
 
 /// Supabase timestamps, with or without fractional seconds (the formats `timeAgo` reads).
-private func supabaseDate(_ s: String) -> Date? {
+func supabaseDate(_ s: String) -> Date? {
     isoWithFraction.date(from: s) ?? isoPlain.date(from: s)
 }

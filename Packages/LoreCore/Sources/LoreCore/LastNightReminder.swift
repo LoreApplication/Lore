@@ -36,24 +36,33 @@ public func lastNightReminderDate(now: Date, calendar: Calendar) -> Date? {
     return calendar.date(bySettingHour: lastNightReminderHour, minute: 0, second: 0, of: day)
 }
 
-/// Night dates (yyyy-MM-dd, as nights store them) that mean the night a reminder firing
-/// at `fireDate` asks about is already logged: the evening before it, and the reminder's
-/// own day, because a night logged after midnight keeps the add flow's default of today.
-public func lastNightReminderNightDates(fireDate: Date, calendar: Calendar) -> [String] {
+/// The night (yyyy-MM-dd, the evening) a reminder firing at `fireDate` asks about: the
+/// evening before it.
+public func lastNightReminderNightDate(fireDate: Date, calendar: Calendar) -> String {
     let fireDay = calendar.startOfDay(for: fireDate)
-    guard let evening = calendar.date(byAdding: .day, value: -1, to: fireDay) else {
-        return [lastNightReminderDayString(fireDay, calendar: calendar)]
-    }
-    return [lastNightReminderDayString(evening, calendar: calendar),
-            lastNightReminderDayString(fireDay, calendar: calendar)]
+    let evening = calendar.date(byAdding: .day, value: -1, to: fireDay) ?? fireDay
+    return lastNightReminderDayString(evening, calendar: calendar)
 }
 
-/// True when opening the app at `now` should cancel a reminder set for `fireDate`: it is
-/// the reminder's morning (after 4 AM) and the reminder hasn't fired yet. Opening the app
-/// during the night keeps it; leaving the app again replaces it anyway.
-public func lastNightReminderShouldCancelOnOpen(now: Date, fireDate: Date, calendar: Calendar) -> Bool {
-    guard now < fireDate, calendar.isDate(now, inSameDayAs: fireDate) else { return false }
-    return calendar.component(.hour, from: now) >= lastNightReminderNightEndHour
+/// The night (yyyy-MM-dd, the evening) a logged night is about, to match against a
+/// reminder's night. The add flow dates a night logged after midnight to that day, so a
+/// night logged before 5 AM on its own date is the night before: the same after-midnight
+/// rule as timelines (`nightAfterMidnightEndHour`). Otherwise, and when `loggedAt` is
+/// unknown, it's `date`.
+public func nightOfDate(_ date: String, loggedAt: Date?, calendar: Calendar) -> String {
+    guard let loggedAt,
+          calendar.component(.hour, from: loggedAt) < nightAfterMidnightEndHour,
+          lastNightReminderDayString(loggedAt, calendar: calendar) == date,
+          let dayBefore = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: loggedAt))
+    else { return date }
+    return lastNightReminderDayString(dayBefore, calendar: calendar)
+}
+
+/// True when opening the app should cancel a reminder set for `fireDate`: the night it
+/// asks about is already logged, or its time has passed. Just opening the app the
+/// morning after keeps it: someone home at 4:30 who glances at the feed still gets it.
+public func lastNightReminderShouldCancelOnOpen(now: Date, fireDate: Date, nightLogged: Bool) -> Bool {
+    nightLogged || now >= fireDate
 }
 
 /// yyyy-MM-dd of `date` in `calendar`'s time zone, without a DateFormatter.

@@ -90,40 +90,71 @@ final class LastNightReminderTests: XCTestCase {
         XCTAssertNil(lastNightReminderDate(now: now, calendar: tokyo))
     }
 
-    // MARK: lastNightReminderNightDates
+    // MARK: lastNightReminderNightDate
 
-    func testNightDatesAreTheEveningBeforeAndTheReminderDay() {
-        let fire = local(2026, 12, 5, 11)
-        XCTAssertEqual(lastNightReminderNightDates(fireDate: fire, calendar: calendar),
-                       ["2026-12-04", "2026-12-05"])
+    func testNightDateIsTheEveningBefore() {
+        XCTAssertEqual(lastNightReminderNightDate(fireDate: local(2026, 12, 5, 11), calendar: calendar),
+                       "2026-12-04")
     }
 
-    func testNightDatesAcrossAMonthAndYear() {
-        XCTAssertEqual(lastNightReminderNightDates(fireDate: local(2027, 1, 1, 11), calendar: calendar),
-                       ["2026-12-31", "2027-01-01"])
-        XCTAssertEqual(lastNightReminderNightDates(fireDate: local(2026, 3, 1, 11), calendar: calendar),
-                       ["2026-02-28", "2026-03-01"])
+    func testNightDateAcrossAMonthAndYear() {
+        XCTAssertEqual(lastNightReminderNightDate(fireDate: local(2027, 1, 1, 11), calendar: calendar),
+                       "2026-12-31")
+        XCTAssertEqual(lastNightReminderNightDate(fireDate: local(2026, 3, 1, 11), calendar: calendar),
+                       "2026-02-28")
+    }
+
+    // MARK: nightOfDate
+
+    /// Friday's night logged at 1 AM Saturday keeps the add flow's default date, Saturday.
+    /// It's about Friday, so it must not count as Saturday's night (and drop Saturday
+    /// evening's reminder).
+    func testNightLoggedAfterMidnightWithThatDaysDateIsTheEveningBefore() {
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 1), calendar: calendar),
+                       "2026-12-04")
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 4, 59), calendar: calendar),
+                       "2026-12-04")
+        XCTAssertEqual(nightOfDate("2027-01-01", loggedAt: local(2027, 1, 1, 2), calendar: calendar),
+                       "2026-12-31")
+    }
+
+    func testFiveAMAndLaterKeepTheDate() {
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 5), calendar: calendar),
+                       "2026-12-05")
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 21), calendar: calendar),
+                       "2026-12-05")
+    }
+
+    func testAnotherDateOrUnknownLogTimeKeepsTheDate() {
+        // Picked the evening's date after midnight.
+        XCTAssertEqual(nightOfDate("2026-12-04", loggedAt: local(2026, 12, 5, 1), calendar: calendar),
+                       "2026-12-04")
+        // Logged days later.
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 8, 1), calendar: calendar),
+                       "2026-12-05")
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: nil, calendar: calendar), "2026-12-05")
     }
 
     // MARK: lastNightReminderShouldCancelOnOpen
 
-    func testOpeningTheNextMorningBeforeElevenCancels() {
+    /// Home at 4:30 AM, a glance at the feed, then sleep: the reminder stays.
+    func testJustOpeningTheNextMorningKeepsIt() {
         let fire = local(2026, 12, 5, 11)
-        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 9), fireDate: fire, calendar: calendar))
-        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 4), fireDate: fire, calendar: calendar))
-        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 10, 59), fireDate: fire, calendar: calendar))
+        for now in [local(2026, 12, 5, 4), local(2026, 12, 5, 4, 30), local(2026, 12, 5, 9),
+                    local(2026, 12, 5, 10, 59), local(2026, 12, 5, 1)] {
+            XCTAssertFalse(lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: false))
+        }
     }
 
-    func testOpeningDuringTheNightKeepsIt() {
+    func testOpeningCancelsOnceThatNightIsLogged() {
         let fire = local(2026, 12, 5, 11)
-        XCTAssertFalse(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 4, 23), fireDate: fire, calendar: calendar))
-        XCTAssertFalse(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 1), fireDate: fire, calendar: calendar))
-        XCTAssertFalse(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 3, 59), fireDate: fire, calendar: calendar))
+        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 9), fireDate: fire, nightLogged: true))
+        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 4, 23), fireDate: fire, nightLogged: true))
     }
 
-    func testOpeningAtOrAfterElevenDoesNothing() {
+    func testOpeningCancelsOnceItsTimeHasPassed() {
         let fire = local(2026, 12, 5, 11)
-        XCTAssertFalse(lastNightReminderShouldCancelOnOpen(now: fire, fireDate: fire, calendar: calendar))
-        XCTAssertFalse(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 14), fireDate: fire, calendar: calendar))
+        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: fire, fireDate: fire, nightLogged: false))
+        XCTAssertTrue(lastNightReminderShouldCancelOnOpen(now: local(2026, 12, 5, 14), fireDate: fire, nightLogged: false))
     }
 }

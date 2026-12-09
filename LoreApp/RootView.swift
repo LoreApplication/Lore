@@ -310,6 +310,9 @@ struct RootView: View {
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
     @State private var showAddFlow = false
+    /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
+    /// over another sheet.
+    @State private var addFlowOnScreen = false
     @State private var showOnboarding = false
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -344,6 +347,9 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showAddFlow, onDismiss: {
+            addFlowOnScreen = false
+            // A reminder's date is for that one add flow, never the next "+".
+            auth.prefillNightDate = nil
             if didLogNight {
                 didLogNight = false
                 tab = .profile
@@ -351,6 +357,7 @@ struct RootView: View {
             }
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
+                .onAppear { addFlowOnScreen = true }
         }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView(isPresented: $showOnboarding)
@@ -367,14 +374,14 @@ struct RootView: View {
         // including Profile → Follow requests.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
         // The "Out last night?" reminder: set when Lore leaves the screen during a night out,
-        // dropped when it's opened the next morning before the reminder goes off.
+        // dropped when Lore comes forward and that night is already logged.
         .onChange(of: scenePhase) { _, phase in
+            let logged = LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
             switch phase {
             case .active:
-                LastNightReminderScheduler.appDidBecomeActive()
+                LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: logged)
             case .background:
-                LastNightReminderScheduler.appDidEnterBackground(
-                    loggedNightDates: Set(model.db.evenings.values.map(\.date)))
+                LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: logged)
             default:
                 break
             }
@@ -393,6 +400,15 @@ struct RootView: View {
                 guard !showAddFlow else { break }
                 auth.prefillNightDate = nightDate
                 showAddFlow = true
+                // With another sheet open (Settings, Edit night, onboarding…) the add flow
+                // can't be presented. Then drop the date, so the next "+" isn't dated to
+                // this night, and reset the flag so "+" still opens it.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !addFlowOnScreen else { return }
+                    auth.prefillNightDate = nil
+                    showAddFlow = false
+                }
             }
         }
     }

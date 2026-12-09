@@ -1,0 +1,82 @@
+# Lore support FAQ (draft)
+
+**Draft for review.** Written for the support page (https://loreapplication.github.io/Lore/). It starts from the Consultant's FAQ (Lore Launch Package, file 06). Every answer and every path was checked against the code on `main` (Dec 9), which resolves the Consultant's `[PRODUCT CHECK]` notes. Paths were read from the code, not tapped through in a running build.
+
+**Recheck after the ranking rework:** answers 5 to 7 describe today's ranking flow (a stop and its rank will save together after the rework).
+
+---
+
+### 1. What is Lore?
+Lore is where you log your nights out, stop by stop, rank them against each other, and see where the people you follow have been.
+
+### 2. How do I join?
+Lore is invite-only. Ask a friend on Lore to send you an invite. Their invite link fills in the code for you; otherwise, open Lore, tap **Sign up** and type the code. You'll also pick a username (it can't be changed later) and, if you like, add your phone number so friends who have it can find you.
+
+### 3. My invite code isn't working. What now?
+Check it for typos. Codes are long, so it's easiest to tap the invite link or copy the code from the message. If it still says "That invite code isn't valid", ask your friend to send their invite again from **Find Friends → Text an invite**.
+
+### 4. Can a night have more than one stop?
+Yes. Add every place you went (dinner, drinks, a show, the late-night slice), set the times, and star the one that made the night. Each stop can have up to 6 photos.
+
+### 5. How does ranking work?
+No star ratings. For each stop, then for the night as a whole, you pick **Loved it**, **It was fine** or **Not great**. Then Lore asks "Which was better?" against others in the same group, until it knows where the new one goes. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
+
+### 6. What happens with my first night?
+It goes straight onto your list. There's nothing to compare it with yet. Scores stay hidden until you've ranked 10 nights; until then you'll see where each night ranks.
+
+### 7. Can I change a ranking?
+Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank**. Or choose **Edit** there and tap **Re-rank night**. Stops can be re-ranked from the same Edit screen.
+
+### 8. How do I find friends?
+On the Feed, tap **Find Friends**. Search by username, or tap **Sync contacts** to see which of your contacts are already on Lore (numbers are matched privately and never stored). Tap **Follow**. If their account is private, it says **Requested** until they accept.
+
+### 9. How do I tag someone?
+When you log a night, tap **Tag friends on Lore** under "Who with?". You can also tag one friend on each stop with **Tag a friend here**. You can only tag people you follow. If they follow you back and have notifications on, they'll get a notification. Tags can't be removed or changed in the app yet; email us if you need one taken off.
+
+### 10. Who can see my nights?
+Only people who follow you. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.
+
+### 11. Can I make my account private?
+Yes. Go to **Profile → gear (Settings) → Private account**, or use the Private account switch on your Profile. When it's on, new followers need your OK, and you'll see their requests under **Profile → Follow requests**. People who already follow you still can. Turning it off accepts everyone who's waiting.
+
+### 12. Can I share a night with someone who doesn't have Lore?
+Yes, as a picture. Tap **Share** on a night (press and hold it in your nights list, or **Share this night** on the night itself), pick a layout and photos, then send the card anywhere or tap **Save Image**. It's an image, so anyone you send it to can see it and pass it on. There's no web link to a night.
+
+### 13. How do I block someone?
+Tap **•••** on one of their nights in your Feed, or next to their name in Find Friends, then **Block @name**. You'll stop seeing each other's nights, tags, likes and comments, and neither of you can follow or tag the other. They aren't told. To unblock: **Profile → gear (Settings) → Blocked users → Unblock**. Unblocking doesn't follow anyone again.
+
+### 14. How do I report someone or something?
+Tap **•••** on a night in your Feed (**Report night**) or next to a person in Find Friends (**Report account**). Pick a reason, add a note if you want, and tap **Send report**. Only the Lore team sees reports, and the person isn't told. We review every report within 24 hours. To report a comment, email us; there's no in-app button for comments yet.
+
+### 15. How do I delete my account?
+Go to **Profile → gear (Settings) → Delete account** (the last row, under Log out). Tap **Continue →**, type your username, then **Delete my account**. It's permanent and happens right away: your nights, stops, rankings, photos, share cards, follows, tags, saved places and profile are removed. See the [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html) for what's kept (for example, reports, and backups until they age out).
+
+### 16. Can I delete a single night?
+Not yet. You can edit a night from your nights list (press and hold → **Edit**). Email us if you need one removed.
+
+### 17. What notifications does Lore send?
+Only two kinds: when someone you follow logs a night, and when someone you follow tags you in one. Turn them on from the card in your Feed or in **Settings → Notifications**, and off in the iPhone Settings app.
+
+### 18. I forgot my password.
+On the login screen, tap **Forgot password?**, enter your email and tap **Send reset link**. Open the link on your iPhone to choose a new password.
+
+### 19. Do I have to share my location?
+No. Lore works with location off. If you allow it, Lore can notice a place you spent a while and, the next time you open the app, ask whether you want to log that night. The place it noticed is kept on your phone and isn't sent to Lore (Apple's map service looks up its name).
+
+### Still stuck?
+Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.
+
+---
+
+## Notes for whoever publishes this
+
+- **Needs a decision before publishing:**
+  - 9 and 16 say "email us" for tag removal and night deletion. That's a promise of manual work. Either keep it, or build the features first.
+  - 14 says comments can't be reported in the app; see "Decide: reporting gaps" in [app-store.md](app-store.md).
+- **The live support page** (gh-pages `index.html`) gives the delete path as "open Profile and tap Delete account under Log out". Use 15's path instead.
+- **Answer 17** depends on the push triggers being live (`docs/push-notifications.md`, Status).
+- The Consultant's answers that were wrong:
+  - private profiles were described as "connect" / "Add friend"; Lore uses Follow / Requested;
+  - sharing was described as "using its web link"; it's an image;
+  - block was described as "Open their profile"; there's no menu on profile pages;
+  - the delete path was given as "Settings > Account > Delete Account"; Delete account is the last row of Settings, not under Account.

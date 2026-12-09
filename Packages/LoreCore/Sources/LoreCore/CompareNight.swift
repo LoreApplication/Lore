@@ -21,6 +21,12 @@ public struct CompareSide: Equatable {
     public var hasRanked: Bool { position != nil || bucket != nil }
 }
 
+/// Whether "Share the comparison" shows: your side is there and at least one friend has
+/// ranked. Friends who haven't ranked yet still get a card, but there's nothing to compare.
+public func compareCanShare(_ sides: [CompareSide]) -> Bool {
+    sides.contains(where: \.isMe) && sides.contains { !$0.isMe && $0.hasRanked }
+}
+
 /// The card's caption for someone who hasn't ranked the night yet.
 public func compareNotRankedCaption(isMe: Bool) -> String {
     isMe ? "Haven't ranked yet" : "Hasn't ranked yet"
@@ -62,4 +68,10 @@ public func compareSides(rows: [(userId: String, name: String, rankIndex: Int?, 
         if side.isMe { me = side } else { friends.append(side) }
     }
     return (me.map { [$0] } ?? []) + friends
+}
+
+/// Which card indexes go in which row: `perRow` to a row, the last row may be shorter.
+public func compareRows(_ count: Int, perRow: Int) -> [[Int]] {
+    guard count > 0, perRow > 0 else { return [] }
+    return stride(from: 0, to: count, by: perRow).map { Array($0 ..< min($0 + perRow, count)) }
 }

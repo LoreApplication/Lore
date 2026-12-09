@@ -106,18 +106,22 @@ struct CompareView: View {
     private var friends: [CompareSide] { sides.filter { !$0.isMe } }
 
     var body: some View {
-        VStack(spacing: Theme.spaceSM) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    StepHeader(title: title, sub: subtitle, onClose: { isPresented = false })
-                    content
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                StepHeader(title: title, sub: subtitle, onClose: { isPresented = false })
+                content
             }
-            if me != nil && !friends.isEmpty {
+            // Room under the last card so the pinned button never covers it.
+            .padding(.bottom, Theme.spaceXL)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if compareCanShare(sides) {
                 PrimaryButton(title: "Share the comparison") {
                     shareImage = render()
                     sharing = shareImage != nil
                 }
+                .padding(.top, Theme.spaceSM)
+                .background(Theme.background)
             }
         }
         .padding(18)
@@ -177,21 +181,32 @@ struct CompareView: View {
     }
 }
 
-/// Two-column cards, you first, then one verdict line per friend.
+/// Two-column cards, you first, then one verdict line per friend. Cards in a row share a
+/// height, a lone last card spans the row, and at accessibility text sizes each card gets its own row.
 struct CompareCards: View {
     let sides: [CompareSide]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var perRow: Int { typeSize.isAccessibilitySize ? 1 : 2 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: Theme.spaceMD),
-                                GridItem(.flexible(), spacing: Theme.spaceMD)],
-                      spacing: Theme.spaceMD) {
-                ForEach(Array(sides.enumerated()), id: \.offset) { _, side in card(side) }
+            Grid(horizontalSpacing: Theme.spaceMD, verticalSpacing: Theme.spaceMD) {
+                ForEach(Array(compareRows(sides.count, perRow: perRow).enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        ForEach(row, id: \.self) { i in
+                            card(sides[i])
+                                .frame(maxHeight: .infinity)
+                                .gridCellColumns(row.count < perRow && sides.count > perRow ? perRow : 1)
+                        }
+                    }
+                }
             }
             if let me = sides.first(where: \.isMe) {
                 ForEach(Array(sides.filter { !$0.isMe }.enumerated()), id: \.offset) { _, friend in
                     Text(compareVerdict(me: me, friend: friend))
                         .font(Theme.body).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -201,7 +216,9 @@ struct CompareCards: View {
         let label = side.bucket.map { band(for: $0) }
         return VStack(spacing: Theme.spaceXS) {
             Text(side.isMe ? "You" : side.name)
-                .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if side.hasRanked {
                 Text(comparePositionLabel(side.position))
                     .font(side.position == nil ? Theme.body : Theme.display)
@@ -213,6 +230,8 @@ struct CompareCards: View {
                 // Tagged, but no rank yet: no place, no band.
                 Text(compareNotRankedCaption(isMe: side.isMe))
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)

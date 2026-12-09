@@ -16,6 +16,9 @@ struct ProfileView: View {
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
+    /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
+    /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
+    @State private var followChanges = 0
 
     var body: some View {
         let nights = history.nights(with: model)
@@ -151,7 +154,10 @@ struct ProfileView: View {
         .task { await profile.load() }
         .task { await history.load() }
         .task { await privacy.load() }
-        .task { await loadFollowingCount() }
+        .task(id: followChanges) { await loadFollowingCount() }
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
+            followChanges += 1
+        }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
@@ -217,7 +223,7 @@ struct ProfileView: View {
     }
 
     /// One lightweight request for the follow count. Following someone happens on other
-    /// screens, so this reloads each time Profile appears.
+    /// screens, so this reloads each time Profile appears and after each follow change.
     private func loadFollowingCount() async {
         if let ids = try? await SupabaseAPI.shared.fetchFollowedIds() {
             followingCount = ids.count

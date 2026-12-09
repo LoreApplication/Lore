@@ -162,7 +162,8 @@ struct StopWrite {
 
 /// How an Edit Night save lines up with the stop rows already stored for that night.
 struct EditedStopSync {
-    /// Ids that are not on the server yet. These are inserted as their own rows.
+    /// Ranked stops that are not on the server yet. These are inserted as their own rows,
+    /// with their rank in the same row.
     let insert: [StopWrite]
     /// Ids that already have a row. The row stays; time, highlight, and order are patched.
     let update: [StopWrite]
@@ -171,9 +172,12 @@ struct EditedStopSync {
 }
 
 /// Splits an edited night's stops into inserts, updates, and deletes.
-/// `ordered` is timeline order; its index is `sort_order`. A stop is inserted when its id
-/// is not already a row, so a failed insert is retried next save instead of patched into
-/// nothing. Ids that are not uuids are ignored (they only exist on this phone).
+/// `ordered` is timeline order; its index is `sort_order`. A ranked stop is inserted when its
+/// id is not already a row, so a failed insert is retried next save instead of patched into
+/// nothing. A stop with no rank and no row is never inserted: a stop is never saved without
+/// its rank. Those are the stops just added in Edit Night, held on the phone until they are
+/// ranked (`EditNightNewStops`); they keep their slot, so the others' `sort_order` leaves
+/// room for them. Ids that are not uuids are ignored (they only exist on this phone).
 func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedStopSync {
     let server = Set(serverStopIds.map { $0.lowercased() })
     var insert: [StopWrite] = []
@@ -183,7 +187,11 @@ func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedS
         let key = stop.id.lowercased()
         wanted.insert(key)
         let write = StopWrite(sortOrder: index, stop: stop)
-        if server.contains(key) { update.append(write) } else { insert.append(write) }
+        if server.contains(key) {
+            update.append(write)
+        } else if stop.bucket != nil, stop.categoryRank != nil {
+            insert.append(write)
+        }
     }
     let deleteIds = serverStopIds.filter { !wanted.contains($0.lowercased()) }
     return EditedStopSync(insert: insert, update: update, deleteIds: deleteIds)
@@ -226,6 +234,37 @@ func stopDetailPatch(_ stop: SyncStop, sortOrder: Int) -> [String: Any] {
     row.removeValue(forKey: "longitude")
     return row
 }
+
+/// The `stops` row `SupabaseAPI.saveRankedNewStop` inserts when the server doesn't have
+/// `add_stop_with_rank` yet: the same columns `syncNight` posts, with the bucket and
+/// category_rank in that one row, so the stop still can't land without its rank.
+/// Nil without a stop id (the app always has one; a row needs it to match the phone's).
+func rankedStopRow(_ p: AddStopWithRankParams) -> [String: Any]? {
+    guard let id = p.stopId else { return nil }
+    let stop = SyncStop(id: id, name: p.name, category: p.category, subtype: p.subtype, area: p.area,
+                        highlight: p.highlight, bucket: p.bucket, categoryRank: p.categoryRank,
+                        timeMinutes: p.timeMinutes, latitude: p.latitude, longitude: p.longitude)
+    var row = stopRowBody(stop, nightId: p.nightId, sortOrder: p.sortOrder ?? 0, includeRanking: true)
+    if p.sortOrder == nil { row.removeValue(forKey: "sort_order") }
+    if let lat = p.latitude, let lng = p.longitude, !(lat.isFinite && lng.isFinite) {
+        row.removeValue(forKey: "latitude")
+        row.removeValue(forKey: "longitude")
+    }
+    return row
+}
+
+/// The server writes Edit Night makes. `SupabaseAPI` in the app; tests swap in a fake
+/// (`AppModel.editNightServer`) so nothing goes over the network.
+protocol EditNightServer {
+    func updateNight(id: String, title: String, person: String, date: String) async throws
+    func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
+    func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
+    func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
+    /// Marks matching open Want to Try rows done, as every other stop insert does.
+    func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws
+}
+
+extension SupabaseAPI: EditNightServer {}
 
 /// Rank fields for a night that already exists on the server.
 struct NightRankRow {
@@ -1686,6 +1725,37 @@ final class SupabaseAPI {
             } catch {
                 throw EditedStopsFailedError(reason: error.localizedDescription)
             }
+        }
+    }
+
+    /// Saves one stop together with its rank in a single database call,
+    /// `add_stop_with_rank` (supabase/migrations/20261209191500_add_stop_with_rank.sql):
+    /// both land, or neither does. The night must already be on the server and be the
+    /// signed-in user's. Moving the user's other stops in that category is not part of it;
+    /// send those with `syncRankPositions` afterwards, as for any rank.
+    /// Throws `Err.isMissingFunction` until that migration is applied.
+    @discardableResult
+    func addStopWithRank(_ params: AddStopWithRankParams) async throws -> AddedStopWithRank {
+        guard userId != nil else {
+            throw Err.api("Not signed in, so this stop was not saved to the server.")
+        }
+        let data = try await call("/rest/v1/rpc/add_stop_with_rank", method: "POST", body: params.rpcBody)
+        guard let saved = addedStopWithRank(fromRPCBody: data) else {
+            throw Err.api("The server didn't confirm this stop was saved.")
+        }
+        return saved
+    }
+
+    /// Edit Night's save for a stop that was just ranked: `addStopWithRank`. Until that
+    /// function is on the server (its migration not applied yet), one plain insert of the stop
+    /// row with its bucket and category_rank in it instead. That is also a single write, and it
+    /// is never retried without the rank columns, so neither path saves the stop unranked.
+    func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {
+        do {
+            try await addStopWithRank(params)
+        } catch let err as Err where err.isMissingFunction {
+            guard let row = rankedStopRow(params) else { throw err }
+            _ = try await call("/rest/v1/stops", method: "POST", body: row, prefer: "return=minimal")
         }
     }
 

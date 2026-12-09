@@ -47,7 +47,8 @@ struct RevealResult {
     let showStopScores: Bool
 }
 
-/// Something already in the user's lists that is being ranked again.
+/// Something in the user's lists that is being ranked again, or (a stop just added in Edit
+/// Night) ranked for the first time.
 enum RerankTarget: Equatable, Identifiable {
     case night(String)
     case stop(String)
@@ -164,8 +165,10 @@ final class RankSession: ObservableObject {
     }
 
     /// Where the item sits right now, e.g. "#3 of 12" or "#2 of 5 in Dinner".
+    /// Nil for an item that had no bucket when the sheet opened (a stop just added in Edit
+    /// Night): it is only appended to its list, so its index there isn't a rank.
     var currentPositionText: String? {
-        guard isValid else { return nil }
+        guard isValid, originalBucket != nil else { return nil }
         let list = listFor()
         guard let i = list.firstIndex(of: curId) else { return nil }
         if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }

@@ -66,6 +66,8 @@
 		RKCFG0022FF7600100395BE1 /* RankingConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKCFG0012FF7600100395BE1 /* RankingConfig.swift */; };
 		RKENG0022FF7600100395BE1 /* RankingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = RKENG0012FF7600100395BE1 /* RankingEngine.swift */; };
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
+		5E7700010000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7700020000000000000001 /* SettingsView.swift */; };
+		5E7700010000000000000002 /* SettingsLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7700020000000000000002 /* SettingsLogic.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -142,6 +144,8 @@
 		RKENG0012FF7600100395BE1 /* RankingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingEngine.swift; sourceTree = "<group>"; };
 		RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LoreAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
+		5E7700020000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		5E7700020000000000000002 /* SettingsLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsLogic.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -216,6 +220,7 @@
 				RRANK0012FF7600100395BE1 /* RerankView.swift */,
 				E2A6C08F3B154D7E96D4F1A9 /* WantToTryView.swift */,
 				CB3700020000000000000002 /* FriendLeaderboardView.swift */,
+				5E7700020000000000000001 /* SettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -263,6 +268,7 @@
 				RKENG0012FF7600100395BE1 /* RankingEngine.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
+				5E7700020000000000000002 /* SettingsLogic.swift */,
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
 				683A4A5C7FDF4D049C2DFABE /* Theme.swift */,
 				50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */,
@@ -424,6 +430,8 @@
 				3D8B71E0C5F24A69B07E2C46 /* WantToTryView.swift in Sources */,
 				CB3700010000000000000001 /* Leaderboard.swift in Sources */,
 				CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */,
+				5E7700010000000000000001 /* SettingsView.swift in Sources */,
+				5E7700010000000000000002 /* SettingsLogic.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

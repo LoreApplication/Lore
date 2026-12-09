@@ -249,7 +249,7 @@ struct ReportSheet: View {
 
 // MARK: - Blocked users
 
-/// Everyone the signed-in user has blocked, each with Unblock. Opened from Profile.
+/// Everyone the signed-in user has blocked, each with Unblock. Opened from Settings.
 struct BlockedUsersView: View {
     @Binding var isPresented: Bool
 

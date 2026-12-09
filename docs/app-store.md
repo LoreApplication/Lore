@@ -43,8 +43,8 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 
 ## Review-readiness checklist (Apple commonly checks)
 - [x] Public Privacy Policy URL live and matching the App Privacy answers (loreapplication.github.io/Lore/privacy.html).
-- [x] In-app **account deletion**: Profile → Delete account (`DeleteAccountView`, `delete_my_account`).
-- [x] **Report & block** (#37): report a night, comment or account, block from profiles, Find Friends rows and the feed; Profile → Blocked users to unblock. Reports land in `public.reports`.
+- [x] In-app **account deletion**: Profile → Settings (gear) → Delete account (`DeleteAccountView`, `delete_my_account`).
+- [x] **Report & block** (#37): report a night, comment or account, block from profiles, Find Friends rows and the feed; Profile → Settings → Blocked users to unblock. Reports land in `public.reports`.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
 - [x] Clear permission usage strings: contacts, location (when-in-use + always) and photos, with background-location mode set.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
@@ -70,7 +70,7 @@ The Terms set a minimum age of 13, so the resulting rating should be at least th
 • Contacts are read only when you tap Find Friends → sync contacts. Numbers are matched on the server and not stored.
 • Photos come from the picker only when you add one to a night.
 • User content: report any night, comment or account from its ••• menu; block from a profile. Reports are reviewed within 24 hours.
-• Account deletion: Profile → Delete account."
+• Account deletion: Profile → the gear button (Settings) → Delete account, at the bottom."
 
 ---
 *Still to fill: reviewer demo login (in App Store Connect, not this file) and screenshots.*

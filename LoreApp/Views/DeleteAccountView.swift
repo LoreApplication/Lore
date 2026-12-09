@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Profile → Delete account, as a sheet. Two steps so it can't happen by accident: what goes,
+/// Settings → Delete account, as a sheet. Two steps so it can't happen by accident: what goes,
 /// then type your username. The server does the deleting (`AuthModel.deleteAccount`); this
 /// screen only asks, and shows what the server said if it refused.
 struct DeleteAccountView: View {

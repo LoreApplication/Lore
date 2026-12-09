@@ -26,7 +26,7 @@ People can report a night, a comment or an account, and block another account.
 | A person in Find Friends (search results and contact suggestions) | A "…" button with **Report account** and **Block @name**. |
 | Report | A sheet: pick Spam, Harassment, Inappropriate content or Something else, add a note if you want, **Send report**. Afterwards it says "Report sent." and offers to block the account. |
 | Block | A confirmation that says what blocking does. After it, that person's nights leave your feed and they leave Find Friends. |
-| Profile, under SETTINGS | **Blocked users**: everyone you've blocked, each with **Unblock**. |
+| Profile → gear (Settings) → Privacy | **Blocked users**: everyone you've blocked, each with **Unblock**. |
 
 The menu never shows on your own nights, on the sample cards a logged-out person sees, or on your own row.
 
@@ -256,7 +256,7 @@ You need two accounts, A and B. Two phones is easiest; one phone works if you lo
 **Block**
 
 6. On B: on A's night tap **…** → **Block @A** → **Block**. A's night leaves B's feed.
-7. On B: Profile → **Blocked users** shows A.
+7. On B: Profile → gear (Settings) → **Blocked users** shows A.
 8. On B: Find Friends → search for A. A is not listed.
 9. On A: pull down on the feed. B's nights are gone.
 10. On A: Find Friends → search for B → **Follow**. A line says "Couldn't follow that account." and the button stays on Follow.
@@ -265,7 +265,7 @@ You need two accounts, A and B. Two phones is easiest; one phone works if you lo
 
 **Unblock**
 
-13. On B: Profile → **Blocked users** → **Unblock**. The row goes.
+13. On B: Profile → gear (Settings) → **Blocked users** → **Unblock**. The row goes.
 14. On B: Find Friends → search for A → **Follow** works. A's night is back in B's feed after a pull down.
 
 **The same checks in the SQL Editor**

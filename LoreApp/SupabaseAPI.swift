@@ -906,6 +906,16 @@ final class SupabaseAPI {
         }
     }
 
+    /// The signed-in account's email, for Settings to show. Read-only: it reads Supabase Auth's
+    /// user record and stores nothing. Nil when there is no session or the account has no email.
+    func fetchSignedInEmail() async throws -> String? {
+        guard isLoggedIn else { return nil }
+        let data = try await call("/auth/v1/user")
+        struct AuthUser: Decodable { let email: String? }
+        let email = try decode(AuthUser.self, data).email?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return email?.isEmpty == false ? email : nil
+    }
+
     /// Sets the new password with the recovery session, then finishes signing in.
     func setNewPassword(_ password: String) async throws {
         _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password])

@@ -37,7 +37,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find/inv
 Your data is stored with our backend provider (Supabase). We apply row-level security so users can only access data they're permitted to. We keep your data while your account is active.
 
 ## Deleting your account
-You can delete your account in the app (Profile → **Delete account**, under Log out). Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. See also Apple's requirement that account-bearing apps offer in-app deletion.
+You can delete your account in the app (Profile → Settings → **Delete account**, under Log out). Deleting removes your account and associated content from active systems; backups age out on our provider's schedule. See also Apple's requirement that account-bearing apps offer in-app deletion.
 
 ## Your choices
 - Revoke Location, Contacts, Photos, or Notifications anytime in iOS Settings.

@@ -33,7 +33,25 @@ struct SBProfile: Codable, Identifiable {
     }
 }
 
-struct SBProfileSlim: Codable { let username: String }
+struct SBProfileSlim: Codable {
+    let username: String
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case username
+        case avatarUrl = "avatar_url"
+    }
+}
+
+/// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
+/// profile, and is nil when the reader isn't allowed to see that user.
+struct SBNightTag: Codable {
+    let taggedUserId: String?
+    var tagged: SBProfileSlim?
+    enum CodingKeys: String, CodingKey {
+        case taggedUserId = "tagged_user_id"
+        case tagged
+    }
+}
 
 struct SBStopRow: Codable {
     let id: String?
@@ -44,10 +62,13 @@ struct SBStopRow: Codable {
     let highlight: Bool
     let sortOrder: Int?
     let timeMinutes: Int?
+    /// Null for stops saved before the stop_coordinates migration, and for names MapKit never resolved.
+    let latitude: Double?
+    let longitude: Double?
     var bucket: String? = nil
     var categoryRank: Int? = nil
     enum CodingKeys: String, CodingKey {
-        case id, name, category, subtype, area, highlight, bucket
+        case id, name, category, subtype, area, highlight, latitude, longitude, bucket
         case sortOrder = "sort_order"
         case timeMinutes = "time_minutes"
         case categoryRank = "category_rank"
@@ -99,8 +120,12 @@ struct SBNight: Codable, Identifiable {
     let score: Double?
     let createdAt: String
     let stops: [SBStopRow]?
-    let users: SBProfileSlim?
-    let nightPhotos: [SBPhotoRow]?
+    /// Filled from `public_profiles` after the fetch; the users table only returns your own row.
+    var users: SBProfileSlim?
+    /// URLs are replaced with signed URLs after the fetch when signing succeeds.
+    var nightPhotos: [SBPhotoRow]?
+    /// Absent when the feed had to be fetched without the `night_tags` embed.
+    var nightTags: [SBNightTag]?
     var bucket: String? = nil
     var rankIndex: Int? = nil
     enum CodingKeys: String, CodingKey {
@@ -108,6 +133,7 @@ struct SBNight: Codable, Identifiable {
         case userId = "user_id"
         case createdAt = "created_at"
         case nightPhotos = "night_photos"
+        case nightTags = "night_tags"
         case rankIndex = "rank_index"
     }
 }
@@ -123,6 +149,8 @@ struct SyncStop {
     let bucket: Bucket?
     let categoryRank: Int?
     let timeMinutes: Int?
+    let latitude: Double?
+    let longitude: Double?
 }
 
 /// Rank fields for a night that already exists on the server.
@@ -160,6 +188,44 @@ struct NightSavedStopsFailedError: LocalizedError {
     var errorDescription: String? { "Your night saved, but its stops didn't: \(reason)" }
 }
 
+/// Why `SupabaseAPI.deleteAccount` stopped. `errorDescription` is the sentence the confirm screen
+/// shows, so each one says whether anything is gone yet.
+enum DeleteAccountError: LocalizedError, Equatable {
+    /// No session, or the server no longer accepts it.
+    case sessionExpired
+    /// The server has no `delete_my_account` yet (the delete-account migration isn't applied).
+    case notAvailable
+    /// Storage still holds some of the account's files, so the server would refuse the delete.
+    case filesRemain
+    /// A request never reached the server.
+    case offline(filesRemoved: Bool)
+    /// Anything else the server said no to.
+    case failed(filesRemoved: Bool)
+    /// The reply to the final call was lost and the server couldn't be asked whether it went through.
+    case unconfirmed
+
+    var errorDescription: String? {
+        switch self {
+        case .unconfirmed:
+            return "Lost the connection at the last step, so Lore can't tell yet whether your account was deleted. Try again when you're back online."
+        case .sessionExpired:
+            return "Your session has expired. Log out, log back in, then try again."
+        case .notAvailable:
+            return "Deleting accounts isn't switched on yet. Nothing was deleted."
+        case .filesRemain:
+            return "Couldn't delete all your photos, so your account is still here. Try again."
+        case .offline(let filesRemoved):
+            return filesRemoved
+                ? "Lost the connection partway. Some photos are gone, but your account is still here. Try again to finish."
+                : "No connection. Nothing was deleted. Try again."
+        case .failed(let filesRemoved):
+            return filesRemoved
+                ? "Couldn't finish deleting your account. Some photos are gone, but your account is still here. Try again."
+                : "Couldn't delete your account, so nothing was deleted. Try again."
+        }
+    }
+}
+
 /// Builds the local database from the server's nights and nested stops.
 /// Nights sort by `rank_index` (missing last, then `created_at`). Stops in each
 /// category sort by `category_rank` (missing last, then `sort_order`, then id).
@@ -194,7 +260,8 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
             let sBucket = s.bucket.flatMap { Bucket(rawValue: $0.lowercased()) }
             db.items[sid] = Venue(id: sid, name: s.name, category: category, eveningId: n.id,
                                   bucket: sBucket, subtype: s.subtype, area: s.area, price: nil,
-                                  timeMinutes: s.timeMinutes)
+                                  timeMinutes: s.timeMinutes,
+                                  latitude: s.latitude, longitude: s.longitude)
             if s.highlight { db.highlights.insert(sid) }
             perCategory[category, default: []].append(
                 StopKey(id: sid, rank: s.categoryRank, sort: s.sortOrder ?? i))
@@ -227,6 +294,65 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
 struct SBFollowRow: Codable {
     let followingId: String
     enum CodingKeys: String, CodingKey { case followingId = "following_id" }
+}
+
+/// A Lore account the signed-in user follows: who the tag picker offers, and
+/// who a night's tag row shows.
+struct SBFriend: Codable, Identifiable, Hashable {
+    let id: String
+    let username: String
+    let displayName: String?
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case id, username
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+    }
+}
+
+/// A `night_tags` row with the tagged account embedded.
+struct SBNightTagRow: Decodable {
+    let nightId: String
+    let stopId: String?
+    let tagged: SBFriend?
+    enum CodingKeys: String, CodingKey {
+        case tagged
+        case nightId = "night_id"
+        case stopId = "stop_id"
+    }
+}
+
+/// A friend tag waiting for its night to reach the server. `stopIndex` is the
+/// stop's position in the night (its `sort_order`), nil for the whole night.
+struct PendingNightTag {
+    let taggedUserId: String
+    let stopIndex: Int?
+}
+
+/// Tags the add flow stages for a night just before `AppModel.commit`.
+/// `syncNight` takes them once it has inserted that night.
+final class NightTagQueue {
+    static let shared = NightTagQueue()
+    private init() {}
+
+    private let lock = NSLock()
+    private var pending: [String: [PendingNightTag]] = [:]
+
+    func stage(_ tags: [PendingNightTag], nightId: String) {
+        lock.lock(); defer { lock.unlock() }
+        pending[nightId] = tags.isEmpty ? nil : tags
+    }
+
+    func take(nightId: String) -> [PendingNightTag] {
+        lock.lock(); defer { lock.unlock() }
+        return pending.removeValue(forKey: nightId) ?? []
+    }
+}
+
+/// One entry from Storage's batch sign endpoint.
+private struct SBSignedURL: Decodable {
+    let path: String?
+    let signedURL: String?
 }
 
 /// One row of the signed-in user's want-to-do list. A saved place uses the venue
@@ -285,6 +411,38 @@ func normalizedPlaceName(_ name: String) -> String {
     name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
+/// How to read the JSON body of `username_is_available`.
+/// Only a JSON boolean is an answer. A missing function or any other body must not
+/// be reported as "already taken", or every name looks taken and sign-up never proceeds.
+enum UsernameAvailability: Equatable {
+    case available
+    case taken
+    case unreadable
+}
+
+func usernameAvailability(fromRPCBody data: Data) -> UsernameAvailability {
+    guard let available = try? JSONDecoder().decode(Bool.self, from: data) else {
+        return .unreadable
+    }
+    return available ? .available : .taken
+}
+
+/// Shown when the username RPC itself is missing. Sign-up stops; no account is created.
+let usernameCheckUnavailableMessage =
+    "Sign-up can't check usernames right now. Nothing was created. Try again in a few minutes."
+
+/// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
+func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
+    switch availability {
+    case .available:
+        return nil
+    case .taken:
+        return "Username '\(username)' is already taken."
+    case .unreadable:
+        return "We couldn't check that username. Nothing was created. Try again."
+    }
+}
+
 // MARK: - API Client
 
 final class SupabaseAPI {
@@ -318,11 +476,14 @@ final class SupabaseAPI {
 
     enum Err: LocalizedError {
         case api(String)
+        /// PostgREST couldn't find the table (PGRST205), e.g. a migration that
+        /// hasn't been applied yet.
+        case missingTable(String)
         /// An HTTP error reply, with the PostgREST / Postgres error code when the body had one.
         case http(status: Int, code: String?, message: String)
         var errorDescription: String? {
             switch self {
-            case .api(let m): return m
+            case .api(let m), .missingTable(let m): return m
             case .http(_, _, let m): return m
             }
         }
@@ -332,7 +493,17 @@ final class SupabaseAPI {
             if case .http(_, let code, _) = self { return code == "42703" || code == "PGRST204" }
             return false
         }
+        /// PostgREST has no function with this name and argument (PGRST202), or Postgres
+        /// reports the function itself is undefined (42883).
+        var isMissingUsernameCheck: Bool {
+            guard case .http(let status, let code, let message) = self else { return false }
+            if code == "PGRST202" || code == "42883" { return true }
+            return status == 404 && message.localizedCaseInsensitiveContains("username_is_available")
+        }
     }
+
+    /// True for ids a Postgres uuid column accepts. IDGen's "id1001" is not one.
+    static func isUUID(_ id: String) -> Bool { UUID(uuidString: id) != nil }
 
     // MARK: HTTP
 
@@ -364,6 +535,7 @@ final class SupabaseAPI {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
+            if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
         return data
@@ -404,21 +576,29 @@ final class SupabaseAPI {
         let isDevCode = false
         #endif
 
-        var inviterId: String? = nil
         if !isDevCode {
             guard try await validateInviteCode(codeUsed) else {
                 throw Err.api("That invite code isn't valid. Ask a friend for theirs.")
             }
-            let inviterData = try await call("/rest/v1/rpc/inviter_for_code", method: "POST",
-                                             body: ["code": codeUsed], authd: false)
-            inviterId = try? JSONDecoder().decode(String.self, from: inviterData)
         }
 
-        let check = try await call("/rest/v1/users",
-                                   params: ["username": "eq.\(username)", "select": "id"], authd: false)
-        struct IdOnly: Codable { let id: String }
-        if let rows = try? decode([IdOnly].self, check), !rows.isEmpty {
-            throw Err.api("Username '\(username)' is already taken.")
+        // The users table is closed to anonymous reads; ask the server instead.
+        // Argument name is `name` and the body is a JSON boolean. A missing function
+        // used to surface as a raw server error, and a non-boolean body was reported
+        // as "already taken", so no username could get through.
+        let availData: Data
+        do {
+            availData = try await call("/rest/v1/rpc/username_is_available", method: "POST",
+                                       body: ["name": username], authd: false)
+        } catch let error as Err {
+            if error.isMissingUsernameCheck {
+                throw Err.api(usernameCheckUnavailableMessage)
+            }
+            throw error
+        }
+        let availability = usernameAvailability(fromRPCBody: availData)
+        if let message = usernameAvailabilityMessage(availability, username: username) {
+            throw Err.api(message)
         }
 
         let data = try await call("/auth/v1/signup", method: "POST",
@@ -426,52 +606,240 @@ final class SupabaseAPI {
         let auth = try decode(SBAuthResponse.self, data)
         save(auth, username: username)
 
-        let myCode = generateInviteCode(username)
-        var profile: [String: Any] = ["id": auth.user.id, "username": username, "invite_code": myCode]
-        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
-        _ = try await call("/rest/v1/users", method: "POST", body: profile, prefer: "return=minimal")
-
-        // Record the invite relationship.
-        var inviteRow: [String: Any] = ["invitee_id": auth.user.id, "code_used": codeUsed]
-        if let inv = inviterId { inviteRow["inviter_id"] = inv }
-        _ = try? await call("/rest/v1/invites", method: "POST", body: inviteRow, prefer: "return=minimal")
-
-        // Auto-follow the inviter both ways for an instant connection.
-        if let inv = inviterId {
-            _ = try? await call("/rest/v1/follows", method: "POST",
-                                body: ["follower_id": auth.user.id, "following_id": inv],
-                                prefer: "return=minimal")
+        // The server looks up the inviter, records the invite, and makes us follow
+        // the inviter. It must run before the profile insert: the database rejects
+        // a profile with no invite row. Debug LOREDEV skips this, so that profile
+        // insert fails once the server trigger is in place.
+        if !isDevCode {
+            let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
+                                          body: ["code": codeUsed])
+            guard (try? decode(Bool.self, redeemed)) == true else {
+                throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
+            }
         }
-        UserDefaults.standard.set(myCode, forKey: kInviteCode)
+
+        // The server replaces invite_code with its own long random code; cache that one.
+        var profile: [String: Any] = ["id": auth.user.id, "username": username,
+                                      "invite_code": generateInviteCode(username)]
+        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
+        let created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
+                                     body: profile, prefer: "return=representation")
+        struct CodeOnly: Codable { let invite_code: String? }
+        if let code = (try? decode([CodeOnly].self, created))?.first?.invite_code {
+            UserDefaults.standard.set(code, forKey: kInviteCode)
+        }
     }
 
     private let kInviteCode = "sb.invite"
     var myInviteCode: String? { UserDefaults.standard.string(forKey: kInviteCode) }
 
+    /// Always asks the server; falls back to the cached code only if that request fails.
     func fetchMyInviteCode() async -> String? {
-        if let c = myInviteCode { return c }
         guard let uid = userId else { return nil }
-        let data = try? await call("/rest/v1/users",
-                                   params: ["id": "eq.\(uid)", "select": "invite_code"])
         struct CodeOnly: Codable { let invite_code: String? }
-        if let d = data, let code = (try? decode([CodeOnly].self, d))?.first?.invite_code {
-            UserDefaults.standard.set(code, forKey: kInviteCode)
+        do {
+            let data = try await call("/rest/v1/users",
+                                      params: ["id": "eq.\(uid)", "select": "invite_code"])
+            let code = try decode([CodeOnly].self, data).first?.invite_code
+            if let c = code {
+                UserDefaults.standard.set(c, forKey: kInviteCode)
+            } else {
+                UserDefaults.standard.removeObject(forKey: kInviteCode)
+            }
             return code
+        } catch {
+            return myInviteCode
         }
-        return nil
     }
 
     func signIn(email: String, password: String) async throws {
         let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
-        let pd = try await call("/rest/v1/users", params: ["id": "eq.\(auth.user.id)", "select": "username"])
+        // Store the token before reading users: that table no longer answers anon requests.
+        save(auth, username: email)
+        let pd: Data
+        do {
+            pd = try await call("/rest/v1/users", params: ["id": "eq.\(auth.user.id)", "select": "username"])
+        } catch {
+            clearSession()
+            throw error
+        }
         struct UsernameOnly: Codable { let username: String }
         let username = (try? decode([UsernameOnly].self, pd))?.first?.username ?? email
         save(auth, username: username)
     }
 
+    // MARK: Delete account
+
+    /// One Storage file in the signed-in account's own folder.
+    private struct SBAccountFile: Decodable, Equatable {
+        let bucketId: String
+        let name: String
+        enum CodingKeys: String, CodingKey {
+            case name
+            case bucketId = "bucket_id"
+        }
+    }
+
+    /// Permanently deletes the signed-in account on the server. The `delete_my_account` database
+    /// function does the deleting, and can only ever touch the caller's own account; the app has no
+    /// key that could delete anyone. See docs/delete-account.md.
+    ///
+    /// 1. Dry run. The function runs every delete and undoes it. An account that can't be deleted
+    ///    (expired session, migration not applied, a table still pointing at it) stops here with
+    ///    nothing touched.
+    /// 2. Files. SQL can't remove Storage objects, so the account's own files (avatars, night and
+    ///    stop photos, saved cards) go through the Storage API, as this user.
+    /// 3. The real call. Every row and then the login, in one transaction. It refuses while any
+    ///    file is left, so an account is never deleted with photos left behind.
+    ///
+    /// Throws `DeleteAccountError`. The stored session is left alone: the caller clears this phone
+    /// once this returns.
+    func deleteAccount() async throws {
+        guard isLoggedIn else { throw DeleteAccountError.sessionExpired }
+        await refreshSession()
+        var filesRemoved = false
+        do {
+            _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": true])
+
+            // The list is capped per reply, so ask again until it comes back empty.
+            var previous: [SBAccountFile]? = nil
+            var passes = 0
+            while true {
+                let data = try await call("/rest/v1/rpc/list_my_account_files", method: "POST",
+                                          body: [String: Any]())
+                let files = try decode([SBAccountFile].self, data)
+                if let before = previous, before != files { filesRemoved = true }
+                if files.isEmpty { break }
+                // A whole pass that changed nothing means Storage is refusing. Stop instead of looping.
+                passes += 1
+                guard files != previous, passes <= 200 else { throw DeleteAccountError.filesRemain }
+                for (bucket, group) in Dictionary(grouping: files, by: { $0.bucketId }) {
+                    let path = bucket.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? bucket
+                    for names in chunked(group.map { $0.name }, size: 100) {
+                        // "prefixes" are whole object names here, not prefixes.
+                        let reply: Data
+                        do {
+                            reply = try await call("/storage/v1/object/\(path)", method: "DELETE",
+                                                   body: ["prefixes": names])
+                        } catch {
+                            // No reply, or a server error partway, is not "nothing happened":
+                            // Storage may already have removed some of these. Only a plain refusal
+                            // (4xx) is sure to have removed none, so only then can the message
+                            // still say nothing was deleted.
+                            var unclear = error is URLError
+                            if case .http(let status, _, _)? = error as? Err, status >= 500 { unclear = true }
+                            if unclear { filesRemoved = true }
+                            throw error
+                        }
+                        if let removed = (try? JSONSerialization.jsonObject(with: reply)) as? [Any],
+                           !removed.isEmpty {
+                            filesRemoved = true
+                        }
+                    }
+                }
+                previous = files
+            }
+
+            do {
+                _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": false])
+            } catch {
+                // An error the database itself sent back means the transaction rolled back.
+                if case .http(_, .some(_), _)? = error as? Err { throw error }
+                // Anything else (dropped connection, timeout, gateway error) can arrive after the
+                // delete already went through. Ask before telling anyone their account is still here.
+                switch await accountStillExists() {
+                case .some(false): return
+                case .some(true): throw error
+                case .none: throw DeleteAccountError.unconfirmed
+                }
+            }
+        } catch let error as DeleteAccountError {
+            throw error
+        } catch {
+            throw deleteAccountError(error, filesRemoved: filesRemoved)
+        }
+    }
+
+    /// Whether the signed-in account's profile row is still there. Nil when the server can't be
+    /// asked. A person can always read their own row, so an empty answer means it is gone.
+    private func accountStillExists() async -> Bool? {
+        guard let uid = userId,
+              let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "id"]),
+              let rows = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return nil }
+        return !rows.isEmpty
+    }
+
+    private func deleteAccountError(_ error: Error, filesRemoved: Bool) -> DeleteAccountError {
+        if error is URLError { return .offline(filesRemoved: filesRemoved) }
+        if case .http(let status, let code, _)? = error as? Err {
+            // PGRST301/303: the token is expired or not accepted.
+            if status == 401 || code == "PGRST301" || code == "PGRST303" { return .sessionExpired }
+            // PGRST202: no such function, so the migration hasn't been applied.
+            if code == "PGRST202" { return .notAvailable }
+            // LORE1 is raised by delete_my_account while Storage still has this account's files.
+            if code == "LORE1" { return .filesRemain }
+        }
+        return .failed(filesRemoved: filesRemoved)
+    }
+
+    /// Swaps the stored refresh token for a new session, if it can. Nothing else in the app
+    /// refreshes yet, and an access token lasts about an hour, so without this the delete would
+    /// fail for anyone who logged in earlier than that. If the swap fails, the delete goes ahead
+    /// with the token already stored and reports an expired session itself.
+    private func refreshSession() async {
+        guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
+              let uid = userId, let username = storedUsername else { return }
+        guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                         body: ["refresh_token": token], authd: false),
+              let auth = try? decode(SBAuthResponse.self, data),
+              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return }
+        save(auth, username: username)
+    }
+
     // MARK: Nights + Stops
+
+    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async {
+        guard !tags.isEmpty else { return }
+        // `night_tags.night_id` is a uuid. IDGen's "id1001" nights can't be
+        // referenced, so their tags stay on the local night only.
+        guard SupabaseAPI.isUUID(nightId) else { return }
+        var stopIds: [Int: String] = [:]
+        if tags.contains(where: { $0.stopIndex != nil }) {
+            guard let ids = try? await stopIdsBySortOrder(nightId: nightId) else { return }
+            stopIds = ids
+        }
+        var seen = Set<String>()
+        var rows: [[String: Any]] = []
+        for t in tags {
+            var stopId: String? = nil
+            if let i = t.stopIndex {
+                guard let sid = stopIds[i] else { continue }   // that stop never reached the server
+                stopId = sid
+            }
+            guard seen.insert("\(t.taggedUserId)|\(stopId ?? "")").inserted else { continue }
+            // Same keys on every row (stop_id null for the whole night): PostgREST
+            // wants uniform objects in a bulk insert.
+            var row: [String: Any] = ["night_id": nightId, "tagged_user_id": t.taggedUserId, "tagged_by": uid]
+            if let sid = stopId { row["stop_id"] = sid } else { row["stop_id"] = NSNull() }
+            rows.append(row)
+        }
+        guard !rows.isEmpty else { return }
+        _ = try? await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
+    }
+
+    /// Server ids of a night's stops, keyed by `sort_order` (their position in the night).
+    private func stopIdsBySortOrder(nightId: String) async throws -> [Int: String] {
+        let data = try await call("/rest/v1/stops",
+                                  params: ["night_id": "eq.\(nightId)", "select": "id,sort_order"])
+        struct StopIdRow: Decodable { let id: String; let sort_order: Int? }
+        var out: [Int: String] = [:]
+        for r in try decode([StopIdRow].self, data) {
+            if let i = r.sort_order { out[i] = r.id }
+        }
+        return out
+    }
 
     private static let rankingKeys = ["bucket", "rank_index", "category_rank"]
 
@@ -492,7 +860,7 @@ final class SupabaseAPI {
         do {
             _ = try await call(path, method: method, params: params, body: body, prefer: "return=minimal")
             return false
-        } catch Err.api(let msg) where isMissingRankingColumn(msg) {
+        } catch let err where isMissingRankingColumn(err.localizedDescription) {
             let stripped = stripRankingKeys(body)
             if let d = stripped as? [String: Any], d.isEmpty { return true }
             _ = try await call(path, method: method, params: params, body: stripped, prefer: "return=minimal")
@@ -506,6 +874,7 @@ final class SupabaseAPI {
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                    bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
+        let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
@@ -521,6 +890,7 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
             nightSaved = true
+            await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid)
 
             if !stops.isEmpty {
                 let sb: [[String: Any]] = stops.enumerated().map { i, s in
@@ -530,6 +900,10 @@ final class SupabaseAPI {
                                             "subtype": s.subtype.map { $0 as Any } ?? NSNull(),
                                             "area": s.area.map { $0 as Any } ?? NSNull(),
                                             "time_minutes": s.timeMinutes.map { $0 as Any } ?? NSNull()]
+                    if let lat = s.latitude, let lng = s.longitude {
+                        d["latitude"] = lat
+                        d["longitude"] = lng
+                    }
                     if !missing {
                         if let b = s.bucket { d["bucket"] = b.rawValue }
                         if let r = s.categoryRank { d["category_rank"] = r }
@@ -543,11 +917,25 @@ final class SupabaseAPI {
                             missing = true
                         }
                     } catch {
-                        throw NightSavedStopsFailedError(reason: error.localizedDescription)
+                        let rows = groups[key] ?? []
+                        if (error as? Err)?.isMissingColumn == true, rows.contains(where: { $0["latitude"] != nil }) {
+                            let plain = rows.map { row -> [String: Any] in
+                                var copy = row
+                                copy.removeValue(forKey: "latitude")
+                                copy.removeValue(forKey: "longitude")
+                                return copy
+                            }
+                            if try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: plain) {
+                                missing = true
+                            }
+                        } else {
+                            throw NightSavedStopsFailedError(reason: error.localizedDescription)
+                        }
                     }
                 }
             }
             let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
+            await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid)
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
                                          stopNames: stops.map { $0.name })
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
@@ -611,19 +999,28 @@ final class SupabaseAPI {
     func fetchMyLibrary() async throws -> MyLibrary {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let withRanks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
+            + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
+        let ranksOnly = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,bucket,category_rank)"
         let withoutRanks = "id,user_id,title,person,date,score,created_at,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes)"
         func params(_ select: String) -> [String: String] {
             ["user_id": "eq.\(uid)", "select": select, "order": "created_at.asc"]
         }
+        func missingColumn(_ error: Error) -> Bool {
+            (error as? Err)?.isMissingColumn == true || isMissingRankingColumn(error.localizedDescription)
+        }
         var available = true
         let data: Data
         do {
             data = try await call("/rest/v1/nights", params: params(withRanks))
-        } catch Err.api(let msg) where isMissingRankingColumn(msg) {
-            available = false
-            data = try await call("/rest/v1/nights", params: params(withoutRanks))
+        } catch let err where missingColumn(err) {
+            do {
+                data = try await call("/rest/v1/nights", params: params(ranksOnly))
+            } catch let err2 where missingColumn(err2) {
+                available = false
+                data = try await call("/rest/v1/nights", params: params(withoutRanks))
+            }
         }
         let nights = try decode([SBNight].self, data)
         return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available)
@@ -631,34 +1028,215 @@ final class SupabaseAPI {
 
     // MARK: Feed
 
-    /// The default select embeds `night_photos(url)`. `stopPhotos: true` asks for
-    /// `night_photos(url,stop_id)` for the per-stop strips; while that column is missing the whole
-    /// request fails with 42703. Any error reply to that select falls back to the default select, so
-    /// the feed never depends on the migration.
-    func fetchFeed(stopPhotos: Bool = false) async throws -> [SBNight] {
+    static let feedPageSize = 20
+
+    /// Richest select first. A page steps down when PostgREST rejects one, so a database
+    /// without `night_tags` or `night_photos.stop_id` still serves the feed. Author names
+    /// are not embedded: `users` only returns the caller's own row, so they are filled
+    /// from `public_profiles` afterwards.
+    private static let feedSelects: [String] = [
+        "*,stops(*),night_photos(url,stop_id),night_tags(tagged_user_id)",
+        "*,stops(*),night_photos(url),night_tags(tagged_user_id)",
+        "*,stops(*),night_photos(url,stop_id)",
+        "*,stops(*),night_photos(url)",
+    ]
+
+    /// Index into `feedSelects` that page 0 settled on. Later pages start there.
+    private var feedSelectIndex = 0
+
+    /// Ids of the people the signed-in user follows. The user's own id is never included.
+    func fetchFollowedIds() async throws -> [String] {
         guard let uid = userId else { return [] }
-        let fd = try await call("/rest/v1/follows",
-                                params: ["follower_id": "eq.\(uid)", "select": "following_id"])
-        let follows = try decode([SBFollowRow].self, fd)
-        let ids = ([uid] + follows.map { $0.followingId }).joined(separator: ",")
-        func nights(_ photoSelect: String) async throws -> [SBNight] {
-            let data = try await call("/rest/v1/nights", params: [
-                "user_id": "in.(\(ids))",
-                "select": "*,stops(*),users(username),\(photoSelect)",
-                "order": "created_at.desc",
-                "limit": "50"
-            ])
-            return try decode([SBNight].self, data)
-        }
-        if stopPhotos && !stopColumnMissing {
+        let data = try await call("/rest/v1/follows",
+                                  params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        var seen: Set<String> = [uid]
+        return try decode([SBFollowRow].self, data)
+            .map { $0.followingId }
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// One page of nights posted by `followedIds`, newest first. The server filters on those ids.
+    func fetchFeed(followedIds: [String], offset: Int) async throws -> [SBNight] {
+        guard isLoggedIn, !followedIds.isEmpty else { return [] }
+        var params = [
+            "user_id": "in.(\(followedIds.joined(separator: ",")))",
+            "order": "created_at.desc,id.desc",
+            "limit": "\(SupabaseAPI.feedPageSize)",
+            "offset": "\(offset)",
+            "night_photos.order": "created_at.asc",
+        ]
+        var index = offset == 0 ? 0 : feedSelectIndex
+        var nights: [SBNight] = []
+        while true {
+            params["select"] = SupabaseAPI.feedSelects[index]
             do {
-                return try await nights("night_photos(url,stop_id)")
-            } catch let e as Err {
-                // Only a missing column is remembered; other errors try stop_id again next load.
-                if e.isMissingColumn { stopColumnMissing = true }
+                let data = try await call("/rest/v1/nights", params: params)
+                feedSelectIndex = index
+                nights = try decode([SBNight].self, data)
+                break
+            } catch let error where isFeedSchemaError(error) && index + 1 < SupabaseAPI.feedSelects.count {
+                index += 1
             }
         }
-        return try await nights("night_photos(url)")
+        await enrichFeed(&nights)
+        return nights
+    }
+
+    /// A select failed because a table, column, relationship, or grant is missing.
+    private func isFeedSchemaError(_ error: Error) -> Bool {
+        guard let e = error as? Err else { return false }
+        if case .missingTable = e { return true }
+        if case .http(_, let code, _) = e {
+            return ["PGRST200", "PGRST205", "PGRST204", "42P01", "42703", "42501"].contains(code ?? "")
+        }
+        return false
+    }
+
+    /// Fills author and tagged-friend names from `public_profiles`, then signs photo URLs.
+    private func enrichFeed(_ nights: inout [SBNight]) async {
+        var ids = Set(nights.map { $0.userId })
+        for night in nights {
+            for tag in night.nightTags ?? [] where tag.tagged == nil {
+                if let id = tag.taggedUserId { ids.insert(id) }
+            }
+        }
+        var profiles: [String: SBProfile] = [:]
+        if !ids.isEmpty,
+           let data = try? await call("/rest/v1/public_profiles", params: [
+               "id": "in.(\(ids.joined(separator: ",")))",
+               "select": "id,username,display_name,avatar_url"
+           ]),
+           let rows = try? decode([SBProfile].self, data) {
+            for row in rows { profiles[row.id.lowercased()] = row }
+        }
+        for i in nights.indices {
+            if let profile = profiles[nights[i].userId.lowercased()] {
+                nights[i].users = SBProfileSlim(username: profile.username, avatarUrl: profile.avatarUrl)
+            }
+            if var tags = nights[i].nightTags {
+                for t in tags.indices where tags[t].tagged == nil {
+                    if let id = tags[t].taggedUserId, let profile = profiles[id.lowercased()] {
+                        tags[t].tagged = SBProfileSlim(username: profile.username, avatarUrl: profile.avatarUrl)
+                    }
+                }
+                nights[i].nightTags = tags
+            }
+        }
+        let stored = nights.flatMap { $0.nightPhotos?.map { $0.url } ?? [] }
+        if !stored.isEmpty {
+            let resolved = await resolveNightPhotoURLs(stored)
+            for i in nights.indices {
+                nights[i].nightPhotos = nights[i].nightPhotos?.map {
+                    SBPhotoRow(url: resolved[$0.url] ?? $0.url, stopId: $0.stopId)
+                }
+            }
+        }
+    }
+
+    // MARK: Night photo URLs
+
+    private let nightPhotoBucket = "night-photos"
+
+    /// Night photo rows hold either a full Storage URL (older rows) or a bare path
+    /// like `<uid>/<nightId>/<file>.jpg`. Returns the object path, or nil for a
+    /// URL that isn't in the night-photos bucket.
+    private func nightPhotoPath(_ stored: String) -> String? {
+        let markers = ["/storage/v1/object/public/\(nightPhotoBucket)/",
+                       "/storage/v1/object/sign/\(nightPhotoBucket)/",
+                       "/storage/v1/object/authenticated/\(nightPhotoBucket)/",
+                       "/storage/v1/object/\(nightPhotoBucket)/"]
+        for m in markers {
+            if let r = stored.range(of: m) {
+                let rest = String(stored[r.upperBound...])
+                let path = rest.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+                    .first.map(String.init) ?? ""
+                return path.isEmpty ? nil : path
+            }
+        }
+        if stored.contains("://") { return nil }
+        var p = Substring(stored)
+        while p.hasPrefix("/") { p = p.dropFirst() }
+        if p.hasPrefix("\(nightPhotoBucket)/") { p = p.dropFirst(nightPhotoBucket.count + 1) }
+        return p.isEmpty ? nil : String(p)
+    }
+
+    /// The stored public URL, or the public URL for a stored path.
+    private func nightPhotoPublicURL(_ stored: String) -> String {
+        if stored.contains("://") { return stored }
+        guard let p = nightPhotoPath(stored) else { return stored }
+        return "\(base)/storage/v1/object/public/\(nightPhotoBucket)/\(p)"
+    }
+
+    private func absoluteStorageURL(_ s: String) -> String {
+        if s.hasPrefix("http") { return s }
+        if s.hasPrefix("/storage/v1") { return base + s }
+        return base + "/storage/v1" + (s.hasPrefix("/") ? s : "/" + s)
+    }
+
+    /// Maps each stored night-photo value to a signed URL (valid one hour).
+    /// Anything that can't be signed falls back to its public URL.
+    func resolveNightPhotoURLs(_ stored: [String]) async -> [String: String] {
+        let paths = Array(Set(stored.compactMap { nightPhotoPath($0) }))
+        var signed: [String: String] = [:]
+        if !paths.isEmpty,
+           let data = try? await call("/storage/v1/object/sign/\(nightPhotoBucket)", method: "POST",
+                                      body: ["expiresIn": 3600, "paths": paths] as [String: Any]),
+           let rows = try? decode([SBSignedURL].self, data) {
+            for (i, row) in rows.enumerated() {
+                guard let url = row.signedURL else { continue }
+                let key: String? = rows.count == paths.count ? paths[i] : row.path
+                if let k = key { signed[k] = absoluteStorageURL(url) }
+            }
+        }
+        var out: [String: String] = [:]
+        for s in stored {
+            out[s] = nightPhotoPath(s).flatMap { signed[$0] } ?? nightPhotoPublicURL(s)
+        }
+        return out
+    }
+
+    // MARK: Map
+
+    /// Nights for the places map, each with its stops and their coordinates.
+    /// `friends == false` is nights whose `user_id` is the signed-in user; `true` is nights
+    /// of the people they follow (`follows.follower_id = me`). Scoped by owner, newest 300
+    /// nights, never the whole `stops` table.
+    /// Throws an HTTP error whose `isMissingColumn` is true while the stop_coordinates migration is unapplied.
+    func fetchMapNights(friends: Bool) async throws -> [SBNight] {
+        guard let uid = userId else { return [] }
+        let owner: String
+        if friends {
+            let fd = try await call("/rest/v1/follows",
+                                    params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+            let ids = try decode([SBFollowRow].self, fd).map { $0.followingId }.filter { $0 != uid }
+            guard !ids.isEmpty else { return [] }
+            owner = "in.(\(ids.joined(separator: ",")))"
+        } else {
+            owner = "eq.\(uid)"
+        }
+        let data = try await call("/rest/v1/nights", params: [
+            "user_id": owner,
+            "select": "id,user_id,title,person,date,score,created_at,users(username),"
+                + "stops(name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
+            "order": "created_at.desc",
+            "limit": "300"
+        ])
+        return try decode([SBNight].self, data)
+    }
+
+    // MARK: Stats
+
+    /// Every night the signed-in user has logged, newest first, with its stops.
+    /// Feeds profile stats and the year in review; no photos, no author join.
+    func fetchMyNights() async throws -> [SBNight] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/nights", params: [
+            "user_id": "eq.\(uid)",
+            "select": "*,stops(*)",
+            "order": "date.desc",
+            "limit": "1000"
+        ])
+        return try decode([SBNight].self, data)
     }
 
     // MARK: Follows
@@ -686,11 +1264,73 @@ final class SupabaseAPI {
         return Set(rows.map { $0.followingId })
     }
 
+    // MARK: Friend tags
+
+    /// Accounts the signed-in user follows, for the tag picker: `follows`
+    /// first, then those users. Never the whole users table.
+    func fetchTaggableFriends() async throws -> [SBFriend] {
+        guard let uid = userId else { return [] }
+        let fd = try await call("/rest/v1/follows",
+                                params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        let follows = try decode([SBFollowRow].self, fd)
+        let ids = Array(Set(follows.map { $0.followingId })).filter { $0 != uid }
+        var friends: [SBFriend] = []
+        // In chunks so a long follow list can't overflow the URL.
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            let chunk = ids[start..<min(start + 100, ids.count)]
+            let data = try await call("/rest/v1/users", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,username,display_name,avatar_url"
+            ])
+            friends += try decode([SBFriend].self, data)
+        }
+        return friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
+    }
+
+    /// Friend tags on these nights, keyed by night id. A request of its own,
+    /// never part of `fetchFeed`. Ids that aren't uuids can't have server tags
+    /// and are skipped. Throws `Err.missingTable` until night_tags exists.
+    func fetchNightTags(nightIds: [String]) async throws -> [String: [NightTag]] {
+        let ids = nightIds.filter(SupabaseAPI.isUUID)
+        guard !ids.isEmpty else { return [:] }
+        let data = try await call("/rest/v1/night_tags", params: [
+            "night_id": "in.(\(ids.joined(separator: ",")))",
+            "select": "night_id,stop_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
+            "order": "created_at.asc"
+        ])
+        var out: [String: [NightTag]] = [:]
+        for row in try decode([SBNightTagRow].self, data) {
+            guard let friend = row.tagged else { continue }
+            out[row.nightId, default: []].append(NightTag(friend: friend, stopId: row.stopId))
+        }
+        return out
+    }
+
     func updateNight(id: String, title: String, person: String, date: String) async throws {
         _ = try await call("/rest/v1/nights", method: "PATCH",
                            params: ["id": "eq.\(id)"],
                            body: ["title": title, "person": person, "date": date],
                            prefer: "return=minimal")
+    }
+
+    // MARK: Push notifications
+
+    /// Stores this device's APNs token for the signed-in user. Goes through a
+    /// database function so a token last used by another account on this
+    /// device moves to this one. Throws until the device_tokens migration is applied.
+    func registerDeviceToken(_ token: String, environment: String) async throws {
+        _ = try await call("/rest/v1/rpc/register_device_token", method: "POST",
+                           body: ["p_token": token, "p_environment": environment])
+    }
+
+    /// Removes this device's token at log out. Takes the access token as an
+    /// argument because the session is cleared before this request runs.
+    func deleteDeviceToken(_ token: String, bearer: String) async {
+        var rq = URLRequest(url: makeURL("/rest/v1/device_tokens", params: ["token": "eq.\(token)"]))
+        rq.httpMethod = "DELETE"
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        _ = try? await URLSession.shared.data(for: rq)
     }
 
     // MARK: Want to do
@@ -861,13 +1501,16 @@ final class SupabaseAPI {
         return url
     }
 
-    /// Fetch photo URLs for a night.
+    /// Fetch photo URLs for a night: signed when possible, otherwise the public URL.
     func fetchNightPhotos(nightId: String) async throws -> [String] {
         let data = try await call("/rest/v1/night_photos",
                                   params: ["night_id": "eq.\(nightId)", "select": "url",
                                            "order": "created_at.asc"])
         struct UrlRow: Codable { let url: String }
-        return (try decode([UrlRow].self, data)).map { $0.url }
+        let stored = (try decode([UrlRow].self, data)).map { $0.url }
+        guard !stored.isEmpty else { return [] }
+        let resolved = await resolveNightPhotoURLs(stored)
+        return stored.map { resolved[$0] ?? $0 }
     }
 
     /// Uploads several photos for a night. Returns one message per failed photo.
@@ -1158,28 +1801,195 @@ final class SupabaseAPI {
 
     /// Given normalized phone numbers from the device's contacts, returns
     /// registered users whose phone matches — the basis for suggested friends.
+    /// The server matches exact numbers, excludes you, and never returns phones.
+    /// Results carry id, username, display_name and avatar_url only.
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
-        guard let uid = userId, !phones.isEmpty else { return [] }
-        // Supabase `in` filter; cap to avoid an over-long URL.
-        let capped = Array(phones.prefix(300))
-        let list = capped.map { "\"\($0)\"" }.joined(separator: ",")
-        let data = try await call("/rest/v1/users", params: [
-            "phone": "in.(\(list))",
-            "id": "neq.\(uid)",
-            "select": "id,username,phone,display_name,bio,avatar_url,taste_tags"
-        ])
-        return try decode([SBProfile].self, data)
+        guard userId != nil, !phones.isEmpty else { return [] }
+        // match_contacts only reads the first 300 numbers, and it never returns
+        // the phone itself. A long address book goes in batches so a friend who
+        // is already on Lore is not left looking like someone to invite.
+        let batchSize = 300
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for start in stride(from: 0, to: phones.count, by: batchSize) {
+            let batch = Array(phones[start..<min(start + batchSize, phones.count)])
+            let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
+                                      body: ["phones": batch])
+            for user in try decode([SBProfile].self, data) where seen.insert(user.id).inserted {
+                found.append(user)
+            }
+        }
+        return found
     }
 
     func searchUsers(_ query: String) async throws -> [SBProfile] {
         guard let uid = userId, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
-        let data = try await call("/rest/v1/users", params: [
+        let data = try await call("/rest/v1/public_profiles", params: [
             "username": "ilike.*\(query)*",
             "id": "neq.\(uid)",
-            "select": "id,username,phone",
+            "select": "id,username,display_name,avatar_url",
             "limit": "20"
         ])
         return try decode([SBProfile].self, data)
+    }
+}
+
+// MARK: - Likes + Comments
+//
+// Backed by `night_likes`, `night_comments` and the `night_social_summary` RPC from
+// supabase/migrations/20261208080000_night_likes_comments.sql. Until that file is
+// applied these calls throw, and callers leave the counts where they were.
+
+/// Like and comment totals for one night, as `night_social_summary` returns them.
+struct SBNightSocial: Decodable {
+    let nightId: String
+    let likeCount: Int
+    let commentCount: Int
+    let likedByMe: Bool
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case likeCount = "like_count"
+        case commentCount = "comment_count"
+        case likedByMe = "liked_by_me"
+    }
+}
+
+struct SBNightComment: Decodable, Identifiable {
+    let id: String
+    let nightId: String
+    let userId: String
+    let body: String
+    let createdAt: String
+    /// Not a column. Filled in after the fetch; nil when the author's profile can't be read.
+    var username: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case id, body
+        case nightId = "night_id"
+        case userId = "user_id"
+        case createdAt = "created_at"
+    }
+}
+
+extension SupabaseAPI {
+    /// The database allows 500 characters in a comment and counts them the way
+    /// `unicodeScalars` does, so that is what gets counted here too.
+    static let commentMaxLength = 500
+    /// `fetchComments` returns at most this many, the newest ones.
+    static let commentPageSize = 100
+    private static let commentColumns = "id,night_id,user_id,body,created_at"
+
+    /// Night ids on the server are UUIDs. Sample posts ("f1") and ids that only ever
+    /// lived on the device ("id1001") are not, and are never sent to these endpoints.
+    static func isServerNightId(_ id: String) -> Bool { UUID(uuidString: id) != nil }
+
+    /// Trimmed, and cut to what the database accepts.
+    static func clampedComment(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count > commentMaxLength else { return trimmed }
+        return String(String.UnicodeScalarView(trimmed.unicodeScalars.prefix(commentMaxLength)))
+    }
+
+    /// Like count, comment count and whether you liked it, for each night you can see.
+    func fetchNightSocial(nightIds: [String]) async throws -> [SBNightSocial] {
+        let ids = nightIds.filter { SupabaseAPI.isServerNightId($0) }
+        guard isLoggedIn, !ids.isEmpty else { return [] }
+        let data = try await call("/rest/v1/rpc/night_social_summary", method: "POST",
+                                  body: ["p_night_ids": ids])
+        return try decode([SBNightSocial].self, data)
+    }
+
+    /// Liking a night you already like is a no-op, not an error.
+    func likeNight(_ nightId: String) async throws {
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
+            throw Err.api("Couldn't save your like.")
+        }
+        _ = try await call("/rest/v1/night_likes", method: "POST",
+                           params: ["on_conflict": "night_id,user_id"],
+                           body: ["night_id": nightId, "user_id": uid],
+                           prefer: "resolution=ignore-duplicates,return=minimal")
+    }
+
+    func unlikeNight(_ nightId: String) async throws {
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
+            throw Err.api("Couldn't save your like.")
+        }
+        _ = try await call("/rest/v1/night_likes", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "user_id": "eq.\(uid)"])
+    }
+
+    /// A night's comments, oldest first, each with its author's username.
+    func fetchComments(nightId: String) async throws -> [SBNightComment] {
+        guard isLoggedIn, SupabaseAPI.isServerNightId(nightId) else { return [] }
+        // Newest page from the server, then flipped so the thread reads top to bottom.
+        let data = try await call("/rest/v1/night_comments", params: [
+            "night_id": "eq.\(nightId)",
+            "select": SupabaseAPI.commentColumns,
+            "order": "created_at.desc,id.desc",
+            "limit": "\(SupabaseAPI.commentPageSize)"
+        ])
+        let newestFirst = try decode([SBNightComment].self, data)
+        var comments = Array(newestFirst.reversed())
+        let names = await usernames(for: comments.map { $0.userId })
+        for i in comments.indices {
+            comments[i].username = names[comments[i].userId.lowercased()]
+        }
+        return comments
+    }
+
+    /// Posts a comment as the signed-in user and returns the saved row.
+    func addComment(nightId: String, body: String) async throws -> SBNightComment {
+        let text = SupabaseAPI.clampedComment(body)
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId), !text.isEmpty else {
+            throw Err.api("Couldn't send your comment.")
+        }
+        let data = try await call("/rest/v1/night_comments", method: "POST",
+                                  params: ["select": SupabaseAPI.commentColumns],
+                                  body: ["night_id": nightId, "user_id": uid, "body": text],
+                                  prefer: "return=representation")
+        guard var comment = try decode([SBNightComment].self, data).first else {
+            throw Err.api("Couldn't send your comment.")
+        }
+        comment.username = storedUsername
+        return comment
+    }
+
+    /// Deletes your own comment, or any comment on a night you own.
+    func deleteComment(id: String) async throws {
+        let data = try await call("/rest/v1/night_comments", method: "DELETE",
+                                  params: ["id": "eq.\(id)", "select": "id"],
+                                  prefer: "return=representation")
+        struct IdOnly: Decodable { let id: String }
+        // Row level security turns a delete you aren't allowed to make into
+        // "no rows deleted" rather than an error, so check something came back.
+        let deleted = try decode([IdOnly].self, data)
+        if deleted.isEmpty { throw Err.api("Couldn't delete that comment.") }
+    }
+
+    /// Usernames keyed by lowercased user id. Comments carry no embed of their author
+    /// (see the migration for why), so names are a second lookup.
+    private func usernames(for userIds: [String]) async -> [String: String] {
+        var names: [String: String] = [:]
+        var missing = Set(userIds.map { $0.lowercased() })
+        if let me = userId?.lowercased(), let mine = storedUsername, missing.remove(me) != nil {
+            names[me] = mine
+        }
+        struct NameRow: Decodable { let id: String; let username: String? }
+        // `users` answers for everyone today. Once ben/rls-policies is applied it only
+        // returns your own row and other people come from the `public_profiles` view,
+        // so ask each in turn for whoever is still missing.
+        for table in ["users", "public_profiles"] where !missing.isEmpty {
+            guard let data = try? await call("/rest/v1/\(table)", params: [
+                      "id": "in.(\(missing.joined(separator: ",")))",
+                      "select": "id,username"
+                  ]),
+                  let rows = try? decode([NameRow].self, data) else { continue }
+            for row in rows {
+                guard let name = row.username else { continue }
+                names[row.id.lowercased()] = name
+                missing.remove(row.id.lowercased())
+            }
+        }
+        return names
     }
 }
 
@@ -1379,6 +2189,16 @@ final class StopPhotoUploads: ObservableObject {
     func discard(nightId: String) {
         guard !busyNights.contains(nightId) else { return }
         forget(Set(pending(for: nightId).map { $0.id }))
+    }
+
+    /// The account was deleted: drops every waiting photo and its file, busy or not. An upload
+    /// still in flight finds nothing left to update.
+    func removeAll() {
+        items = []
+        fresh = [:]
+        busyNights = []
+        again = []
+        try? FileManager.default.removeItem(at: folder)
     }
 
     /// JPEG bytes for a photo, from this run's memory or from disk.

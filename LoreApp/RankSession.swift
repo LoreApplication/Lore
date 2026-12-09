@@ -13,6 +13,9 @@ struct StopDraft: Identifiable {
     /// Minutes since midnight for where this stop falls on the night's timeline.
     /// Defaults are spread across a typical evening and can be dragged.
     var timeMinutes: Int = 20 * 60
+    /// Where the place is, once MapKit has resolved it. Nil until then, and for names that never resolve.
+    var latitude: Double? = nil
+    var longitude: Double? = nil
     /// Photos picked for this stop, already shrunk for upload (at most 6).
     var photos: [UIImage] = []
     var id: String { tmpId }
@@ -123,7 +126,8 @@ final class RankSession: ObservableObject {
             let id = IDGen.next()
             work.items[id] = Venue(id: id, name: s.name, category: s.category, eveningId: eveningId,
                                     bucket: nil, subtype: s.subtype, area: s.area, price: s.price,
-                                    timeMinutes: s.timeMinutes)
+                                    timeMinutes: s.timeMinutes,
+                                    latitude: s.latitude, longitude: s.longitude)
             if s.highlight { work.highlights.insert(id) }
             newStops.append((id, s.category))
             stopIds.append(id)

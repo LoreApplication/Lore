@@ -34,7 +34,7 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 | `border` | `#E3DBD1` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
 | `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
 | `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
-| `accentWash` | `#F8E6EA` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
+| `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
 | `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
 | `background` | `#F3EEE6` | `#12100E` | Page | Root shell, sheets, flows, login, and the morning debrief. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
 | `loved` | `#1F6B45` | `#8FCBAA` | Loved scores | The "Loved it" band only. Never a button, link, or icon that is not a score. |

@@ -157,12 +157,16 @@ final class SafetyAndListHelpersTests: XCTestCase {
         XCTAssertEqual(normalizedPlaceName(""), "")
     }
 
-    func testSavingASampleNightNeverSendsItsId() {
-        var post = FEED[0]
-        post.nightId = "5f0e8c2a-3b1d-4c8e-9f7a-2d6b1e4c9a01"
-        XCTAssertNil(WantToTryDraft.night(post, isSample: true).sourceNightId)
-        let real = WantToTryDraft.night(post, isSample: false)
-        XCTAssertEqual(real.sourceNightId, post.nightId)
-        XCTAssertEqual(real.placeName, post.title)
+    func testSavingANightSendsItsIdUnderItsTitle() {
+        var post = FeedPost(id: "5f0e8c2a-3b1d-4c8e-9f7a-2d6b1e4c9a01", who: "w", initials: "W",
+                            when: "", title: "Tacos, then the rooftop", person: "p", score: 0,
+                            stops: [], rankContext: "", comments: 0)
+        post.nightId = post.id
+        let draft = WantToTryDraft.night(post)
+        XCTAssertEqual(draft.sourceNightId, post.nightId)
+        XCTAssertEqual(draft.placeName, post.title)
+
+        post.nightId = nil
+        XCTAssertNil(WantToTryDraft.night(post).sourceNightId, "no night id, nothing to send")
     }
 }

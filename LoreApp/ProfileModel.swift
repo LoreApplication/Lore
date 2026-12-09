@@ -13,20 +13,33 @@ final class ProfileModel: ObservableObject {
     @Published var bio = ""
     @Published var avatarUrl: String? = nil
     @Published var tasteTags: [String] = []
-    @Published var loaded = false
+    /// True once the server has answered. Until then the fields are blanks, not the profile.
+    @Published private(set) var loaded = false
 
+    /// What Save shows while the profile hasn't loaded. Saving then would replace the real name,
+    /// bio and tags with the blank fields.
+    static let notLoadedMessage =
+        "Your profile hasn't loaded yet, so saving now could erase it. Check your connection, then close this and open it again."
+
+    /// Tries again on the next call when it fails (offline, a timeout), instead of leaving blanks
+    /// that a Save would write over the real profile.
     func load() async {
         guard !loaded else { return }
-        if let p = try? await SupabaseAPI.shared.fetchMyProfile() {
-            displayName = p.displayName ?? ""
-            bio = p.bio ?? ""
-            avatarUrl = p.avatarUrl
-            tasteTags = p.tasteTags ?? []
+        do {
+            if let p = try await SupabaseAPI.shared.fetchMyProfile() {
+                displayName = p.displayName ?? ""
+                bio = p.bio ?? ""
+                avatarUrl = p.avatarUrl
+                tasteTags = p.tasteTags ?? []
+            }
+            loaded = true
+        } catch {
+            // Fields stay as they are; `loaded` stays false so Save refuses and the next load retries.
         }
-        loaded = true
     }
 
     func save() async -> String? {
+        guard loaded else { return Self.notLoadedMessage }
         do {
             try await SupabaseAPI.shared.updateProfile(
                 displayName: displayName.isEmpty ? nil : displayName,

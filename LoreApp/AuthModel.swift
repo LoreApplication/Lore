@@ -101,8 +101,23 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
+        clearSignedInDeviceState()
         isLoggedIn = false
         currentUsername = ""
+    }
+
+    /// Phone state that belongs to whoever was signed in. Without this, the next person to sign
+    /// in on this phone would get the previous account's detected visit in their morning debrief
+    /// ("Log your night at …", with that account's place and time), visit detection would keep
+    /// running while nobody is signed in, and a prefilled night date would carry over.
+    /// Kept on purpose: a pending invite code (an invite link opened on this phone is for whoever
+    /// signs up next, e.g. a friend after you log out) and pending photo uploads (they belong to
+    /// the previous account's own nights and resume when that account signs back in).
+    @MainActor
+    func clearSignedInDeviceState() {
+        LocationManager.shared.stopMonitoring()
+        LocationManager.shared.clearPending()
+        prefillNightDate = nil
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -127,9 +142,9 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.clearSession()
         // Photos still waiting to upload, and their files on disk.
         StopPhotoUploads.shared.removeAll()
-        // A detected visit waiting for the morning debrief.
-        LocationManager.shared.stopMonitoring()
-        LocationManager.shared.clearPending()
+        // A detected visit waiting for the morning debrief, visit detection, and a
+        // prefilled night date.
+        clearSignedInDeviceState()
         // Photos and avatars the image loader kept.
         URLCache.shared.removeAllCachedResponses()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
@@ -138,7 +153,6 @@ final class AuthModel: ObservableObject {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
         pendingInviteCode = ""
-        prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
         // nights, profile and lists that RootView owned.
         isLoggedIn = false

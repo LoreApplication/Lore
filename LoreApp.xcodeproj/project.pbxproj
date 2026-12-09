@@ -71,6 +71,8 @@
 		EDTST0022FF7600100395BE1 /* EditNightStopSaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */; };
 		USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */; };
 		INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */; };
+		SESHND022FF7600100395BE1 /* SessionHandoffTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = SESHND012FF7600100395BE1 /* SessionHandoffTests.swift */; };
+		INVPRS022FF7600100395BE1 /* InviteCodeParsingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = INVPRS012FF7600100395BE1 /* InviteCodeParsingTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -152,6 +154,8 @@
 		EDTST0012FF7600100395BE1 /* EditNightStopSaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditNightStopSaveTests.swift; sourceTree = "<group>"; };
 		USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsernameAvailabilityTests.swift; sourceTree = "<group>"; };
 		INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteLinkTests.swift; sourceTree = "<group>"; };
+		SESHND012FF7600100395BE1 /* SessionHandoffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionHandoffTests.swift; sourceTree = "<group>"; };
+		INVPRS012FF7600100395BE1 /* InviteCodeParsingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteCodeParsingTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -240,6 +244,8 @@
 				USRCHK012FF7600100395BE1 /* UsernameAvailabilityTests.swift */,
 				CB3700020000000000000003 /* LeaderboardTests.swift */,
 				INVLNK012FF7600100395BE1 /* InviteLinkTests.swift */,
+				SESHND012FF7600100395BE1 /* SessionHandoffTests.swift */,
+				INVPRS012FF7600100395BE1 /* InviteCodeParsingTests.swift */,
 			);
 			path = LoreAppTests;
 			sourceTree = "<group>";
@@ -447,6 +453,8 @@
 				USRCHK022FF7600100395BE1 /* UsernameAvailabilityTests.swift in Sources */,
 				CB3700010000000000000003 /* LeaderboardTests.swift in Sources */,
 				INVLNK022FF7600100395BE1 /* InviteLinkTests.swift in Sources */,
+				SESHND022FF7600100395BE1 /* SessionHandoffTests.swift in Sources */,
+				INVPRS022FF7600100395BE1 /* InviteCodeParsingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

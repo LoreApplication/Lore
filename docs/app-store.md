@@ -103,7 +103,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 ## Review-readiness checklist (Apple commonly checks)
 - [x] Public Privacy Policy URL live and matching the App Privacy answers (loreapplication.github.io/Lore/privacy.html).
 - [x] In-app **account deletion**: Profile → Settings (gear) → Delete account (`DeleteAccountView`, `delete_my_account`).
-- [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked users. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
+- [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked people. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
 - [ ] **Decide: reporting gaps.** Comments can't be reported in the app (`ModerationMenu` isn't on comment rows), and a friend's profile page has no Report or Block. Guideline 1.2 asks for a way to report objectionable content, and comments are user content. Either add the menu to comments and profiles before submission (`docs/report-block.md` → "For whoever adds comments" has the two lines), or accept the risk.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
 - [x] Clear permission usage strings: contacts, photos (read) and photos (add, for Save Image on share cards). No location permission and no background modes: the app doesn't use Core Location.
@@ -171,7 +171,7 @@ Suggested path: tap + to log a night with two stops, rank it ('Which was better?
 • Contacts are read only in Feed → Find Friends: first when you tap Sync contacts and allow access, then each time Find Friends opens. Only phone numbers are sent; they're matched on the server and not stored.
 • Photos come from the picker only when you add one to a stop. Saving a share card to Photos uses the add-only permission.
 • Notifications are offered from a card in the Feed (and in Find Friends once you follow someone), never at launch, and are only about people you follow.
-• Report and block: on a friend's night in the Feed, tap ••• → Report night or Block. In Find Friends, tap ••• next to a person → Report account or Block. Unblock in Profile → the gear button (Settings) → Blocked users. Reports are reviewed within 24 hours.
+• Report and block: on a friend's night in the Feed, tap ••• → Report night or Block. In Find Friends, tap ••• next to a person → Report account or Block. Unblock in Profile → the gear button (Settings) → Blocked people. Reports are reviewed within 24 hours.
 • Account deletion: Profile → the gear button (Settings) → Delete account, at the bottom."
 
 ---

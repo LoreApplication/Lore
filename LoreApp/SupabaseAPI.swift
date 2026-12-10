@@ -875,12 +875,40 @@ final class SupabaseAPI {
 
     // MARK: HTTP
 
-    private func makeURL(_ path: String, params: [String: String] = [:]) -> URL {
+    /// Internal, not private, so tests can check the query strings it builds.
+    func makeURL(_ path: String, params: [String: String] = [:]) -> URL {
         var c = URLComponents(string: base + path)!
         var items = c.queryItems ?? []
         items += params.map { URLQueryItem(name: $0.key, value: $0.value) }
-        if !items.isEmpty { c.queryItems = items }
+        if !items.isEmpty {
+            c.percentEncodedQueryItems = items.map {
+                URLQueryItem(name: Self.queryEncoded($0.name), value: $0.value.map(Self.queryEncoded))
+            }
+        }
         return c.url!
+    }
+
+    /// The bytes a query name or value may carry as they are: `CharacterSet.urlQueryAllowed`
+    /// without "&", "=", "+" and ";". Compared with the `URLComponents.queryItems` setter used
+    /// before, which already encoded "&", "=" and "#", only "+" and ";" change: PostgREST and
+    /// GoTrue read a bare "+" as a space and split on a bare ";", so they go as %2B and %3B.
+    /// PostgREST's own punctuation (`.`, `*`, `,`, `(`, `)`, `:`, `!`) stays readable.
+    private static let queryValueAllowed = Set(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$'()*,/:?@".utf8)
+
+    /// Percent-encodes every UTF-8 byte outside `queryValueAllowed` (uppercase hex, as
+    /// `addingPercentEncoding` does). Total: there is no unencoded fallback.
+    static func queryEncoded(_ text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.utf8.count)
+        for byte in text.utf8 {
+            if queryValueAllowed.contains(byte) {
+                out.unicodeScalars.append(Unicode.Scalar(byte))
+            } else {
+                out += String(format: "%%%02X", byte)
+            }
+        }
+        return out
     }
 
     /// `bearer` sends that token instead of the stored session's (the password-reset session).
@@ -2722,12 +2750,28 @@ final class SupabaseAPI {
         return found
     }
 
+    /// The PostgREST filter for usernames containing `query`, as typed. ILIKE treats `%` and `_`
+    /// as wildcards and `\` as its escape character, so each is escaped to match itself
+    /// ("a_b" must not find "axb"). PostgREST turns every `*` into `%`, and there is no way to
+    /// escape one, so a `*` is dropped rather than left to match anything. Nil when nothing is
+    /// left to search for. URL encoding is `makeURL`'s job.
+    static func usernameSearchFilter(_ query: String) -> String? {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0 != "*" }
+        guard !typed.isEmpty else { return nil }
+        var escaped = ""
+        for ch in typed {
+            if ch == "\\" || ch == "%" || ch == "_" { escaped.append("\\") }
+            escaped.append(ch)
+        }
+        return "ilike.*\(escaped)*"
+    }
+
     func searchUsers(_ query: String) async throws -> [SBProfile] {
-        guard let uid = userId, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        guard let uid = userId, let filter = Self.usernameSearchFilter(query) else { return [] }
         let perf = PerfSignpost.begin("search.users")
         defer { PerfSignpost.end(perf) }
         let data = try await call("/rest/v1/public_profiles", params: [
-            "username": "ilike.*\(query)*",
+            "username": filter,
             "id": "neq.\(uid)",
             "select": "id,username,display_name,avatar_url",
             "limit": "20"

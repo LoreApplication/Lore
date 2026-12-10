@@ -110,7 +110,9 @@ struct LogNightView: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PrimaryButton(title: "Rank this night →", disabled: !ready) {
-                if flow.title.trimmingCharacters(in: .whitespaces).isEmpty {
+                // A night name is one line: no newline is ever saved (see `singleLineText`).
+                flow.title = singleLineText(flow.title)
+                if flow.title.isEmpty {
                     flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
                 }
                 flow.phase = "rank"

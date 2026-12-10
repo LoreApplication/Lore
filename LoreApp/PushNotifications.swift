@@ -222,9 +222,9 @@ struct NotificationPrompt: View {
         if push.status == .notDetermined && !(dismissible && dismissed) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "bell").font(.system(size: 15)).foregroundColor(Theme.accent)
+                    Image(systemName: "bell").font(Theme.body).foregroundColor(Theme.accent)
                     Text("Hear when a friend logs a night or tags you in one.")
-                        .font(.system(size: 13.5)).foregroundColor(Theme.text)
+                        .font(Theme.caption).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 14) {
@@ -232,7 +232,7 @@ struct NotificationPrompt: View {
                         Task { await push.requestPermission() }
                     } label: {
                         Text("Turn on notifications")
-                            .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.onAccent)
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.onAccent)
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .background(Theme.accent).clipShape(Capsule())
                     }
@@ -241,12 +241,12 @@ struct NotificationPrompt: View {
                             dismissed = true
                         } label: {
                             Text("Not now")
-                                .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                         }
                     }
                 }
                 Text("Only about people you follow. Nothing else.")
-                    .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)

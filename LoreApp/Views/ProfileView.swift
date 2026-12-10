@@ -26,16 +26,18 @@ struct ProfileView: View {
                            size: 64)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.displayName.isEmpty ? auth.currentUsername : profile.displayName)
-                        .font(.system(size: 22, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+                        .font(Theme.score).foregroundColor(Theme.text)
                     Text("@\(auth.currentUsername)")
-                        .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
-                        .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 Spacer()
                 Button(action: { showEdit = true }) {
                     Image(systemName: "pencil")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(Theme.body.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -44,7 +46,9 @@ struct ProfileView: View {
                 // Blocked users, Log out, Delete account and the rest live in Settings.
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(Theme.body.weight(.semibold))
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .foregroundColor(Theme.accent)
                         .frame(width: 36, height: 36)
                         .background(Theme.accentWash).clipShape(Circle())
@@ -55,7 +59,7 @@ struct ProfileView: View {
 
             if !profile.bio.isEmpty {
                 Text(profile.bio)
-                    .font(.system(size: 13.5)).foregroundColor(Theme.text)
+                    .font(Theme.caption).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, profile.tasteTags.isEmpty ? 20 : 10)
             }
@@ -64,7 +68,7 @@ struct ProfileView: View {
                 WrapHStack(spacing: 6) {
                     ForEach(profile.tasteTags, id: \.self) { tag in
                         Text(tag)
-                            .font(.system(size: 11.5, weight: .medium)).foregroundColor(Theme.accent)
+                            .font(Theme.caption).foregroundColor(Theme.accent)
                             .padding(.horizontal, 10).padding(.vertical, 5)
                             .background(Theme.accentWash).clipShape(Capsule())
                     }
@@ -143,9 +147,9 @@ struct ProfileView: View {
 
             if st.nightCount == 0 {
                 VStack(spacing: 8) {
-                    Image(systemName: "heart").font(.system(size: 26)).foregroundColor(Theme.border)
+                    Image(systemName: "heart").font(Theme.score).foregroundColor(Theme.border)
                     Text("No nights logged yet. Tap + to log your first.")
-                        .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -254,15 +258,17 @@ struct ProfileView: View {
         return Button(action: { showYear = true }) {
             HStack(spacing: 12) {
                 Image(systemName: "calendar")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.body.weight(.semibold))
+                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .foregroundColor(Theme.accent)
                     .frame(width: 36, height: 36)
                     .background(Theme.accentWash).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(String(year)) in review")
-                        .font(.system(size: 17, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+                        .font(Theme.title).foregroundColor(Theme.text)
                     HStack(spacing: 6) {
-                        Text(summary).font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                        Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         if history.isFirstLoad {
                             ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
                         }
@@ -270,7 +276,7 @@ struct ProfileView: View {
                 }
                 Spacer(minLength: 0)
                 Text("See it →")
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
+                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
             }
             .padding(14)
             .background(Theme.surface)
@@ -286,7 +292,7 @@ struct ProfileView: View {
     /// Rows bring 10 pt of their own padding, so a title above a row list passes a smaller `bottom`.
     private func sectionTitle(_ text: String, bottom: CGFloat = 12) -> some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+            .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             .padding(.top, 24).padding(.bottom, bottom)
     }
 
@@ -340,10 +346,10 @@ struct StatCard: View {
     var accent: Bool = false
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).font(.system(size: 16)).foregroundColor(Theme.accent)
-            Text(value).font(.system(size: 30, weight: .semibold, design: .serif)).foregroundColor(Theme.text)
+            Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
+            Text(value).font(Theme.display).foregroundColor(Theme.text)
                 .padding(.top, 4)
-            Text(sub ?? label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
+            Text(sub ?? label).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -427,23 +433,23 @@ struct RankedStatRow: View {
     let count: Int
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.textSecondary)
+            Text("\(index)").font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    (Text(title).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text) +
-                     Text(detail.map { " · \($0)" } ?? "").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary))
+                    (Text(title).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text) +
+                     Text(detail.map { " · \($0)" } ?? "").font(Theme.caption).foregroundColor(Theme.textSecondary))
                     if starred {
-                        Image(systemName: "star.fill").font(.system(size: 10)).foregroundColor(Theme.fine)
+                        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
                             .accessibilityLabel("Highlight")
                     }
                 }
                 if let sub = sub, !sub.isEmpty {
-                    Text(sub).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary).lineLimit(1)
+                    Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
-            Text("\(count)×").font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+            Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
         .padding(.vertical, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
@@ -461,7 +467,7 @@ struct StatBarRow<Lead: View>: View {
     var body: some View {
         HStack(spacing: 10) {
             lead()
-            Text(label).font(.system(size: 13)).foregroundColor(Theme.text)
+            Text(label).font(Theme.caption).foregroundColor(Theme.text)
                 .frame(width: labelWidth, alignment: .leading)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -473,7 +479,7 @@ struct StatBarRow<Lead: View>: View {
                 }
             }
             .frame(height: 8)
-            Text("\(count)").font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+            Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .frame(minWidth: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
@@ -508,7 +514,7 @@ struct CategoryBars: View {
                 let n = counts[cat] ?? 0
                 if n > 0 {
                     StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
-                        Image(systemName: cat.icon).font(.system(size: 15)).foregroundColor(Theme.accent)
+                        Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
                             .frame(width: 20)
                     }
                 }
@@ -523,11 +529,11 @@ struct HistoryStatusLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Couldn't load your full history. Showing what's on this device.")
-                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: { Task { await history.load() } }) {
                 Text("Try again")
-                    .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.accent)
+                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

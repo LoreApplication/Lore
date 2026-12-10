@@ -280,11 +280,23 @@ final class BBScreen {
         let fields = textInputs()
         if key == "#secure" { return fields.first { ($0 as? UITextField)?.isSecureTextEntry == true } }
         if key.hasPrefix("#"), let n = Int(key.dropFirst()) { return fields.indices.contains(n) ? fields[n] : nil }
-        return fields.first { v in
+        if let direct = fields.first(where: { v in
             let tf = v as? UITextField
             let ph = tf?.placeholder ?? tf?.attributedPlaceholder?.string ?? ""
-            return ph.contains(key) || (v.accessibilityLabel ?? "").contains(key)
+            return (!ph.isEmpty && ph.contains(key)) || (v.accessibilityLabel ?? "").contains(key)
+        }) { return direct }
+        // AppTextField draws its placeholder itself (prompt: Text("")) and puts the placeholder
+        // on the SwiftUI accessibility node: find that node, then the text view under it.
+        let nodes = elements().filter { $0.label.contains(key) || $0.value.contains(key) }
+        for node in nodes {
+            let c = CGPoint(x: node.frame.midX, y: node.frame.midY)
+            let frames = fields.map { ($0, $0.convert($0.bounds, to: nil)) }
+            if let hit = frames.first(where: { $0.1.insetBy(dx: -4, dy: -8).contains(c) }) { return hit.0 }
+            if let near = frames.min(by: { abs($0.1.midY - c.y) < abs($1.1.midY - c.y) }), abs(near.1.midY - c.y) < 40 {
+                return near.0
+            }
         }
+        return nil
     }
 
     func fieldText(_ key: String) -> String? {

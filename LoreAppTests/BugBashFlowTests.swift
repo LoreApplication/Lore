@@ -11,8 +11,9 @@ import LoreCore
 // this suite is a data collector for the "[Do not merge] Bug bash harness" PR. The only thing
 // that fails a test here is the harness itself breaking.
 
-/// The add flow's four steps, switched the way AddFlowView switches them, with the flow state in
-/// an object the test can read. AddFlowView keeps it in @State, which a test can't reach.
+/// The add flow's steps (one-screen log, rank, reveal, who was there), switched the way
+/// AddFlowView switches them, with the flow state in an object the test can read. AddFlowView
+/// keeps it in @State, which a test can't reach.
 final class BBFlowBox: ObservableObject {
     @Published var flow = FlowState()
     @Published var tags = TagDraft()
@@ -27,16 +28,23 @@ struct BBAddFlowHost: View {
     var body: some View {
         VStack {
             switch box.flow.phase {
-            case "details":
-                DetailsStepView(flow: $box.flow, tags: $box.tags, auth: auth, onClose: { box.done = true })
-            case "stops":
-                StopsStepView(flow: $box.flow, tags: $box.tags)
+            case "log":
+                LogNightView(flow: $box.flow, auth: auth, onClose: { box.done = true })
             case "rank":
                 RankStepView(flow: $box.flow, tags: box.tags, model: model)
             case "reveal":
                 if let result = box.flow.result {
-                    RevealStepView(result: result, onDone: { box.done = true })
+                    RevealStepView(result: result, onDone: { box.flow.phase = "who" })
                 }
+            case "who":
+                WhoWasThereView(person: $box.flow.person, tagged: $box.tags.night,
+                                onSave: { person, friends in
+                                    if let id = box.flow.result?.nightId {
+                                        model.addPeople(nightId: id, person: person, friends: friends)
+                                    }
+                                    box.done = true
+                                },
+                                onSkip: { box.done = true })
             default:
                 EmptyView()
             }
@@ -428,37 +436,28 @@ final class BugBashFlowTests: XCTestCase {
         let s = BBScreen(BBAddFlowHost(box: box, model: model, auth: auth))
         defer { s.close() }
         f.step("Tap + (Log a night)")
-        f.shot(s, "details", ax3: true)
-        f.expect(s.isDisabled("Add the stops →") == true, "Next is off until \"Who with?\" is filled",
-                 expected: "\"Add the stops →\" disabled", actual: "enabled: \(String(describing: s.isDisabled("Add the stops →")))", severity: "low")
-        if !f.type(s, "Sam", into: "A name or nickname", what: "Who with?") {
-            box.flow.person = "Sam"
-            f.harness("set Who with? on the flow state directly")
-        }
-        f.tap(s, "Add the stops →")
-        if !BB.wait(2, { box.flow.phase == "stops" }) { box.flow.phase = "stops"; f.harness("moved to stops directly") }
-        let auto = autoTitle(date: box.flow.date, username: "casey")
-        f.expect(box.flow.title == auto, "An empty night name gets an automatic one",
-                 expected: "\"\(auto)\"", actual: "\"\(box.flow.title)\"", severity: "low")
-        f.shot(s, "stops-empty")
+        f.shot(s, "log-empty", ax3: true)
         f.expect(s.isDisabled("Rank this night →") == true, "Rank is off with no stops",
-                 expected: "disabled", actual: "\(String(describing: s.isDisabled("Rank this night →")))", severity: "low")
-        f.step("Add three stops (as picked from search: Lilia 7pm, Bar Goto 9pm starred, Le Bain 11:30pm)")
+                 expected: "\"Rank this night →\" disabled", actual: "\(String(describing: s.isDisabled("Rank this night →")))", severity: "low")
+        f.step("Add three stops (as picked from search: Lilia 7pm, Bar Goto 9pm starred, Le Bain 11:30pm); leave the name empty")
         f.harness("stops are put on the flow as search results would; MapKit search isn't run in tests (network)")
         box.flow.stops = [draft("Lilia", .dinner, 19 * 60, area: "Williamsburg"),
                           draft("Bar Goto", .drinks, 21 * 60, area: "Lower East Side", star: true),
                           draft("Le Bain", .club, 23 * 60 + 30, area: "Meatpacking")]
         BB.spin(0.8)
-        f.shot(s, "stops", ax3: true)
+        f.shot(s, "log-stops", ax3: true)
         f.tap(s, "Rank this night →")
         if !BB.wait(2, { box.flow.phase == "rank" }) { f.harness("didn't reach ranking; stopping"); return }
+        let auto = autoTitle(date: box.flow.date, username: "casey")
+        f.expect(box.flow.title == auto, "An empty night name gets an automatic one",
+                 expected: "\"\(auto)\"", actual: "\"\(box.flow.title)\"", severity: "low")
         runRanking(f, s, box, plan: [("Lilia", "Loved it", true), ("Bar Goto", "Loved it", true),
                                      ("Le Bain", "It was fine", true), (box.flow.title, "Loved it", true)])
         let reached = BB.wait(3) { box.flow.phase == "reveal" }
         let reveal = f.shot(s, "reveal-first", ax3: true)
         f.expect(reached && s.has("#1") && s.has("Your first ranked night"), "The first night's reveal",
                  expected: "#1, \"Your first ranked night\", the night's name", actual: s.summary(), shot: reveal)
-        let firstId = model.db.eveningRank.first ?? ""
+        let firstId = box.flow.result?.nightId ?? model.db.eveningRank.first ?? ""
         BB.wait(6) { self.fake.rows("stops", where: "night_id", is: firstId).count == 3 }
         let nightRow = fake.rows("nights", where: "id", is: firstId).first
         let stopRows = fake.rows("stops", where: "night_id", is: firstId)
@@ -475,36 +474,45 @@ final class BugBashFlowTests: XCTestCase {
         f.expect(order == ["Lilia", "Bar Goto", "Le Bain"], "Stops save in timeline order",
                  expected: "Lilia, Bar Goto, Le Bain", actual: order.joined(separator: ", "))
         f.expect(model.syncMessage == nil, "No sync error after saving", expected: "no banner", actual: model.syncMessage ?? "")
-        f.tap(s, "Done", exact: true)
-        f.expect(box.done, "Done closes the add flow", expected: "closed", actual: "still open", severity: "low")
 
-        // Second night: a compare, a tagged friend, and a climb.
+        f.tap(s, "Done", exact: true)
+        BB.wait(2) { box.flow.phase == "who" }
+        BB.spin(1.5)
+        let who = f.shot(s, "who-was-there", ax3: true)
+        f.expect(box.flow.phase == "who" && s.has("Who was there?") && s.has("Maya"), "Done on the reveal asks who was there, with friends to tag",
+                 expected: "\"Who was there?\" with a Maya chip (casey follows maya)", actual: s.summary(), shot: who)
+        if !f.type(s, "Sam", into: "A name or nickname", what: "Or type a name") { box.flow.person = "Sam"; f.harness("set the person directly") }
+        f.tap(s, "Save", exact: true)
+        BB.wait(2) { box.done }
+        BB.wait(5) { BBFake.str(self.fake.rows("nights", where: "id", is: firstId).first?["person"]) == "Sam" }
+        f.expect(box.done && str(fake.rows("nights", where: "id", is: firstId).first?["person"]) == "Sam",
+                 "Who was there saves the person", expected: "flow closes; night person \"Sam\" on the server",
+                 actual: "closed \(box.done), person \(str(fake.rows("nights", where: "id", is: firstId).first?["person"]))", severity: "high")
+
+        // Second night: a name, a compare, a tagged friend, and a climb.
         let box2 = BBFlowBox()
         let s2 = BBScreen(BBAddFlowHost(box: box2, model: model, auth: auth))
         defer { s2.close() }
-        f.step("Log a second night: name \"Birthday dinner\", with Jordan, tag @maya")
-        f.type(s2, "Birthday dinner", into: "e.g. Tacos and a long walk", what: "What was the night?")
-        f.type(s2, "Jordan", into: "A name or nickname", what: "Who with?")
-        if box2.flow.person.isEmpty { box2.flow.person = "Jordan"; box2.flow.title = "Birthday dinner"; f.harness("set name and person directly") }
-        box2.tags.night = [SBFriend(id: w.maya, username: "maya", displayName: "Maya", avatarUrl: nil)]
-        f.harness("the @maya tag is put on the tag draft directly (the friend picker is a sheet with search)")
-        BB.spin(0.5)
-        f.shot(s2, "details-second")
-        f.tap(s2, "Add the stops →")
-        BB.wait(2) { box2.flow.phase == "stops" }
+        f.step("Log a second night named \"Birthday dinner\"")
+        if !f.type(s2, "Birthday dinner", into: "e.g. Tacos and a long walk", what: "Name the night"),
+           !s2.type("Birthday dinner", into: "#0") {
+            box2.flow.title = "Birthday dinner"; f.harness("set the name directly")
+        }
         box2.flow.stops = [draft("Via Carota", .dinner, 19 * 60 + 30, area: "West Village"),
                            draft("Dante", .drinks, 22 * 60, area: "West Village")]
         BB.spin(0.5)
+        f.shot(s2, "log-second")
         f.tap(s2, "Rank this night →")
         BB.wait(2) { box2.flow.phase == "rank" }
+        f.expect(box2.flow.title == "Birthday dinner", "The typed name is kept", expected: "Birthday dinner", actual: box2.flow.title, severity: "high")
         runRanking(f, s2, box2, plan: [("Via Carota", "Loved it", true), ("Dante", "It was fine", false),
-                                       ("Birthday dinner", "Loved it", true)])
+                                       (box2.flow.title, "Loved it", true)])
         BB.wait(3) { box2.flow.phase == "reveal" }
         let climb = f.shot(s2, "reveal-climb", ax3: true)
         f.expect(s2.has("#1") && s2.has("Your new best night, out of 2") && s2.has("Was #1"),
                  "Beating the old #1 shows the climb", expected: "#1, \"Your new best night, out of 2\", climb card with the old night \"Was #1\" now #2",
                  actual: s2.summary(), shot: climb)
-        let secondId = model.db.eveningRank.first ?? ""
+        let secondId = box2.flow.result?.nightId ?? ""
         BB.wait(6) { BBFake.str(self.fake.rows("nights", where: "id", is: firstId).first?["rank_index"]) == "1" }
         f.expect(str(fake.rows("nights", where: "id", is: firstId).first?["rank_index"]) == "1"
                  && str(fake.rows("nights", where: "id", is: secondId).first?["rank_index"]) == "0",
@@ -516,8 +524,21 @@ final class BugBashFlowTests: XCTestCase {
         f.expect(str(carota?["category_rank"]) == "0" && str(lilia?["category_rank"]) == "1",
                  "Dinner order on the server: Via Carota above Lilia", expected: "Via Carota 0, Lilia 1",
                  actual: "Via Carota \(str(carota?["category_rank"])), Lilia \(str(lilia?["category_rank"]))", severity: "high")
+        f.tap(s2, "Done", exact: true)
+        BB.wait(2) { box2.flow.phase == "who" }
+        BB.spin(1.5)
+        f.step("Who was there: tap the Maya chip, type Jordan, Save")
+        f.tap(s2, "Maya", exact: true)
+        if !f.type(s2, "Jordan", into: "A name or nickname", what: "Or type a name") { box2.flow.person = "Jordan" }
+        f.shot(s2, "who-tagged")
+        f.tap(s2, "Save", exact: true)
+        BB.wait(2) { box2.done }
+        BB.wait(6) { self.fake.rows("night_tags", where: "night_id", is: secondId).contains { BBFake.str($0["tagged_user_id"]) == w.maya } }
         f.expect(fake.rows("night_tags", where: "night_id", is: secondId).contains { str($0["tagged_user_id"]) == w.maya },
-                 "The @maya tag saves with the night", expected: "night_tags row for maya", actual: "none")
+                 "The @maya tag saves with the night", expected: "night_tags row for maya", actual: "none", severity: "high")
+        f.expect(str(fake.rows("nights", where: "id", is: secondId).first?["person"]).contains("Jordan"),
+                 "The typed person saves", expected: "person contains Jordan", actual: str(fake.rows("nights", where: "id", is: secondId).first?["person"]))
+        f.expect(model.syncMessage == nil, "No sync error after the second night", expected: "no banner", actual: model.syncMessage ?? "")
 
         // Reload as on next launch: the same order comes back.
         let reloaded = loadedModel(nights: 2)
@@ -662,13 +683,13 @@ final class BugBashFlowTests: XCTestCase {
         f.expect(model.nightScoresVisible, "Ten ranked nights unlock night scores", expected: "scores visible",
                  actual: "nightScoresVisible false (\(model.nightsToUnlockScores) to go)", severity: "low")
         let box = BBFlowBox()
-        box.flow.person = "Robin"
+        box.flow.person = ""
         box.flow.title = "Jazz and dumplings"
-        box.flow.phase = "stops"
+        box.flow.phase = "log"
         box.flow.stops = [draft("Smalls", .drinks, 21 * 60)]
         let s = BBScreen(BBAddFlowHost(box: box, model: model, auth: auth))
         defer { s.close() }
-        f.step("Log \"Jazz and dumplings\" with Robin, one stop (Smalls)")
+        f.step("Log \"Jazz and dumplings\", one stop (Smalls)")
         f.tap(s, "Rank this night →")
         BB.wait(2) { box.flow.phase == "rank" }
         // Loved, better than #3 and #2 is no, ends between the loved nights.

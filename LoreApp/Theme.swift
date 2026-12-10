@@ -53,14 +53,14 @@ enum Theme {
 }
 
 extension Theme {
-    /// A badge tier's medal inks: the light and dark ends of the disc's shading, and the mid
-    /// tone between them. Fixed colors from `BadgeTier.metal` in LoreCore: a medal is artwork,
-    /// like the share card, so it looks the same in light and dark mode.
-    static func metal(_ tier: BadgeTier) -> (light: Color, mid: Color, dark: Color) {
-        let m = tier.metal
-        return (Color(uiColor: UIColor(hex: m.light)),
-                Color(uiColor: UIColor(hex: m.mid)),
-                Color(uiColor: UIColor(hex: m.dark)))
+    /// A badge tier's medal inks: the light and dark ends of the disc's shading, the mid tone
+    /// between them, and the symbol's ink. Pastels from `BadgeTier.metal(darkMode:)` in
+    /// LoreCore, a little deeper in dark mode. Only for the medal: the tile's words use
+    /// `text` and `textSecondary`.
+    static func metal(_ tier: BadgeTier) -> (light: Color, mid: Color, dark: Color, ink: Color) {
+        let l = tier.metal(darkMode: false), d = tier.metal(darkMode: true)
+        return (adaptive(l.light, d.light), adaptive(l.mid, d.mid),
+                adaptive(l.dark, d.dark), adaptive(l.ink, d.ink))
     }
 }
 

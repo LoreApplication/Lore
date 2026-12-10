@@ -386,9 +386,10 @@ struct BadgeTile: View {
     }
 }
 
-/// A badge medal: a disc in the tier's metal, shaded light to dark with the middle kept on the
-/// mid tone, a 1 pt rim in the mid tone, and the kind's symbol in the dark ink. Drawn from
-/// `BadgeTier.metal` (the badge design's METAL inks). Decoration: the tile carries the label.
+/// A badge medal: a disc in the tier's pastel, shaded light to dark with the middle kept on the
+/// mid tone, a 1 pt rim in the dark tone so the disc keeps its edge on the light surface, and
+/// the kind's symbol in the tier's ink (4.5:1 or more on the whole disc). Drawn from
+/// `BadgeTier.metal(darkMode:)` through `Theme.metal`. Decoration: the tile carries the label.
 struct BadgeMedal: View {
     let kind: BadgeKind
     let tier: BadgeTier
@@ -403,12 +404,12 @@ struct BadgeMedal: View {
                 Gradient.Stop(color: ink.mid, location: 0.7),
                 Gradient.Stop(color: ink.dark, location: 1),
             ], startPoint: .topLeading, endPoint: .bottomTrailing))
-            Circle().strokeBorder(ink.mid, lineWidth: 1)
+            Circle().strokeBorder(ink.dark, lineWidth: 1)
             Image(systemName: kind.symbol)
                 .resizable()
                 .scaledToFit()
                 .fontWeight(.semibold)
-                .foregroundColor(ink.dark)
+                .foregroundColor(ink.ink)
                 .frame(width: size * 0.48, height: size * 0.48)
         }
         .frame(width: size, height: size)

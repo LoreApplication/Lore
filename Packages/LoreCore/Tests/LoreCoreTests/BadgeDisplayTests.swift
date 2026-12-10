@@ -126,29 +126,110 @@ final class BadgeDisplayTests: XCTestCase {
 
     // MARK: Medal inks
 
-    func testMetalsMatchTheDesign() {
-        XCTAssertEqual(BadgeTier.bronze.metal, BadgeMetal(light: 0xEBC7A5, mid: 0xC98E5E, dark: 0x5E3214))
-        XCTAssertEqual(BadgeTier.gold.metal, BadgeMetal(light: 0xF6DE8F, mid: 0xD4A73A, dark: 0x5A410A))
-        XCTAssertEqual(BadgeTier.diamond.metal, BadgeMetal(light: 0xE6F4FC, mid: 0x9CCBEA, dark: 0x164A70))
-        XCTAssertEqual(Set(BadgeTier.allCases.map(\.metal.mid)).count, 5, "each tier looks different")
+    private let modes = [false, true]
+
+    func testPastelsMatchTheChosenValues() {
+        XCTAssertEqual(BadgeTier.bronze.metal, BadgeMetal(light: 0xFFE2CC, mid: 0xF7BD94, dark: 0xE39C6C, ink: 0x5A2A0C))
+        XCTAssertEqual(BadgeTier.silver.metal, BadgeMetal(light: 0xF2EEF6, mid: 0xD8CFE2, dark: 0xB3A8C4, ink: 0x34304A))
+        XCTAssertEqual(BadgeTier.gold.metal, BadgeMetal(light: 0xFFF5C4, mid: 0xF8DF80, dark: 0xE0BF50, ink: 0x4F3B06))
+        XCTAssertEqual(BadgeTier.platinum.metal, BadgeMetal(light: 0xDCF6EA, mid: 0xA8E3CA, dark: 0x79C8A8, ink: 0x154536))
+        XCTAssertEqual(BadgeTier.diamond.metal, BadgeMetal(light: 0xDCEEFF, mid: 0x9FCBF7, dark: 0x74ABEA, ink: 0x1C3168))
+        for tier in BadgeTier.allCases {
+            XCTAssertEqual(tier.metal, tier.metal(darkMode: false), "\(tier)")
+            XCTAssertNotEqual(tier.metal(darkMode: true), tier.metal(darkMode: false), "\(tier) has a dark-mode variant")
+        }
     }
 
-    /// Each disc shades from light to dark, and the dark symbol stays readable on the mid tone.
-    func testMetalsShadeLightToDarkAndSymbolReads() {
-        func luminance(_ hex: UInt32) -> Double {
-            func channel(_ v: UInt32) -> Double {
-                let c = Double(v) / 255
-                return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    /// Every pair of tiers is clearly a different color, in both modes: the mid tones (most of
+    /// the disc) are at least ΔE 20 apart. The closest pair, Silver and Diamond, is about 21.
+    func testTiersArePairwiseDistinct() {
+        for dark in modes {
+            let tiers = BadgeTier.allCases
+            for i in tiers.indices {
+                for j in tiers.indices where j > i {
+                    let a = tiers[i].metal(darkMode: dark), b = tiers[j].metal(darkMode: dark)
+                    XCTAssertGreaterThanOrEqual(ColorMath.deltaE(a.mid, b.mid), 20,
+                                                "\(tiers[i]) vs \(tiers[j]), dark \(dark)")
+                }
             }
-            return 0.2126 * channel((hex >> 16) & 0xFF) + 0.7152 * channel((hex >> 8) & 0xFF)
-                + 0.0722 * channel(hex & 0xFF)
         }
+    }
+
+    /// One hue per tier, in order around the wheel: peach, butter, mint, baby blue, lavender.
+    /// The four colorful tiers are at least 25° apart in hue.
+    func testEachTierHasItsOwnHue() {
+        for dark in modes {
+            func hue(_ t: BadgeTier) -> Double { ColorMath.hue(t.metal(darkMode: dark).mid) }
+            XCTAssertTrue((40...75).contains(hue(.bronze)), "bronze is peach: \(hue(.bronze))")
+            XCTAssertTrue((80...105).contains(hue(.gold)), "gold is butter: \(hue(.gold))")
+            XCTAssertTrue((145...185).contains(hue(.platinum)), "platinum is mint: \(hue(.platinum))")
+            XCTAssertTrue((240...275).contains(hue(.diamond)), "diamond is baby blue: \(hue(.diamond))")
+            XCTAssertTrue((285...330).contains(hue(.silver)), "silver is lavender-grey: \(hue(.silver))")
+            let colorful: [BadgeTier] = [.bronze, .gold, .platinum, .diamond]
+            for i in colorful.indices {
+                for j in colorful.indices where j > i {
+                    let d = abs(hue(colorful[i]) - hue(colorful[j]))
+                    XCTAssertGreaterThanOrEqual(min(d, 360 - d), 25, "\(colorful[i]) vs \(colorful[j]), dark \(dark)")
+                }
+            }
+        }
+    }
+
+    /// Pastels: light, soft colors, not saturated metals. Every mid tone is light (L* 70 or
+    /// more) and none is loud (chroma 60 or less).
+    func testTiersArePastel() {
+        for dark in modes {
+            for tier in BadgeTier.allCases {
+                let c = ColorMath.lab(tier.metal(darkMode: dark).mid)
+                XCTAssertGreaterThanOrEqual(c.l, 70, "\(tier), dark \(dark)")
+                XCTAssertLessThanOrEqual((c.a * c.a + c.b * c.b).squareRoot(), 60, "\(tier), dark \(dark)")
+            }
+        }
+    }
+
+    /// Dark mode is a slightly deeper pastel: each tone is darker than its light-mode twin.
+    func testDarkModeIsDeeper() {
         for tier in BadgeTier.allCases {
-            let m = tier.metal
-            XCTAssertGreaterThan(luminance(m.light), luminance(m.mid), "\(tier)")
-            XCTAssertGreaterThan(luminance(m.mid), luminance(m.dark), "\(tier)")
-            let contrast = (luminance(m.mid) + 0.05) / (luminance(m.dark) + 0.05)
-            XCTAssertGreaterThanOrEqual(contrast, 3.0, "\(tier) symbol on mid")
+            let l = tier.metal(darkMode: false), d = tier.metal(darkMode: true)
+            for (a, b) in [(l.light, d.light), (l.mid, d.mid), (l.dark, d.dark), (l.ink, d.ink)] {
+                XCTAssertGreaterThan(ColorMath.relativeLuminance(a), ColorMath.relativeLuminance(b), "\(tier)")
+            }
         }
+    }
+
+    /// Each disc shades light → mid → dark, and the symbol ink reads at 4.5:1 or more against
+    /// every part of it (the light and dark ends as well as the mid tone it sits on), in both modes.
+    func testMetalsShadeLightToDarkAndSymbolReads() {
+        for dark in modes {
+            for tier in BadgeTier.allCases {
+                let m = tier.metal(darkMode: dark)
+                let label = "\(tier), dark \(dark)"
+                XCTAssertGreaterThan(ColorMath.relativeLuminance(m.light), ColorMath.relativeLuminance(m.mid), label)
+                XCTAssertGreaterThan(ColorMath.relativeLuminance(m.mid), ColorMath.relativeLuminance(m.dark), label)
+                for ground in [m.light, m.mid, m.dark] {
+                    XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(m.ink, ground), 4.5,
+                                                "\(label): symbol on \(String(ground, radix: 16))")
+                }
+            }
+        }
+    }
+
+    // MARK: Color math
+
+    func testContrastRatioMatchesWCAG() {
+        XCTAssertEqual(ColorMath.contrastRatio(0x000000, 0xFFFFFF), 21, accuracy: 0.01)
+        XCTAssertEqual(ColorMath.contrastRatio(0xFFFFFF, 0x000000), 21, accuracy: 0.01)
+        XCTAssertEqual(ColorMath.contrastRatio(0x777777, 0x777777), 1, accuracy: 0.0001)
+        // #767676 on white is the classic 4.54:1 grey.
+        XCTAssertEqual(ColorMath.contrastRatio(0x767676, 0xFFFFFF), 4.54, accuracy: 0.01)
+    }
+
+    func testDeltaEAndHue() {
+        XCTAssertEqual(ColorMath.deltaE(0x123456, 0x123456), 0, accuracy: 0.0001)
+        XCTAssertEqual(ColorMath.lab(0xFFFFFF).l, 100, accuracy: 0.1)
+        XCTAssertEqual(ColorMath.lab(0x000000).l, 0, accuracy: 0.1)
+        XCTAssertGreaterThan(ColorMath.deltaE(0xFF0000, 0x00FF00), 100)
+        XCTAssertEqual(ColorMath.hue(0xFF0000), 40, accuracy: 2)   // CIELAB red sits near 40°
+        XCTAssertEqual(ColorMath.hue(0x0000FF), 306, accuracy: 2)  // and blue near 306°
     }
 }

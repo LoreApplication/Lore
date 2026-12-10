@@ -136,7 +136,22 @@ struct AppTextField: View {
         // The title stays the field's VoiceOver label; the visible placeholder is drawn below.
         TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
             .lineLimit(wraps ? 1...3 : 1...1)
+            // A vertical-axis field takes Return as a newline. This is still a one-line value,
+            // so Return reads "Done" and dismisses the keyboard instead.
+            .modifier(ReturnDismisses(enabled: wraps) { focused = false })
             .focused($focused)
+            // Every AppTextField holds one value, so no line break may get in: a Return typed
+            // into a wrapping field is dropped (and dismisses the keyboard), and pasted
+            // multi-line text is flattened onto one line. Saves flatten it again.
+            .onChange(of: text) { old, new in
+                guard new.contains(where: \.isNewline) else { return }
+                if isReturnKeyPress(old: old, new: new) {
+                    text = old
+                    focused = false
+                } else {
+                    text = singleLineText(new)
+                }
+            }
             .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty) { focused = true })
             .font(Theme.body)
             .foregroundColor(Theme.text)
@@ -145,6 +160,20 @@ struct AppTextField: View {
             .background(Theme.surface)
             .cornerRadius(Theme.radiusMD)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+    }
+}
+
+/// Gives a wrapping (vertical-axis) one-value field a "Done" Return key that dismisses the
+/// keyboard. Off for one-line fields, so a caller's own `.submitLabel` / `.onSubmit` stand.
+private struct ReturnDismisses: ViewModifier {
+    let enabled: Bool
+    let dismiss: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.submitLabel(.done).onSubmit(dismiss)
+        } else {
+            content
+        }
     }
 }
 

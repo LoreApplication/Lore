@@ -13,10 +13,18 @@ struct ProfileView: View {
     @State private var showMap = false
     @State private var showWantToTry = false
     @State private var showLeaderboard = false
+    /// How many people the user follows. Nil until loaded (or if it couldn't load), which
+    /// keeps the friend leaderboard entry hidden.
+    @State private var followingCount: Int? = nil
+    /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
+    /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
+    @State private var followChanges = 0
 
     var body: some View {
         let nights = history.nights(with: model)
         let st = NightStats(nights: nights)
+        // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
+        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: followingCount)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 13) {
                 AvatarView(url: profile.avatarUrl,
@@ -75,7 +83,9 @@ struct ProfileView: View {
             }
 
             statTiles(st)
-            yearCard(nights)
+            if unlocks.yearInReview {
+                yearCard(nights)
+            }
 
             Button(action: { showWantToTry = true }) {
                 HStack(spacing: 9) {
@@ -114,26 +124,9 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
 
-            Button(action: { showLeaderboard = true }) {
-                HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "trophy").foregroundColor(Theme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Friend leaderboard")
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        Text("See who's logged the most nights")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                }
-                .padding(Theme.spaceMD)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            if unlocks.leaderboard {
+                leaderboardCard
             }
-            .buttonStyle(.plain)
-            .padding(.top, Theme.spaceMD)
             // Follow requests and the Private account switch.
             AccountPrivacySection(privacy: privacy)
                 .padding(.top, 10)
@@ -161,12 +154,17 @@ struct ProfileView: View {
         .task { await profile.load() }
         .task { await history.load() }
         .task { await privacy.load() }
+        .task(id: followChanges) { await loadFollowingCount() }
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
+            followChanges += 1
+        }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
         }
+        // The year card above is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {
             YearInReviewView(model: model, history: history, isPresented: $showYear)
         }
@@ -187,7 +185,7 @@ struct ProfileView: View {
 
     @ViewBuilder
     private func statTiles(_ st: NightStats) -> some View {
-        HStack(spacing: 10) {
+        StatTileRow {
             NavigationLink(value: ProfileDestination.nights) {
                 StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
             }
@@ -197,7 +195,7 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
         }
-        HStack(spacing: 10) {
+        StatTileRow {
             StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                      value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
             StatCard(icon: "trophy", label: "Top night",
@@ -205,11 +203,57 @@ struct ProfileView: View {
                      sub: st.best?.title)
         }
         .padding(.top, 10)
-        HStack(spacing: 10) {
+        StatTileRow {
             StatCard(icon: "flame", label: "Weeks in a row", value: st.currentStreak.map { "\($0)" } ?? "—")
             StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
         }
         .padding(.top, 10)
+    }
+
+    // MARK: Unlocks
+
+    /// The most nights dated in any one year. Counting only the year the review opens on hid
+    /// the entry (the only way into Year in review) as soon as January's first night was
+    /// logged, taking last year's review away with it.
+    private func nightsInReviewYear(_ nights: [StatNight]) -> Int {
+        let calendar = Calendar.current
+        return yearInReviewUnlockNights(nightYears: nights.compactMap { n in
+            n.day.map { calendar.component(.year, from: $0) }
+        })
+    }
+
+    /// One lightweight request for the follow count. Following someone happens on other
+    /// screens, so this reloads each time Profile appears and after each follow change.
+    private func loadFollowingCount() async {
+        if let ids = try? await SupabaseAPI.shared.fetchFollowedIds() {
+            followingCount = ids.count
+        }
+    }
+
+    // MARK: Friend leaderboard entry
+
+    private var leaderboardCard: some View {
+        Button(action: { showLeaderboard = true }) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "trophy").foregroundColor(Theme.accent)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Friend leaderboard")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Text("See who's logged the most nights")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+            }
+            .padding(Theme.spaceMD)
+            .background(Theme.surface)
+            .cornerRadius(Theme.radiusMD)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, Theme.spaceMD)
     }
 
     // MARK: Year in review entry
@@ -224,33 +268,9 @@ struct ProfileView: View {
             ? "No nights logged yet this year."
             : "\(countLabel(review.stats.nightCount, "night")) · \(countLabel(review.stats.spotCount, "spot"))"
                 + (isCurrent ? " so far" : "")
+        let showsSpinner = yearCardShowsSpinner(isFirstLoad: history.isFirstLoad, nightCount: review.stats.nightCount)
         return Button(action: { showYear = true }) {
-            HStack(spacing: 12) {
-                Image(systemName: "calendar")
-                    .font(Theme.body.weight(.semibold))
-                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .foregroundColor(Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.accentWash).clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(String(year)) in review")
-                        .font(Theme.title).foregroundColor(Theme.text)
-                    HStack(spacing: 6) {
-                        Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        if history.isFirstLoad {
-                            ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-                Text("See it →")
-                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-            }
-            .padding(14)
-            .background(Theme.surface)
-            .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+            YearCardLabel(title: "\(String(year)) in review", summary: summary, showsSpinner: showsSpinner)
         }
         .buttonStyle(.plain)
         .padding(.top, 10)
@@ -453,4 +473,114 @@ func countLabel(_ n: Int, _ unit: String) -> String {
 /// One decimal, or an em dash when there is no score.
 func scoreText(_ score: Double?) -> String {
     score.map { String(format: "%.1f", $0) } ?? "—"
+}
+
+
+/// Spinner beside the year card's summary: only while the first load is still running AND there
+/// are nights to count. With no nights it sat next to "No nights logged yet this year." forever.
+func yearCardShowsSpinner(isFirstLoad: Bool, nightCount: Int) -> Bool {
+    isFirstLoad && nightCount > 0
+}
+
+/// Two stat tiles side by side; stacked at accessibility text sizes so labels never truncate.
+struct StatTileRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var size
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if size.isAccessibilitySize {
+            VStack(spacing: 10) { content() }
+        } else {
+            HStack(spacing: 10) { content() }
+        }
+    }
+}
+
+/// The year card switches from a row (icon | text | "See it →") to a column at accessibility text
+/// sizes. In the row, the 36 pt icon and the trailing link squeezed the title to one word per line
+/// and the card was cut off at the bottom.
+func yearCardStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
+}
+
+/// Which layout the year card drew (true: column). Only tests read it.
+struct YearCardStackedKey: PreferenceKey {
+    static let defaultValue: Bool? = nil
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) { value = nextValue() ?? value }
+}
+
+/// The year-in-review card's contents. Row layout at normal sizes; at accessibility sizes a column
+/// where the title, summary and "See it →" each get the card's full width and grow to any height.
+///
+/// It reads the text size from its own environment, like `StatTileRow`. It used to be handed
+/// `stacked` by ProfileView, read from ProfileView's environment: wherever the card was built
+/// outside ProfileView's own body (the Profile screenshot fixture builds it from a bare
+/// `ProfileView` value), that read gave the default size, so the card stayed a row at XL.
+struct YearCardLabel: View {
+    let title: String
+    let summary: String
+    let showsSpinner: Bool
+    @Environment(\.dynamicTypeSize) private var size
+
+    private var stacked: Bool { yearCardStacks(at: size) }
+
+    var body: some View {
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    icon
+                    titleText
+                    summaryLine
+                    seeIt
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Theme.spaceMD) {
+                    icon
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleText
+                        summaryLine
+                    }
+                    Spacer(minLength: 0)
+                    seeIt
+                }
+            }
+        }
+        .padding(14)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .preference(key: YearCardStackedKey.self, value: stacked)
+    }
+
+    private var icon: some View {
+        Image(systemName: "calendar")
+            .font(Theme.body.weight(.semibold))
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var summaryLine: some View {
+        HStack(spacing: 6) {
+            Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if showsSpinner {
+                ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
+            }
+        }
+    }
+
+    private var seeIt: some View {
+        Text("See it →")
+            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }

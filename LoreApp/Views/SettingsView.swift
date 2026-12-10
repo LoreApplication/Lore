@@ -146,7 +146,7 @@ struct SettingsView: View {
         .listRowBackground(Theme.surface)
 
         Section {
-            navRow("Blocked users", icon: "hand.raised") { showBlocked = true }
+            navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
         }
         .listRowBackground(Theme.surface)
     }

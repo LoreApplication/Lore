@@ -278,32 +278,69 @@ final class ScreenSnapshotTests: XCTestCase {
         return extra
     }
 
-    /// `image` with a 2px dashed line across it at `y` points (the bottom of a phone screen) and a
-    /// small "screen edge" label at the right, so a reviewer sees what fits on the first screen.
-    private static func markScreenEdge(_ image: UIImage, at y: CGFloat) -> UIImage {
+    /// `image` with a gutter added on its right, marked with a dashed line and a "screen edge"
+    /// label at `y` points (the bottom of a phone screen), so a reviewer sees what fits on the
+    /// first screen. Nothing is drawn over the screen itself: in round 9 a line across the shot
+    /// ran through "Sign up" and the label covered its last letters.
+    static let screenEdgeGutter: CGFloat = 76
+
+    static func markScreenEdge(_ image: UIImage, at y: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = image.scale
         format.opaque = false
-        return UIGraphicsImageRenderer(size: image.size, format: format).image { ctx in
+        let gutter = screenEdgeGutter
+        let size = CGSize(width: image.size.width + gutter, height: image.size.height)
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(white: 0.5, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
             image.draw(at: .zero)
             let cg = ctx.cgContext
             let ink = UIColor.systemPink
+            let left = image.size.width
             cg.setStrokeColor(ink.cgColor)
             cg.setLineWidth(2 / image.scale)   // 2 pixels
             cg.setLineDash(phase: 0, lengths: [8, 5])
-            cg.move(to: CGPoint(x: 0, y: y))
-            cg.addLine(to: CGPoint(x: image.size.width, y: y))
+            cg.move(to: CGPoint(x: left, y: y))
+            cg.addLine(to: CGPoint(x: size.width, y: y))
             cg.strokePath()
-            let label = NSAttributedString(string: "screen edge", attributes: [
+            let label = NSAttributedString(string: "screen\nedge", attributes: [
                 .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
                 .foregroundColor: UIColor.white,
             ])
-            let size = label.size()
-            let box = CGRect(x: image.size.width - size.width - 14, y: y - size.height - 5,
-                             width: size.width + 8, height: size.height + 3)
+            let text = label.boundingRect(with: CGSize(width: gutter - 12, height: 100),
+                                          options: [.usesLineFragmentOrigin], context: nil).size
+            let box = CGRect(x: left + 4, y: y - text.height - 8,
+                             width: text.width + 8, height: text.height + 4)
             ink.setFill()
             UIBezierPath(roundedRect: box, cornerRadius: 3).fill()
-            label.draw(at: CGPoint(x: box.minX + 4, y: box.minY + 1.5))
+            label.draw(with: CGRect(x: box.minX + 4, y: box.minY + 2, width: text.width, height: text.height),
+                       options: [.usesLineFragmentOrigin], context: nil)
+        }
+    }
+
+    /// The screen-edge mark sits in its own gutter and leaves every pixel of the screen as drawn.
+    func testScreenEdgeMarkLeavesTheScreenUntouched() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let screen = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 200), format: format).image { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 200))
+        }
+        let marked = Self.markScreenEdge(screen, at: 100)
+        XCTAssertEqual(marked.size.width, 100 + Self.screenEdgeGutter)
+        XCTAssertEqual(marked.size.height, 200)
+        let cg = try XCTUnwrap(marked.cgImage)
+        let data = try XCTUnwrap(cg.dataProvider?.data as Data?)
+        let bpr = cg.bytesPerRow, bpp = cg.bitsPerPixel / 8
+        // Rows at, just above and below the edge, across the whole screen width: still blue.
+        for y in [90, 99, 100, 101, 110] {
+            for x in stride(from: 0, to: 100, by: 7) {
+                let i = y * bpr + x * bpp
+                let px = (data[i], data[i + 1], data[i + 2])
+                let blueFirst = cg.bitmapInfo.contains(.byteOrder32Little)
+                let (r, b) = blueFirst ? (px.2, px.0) : (px.0, px.2)
+                XCTAssertTrue(r < 20 && b > 230, "pixel (\(x), \(y)) changed")
+            }
         }
     }
 

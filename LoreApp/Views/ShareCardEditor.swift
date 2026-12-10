@@ -8,7 +8,6 @@ struct ShareCardEditor: View {
     let data: ShareCardData
     @Binding var isPresented: Bool
 
-    @State private var layout: CardLayout = .scatter
     @State private var theme: CardTheme = .light
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
     /// "library:" key. The card only draws the picked ones.
@@ -48,8 +47,8 @@ struct ShareCardEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    // Live preview
-                    ShareCardView(data: data, layout: layout, theme: theme, images: images,
+                    // Live preview. The card picks its own layout from the number of photos.
+                    ShareCardView(data: data, theme: theme, images: images,
                                   picked: picks.ids)
                         .scaleEffect(0.82)
                         .frame(width: 360 * 0.82, height: 640 * 0.82)
@@ -64,18 +63,6 @@ struct ShareCardEditor: View {
                     photoPicker
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20)
-
-                    // Layout picker
-                    VStack(alignment: .leading, spacing: 8) {
-                        FieldLabel(label: "Layout")
-                        HStack(spacing: 8) {
-                            ForEach(CardLayout.allCases) { l in
-                                chip(l.rawValue, on: layout == l) { layout = l }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
 
                     // Theme picker
                     VStack(alignment: .leading, spacing: 8) {
@@ -198,6 +185,10 @@ struct ShareCardEditor: View {
                 }
             }
         }
+        // Take the height the slots need (photo, arrows, spacing) at any text size, so their
+        // bottoms are never cut by the container.
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 4)
     }
 
     private func pickedSlot(_ key: String, at i: Int) -> some View {
@@ -250,12 +241,15 @@ struct ShareCardEditor: View {
                         .foregroundColor(Theme.textSecondary.opacity(0.6))
                 }
             // Same height as the arrows under a picked photo, so the row keeps its height.
-            Color.clear.frame(height: 28)
+            Color.clear.frame(height: moveButtonSize)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Frame \(i + 1) is empty")
     }
+
+    /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
+    @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
 
     private func moveButton(_ symbol: String, label: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
@@ -265,7 +259,7 @@ struct ShareCardEditor: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(Theme.accent)
-                .frame(width: 28, height: 28)
+                .frame(width: moveButtonSize, height: moveButtonSize)
                 .background(Theme.accentWash)
                 .clipShape(Circle())
         }
@@ -502,7 +496,7 @@ struct ShareCardEditor: View {
 
     @MainActor
     private func renderCard() -> UIImage? {
-        let view = ShareCardView(data: data, layout: layout, theme: theme, images: images,
+        let view = ShareCardView(data: data, theme: theme, images: images,
                                  picked: picks.ids)
         let renderer = ImageRenderer(content: view)
         renderer.scale = 3   // ~1080x1920

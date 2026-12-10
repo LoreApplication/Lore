@@ -4,11 +4,12 @@ import LoreCore
 /// Search across your nights and places. Night matches scan title, person, and
 /// each stop's name/area; place matches scan name/area/subtype/category. Results
 /// tap through to the night recap or the spot detail.
-/// The search screen's two lines of copy. The field and the empty-state title must name the same
-/// things: search matches night titles, who you went with, and places.
+/// The search screen's copy. The field's placeholder and the empty-state title are one string, so
+/// they can never drift apart: search matches night titles, who you went with, and places.
 enum SearchCopy {
-    static let placeholder = "Search nights, people, places…"
-    static let hintTitle = "Search nights, people and places"
+    static let prompt = "Search nights, people and places"
+    static let placeholder = prompt
+    static let hintTitle = prompt
 }
 
 struct SearchView: View {

@@ -53,7 +53,7 @@ final class YearCardRenderTests: XCTestCase {
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let height = host.sizeThatFits(in: CGSize(width: 393, height: .greatestFiniteMagnitude)).height
+        let height = host.sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude)).height
         window.isHidden = true
         window.rootViewController = nil
         return (recorder.stacked, height)
@@ -63,7 +63,7 @@ final class YearCardRenderTests: XCTestCase {
         let view = Text(text).font(font).fixedSize(horizontal: false, vertical: true)
             .environment(\.dynamicTypeSize, size)
         return UIHostingController(rootView: AnyView(view))
-            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+            .sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height
     }
 
     func testCardIsAColumnAtAccessibilitySizesWhereverItIsBuilt() {

@@ -607,8 +607,11 @@ where id = 'b0000000-0000-4000-8000-000000000004';
 set local request.jwt.claims = '{"sub":"a0000000-0000-4000-8000-000000000001","role":"authenticated"}';
 set local role authenticated;
 
+-- night_id is not null: since 20261210150000 (#145) the follower still comes
+-- back, as one anonymous row with every identifying and score column null
+-- (night_id included), so the private copy's id is still never returned.
 select results_eq(
-  $$ select distinct night_id from public.compare_night('b0000000-0000-4000-8000-000000000002') $$,
+  $$ select distinct night_id from public.compare_night('b0000000-0000-4000-8000-000000000002') where night_id is not null $$,
   $$ values ('b0000000-0000-4000-8000-000000000002'::uuid) $$,
   'owner: compare_night leaves out the follower''s private copy');
 

@@ -21,38 +21,38 @@ struct OnboardingView: View {
     static let friendsAction = "Find friends first"
 
     var body: some View {
-        // The content scrolls in a view that stops above the buttons, so at large text sizes
-        // nothing scrolls under them (Ben's XL rule: a button never covers content).
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(Self.headline)
-                        .font(Theme.display).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.spaceXL)
-                    Text(Self.subhead)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXL)
+        // Standard sizes: the buttons sit in a bar under the scrolling content. Accessibility sizes:
+        // they come after the content inside the scroll view, so a pinned bar never covers the
+        // example night (Ben's XL rule: a button never covers content).
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(Self.headline)
+                    .font(Theme.display).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXL)
+                Text(Self.subhead)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXL)
 
-                    NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB,
-                              fresh: false, bucket: .loved, showScore: false)
-                    Text("Example night")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
+                NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB,
+                          fresh: false, bucket: .loved, showScore: false)
+                Text("Example night")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
 
-                    VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                        OnboardingRow(icon: "plus", title: "Log it the morning after",
-                                      detail: "Who you were with and where you stopped.")
-                        OnboardingRow(icon: "sparkle", title: "Rank it, don't rate it",
-                                      detail: "Give your gut take, then pick between two nights.")
-                        OnboardingRow(icon: "person.badge.plus", title: "Bring your friends",
-                                      detail: "Their nights show up in your feed.")
-                    }
-                    .padding(.bottom, Theme.spaceLG)
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    OnboardingRow(icon: "plus", title: "Log it the morning after",
+                                  detail: "Who you were with and where you stopped.")
+                    OnboardingRow(icon: "sparkle", title: "Rank it, don't rate it",
+                                  detail: "Give your gut take, then pick between two nights.")
+                    OnboardingRow(icon: "person.badge.plus", title: "Bring your friends",
+                                  detail: "Their nights show up in your feed.")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, Theme.spaceLG)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } actions: {
             VStack(spacing: Theme.spaceSM) {
                 PrimaryButton(title: Self.primaryAction) {
                     Onboarding.markDone()
@@ -72,7 +72,8 @@ struct OnboardingView: View {
                         .contentShape(Rectangle())
                 }
             }
-            .padding(.top, Theme.spaceLG)
+            // ScreenWithActions puts 12pt above the bar; 4 more keeps the 16pt gap onboarding had.
+            .padding(.top, Theme.spaceXS)
         }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)

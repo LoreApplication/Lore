@@ -88,9 +88,14 @@ struct MorningDebriefView: View {
     private var greeting: some View {
         let name = auth.currentUsername
         if name.isEmpty {
-            Text("Good morning")
-                .font(greetingFont).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                Text("Good morning")
+                Text("Morning")
+            }
+            .font(greetingFont).foregroundColor(Theme.text)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MorningDebriefView.greetingLabel(name: ""))
+            .accessibilityAddTraits(.isHeader)
         } else {
             ViewThatFits(in: .horizontal) {
                 Text("Good morning, \(name)")

@@ -26,7 +26,7 @@ struct YearInReviewView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             Text("Your \(String(year))")
-                                .font(.system(size: 24, weight: .semibold, design: .serif))
+                                .font(Theme.score)
                                 .foregroundColor(Theme.text)
                             if history.isFirstLoad && hasNights {
                                 ProgressView().scaleEffect(0.7)
@@ -34,7 +34,7 @@ struct YearInReviewView: View {
                         }
                         Text(isCurrent ? "Every night you've logged this year, so far."
                                        : "Every night you logged that year.")
-                            .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
 
                     if years.count > 1 {
@@ -55,9 +55,9 @@ struct YearInReviewView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(Theme.border)
+                            Image(systemName: "calendar").font(Theme.score).foregroundColor(Theme.border)
                             Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
-                                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -79,7 +79,7 @@ struct YearInReviewView: View {
     private func yearChip(_ y: Int, on: Bool) -> some View {
         Button(action: { pickedYear = y }) {
             Text(String(y))
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(Theme.caption.weight(.semibold))
                 .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(on ? Theme.accent : Theme.surface)
@@ -164,7 +164,7 @@ private struct YearReviewContent: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+            Text(title).font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             content()
         }
     }
@@ -218,16 +218,16 @@ private struct HighlightRow: View {
     let isLast: Bool
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: item.icon).font(.system(size: 15))
+            Image(systemName: item.icon).font(Theme.body)
                 .foregroundColor(item.isStar ? Theme.fine : Theme.accent)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
-                Text(item.value).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                Text(item.label).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Text(item.value).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Text(item.trailing).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+            Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) {
@@ -255,7 +255,7 @@ private struct MonthBars: View {
                         VStack(spacing: 2) {
                             if counts[i] > 0 {
                                 Text("\(counts[i])")
-                                    .font(.system(size: 11, weight: counts[i] == peak ? .semibold : .regular))
+                                    .font(Theme.caption.weight(counts[i] == peak ? .semibold : .regular))
                                     .foregroundColor(counts[i] == peak ? Theme.text : Theme.textSecondary)
                                     .lineLimit(1).fixedSize()
                                 UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
@@ -272,7 +272,7 @@ private struct MonthBars: View {
             HStack(spacing: 4) {
                 ForEach(counts.indices, id: \.self) { i in
                     Text(initials.indices.contains(i) ? initials[i] : "")
-                        .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .lineLimit(1).fixedSize()
                         .frame(maxWidth: .infinity)
                 }
@@ -305,11 +305,11 @@ private struct YearNightCard: View {
             if let rank = rank {
                 Group {
                     if rank == 1 {
-                        Image(systemName: "trophy.fill").font(.system(size: 15)).foregroundColor(Theme.fine)
+                        Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.fine)
                             .accessibilityLabel("Best night of the year")
                     } else {
                         Text("#\(rank)")
-                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .font(Theme.title)
                             .foregroundColor(Theme.textSecondary)
                     }
                 }
@@ -317,10 +317,10 @@ private struct YearNightCard: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
+                    .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                byline.font(.system(size: 12))
+                byline.font(Theme.caption)
                 if !night.stops.isEmpty {
                     WrapHStack(spacing: 5) {
                         ForEach(Array(night.stops.enumerated()), id: \.offset) { _, s in

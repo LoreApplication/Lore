@@ -275,7 +275,7 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `StatCard(icon:label:value:sub:accent:)` | Profile stat tile (`ProfileView.swift`). The value is `display`. |
 | `NightCard(ev:rank:score:db:fresh:)` | A ranked night row. Optional `bucket`, `showScore`, `photoURLs`, and `tagged`. |
 | `FlowChips(stopIds:db:)` | A night's stops as a wrapping row of `Chip`s (`NightsView.swift`) |
-| `ItineraryLine(stops:)` | One itinerary sentence: start time, the stops joined by arrows, and the highlight (`FeedView.swift`) |
+| `ItineraryLine(stops:)` | The night's route: start time, the stops joined by arrows, and the highlight. Flows stop by stop (`RouteFlow`): an arrow leads a wrapped row, the dot before the highlight drops at a wrap (`FeedView.swift`) |
 | `TimelineSection(stops:)` | Editable stop list on a time rail (`TimelineSection.swift`) |
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
 | `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// Everything about one place across all your nights: header + Maps link,
 /// visit/best/average stats, and the list of nights you went there (each taps
@@ -126,7 +127,7 @@ struct SpotDetailView: View {
                                 Text(ev.title)
                                     .font(.system(size: 14.5, weight: .semibold))
                                     .foregroundColor(Theme.text).lineLimit(1)
-                                Text("with \(ev.person) · \(formatDateLabel(ev.date))")
+                                Text(revealSubtitle(dateLabel: formatDateLabel(ev.date), person: ev.person))
                                     .font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)

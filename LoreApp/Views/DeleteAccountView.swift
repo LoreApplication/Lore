@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Profile → Delete account, as a sheet. Two steps so it can't happen by accident: what goes,
+/// Settings → Delete account, as a sheet. Two steps so it can't happen by accident: what goes,
 /// then type your username. The server does the deleting (`AuthModel.deleteAccount`); this
 /// screen only asks, and shows what the server said if it refused.
 struct DeleteAccountView: View {
@@ -11,6 +11,9 @@ struct DeleteAccountView: View {
     @State private var typed = ""
     @State private var deleting = false
     @State private var error: String?
+    /// The icon column in the list of what goes. Grows with the text so the icons line up and
+    /// none is clipped at the larger sizes.
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
 
     private var username: String { auth.currentUsername.trimmingCharacters(in: .whitespaces) }
 
@@ -82,7 +85,7 @@ struct DeleteAccountView: View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
             Image(systemName: icon)
                 .font(Theme.body).foregroundColor(Theme.accent)
-                .frame(width: 24)
+                .frame(width: iconColumn)
             Text(text)
                 .font(Theme.body).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -104,7 +107,8 @@ struct DeleteAccountView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel(label: "Type \(confirmWord) to confirm")
-                    AppTextField(placeholder: username.isEmpty ? "delete" : "Your username", text: $typed)
+                    AppTextField(placeholder: username.isEmpty ? "delete" : "Your username", text: $typed,
+                                 singleLine: true)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.done)

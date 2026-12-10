@@ -14,9 +14,14 @@ struct NightPhotosSection: View {
     var thumbSize: CGFloat = 72
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var loading = false
+    /// 1 at the default text size. Tiles grow with the text, up to half again, so "Add" and its
+    /// icon still fit inside the Add tile at the larger sizes.
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     /// How many more photos fit.
     private var room: Int { max(0, maxCount - alreadySaved - images.count) }
+
+    private var tile: CGFloat { thumbSize * min(max(textScale, 1), 1.5) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -37,9 +42,13 @@ struct NightPhotosSection: View {
                         VStack(spacing: Theme.spaceXS) {
                             Image(systemName: room == 0 ? "checkmark" : "plus").font(Theme.body)
                             Text(room == 0 ? "Full" : "Add").font(Theme.caption).fontWeight(.semibold)
+                                .lineLimit(1)
                         }
+                        // The tile stops growing before the text does; shrink the last bit to fit.
+                        .minimumScaleFactor(0.5)
+                        .padding(Theme.spaceXS)
                         .foregroundColor(Theme.accent)
-                        .frame(width: thumbSize, height: thumbSize)
+                        .frame(width: tile, height: tile)
                         .background(Theme.accentWash)
                         .cornerRadius(Theme.radiusMD)
                         .opacity(room == 0 || loading ? 0.5 : 1)
@@ -50,14 +59,15 @@ struct NightPhotosSection: View {
                         ZStack(alignment: .topTrailing) {
                             Image(uiImage: img)
                                 .resizable().scaledToFill()
-                                .frame(width: thumbSize, height: thumbSize)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .frame(width: tile, height: tile)
+                                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
                             Button(action: { if images.indices.contains(i) { images.remove(at: i) } }) {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(Theme.body)
                                     .foregroundColor(Theme.onScrim)
                                     .background(Circle().fill(Theme.scrim))
                             }
+                            .accessibilityLabel("Remove photo \(i + 1)")
                             .padding(Theme.spaceXS)
                         }
                     }
@@ -72,12 +82,30 @@ struct NightPhotosSection: View {
                 for item in items {
                     // Checked on every photo, so a second picker session can't go past the cap.
                     guard room > 0 else { break }
-                    guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+                    // A photo that won't load (e.g. iCloud original not downloaded) is skipped.
+                    // No UI for it yet (needs a design decision), so at least report it.
+                    let data: Data
+                    do {
+                        guard let d = try await item.loadTransferable(type: Data.self) else {
+                            ErrorReporter.shared.report(message: "picked photo loaded as nil",
+                                                        source: "NightPhotosSection.loadTransferable")
+                            continue
+                        }
+                        data = d
+                    } catch {
+                        ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+                        continue
+                    }
                     // Decode and shrink off the main thread; picker data can be full resolution.
                     let shrunk = await Task.detached(priority: .userInitiated) {
                         PickedImage(image: UIImage(data: data)?.preparedForUpload())
                     }.value
-                    if let img = shrunk.image, room > 0 { images.append(img) }
+                    if let img = shrunk.image, room > 0 {
+                        images.append(img)
+                    } else if shrunk.image == nil {
+                        ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
+                                                    source: "NightPhotosSection.decode")
+                    }
                 }
                 pickerItems = []
                 loading = false
@@ -171,6 +199,8 @@ struct PhotoPagerView: View {
     let urls: [String]
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
+    /// The close circle grows with its glyph so the xmark never spills out of it.
+    @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
 
     init(urls: [String], startIndex: Int) {
         self.urls = urls
@@ -206,11 +236,11 @@ struct PhotoPagerView: View {
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Spacer()
+                Spacer(minLength: Theme.spaceSM)
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
-                        .frame(width: 36, height: 36)
+                        .frame(width: closeSize, height: closeSize)
                         .background(.ultraThinMaterial, in: Circle())
                 }
                 .accessibilityLabel("Close")
@@ -245,6 +275,7 @@ struct StopPhotoRetryBanner: View {
                 Text("Uploading \(photoCountLabel(waiting.count))…")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(12)
@@ -254,17 +285,17 @@ struct StopPhotoRetryBanner: View {
                 Label("\(photoCountLabel(failed.count)) didn't upload", systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let reason = failed.first?.problem {
                     Text(reason)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 10) {
-                    Button("Retry") { uploads.retry(nightId: nightId) }
-                        .buttonStyle(.borderedProminent)
-                    Button("Discard", role: .destructive) { confirmDiscard = true }
-                        .buttonStyle(.bordered)
+                // Side by side, or one under the other if both don't fit at a large text size.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { retryButtons }
+                    VStack(alignment: .leading, spacing: 10) { retryButtons }
                 }
                 .controlSize(.small)
             }
@@ -275,8 +306,16 @@ struct StopPhotoRetryBanner: View {
                                 titleVisibility: .visible) {
                 Button("Discard", role: .destructive) { uploads.discard(nightId: nightId) }
             } message: {
-                Text("They never reached the server and will be deleted from this phone.")
+                Text("They didn't upload and will be removed from this phone.")
             }
         }
+    }
+
+    @ViewBuilder
+    private var retryButtons: some View {
+        Button("Retry") { uploads.retry(nightId: nightId) }
+            .buttonStyle(.borderedProminent)
+        Button("Discard", role: .destructive) { confirmDiscard = true }
+            .buttonStyle(.bordered)
     }
 }

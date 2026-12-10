@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct SpotsView: View {
     @ObservedObject var model: AppModel
@@ -31,6 +32,7 @@ struct SpotsView: View {
                                         photoURLs: photosByStop[id] ?? [])
                                     .contentShape(Rectangle())
                                     .onTapGesture { detailSpot = v }
+                                    .accessibilityAddTraits(.isButton)
                             }
                         }
                     }
@@ -77,7 +79,8 @@ struct SpotRow: View {
                     PlaceMeta(area: v.area, price: v.price, compact: true)
                 }
                 if let ev = ev {
-                    Text("\(ev.title) · \(ev.person)")
+                    Text([ev.title, ev.person.trimmingCharacters(in: .whitespacesAndNewlines)]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
                 }
                 if !photoURLs.isEmpty {

@@ -1,8 +1,17 @@
 import SwiftUI
+import LoreCore
 
 /// Search across your nights and places. Night matches scan title, person, and
 /// each stop's name/area; place matches scan name/area/subtype/category. Results
 /// tap through to the night recap or the spot detail.
+/// The search screen's copy. The field's placeholder and the empty-state title are one string, so
+/// they can never drift apart: search matches night titles, who you went with, and places.
+enum SearchCopy {
+    static let prompt = "Search nights, people and places"
+    static let placeholder = prompt
+    static let hintTitle = prompt
+}
+
 struct SearchView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
@@ -95,24 +104,8 @@ struct SearchView: View {
     // MARK: Search field
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
-            TextField("Search nights, people, places…", text: $query)
-                .font(.system(size: 15))
-                .foregroundColor(Theme.text)
-                .tint(Theme.accent)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button(action: { query = "" }) {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
-                }
-            }
-        }
-        .padding(12)
-        .background(Theme.surface)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-        .cornerRadius(12)
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+        SearchField(query: $query)
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
     }
 
     // MARK: Sections
@@ -120,12 +113,13 @@ struct SearchView: View {
     private var nightSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("NIGHTS · \(nightResults.count)")
-                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             ForEach(nightResults) { ev in
                 NightCard(ev: ev, rank: rank(of: ev.id), score: model.eveningScores[ev.id],
                           db: model.db, fresh: false)
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -133,12 +127,13 @@ struct SearchView: View {
     private var spotSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PLACES · \(spotResults.count)")
-                .font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             ForEach(Array(spotResults.enumerated()), id: \.element.id) { i, v in
                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
                         score: model.venueScores[v.id])
                     .contentShape(Rectangle())
                     .onTapGesture { detailSpot = v }
+                    .accessibilityAddTraits(.isButton)
             }
         }
     }
@@ -147,11 +142,11 @@ struct SearchView: View {
 
     private var hint: some View {
         VStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 34)).foregroundColor(Theme.border)
-            Text("Search your nights and places")
-                .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
+            Image(systemName: "magnifyingglass").font(Theme.display).foregroundColor(Theme.border)
+            Text(SearchCopy.hintTitle)
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
             Text("Try a name, a person, or a neighborhood.")
-                .font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 70)
     }
@@ -159,10 +154,60 @@ struct SearchView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Text("No matches for “\(query)”.")
-                .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 70)
     }
 }
 
 private struct IdS: Identifiable { let value: String; var id: String { value } }
+
+/// The search bar: magnifying glass, the field, and a clear button once something is typed.
+///
+/// The placeholder is SwiftUI Text drawn behind the field, not UIKit's own placeholder. UIKit drew
+/// its placeholder at the standard text size whatever font the field had, so at accessibility
+/// sizes it stayed tiny beside a large icon. As Text it follows the screen's text size and wraps,
+/// and the bar grows to fit it.
+struct SearchField: View {
+    @Binding var query: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
+            ZStack(alignment: .topLeading) {
+                if query.isEmpty {
+                    Text(SearchCopy.placeholder)
+                        .font(Theme.body)
+                        .foregroundColor(Color(uiColor: .placeholderText))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
+                }
+                // The title stays the field's VoiceOver label; the visible placeholder is the Text.
+                TextField(SearchCopy.placeholder, text: $query, prompt: Text(""))
+                    // Typed text at this view's text size: a plain `.font(Theme.body)` reaches
+                    // the UIKit field at the standard size.
+                    .font(Theme.fieldBody(at: typeSize))
+                    .foregroundColor(Theme.text)
+                    .tint(Theme.accent)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+            }
+            // A tap on the placeholder's second line (below the field's own line) still focuses.
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
+            if !query.isEmpty {
+                Button(action: { query = "" }) {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                }
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(12)
+        .background(Theme.surface)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+        .cornerRadius(12)
+    }
+}

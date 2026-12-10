@@ -2,7 +2,7 @@
 
 A leaderboard of you and the people you follow. It is not a global board: nobody you don't follow is ever on it.
 
-**Status:** the code is on `ben/leaderboards`. It builds, and its tests compile. Nobody has tapped through it in a simulator yet, and the tests in `LoreAppTests/LeaderboardTests.swift` have not been run (running them needs a simulator).
+**Status:** merged to `main` (#49). The sort and its tests moved into the `LoreCore` package in #89 (see Files below). When this was written, nobody had tapped through it in a simulator.
 
 ## SQL for Noah
 
@@ -20,6 +20,8 @@ The timestamp `20261208130000` was set aside for a migration. It is not used.
 
 Profile → **Friend leaderboard**, the row under "Map of places". It opens as a sheet.
 
+The row only shows once you follow at least 3 people (`ProfileUnlocks.leaderboardFollowing` in `Packages/LoreCore/Sources/LoreCore/ProfileUnlocks.swift`). Profile loads the count with `fetchFollowedIds()` and keeps the row hidden until it has loaded. There is no "locked" placeholder.
+
 ## Who is on the board
 
 - **You.** You are always on the board, marked "you", even with no nights logged.
@@ -27,7 +29,7 @@ Profile → **Friend leaderboard**, the row under "Map of places". It opens as a
 - **Not:** people who follow you but whom you don't follow, people you have blocked (a block also ends the follow on the server), accounts that have been deleted, or anyone else.
 - **Private accounts and follow requests** do not exist on this branch's base, so every follow counts. If they are added later, `SupabaseAPI.fetchFollowedIds()` has to return only accepted follows. The feed and this board both read that function, so fixing it there fixes both.
 
-If you follow nobody, there is no board. The sheet says "No friends on the board yet. Follow a few to see how your nights stack up." and has a **Find friends** button. It never shows made-up standings. (The old `LeaderboardCard` in `FeedView.swift` had fake people on it. It is still hidden and is not used here.)
+If you follow nobody, there is no board. The sheet says "No friends on the board yet. Follow a few to see how your nights stack up." and has a **Find friends** button. It never shows made-up standings. (The old `LeaderboardCard` in `FeedView.swift`, which had fake people on it, has been removed.)
 
 ## How it sorts
 
@@ -61,11 +63,12 @@ Two boards. A chip at the top switches between them.
 
 | File | What it holds |
 |---|---|
-| `LoreApp/Leaderboard.swift` | The sort (`Leaderboard.standings`), the totals, and `LeaderboardModel`, which loads them |
+| `Packages/LoreCore/Sources/LoreCore/Leaderboard.swift` | The sort (`Leaderboard.standings`), the totals, and the row type `SBLeaderboardNight` |
+| `LoreApp/Leaderboard.swift` | `LeaderboardModel`, which loads them |
 | `LoreApp/Views/FriendLeaderboardView.swift` | The sheet and its rows |
 | `LoreApp/Views/ProfileView.swift` | The Profile row that opens it |
 | `LoreApp/SupabaseAPI.swift` | `fetchLeaderboardProfiles` and `fetchLeaderboardNights`, at the end of the file |
-| `LoreAppTests/LeaderboardTests.swift` | Tests for the sort, ties, the 10-night threshold, and that you stay on the board |
+| `Packages/LoreCore/Tests/LoreCoreTests/LeaderboardTests.swift` | Tests for the sort, ties, the 10-night threshold, and that you stay on the board (`swift test --package-path Packages/LoreCore`) |
 
 ## Limits
 

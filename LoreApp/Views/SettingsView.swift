@@ -1,0 +1,387 @@
+import SwiftUI
+import UIKit
+
+/// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
+/// Account, Display, Privacy, Notifications, Help and about, then Log out and, last,
+/// Delete account. Opened as a sheet, like Profile's other screens.
+struct SettingsView: View {
+    @ObservedObject var auth: AuthModel
+    @ObservedObject var profile: ProfileModel
+    /// Profile's own model, so the Private account switch agrees in both places.
+    @ObservedObject var privacy: AccountPrivacyModel
+    @Binding var isPresented: Bool
+
+    @ObservedObject private var push = PushManager.shared
+    @AppStorage(AppearancePreference.storageKey)
+    private var appearanceRaw = AppearancePreference.defaultValue.rawValue
+    @Environment(\.openURL) private var openURL
+    /// At the accessibility text sizes a row's value goes under its label instead of
+    /// squeezing it, and nothing is cut to one line.
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    @State private var email: String?
+    @State private var emailLoaded = false
+    @State private var showEdit = false
+    @State private var showBlocked = false
+    @State private var showDeleteAccount = false
+    @State private var confirmLogOut = false
+    @State private var showFeedbackFallback = false
+
+    private var appearance: Binding<AppearancePreference> {
+        Binding(get: { AppearancePreference(stored: appearanceRaw) },
+                set: { appearanceRaw = $0.rawValue })
+    }
+
+    private var notificationState: NotificationRowState { NotificationRowState(status: push.status) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                accountSection
+                displaySection
+                privacySections
+                notificationsSection
+                helpSection
+                logOutSection
+                deleteSection
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .task { await loadEmail() }
+        .task {
+            // Profile loads this too. Only try again here if that load didn't get an answer.
+            if !privacy.available { await privacy.load() }
+        }
+        .task { await push.refresh() }
+        .sheet(isPresented: $showEdit) {
+            EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showBlocked) {
+            BlockedUsersView(isPresented: $showBlocked)
+        }
+        .sheet(isPresented: $showDeleteAccount) {
+            DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)
+        }
+        .confirmationDialog("Log out of Lore?", isPresented: $confirmLogOut, titleVisibility: .visible) {
+            Button("Log out", role: .destructive) {
+                isPresented = false
+                auth.logOut()
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Send feedback", isPresented: $showFeedbackFallback) {
+            Button("Copy address") { UIPasteboard.general.string = SettingsInfo.feedbackAddress }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("There's no email app set up on this phone. Write to \(SettingsInfo.feedbackAddress).")
+        }
+    }
+
+    // MARK: Sections
+
+    private var accountSection: some View {
+        Section {
+            navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
+            valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
+                if emailLoaded {
+                    let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
+                    // The whole address at every size: it wraps at "@" and "." when it doesn't
+                    // fit, never cut short or hyphenated mid-word.
+                    WrappingText(line)
+                        .foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        // Copies the plain address, without the wrap marks a text selection
+                        // would pick up.
+                        .contextMenu {
+                            Button { UIPasteboard.general.string = line } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
+                } else {
+                    ProgressView()
+                }
+            }
+        } header: {
+            header("Account")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var displaySection: some View {
+        Section {
+            Picker(selection: appearance) {
+                ForEach(AppearancePreference.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            } label: {
+                rowLabel("Appearance", icon: "circle.lefthalf.filled")
+            }
+            .pickerStyle(.menu)
+        } header: {
+            header("Display")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    @ViewBuilder
+    private var privacySections: some View {
+        Section {
+            privateAccountToggle
+        } header: {
+            header("Privacy")
+        } footer: {
+            // The same lines Profile shows under its switch.
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                footer(privacy.note ?? privacy.explanation)
+                if let failure = privacy.failure {
+                    Text(failure).font(.footnote).foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .listRowBackground(Theme.surface)
+
+        Section {
+            navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var notificationsSection: some View {
+        let state = notificationState
+        return Section {
+            Button(action: notificationsTapped) {
+                HStack {
+                    // Label over value at the accessibility sizes, so neither is cut short.
+                    stackedIfLarge {
+                        rowLabel("Notifications", icon: "bell")
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                        Text(state.value)
+                            .foregroundColor(state == .ask ? Theme.accent : Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    if state != .checking { chevron }
+                }
+            }
+            .disabled(state == .checking)
+            .accessibilityHint(state.opensSystemSettings ? "Opens Lore in the Settings app" : "")
+        } header: {
+            header("Notifications")
+        } footer: {
+            footer(notificationsFooter(state))
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var helpSection: some View {
+        Section {
+            navRow("Send feedback", icon: "bubble.left") { sendFeedback() }
+            linkRow("Privacy Policy", icon: "hand.raised.square", url: SettingsInfo.privacyPolicyURL)
+            linkRow("Terms of Service", icon: "doc.text", url: SettingsInfo.termsURL)
+            valueRow("Version", icon: "info.circle") {
+                Text(SettingsInfo.appVersion).foregroundColor(Theme.textSecondary)
+            }
+        } header: {
+            header("Help and about")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var logOutSection: some View {
+        Section {
+            Button(action: { confirmLogOut = true }) {
+                Text("Log out")
+                    .foregroundColor(Theme.accent)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    /// Last and quiet. It only opens the two-step sheet; nothing is deleted from here.
+    private var deleteSection: some View {
+        Section {
+            Button(role: .destructive, action: { showDeleteAccount = true }) {
+                Text("Delete account")
+                    .foregroundColor(.red)
+                    .frame(maxWidth: .infinity)
+            }
+        } footer: {
+            footer("Opens a two-step check. Nothing is deleted until you confirm.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    // MARK: Rows
+
+    /// True when the switch sits under its title instead of beside it. At the accessibility sizes a
+    /// switch beside the title left "Private account" one word per line.
+    static func toggleStacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    @ViewBuilder
+    private var privateAccountToggle: some View {
+        let isOn = Binding(get: { privacy.isPrivate },
+                           set: { on in Task { await privacy.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    rowLabel("Private account", icon: "lock")
+                        .accessibilityHidden(true)
+                    Toggle("Private account", isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    rowLabel("Private account", icon: "lock")
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .disabled(!privacy.available || privacy.saving)
+    }
+
+    private func rowLabel(_ title: String, icon: String) -> some View {
+        SettingsRowLabel(title: title, icon: icon)
+    }
+
+    /// A row's label and value side by side, or one over the other at the accessibility sizes.
+    private func stackedIfLarge<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+            : AnyLayout(HStackLayout())
+        return layout(content)
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundColor(Theme.textSecondary)
+            .accessibilityHidden(true)
+    }
+
+    /// A label with a read-only value: on the trailing edge, or under the label at the
+    /// accessibility sizes.
+    private func valueRow<Value: View>(_ title: String, icon: String,
+                                       @ViewBuilder value: () -> Value) -> some View {
+        stackedIfLarge {
+            rowLabel(title, icon: icon)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+            value()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A row that opens another screen.
+    private func navRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                rowLabel(title, icon: icon)
+                Spacer(minLength: Theme.spaceSM)
+                chevron
+            }
+        }
+    }
+
+    /// A row that opens a web page.
+    private func linkRow(_ title: String, icon: String, url: URL) -> some View {
+        Link(destination: url) {
+            HStack {
+                rowLabel(title, icon: icon)
+                Spacer(minLength: Theme.spaceSM)
+                chevron
+            }
+        }
+    }
+
+    private func header(_ text: String) -> some View {
+        Text(text).foregroundColor(Theme.textSecondary)
+    }
+
+    private func footer(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundColor(Theme.textSecondary)
+    }
+
+    private func notificationsFooter(_ state: NotificationRowState) -> String {
+        switch state {
+        case .off:
+            return "Notifications are off for Lore. Turn them on in the Settings app."
+        case .on:
+            return "Lore tells you when someone you follow logs a night or tags you in one. Turn this off in the Settings app."
+        case .ask, .checking:
+            return "Hear when someone you follow logs a night or tags you in one."
+        }
+    }
+
+    // MARK: Actions
+
+    @MainActor
+    private func loadEmail() async {
+        // Any failure falls back to the @username; never an error here.
+        email = try? await SupabaseAPI.shared.fetchSignedInEmail()
+        emailLoaded = true
+    }
+
+    private func notificationsTapped() {
+        switch notificationState {
+        case .ask:
+            Task { await push.requestPermission() }
+        case .on, .off:
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+        case .checking:
+            Task { await push.refresh() }
+        }
+    }
+
+    private func sendFeedback() {
+        guard let url = SettingsInfo.feedbackURL(version: SettingsInfo.appVersion) else {
+            showFeedbackFallback = true
+            return
+        }
+        openURL(url) { accepted in
+            if !accepted { showFeedbackFallback = true }
+        }
+    }
+}
+
+/// A Settings row's icon and title. At the standard sizes it is a plain Label, as before. At the
+/// accessibility sizes the icon sits above the title, so the title gets the row's whole width and
+/// its lines wrap under each other. (As a Label in a List, the second line started under the icon
+/// at the row's left edge, and "Blocked people" broke one word per line.)
+struct SettingsRowLabel: View {
+    let title: String
+    let icon: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func iconAboveTitle(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    var body: some View {
+        if Self.iconAboveTitle(at: typeSize) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Image(systemName: icon).foregroundColor(Theme.accent)
+                    .accessibilityHidden(true)
+                titleText
+            }
+        } else {
+            Label {
+                titleText
+            } icon: {
+                Image(systemName: icon).foregroundColor(Theme.accent)
+            }
+        }
+    }
+
+    private var titleText: some View {
+        Text(title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

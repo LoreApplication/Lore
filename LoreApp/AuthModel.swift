@@ -59,19 +59,18 @@ final class AuthModel: ObservableObject {
     /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
     @MainActor
     func handlePasswordResetLink(_ url: URL) async {
-        var items: [String: String] = [:]
-        for part in [url.fragment, url.query].compactMap({ $0 }) {
-            for pair in part.split(separator: "&") {
-                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
-                if kv.count == 2 { items[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
-            }
-        }
-        if let message = items["error_description"] {
-            passwordRecoveryError = message.replacingOccurrences(of: "+", with: " ")
+        let access: String, refresh: String
+        switch PasswordResetLink.parse(url) {
+        case .ignore:
+            return
+        case .error(let message):
+            passwordRecoveryError = message
             passwordRecoveryPending = true
             return
+        case .tokens(let a, let r):
+            access = a; refresh = r
         }
-        guard let access = items["access_token"], let refresh = items["refresh_token"] else { return }
+        // A link that fails leaves the stored session, and so `isLoggedIn`, as they were.
         do {
             try await SupabaseAPI.shared.beginPasswordRecovery(accessToken: access, refreshToken: refresh)
             passwordRecoveryError = nil
@@ -79,6 +78,15 @@ final class AuthModel: ObservableObject {
             passwordRecoveryError = "That reset link didn't work. Ask for a new one."
         }
         passwordRecoveryPending = true
+    }
+
+    /// Cancel on the new-password sheet. Drops the reset session only: someone who was signed in
+    /// stays signed in, and someone who wasn't stays on the login screen.
+    @MainActor
+    func cancelPasswordRecovery() {
+        SupabaseAPI.shared.discardPasswordRecovery()
+        passwordRecoveryError = nil
+        passwordRecoveryPending = false
     }
 
     /// Sets the new password and signs in. Returns a sentence to show if it failed.
@@ -93,7 +101,15 @@ final class AuthModel: ObservableObject {
             PushManager.shared.sessionDidStart()
             LocationManager.shared.startMonitoring()
             return nil
-        } catch { return error.localizedDescription }
+        } catch {
+            // If the password was set but the sign-in after it failed, the stored session is
+            // gone. Go back to the login screen rather than stay half signed in.
+            if !SupabaseAPI.shared.isLoggedIn {
+                isLoggedIn = false
+                currentUsername = ""
+            }
+            return error.localizedDescription
+        }
     }
 
     @MainActor
@@ -101,6 +117,8 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
+        // The photo cache is large now; don't leave this account's photos for the next person.
+        URLCache.shared.removeAllCachedResponses()
         isLoggedIn = false
         currentUsername = ""
     }
@@ -144,5 +162,33 @@ final class AuthModel: ObservableObject {
         isLoggedIn = false
         currentUsername = ""
         return nil
+    }
+}
+
+/// What a `lore://reset-password` link carries. Supabase puts the recovery session in the
+/// fragment (`#access_token=…&refresh_token=…&type=recovery`), or an error in the query or fragment.
+enum PasswordResetLink: Equatable {
+    case tokens(access: String, refresh: String)
+    case error(String)
+    /// Not a usable reset link (no tokens, no error). The app does nothing.
+    case ignore
+
+    static func isResetLink(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "lore" && url.host?.lowercased() == "reset-password"
+    }
+
+    static func parse(_ url: URL) -> PasswordResetLink {
+        var items: [String: String] = [:]
+        for part in [url.fragment, url.query].compactMap({ $0 }) {
+            for pair in part.split(separator: "&") {
+                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                if kv.count == 2 { items[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
+            }
+        }
+        if let message = items["error_description"] {
+            return .error(message.replacingOccurrences(of: "+", with: " "))
+        }
+        guard let access = items["access_token"], let refresh = items["refresh_token"] else { return .ignore }
+        return .tokens(access: access, refresh: refresh)
     }
 }

@@ -38,6 +38,7 @@ struct EditProfileView: View {
                                         .clipShape(Circle())
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                                 }
+                                .accessibilityLabel("Change photo")
                             }
                             Text("Change photo").font(Theme.body).fontWeight(.semibold)
                                 .foregroundColor(Theme.accent)
@@ -68,7 +69,7 @@ struct EditProfileView: View {
                             .lineLimit(2...4)
                             .padding(Theme.spaceMD)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
                     }
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -118,6 +119,8 @@ struct EditProfileView: View {
                     Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
+            // Profile's own load may have failed (offline). Try again here before anything is saved.
+            .task { await profile.load() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
                 Task {

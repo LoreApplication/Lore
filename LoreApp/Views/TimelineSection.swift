@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// The combined stop list + timeline. Each stop is a card beside a vertical
 /// rail; its time is set with a compact stepper (tap − / +, or scroll the time),
@@ -144,22 +145,25 @@ private struct TimelineStopCard: View {
                         Text(stop.name)
                             .font(Theme.body).fontWeight(.semibold)
                             .foregroundColor(Theme.text)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                         if stop.pending {
                             ProgressView().scaleEffect(0.5)
                         } else if let st = stop.subtype {
-                            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
                         Button(action: { stop.highlight.toggle() }) {
                             Image(systemName: stop.highlight ? "star.fill" : "star")
                                 .font(Theme.caption)
-                                .foregroundColor(stop.highlight ? Theme.accent : Theme.border)
+                                .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
                         }
+                        .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
+                        .accessibilityLabel("Remove \(stop.name)")
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -170,12 +174,13 @@ private struct TimelineStopCard: View {
                     if let onRerank = onRerank {
                         HStack(spacing: 8) {
                             Text(rankLabel ?? "Not ranked yet")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 4)
                             Button(action: onRerank) {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold))
-                                    Text("Re-rank").font(.system(size: 11.5, weight: .semibold))
+                                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption.weight(.semibold))
+                                    Text("Re-rank").font(Theme.caption.weight(.semibold))
                                 }
                                 .foregroundColor(Theme.accent)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
@@ -278,6 +283,7 @@ private struct TimeStepper: View {
                 .frame(width: 38, height: 24)
                 .contentShape(Rectangle())
         }
+        .accessibilityLabel(systemName == "minus" ? "15 minutes earlier" : "15 minutes later")
     }
 
     private func step(_ delta: Int) { minutes = wrap(minutes + delta) }

@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct NightsView: View {
     @ObservedObject var model: AppModel
@@ -13,6 +14,9 @@ struct NightsView: View {
     @State private var tagFetch: NightTagFetch = .idle
     @State private var rerankId: String? = nil
     @State private var showSearch = false
+    @State private var showWeekRecap = false
+    /// The week closed this session, so the card hides without waiting on UserDefaults.
+    @State private var closedWeek: String? = nil
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
 
@@ -31,7 +35,19 @@ struct NightsView: View {
     var body: some View {
         let showScores = model.nightScoresVisible
         let scores = model.eveningScores
+        let weekRecap = model.lastWeekRecap()
         VStack(spacing: 10) {
+            if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
+                WeeklyRecapBanner(recap: recap,
+                                  onOpen: { showWeekRecap = true },
+                                  onDismiss: {
+                                      WeeklyRecapStore.dismiss(recap.weekStart)
+                                      closedWeek = recap.weekStart
+                                  })
+                .sheet(isPresented: $showWeekRecap) {
+                    WeeklyRecapView(recap: recap, streak: model.currentWeekStreak, isPresented: $showWeekRecap)
+                }
+            }
             SectionLabel(n: rows.count, unit: "nights")
             if !showScores {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
@@ -46,6 +62,8 @@ struct NightsView: View {
                           onEdit: { editingId = ev.id })
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens the night's recap")
                     .contextMenu {
                         if model.rerankEnabled {
                             Button { rerankId = ev.id } label: {
@@ -109,11 +127,15 @@ struct NightsView: View {
                 Button(action: { showSearch = true }) {
                     Image(systemName: "magnifyingglass").foregroundColor(Theme.accent)
                 }
+                .accessibilityLabel("Search nights")
             }
         }
         .sheet(isPresented: $showSearch) {
             SearchView(model: model, isPresented: $showSearch)
         }
+        // A tagged friend's profile, opened from a night here or from Edit night, shows
+        // their nights with numbers once your own scores unlock, like the feed does.
+        .environment(\.nightScoresVisible, showScores)
     }
 
     @State private var shareNightId: String? = nil
@@ -192,6 +214,7 @@ struct NightCard: View {
                     Image(systemName: "trophy.fill")
                         .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
                         .font(Theme.body)
+                        .accessibilityLabel("Rank \(rank)")
                 } else {
                     Text("#\(rank)")
                         .font(Theme.body).fontWeight(.semibold)
@@ -204,9 +227,11 @@ struct NightCard: View {
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
-                (Text("with ").foregroundColor(Theme.textSecondary) +
-                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                (withLine(ev.person) == nil
+                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
+                    : Text("with ").foregroundColor(Theme.textSecondary) +
+                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)

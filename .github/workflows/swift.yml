@@ -1,40 +1,50 @@
-# Builds the Lore Xcode app for the iOS Simulator, and runs the LoreAppTests unit tests on one.
-# There is no Package.swift, so this must use xcodebuild rather than `swift build`.
+# Runs the LoreCore logic tests on macOS (`swift test`, no simulator), then builds the Lore
+# Xcode app for the iOS Simulator and runs the LoreAppTests unit tests on one.
+# The app itself has no Package.swift at the root, so it must use xcodebuild rather than
+# `swift build`. Its local package (Packages/LoreCore) is built by xcodebuild along with the app.
+# One job: build-for-testing and test-without-building share a DerivedData folder, cached
+# across runs. main has no required status checks named `build` or `test`.
+# Trivial changes only (docs/ and .md files) skip the build; any code or database file change still runs the full build.
 
 name: Swift
 
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 jobs:
-  build:
+  build-and-test:
     runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build for iOS Simulator
+      - name: LoreCore logic tests
+        run: swift test --package-path Packages/LoreCore
+
+      - name: Xcode version
+        id: xcode
         run: |
           set -euo pipefail
-          xcodebuild \
-            -project LoreApp.xcodeproj \
-            -scheme LoreApp \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+          VERSION=$(xcodebuild -version | awk 'NR==1 { print $2 }')
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-  test:
-    runs-on: macos-latest
-
-    steps:
-      - uses: actions/checkout@v4
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: DerivedData
+          key: ${{ runner.os }}-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('LoreApp.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode-${{ steps.xcode.outputs.version }}-
 
       - name: Pick an iPhone simulator
         id: sim
@@ -52,19 +62,36 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices available | grep "$UDID"
 
+      - name: Build for testing
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project LoreApp.xcodeproj \
+            -scheme LoreApp \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -configuration Debug \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build-for-testing
+
       - name: Run unit tests
         run: |
           set -euo pipefail
           xcodebuild \
             -project LoreApp.xcodeproj \
             -scheme LoreApp \
+            -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -configuration Debug \
+            -derivedDataPath DerivedData \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            test
+            test-without-building
 
       - name: Upload test results
         if: always()

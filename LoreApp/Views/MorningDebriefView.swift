@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct MorningDebriefView: View {
     @ObservedObject var model: AppModel
@@ -32,6 +33,7 @@ struct MorningDebriefView: View {
                             .background(Theme.surface)
                             .clipShape(Circle())
                     }
+                    .accessibilityLabel("Close")
                 }
                 .padding(.top, Theme.spaceSM)
 
@@ -64,9 +66,11 @@ struct MorningDebriefView: View {
                                : (rank != nil ? "#\(rank!)" : "—"))
                     .font(Theme.score).foregroundColor(Theme.text)
             }
-            (Text("with ").foregroundColor(Theme.textSecondary) +
-             Text(night.person).foregroundColor(Theme.text).fontWeight(.semibold) +
-             Text(" · \(band.label)").foregroundColor(Theme.textSecondary))
+            (withLine(night.person) == nil
+                ? Text(band.label).foregroundColor(Theme.textSecondary)
+                : Text("with ").foregroundColor(Theme.textSecondary) +
+                  Text(night.person).foregroundColor(Theme.text).fontWeight(.semibold) +
+                  Text(" · \(band.label)").foregroundColor(Theme.textSecondary))
                 .font(Theme.caption)
             if !night.stopIds.isEmpty {
                 Text(night.stopIds.compactMap { model.db.items[$0]?.name }.joined(separator: "  →  "))
@@ -97,6 +101,7 @@ struct MorningDebriefView: View {
             .font(Theme.body).foregroundColor(Theme.textSecondary).padding(.top, Theme.spaceXS)
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Image(systemName: "moon.stars.fill").font(Theme.display).foregroundColor(Theme.textSecondary)
+                .accessibilityHidden(true)
             Text("Log it before the details fade.")
                 .font(Theme.title).foregroundColor(Theme.text)
         }

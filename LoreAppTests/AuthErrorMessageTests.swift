@@ -123,13 +123,17 @@ final class AuthErrorMessageTests: XCTestCase {
     func testAlreadyRegisteredMsgBody() async {
         stubAuth(422, #"{"code":422,"error_code":"user_already_exists","msg":"User already registered"}"#)
         let message = await signUp(password: "long-enough")
-        XCTAssertEqual(message, "There's already an account with that email. Try logging in.")
+        // With #147 merged, sign-up treats an existing login as a half-made account and tries to
+        // sign in to it; this stub refuses that too, so #147's sentence is what shows.
+        XCTAssertEqual(message, accountAlreadyExistsMessage)
     }
 
     func testAlreadyRegisteredMessageBody() async {
         stubAuth(422, #"{"code":"user_already_exists","message":"User already registered"}"#)
         let message = await signUp(password: "long-enough")
-        XCTAssertEqual(message, "There's already an account with that email. Try logging in.")
+        // With #147 merged, sign-up treats an existing login as a half-made account and tries to
+        // sign in to it; this stub refuses that too, so #147's sentence is what shows.
+        XCTAssertEqual(message, accountAlreadyExistsMessage)
     }
 
     // MARK: Mapping, both body shapes

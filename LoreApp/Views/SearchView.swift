@@ -19,6 +19,7 @@ struct SearchView: View {
     @State private var query = ""
     @State private var recapId: String? = nil
     @State private var detailSpot: Venue? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var q: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
@@ -107,7 +108,9 @@ struct SearchView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
             TextField(SearchCopy.placeholder, text: $query)
-                .font(Theme.body)
+                // Theme.body at this view's text size: a plain `.font(Theme.body)` reaches the
+                // UIKit field at the standard size, so the placeholder didn't grow at XL.
+                .font(Theme.fieldBody(at: typeSize))
                 .foregroundColor(Theme.text)
                 .tint(Theme.accent)
                 .autocorrectionDisabled()

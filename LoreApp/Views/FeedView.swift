@@ -670,9 +670,13 @@ struct ItineraryLine: View {
         if let start = stops.first?.timeMinutes {
             text = text + Text(" ") + Text(shortTime(start)).fontWeight(.semibold).foregroundColor(Theme.accent)
         }
-        text = text + Text(" " + stops.map { $0.name }.joined(separator: "  →  ")).foregroundColor(Theme.textSecondary)
+        // "Los Tacos No. 1": the number stays on the line with its label.
+        text = text + Text(" " + stops.map { keepingNumbersWithLabels($0.name) }.joined(separator: "  →  "))
+            .foregroundColor(Theme.textSecondary)
         if let star = stops.first(where: { $0.highlight }) {
-            text = text + Text(" · \(star.name) was the highlight").foregroundColor(Theme.accent)
+            // No-break spaces on both sides: the dot never starts or ends a line.
+            text = text + Text("\u{00A0}·\u{00A0}\(keepingNumbersWithLabels(star.name)) was the highlight")
+                .foregroundColor(Theme.accent)
         }
         return text
     }

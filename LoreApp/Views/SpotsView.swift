@@ -163,11 +163,13 @@ struct SpotRow: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 2) {
-            (Text(v.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text) +
-             Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(Theme.caption).foregroundColor(Theme.textSecondary))
-                .fixedSize(horizontal: false, vertical: true)
-            if v.area != nil || v.price != nil {
-                PlaceMeta(area: v.area, price: v.price, compact: true)
+            // "Bar Pisellino · Wine bar" and "West Village · $$" wrap between their parts, and a
+            // dot shows only between two parts on the same line: never at a line's start or end.
+            MetaLine(segments: nameSegments, spokenLabel: Self.spoken(nameParts), gapBase: 3.5)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if !areaParts.isEmpty {
+                MetaLine(segments: areaParts.map { Text($0) }, spokenLabel: Self.spoken(areaParts), gapBase: 7)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             if let ev = ev {
                 Text([ev.title, ev.person.trimmingCharacters(in: .whitespacesAndNewlines)]
@@ -177,6 +179,171 @@ struct SpotRow: View {
             }
             if !photoURLs.isEmpty {
                 PhotoStrip(urls: photoURLs, size: 44).padding(.top, 4)
+            }
+        }
+    }
+
+    /// The name and its kind: ["Bar Pisellino", "Wine bar"].
+    var nameParts: [String] {
+        [v.name, v.subtype ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The neighborhood and price: ["West Village", "$$"].
+    var areaParts: [String] {
+        [v.area ?? "", priceStr(v.price)].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private var nameSegments: [Text] {
+        nameParts.enumerated().map { i, part in
+            i == 0 ? Text(part).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text) : Text(part)
+        }
+    }
+
+    /// What VoiceOver reads for a line: its parts, without the dots.
+    static func spoken(_ parts: [String]) -> String { parts.joined(separator: ", ") }
+
+    /// One "a · b" line: its segments flow left to right and wrap between segments, with a dot
+    /// between two segments on the same row. VoiceOver reads the line once, without the dots.
+    struct MetaLine: View {
+        let segments: [Text]
+        let spokenLabel: String
+        /// The space on each side of a dot, scaled with the text.
+        @ScaledMetric private var gap: CGFloat
+
+        init(segments: [Text], spokenLabel: String, gapBase: CGFloat = 4) {
+            self.segments = segments
+            self.spokenLabel = spokenLabel
+            _gap = ScaledMetric(wrappedValue: gapBase, relativeTo: .caption)
+        }
+
+        var body: some View {
+            if !segments.isEmpty {
+                MetaFlow(gap: gap) {
+                    ForEach(segments.indices, id: \.self) { i in
+                        if i > 0 {
+                            Text("·")
+                                .fixedSize()
+                                // A dot the layout leaves off (at a row's start or end) is given no
+                                // room, and clipping makes sure none of it shows.
+                                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                                .clipped()
+                                .accessibilityHidden(true)
+                        }
+                        segments[i].fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spokenLabel)
+            }
+        }
+    }
+
+    /// A flow layout for "a · b · c" lines. Its subviews alternate segment, dot, segment, dot,
+    /// segment. Segments go left to right and wrap only between segments (a segment wider than a
+    /// whole row wraps inside itself, on a row of its own). A dot is drawn only between two
+    /// segments on the same row: never at a row's start or end. Rows align on the first baseline.
+    /// #107 has the same layout for the compare cards (`ChoiceCardView.MetaFlow`); consolidate
+    /// the two into one shared type once both PRs merge.
+    struct MetaFlow: Layout {
+        var gap: CGFloat
+        var rowSpacing: CGFloat = 0
+
+        enum Item: Equatable {
+            case segment(Int)
+            /// The dot after segment `n`, before segment `n + 1`.
+            case separator(Int)
+        }
+
+        /// Breaks segments of the given widths into rows no wider than `maxWidth`. Pure, so it
+        /// can be tested without drawing.
+        static func rows(segmentWidths: [CGFloat], separatorWidth: CGFloat, gap: CGFloat,
+                         maxWidth: CGFloat) -> [[Item]] {
+            var rows: [[Item]] = []
+            var row: [Item] = []
+            var x: CGFloat = 0
+            for (i, width) in segmentWidths.enumerated() {
+                if row.isEmpty {
+                    row = [.segment(i)]
+                    x = min(width, maxWidth)
+                    continue
+                }
+                let joined = x + gap + separatorWidth + gap + width
+                if joined <= maxWidth + 0.5 {
+                    row += [.separator(i - 1), .segment(i)]
+                    x = joined
+                } else {
+                    rows.append(row)
+                    row = [.segment(i)]
+                    x = min(width, maxWidth)
+                }
+            }
+            if !row.isEmpty { rows.append(row) }
+            return rows
+        }
+
+        private struct Arrangement {
+            var frames: [Int: CGRect] = [:]
+            var size: CGSize = .zero
+        }
+
+        private func subviewIndex(_ item: Item) -> Int {
+            switch item {
+            case .segment(let i): return 2 * i
+            case .separator(let i): return 2 * i + 1
+            }
+        }
+
+        private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> Arrangement {
+            // Each subview's size when offered at most the row's width, and its first baseline.
+            let measured: [(size: CGSize, baseline: CGFloat)] = subviews.map { sub in
+                let ideal = sub.sizeThatFits(.unspecified)
+                let proposal = ProposedViewSize(width: min(ideal.width, maxWidth), height: nil)
+                let size = sub.sizeThatFits(proposal)
+                return (size, sub.dimensions(in: proposal)[.firstTextBaseline])
+            }
+            let segmentCount = (subviews.count + 1) / 2
+            let widths = (0..<segmentCount).map { measured[2 * $0].size.width }
+            let separatorWidth = subviews.count > 1 ? measured[1].size.width : 0
+            var result = Arrangement()
+            var y: CGFloat = 0
+            for row in Self.rows(segmentWidths: widths, separatorWidth: separatorWidth, gap: gap,
+                                 maxWidth: maxWidth) {
+                let indices = row.map(subviewIndex)
+                let ascent = indices.map { measured[$0].baseline }.max() ?? 0
+                let descent = indices.map { measured[$0].size.height - measured[$0].baseline }.max() ?? 0
+                var x: CGFloat = 0
+                for item in row {
+                    let i = subviewIndex(item)
+                    if case .separator = item { x += gap }
+                    let size = measured[i].size
+                    result.frames[i] = CGRect(x: x, y: y + ascent - measured[i].baseline,
+                                              width: size.width, height: size.height)
+                    x += size.width
+                    if case .separator = item { x += gap }
+                }
+                result.size.width = max(result.size.width, x)
+                y += ascent + descent + rowSpacing
+            }
+            result.size.height = max(0, y - rowSpacing)
+            return result
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            arrange(subviews, maxWidth: proposal.width ?? .infinity).size
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            for (i, sub) in subviews.enumerated() {
+                if let frame = arrangement.frames[i] {
+                    sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                              proposal: ProposedViewSize(frame.size))
+                } else {
+                    // A dot left off: no room, so nothing of it is drawn.
+                    sub.place(at: bounds.origin, proposal: ProposedViewSize(width: 0, height: 0))
+                }
             }
         }
     }

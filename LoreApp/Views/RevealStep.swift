@@ -425,6 +425,9 @@ struct ChoiceCardView: View {
         private struct Arrangement {
             var frames: [Int: CGRect] = [:]
             var size: CGSize = .zero
+            /// Baselines of the first and last rows, from the top of the layout.
+            var firstBaseline: CGFloat?
+            var lastBaseline: CGFloat?
         }
 
         private func subviewIndex(_ item: Item) -> Int {
@@ -463,6 +466,8 @@ struct ChoiceCardView: View {
                     if case .separator = item { x += gap }
                 }
                 result.size.width = max(result.size.width, x)
+                if result.firstBaseline == nil { result.firstBaseline = y + ascent }
+                result.lastBaseline = y + ascent
                 y += ascent + descent + rowSpacing
             }
             result.size.height = max(0, y - rowSpacing)
@@ -471,6 +476,19 @@ struct ChoiceCardView: View {
 
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             arrange(subviews, maxWidth: proposal.width ?? .infinity).size
+        }
+
+        /// Reports the text baselines, so a row number beside the line (`HStack(alignment:
+        /// .firstTextBaseline)`) lines up with its first row of text. Without this a custom layout
+        /// has no text baseline and the number sat above the name once the line wrapped.
+        func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                               subviews: Subviews, cache: inout ()) -> CGFloat? {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            switch guide {
+            case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
+            case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
+            default: return nil
+            }
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

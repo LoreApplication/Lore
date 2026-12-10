@@ -2251,7 +2251,12 @@ final class SupabaseAPI {
             await StopPhotoUploads.shared.fail(batch, reason: Self.notOnServer)
             return
         }
-        var work = batch
+        // Photos dropped since the batch was taken (log out clears the queue) are not sent.
+        var work: [PendingStopPhoto] = []
+        for photo in batch {
+            if await StopPhotoUploads.shared.isQueued(photo.id) { work.append(photo) }
+        }
+        guard !work.isEmpty else { return }
         // Another photo of the same stop may already carry its stops.id (Edit night stages photos
         // with it). Reuse it first. Otherwise that id counts as "claimed" below and this stop's other
         // photos fail, or land on a different stop that has the same name.
@@ -2295,7 +2300,11 @@ final class SupabaseAPI {
     }
 
     /// One photo: the bucket object (unless an earlier try already put it there), then its row.
+    /// Checks the photo is still queued before each request: after log out (`StopPhotoUploads.removeAll`)
+    /// a pass that was already running sends nothing more, so the last account's photos never go out
+    /// with the next account's session.
     private func uploadStopPhoto(_ item: PendingStopPhoto, stopId: String, nightId: String, uid: String) async {
+        guard await StopPhotoUploads.shared.isQueued(item.id) else { return }
         var item = item
         item.stopId = stopId
         do {
@@ -2318,6 +2327,7 @@ final class SupabaseAPI {
                 item.url = url
                 await StopPhotoUploads.shared.update(item)
             }
+            guard await StopPhotoUploads.shared.isQueued(item.id) else { return }
             _ = try await call("/rest/v1/night_photos", method: "POST",
                                body: ["night_id": nightId, "user_id": uid, "url": url, "stop_id": stopId],
                                prefer: "return=minimal")
@@ -3162,8 +3172,10 @@ final class StopPhotoUploads: ObservableObject {
         forget(Set(pending(for: nightId).map { $0.id }))
     }
 
-    /// The account was deleted: drops every waiting photo and its file, busy or not. An upload
-    /// still in flight finds nothing left to update.
+    /// Log out or delete account: drops every waiting photo and its file, busy or not. A pass
+    /// that is still running checks `isQueued` before each request, so it stops at its next step
+    /// instead of sending this account's photos with whatever session is stored next, and its
+    /// later `update`/`fail`/`finish`/`release` calls find nothing to change.
     func removeAll() {
         items = []
         fresh = [:]
@@ -3171,6 +3183,9 @@ final class StopPhotoUploads: ObservableObject {
         again = []
         try? FileManager.default.removeItem(at: folder)
     }
+
+    /// False once the photo has left the queue: landed, discarded, or dropped by `removeAll`.
+    func isQueued(_ id: String) -> Bool { items.contains { $0.id == id } }
 
     /// JPEG bytes for a photo, from this run's memory or from disk.
     func jpeg(for id: String) -> Data? { fresh[id] ?? (try? Data(contentsOf: file(id))) }

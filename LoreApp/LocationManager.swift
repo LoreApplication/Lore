@@ -20,6 +20,16 @@ struct PendingVisit: Codable {
     }
 }
 
+/// Starts and stops visit detection. `CLLocationManager` in the app; tests put a fake in
+/// `LocationManager.visits` so they never touch Core Location.
+protocol VisitMonitoring: AnyObject {
+    var authorizationStatus: CLAuthorizationStatus { get }
+    func startMonitoringVisits()
+    func stopMonitoringVisits()
+}
+
+extension CLLocationManager: VisitMonitoring {}
+
 @MainActor
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = LocationManager()
@@ -34,6 +44,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private let manager = CLLocationManager()
+    /// Where visit detection is started and stopped: `manager`, or a test's fake.
+    lazy var visits: VisitMonitoring = manager
     private let geocoder = CLGeocoder()
     private let key = "lore.pendingVisit"
     private let minDwell: TimeInterval = 25 * 60
@@ -47,11 +59,11 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     func requestPermission() { manager.requestWhenInUseAuthorization() }
 
     func startMonitoring() {
-        let status = manager.authorizationStatus
+        let status = visits.authorizationStatus
         guard status == .authorizedAlways || status == .authorizedWhenInUse else { return }
-        manager.startMonitoringVisits()
+        visits.startMonitoringVisits()
     }
-    func stopMonitoring() { manager.stopMonitoringVisits() }
+    func stopMonitoring() { visits.stopMonitoringVisits() }
 
     func clearPending() {
         savedVisit = nil
@@ -63,7 +75,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
               let v = try? JSONDecoder().decode(PendingVisit.self, from: data) else { return }
         savedVisit = v
     }
-    private func savePending(_ v: PendingVisit) {
+    /// Not private so tests can put a visit in place.
+    func savePending(_ v: PendingVisit) {
         savedVisit = v
         if let data = try? JSONEncoder().encode(v) {
             UserDefaults.standard.set(data, forKey: key)

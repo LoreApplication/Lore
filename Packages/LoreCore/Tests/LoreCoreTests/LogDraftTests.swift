@@ -1,0 +1,80 @@
+import XCTest
+@testable import LoreCore
+
+/// New night out keeps a draft once anything is entered, and its X asks before discarding.
+final class LogDraftTests: XCTestCase {
+
+    // MARK: Has anything been entered?
+
+    func testAnEmptyFormHasNoContent() {
+        XCTAssertFalse(LogDraftRules.hasContent(title: "", stopCount: 0, date: "2026-12-10",
+                                                startDate: "2026-12-10"))
+    }
+
+    func testANameIsContent() {
+        XCTAssertTrue(LogDraftRules.hasContent(title: "Tacos and a long walk", stopCount: 0,
+                                               date: "2026-12-10", startDate: "2026-12-10"))
+    }
+
+    func testANameOfOnlySpacesIsNotContent() {
+        XCTAssertFalse(LogDraftRules.hasContent(title: "  \n ", stopCount: 0, date: "2026-12-10",
+                                                startDate: "2026-12-10"))
+    }
+
+    /// Times, the star and photos all live on stops, so one stop is enough.
+    func testAStopIsContent() {
+        XCTAssertTrue(LogDraftRules.hasContent(title: "", stopCount: 1, date: "2026-12-10",
+                                               startDate: "2026-12-10"))
+    }
+
+    func testChangingTheDateIsContent() {
+        XCTAssertTrue(LogDraftRules.hasContent(title: "", stopCount: 0, date: "2026-12-06",
+                                               startDate: "2026-12-10"))
+    }
+
+    /// Morning debrief opens the screen on yesterday: that date wasn't entered by the user.
+    func testThePrefilledDateIsNotContent() {
+        XCTAssertFalse(LogDraftRules.hasContent(title: "", stopCount: 0, date: "2026-12-09",
+                                                startDate: "2026-12-09"))
+    }
+
+    // MARK: The X
+
+    func testEmptyFormClosesStraightAway() {
+        XCTAssertEqual(LogDraftRules.closeAction(hasContent: false), .closeNow)
+    }
+
+    func testFilledFormAsksFirst() {
+        XCTAssertEqual(LogDraftRules.closeAction(hasContent: true), .confirmDiscard)
+    }
+
+    // MARK: Restore
+
+    func testOnlyTheSameAccountGetsTheDraftBack() {
+        let draft = LogDraft(ownerId: "user-a", title: "Night", date: "2026-12-06", stops: [])
+        XCTAssertTrue(LogDraftRules.canRestore(draft, ownerId: "user-a"))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: "user-b"))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: nil))
+    }
+
+    func testADraftFromAnotherVersionIsNotRestored() {
+        let draft = LogDraft(version: LogDraft.currentVersion + 1, ownerId: "user-a", title: "Night",
+                             date: "2026-12-06", stops: [])
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: "user-a"))
+    }
+
+    /// Every field the screen sets survives the trip to disk and back.
+    func testDraftRoundTripsThroughJSON() throws {
+        let draft = LogDraft(
+            ownerId: "user-a", title: "Tacos and a long walk", date: "2026-12-06",
+            stops: [
+                LogDraftStop(tmpId: "t1", name: "Los Tacos No. 1", category: .dinner, highlight: true,
+                             subtype: "Tacos", area: "Chelsea", price: 1, timeMinutes: 19 * 60 + 30,
+                             latitude: 40.74, longitude: -74.0, photoFiles: ["a.jpg", "b.jpg"]),
+                LogDraftStop(tmpId: "t2", name: "Typed bar", category: .drinks, timeMinutes: 60),
+            ],
+            savedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        let data = try JSONEncoder().encode(draft)
+        XCTAssertEqual(try JSONDecoder().decode(LogDraft.self, from: data), draft)
+    }
+}

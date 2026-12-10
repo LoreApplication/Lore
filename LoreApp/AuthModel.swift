@@ -119,6 +119,8 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.clearSession()
         // The photo cache is large now; don't leave this account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // A half-logged night (and its photos) is this account's too.
+        LogDraftStore.shared.clear()
         isLoggedIn = false
         currentUsername = ""
     }
@@ -145,6 +147,8 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.clearSession()
         // Photos still waiting to upload, and their files on disk.
         StopPhotoUploads.shared.removeAll()
+        // A half-logged night on New night out, and its photos.
+        LogDraftStore.shared.clear()
         // A detected visit waiting for the morning debrief.
         LocationManager.shared.stopMonitoring()
         LocationManager.shared.clearPending()

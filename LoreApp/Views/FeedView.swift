@@ -501,11 +501,8 @@ struct FeedPostCard: View {
             // You were tagged: rank the night as your own, then compare ranks.
             if let source = taggedSourceId {
                 let ranked = RankedCopies.copy(of: source) != nil
-                Button {
+                TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
-                } label: {
-                    Text(ranked ? "Compare your ranks →" : "You were there. Rank it too →")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                 }
                 .padding(.top, Theme.spaceMD)
             }

@@ -11,22 +11,27 @@ struct AddFlowView: View {
     @State private var flow: FlowState
     /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
     @State private var tags = TagDraft()
+    /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
+    @StateObject private var draft: LogDraftSession
 
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
-         prefill: FlowState? = nil) {
+         prefill: FlowState? = nil, draftStore: LogDraftStore = .shared) {
         self.model = model
         self.auth = auth
         _isPresented = isPresented
         _didLogNight = didLogNight
-        _flow = State(initialValue: prefill ?? FlowState())
+        let start = prefill ?? FlowState()
+        _flow = State(initialValue: start)
+        let keepsDraft = LogDraftSession.keepsDraft(start)
+        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore : nil))
     }
 
     var body: some View {
         VStack {
             switch flow.phase {
             case "log":
-                LogNightView(flow: $flow, auth: auth, onClose: { isPresented = false })
+                LogNightView(flow: $flow, auth: auth, draft: draft, onClose: { isPresented = false })
             case "rank":
                 // "Rank it too" opens straight on ranking, so it needs its own way out.
                 RankStepView(flow: $flow, tags: tags, model: model,
@@ -54,6 +59,10 @@ struct AddFlowView: View {
         .padding(18)
         .background(Theme.background)
         .interactiveDismissDisabled()
+        // Ranking commits the night just before the reveal, so the draft has done its job.
+        .onChange(of: flow.phase) { _, phase in
+            if phase == "reveal" { draft.nightSaved() }
+        }
     }
 
     /// Leaves without saving (nothing is committed before ranking finishes).
@@ -70,9 +79,14 @@ struct AddFlowView: View {
 struct LogNightView: View {
     @Binding var flow: FlowState
     @ObservedObject var auth: AuthModel
+    /// Saves what's entered as a draft on this phone and decides what the X does. The default
+    /// keeps no draft (layout tests).
+    @ObservedObject var draft = LogDraftSession(store: nil)
     var onClose: () -> Void
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     @State private var photosLoading = false
+    /// "Discard this night?" is showing.
+    @State private var confirmDiscard = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var ready: Bool {
@@ -85,7 +99,33 @@ struct LogNightView: View {
         // the form inside the scroll view, so the helper text is never cut by a pinned bar.
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                StepHeader(title: "New night out", onClose: onClose)
+                StepHeader(title: "New night out",
+                           sub: draft.restored ? LogDraftSession.restoredNote : nil,
+                           onClose: closeTapped)
+                    // iOS 26 shows the dialog as a popover from the view it's attached to, so
+                    // it hangs off a clear square over the X (StepHeader's top-trailing 44pt).
+                    .overlay(alignment: .topTrailing) {
+                        Color.clear.frame(width: 44, height: 44)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .confirmationDialog("Discard this night?", isPresented: $confirmDiscard,
+                                                titleVisibility: .visible) {
+                                Button("Discard", role: .destructive) {
+                                    draft.discard()
+                                    onClose()
+                                }
+                                // iOS 26's popover hides cancel buttons, and this one has to
+                                // show (tapping outside also keeps editing). iOS 17-18 draw an
+                                // action sheet, which adds its own Cancel unless one is given.
+                                if #available(iOS 26, *) {
+                                    Button("Keep editing") {}
+                                } else {
+                                    Button("Keep editing", role: .cancel) {}
+                                }
+                            } message: {
+                                Text("What you've entered for this night will be deleted.")
+                            }
+                    }
 
                 dateRow
 
@@ -123,10 +163,28 @@ struct LogNightView: View {
         .scrollDismissesKeyboard(.interactively)
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .onAppear {
-            if let prefill = auth.prefillNightDate {
-                flow.date = prefill
-                auth.prefillNightDate = nil
-            }
+            // Morning debrief's date, then a saved draft (which wins) on an empty new night.
+            draft.begin(&flow, prefillDate: auth.prefillNightDate)
+            // Only when set: writing nil again still publishes, re-rendering the whole app.
+            if auth.prefillNightDate != nil { auth.prefillNightDate = nil }
+        }
+        // Every change (name, date, a stop, its time, star or photos) updates the draft.
+        .onChange(of: LogDraftSignature(flow)) { _, _ in draft.flowChanged(flow) }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapCloseNotification)) { _ in
+            closeTapped()
+        }
+        #endif
+    }
+
+    /// The X: an empty form closes straight away; anything entered asks first.
+    private func closeTapped() {
+        switch draft.closeAction(for: flow) {
+        case .closeNow:
+            draft.discard()
+            onClose()
+        case .confirmDiscard:
+            confirmDiscard = true
         }
     }
 
@@ -230,10 +288,8 @@ struct WhoWasThereView: View {
                             }
                         }
                     }
-                    Button { picking = true } label: {
-                        Text(friends.count > quickCount ? "Search everyone you follow" : "Find a friend")
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    }
+                    TextLinkButton(title: friends.count > quickCount ? "Search everyone you follow"
+                                                                     : "Find a friend") { picking = true }
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Or type a name")
@@ -424,6 +480,253 @@ struct StopSearchField: View {
             if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
                 stops[idx].apply(full, chosen: chosen, chosenSubtype: nil, typed: false)
             }
+        }
+    }
+}
+
+// MARK: - Draft of a new night
+
+/// New night out's draft on this phone: `draft.json` (a `LogDraft`) plus one JPEG per stop photo,
+/// in Application Support/LogDraft, laid out like `StopPhotoUploads`. There is one draft at most.
+/// Nothing here goes to the server.
+@MainActor
+final class LogDraftStore {
+    static let shared = LogDraftStore(
+        folder: (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                 ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("LogDraft", isDirectory: true),
+        ownerId: { SupabaseAPI.shared.userId })
+
+    let folder: URL
+    /// The signed-in account. A draft is saved with it and only restored for the same one.
+    private let ownerId: () -> String?
+    /// Photos already on disk, by identity: each is written once, not on every keystroke.
+    private var written: [(image: UIImage, file: String)] = []
+
+    init(folder: URL, ownerId: @escaping () -> String?) {
+        self.folder = folder
+        self.ownerId = ownerId
+    }
+
+    private var draftURL: URL { folder.appendingPathComponent("draft.json") }
+
+    var hasDraft: Bool { FileManager.default.fileExists(atPath: draftURL.path) }
+
+    /// The draft as it is on disk.
+    func savedDraft() -> LogDraft? {
+        (try? Data(contentsOf: draftURL)).flatMap { try? JSONDecoder().decode(LogDraft.self, from: $0) }
+    }
+
+    /// The photo files in the draft's folder (for tests and the leftover sweep).
+    func photoFiles() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasSuffix(".jpg") }.sorted()
+    }
+
+    /// Writes the flow as the draft. New photos are written first, then the JSON, and only then
+    /// are photos that left the draft deleted, so a crash part way never leaves the JSON naming a
+    /// missing file.
+    func save(_ flow: FlowState) {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            ErrorReporter.shared.report(error, source: "LogDraftStore.save folder")
+            return
+        }
+        var keep: [(image: UIImage, file: String)] = []
+        let stops = flow.stops.map { s in
+            LogDraftStop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
+                         subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
+                         latitude: s.latitude, longitude: s.longitude,
+                         photoFiles: s.photos.compactMap { file(for: $0, keep: &keep) })
+        }
+        let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops)
+        do {
+            try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
+        } catch {
+            ErrorReporter.shared.report(error, source: "LogDraftStore.save draft")
+            // The JSON on disk is still the last one, which may name photos that just left the
+            // draft: keep those files, and remember the new ones so a later save can tidy up.
+            let known = Set(written.map(\.file))
+            written += keep.filter { !known.contains($0.file) }
+            return
+        }
+        let kept = Set(keep.map(\.file))
+        for old in written where !kept.contains(old.file) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(old.file))
+        }
+        written = keep
+    }
+
+    /// The saved draft as a new night's flow on New night out, or nil when there is none. A draft
+    /// that can't be used (another account's, unreadable, another version) is deleted. A stop that
+    /// was still looking up its place comes back as typed; a photo whose file is gone is left out.
+    func load() -> FlowState? {
+        guard let data = try? Data(contentsOf: draftURL) else {
+            // Photos left by a save that never got to its JSON.
+            clear()
+            return nil
+        }
+        guard let draft = try? JSONDecoder().decode(LogDraft.self, from: data),
+              LogDraftRules.canRestore(draft, ownerId: ownerId()) else {
+            clear()
+            return nil
+        }
+        var loaded: [(image: UIImage, file: String)] = []
+        var flow = FlowState()
+        flow.title = draft.title
+        flow.date = draft.date
+        flow.stops = draft.stops.map { s in
+            var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
+                                 subtype: s.subtype, area: s.area, price: s.price, pending: false,
+                                 timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude)
+            for name in s.photoFiles {
+                let file = (name as NSString).lastPathComponent
+                if let image = UIImage(contentsOfFile: folder.appendingPathComponent(file).path) {
+                    stop.photos.append(image)
+                    loaded.append((image, file))
+                }
+            }
+            return stop
+        }
+        written = loaded
+        // Any other photo in the folder belongs to no draft.
+        let named = Set(loaded.map(\.file))
+        for file in photoFiles() where !named.contains(file) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+        }
+        return flow
+    }
+
+    /// Deletes the draft and its photos.
+    func clear() {
+        written = []
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// The photo's file in the draft, writing it the first time it is seen.
+    private func file(for image: UIImage, keep: inout [(image: UIImage, file: String)]) -> String? {
+        if let known = written.first(where: { $0.image === image }) ?? keep.first(where: { $0.image === image }) {
+            if !keep.contains(where: { $0.file == known.file }) { keep.append(known) }
+            return known.file
+        }
+        guard let jpeg = image.uploadJPEG() else { return nil }
+        let file = "\(UUID().uuidString.lowercased()).jpg"
+        do {
+            try jpeg.write(to: folder.appendingPathComponent(file), options: .atomic)
+        } catch {
+            ErrorReporter.shared.report(error, source: "LogDraftStore.save photo")
+            return nil
+        }
+        keep.append((image, file))
+        return file
+    }
+}
+
+/// One opening of New night out and its draft: puts a saved draft back when the screen opens,
+/// saves on every change, decides what the X does, and deletes the draft on Discard or once the
+/// night is ranked and saved. With no store (Rank it too, layout tests) nothing is kept.
+@MainActor
+final class LogDraftSession: ObservableObject {
+    /// Shown under "New night out" when the screen opened on a saved draft.
+    static let restoredNote = "Picked up where you left off."
+
+    let store: LogDraftStore?
+    /// The screen opened on a saved draft.
+    @Published private(set) var restored = false
+    /// The date the empty form opened with (today, or Morning debrief's day). Set by `begin`.
+    private(set) var startDate: String? = nil
+    /// Discarded, closed or saved: nothing after this writes the draft again (a photo that
+    /// finishes loading as the sheet slides away, say).
+    private(set) var ended = false
+
+    init(store: LogDraftStore?) {
+        self.store = store
+    }
+
+    /// Only a new night keeps a draft: not "Rank it too", and nothing that starts past logging.
+    static func keepsDraft(_ flow: FlowState) -> Bool {
+        flow.taggedFromNightId == nil && flow.phase == "log"
+    }
+
+    /// Called once, when New night out first appears. Applies Morning debrief's date, then puts
+    /// back a saved draft if the form is empty (the draft's own date wins). A form that opens
+    /// already filled in is saved as the draft straight away.
+    func begin(_ flow: inout FlowState, prefillDate: String?) {
+        guard startDate == nil else { return }
+        if let prefillDate { flow.date = prefillDate }
+        startDate = flow.date
+        guard let store, Self.keepsDraft(flow) else { return }
+        if !hasContent(flow), let saved = store.load() {
+            flow.title = saved.title
+            flow.date = saved.date
+            flow.stops = saved.stops
+            restored = hasContent(flow)
+        }
+        flowChanged(flow)
+    }
+
+    /// Whether anything has been entered (see `LogDraftRules.hasContent`).
+    func hasContent(_ flow: FlowState) -> Bool {
+        LogDraftRules.hasContent(title: flow.title, stopCount: flow.stops.count, date: flow.date,
+                                 startDate: startDate ?? flow.date)
+    }
+
+    /// Saves the draft, or deletes it once the form is empty again (and drops the "picked up"
+    /// note, which no longer describes anything on screen).
+    func flowChanged(_ flow: FlowState) {
+        guard let store, startDate != nil, !ended, Self.keepsDraft(flow) else { return }
+        if hasContent(flow) {
+            store.save(flow)
+        } else {
+            store.clear()
+            if restored { restored = false }
+        }
+    }
+
+    func closeAction(for flow: FlowState) -> LogCloseAction {
+        LogDraftRules.closeAction(hasContent: hasContent(flow))
+    }
+
+    /// The X closed the screen (empty form, or Discard): the draft goes for good.
+    func discard() {
+        ended = true
+        store?.clear()
+    }
+
+    /// Ranking finished and the night is committed: the draft has done its job.
+    func nightSaved() {
+        ended = true
+        store?.clear()
+    }
+}
+
+/// What a draft keeps from the flow, cheap to compare on every change: photos by identity.
+struct LogDraftSignature: Equatable {
+    struct Stop: Equatable {
+        let tmpId: String
+        let name: String
+        let category: LoreCore.Category
+        let highlight: Bool
+        let subtype: String?
+        let area: String?
+        let price: Int?
+        let timeMinutes: Int
+        let latitude: Double?
+        let longitude: Double?
+        let photos: [ObjectIdentifier]
+    }
+    let title: String
+    let date: String
+    let stops: [Stop]
+
+    init(_ flow: FlowState) {
+        title = flow.title
+        date = flow.date
+        stops = flow.stops.map { s in
+            Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
+                 subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
+                 latitude: s.latitude, longitude: s.longitude, photos: s.photos.map(ObjectIdentifier.init))
         }
     }
 }

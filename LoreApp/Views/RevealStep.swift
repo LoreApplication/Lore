@@ -329,9 +329,21 @@ struct ChoiceCardView: View {
 
     /// "Dec 6, 2026 · with Sam", led by the tag when there is one: "new · Dec 6, 2026 · with Sam".
     private func subLine(tagged: Bool) -> Text {
-        guard tagged else { return Text(data.sub) }
+        let sub = Self.separatorsLeadSegments(data.sub)
+        guard tagged else { return Text(sub) }
         let tagText = Text(tag).bold().foregroundColor(Theme.accent)
-        return data.sub.isEmpty ? tagText : tagText + Text(" · \(data.sub)")
+        return sub.isEmpty ? tagText : tagText + Text(" \(Self.separator)\(sub)")
+    }
+
+    /// The dot between segments with a no-break space after it, so the dot is glued to the
+    /// segment after it.
+    static let separator = "·\u{00A0}"
+
+    /// The " · " separators in a line, each held to the segment after it, so a line can break
+    /// before a dot but never after one. At AX3 "new · Dec 6, 2026 · with Sam" broke as
+    /// "new · Dec 6, 2026 ·" / "with Sam", leaving a dot dangling at a line's end.
+    static func separatorsLeadSegments(_ line: String) -> String {
+        line.replacingOccurrences(of: " · ", with: " \(separator)")
     }
 
     private var fullBody: some View {
@@ -345,7 +357,7 @@ struct ChoiceCardView: View {
                 }
             }
             Text(data.title).font(Theme.title).foregroundColor(Theme.text)
-            Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            Text(Self.separatorsLeadSegments(data.sub)).font(Theme.caption).foregroundColor(Theme.textSecondary)
             if data.isNight, !data.stops.isEmpty {
                 WrapHStack(spacing: Theme.spaceXS) {
                     ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in

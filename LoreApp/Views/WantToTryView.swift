@@ -273,7 +273,7 @@ private struct WantToTryRow: View {
                     .lineLimit(1...4)
                     .padding(10)
                     .background(Theme.surface).cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.fieldBorder, lineWidth: 1))
                     .padding(.leading, 38)
                 HStack(spacing: 16) {
                     Spacer()

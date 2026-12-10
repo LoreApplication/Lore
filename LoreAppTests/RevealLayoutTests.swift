@@ -4,8 +4,9 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// The reveal's Share and Done buttons must never sit on top of the ranking: at accessibility text
-/// sizes the whole screen scrolls (buttons at the end), at normal sizes it stays on one page.
+/// The reveal's Share and Done buttons must never sit on top of the ranking: the content scrolls
+/// above them (at accessibility text sizes it is taller than the screen), and at normal sizes it
+/// fits without scrolling.
 @MainActor
 final class RevealLayoutTests: XCTestCase {
     private let result = RevealResult(
@@ -42,9 +43,28 @@ final class RevealLayoutTests: XCTestCase {
 
     func testAccessibilityTextScrollsEverythingTogether() {
         let scrolls = render(.accessibility3)
-        XCTAssertFalse(scrolls.isEmpty, "at XL the reveal and its buttons must scroll together")
+        XCTAssertFalse(scrolls.isEmpty, "at XL the reveal content must scroll")
         XCTAssertTrue(scrolls.contains { $0.contentSize.height > $0.bounds.height },
                       "the content is taller than the screen, so it has to be reachable by scrolling")
+    }
+
+    /// Ben's #134 review (reveal-scores-locked at XL: the body was cut). With scores still locked
+    /// and at both text sizes, the content scrolls in a view that stops above Share and Done.
+    func testButtonsNeverCoverTheContent() {
+        let locked = RevealResult(
+            nightScore: 6.1, position: 3, total: 4, aggregate: 6.0,
+            stops: [], person: "", title: "Noah's Friday night", bucket: .fine,
+            showNightScore: false, showStopScores: false,
+            climb: RevealClimb(title: "Karaoke on 2nd Ave", wasPosition: 3, nowPosition: 4),
+            date: "2026-12-05")
+        for r in [result, locked] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                // Share (about 50pt) and Done (about 40pt) sit under the scroll view.
+                XLLayoutProbe.assertButtonsBelowScroll(
+                    XLLayoutProbe.flowPage(RevealStepView(result: r, onDone: {})), size: size, buttonArea: 80,
+                    "\(r.title) at \(size)")
+            }
+        }
     }
 
     func testNormalTextFitsWithoutScrolling() {

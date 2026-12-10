@@ -373,7 +373,8 @@ struct FlowChips: View {
         WrapHStack(spacing: 5) {
             ForEach(stopIds, id: \.self) { sid in
                 if let v = db.items[sid] {
-                    Chip(name: v.name, icon: v.category.icon, highlight: db.highlights.contains(sid))
+                    Chip(name: keepingNumbersWithLabels(v.name), icon: v.category.icon,
+                         highlight: db.highlights.contains(sid))
                 }
             }
         }

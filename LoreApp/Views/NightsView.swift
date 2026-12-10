@@ -255,10 +255,16 @@ struct NightCard: View {
     /// Share and edit buttons, shown above the score pill when set.
     var onShare: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
-        HStack(alignment: .top, spacing: 10) {
+        // At accessibility sizes the row stacks (rank, then the title at full width, then the
+        // pill), so the title isn't squeezed to one word per line between the rank and the pill.
+        let layout = nightCardStacks(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
             VStack {
                 if rank <= 3 {
                     Image(systemName: "trophy.fill")
@@ -337,6 +343,12 @@ struct NightCard: View {
         .overlay(RoundedRectangle(cornerRadius: 16)
             .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
     }
+}
+
+/// A night card is a row (rank | title | pill) at standard text sizes and a column at
+/// accessibility sizes, where the row left the title a few characters wide.
+func nightCardStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
 }
 
 struct FlowChips: View {

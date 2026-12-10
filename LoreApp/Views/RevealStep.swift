@@ -436,7 +436,8 @@ struct RevealStepView: View {
         Text(progress.countLabel)
             .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
             .monospacedDigit()
-            .lineLimit(1)
+            // One line at its own width, never cut short ("4 of 10" is short at any text size).
+            .fixedSize()
     }
 
     private func climbCard(_ climb: RevealClimb) -> some View {

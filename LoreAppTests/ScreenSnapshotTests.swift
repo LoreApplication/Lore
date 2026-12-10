@@ -15,7 +15,9 @@ import LoreCore
 /// only comes from the server (Compare, Profile's Get started card, the empty Feed) are drawn from
 /// the same subviews the screen uses, filled with fixtures.
 ///
-/// The assertions only check that each screen drew something; reviewing the pictures is the point.
+/// Each XL shot is checked (`XLScreenCheck`): nothing wider than the screen, nothing drawn over a
+/// scroll view's content, no overlapping elements, no label laid out one word per line, no word
+/// broken mid-word. No shot may be mostly blank. Failures name the screen.
 @MainActor
 final class ScreenSnapshotTests: XCTestCase {
 
@@ -60,14 +62,33 @@ final class ScreenSnapshotTests: XCTestCase {
         }
     }
 
+    /// A part of a screen (a card, a banner, a row of controls) on the app background, drawn in a
+    /// window as tall as it is, so the shot has no empty space under it.
+    private func fitPage<V: View>(_ view: V) -> some View {
+        view.padding(Theme.spaceLG)
+            .frame(maxWidth: .infinity, alignment: .top)
+            .background(Theme.background)
+    }
+
+    /// Draws `view` in each variant and writes the PNGs. `fit`: size the window to the view's
+    /// height at that text size (for `fitPage` parts and tall pages) instead of a phone's height.
+    /// At XL text the layout checks run (`XLScreenCheck`); in every variant the shot must not be
+    /// mostly blank. Failures name the screen; the PNG is still written.
     private func snap<V: View>(_ name: String, height: CGFloat = ScreenSnapshotTests.phone.height,
-                               settle: TimeInterval = 0.5, _ view: V) throws {
+                               fit: Bool = false, settle: TimeInterval = 0.5, _ view: V) throws {
         try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
+        XCTAssertTrue(Self.accessibilityOn, "couldn't switch on the accessibility runtime")
         for v in variants {
+            var windowHeight = height
+            if fit {
+                let needed = XLLayoutProbe.fittingSize(view, width: Self.phone.width, size: v.size).height
+                XCTAssertTrue(needed > 20 && needed < 6_000, "\(name)-\(v.name): can't size to content (\(needed))")
+                if needed > 20 && needed < 6_000 { windowHeight = ceil(needed) }
+            }
             let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, v.size)))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
-            window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: height)
+            window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: windowHeight)
             window.overrideUserInterfaceStyle = v.style
             window.rootViewController = host
             window.isHidden = false
@@ -77,13 +98,28 @@ final class ScreenSnapshotTests: XCTestCase {
             let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                 _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             }
-            // At accessibility XL text, the reviewed screens must not overlap, spill sideways or cut off.
-            // Checked before the window is torn down; the PNG below is still written when it fails.
-            let problems = (v.name == "xl" && Self.xlChecked.contains(name)) ? xlProblems(in: window) : []
-            if v.name == "xl" { diagnose(name, window) }
+            // At accessibility XL text: nothing wider than the screen, no button over scroll
+            // content, no one-word-per-line labels, no words broken mid-word, no overlaps.
+            // Checked before the window is torn down.
+            var problems: [String] = []
+            var elementCount = 0
+            if v.name == "xl" {
+                problems = XLScreenCheck.problems(in: window, host: host)
+                    .filter { problem in !(Self.xlKnown[name] ?? []).contains { problem.contains($0) } }
+                elementCount = XLScreenCheck.elementCount(in: window, host: host)
+            }
             window.isHidden = true
             window.rootViewController = nil
-            XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(8).joined(separator: "; "))
+            XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(10).joined(separator: "; "))
+
+            let blank = XLScreenCheck.blankFraction(image)
+            print("XLREPORT \(name)-\(v.name) height=\(Int(windowHeight)) elements=\(elementCount) "
+                  + "blank=\(Int(blank * 100))% problems=\(problems.count)")
+            for p in problems { print("XLREPORT   \(name)-\(v.name): \(p)") }
+            if Self.blankByDesign[name] == nil {
+                XCTAssertLessThanOrEqual(blank, 0.4, "\(name)-\(v.name).png is \(Int(blank * 100))% blank "
+                                         + "background below its content")
+            }
 
             let file = "\(name)-\(v.name).png"
             let png = try XCTUnwrap(image.pngData(), file)
@@ -96,125 +132,18 @@ final class ScreenSnapshotTests: XCTestCase {
         }
     }
 
+    // MARK: Checks
 
-    // MARK: XL layout checks
+    /// SwiftUI builds accessibility elements (labels and frames) only while this is on.
+    private static let accessibilityOn = XLScreenCheck.enableAccessibility()
 
-    override class func setUp() {
-        super.setUp()
-        if let handle = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW) {
-            for symbol in ["_AXSApplicationAccessibilitySetEnabled", "_AXSSetAutomationEnabled"] {
-                if let fn = dlsym(handle, symbol) {
-                    typealias SetEnabled = @convention(c) (Int32) -> Void
-                    unsafeBitCast(fn, to: SetEnabled.self)(1)
-                    print("XLDIAG enabled \(symbol)")
-                }
-            }
-        } else {
-            print("XLDIAG no libAccessibility")
-        }
-    }
+    /// Problems the XL check finds that are expected, by screen, matched by text. Empty: every
+    /// screen must pass every check.
+    private static let xlKnown: [String: [String]] = [:]
 
-    private func diagnose(_ name: String, _ window: UIWindow) {
-        let elements = xlElements(in: window.rootViewController?.view ?? window)
-        print("XLDIAG \(name) elements=\(elements.count) " + elements.prefix(6).map { "\"\($0.label.prefix(24))\"@\($0.frame.integral)" }.joined(separator: " "))
-        var classes: [String: Int] = [:]
-        var scrolls: [String] = []
-        func walk(_ v: UIView) {
-            classes[String(describing: type(of: v)), default: 0] += 1
-            if let s = v as? UIScrollView {
-                scrolls.append("\(s.convert(s.bounds, to: window).integral) cs=\(s.contentSize) inset=\(s.adjustedContentInset) bh=\(s.alwaysBounceHorizontal) bv=\(s.alwaysBounceVertical)")
-            }
-            v.subviews.forEach(walk)
-        }
-        walk(window)
-        print("XLDIAG \(name) fit=\(String(describing: (window.rootViewController as? UIHostingController<AnyView>)?.sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude)))) safe=\(window.safeAreaInsets) scrolls=\(scrolls)")
-        if name == "reveal" || name == "compare-friends" {
-            print("XLDIAG \(name) classes=\(classes)")
-        }
-    }
-
-    /// Screens Ben's #134 reviews flagged at XL text. At accessibility XL each must have no
-    /// overlapping elements, nothing pushed past the screen's side edges, and no label cut off.
-    private static let xlChecked: Set<String> = [
-        "reveal", "reveal-scores-locked", "reveal-first-night", "weekly-recap", "weekly-recap-card",
-        "last-night-reminder", "onboarding", "log-night", "log-night-empty", "rank-triage-night",
-        "rank-compare", "who-was-there", "compare-friends", "share-card-2-photos", "share-card-4-photos",
-        "share-editor", "nights-empty", "spots-empty", "feed-empty", "profile-get-started",
-        "profile-get-started-partway", "profile-badges", "profile-earned-entries", "year-in-review",
-        "a11y-controls", "search",
-        // Dynamic Type part 2 (#137)
-        "settings", "login", "login-signup", "delete-account", "follow-requests", "friend-profile",
-        "friend-leaderboard", "friend-tagging", "friend-picker", "night-photos",
-    ]
-
-    /// A leaf accessibility element: what it says and where it is, in window coordinates.
-    private struct XLElement { let label: String; let frame: CGRect }
-
-    /// Walks the view tree and SwiftUI's accessibility elements, collecting leaf elements that have
-    /// a frame on screen. Containers (elements that hold other elements) are walked, not collected.
-    private func xlElements(in root: UIView) -> [XLElement] {
-        var out: [XLElement] = []
-        func visit(_ object: NSObject, depth: Int) {
-            guard depth < 40 else { return }
-            if let children = object.accessibilityElements as? [NSObject], !children.isEmpty {
-                for child in children { visit(child, depth: depth + 1) }
-                return
-            }
-            let count = object.accessibilityElementCount()
-            if count != NSNotFound, count > 0 {
-                for i in 0..<count {
-                    if let child = object.accessibilityElement(at: i) as? NSObject { visit(child, depth: depth + 1) }
-                }
-                return
-            }
-            if let view = object as? UIView, !view.isAccessibilityElement {
-                for sub in view.subviews where !sub.isHidden && sub.alpha > 0.01 { visit(sub, depth: depth + 1) }
-                return
-            }
-            let label = (object.accessibilityLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let frame = object.accessibilityFrame
-            if !label.isEmpty, frame.width > 1, frame.height > 1 { out.append(XLElement(label: label, frame: frame)) }
-        }
-        visit(root, depth: 0)
-        return out
-    }
-
-    /// Problems at XL text: partial overlaps between elements, elements past the left or right edge,
-    /// and UILabels whose text needs more room than they have. Elements that sit fully inside
-    /// another (a label inside its card) are fine. Vertical overflow is fine: screens scroll.
-    /// SwiftUI draws most Text itself, so a clipped SwiftUI Text shows up here only as an overlap
-    /// or an off-screen frame, not as a "cut off" label.
-    private func xlProblems(in window: UIWindow) -> [String] {
-        var problems: [String] = []
-        let bounds = window.bounds
-        let elements = xlElements(in: window.rootViewController?.view ?? window)
-            .filter { $0.frame.maxY > 0 && $0.frame.minY < bounds.height }
-        for e in elements where e.frame.minX < -1 || e.frame.maxX > bounds.width + 1 {
-            problems.append("off the side of the screen: \"\(e.label.prefix(40))\" \(e.frame.integral)")
-        }
-        for (i, a) in elements.enumerated() {
-            for b in elements[(i + 1)...] {
-                let overlap = a.frame.intersection(b.frame)
-                guard !overlap.isNull, overlap.width > 2, overlap.height > 2 else { continue }
-                // One inside the other (within a point) is a container and its content.
-                if a.frame.insetBy(dx: -1, dy: -1).contains(b.frame) { continue }
-                if b.frame.insetBy(dx: -1, dy: -1).contains(a.frame) { continue }
-                problems.append("overlap: \"\(a.label.prefix(30))\" \(a.frame.integral) and \"\(b.label.prefix(30))\" \(b.frame.integral)")
-            }
-        }
-        func scanLabels(_ view: UIView) {
-            if let label = view as? UILabel, let text = label.text, !text.isEmpty, label.bounds.width > 1,
-               label.numberOfLines == 0 {
-                let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
-                if needed.height > label.bounds.height + 1 {
-                    problems.append("label cut off: \"\(text.prefix(40))\"")
-                }
-            }
-            view.subviews.forEach(scanLabels)
-        }
-        scanLabels(window)
-        return problems
-    }
+    /// Full screens whose empty space below the content is how the app shows them, so the
+    /// "mostly blank" check doesn't apply. Parts of screens are drawn with `fit` instead.
+    private static let blankByDesign: [String: String] = [:]
 
     private func stop(_ name: String, _ category: LoreCore.Category, _ minutes: Int, area: String? = nil,
                       highlight: Bool = false) -> StopDraft {
@@ -280,26 +209,60 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("log-night", flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {})))
     }
 
-    func testRankTriageNight() throws {
-        let view = VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: "How did it stack up?", sub: "Now the night as a whole")
-            TriageCardView(name: "Tacos and a long walk", isEvening: true, person: "Sam",
-                           hint: "You've ranked the stops — but a night is more than its parts.",
-                           seed: .loved, onPick: { _ in })
-        }
-        try snap("rank-triage-night", flowPage(view))
+    /// A real ranking session: "Tacos and a long walk" (two stops, with Sam on Dec 6) against an
+    /// earlier Loved night, "Rooftop Fridays" (Nov 21). Both stops place without a comparison
+    /// (nothing else in Dinner or Drinks), so the session is on the night when this returns.
+    private func rankSession() -> RankSession {
+        var db = emptyDatabase()
+        db.items["w"] = Venue(id: "w", name: "Westlight", category: .drinks, eveningId: "old")
+        db.evenings["old"] = Evening(id: "old", title: "Rooftop Fridays", person: "", date: "2026-11-21",
+                                     stopIds: ["w"])
+        db.eveningRank = ["old"]
+        db.eveningBucket["old"] = .loved
+        var flow = FlowState()
+        flow.title = "Tacos and a long walk"
+        flow.person = "Sam"
+        flow.date = "2026-12-06"
+        flow.stops = [stop("Los Tacos No. 1", .dinner, 19 * 60 + 40, area: "Chelsea"),
+                      stop("Dante", .drinks, 22 * 60 + 30, area: "West Village", highlight: true)]
+        let session = RankSession(flow: flow, db: db)
+        session.beginSearch(.loved)   // Los Tacos No. 1
+        session.beginSearch(.loved)   // Dante
+        return session
     }
 
-    func testRankCompare() throws {
-        let new = CardData(title: "Tacos and a long walk", sub: "Dec 6 · with Sam", isNight: true,
-                           stops: [("Los Tacos No. 1", .dinner, false), ("Dante", .drinks, true)])
-        let old = CardData(title: "Rooftop Fridays", sub: "Nov 21", isNight: true,
-                           stops: [("Westlight", .drinks, false)])
-        let view = VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: "How did it stack up?", sub: "Now the night as a whole")
-            CompareCardView(newCard: new, oppCard: old, canUndo: true, onChoose: { _ in })
+    /// The ranking step as `RankStepView` draws it (header, progress dots, then the card), from a
+    /// real session. RankStepView builds its own session, so the step is assembled here from the
+    /// same subviews and the same session values.
+    private func rankStep<Card: View>(_ session: RankSession, _ card: Card) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: "How did it stack up?", sub: "Now the night as a whole", onClose: {})
+            ProgressDots(done: session.progress.done, total: session.progress.total)
+                .padding(.bottom, Theme.spaceLG)
+            card
         }
-        try snap("rank-compare", flowPage(view))
+    }
+
+    func testRankTriageNight() throws {
+        let session = rankSession()
+        XCTAssertEqual(session.mode, "eveningTriage")
+        let card = TriageCardView(name: session.flowTitle, isEvening: true, person: session.flowPerson,
+                                  hint: "You've ranked the stops — but a night is more than its parts.",
+                                  seed: session.seedBucket, onPick: { _ in })
+        try snap("rank-triage-night", flowPage(rankStep(session, card)))
+    }
+
+    /// The night against an earlier one. The card subtitles come from the session, so they use the
+    /// app's date format ("Dec 6, 2026 · with Sam").
+    func testRankCompare() throws {
+        let session = rankSession()
+        session.beginSearch(.loved)   // the night: compared with "Rooftop Fridays"
+        let cards = try XCTUnwrap(session.compareCards())
+        XCTAssertEqual(cards.newCard.sub, "Dec 6, 2026 · with Sam")
+        XCTAssertEqual(cards.oppCard.sub, "Nov 21, 2026")
+        let card = CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard, canUndo: session.canUndo,
+                                   onChoose: { _ in })
+        try snap("rank-compare", flowPage(rankStep(session, card)))
     }
 
     func testWhoWasThere() throws {
@@ -322,32 +285,30 @@ final class ScreenSnapshotTests: XCTestCase {
     func testWeeklyRecapBanner() throws {
         let recap = WeeklyRecap(weekStart: "2026-11-30", weekEnd: "2026-12-06", nights: 3, stops: 7,
                                 best: nil, newSpots: [], people: [])
-        let view = VStack { WeeklyRecapBanner(recap: recap, onOpen: {}, onDismiss: {}) }
-            .padding(Theme.spaceLG)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Theme.background)
-        try snap("weekly-recap-card", view)
+        try snap("weekly-recap-card", fit: true,
+                 fitPage(WeeklyRecapBanner(recap: recap, onOpen: {}, onDismiss: {})))
     }
 
     // MARK: Compare with friends (#109)
 
-    /// CompareView loads its rows from the server, so this is its header and cards (the same
-    /// subviews it shows once loaded): you, a friend who ranked it, and one who hasn't yet.
+    /// CompareView loads its rows from the server, so this is `CompareLayout` (the screen without
+    /// the loading and sharing) filled with fixture rows, padded and backed as CompareView does:
+    /// you, a friend who ranked it, and one who hasn't yet. The subtitle is built the way
+    /// CompareView builds it (date, then who was there).
     func testCompareWithFriends() throws {
         let sides = [CompareSide(name: "noah", position: 1, bucket: .loved, isMe: true),
                      CompareSide(name: "Sam", position: 4, bucket: .fine, isMe: false),
                      CompareSide(name: "Priya", position: nil, bucket: nil, isMe: false)]
-        let view = VStack(spacing: Theme.spaceSM) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    StepHeader(title: "Tacos and a long walk", sub: "Dec 6 · you and Sam and Priya were there",
-                               onClose: {})
-                    CompareCards(sides: sides)
-                }
-            }
-            PrimaryButton(title: "Share the comparison") {}
+        let friends = sides.filter { !$0.isMe }.map(\.name)
+        let subtitle = [formatDateLabel("2026-12-06"), "you and \(personFromNames(friends)) were there"]
+            .joined(separator: " · ")
+        XCTAssertTrue(compareCanShare(sides))
+        let view = CompareLayout(title: "Tacos and a long walk", subtitle: subtitle, onClose: {}, onShare: {}) {
+            CompareCards(sides: sides)
         }
-        try snap("compare-friends", flowPage(view))
+        .padding(18)
+        .background(Theme.background.ignoresSafeArea())
+        try snap("compare-friends", view)
     }
 
     // MARK: Share card, one automatic layout (#121)
@@ -416,9 +377,9 @@ final class ScreenSnapshotTests: XCTestCase {
                 .padding(.top, Theme.spaceSM)
         }
         try snap("feed-empty", scrollPage(view))
-        // The page scrolls in the app; a tall render shows the example card and Invite friends,
-        // which sit below the fold of a single phone-height shot at XL text.
-        try snap("feed-empty-tall", height: 2400, scrollPage(view))
+        // The page scrolls in the app; the whole page, in a window as tall as it is, shows the
+        // example card and Invite friends, which sit below the fold of a phone-height shot.
+        try snap("feed-empty-tall", fit: true, fitPage(view))
     }
 
     // MARK: Profile: Get started (#125) and badges (#131)
@@ -456,7 +417,7 @@ final class ScreenSnapshotTests: XCTestCase {
                     BadgeCatalog.progress(for: .crew, value: 1),          // Bronze
                     BadgeCatalog.progress(for: .storyteller, value: 3)]   // Bronze
         let view = ProfileBadgesSection(earned: BadgeShelf.earned(rows))
-        try snap("profile-badges", scrollPage(view))
+        try snap("profile-badges", fit: true, fitPage(view))
     }
 
     // MARK: Accessibility colors and tap targets (#111)
@@ -483,7 +444,7 @@ final class ScreenSnapshotTests: XCTestCase {
                 }
             }
         }
-        try snap("a11y-controls", flowPage(Page()))
+        try snap("a11y-controls", fit: true, fitPage(Page()))
     }
 
     func testReportSheet() throws {
@@ -557,7 +518,21 @@ final class ScreenSnapshotTests: XCTestCase {
                 .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             NotificationPrompt()
         }
-        try snap("last-night-reminder", scrollPage(view))
+        try snap("last-night-reminder", fit: true, fitPage(view))
+    }
+
+    /// The morning debrief as it comes up when a fresh visit was detected last night and no night
+    /// is logged yet: "Looks like you were at Dante." (`detectedPlace` is the visit's place name,
+    /// as RootView passes it). The reminder banner it pairs with is `last-night-reminder`.
+    func testMorningDebrief() throws {
+        let visit = PendingVisit(placeName: "Dante", area: "West Village", arrivalISO: "2026-12-08T22:30:00Z",
+                                 arrivedAt: Date().addingTimeInterval(-10 * 60 * 60))
+        XCTAssertTrue(visit.isFresh())
+        let auth = AuthModel()
+        auth.currentUsername = "maya_f"
+        try snap("morning-debrief", MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
+                                                       detectedPlace: visit.placeName,
+                                                       onEditNight: { _ in }, onStartNight: {}))
     }
 
     // MARK: Dynamic Type, part 2 (#137)
@@ -649,7 +624,7 @@ final class ScreenSnapshotTests: XCTestCase {
             StopTagControl(tagged: .constant(taggable[2]), onPick: {})
             StopTagControl(tagged: .constant(nil), onPick: {})
         }
-        try snap("friend-tagging", scrollPage(view))
+        try snap("friend-tagging", fit: true, fitPage(view))
     }
 
     func testFriendPicker() throws {
@@ -665,6 +640,6 @@ final class ScreenSnapshotTests: XCTestCase {
             NightPhotosSection(images: .constant(two), thumbSize: 72)
             NightPhotosSection(images: .constant(two), maxCount: 2, thumbSize: 72)
         }
-        try snap("night-photos", scrollPage(view))
+        try snap("night-photos", fit: true, fitPage(view))
     }
 }

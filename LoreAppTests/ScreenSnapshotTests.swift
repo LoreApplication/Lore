@@ -7,7 +7,8 @@ import LoreCore
 
 /// Screenshots of the new screens, so they can be reviewed without a Mac. Each screen is drawn in
 /// a real window (so text fields, pickers and scroll views render) at iPhone 15 size (393 x 852 pt)
-/// in light mode, dark mode, and accessibility XL text (light). PNGs go to `Screens/` at the repo
+/// in light mode, dark mode, and accessibility XL text (light; full-length, with a dashed line at
+/// the bottom of the first screen). PNGs go to `Screens/` at the repo
 /// root as `<screen>-<light|dark|xl>.png` (CI uploads them as the "Screens" artifact) and are
 /// attached to the test result.
 ///
@@ -76,6 +77,12 @@ final class ScreenSnapshotTests: XCTestCase {
     /// mostly blank. Failures name the screen; the PNG is still written.
     /// `measure`: what to measure for `fit` when `view` wraps it in something that can't be
     /// measured (a NavigationStack). A fitted shot ignores the safe area, like a part of a screen.
+    ///
+    /// XL shots of whole screens are full-length: the screen is drawn at phone height first (the
+    /// checks run there, where a pinned bar can cover content), then again in a window grown until
+    /// no vertical scroll view has content left below its edge (the checks run again, on what was
+    /// below the fold). The PNG is the full-length one, with a dashed "screen edge" line at phone
+    /// height so the first screen is still visible. Light and dark stay phone-height.
     private func snap<V: View>(_ name: String, height: CGFloat = ScreenSnapshotTests.phone.height,
                                fit: Bool = false, measure: AnyView? = nil, settle: TimeInterval = 0.5,
                                _ view: V) throws {
@@ -89,20 +96,7 @@ final class ScreenSnapshotTests: XCTestCase {
                 XCTAssertTrue(needed > 20 && needed < 6_000, "\(name)-\(v.name): can't size to content (\(needed))")
                 if needed > 20 && needed < 6_000 { windowHeight = ceil(needed) }
             }
-            let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, v.size)))
-            if fit { host.safeAreaRegions = [] }
-            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-            let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
-            window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: windowHeight)
-            window.overrideUserInterfaceStyle = v.style
-            window.rootViewController = host
-            window.isHidden = false
-            host.view.frame = window.bounds
-            host.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(settle))
-            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-            }
+            var shot = render(view, variant: v, height: windowHeight, fit: fit, settle: settle)
             // At accessibility XL text: nothing wider than the screen, no button over scroll
             // content, no one-word-per-line labels, no words broken mid-word, no overlaps.
             // Checked before the window is torn down.
@@ -110,15 +104,33 @@ final class ScreenSnapshotTests: XCTestCase {
             var elementCount = 0
             var textChecked = 0
             if v.name == "xl" {
-                problems = XLScreenCheck.problems(in: window, host: host)
-                    .filter { problem in !(Self.xlKnown[name] ?? []).contains { problem.contains($0) } }
-                elementCount = XLScreenCheck.elementCount(in: window, host: host)
-                textChecked = XLScreenCheck.textChecked(in: window, host: host)
+                problems = XLScreenCheck.problems(in: shot.window, host: shot.host)
+                elementCount = XLScreenCheck.elementCount(in: shot.window, host: shot.host)
+                textChecked = XLScreenCheck.textChecked(in: shot.window, host: shot.host)
+                if !fit {
+                    // Full length: grow the window by what the scroll views still hold below their
+                    // edge, until nothing is left below (a few rounds: growing can reveal more).
+                    for _ in 0..<4 {
+                        let extra = Self.verticalOverflow(in: shot.window, host: shot.host)
+                        guard extra > 1, windowHeight < Self.maxShotHeight else { break }
+                        windowHeight = min(ceil(windowHeight + extra), Self.maxShotHeight)
+                        tearDown(shot)
+                        shot = render(view, variant: v, height: windowHeight, fit: false, settle: settle)
+                    }
+                    if windowHeight > height + 1 {
+                        let seen = problems
+                        let below = XLScreenCheck.problems(in: shot.window, host: shot.host)
+                        problems += below.filter { !seen.contains($0) }
+                        elementCount = max(elementCount, XLScreenCheck.elementCount(in: shot.window, host: shot.host))
+                        textChecked = max(textChecked, XLScreenCheck.textChecked(in: shot.window, host: shot.host))
+                    }
+                }
+                problems = problems.filter { problem in !(Self.xlKnown[name] ?? []).contains { problem.contains($0) } }
             }
-            window.isHidden = true
-            window.rootViewController = nil
+            tearDown(shot)
             XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(10).joined(separator: "; "))
 
+            var image = shot.image
             let blank = XLScreenCheck.blankFraction(image)
             print("XLREPORT \(name)-\(v.name) height=\(Int(windowHeight)) elements=\(elementCount) text=\(textChecked) "
                   + "blank=\(Int(blank * 100))% problems=\(problems.count)")
@@ -126,6 +138,9 @@ final class ScreenSnapshotTests: XCTestCase {
             if Self.blankByDesign[name] == nil {
                 XCTAssertLessThanOrEqual(blank, 0.4, "\(name)-\(v.name).png is \(Int(blank * 100))% blank "
                                          + "background below its content")
+            }
+            if !fit, windowHeight > Self.phone.height + 1 {
+                image = Self.markScreenEdge(image, at: Self.phone.height)
             }
 
             let file = "\(name)-\(v.name).png"
@@ -136,6 +151,82 @@ final class ScreenSnapshotTests: XCTestCase {
             attachment.name = file
             attachment.lifetime = .keepAlways
             add(attachment)
+        }
+    }
+
+    private struct Shot {
+        let window: UIWindow
+        let host: UIHostingController<AnyView>
+        let image: UIImage
+    }
+
+    /// `view` in a real window `height` points tall, laid out, settled and drawn.
+    private func render<V: View>(_ view: V, variant v: (style: UIUserInterfaceStyle, size: DynamicTypeSize, name: String),
+                                 height: CGFloat, fit: Bool, settle: TimeInterval) -> Shot {
+        let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, v.size)))
+        if fit { host.safeAreaRegions = [] }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: height)
+        window.overrideUserInterfaceStyle = v.style
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(settle))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return Shot(window: window, host: host, image: image)
+    }
+
+    private func tearDown(_ shot: Shot) {
+        shot.window.isHidden = true
+        shot.window.rootViewController = nil
+    }
+
+    /// The tallest full-length shot, in points (about seven phone screens).
+    private static let maxShotHeight: CGFloat = 6_000
+
+    /// How much taller the window must be for every vertical scroll view to show all of its
+    /// content: the most any of them holds below its bottom edge.
+    private static func verticalOverflow(in window: UIWindow, host: UIViewController) -> CGFloat {
+        let root = host.view ?? window
+        var extra: CGFloat = 0
+        for s in XLScreenCheck.scrollViews(in: root, window: window) where !s.isHorizontal {
+            let view = s.view
+            let inset = view.adjustedContentInset
+            extra = max(extra, inset.top + view.contentSize.height + inset.bottom - view.bounds.height)
+        }
+        return extra
+    }
+
+    /// `image` with a 2px dashed line across it at `y` points (the bottom of a phone screen) and a
+    /// small "screen edge" label at the right, so a reviewer sees what fits on the first screen.
+    private static func markScreenEdge(_ image: UIImage, at y: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { ctx in
+            image.draw(at: .zero)
+            let cg = ctx.cgContext
+            let ink = UIColor.systemPink
+            cg.setStrokeColor(ink.cgColor)
+            cg.setLineWidth(2 / image.scale)   // 2 pixels
+            cg.setLineDash(phase: 0, lengths: [8, 5])
+            cg.move(to: CGPoint(x: 0, y: y))
+            cg.addLine(to: CGPoint(x: image.size.width, y: y))
+            cg.strokePath()
+            let label = NSAttributedString(string: "screen edge", attributes: [
+                .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
+                .foregroundColor: UIColor.white,
+            ])
+            let size = label.size()
+            let box = CGRect(x: image.size.width - size.width - 14, y: y - size.height - 5,
+                             width: size.width + 8, height: size.height + 3)
+            ink.setFill()
+            UIBezierPath(roundedRect: box, cornerRadius: 3).fill()
+            label.draw(at: CGPoint(x: box.minX + 4, y: box.minY + 1.5))
         }
     }
 
@@ -329,7 +420,8 @@ final class ScreenSnapshotTests: XCTestCase {
 
     private var shareData: ShareCardData {
         ShareCardData(title: "Tacos and a long walk", person: "Sam", score: 9.4,
-                      dateLabel: formatDateLabel("2026-12-06"),   // as the reveal builds it
+                      // As every share call site builds it since #140: "Dec 6, 2026", with the year.
+                      dateLabel: formatShareCardDate("2026-12-06"),
                       venues: [(name: "Los Tacos No. 1", category: .dinner),
                                (name: "High Line", category: .activity),
                                (name: "Dante", category: .drinks),

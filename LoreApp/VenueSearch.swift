@@ -1,6 +1,7 @@
 import Foundation
 import MapKit
 import Combine
+import LoreCore
 
 struct PlaceResult {
     let name: String
@@ -118,6 +119,8 @@ private final class LookupState { var finished = false }
 /// so it must always come back.
 @MainActor
 private func firstMapItem(_ request: MKLocalSearch.Request) async -> MKMapItem? {
+    let perf = PerfSignpost.begin("place.lookup")
+    defer { PerfSignpost.end(perf) }
     let search = MKLocalSearch(request: request)
     let state = LookupState()
     return await withCheckedContinuation { (cont: CheckedContinuation<MKMapItem?, Never>) in

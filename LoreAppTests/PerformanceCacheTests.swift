@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import LoreCore
 @testable import LoreApp
 
 /// AppModel caches night and stop scores per database change. These check the cache

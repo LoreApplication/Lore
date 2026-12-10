@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct EditNightView: View {
     let eveningId: String
@@ -13,6 +14,10 @@ struct EditNightView: View {
     @State private var tagFetch: NightTagFetch = .idle
     /// The night or stop being re-ranked (sheet). Re-rank saves on its own when it finishes.
     @State private var rerank: RerankTarget? = nil
+    /// Set by Save when this sheet added stops. Each one is held here, unsaved, and gets the
+    /// stop rank sheet in turn; once ranked it is saved with its rank in one call, and if the
+    /// user removes it nothing is saved. Edit Night closes when none is left (`rankNextNewStop`).
+    @State private var newStops: EditNightNewStops? = nil
 
     // Stop photos
     @ObservedObject private var uploads = StopPhotoUploads.shared
@@ -26,8 +31,8 @@ struct EditNightView: View {
     private var nightIsOnServer: Bool { isServerUUID(eveningId) }
 
     /// Stops with no server row can't take photos (there's nothing for stop_id to reference), so
-    /// they show this instead of a picker. A stop added in this sheet has no row until Save inserts
-    /// it; for the rest it's only known once the stops fetch has worked. Without this, a new stop's
+    /// they show this instead of a picker. A stop added in this sheet has no row until it is ranked
+    /// after Save; for the rest it's only known once the stops fetch has worked. Without this, a new stop's
     /// photos could be matched by name to a different stop.
     private var photoBlockers: [String: String] {
         guard nightIsOnServer else { return [:] }
@@ -56,7 +61,7 @@ struct EditNightView: View {
                         AppTextField(placeholder: "e.g. Tacos and a long walk", text: $title)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Who with?")
+                        FieldLabel(label: "Who with? (optional)")
                         AppTextField(placeholder: "A name or nickname", text: $person)
                         taggedRow
                     }
@@ -210,7 +215,8 @@ struct EditNightView: View {
                     }
 
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
-                                  disabled: loading || photosLoading || stops.contains(where: { $0.pending })) {
+                                  disabled: loading || newStops != nil || photosLoading
+                                    || stops.contains(where: { $0.pending })) {
                         save()
                     }
                     .padding(.top, Theme.spaceXS)
@@ -234,12 +240,15 @@ struct EditNightView: View {
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])
         }
         .task(id: uploads.landed) { await loadPhotos() }
-        .sheet(item: $rerank) { target in
+        // While new stops are being ranked, Edit Night can't be swiped away underneath.
+        .interactiveDismissDisabled(newStops != nil)
+        .sheet(item: $rerank, onDismiss: rankNextNewStop) { target in
             RerankView(target: target, model: model,
                        isPresented: Binding(
                         get: { rerank != nil },
                         set: { if !$0 { rerank = nil } }
-                       ))
+                       ),
+                       newStop: newStopRanking(for: target))
         }
     }
 
@@ -337,13 +346,19 @@ struct EditNightView: View {
 
     @MainActor
     private func save() {
+        // The sheet stays open after Save while new stops are ranked. A second Save would
+        // stage the same photos again and start the ranking over, so it only runs once.
+        guard newStops == nil else { return }
         loading = true
         // Only stops that were on the night when the sheet opened can have a server row.
         let picked = stops.filter { !$0.photos.isEmpty && openedStopIds.contains($0.tmpId) }
-        model.updateNight(eveningId: eveningId, title: title, person: person,
-                          date: date, stops: stops)
+        // Stops this sheet added. `updateNight` saves everything else and holds these back:
+        // each is saved only once it is ranked, with its rank (below).
+        let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
+        let timeline = model.updateNight(eveningId: eveningId, title: title, person: person,
+                                         date: date, stops: stops)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
-        // here is inserted on save, so its photos wait until the next edit, when that row exists.
+        // here has no row until it is ranked, so its photos wait until the next edit.
         // The night itself is never inserted from here.
         if nightIsOnServer && !picked.isEmpty {
             let groups = picked.map { s in
@@ -356,6 +371,61 @@ struct EditNightView: View {
             uploads.retry(nightId: eveningId)
         }
         loading = false
-        isPresented = false
+        let held = stops.filter { added.contains($0.tmpId) }.map { s in
+            UnsavedStop(id: s.tmpId, name: s.name, category: s.category, subtype: s.subtype,
+                        area: s.area, price: s.price, highlight: s.highlight,
+                        timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude)
+        }
+        guard !held.isEmpty else {
+            isPresented = false
+            return
+        }
+        newStops = EditNightNewStops(nightId: eveningId, timeline: timeline, stops: held)
+        rankNextNewStop()
+    }
+
+    // MARK: New stops: ranked, then saved with the rank
+
+    /// After Save: opens the stop rank sheet for the next new stop still waiting, or closes
+    /// Edit Night once every new stop is ranked or removed. Runs again each time that sheet
+    /// closes. A stop whose sheet closed without being ranked or removed is still waiting, so
+    /// it opens again rather than being skipped.
+    /// Does nothing before Save, so a re-rank opened by hand doesn't close the sheet.
+    private func rankNextNewStop() {
+        guard var queue = newStops else { return }
+        let next = queue.nextToRank(in: model.db)
+        newStops = queue
+        if let next = next {
+            rerank = .stop(next.id)
+        } else {
+            isPresented = false
+        }
+    }
+
+    /// The rank sheet's setup for a stop this sheet added; nil for anything else (a night, a
+    /// stop that was already on the night, or any re-rank opened by hand before Save).
+    private func newStopRanking(for target: RerankTarget) -> NewStopRanking? {
+        guard let queue = newStops, case .stop(let sid) = target, queue.isNew(sid) else { return nil }
+        return NewStopRanking(
+            db: queue.rankingDatabase(for: sid, from: model.db) ?? model.db,
+            onRanked: { ranked in finishNewStop(sid, ranked: ranked) },
+            onRemove: { removeNewStop(sid) })
+    }
+
+    /// The new stop is ranked: add it, and save it with its rank in one call. If the sheet's
+    /// copy somehow has no rank for it, nothing is saved and it stays waiting.
+    private func finishNewStop(_ sid: String, ranked: AppDatabase) {
+        guard var queue = newStops,
+              let result = queue.finishRanking(sid, ranked: ranked, into: model.db) else { return }
+        newStops = queue
+        model.saveRankedNewStop(result.db, params: result.params)
+    }
+
+    /// "Remove this stop": the stop is dropped. It was never saved, so nothing is sent.
+    private func removeNewStop(_ sid: String) {
+        guard var queue = newStops, queue.waiting.contains(where: { $0.id == sid }) else { return }
+        queue.remove(sid)
+        newStops = queue
+        stops.removeAll { $0.tmpId == sid }
     }
 }

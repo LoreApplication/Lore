@@ -1,15 +1,24 @@
-# Builds the Lore Xcode app for the iOS Simulator, and runs the LoreAppTests unit tests on one.
-# There is no Package.swift, so this must use xcodebuild rather than `swift build`.
+# Runs the LoreCore logic tests on macOS (`swift test`, no simulator), then builds the Lore
+# Xcode app for the iOS Simulator and runs the LoreAppTests unit tests on one.
+# The app itself has no Package.swift at the root, so it must use xcodebuild rather than
+# `swift build`. Its local package (Packages/LoreCore) is built by xcodebuild along with the app.
 # One job: build-for-testing and test-without-building share a DerivedData folder, cached
 # across runs. main has no required status checks named `build` or `test`.
+# Trivial changes only (docs/ and .md files) skip the build; any code or database file change still runs the full build.
 
 name: Swift
 
 on:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [ "main" ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
 
 jobs:
   build-and-test:
@@ -17,6 +26,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: LoreCore logic tests
+        run: swift test --package-path Packages/LoreCore
 
       - name: Xcode version
         id: xcode

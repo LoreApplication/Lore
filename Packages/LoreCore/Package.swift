@@ -1,0 +1,23 @@
+// swift-tools-version:5.9
+// LoreCore: Lore's pure logic (scores, ranking, leaderboards, invite text, date labels).
+// No UI, no network, no database calls, so its tests run on a Mac in seconds:
+//   swift test --package-path Packages/LoreCore
+// The app links the LoreCore library; see AGENTS.md, "How to run the tests".
+
+import PackageDescription
+
+let package = Package(
+    name: "LoreCore",
+    platforms: [
+        .iOS(.v17),
+        .macOS(.v13),
+    ],
+    products: [
+        .library(name: "LoreCore", targets: ["LoreCore"]),
+    ],
+    targets: [
+        .target(name: "LoreCore"),
+        .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"]),
+    ],
+    swiftLanguageVersions: [.v5]
+)

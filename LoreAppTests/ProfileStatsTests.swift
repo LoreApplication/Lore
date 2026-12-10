@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// Profile stats, week streaks and Year in Review. Uses a fixed UTC Gregorian calendar

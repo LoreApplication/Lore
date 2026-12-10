@@ -13,13 +13,29 @@ These rules apply to every AI coding agent on this repo: Claude Code, Cursor / G
 
 ## How to run the tests
 
-Tests live in `LoreAppTests/` and run in CI (`.github/workflows/swift.yml`) on every PR. CI picks its own iPhone simulator. To run them locally, use Xcode (Product > Test, or Cmd+U) or:
+There are two test suites, and both run in CI (`.github/workflows/swift.yml`) on every PR. "The full test suite" in the rules above means both.
+
+### 1. Logic tests: LoreCore (seconds, no simulator)
+
+Lore's pure logic (night and stop scores, the ranking engine, leaderboards, invite text, date and timeline labels, map place keys) lives in a local Swift package, `Packages/LoreCore`. It has no UI, no network and no database calls, so its tests (`Packages/LoreCore/Tests/LoreCoreTests/`) run on the Mac in a few seconds:
+
+```sh
+swift test --package-path Packages/LoreCore
+```
+
+- New pure logic (Foundation only) and its tests go in LoreCore. Anything that needs SwiftUI, UIKit, Supabase/`SupabaseAPI`, Contacts, Photos, UserNotifications or MetricKit stays in the app.
+- Anything in LoreCore that the app uses must be `public` (with a `public init` when the app builds one), and app files that use it need `import LoreCore`.
+- LoreCore's `Tests/LoreCoreTests` folder is picked up by `swift test` automatically: no project file edits.
+
+### 2. App tests: LoreAppTests (iPhone simulator)
+
+Tests that need the app (views, `AppModel`, `RankSession`, `SupabaseAPI` decoding, photos) live in `LoreAppTests/`. CI picks its own iPhone simulator. To run them locally, use Xcode (Product > Test, or Cmd+U) or:
 
 ```sh
 scripts/test.sh
 ```
 
-That script uses the dedicated `Lore Test iPhone` simulator. The equivalent `xcodebuild` commands are under "Fast, repeatable test runs" below.
+That script runs the LoreCore tests first, then uses the dedicated `Lore Test iPhone` simulator for the app tests. The equivalent `xcodebuild` commands are under "Fast, repeatable test runs" below. Xcode builds the LoreCore package as part of the app, so nothing extra is needed for it.
 
 ## Fast, repeatable test runs
 
@@ -107,8 +123,14 @@ xcodebuild test-without-building \
   -project LoreApp.xcodeproj -scheme LoreApp \
   -destination 'platform=iOS Simulator,name=Lore Test iPhone' \
   -derivedDataPath ~/Library/Developer/Xcode/DerivedData/Lore-shared \
-  -only-testing:LoreAppTests/LeaderboardTests \
+  -only-testing:LoreAppTests/FeedPostTests \
   CODE_SIGNING_ALLOWED=NO
+```
+
+For LoreCore logic, filter the package tests instead (no simulator):
+
+```sh
+swift test --package-path Packages/LoreCore --filter LeaderboardTests
 ```
 
 Before you finish (and before marking a PR ready), still run the full suite once, as the testing rules require.
@@ -123,12 +145,12 @@ xcrun simctl shutdown "Lore Test iPhone" && xcrun simctl boot "Lore Test iPhone"
 
 ### Helper script
 
-`scripts/test.sh` does steps 1–3: it creates `Lore Test iPhone` if missing, boots it, builds once with the shared cache, and runs the tests without rebuilding.
+`scripts/test.sh` runs the LoreCore tests (`swift test`), then does steps 1–3: it creates `Lore Test iPhone` if missing, boots it, builds once with the shared cache, and runs the tests without rebuilding. It exits non-zero if either suite fails.
 
 ```sh
-scripts/test.sh                          # full suite
-scripts/test.sh --only LeaderboardTests  # one test class (step 4)
-scripts/test.sh --skip-build             # rerun tests without rebuilding
+scripts/test.sh                          # LoreCore + full LoreAppTests suite
+scripts/test.sh --only FeedPostTests     # one LoreAppTests class (step 4); skips LoreCore
+scripts/test.sh --skip-build             # LoreCore + rerun app tests without rebuilding
 DERIVED_DATA_PATH=.derived scripts/test.sh   # per-worktree cache for parallel agents
 ```
 
@@ -137,3 +159,4 @@ DERIVED_DATA_PATH=.derived scripts/test.sh   # per-worktree cache for parallel a
 - Work on a feature branch and open a PR. Never push to `main` or force-push shared branches.
 - Database changes go in `supabase/migrations/` as a new timestamped file. Never edit an applied migration, and never apply SQL to the live database from an agent run.
 - LoreAppTests is a synchronized folder: just drop new test files in it, no project file edits.
+- LoreCore (`Packages/LoreCore`) is a local Swift package linked to the LoreApp and LoreAppTests targets. Files added under its `Sources/LoreCore` or `Tests/LoreCoreTests` need no project file edits either.

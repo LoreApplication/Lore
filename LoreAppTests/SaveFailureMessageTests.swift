@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// A night's friend tags used to fail silently (`try?`). These lock in the lines the app
@@ -36,5 +37,26 @@ final class SaveFailureMessageTests: XCTestCase {
     func testStopsErrorAloneIsUnchanged() {
         XCTAssertEqual(NightSavedStopsFailedError(reason: "HTTP 500").localizedDescription,
                        "Your night saved, but its stops didn't: HTTP 500")
+    }
+
+    /// Each ranked stop is its own call, so a dropped connection can leave some saved.
+    /// The banner then says how many didn't.
+    func testStopsErrorSaysHowManyDidNotSave() {
+        XCTAssertEqual(NightSavedStopsFailedError(reason: "offline", saved: 2, total: 4).localizedDescription,
+                       "Your night saved, but 2 of its 4 stops didn't: offline")
+        XCTAssertEqual(nightSavedStopsMessage(saved: 4, total: 5, reason: "offline"),
+                       "Your night saved, but 1 of its 5 stops didn't: offline")
+    }
+
+    func testStopsErrorWithNoStopSavedSaysItsStops() {
+        XCTAssertEqual(nightSavedStopsMessage(saved: 0, total: 3, reason: "HTTP 500"),
+                       "Your night saved, but its stops didn't: HTTP 500")
+    }
+
+    func testStopsErrorCountCarriesTagFailure() {
+        let tag = nightTagsFailedMessage(count: 1, reason: "offline")
+        let text = NightSavedStopsFailedError(reason: "offline", alsoFailed: [tag], saved: 1, total: 3)
+            .localizedDescription
+        XCTAssertEqual(text, "Your night saved, but 2 of its 3 stops didn't: offline " + tag)
     }
 }

@@ -57,6 +57,15 @@ final class XLPolishTests: XCTestCase {
         XCTAssertLessThanOrEqual(WeeklyRecapBanner.closeLayoutWidth, WeeklyRecapBanner.closeHitSize)
     }
 
+    /// The close button's tap area once spilled 14pt over the headline, so a tap on the
+    /// headline's top-right hid the card. The header row now holds the whole tap area, and its
+    /// lift into the card's padding keeps that area inside the card.
+    func testRecapCloseTapAreaStaysInItsOwnRow() {
+        XCTAssertGreaterThanOrEqual(WeeklyRecapBanner.headerMinHeight, WeeklyRecapBanner.closeHitSize)
+        XCTAssertGreaterThanOrEqual(WeeklyRecapBanner.headerLift, 0)
+        XCTAssertLessThan(WeeklyRecapBanner.headerLift, Theme.spaceLG, "the card's padding is spaceLG")
+    }
+
     /// "YOUR WEEK" is no longer inside the open button, so the button says it.
     func testRecapOpenButtonReadsEyebrowHeadlineAndLink() {
         let label = WeeklyRecapBanner.openAccessibilityLabel(headline: "3 nights out, 7 stops")

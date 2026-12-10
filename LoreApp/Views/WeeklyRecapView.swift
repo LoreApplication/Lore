@@ -60,8 +60,14 @@ struct WeeklyRecapBanner: View {
     /// The close button's tap area: Apple's 44pt minimum.
     static let closeHitSize: CGFloat = 44
     /// The room the close button takes in the header row: the old 32pt button's width, so the
-    /// x sits where it did, and no height, so the row is only as tall as "YOUR WEEK".
+    /// x sits where it did. The extra 6pt each side of its tap area spills into the card's padding.
     static let closeLayoutWidth: CGFloat = 32
+    /// The header row is at least as tall as the close button's tap area, so that area never
+    /// reaches the headline or "See your recap" below it (a tap there would hide the card).
+    static let headerMinHeight: CGFloat = closeHitSize
+    /// How far the header row moves up into the card's top padding, to keep the card compact.
+    /// Less than the padding, so the tap area stays inside the card.
+    static let headerLift: CGFloat = Theme.spaceSM
 
     /// What VoiceOver reads for the open button: the eyebrow, the headline, then the link, as
     /// when "YOUR WEEK" was inside the button.
@@ -86,15 +92,14 @@ struct WeeklyRecapBanner: View {
                         .frame(width: Self.closeHitSize, height: Self.closeHitSize)
                         .contentShape(Rectangle())
                 }
-                // 44pt to tap, laid out 32pt wide and no taller than the header text, so the
-                // card is no taller than before. The extra tap area spills into the card's padding.
+                // 44pt to tap, laid out 32pt wide; the extra width spills into the card's padding.
                 .padding(.horizontal, -(Self.closeHitSize - Self.closeLayoutWidth) / 2)
-                .padding(.vertical, -Self.closeHitSize / 2)
                 .accessibilityLabel("Hide last week's recap")
             }
-            // Above the open button, so the part of the close button's tap area that spills
-            // over the headline still closes.
-            .zIndex(1)
+            // Tall enough for the whole 44pt tap area, so it never overlaps the open button
+            // below, at any text size. Lifted into the card's top padding to stay compact.
+            .frame(minHeight: Self.headerMinHeight)
+            .padding(.top, -Self.headerLift)
 
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {

@@ -218,6 +218,9 @@ final class FriendProfileModel: ObservableObject {
     @Published private(set) var requestedMe = false
     @Published private(set) var loading = true
     @Published private(set) var loadFailed = false
+    /// The signed-in user has blocked this account. `friend_profile` hides a blocked account
+    /// (`block_between`), so its load fails; the page says they're blocked instead.
+    @Published private(set) var blocked = false
     @Published var posts: [FeedPost] = []
     @Published private(set) var nightsLoading = false
     @Published private(set) var nightsFailed = false
@@ -257,9 +260,18 @@ final class FriendProfileModel: ObservableObject {
         await reload()
     }
 
+    /// "You blocked @riley."
+    var blockedText: String {
+        username.isEmpty ? "You blocked this account." : "You blocked @\(username)."
+    }
+
     func reload() async {
         loading = true
         loadFailed = false
+        if BlockList.shared.contains(userId) {
+            showBlocked()
+            return
+        }
         do {
             let loaded = try await SupabaseAPI.shared.fetchFriendProfile(userId: userId)
             profile = loaded
@@ -271,8 +283,39 @@ final class FriendProfileModel: ObservableObject {
             loading = false
             if canSeeNights { await loadNights() }
         } catch {
-            loadFailed = true
-            loading = false
+            // The block may have been made on another device, so this phone's list doesn't
+            // have it yet. Check the server's list once before calling it a failure.
+            await BlockList.shared.refresh()
+            if BlockList.shared.contains(userId) {
+                showBlocked()
+            } else {
+                loadFailed = true
+                loading = false
+            }
+        }
+    }
+
+    private func showBlocked() {
+        blocked = true
+        profile = nil
+        state = .none
+        requestedMe = false
+        posts = []
+        hasMore = false
+        loadFailed = false
+        loading = false
+    }
+
+    /// The block list changed while this page is open: blocked from a night's menu here, or
+    /// unblocked somewhere else. `ids` is the new list (lowercased ids).
+    func blockListChanged(_ ids: Set<String>) async {
+        guard !busy else { return }   // `unblock` reloads by itself
+        let nowBlocked = ids.contains(userId.lowercased())
+        if nowBlocked && !blocked {
+            showBlocked()
+        } else if !nowBlocked && blocked {
+            blocked = false
+            await reload()
         }
     }
 
@@ -397,6 +440,14 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    func unblock() async {
+        await act {
+            try await BlockList.shared.unblock(self.userId)
+            self.blocked = false
+        }
+        if !blocked { await reload() }
+    }
+
     private func act(_ work: @escaping () async throws -> Void) async {
         guard !busy else { return }
         busy = true
@@ -459,6 +510,7 @@ struct FriendProfileView: View {
         .navigationTitle(model.username.isEmpty ? "Profile" : "@\(model.username)")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
+        .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
         .confirmationDialog("Unfollow @\(model.username)?", isPresented: $confirmUnfollow,
                             titleVisibility: .visible) {
             Button("Unfollow", role: .destructive) { Task { await model.unfollow() } }
@@ -532,7 +584,9 @@ struct FriendProfileView: View {
 
     @ViewBuilder
     private var nights: some View {
-        if model.loading {
+        if model.blocked {
+            blockedNote
+        } else if model.loading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
@@ -569,6 +623,37 @@ struct FriendProfileView: View {
                 }
             }
         }
+    }
+
+    /// Shown instead of the profile for someone the signed-in user has blocked.
+    private var blockedNote: some View {
+        VStack(spacing: Theme.spaceSM) {
+            Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
+            Text(model.blockedText)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("You won't see each other's nights, and neither of you can follow or tag the other.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.busy {
+                ProgressView().padding(.top, Theme.spaceXS)
+            } else {
+                Button(action: { Task { await model.unblock() } }) {
+                    Text("Unblock")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                        .padding(.horizontal, 18).padding(.vertical, 8)
+                        .background(Theme.accentWash)
+                        .clipShape(Capsule())
+                }
+                .padding(.top, Theme.spaceXS)
+                .accessibilityLabel(model.username.isEmpty ? "Unblock" : "Unblock @\(model.username)")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40).padding(.horizontal, Theme.spaceXL)
     }
 
     /// Why there are no nights here, then what to do about it.

@@ -26,7 +26,20 @@ enum XLScreenCheck {
     }
 
     /// A leaf accessibility element: what it says and where it is, in window coordinates.
-    struct Element { let label: String; let frame: CGRect }
+    struct Element {
+        let label: String
+        let frame: CGRect
+        var traits: UIAccessibilityTraits = .none
+
+        /// Whether the label is text drawn on screen at `frame` (a Text, a button's title, a
+        /// link), so the text-wrap checks can measure it. An element made with
+        /// `.accessibilityElement(children: .ignore)` and its own label (an empty photo frame
+        /// read as "Frame 1 is empty" but showing only "1") or an image's label is spoken, not
+        /// drawn, and its frame says nothing about how that label would wrap.
+        var drawsItsLabel: Bool {
+            !traits.intersection([.staticText, .button, .link, .header]).isEmpty
+        }
+    }
 
     /// Leaf accessibility elements under `root` that have a label and a frame. Containers are
     /// walked, not collected. Scroll content is clipped to its scroll view's frame on screen (an
@@ -85,7 +98,7 @@ enum XLScreenCheck {
             var frame = object.accessibilityFrame
             if let c = clip ?? containerClip(object) { frame = frame.intersection(c) }
             if !label.isEmpty, !frame.isNull, frame.width > 1, frame.height > 1 {
-                out.append(Element(label: label, frame: frame))
+                out.append(Element(label: label, frame: frame, traits: object.accessibilityTraits))
             }
         }
         visit(root, depth: 0, clip: nil)
@@ -140,7 +153,7 @@ enum XLScreenCheck {
                                 + "\"\(b.label.prefix(30))\" \(b.frame.integral)")
             }
         }
-        for e in found {
+        for e in found where e.drawsItsLabel {
             problems += TextWrap.problems(label: e.label, frame: e.frame)
         }
 
@@ -193,7 +206,7 @@ enum XLScreenCheck {
     static func textChecked(in window: UIWindow, host: UIViewController) -> Int {
         let root = host.view ?? window
         return Self.elements(in: root, scrollFrames: scrollViews(in: root, window: window).map(\.frame))
-            .filter { TextWrap.identify(label: $0.label, frame: $0.frame) != nil }.count
+            .filter { $0.drawsItsLabel && TextWrap.identify(label: $0.label, frame: $0.frame) != nil }.count
     }
 
     // MARK: Scroll views

@@ -64,6 +64,33 @@ final class XLScreenCheckTests: XCTestCase {
         XCTAssertFalse(XLScreenCheck.check(roomy).problems.contains { $0.contains("one word per line") })
     }
 
+    /// A label that is only spoken (an element built with `children: .ignore`, like the share
+    /// editor's empty photo frames, "Frame 1 is empty" over a visible "1") is not drawn text,
+    /// so the text checks leave it alone. The same words drawn as a Text in the same column are
+    /// still caught.
+    func testSpokenOnlyLabelIsNotMeasuredAsText() {
+        func column<V: View>(_ content: V) -> some View {
+            HStack(alignment: .top, spacing: 8) {
+                content
+                Color.gray.frame(width: 240, height: 40)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background)
+        }
+        let drawn = Text("Frame 1 is empty").font(Theme.caption).frame(width: 82)
+            .fixedSize(horizontal: false, vertical: true)
+        assertFinds(XLScreenCheck.check(column(drawn)).problems, "one word per line")
+        // Same frame as the drawn text (the words laid out in clear ink), but what shows is "1".
+        let spoken = Text("Frame 1 is empty").font(Theme.caption).foregroundColor(.clear).frame(width: 82)
+            .fixedSize(horizontal: false, vertical: true)
+            .overlay { Text("1").font(.system(size: 13, weight: .semibold)) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Frame 1 is empty")
+        let problems = XLScreenCheck.check(column(spoken)).problems
+        XCTAssertFalse(problems.contains { $0.contains("one word per line") || $0.contains("mid-word") }, "\(problems)")
+    }
+
     func testFindsAWordBrokenMidWord() {
         let narrow = Text("Unforgettable").font(Theme.display).frame(width: 150).padding(18)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -312,7 +312,6 @@ struct ChoiceCardView: View {
         }
         // A button centers wrapped lines; each line starts at the left edge instead.
         .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.spaceMD)
         .background(Theme.surface)

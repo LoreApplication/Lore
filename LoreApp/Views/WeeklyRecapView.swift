@@ -160,6 +160,9 @@ struct WeeklyRecapCard: View {
                 }
             }
         }
+        // Every line at its full height: squeezed for height (the sheet, large text), SwiftUI cut
+        // the headline to "3 nights out, 7…" instead of wrapping it. The sheet scrolls instead.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(Theme.spaceLG)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
@@ -234,13 +237,22 @@ struct WeeklyRecapView: View {
     /// The card as an image, on the page background so its edges show in a story or chat.
     @MainActor
     private func render() -> UIImage? {
+        Self.shareImage(recap: recap, streak: streak, colorScheme: colorScheme, scale: displayScale)
+    }
+
+    /// The shared image: the card 360pt wide at its full height.
+    @MainActor
+    static func shareImage(recap: WeeklyRecap, streak: Int?, colorScheme: ColorScheme,
+                           scale: CGFloat) -> UIImage? {
         let content = WeeklyRecapCard(recap: recap, streak: streak)
-            .frame(width: 360)
+            .frame(width: shareCardWidth)
             .padding(Theme.spaceXL)
             .background(Theme.background)
             .environment(\.colorScheme, colorScheme)
         let renderer = ImageRenderer(content: content)
-        renderer.scale = displayScale
+        renderer.scale = scale
         return renderer.uiImage
     }
+
+    static let shareCardWidth: CGFloat = 360
 }

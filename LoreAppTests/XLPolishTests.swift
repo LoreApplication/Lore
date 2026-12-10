@@ -26,8 +26,9 @@ final class XLPolishTests: XCTestCase {
         }
     }
 
-    /// The search field's placeholder stayed at the standard size at XL: UIKit sized `.body`
+    /// The search field's typed text stayed at the standard size at XL: UIKit sized `.body`
     /// from the window, not from SwiftUI's dynamicTypeSize. `fieldBody` builds it for the size.
+    /// (The placeholder is SwiftUI Text; see SearchFieldXLTests.)
     func testFieldBodyGrowsWithDynamicTypeSize() {
         func points(_ size: DynamicTypeSize) -> CGFloat {
             UIFont.preferredFont(forTextStyle: .body,

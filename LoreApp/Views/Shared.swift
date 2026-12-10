@@ -130,17 +130,21 @@ struct AppTextField: View {
     let placeholder: String
     @Binding var text: String
     /// Wraps long typed text onto up to three lines instead of scrolling it sideways.
-    /// The placeholder always wraps (see `WrappingPlaceholder`).
+    /// The placeholder wraps too (see `WrappingPlaceholder`) unless `singleLine` is set.
     var wraps: Bool = false
+    /// Keeps the placeholder on one line, scaling it down instead of wrapping. For values that
+    /// must not break mid-word, like an email address or a username ("you@example.com").
+    var singleLine: Bool = false
     /// What VoiceOver calls the field (and what a screenshot page can caption it with).
     /// Defaults to the placeholder.
     var label: String? = nil
     @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        // VoiceOver reads `label` (or the title); the visible placeholder is drawn below.
+        // The visible placeholder is drawn below; VoiceOver reads `label`, else the placeholder.
         TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
-            .lineLimit(wraps ? 1...3 : 1...1)
             .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
+            .lineLimit(wraps ? 1...3 : 1...1)
             // A vertical-axis field takes Return as a newline. This is still a one-line value,
             // so Return reads "Done" and dismisses the keyboard instead.
             .modifier(ReturnDismisses(enabled: wraps) { focused = false })
@@ -157,8 +161,11 @@ struct AppTextField: View {
                     text = singleLineText(new)
                 }
             }
-            .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty) { focused = true })
-            .font(Theme.body)
+            .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty, wraps: !singleLine) {
+                focused = true
+            })
+            // Typed text and placeholder follow the screen's text size (see `appFieldBody`).
+            .font(appFieldBody(at: typeSize))
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
             .padding(Theme.spaceMD)
@@ -190,12 +197,17 @@ private struct ReturnDismisses: ViewModifier {
 struct WrappingPlaceholder: ViewModifier {
     let text: String
     let isShown: Bool
+    /// False keeps the placeholder on one line, scaled down to fit instead of wrapping, so an
+    /// address like "you@example.com" never breaks in the middle.
+    var wraps: Bool = true
     var onTap: () -> Void = {}
     func body(content: Content) -> some View {
         ZStack(alignment: .topLeading) {
             if isShown {
                 Text(text)
                     .foregroundColor(Color(uiColor: .placeholderText))
+                    .lineLimit(wraps ? nil : 1)
+                    .minimumScaleFactor(wraps ? 1 : 0.5)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -318,4 +330,34 @@ struct ExampleTag: View {
 func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> String {
     let trimmed = label?.trimmingCharacters(in: .whitespaces) ?? ""
     return trimmed.isEmpty ? placeholder : trimmed
+}
+
+/// The body font for a text field at `size`. A TextField's text is drawn by UIKit, which sizes
+/// `.body` from the window's text size rather than SwiftUI's `dynamicTypeSize`, so typed text
+/// could stay at the standard size while the screen around it grew. A UIFont built for the
+/// environment's size always matches. Same approach as `Theme.fieldBody` in #143; switch to that
+/// once it merges.
+func appFieldBody(at size: DynamicTypeSize) -> Font {
+    Font(UIFont.preferredFont(forTextStyle: .body,
+                              compatibleWith: UITraitCollection(preferredContentSizeCategory:
+                                                                    appContentSizeCategory(size))))
+}
+
+/// UIKit's name for a Dynamic Type size.
+func appContentSizeCategory(_ size: DynamicTypeSize) -> UIContentSizeCategory {
+    switch size {
+    case .xSmall: return .extraSmall
+    case .small: return .small
+    case .medium: return .medium
+    case .large: return .large
+    case .xLarge: return .extraLarge
+    case .xxLarge: return .extraExtraLarge
+    case .xxxLarge: return .extraExtraExtraLarge
+    case .accessibility1: return .accessibilityMedium
+    case .accessibility2: return .accessibilityLarge
+    case .accessibility3: return .accessibilityExtraLarge
+    case .accessibility4: return .accessibilityExtraExtraLarge
+    case .accessibility5: return .accessibilityExtraExtraExtraLarge
+    @unknown default: return .large
+    }
 }

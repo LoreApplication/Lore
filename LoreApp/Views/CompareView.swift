@@ -176,8 +176,8 @@ struct CompareView: View {
 }
 
 /// The compare screen without the loading and sharing: header, content, and the share button.
-/// The header and cards scroll above the button; the button is drawn under the scroll view, not
-/// on top of it, so it never covers a card at any text size.
+/// Laid out by `ScreenWithActions`: at standard sizes the header and cards scroll above a button
+/// bar; at accessibility sizes the button comes after the cards in the same scroll view.
 struct CompareLayout<Content: View>: View {
     let title: String
     let subtitle: String
@@ -196,18 +196,25 @@ struct CompareLayout<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: Theme.spaceSM) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    StepHeader(title: title, sub: subtitle, onClose: onClose)
-                    content
-                }
-                .padding(.bottom, Theme.spaceLG)
-            }
-            if let onShare {
+        if let onShare {
+            // Standard sizes: the button sits in a bar under the cards. Accessibility sizes: it
+            // follows the cards inside the scroll view, so a pinned bar never cuts Sam's card.
+            ScreenWithActions {
+                page
+            } actions: {
                 PrimaryButton(title: "Share the comparison", action: onShare)
             }
+        } else {
+            ScrollView { page }
         }
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: title, sub: subtitle, onClose: onClose)
+            content
+        }
+        .padding(.bottom, Theme.spaceLG)
     }
 }
 

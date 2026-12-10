@@ -442,7 +442,7 @@ VStack(spacing: Theme.spaceSM) {
 - The icon is `border`. It is decoration, not a call to action.
 - One sentence: what is missing, then what to do about it.
 - End of a list: a single `caption` sentence in `textSecondary`, "You're all caught up."
-- Placeholder content is labeled as such: "Example content — follow friends to see real nights."
+- Never show made-up people or nights. With nothing real to show, show the empty state.
 - A missing value inside a layout is an em dash, "—", never "N/A" or 0.
 - If a section has nothing to show and nothing to ask, render nothing (`SuggestedRow` returns `EmptyView()`).
 
@@ -507,7 +507,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `lock` | Scores still hidden (`ScoreUnlockHint`) |
 | `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
 | `flag` | Report |
-| `hand.raised` | Block, and the Blocked users list |
+| `hand.raised` | Block, and the Blocked people list |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
@@ -657,7 +657,6 @@ These exist in the code at `65ed768`. Do not treat them as precedent, and do not
 - **Highlight and `accent` are the same hue.** On the reveal, a starred stop's category icon and an ordinary one are both `accent`. The star is what marks the highlight. Do not invent a second hue to tell them apart.
 - **The share card is a separate palette.** `CardTheme` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
 - **Fields restyled by hand.** `SecureField` repeats `AppTextField`'s modifiers inline.
-- **Dead code.** `StopRowEditing` in `AddFlow.swift` is not referenced. `TimelineSection` replaced it. Do not copy from it.
 - **The rank step has no exit.** No back or close once ranking starts, and swipe-to-dismiss is disabled for the whole add flow.
 - **The failed-upload banner uses system chrome.** `StopPhotoRetryBanner` fills with `.secondarySystemBackground`, tints text with `.secondary`, and uses `.borderedProminent` / `.bordered` buttons. New chrome uses `Theme` tokens and `PrimaryButton` or a pill instead.
 

@@ -323,13 +323,13 @@ struct RevealStepView: View {
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
-        // The content scrolls above the buttons. The buttons are drawn under the scroll view, not
-        // on top of it, so they never cover the ranking, the score or the cards at any text size.
-        VStack(spacing: Theme.spaceSM) {
-            ScrollView {
-                revealContent(band: band)
-                    .padding(.bottom, Theme.spaceLG)
-            }
+        // Standard text: the content scrolls above a bar with Share and Done, so the buttons never
+        // cover the ranking. Accessibility text: the buttons come after the content in the same
+        // scroll view, so the cards get the whole screen (see ScreenWithActions).
+        ScreenWithActions {
+            revealContent(band: band)
+                .padding(.bottom, Theme.spaceLG)
+        } actions: {
             actionButtons
         }
         .onAppear {

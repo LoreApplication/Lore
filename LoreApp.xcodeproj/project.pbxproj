@@ -52,6 +52,7 @@
 		CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A052FF7504400395BE1 /* MorningDebriefView.swift */; };
 		4A9F2D7C61E84B3B8C0D0B21 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E3C9A41D2B84F06A51C0B21 /* OnboardingView.swift */; };
 		CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A092FF7504400395BE1 /* RevealStep.swift */; };
+		SWACT0012FF7600100395BE1 /* ScreenWithActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = SWACT0022FF7600100395BE1 /* ScreenWithActions.swift */; };
 		CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A082FF7504400395BE1 /* ProfileView.swift */; };
 		CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A0C2FF7504400395BE1 /* SpotsView.swift */; };
 		CD448A192FF7504400395BE1 /* FeedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD448A022FF7504400395BE1 /* FeedView.swift */; };
@@ -110,6 +111,7 @@
 		7E3C9A41D2B84F06A51C0B21 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		CD448A082FF7504400395BE1 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		CD448A092FF7504400395BE1 /* RevealStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RevealStep.swift; sourceTree = "<group>"; };
+		SWACT0022FF7600100395BE1 /* ScreenWithActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenWithActions.swift; sourceTree = "<group>"; };
 		CD448A0A2FF7504400395BE1 /* Shared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared.swift; sourceTree = "<group>"; };
 		CD448A0B2FF7504400395BE1 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		95FC2A84A943C15F2E61649E /* CompareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareView.swift; sourceTree = "<group>"; };
@@ -204,6 +206,7 @@
 				7E3C9A41D2B84F06A51C0B21 /* OnboardingView.swift */,
 				CD448A082FF7504400395BE1 /* ProfileView.swift */,
 				CD448A092FF7504400395BE1 /* RevealStep.swift */,
+				SWACT0022FF7600100395BE1 /* ScreenWithActions.swift */,
 				CD448A0A2FF7504400395BE1 /* Shared.swift */,
 				CD448A0B2FF7504400395BE1 /* ShareSheet.swift */,
 				95FC2A84A943C15F2E61649E /* CompareView.swift */,
@@ -417,6 +420,7 @@
 				CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */,
 				4A9F2D7C61E84B3B8C0D0B21 /* OnboardingView.swift in Sources */,
 				CD448A162FF7504400395BE1 /* RevealStep.swift in Sources */,
+				SWACT0012FF7600100395BE1 /* ScreenWithActions.swift in Sources */,
 				CD448A172FF7504400395BE1 /* ProfileView.swift in Sources */,
 				CD448A182FF7504400395BE1 /* SpotsView.swift in Sources */,
 				CDC240010000000000000001 /* NightSocial.swift in Sources */,

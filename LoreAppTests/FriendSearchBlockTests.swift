@@ -355,7 +355,7 @@ private final class BlockServer: @unchecked Sendable {
 
     func handle(_ rq: URLRequest) -> (Int, String) {
         if rq.url?.path == "/rest/v1/rpc/friend_profile", let hold = beforeProfile { hold() }
-        lock.withLock {
+        return lock.withLock {
             let path = rq.url?.path ?? ""
             _paths.append(path)
             switch (rq.httpMethod ?? "GET", path) {

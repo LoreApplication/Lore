@@ -779,6 +779,48 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("login-signup", LoginView(auth: AuthModel(), startMode: .signUp))
     }
 
+    // MARK: Auth and sign-up errors (#146, #147)
+
+    /// Sign in with the wrong password: Auth's "Invalid login credentials" as #146 words it.
+    func testLoginErrorWrongPassword() throws {
+        let error = SupabaseAPI.errorMessage(
+            path: "/auth/v1/token", status: 400,
+            body: Data(#"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#.utf8))
+        XCTAssertEqual(error, "That email and password don't match.")
+        try snap("login-error-wrong-password", LoginView(auth: AuthModel(), previewEmail: "maya.f@email.com",
+                                                         previewPassword: "hunter22", previewError: error))
+    }
+
+    /// Sign up with a five-character password: Auth's weak_password reply as #146 words it.
+    func testSignupErrorShortPassword() throws {
+        let error = SupabaseAPI.errorMessage(
+            path: "/auth/v1/signup", status: 422,
+            body: Data(#"{"code":422,"error_code":"weak_password","msg":"Password should be at least 6 characters."}"#.utf8))
+        XCTAssertEqual(error, "Use at least 6 characters for your password.")
+        try snap("signup-error-short-password", LoginView(auth: AuthModel(), startMode: .signUp,
+                                                          previewEmail: "maya.f@email.com", previewUsername: "maya_f",
+                                                          previewPassword: "hunt2", previewInviteCode: "SAM12345",
+                                                          previewError: error))
+    }
+
+    /// The login was made but the invite or profile step failed (#147): nothing is kept on the
+    /// phone and Sign up again finishes the account.
+    func testSignupErrorUnfinished() throws {
+        try snap("signup-error-unfinished", LoginView(auth: AuthModel(), startMode: .signUp,
+                                                      previewEmail: "maya.f@email.com", previewUsername: "maya_f",
+                                                      previewPassword: "hunter22", previewInviteCode: "SAM12345",
+                                                      previewError: signUpUnfinishedMessage))
+    }
+
+    // MARK: A blocked profile (#148)
+
+    func testFriendProfileBlocked() throws {
+        let model = FriendProfileModel(ref: FriendRef(id: "r1"))
+        model.fillBlockedForPreview(username: "riley")
+        XCTAssertEqual(model.blockedText, "You blocked @riley.")
+        try snap("friend-profile-blocked", NavigationStack { FriendProfileView(model: model) })
+    }
+
     func testDeleteAccount() throws {
         let auth = AuthModel()
         auth.currentUsername = "maya_f"

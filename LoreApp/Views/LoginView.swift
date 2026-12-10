@@ -15,10 +15,17 @@ struct LoginView: View {
 
     enum Mode { case signIn, signUp }
 
-    /// `startMode` is for the #134 preview's screenshots; the app always starts on sign in.
-    init(auth: AuthModel, startMode: Mode = .signIn) {
+    /// `startMode`, and the filled fields and error, are for the UI preview's screenshots; the
+    /// app always starts on an empty sign-in form.
+    init(auth: AuthModel, startMode: Mode = .signIn, previewEmail: String = "", previewUsername: String = "",
+         previewPassword: String = "", previewInviteCode: String = "", previewError: String? = nil) {
         self.auth = auth
         _mode = State(initialValue: startMode)
+        _email = State(initialValue: previewEmail)
+        _username = State(initialValue: previewUsername)
+        _password = State(initialValue: previewPassword)
+        _inviteCode = State(initialValue: previewInviteCode)
+        _error = State(initialValue: previewError)
     }
 
     /// The email fields' placeholder. An address is one value on one line: short enough to fit

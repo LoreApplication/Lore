@@ -263,6 +263,16 @@ final class FriendProfileModel: ObservableObject {
     }
 
     /// Preview only (#134 screenshots): a loaded profile that never asks the server.
+    /// Preview only (#141 screenshots): the page as it shows an account you've blocked, kept that
+    /// way (no server, and the block list can't switch it back).
+    private var previewFixed = false
+    func fillBlockedForPreview(username: String) {
+        didLoad = true
+        previewFixed = true
+        self.username = username
+        showBlocked()
+    }
+
     func fillForPreview(_ loaded: SBFriendProfile) {
         didLoad = true
         profile = loaded
@@ -343,7 +353,7 @@ final class FriendProfileModel: ObservableObject {
     /// The block list changed while this page is open: blocked from a night's menu here, or
     /// unblocked somewhere else. `ids` is the new list (lowercased ids).
     func blockListChanged(_ ids: Set<String>) async {
-        guard !busy else { return }   // `unblock` reloads by itself
+        guard !busy, !previewFixed else { return }   // `unblock` reloads by itself
         let nowBlocked = ids.contains(userId.lowercased())
         if nowBlocked && !blocked {
             showBlocked()

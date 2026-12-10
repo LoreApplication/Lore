@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import Security
 import LoreCore
 
 // MARK: - Response models
@@ -682,13 +683,68 @@ func usernameAvailabilityMessage(_ availability: UsernameAvailability, username:
     }
 }
 
+// MARK: - Test host
+
+/// Whether this process is the host app for the unit tests (LoreAppTests), and what that changes.
+///
+/// When it is, the app talks to `https://lore-test.invalid` instead of the live project. `.invalid`
+/// never resolves (RFC 6761), so a request that no test fake answers fails on the simulator
+/// instead of reaching Supabase. That holds even when a crashed test left a fake session stored
+/// and xcodebuild relaunches the app for the remaining tests. Debug builds only: in Release
+/// `isActive` is always false, so the shipped app is unchanged.
+enum TestHost {
+    /// Set by the LoreApp scheme's Test action.
+    static let environmentFlag = "LORE_TEST_HOST"
+    static let supabaseBase = "https://lore-test.invalid"
+    static let supabaseHost = "lore-test.invalid"
+
+    static let isActive: Bool = {
+        #if DEBUG
+        return detect(environment: ProcessInfo.processInfo.environment,
+                      xctestLoaded: NSClassFromString("XCTestCase") != nil)
+        #else
+        return false
+        #endif
+    }()
+
+    /// The scheme's flag, any of the variables xcodebuild sets for a hosted test run, or XCTest
+    /// already loaded into the process.
+    static func detect(environment env: [String: String], xctestLoaded: Bool) -> Bool {
+        if env[environmentFlag] == "1" { return true }
+        let xcodeKeys = ["XCTestConfigurationFilePath", "XCTestBundlePath", "XCTestSessionIdentifier"]
+        if xcodeKeys.contains(where: { env[$0] != nil }) { return true }
+        if (env["DYLD_INSERT_LIBRARIES"] ?? "").contains("libXCTestBundleInject") { return true }
+        return xctestLoaded
+    }
+
+    /// First thing at launch: under tests, forget any session a crashed test run left behind,
+    /// before anything reads it.
+    static func prepareLaunch() {
+        guard isActive else { return }
+        wipeStoredSession()
+    }
+
+    /// The stored session and anything Lore keeps in the keychain. Tests only.
+    static func wipeStoredSession() {
+        guard isActive else { return }
+        SupabaseAPI.shared.clearSession()
+        for itemClass in [kSecClassGenericPassword, kSecClassInternetPassword] {
+            SecItemDelete([kSecClass as String: itemClass] as CFDictionary)
+        }
+    }
+}
+
 // MARK: - API Client
 
 final class SupabaseAPI {
     static let shared = SupabaseAPI()
     private init() {}
 
-    private let base = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    private static let liveBase = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    /// The live project, or a host that never resolves when the app is hosting the tests.
+    private let base = TestHost.isActive ? TestHost.supabaseBase : SupabaseAPI.liveBase
+    /// Where requests go. Read by tests to check they can never reach the live project.
+    var baseURL: String { base }
     private let anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1dm1rbnR6cmlpd25ycWJqZHRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjY4NDksImV4cCI6MjA5ODI0Mjg0OX0.cQlz33AjVf8l7aCg7lvb01L2c6QjxFGbi_SJQxzkCyA"
 
     private let kAccess = "sb.access", kRefresh = "sb.refresh"

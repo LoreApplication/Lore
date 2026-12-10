@@ -11,6 +11,9 @@ struct LoreApp: App {
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
 
     init() {
+        // Under tests only: drop any session a crashed test left stored, before anything reads it.
+        // (Requests already go to a host that never resolves; see TestHost.)
+        TestHost.prepareLaunch()
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.

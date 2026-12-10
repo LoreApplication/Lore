@@ -79,18 +79,32 @@ struct BBSheetHost<Content: View>: View {
 final class BugBashFlowTests: XCTestCase {
 
     private let fake = BBFake.shared
-    private static let sessionKeys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked"]
-    private var saved: [String: Any] = [:]
 
-    // MARK: Per-test setup (called from each test: setUp/tearDown can't be MainActor here)
+    // MARK: Per-test setup
+
+    // No stored session or keychain item may outlive a test, or come into one: a crash with a fake
+    // session stored once made the relaunched test host call the live project with it. setUp and
+    // tearDown run off the main actor, so they only clear storage; begin() and end() (called from
+    // each test, on the main actor) clear it again around the fake.
+    nonisolated override func setUp() {
+        super.setUp()
+        BBNetGuard.wipeStoredSession()
+    }
+
+    nonisolated override func tearDown() {
+        BBNetGuard.wipeStoredSession()
+        super.tearDown()
+    }
 
     private func begin() {
         _ = BB.accessibilityOn
         UIView.setAnimationsEnabled(false)
-        for k in Self.sessionKeys { saved[k] = UserDefaults.standard.object(forKey: k) }
+        BBNetGuard.wipeStoredSession()
         fake.reset()
+        // The guard first: URLProtocol asks the newest class first, so the fake answers while it
+        // runs and the guard fails (and records) anything else.
+        BBNetGuard.install()
         fake.start()
-        SupabaseAPI.shared.clearSession()
     }
 
     private func end() {
@@ -99,14 +113,18 @@ final class BugBashFlowTests: XCTestCase {
             ErrorReporter.shared.flush()
             BB.spin(1.5)
         }
-        SupabaseAPI.shared.clearSession()
+        BBNetGuard.wipeStoredSession()
         BB.spin(0.3)
         fake.stop()
-        for k in Self.sessionKeys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) } else { UserDefaults.standard.removeObject(forKey: k) }
+        let offHost = BBNetGuard.takeOffHost()
+        BBNetGuard.uninstall()
+        BBNetGuard.wipeStoredSession()
+        if !offHost.isEmpty {
+            BBReport.shared.harnessNotes.append("requests to a host other than the fake (failed on the simulator): \(offHost.joined(separator: ", "))")
         }
         UIView.setAnimationsEnabled(true)
         BBReport.shared.write()
+        XCTAssertEqual(offHost, [], "the test host sent a request to a host other than the fake")
     }
 
     // MARK: World
@@ -203,17 +221,31 @@ final class BugBashFlowTests: XCTestCase {
         BB.wait(1) { p.text == "hello" }
         f.harness("typing: field took text \(typed), binding updated: \(p.text == "hello")")
         f.shot(s, "probe")
-        // Nothing may leave the simulator: a request to the live project must be answered here.
+        // Nothing may leave the simulator. The app's own requests go to the fake's host...
+        XCTAssertEqual(URL(string: SupabaseAPI.shared.baseURL)?.host, BBNetGuard.fakeHost)
         var answered = false
         var status = -1
-        let url = URL(string: "https://uuvmkntzriiwnrqbjdtg.supabase.co/rest/v1/nights?select=id")!
-        URLSession.shared.dataTask(with: url) { _, resp, _ in
+        let fakeURL = URL(string: SupabaseAPI.shared.baseURL + "/rest/v1/nights?select=id")!
+        URLSession.shared.dataTask(with: fakeURL) { _, resp, _ in
             status = (resp as? HTTPURLResponse)?.statusCode ?? -2
             answered = true
         }.resume()
         BB.wait(3) { answered }
-        f.harness("a request to the live Supabase host was answered by the fake: \(fake.requests(pathContains: "/rest/v1/nights").count == 1) (status \(status))")
+        f.harness("the app's Supabase base is \(SupabaseAPI.shared.baseURL); a request to it was answered by the fake: \(fake.requests(pathContains: "/rest/v1/nights").count == 1) (status \(status))")
         XCTAssertEqual(fake.requests(pathContains: "/rest/v1/nights").count, 1, "the fake must catch every request")
+        // ...and one to the live project is failed on the simulator and recorded, never sent.
+        var failedHere = false
+        var liveDone = false
+        let live = URL(string: "https://uuvmkntzriiwnrqbjdtg.supabase.co/rest/v1/nights?select=id")!
+        URLSession.shared.dataTask(with: live) { _, resp, err in
+            failedHere = resp == nil && (err as? URLError)?.code == .notConnectedToInternet
+            liveDone = true
+        }.resume()
+        BB.wait(3) { liveDone }
+        let caught = BBNetGuard.takeOffHost()
+        f.harness("a request to the live project was failed on the simulator: \(failedHere), recorded: \(caught)")
+        XCTAssertTrue(failedHere, "a request to the live project must fail on the simulator")
+        XCTAssertEqual(caught, ["GET uuvmkntzriiwnrqbjdtg.supabase.co/rest/v1/nights"])
     }
 
     // MARK: 1. Sign up (and log in)

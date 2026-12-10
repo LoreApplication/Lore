@@ -6,7 +6,9 @@ import Foundation
 // The app talks to Supabase only through `URLSession.shared` (SupabaseAPI.sendOnce and two
 // small direct calls), so the seam is the one `StubNetwork` in SessionExpiryTests already
 // uses: a `URLProtocol` registered for the shared session. While the bug bash runs, every
-// request the app makes, to any host, is answered here and never leaves the simulator.
+// request the app makes is caught here and never leaves the simulator. Under tests the app's
+// Supabase base is https://lore-test.invalid (TestHost); a request to any other host is failed
+// and recorded by `BBNetGuard` (BugBashNetworkGuard.swift), which fails the test that made it.
 //
 // What it answers is a small PostgREST + GoTrue + Storage that follows the repo's migrations:
 // row level security as written in supabase/migrations (users only returns your own row,
@@ -25,9 +27,13 @@ final class BBFakeProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        BBNetGuard.record(request)
+        guard let url = request.url, BBNetGuard.isFakeHost(url) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         let body = Self.bodyData(request)
         let reply = BBFake.shared.handle(request, body: body)
-        guard let url = request.url else { return }
         if reply.status == 0 {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
             return
@@ -348,7 +354,7 @@ final class BBFake {
 
         var status = 500
         var payload: Any? = nil
-        if !(url.host ?? "").hasSuffix("supabase.co") {
+        if !BBNetGuard.isFakeHost(url) {
             unhandled.append("external \(method) \(url.host ?? "")\(path)")
             (status, payload) = (404, nil)
         } else if let i = injections.firstIndex(where: { $0.method == method && path.hasPrefix($0.pathPrefix) && $0.times > 0 }) {

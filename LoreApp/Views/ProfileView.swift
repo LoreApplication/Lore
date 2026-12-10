@@ -664,7 +664,7 @@ struct YearCardStackedKey: PreferenceKey {
 /// The year-in-review card's contents. Row layout at normal sizes; at accessibility sizes a column
 /// where the title, summary and "See it →" each get the card's full width and grow to any height.
 ///
-/// It reads the text size from its own environment, like `StatTileRow`. It used to be handed
+/// It reads the text size from its own environment, like `StatRow`. It used to be handed
 /// `stacked` by ProfileView, read from ProfileView's environment: wherever the card was built
 /// outside ProfileView's own body (the Profile screenshot fixture builds it from a bare
 /// `ProfileView` value), that read gave the default size, so the card stayed a row at XL.

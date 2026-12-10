@@ -101,7 +101,7 @@ struct PlaceMeta: View {
             Text(bits.joined(separator: "  ·  "))
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -127,12 +127,34 @@ struct PrimaryButton: View {
 struct AppTextField: View {
     let placeholder: String
     @Binding var text: String
-    /// What VoiceOver calls the field (and what a screenshot page can caption it with).
-    /// Defaults to the placeholder.
+    /// Wraps long typed text onto up to three lines instead of scrolling it sideways.
+    /// The placeholder always wraps (see `WrappingPlaceholder`).
+    var wraps: Bool = false
+    /// What VoiceOver calls the field (from #111 on main). Defaults to the placeholder.
     var label: String? = nil
+    @FocusState private var focused: Bool
     var body: some View {
-        TextField(placeholder, text: $text)
+        // The title stays the field's VoiceOver label; the visible placeholder is drawn below.
+        TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
             .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
+            .lineLimit(wraps ? 1...3 : 1...1)
+            // A vertical-axis field takes Return as a newline. This is still a one-line value,
+            // so Return reads "Done" and dismisses the keyboard instead.
+            .modifier(ReturnDismisses(enabled: wraps) { focused = false })
+            .focused($focused)
+            // Every AppTextField holds one value, so no line break may get in: a Return typed
+            // into a wrapping field is dropped (and dismisses the keyboard), and pasted
+            // multi-line text is flattened onto one line. Saves flatten it again.
+            .onChange(of: text) { old, new in
+                guard new.contains(where: \.isNewline) else { return }
+                if isReturnKeyPress(old: old, new: new) {
+                    text = old
+                    focused = false
+                } else {
+                    text = singleLineText(new)
+                }
+            }
+            .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty) { focused = true })
             .font(Theme.body)
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
@@ -140,6 +162,45 @@ struct AppTextField: View {
             .background(Theme.surface)
             .cornerRadius(Theme.radiusMD)
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
+    }
+}
+
+/// Gives a wrapping (vertical-axis) one-value field a "Done" Return key that dismisses the
+/// keyboard. Off for one-line fields, so a caller's own `.submitLabel` / `.onSubmit` stand.
+private struct ReturnDismisses: ViewModifier {
+    let enabled: Bool
+    let dismiss: () -> Void
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.submitLabel(.done).onSubmit(dismiss)
+        } else {
+            content
+        }
+    }
+}
+
+/// A text field's placeholder drawn as SwiftUI Text behind the field, so at accessibility text
+/// sizes it wraps and the field grows to fit it. UIKit's own placeholder stays one line tall and
+/// is cut off (even on a vertical-axis field). At default sizes it fits on one line, so the
+/// field's size doesn't change. Pair it with an empty `prompt:` on the TextField. Tapping the
+/// placeholder's extra lines (below the field's own line) focuses the field.
+struct WrappingPlaceholder: ViewModifier {
+    let text: String
+    let isShown: Bool
+    var onTap: () -> Void = {}
+    func body(content: Content) -> some View {
+        ZStack(alignment: .topLeading) {
+            if isShown {
+                Text(text)
+                    .foregroundColor(Color(uiColor: .placeholderText))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onTap)
+                    .accessibilityHidden(true)
+            }
+            content
+        }
     }
 }
 

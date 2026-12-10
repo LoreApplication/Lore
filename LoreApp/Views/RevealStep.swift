@@ -23,7 +23,7 @@ struct RankStepView: View {
                     ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
                     : "Now the night as a whole"
             )
-            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, 18)
+            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
 
             if session.mode == "triage" || session.mode == "eveningTriage" {
                 TriageCardView(
@@ -111,62 +111,87 @@ struct TriageCardView: View {
     let onPick: (Bucket) -> Void
 
     var body: some View {
+        ScrollView {
         VStack(spacing: 0) {
             VStack(spacing: Theme.spaceXS) {
                 if isEvening {
-                    HStack(spacing: 5) {
+                    HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "sparkles").foregroundColor(Theme.accent).font(Theme.caption)
+                            .accessibilityHidden(true)
                         Text("The whole night").font(Theme.caption).bold().foregroundColor(Theme.accent)
-                    }.padding(.bottom, 6)
+                    }.padding(.bottom, Theme.spaceSM)
                 }
                 Text(name)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
-                if isEvening {
-                    Text("with \(person)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                if isEvening, let line = withLine(person) {
+                    Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(26)
+            .padding(Theme.spaceXL)
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 2))
             .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 1))
 
             if let hint = hint {
                 Text(hint)
                     .font(Theme.caption).foregroundColor(Theme.accent)
                     .padding(Theme.spaceMD).frame(maxWidth: .infinity)
                     .background(Theme.accentWash).cornerRadius(Theme.radiusMD)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceMD)
             }
 
-            Spacer(minLength: 24)
+            Spacer(minLength: Theme.spaceXL)
 
             Text(isEvening ? "Overall, how did it feel?" : "Your gut take?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, Theme.spaceMD)
 
-            VStack(spacing: 9) {
+            VStack(spacing: Theme.spaceSM) {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                     let info = band(for: b)
                     Button(action: { onPick(b) }) {
-                        HStack(spacing: 10) {
-                            Circle().fill(info.color).frame(width: 9, height: 9)
-                            Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            Spacer()
-                            if seed == b {
-                                Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
+                        // The label ("Loved it") stays on one line. When it and the tag don't fit
+                        // side by side (large text), the tag moves under it and the row grows.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Theme.spaceMD) {
+                                bucketLabel(info)
+                                Spacer(minLength: Theme.spaceSM)
+                                if seed == b { seedTag(info) }
+                            }
+                            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                                HStack(spacing: Theme.spaceMD) {
+                                    bucketLabel(info)
+                                    Spacer(minLength: 0)
+                                }
+                                if seed == b { seedTag(info) }
                             }
                         }
-                        .padding(14)
+                        .padding(Theme.spaceLG)
                         .background(seed == b ? info.color.opacity(0.08) : Theme.surface)
-                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(info.color, lineWidth: 1.5))
                         .cornerRadius(Theme.radiusMD)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(info.color, lineWidth: 1))
                     }
                 }
             }
         }
+        }
+    }
+
+    private func bucketLabel(_ info: Band) -> some View {
+        HStack(spacing: Theme.spaceMD) {
+            Circle().fill(info.color).frame(width: 9, height: 9)
+            Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+
+    private func seedTag(_ info: Band) -> some View {
+        Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
+            .lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 
@@ -180,38 +205,72 @@ struct CompareCardView: View {
     /// Tag on the card being ranked ("new", or "re-rank" for an existing item).
     var newTag: String = "new"
     let onChoose: (Bool) -> Void
+    /// The taller of the two cards, so both are the same shape.
+    @State private var cardHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var undoButton: some View {
+        Button(action: onUndo) {
+            Text("Undo").foregroundColor(canUndo ? Theme.accent : Theme.textSecondary.opacity(0.5))
+        }
+        .disabled(!canUndo)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Text("Which was better?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .padding(.bottom, 14)
-            Spacer()
-            VStack(spacing: Theme.spaceMD) {
-                ChoiceCardView(data: newCard, isNew: true, tag: newTag) { onChoose(true) }
-                Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
-                ChoiceCardView(data: oppCard, isNew: false) { onChoose(false) }
-            }
-            HStack(spacing: 28) {
-                Button(action: onUndo) {
-                    Text("Undo").foregroundColor(canUndo ? Theme.accent : Theme.textSecondary.opacity(0.5))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, Theme.spaceMD)
+            // The cards scroll when they don't both fit (large text); Undo / Skip / Too tough stay
+            // under them, always in view.
+            ScrollView {
+                VStack(spacing: Theme.spaceMD) {
+                    ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: matchedHeight) { onChoose(true) }
+                    Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
+                    ChoiceCardView(data: oppCard, isNew: false, minHeight: matchedHeight) { onChoose(false) }
                 }
-                .disabled(!canUndo)
-                Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
-                Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                .onPreferenceChange(ChoiceCardHeightKey.self) { cardHeight = $0 }
             }
-            .font(.system(size: 12.5))
+            // Undo / Skip / Too tough sit on one row when they fit, and stack when they don't.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceXL) {
+                    undoButton
+                    Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
+                    Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                }
+                VStack(spacing: Theme.spaceSM) {
+                    undoButton
+                    Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
+                    Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                }
+            }
+            .font(Theme.caption)
+            .lineLimit(1)
             .frame(maxWidth: .infinity)
-            .padding(.top, 16)
-            Spacer()
+            .padding(.top, Theme.spaceMD)
         }
     }
+
+    /// Both cards take the taller one's height, so they're the same shape. Not at accessibility
+    /// text sizes: there the shorter card stays short, so more of both fits on the screen.
+    private var matchedHeight: CGFloat {
+        typeSize.isAccessibilitySize ? 0 : cardHeight
+    }
+}
+
+/// Each compare card reports its natural height; the screen gives both the larger one.
+struct ChoiceCardHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 struct ChoiceCardView: View {
     let data: CardData
     let isNew: Bool
     var tag: String = "new"
+    /// Minimum height, so two cards on one screen match.
+    var minHeight: CGFloat = 0
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -227,18 +286,22 @@ struct ChoiceCardView: View {
                 Text(data.title).font(Theme.title).foregroundColor(Theme.text)
                 Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 if data.isNight, !data.stops.isEmpty {
-                    WrapHStack(spacing: 5) {
+                    WrapHStack(spacing: Theme.spaceXS) {
                         ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in
                             Chip(name: s.name, icon: s.category.icon, highlight: s.highlight)
                         }
-                    }.padding(.top, 9)
+                    }.padding(.top, Theme.spaceSM)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(18)
+            .padding(Theme.spaceLG)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: ChoiceCardHeightKey.self, value: geo.size.height)
+            })
+            .frame(minHeight: minHeight, alignment: .top)
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border, lineWidth: 1.5))
             .cornerRadius(Theme.radiusLG)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
         }
     }
 }
@@ -307,7 +370,7 @@ struct RevealStepView: View {
 
     private var header: some View {
         VStack(spacing: Theme.spaceSM) {
-            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
                                      person: result.person)
             if !sub.isEmpty {
                 Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)

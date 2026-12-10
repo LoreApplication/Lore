@@ -51,27 +51,60 @@ struct MorningDebriefView: View {
         }
     }
 
+    /// What VoiceOver reads for the greeting, however it's laid out.
+    static func greetingLabel(name: String) -> String {
+        name.isEmpty ? "Good morning" : "Good morning, \(name)"
+    }
+
+    /// The greeting's font. At the accessibility sizes the display face is so large that even
+    /// "Good morning," splits into one word per line, so it steps down to the title face there,
+    /// which is still the largest text on the screen.
+    static func greetingUsesTitleFont(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+    private var greetingFont: Font {
+        MorningDebriefView.greetingUsesTitleFont(at: typeSize) ? Theme.title : Theme.display
+    }
+
+    static let greetingFirstLine = "Good morning,"
+    static let greetingShortFirstLine = "Morning,"
+
+    private func twoLineGreeting(_ firstLine: String, name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(firstLine)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(name)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(greetingFont).foregroundColor(Theme.text)
+        // One spoken label. `.combine` would join the two lines with its own ", ",
+        // reading "Good morning,, maya_f".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
+        .accessibilityAddTraits(.isHeader)
+    }
+
     /// "Good morning, maya_f" on one line when it fits. Otherwise the name gets its own line,
     /// so a long name wraps by itself instead of cutting the greeting off.
     @ViewBuilder
     private var greeting: some View {
         let name = auth.currentUsername
         if name.isEmpty {
-            Text("Good morning")
-                .font(Theme.display).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                Text("Good morning")
+                Text("Morning")
+            }
+            .font(greetingFont).foregroundColor(Theme.text)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MorningDebriefView.greetingLabel(name: ""))
+            .accessibilityAddTraits(.isHeader)
         } else {
             ViewThatFits(in: .horizontal) {
                 Text("Good morning, \(name)")
-                    .font(Theme.display).foregroundColor(Theme.text)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Good morning,")
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(name)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(Theme.display).foregroundColor(Theme.text)
-                .accessibilityElement(children: .combine)
+                    .font(greetingFont).foregroundColor(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
+                twoLineGreeting(MorningDebriefView.greetingFirstLine, name: name)
+                // At the largest sizes even "Good morning," is wider than the screen, which split
+                // it one word per line; "Morning," keeps the greeting to two lines.
+                twoLineGreeting(MorningDebriefView.greetingShortFirstLine, name: name)
             }
         }
     }

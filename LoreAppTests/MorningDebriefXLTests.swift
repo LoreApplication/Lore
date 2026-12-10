@@ -94,4 +94,30 @@ final class MorningDebriefXLTests: XCTestCase {
             .sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
         XCTAssertGreaterThan(xl.height, standard.height * 1.5)
     }
+
+    /// The two-line greeting is one VoiceOver element. Its label must read naturally,
+    /// without the doubled comma `.combine` produced ("Good morning,, maya_f").
+    func testGreetingLabelHasOneComma() {
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: "maya_f"), "Good morning, maya_f")
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: ""), "Good morning")
+        XCTAssertFalse(MorningDebriefView.greetingLabel(name: "maya_f").contains(",,"))
+    }
+
+    /// At AX3 the display face split "Good morning," into one word per line; the greeting
+    /// steps down to the title face at the accessibility sizes only.
+    func testGreetingStepsDownToTitleFontAtAccessibilitySizes() {
+        XCTAssertFalse(MorningDebriefView.greetingUsesTitleFont(at: .large))
+        XCTAssertFalse(MorningDebriefView.greetingUsesTitleFont(at: .xxxLarge))
+        XCTAssertTrue(MorningDebriefView.greetingUsesTitleFont(at: .accessibility1))
+        XCTAssertTrue(MorningDebriefView.greetingUsesTitleFont(at: .accessibility5))
+    }
+
+    /// The last-resort first line must fit on one line in the title face at AX5 on the narrowest
+    /// phone width (375pt minus the screen's 24pt margins). "Good morning," doesn't (385pt).
+    func testShortGreetingFitsOneLineAtAX5() {
+        let host = UIHostingController(rootView: Text(MorningDebriefView.greetingShortFirstLine).font(Theme.title)
+            .environment(\.dynamicTypeSize, .accessibility5))
+        let size = host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        XCTAssertLessThanOrEqual(size.width, 375 - 48, "\"\(MorningDebriefView.greetingShortFirstLine)\" is \(size.width)pt wide at AX5")
+    }
 }

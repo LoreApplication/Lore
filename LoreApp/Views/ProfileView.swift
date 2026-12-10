@@ -7,6 +7,8 @@ struct ProfileView: View {
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
     @StateObject private var privacy = AccountPrivacyModel()
+    @StateObject private var badges = ProfileBadgesModel()
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showEdit = false
     @State private var showSettings = false
     @State private var showYear = false
@@ -111,6 +113,7 @@ struct ProfileView: View {
             if unlocks.yearInReview {
                 yearCard(nights)
             }
+            badgesSection
 
             Button(action: { showWantToTry = true }) {
                 HStack(spacing: 9) {
@@ -180,6 +183,7 @@ struct ProfileView: View {
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
+        .task { await badges.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
@@ -340,6 +344,33 @@ struct ProfileView: View {
         }
         .buttonStyle(.plain)
         .padding(.top, Theme.spaceMD)
+    }
+
+    // MARK: Badges
+
+    /// Earned launch badges, two to a row (one at accessibility text sizes). The whole section
+    /// is hidden until the first tier, so a new account sees nothing here.
+    @ViewBuilder
+    private var badgesSection: some View {
+        let earned = badges.earned
+        if !earned.isEmpty {
+            let perRow = typeSize.isAccessibilitySize ? 1 : 2
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text("BADGES")
+                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
+                Grid(horizontalSpacing: Theme.spaceSM, verticalSpacing: Theme.spaceSM) {
+                    ForEach(Array(stride(from: 0, to: earned.count, by: perRow)), id: \.self) { start in
+                        GridRow {
+                            ForEach(earned[start..<min(start + perRow, earned.count)], id: \.kind) { badge in
+                                BadgeTile(badge: badge)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.top, Theme.spaceXL)
+        }
     }
 
     // MARK: Year in review entry
@@ -513,6 +544,70 @@ struct StatCard: View {
         .background(accent ? Theme.accentWash : Theme.surface)
         .cornerRadius(16)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent ? Theme.accentWash : Theme.border, lineWidth: 1))
+    }
+}
+
+/// One earned badge: the medal, the badge name, the tier, and how far to the next tier
+/// ("12 to Platinum"; the count at Diamond). Read-only at launch: tapping does nothing.
+struct BadgeTile: View {
+    let badge: BadgeProgress
+    var body: some View {
+        VStack(spacing: Theme.spaceXS) {
+            if let tier = badge.tier {
+                BadgeMedal(kind: badge.kind, tier: tier)
+                    .padding(.bottom, Theme.spaceXS)
+            }
+            Text(badge.kind.displayName)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            if let tier = badge.tier {
+                Text(tier.displayName)
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+            }
+            if let caption = badge.progressCaption {
+                Text(caption)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(badge.accessibilityLabel)
+    }
+}
+
+/// A badge medal: a disc in the tier's pastel, shaded light to dark with the middle kept on the
+/// mid tone, a 1 pt rim in the dark tone so the disc keeps its edge on the light surface, and
+/// the kind's symbol in the tier's ink (4.5:1 or more on the whole disc). Drawn from
+/// `BadgeTier.metal(darkMode:)` through `Theme.metal`. Decoration: the tile carries the label.
+struct BadgeMedal: View {
+    let kind: BadgeKind
+    let tier: BadgeTier
+    @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 48
+
+    var body: some View {
+        let ink = Theme.metal(tier)
+        ZStack {
+            Circle().fill(LinearGradient(stops: [
+                Gradient.Stop(color: ink.light, location: 0),
+                Gradient.Stop(color: ink.mid, location: 0.35),
+                Gradient.Stop(color: ink.mid, location: 0.7),
+                Gradient.Stop(color: ink.dark, location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().strokeBorder(ink.dark, lineWidth: 1)
+            Image(systemName: kind.symbol)
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.semibold)
+                .foregroundColor(ink.ink)
+                .frame(width: size * 0.48, height: size * 0.48)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 

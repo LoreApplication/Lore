@@ -255,21 +255,17 @@ struct RevealStepView: View {
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
-        // Normal text: the content on top and the buttons pinned under it. When the content and
-        // buttons don't fit (large accessibility text), everything scrolls together instead, so the
-        // buttons never sit on top of the ranking, the score or the climb card.
-        ViewThatFits(in: .vertical) {
-            VStack(spacing: Theme.spaceSM) {
-                revealContent(band: band)
-                Spacer(minLength: 0)
-                actionButtons
-            }
+        // One scroll view. The buttons sit at the bottom of the screen when everything fits, and
+        // follow the content when it doesn't (large accessibility text), so they never cover the
+        // ranking, the score or the cards, and nothing is out of reach.
+        GeometryReader { geo in
             ScrollView {
                 VStack(spacing: Theme.spaceSM) {
                     revealContent(band: band)
+                    Spacer(minLength: Theme.spaceLG)
                     actionButtons
                 }
-                .padding(.bottom, Theme.spaceLG)
+                .frame(minHeight: geo.size.height)
             }
         }
         .onAppear {

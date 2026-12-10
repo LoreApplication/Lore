@@ -5,7 +5,8 @@ import LoreCore
 @testable import LoreApp
 
 /// The reveal's Share and Done buttons must never sit on top of the ranking: at accessibility text
-/// sizes the whole screen scrolls (buttons at the end), at normal sizes it stays on one page.
+/// sizes the whole screen scrolls (buttons after the content), at normal sizes it stays on one page
+/// with the buttons at the bottom.
 @MainActor
 final class RevealLayoutTests: XCTestCase {
     private let result = RevealResult(
@@ -45,6 +46,26 @@ final class RevealLayoutTests: XCTestCase {
         XCTAssertFalse(scrolls.isEmpty, "at XL the reveal and its buttons must scroll together")
         XCTAssertTrue(scrolls.contains { $0.contentSize.height > $0.bounds.height },
                       "the content is taller than the screen, so it has to be reachable by scrolling")
+    }
+
+    /// Ben's #134 review (reveal-scores-locked at XL: the body was cut). With scores still locked
+    /// and at both text sizes, neither button sits on anything and nothing runs off the sides.
+    func testButtonsNeverCoverTheContent() {
+        let locked = RevealResult(
+            nightScore: 6.1, position: 3, total: 4, aggregate: 6.0,
+            stops: [], person: "", title: "Noah's Friday night", bucket: .fine,
+            showNightScore: false, showStopScores: false,
+            climb: RevealClimb(title: "Karaoke on 2nd Ave", wasPosition: 3, nowPosition: 4),
+            date: "2026-12-05")
+        for r in [result, locked] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let page = XLLayoutProbe.flowPage(RevealStepView(result: r, onDone: {}))
+                let elements = XLLayoutProbe.elements(page, size: size)
+                XCTAssertEqual(XLLayoutProbe.covered(by: "Share the card", in: elements), [], "\(r.title) at \(size)")
+                XCTAssertEqual(XLLayoutProbe.covered(by: "Done", in: elements), [], "\(r.title) at \(size)")
+                XCTAssertEqual(XLLayoutProbe.offTheSides(elements), [], "\(r.title) at \(size)")
+            }
+        }
     }
 
     func testNormalTextFitsWithoutScrolling() {

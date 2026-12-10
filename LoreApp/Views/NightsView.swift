@@ -255,28 +255,86 @@ struct NightCard: View {
     /// Share and edit buttons, shown above the score pill when set.
     var onShare: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // At accessibility text sizes the rank, buttons and pill share a top row and the title,
-        // date and chips get the card's full width (no one-word-per-line title, no cut chips).
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    HStack(alignment: .center, spacing: 10) {
-                        rankColumn
-                        Spacer(minLength: Theme.spaceSM)
-                        trailingColumn
+        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
+        // At accessibility sizes the row stacks (rank, then the title at full width, then the
+        // pill), so the title isn't squeezed to one word per line between the rank and the pill.
+        let layout = nightCardStacks(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
+            VStack {
+                if rank <= 3 {
+                    Image(systemName: "trophy.fill")
+                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
+                        .font(Theme.body)
+                        .accessibilityLabel("Rank \(rank)")
+                } else {
+                    // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
+                    Text("#\(rank)")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .monospacedDigit()
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .frame(minWidth: 24)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ev.title)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                (withLine(ev.person) == nil
+                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
+                    : Text("with ").foregroundColor(Theme.textSecondary) +
+                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                    .font(Theme.caption)
+                if !tagged.isEmpty {
+                    TaggedFriendsRow(friends: tagged).padding(.top, 4)
+                }
+                FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
+                if !photoURLs.isEmpty {
+                    PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 8) {
+                // The buttons sit in their own row above the pill, so neither covers the other.
+                if onShare != nil || onEdit != nil {
+                    HStack(spacing: 6) {
+                        if let onShare {
+                            Button(action: onShare) {
+                                Image(systemName: "square.and.arrow.up")
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.accentWash)
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Share night")
+                        }
+                        if let onEdit {
+                            Button(action: onEdit) {
+                                Image(systemName: "pencil")
+                                    .font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.textSecondary)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.background)
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Edit night")
+                        }
                     }
-                    details
                 }
-            } else {
-                HStack(alignment: .top, spacing: 10) {
-                    rankColumn
-                    details
-                    Spacer(minLength: 0)
-                    trailingColumn
-                }
+                // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
+                ScorePill(score: (showScore || bucket != nil) ? score : nil,
+                          band: band, hidden: !showScore)
             }
         }
         .padding(Theme.spaceMD)
@@ -285,85 +343,12 @@ struct NightCard: View {
         .overlay(RoundedRectangle(cornerRadius: 16)
             .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
     }
+}
 
-    private var rankColumn: some View {
-        VStack {
-            if rank <= 3 {
-                Image(systemName: "trophy.fill")
-                    .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
-                    .font(Theme.body)
-                    .accessibilityLabel("Rank \(rank)")
-            } else {
-                // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
-                Text("#\(rank)")
-                    .font(Theme.body).fontWeight(.semibold)
-                    .monospacedDigit()
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-        }
-        .frame(minWidth: 24)
-    }
-
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(ev.title)
-                .font(Theme.title)
-                .foregroundColor(Theme.text)
-            (withLine(ev.person) == nil
-                ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
-                : Text("with ").foregroundColor(Theme.textSecondary) +
-                  Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                  Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
-                .font(Theme.caption)
-            if !tagged.isEmpty {
-                TaggedFriendsRow(friends: tagged).padding(.top, 4)
-            }
-            FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
-            if !photoURLs.isEmpty {
-                PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
-            }
-        }
-    }
-
-    private var trailingColumn: some View {
-        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
-        return VStack(alignment: .trailing, spacing: 8) {
-            // The buttons sit in their own row above the pill, so neither covers the other.
-            if onShare != nil || onEdit != nil {
-                HStack(spacing: 6) {
-                    if let onShare {
-                        Button(action: onShare) {
-                            Image(systemName: "square.and.arrow.up")
-                                .font(Theme.caption).fontWeight(.semibold)
-                                .foregroundColor(Theme.accent)
-                                .frame(width: 30, height: 30)
-                                .background(Theme.accentWash)
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Share night")
-                    }
-                    if let onEdit {
-                        Button(action: onEdit) {
-                            Image(systemName: "pencil")
-                                .font(Theme.caption).fontWeight(.semibold)
-                                .foregroundColor(Theme.textSecondary)
-                                .frame(width: 30, height: 30)
-                                .background(Theme.background)
-                                .clipShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Edit night")
-                    }
-                }
-            }
-            // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
-            ScorePill(score: (showScore || bucket != nil) ? score : nil,
-                      band: band, hidden: !showScore)
-        }
-    }
+/// A night card is a row (rank | title | pill) at standard text sizes and a column at
+/// accessibility sizes, where the row left the title a few characters wide.
+func nightCardStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
 }
 
 struct FlowChips: View {

@@ -10,63 +10,76 @@ enum Onboarding {
 
 struct OnboardingView: View {
     @Binding var isPresented: Bool
-    @State private var step: Step = .lore
+    /// Runs before the screen closes when the person picks "Log last night →".
+    /// The presenter opens the add flow (prefilled to yesterday) once this cover is gone.
+    var onLogLastNight: () -> Void = {}
     @State private var showFindFriends = false
 
-    enum Step: Int, CaseIterable {
-        case lore, log, friends
-
-        var title: String {
-            switch self {
-            case .lore: return "Your nights out, ranked"
-            case .log: return "The morning after"
-            case .friends: return "Bring your friends"
-            }
-        }
-
-        var sub: String {
-            switch self {
-            case .lore: return "Lore keeps every night with friends, and every stop along the way."
-            case .log: return "Tap + to log last night before the details fade."
-            case .friends: return "Follow friends and their nights show up in your feed."
-            }
-        }
-
-        /// Names the next step; the last one names where you land.
-        var action: String {
-            switch self {
-            case .lore: return "See how it works →"
-            case .log: return "Bring your friends →"
-            case .friends: return "Go to your feed"
-            }
-        }
-    }
+    static let headline = "Your nights out, ranked"
+    static let subhead = "Log where you went. Rank it against your other nights. See where friends go."
+    static let primaryAction = "Log last night →"
+    static let friendsAction = "Find friends first"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: step.title, sub: step.sub, onBack: onBack)
-                // Without a back button StepHeader's top row has no height. Hold the row on the
-                // first step so the title doesn't jump between steps and Skip isn't on its line.
-                .padding(.top, onBack == nil ? 34 : 0)
-                .overlay(alignment: .topTrailing) {
-                    // The last step's button already finishes, so Skip steps aside there.
-                    if step != .friends { skipButton }
+        // The content scrolls in a view that stops above the buttons, so at large text sizes
+        // nothing scrolls under them (Ben's XL rule: a button never covers content).
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Self.headline)
+                        .font(Theme.display).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Theme.spaceXL)
+                    Text(Self.subhead)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXL)
+
+                    NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB,
+                              fresh: false, bucket: .loved, showScore: false)
+                    Text("Example night")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
+
+                    VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                        OnboardingRow(icon: "plus", title: "Log it the morning after",
+                                      detail: "Who you were with and where you stopped.")
+                        OnboardingRow(icon: "sparkle", title: "Rank it, don't rate it",
+                                      detail: "Give your gut take, then pick between two nights.")
+                        OnboardingRow(icon: "person.badge.plus", title: "Bring your friends",
+                                      detail: "Their nights show up in your feed.")
+                    }
+                    .padding(.bottom, Theme.spaceLG)
                 }
-            ProgressDots(done: step.rawValue + 1, total: Step.allCases.count)
-                .padding(.bottom, 18)
-
-            switch step {
-            case .lore: lorePage
-            case .log: logPage
-            case .friends: friendsPage
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            Spacer(minLength: 16)
-            PrimaryButton(title: step.action) { advance() }
+            VStack(spacing: Theme.spaceSM) {
+                PrimaryButton(title: Self.primaryAction) {
+                    Onboarding.markDone()
+                    onLogLastNight()
+                    isPresented = false
+                }
+                Button(action: {
+                    Onboarding.markDone()
+                    showFindFriends = true
+                }) {
+                    Text(Self.friendsAction)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+            }
+            .padding(.top, Theme.spaceLG)
         }
-        .padding(24)
+        .padding(.horizontal, Theme.spaceXL)
+        .padding(.vertical, Theme.spaceLG)
         .background(Theme.background.ignoresSafeArea())
-        .sheet(isPresented: $showFindFriends) {
+        // Onboarding is already done by now; closing Find friends lands on the feed,
+        // which RootView rebuilds so follows made here show up.
+        .sheet(isPresented: $showFindFriends, onDismiss: { isPresented = false }) {
             NavigationStack {
                 FindFriendsView()
                     .navigationTitle("Find friends")
@@ -81,117 +94,20 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: Controls
-
-    private var skipButton: some View {
-        Button(action: finish) {
-            Text("Skip")
-                .font(Theme.caption.weight(.semibold))
-                .foregroundColor(Theme.textSecondary)
-                .frame(minWidth: 44, minHeight: 34, alignment: .trailing)
-                .contentShape(Rectangle())
-        }
-    }
-
-    private var onBack: (() -> Void)? {
-        guard let previous = Step(rawValue: step.rawValue - 1) else { return nil }
-        return { step = previous }
-    }
-
-    private func advance() {
-        if let next = Step(rawValue: step.rawValue + 1) { step = next } else { finish() }
-    }
-
-    private func finish() {
-        Onboarding.markDone()
-        isPresented = false
-    }
-
-    // MARK: Step 1: what Lore is
-
-    private var lorePage: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB, fresh: false)
-            Text("Example night — log yours to start your rankings.")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8).padding(.bottom, 24)
-            VStack(alignment: .leading, spacing: 16) {
-                OnboardingRow(icon: "heart", title: "Every night gets ranked",
-                              detail: "Against all your others, by your own call.")
-                OnboardingRow(icon: "mappin", title: "So does every stop",
-                              detail: "No star ratings. Your ranking is the only verdict.")
-            }
-        }
-    }
-
     private static let exampleNight = Evening(id: "example", title: "Tacos and a long walk",
                                               person: "Maya", date: "May 3",
                                               stopIds: ["example-1", "example-2"])
 
     private static let exampleDB: AppDatabase = {
         var db = AppDatabase()
-        db.items["example-1"] = Venue(id: "example-1", name: "La Taqueria",
-                                      category: .dinner, eveningId: "example")
-        db.items["example-2"] = Venue(id: "example-2", name: "El Techo",
-                                      category: .drinks, eveningId: "example")
+        // Real NYC spots: Lore launches in New York.
+        db.items["example-1"] = Venue(id: "example-1", name: "Los Tacos No. 1",
+                                      category: .dinner, eveningId: "example", area: "Chelsea")
+        db.items["example-2"] = Venue(id: "example-2", name: "Westlight",
+                                      category: .drinks, eveningId: "example", area: "Williamsburg")
         db.highlights = ["example-2"]
         return db
     }()
-
-    // MARK: Step 2: how to log a night
-
-    private var logPage: some View {
-        card {
-            OnboardingRow(icon: "plus", title: "Start a new night",
-                          detail: "Say who you were with. Naming it is optional.")
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .overlay(hairline, alignment: .bottom)
-            OnboardingRow(icon: "mappin", title: "Add the stops",
-                          detail: "Search each place, then star the one that made the night.")
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .overlay(hairline, alignment: .bottom)
-            OnboardingRow(icon: "sparkles", title: "Rank it",
-                          detail: "Give your gut take, then say which was better. Lore works out the score.")
-                .padding(.horizontal, 14).padding(.vertical, 12)
-        }
-    }
-
-    // MARK: Step 3: friends
-
-    private var friendsPage: some View {
-        card {
-            HStack(spacing: 10) {
-                OnboardingRow(icon: "person.badge.plus", title: "Already on Lore",
-                              detail: "Search by username or sync your contacts.")
-                Button(action: { showFindFriends = true }) {
-                    Text("Find friends")
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.onAccent)
-                        .fixedSize()
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Theme.accent).clipShape(Capsule())
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .overlay(hairline, alignment: .bottom)
-            OnboardingRow(icon: "envelope.fill", title: "Not on Lore yet",
-                          detail: "Invite them from the top of your feed.")
-                .padding(.horizontal, 14).padding(.vertical, 12)
-        }
-    }
-
-    // MARK: Pieces
-
-    private var hairline: some View {
-        Rectangle().fill(Theme.border).frame(height: 1)
-    }
-
-    private func card<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0, content: content)
-            .background(Theme.surface)
-            .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
-    }
 }
 
 /// An icon tile with a title and one line under it.
@@ -201,17 +117,19 @@ private struct OnboardingRow: View {
     let detail: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: Theme.spaceMD) {
             Image(systemName: icon)
-                .font(Theme.body.weight(.semibold))
+                .font(Theme.caption.weight(.semibold))
                 // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundColor(Theme.accent)
                 .frame(width: 28, height: 28)
-                .background(Theme.accentWash).cornerRadius(8)
+                .background(Theme.accentWash).cornerRadius(Theme.radiusSM)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(detail)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

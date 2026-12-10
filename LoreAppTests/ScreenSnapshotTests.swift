@@ -131,9 +131,10 @@ final class ScreenSnapshotTests: XCTestCase {
             XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(10).joined(separator: "; "))
 
             var image = shot.image
-            XCTAssertFalse(Self.isAllOneColor(image), "\(name)-\(v.name): the snapshot drew nothing "
-                           + "(\(Int(windowHeight))pt at @\(image.scale)x)")
-            let blank = XLScreenCheck.blankFraction(image)
+            let renderFailed = XLScreenCheck.isAllOneColor(image)
+            XCTAssertFalse(renderFailed, "\(name)-\(v.name).png: render failed (all black: nothing was drawn; "
+                           + "\(Int(windowHeight))pt window at @\(image.scale)x). Not a layout gap.")
+            let blank = renderFailed ? 0 : XLScreenCheck.blankFraction(image)
             print("XLREPORT \(name)-\(v.name) height=\(Int(windowHeight)) elements=\(elementCount) text=\(textChecked) "
                   + "blank=\(Int(blank * 100))% problems=\(problems.count)")
             for p in problems { print("XLREPORT   \(name)-\(v.name): \(p)") }
@@ -176,9 +177,83 @@ final class ScreenSnapshotTests: XCTestCase {
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(settle))
-        // Full-length shots past ~2,730pt are drawn below @3x (see `XLScreenCheck.snapshot`).
-        let image = XLScreenCheck.snapshot(window)
+        let image: UIImage
+        if XLScreenCheck.canSnapshot(window) {
+            image = XLScreenCheck.snapshot(window)
+        } else {
+            // Too tall to draw in one piece (see `XLScreenCheck.maxSnapshotPixels`): say what a
+            // one-piece drawing gives at lower scales, for the record, then draw it in tiles.
+            for scale: CGFloat in [2, 1] {
+                let one = XLScreenCheck.snapshot(window, scale: scale)
+                print("XLREPORT   one-piece drawing of a \(Int(height))pt window at @\(Int(scale))x: "
+                      + (XLScreenCheck.isAllOneColor(one) ? "all one colour (failed)" : "drew"))
+            }
+            image = tiledImage(view, variant: v, height: height, fit: fit, settle: settle,
+                               safeArea: host.view.safeAreaInsets)
+        }
         return Shot(window: window, host: host, image: image)
+    }
+
+    /// The tile height for `tiledImage`, in points: well under the snapshot limit at @3x.
+    private static let tileHeight: CGFloat = 1_300
+
+    /// `view` laid out exactly as in a `height`-point window (same width, same `safeArea`), drawn
+    /// one `tileHeight` slice at a time and stitched at the screen's scale. Each slice is a
+    /// tile-sized window showing the full-height hosting view shifted up; the hosting view's
+    /// safe area is topped up (`additionalSafeAreaInsets`) to `safeArea` for every slice, so the
+    /// layout never changes between slices.
+    private func tiledImage<V: View>(_ view: V, variant v: (style: UIUserInterfaceStyle, size: DynamicTypeSize, name: String),
+                                     height: CGFloat, fit: Bool, settle: TimeInterval,
+                                     safeArea: UIEdgeInsets) -> UIImage {
+        let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, v.size)))
+        if fit { host.safeAreaRegions = [] }
+        let container = UIViewController()
+        container.view.backgroundColor = .clear
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        let tile = min(Self.tileHeight, height)
+        window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: tile)
+        window.overrideUserInterfaceStyle = v.style
+        window.rootViewController = container
+        window.isHidden = false
+        container.addChild(host)
+        container.view.addSubview(host.view)
+        host.didMove(toParent: container)
+        host.view.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: height)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = XLScreenCheck.displayScale(of: window)
+        let size = CGSize(width: Self.phone.width, height: height)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            var offset: CGFloat = 0
+            var first = true
+            while offset < height {
+                host.view.frame.origin.y = -offset
+                host.view.layoutIfNeeded()
+                let natural = host.view.safeAreaInsets
+                let extra = host.additionalSafeAreaInsets
+                host.additionalSafeAreaInsets = UIEdgeInsets(
+                    top: max(0, safeArea.top - (natural.top - extra.top)), left: 0,
+                    bottom: max(0, safeArea.bottom - (natural.bottom - extra.bottom)), right: 0)
+                host.view.setNeedsLayout()
+                host.view.layoutIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(first ? settle : 0.2))
+                first = false
+                let slice = CGRect(x: 0, y: offset, width: size.width, height: min(tile, height - offset))
+                ctx.cgContext.saveGState()
+                ctx.cgContext.clip(to: slice)
+                _ = window.drawHierarchy(in: CGRect(x: 0, y: offset, width: size.width, height: tile),
+                                         afterScreenUpdates: true)
+                ctx.cgContext.restoreGState()
+                offset += tile
+            }
+        }
+        host.willMove(toParent: nil)
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+        window.isHidden = true
+        window.rootViewController = nil
+        return image
     }
 
     private func tearDown(_ shot: Shot) {
@@ -200,16 +275,6 @@ final class ScreenSnapshotTests: XCTestCase {
             extra = max(extra, inset.top + view.contentSize.height + inset.bottom - view.bounds.height)
         }
         return extra
-    }
-
-    /// True when every sampled pixel is the same colour: a snapshot that drew nothing.
-    private static func isAllOneColor(_ image: UIImage) -> Bool {
-        guard let px = Pixels(image), px.width > 0, px.height > 0 else { return true }
-        let ref = px.color(0, 0)
-        for y in stride(from: 0, to: px.height, by: max(1, px.height / 200)) {
-            if !px.rowIsFlat(y, x0: 0, x1: px.width, ref: ref, tolerance: 2) { return false }
-        }
-        return true
     }
 
     /// `image` with a 2px dashed line across it at `y` points (the bottom of a phone screen) and a

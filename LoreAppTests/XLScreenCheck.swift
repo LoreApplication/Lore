@@ -107,25 +107,38 @@ enum XLScreenCheck {
 
     // MARK: Drawing
 
-    /// The tallest picture the GPU draws a window into, in pixels. A taller snapshot comes back
-    /// all black (a 2,813pt full-length Settings shot at @3x is 8,439px).
+    /// The tallest window, in pixels, that a snapshot draws: past this the picture comes back all
+    /// black (2,813pt at @3x is 8,439px; drawing it at a smaller scale doesn't help, because the
+    /// window itself is drawn at the screen's scale first). `ScreenSnapshotTests` draws taller
+    /// shots in tiles; the checks here skip their pixel tests on such a window.
     static let maxSnapshotPixels: CGFloat = 8_192
 
-    /// The scale a snapshot of `window` is drawn at: the screen's, or less for a window too tall
-    /// for that (full-length shots), so it stays under `maxSnapshotPixels`.
-    static func snapshotScale(for window: UIWindow) -> CGFloat {
-        let screen = window.traitCollection.displayScale > 0 ? window.traitCollection.displayScale : 3
-        let height = max(window.bounds.height, 1)
-        return min(screen, floor(maxSnapshotPixels / height * 100) / 100)
+    static func displayScale(of window: UIWindow) -> CGFloat {
+        window.traitCollection.displayScale > 0 ? window.traitCollection.displayScale : 3
     }
 
-    /// The window as drawn on screen (its whole hierarchy), at `snapshotScale(for:)`.
-    static func snapshot(_ window: UIWindow) -> UIImage {
+    /// Whether `window` is short enough to snapshot in one piece.
+    static func canSnapshot(_ window: UIWindow) -> Bool {
+        window.bounds.height * displayScale(of: window) <= maxSnapshotPixels
+    }
+
+    /// The window as drawn on screen (its whole hierarchy), at the screen's scale.
+    static func snapshot(_ window: UIWindow, scale: CGFloat? = nil) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
-        format.scale = snapshotScale(for: window)
+        format.scale = scale ?? displayScale(of: window)
         return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
             _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
+    }
+
+    /// True when every sampled pixel is the same colour: a snapshot that drew nothing.
+    static func isAllOneColor(_ image: UIImage) -> Bool {
+        guard let px = Pixels(image), px.width > 0, px.height > 0 else { return true }
+        let ref = px.color(0, 0)
+        for y in stride(from: 0, to: px.height, by: max(1, px.height / 200)) {
+            if !px.rowIsFlat(y, x0: 0, x1: px.width, ref: ref, tolerance: 2) { return false }
+        }
+        return true
     }
 
     // MARK: The checks
@@ -182,8 +195,8 @@ enum XLScreenCheck {
         // Empty text fields: their placeholder, in the field's font at the field's width.
         let fields = placeholderFields(in: root, window: window, elements: found)
         if !fields.isEmpty {
-            let shot = snapshot(window)
-            let px = Pixels(shot)
+            // Too tall to draw in one piece: no pixels, so every placeholder is checked as wrapped.
+            let px = canSnapshot(window) ? Pixels(snapshot(window)) : nil
             for field in fields {
                 let below = px.map { drawnBelow(field.frame, in: $0) } ?? .greatestFiniteMagnitude
                 problems += TextWrap.placeholderProblems(field.text, width: field.width, font: field.font,
@@ -380,6 +393,9 @@ enum XLScreenCheck {
             v.subviews.forEach(findBars)
         }
         findBars(window)
+        // A window too tall to draw in one piece can't be read here; the phone-height drawing of
+        // the same screen (where a pinned bar would cover content) is checked instead.
+        guard canSnapshot(window) else { return problems }
         for s in mains {
             let view = s.view
             let top = max(s.frame.minY + view.adjustedContentInset.top, navBottom, 0)

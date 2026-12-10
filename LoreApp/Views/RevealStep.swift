@@ -154,14 +154,20 @@ struct TriageCardView: View {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                     let info = band(for: b)
                     Button(action: { onPick(b) }) {
-                        HStack(spacing: Theme.spaceMD) {
-                            Circle().fill(info.color).frame(width: 9, height: 9)
-                            Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            if seed == b {
-                                Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
-                                    .fixedSize(horizontal: false, vertical: true)
+                        // The label ("Loved it") stays on one line. When it and the tag don't fit
+                        // side by side (large text), the tag moves under it and the row grows.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Theme.spaceMD) {
+                                bucketLabel(info)
+                                Spacer(minLength: Theme.spaceSM)
+                                if seed == b { seedTag(info) }
+                            }
+                            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                                HStack(spacing: Theme.spaceMD) {
+                                    bucketLabel(info)
+                                    Spacer(minLength: 0)
+                                }
+                                if seed == b { seedTag(info) }
                             }
                         }
                         .padding(Theme.spaceLG)
@@ -173,6 +179,19 @@ struct TriageCardView: View {
             }
         }
         }
+    }
+
+    private func bucketLabel(_ info: Band) -> some View {
+        HStack(spacing: Theme.spaceMD) {
+            Circle().fill(info.color).frame(width: 9, height: 9)
+            Text(info.label).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+
+    private func seedTag(_ info: Band) -> some View {
+        Text(seedLabel).font(Theme.caption).fontWeight(.semibold).foregroundColor(info.color)
+            .lineLimit(1).minimumScaleFactor(0.8)
     }
 }
 
@@ -186,8 +205,9 @@ struct CompareCardView: View {
     /// Tag on the card being ranked ("new", or "re-rank" for an existing item).
     var newTag: String = "new"
     let onChoose: (Bool) -> Void
-    /// The taller of the two cards, so both are the same shape at any text size.
+    /// The taller of the two cards, so both are the same shape.
     @State private var cardHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var undoButton: some View {
         Button(action: onUndo) {
@@ -200,32 +220,42 @@ struct CompareCardView: View {
         VStack(spacing: 0) {
             Text("Which was better?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, Theme.spaceMD)
+            // The cards scroll when they don't both fit (large text); Undo / Skip / Too tough stay
+            // under them, always in view.
             ScrollView {
                 VStack(spacing: Theme.spaceMD) {
-                    ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: cardHeight) { onChoose(true) }
+                    ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: matchedHeight) { onChoose(true) }
                     Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
-                    ChoiceCardView(data: oppCard, isNew: false, minHeight: cardHeight) { onChoose(false) }
+                    ChoiceCardView(data: oppCard, isNew: false, minHeight: matchedHeight) { onChoose(false) }
                 }
                 .onPreferenceChange(ChoiceCardHeightKey.self) { cardHeight = $0 }
-                // Undo / Skip / Too tough sit on one row when they fit, and stack when they don't.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Theme.spaceXL) {
-                        undoButton
-                        Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
-                        Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
-                    }
-                    VStack(spacing: Theme.spaceMD) {
-                        undoButton
-                        Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
-                        Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
-                    }
-                }
-                .font(Theme.caption)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Theme.spaceLG)
             }
+            // Undo / Skip / Too tough sit on one row when they fit, and stack when they don't.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceXL) {
+                    undoButton
+                    Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
+                    Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                }
+                VStack(spacing: Theme.spaceSM) {
+                    undoButton
+                    Button(action: onSkip) { Text("Skip").foregroundColor(Theme.accent) }
+                    Button(action: onTooTough) { Text("Too tough").foregroundColor(Theme.accent) }
+                }
+            }
+            .font(Theme.caption)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceMD)
         }
+    }
+
+    /// Both cards take the taller one's height, so they're the same shape. Not at accessibility
+    /// text sizes: there the shorter card stays short, so more of both fits on the screen.
+    private var matchedHeight: CGFloat {
+        typeSize.isAccessibilitySize ? 0 : cardHeight
     }
 }
 
@@ -327,7 +357,7 @@ struct RevealStepView: View {
 
     private var header: some View {
         VStack(spacing: Theme.spaceSM) {
-            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
                                      person: result.person)
             if !sub.isEmpty {
                 Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)

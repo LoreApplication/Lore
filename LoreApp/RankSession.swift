@@ -377,10 +377,10 @@ final class RankSession: ObservableObject {
         return (newCard, oppCard)
     }
 
-    /// "Dec 6 · with Sam" under a night on the compare card. The person is optional.
+    /// "Dec 6, 2026 · with Sam" under a night on the compare card. The person is optional.
     private func nightCardSub(_ id: String) -> String {
         guard let ev = work.evenings[id] else { return "" }
-        return revealSubtitle(dateLabel: ev.date.isEmpty ? "" : formatDateLabel(ev.date), person: ev.person)
+        return revealSubtitle(dateLabel: ev.date.isEmpty ? "" : formatDateLabelLong(ev.date), person: ev.person)
     }
 
     private func subForVenue(_ id: String) -> String {

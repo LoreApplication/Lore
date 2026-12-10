@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Report and block (CB-32): the "…" menu on someone else's night, comment or account row,
-// the report sheet it opens, and the Blocked users list on Profile.
+// the report sheet it opens, and the Blocked people list on Profile.
 //
 // To add the menu somewhere new, build a `ReportTarget` and drop in
 // `ModerationMenu(target:)`. It shows nothing for your own content, for sample content,
@@ -155,7 +155,7 @@ struct ReportSheet: View {
                 .lineLimit(3...6)
                 .padding(Theme.spaceMD)
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
             Text("Only the Lore team sees reports. \(sentenceHandle) isn't told.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -247,7 +247,7 @@ struct ReportSheet: View {
     }
 }
 
-// MARK: - Blocked users
+// MARK: - Blocked people
 
 /// Everyone the signed-in user has blocked, each with Unblock. Opened from Settings.
 struct BlockedUsersView: View {
@@ -298,7 +298,7 @@ struct BlockedUsersView: View {
                 .padding(18)
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Blocked users")
+            .navigationTitle("Blocked people")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -360,7 +360,7 @@ struct BlockedUsersView: View {
         } catch SupabaseAPI.Err.api(let message) {
             loadError = message
         } catch {
-            loadError = "Couldn't load your blocked users. Try again."
+            loadError = "Couldn't load the people you've blocked. Try again."
         }
         loading = false
     }

@@ -4,6 +4,7 @@ import LoreCore
 struct MorningDebriefView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var isPresented: Bool
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
@@ -22,30 +23,56 @@ struct MorningDebriefView: View {
         ZStack {
             Theme.background
                 .ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Spacer()
-                    Button(action: { isPresented = false }) {
-                        Image(systemName: "xmark")
-                            .font(Theme.body).fontWeight(.semibold)
-                            .foregroundColor(Theme.textSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(Theme.surface)
-                            .clipShape(Circle())
+            // Scrolls, so at large text sizes the copy gets the height it needs instead of
+            // being squeezed into the screen and cut off with "…".
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Spacer()
+                        Button(action: { isPresented = false }) {
+                            Image(systemName: "xmark")
+                                .font(Theme.body).fontWeight(.semibold)
+                                .foregroundColor(Theme.textSecondary)
+                                .frame(width: 36, height: 36)
+                                .background(Theme.surface)
+                                .clipShape(Circle())
+                        }
+                        .accessibilityLabel("Close")
                     }
-                    .accessibilityLabel("Close")
+                    .padding(.top, Theme.spaceSM)
+
+                    greeting
+                        .padding(.top, 20)
+
+                    if let night = recentNight { recap(night) } else { prompt }
                 }
-                .padding(.top, Theme.spaceSM)
-
-                Text("Good morning\(auth.currentUsername.isEmpty ? "" : ", \(auth.currentUsername)")")
-                    .font(Theme.display)
-                    .foregroundColor(Theme.text)
-                    .padding(.top, 20)
-
-                if let night = recentNight { recap(night) } else { prompt }
-                Spacer()
+                .padding(Theme.spaceXL)
             }
-            .padding(Theme.spaceXL)
+        }
+    }
+
+    /// "Good morning, maya_f" on one line when it fits. Otherwise the name gets its own line,
+    /// so a long name wraps by itself instead of cutting the greeting off.
+    @ViewBuilder
+    private var greeting: some View {
+        let name = auth.currentUsername
+        if name.isEmpty {
+            Text("Good morning")
+                .font(Theme.display).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text("Good morning, \(name)")
+                    .font(Theme.display).foregroundColor(Theme.text)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Good morning,")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(name)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(Theme.display).foregroundColor(Theme.text)
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 
@@ -74,7 +101,9 @@ struct MorningDebriefView: View {
                 .font(Theme.caption)
             if !night.stopIds.isEmpty {
                 Text(night.stopIds.compactMap { model.db.items[$0]?.name }.joined(separator: "  →  "))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(2)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    // Two lines at standard sizes; the whole route at accessibility sizes.
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
         }
         .padding(18).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
@@ -98,12 +127,15 @@ struct MorningDebriefView: View {
     @ViewBuilder
     private var prompt: some View {
         Text(detectedPlace != nil ? "Looks like you were at \(detectedPlace!)." : "Did you go out last night?")
-            .font(Theme.body).foregroundColor(Theme.textSecondary).padding(.top, Theme.spaceXS)
+            .font(Theme.body).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, Theme.spaceXS)
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Image(systemName: "moon.stars.fill").font(Theme.display).foregroundColor(Theme.textSecondary)
                 .accessibilityHidden(true)
             Text("Log it before the details fade.")
                 .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.spaceXL).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)

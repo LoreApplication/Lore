@@ -1,12 +1,18 @@
 import SwiftUI
+import LoreCore
 
 @main
 struct LoreApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthModel()
     @StateObject private var location = LocationManager.shared
+    /// Settings → Display → Appearance.
+    @AppStorage(AppearancePreference.storageKey)
+    private var appearanceRaw = AppearancePreference.defaultValue.rawValue
 
     init() {
+        // Ends when RootView (or, signed out, LoginView) first appears.
+        PerfSignpost.beginLaunch()
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         ErrorReporter.start()
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
@@ -23,10 +29,17 @@ struct LoreApp: App {
                     RootView(auth: auth)
                 } else {
                     LoginView(auth: auth)
+                        .onAppear { PerfSignpost.endLaunch() }
                 }
             }
             .tint(Theme.accent)
             .foregroundColor(Theme.text)
+            // Light, Dark, or nil to follow the phone. Login, sheets and pushed screens all
+            // sit under this.
+            .preferredColorScheme(AppearancePreference(stored: appearanceRaw).colorScheme)
+            .onChange(of: appearanceRaw, initial: true) { _, raw in
+                AppearancePreference(stored: raw).applyToWindows()
+            }
             .onOpenURL { url in
                 if PasswordResetLink.isResetLink(url) {
                     Task { await auth.handlePasswordResetLink(url) }

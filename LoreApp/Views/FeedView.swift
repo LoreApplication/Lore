@@ -1,13 +1,12 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
     @State private var posts: [FeedPost] = []
-    /// True only when logged out: `posts` is then the sample `FEED`, not real nights.
-    @State private var showingSamples = false
     @State private var isLoading = true
     @State private var isRefreshing = false
     /// A refresh was asked for while one was running; it runs once more when that one ends.
@@ -37,6 +36,9 @@ struct FeedView: View {
         self.showScores = showScores
     }
 
+    /// Shown instead of a feed when there is no stored session.
+    static let signedOutMessage = "You're signed out. Log in again to see your friends' nights."
+
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
@@ -59,7 +61,7 @@ struct FeedView: View {
             // Find friends (secondary). The hint doubles as the feed's empty state.
             HStack {
                 // Not after a failed load: nothing on screen then says the user follows nobody.
-                if !isLoading && (showingSamples || (posts.isEmpty && loadError == nil)) {
+                if !isLoading && posts.isEmpty && loadError == nil {
                     Text("Follow friends to see their nights")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
@@ -81,9 +83,6 @@ struct FeedView: View {
             // Suggested to follow (empty for now until contacts/graph populate)
             SuggestedRow(suggested: suggested, following: $followingSuggested)
 
-            // Leaderboard hidden until it's backed by real data — the card showed
-            // hardcoded standings (fake people/counts) to real users.
-
             if isLoading {
                 ProgressView().padding(.vertical, 50)
             } else {
@@ -99,16 +98,10 @@ struct FeedView: View {
 
                 LazyVStack(spacing: Theme.spaceMD) {
                     ForEach(posts) { p in
-                        Group {
-                            if p.isThrowback {
-                                ThrowbackCard(post: p, showScore: showScores, isSample: showingSamples)
-                            } else {
-                                FeedPostCard(post: binding(for: p), showScore: showScores, isSample: showingSamples)
+                        FeedPostCard(post: binding(for: p), showScore: showScores)
+                            .onAppear {
+                                if p.id == posts.last?.id { loadMore() }
                             }
-                        }
-                        .onAppear {
-                            if p.id == posts.last?.id { loadMore() }
-                        }
                     }
 
                     if isLoadingMore {
@@ -120,14 +113,7 @@ struct FeedView: View {
                     }
                 }
 
-                if showingSamples {
-                    Text("Example content — follow friends to see real nights.")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Theme.spaceSM)
-                }
-
-                if !posts.isEmpty && !hasMore && !loadMoreFailed && !showingSamples {
+                if !posts.isEmpty && !hasMore && !loadMoreFailed {
                     Text("You're all caught up.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.top, 6)
@@ -207,7 +193,6 @@ struct FeedView: View {
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
     /// people out, and the database hides them by itself; this is only for what is on screen.
     private func hideBlocked() {
-        guard !showingSamples else { return }
         posts.removeAll { blocks.contains($0.ownerId) }
         for i in posts.indices where posts[i].tagged.contains(where: { blocks.contains($0.id) }) {
             posts[i].tagged.removeAll { blocks.contains($0.id) }
@@ -230,11 +215,22 @@ struct FeedView: View {
     private func loadFirstPage() async {
         let api = SupabaseAPI.shared
         guard api.isLoggedIn else {
-            posts = FEED
-            showingSamples = true
+            // No stored session. RootView only shows while signed in, so this shouldn't
+            // happen; if it does, say so instead of showing anything that looks like a feed.
+            generation += 1
+            loadMoreTask?.cancel()
+            posts = []
+            followedIds = []
+            hasMore = false
+            isLoadingMore = false
+            loadMoreFailed = false
+            loadError = FeedView.signedOutMessage
             isLoading = false
             return
         }
+        // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
+        let perf = PerfSignpost.begin("feed.firstPage")
+        defer { PerfSignpost.end(perf) }
         generation += 1
         let gen = generation
         loadMoreTask?.cancel()
@@ -248,15 +244,12 @@ struct FeedView: View {
             posts = nights.filter { seen.insert($0.id).inserted }.map { night in
                 var post = night.toFeedPost()
                 if let old = previous[post.id] {
-                    post.reactions = old.reactions
-                    post.pickedReactions = old.pickedReactions
                     post.likes = old.likes
                     post.likedByMe = old.likedByMe
                     post.comments = old.comments
                 }
                 return post
             }
-            showingSamples = false
             followedIds = ids
             nextOffset = nights.count
             hasMore = nights.count == SupabaseAPI.feedPageSize
@@ -264,7 +257,7 @@ struct FeedView: View {
             loadMoreFailed = false
         } catch {
             // Whatever was already on screen stays. With nothing loaded that is the empty
-            // state, never the sample cards.
+            // state.
             if gen == generation && !isCancellation(error) {
                 loadError = "Couldn't load your feed. Pull down to try again."
             }
@@ -280,7 +273,6 @@ struct FeedView: View {
     /// counts stay as they are.
     @MainActor
     private func loadSocial() async {
-        guard !showingSamples else { return }
         let ids = posts.filter { $0.isServerNight }.map { $0.id }
         let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
@@ -303,7 +295,7 @@ struct FeedView: View {
 
     @MainActor
     private func refresh() async {
-        guard !isLoading, !showingSamples else { return }
+        guard !isLoading else { return }
         // Asked for while one is running: run once more afterwards. The running one may
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
@@ -318,7 +310,7 @@ struct FeedView: View {
     /// Following or unfollowing in Find Friends changes whose nights belong here.
     @MainActor
     private func reloadIfFollowsChanged() async {
-        guard !isLoading, !showingSamples,
+        guard !isLoading,
               let ids = try? await SupabaseAPI.shared.fetchFollowedIds(),
               Set(ids) != Set(followedIds) else { return }
         await refresh()
@@ -433,53 +425,20 @@ private struct PullToRefreshProbe: UIViewRepresentable {
     }
 }
 
-// MARK: - Leaderboard
-
-struct LeaderboardCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
-                Text("THIS MONTH").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-            }
-            HStack(spacing: 0) {
-                LeaderboardSlot(name: "You", count: 3, isYou: true)
-                LeaderboardSlot(name: "Maya", count: 5, isYou: false)
-                LeaderboardSlot(name: "Sam", count: 2, isYou: false)
-            }
-        }
-        .padding(14)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
-    }
-}
-
-struct LeaderboardSlot: View {
-    let name: String; let count: Int; let isYou: Bool
-    var body: some View {
-        VStack(spacing: 3) {
-            Text("\(count)").font(Theme.title).foregroundColor(isYou ? Theme.accent : Theme.text)
-            Text(isYou ? "You" : name).font(Theme.caption).fontWeight(isYou ? .bold : nil).foregroundColor(Theme.text)
-            Text("9+ nights").font(Theme.caption).foregroundColor(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 // MARK: - Post card
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
-    /// True for example content. Saving a sample night never sends a night id.
-    var isSample = false
     @State private var showShareCard = false
+    @State private var showCompare = false
+    /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 9) {
-                // The avatar and the byline open the author's profile. Sample cards have no author.
+                // The avatar and the byline open the author's profile.
                 ProfileLink(ref: authorRef) {
                     AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
                 }
@@ -487,7 +446,7 @@ struct FeedPostCard: View {
                     ProfileLink(ref: authorRef) {
                         VStack(alignment: .leading, spacing: 1) {
                             (Text(post.who).fontWeight(.bold) +
-                             Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
+                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
                                 .font(Theme.body).foregroundColor(Theme.text)
                                 .multilineTextAlignment(.leading)
                             Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -500,7 +459,7 @@ struct FeedPostCard: View {
                     }
                 }
                 Spacer()
-                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save")
+                SaveToListButton(draft: .night(post), title: "Save")
                 Button(action: { showShareCard = true }) {
                     Image(systemName: "square.and.arrow.up")
                         .font(Theme.caption).fontWeight(.semibold)
@@ -510,7 +469,7 @@ struct FeedPostCard: View {
                         .clipShape(Circle())
                 }
                 .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights and on sample cards.
+                // Report or block. Shows nothing on your own nights.
                 if let nightId = post.nightId, let ownerId = post.ownerId {
                     ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
                 }
@@ -532,20 +491,24 @@ struct FeedPostCard: View {
             }
             .padding(.top, 6)
 
-            if let streak = post.streak {
-                HStack(spacing: 5) {
-                    Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
-                    Text(streak).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                .padding(.top, 3)
-            }
-
             HStack(spacing: 6) {
                 ItineraryLine(stops: post.stops)
                 Spacer(minLength: 4)
                 if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
             }
             .padding(.top, 11)
+
+            // You were tagged: rank the night as your own, then compare ranks.
+            if let source = taggedSourceId {
+                let ranked = RankedCopies.copy(of: source) != nil
+                Button {
+                    if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
+                } label: {
+                    Text(ranked ? "Compare your ranks →" : "You were there. Rank it too →")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                }
+                .padding(.top, Theme.spaceMD)
+            }
 
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
                 if !stop.photoURLs.isEmpty {
@@ -565,9 +528,6 @@ struct FeedPostCard: View {
             }
             if post.isServerNight {
                 NightSocialRow(post: $post).padding(.top, Theme.spaceMD)
-            } else {
-                ReactionRow(reactions: $post.reactions, picked: $post.pickedReactions,
-                            comments: post.comments).padding(.top, Theme.spaceMD)
             }
         }
         .padding(Theme.spaceLG)
@@ -577,11 +537,24 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
+        .sheet(isPresented: $showCompare) {
+            CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                        dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+        }
     }
 
-    /// Who a tap on the byline opens. Nil for example content, which has no real author.
+    /// The night's id when the signed-in user is tagged on someone else's real night.
+    private var taggedSourceId: String? {
+        guard let nightId = post.nightId,
+              let me = SupabaseAPI.shared.userId?.lowercased(),
+              post.ownerId?.lowercased() != me,
+              post.tagged.contains(where: { $0.id.lowercased() == me }) else { return nil }
+        return nightId
+    }
+
+    /// Who a tap on the byline opens.
     private var authorRef: FriendRef? {
-        guard !isSample, let ownerId = post.ownerId else { return nil }
+        guard let ownerId = post.ownerId else { return nil }
         return FriendRef(id: ownerId, username: post.who == "someone" ? "" : post.who,
                          avatarURL: post.avatarURL)
     }
@@ -606,25 +579,8 @@ struct FeedPostCard: View {
     }
 }
 
-/// A night's first photo, in a fixed shape so a card keeps its height while the image loads.
-struct FeedFirstPhoto: View {
-    let url: String
-    var body: some View {
-        Theme.border
-            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .overlay {
-                AsyncImage(url: URL(string: url)) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    }
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 /// Friends tagged on a night: small avatars and usernames. Takes its colour from the
-/// caller's foreground style, so it reads on both the plain and the throwback card.
+/// caller's foreground style.
 struct FeedTaggedRow: View {
     let friends: [FeedTaggedFriend]
     private static let shown = 3
@@ -688,108 +644,6 @@ func shortTime(_ minutes: Int) -> String {
     var h12 = h24 % 12
     if h12 == 0 { h12 = 12 }
     return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
-}
-
-struct ReactionRow: View {
-    @Binding var reactions: [ReactionKind: Int]
-    @Binding var picked: Set<ReactionKind>
-    let comments: Int
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(ReactionKind.allCases, id: \.self) { kind in
-                let on = picked.contains(kind)
-                Button(action: { toggle(kind) }) {
-                    HStack(spacing: Theme.spaceXS) {
-                        Image(systemName: on ? kind.icon + ".fill" : kind.icon).font(Theme.caption)
-                        Text("\(reactions[kind] ?? 0)").font(Theme.caption).fontWeight(.semibold)
-                    }
-                    .foregroundColor(on ? Theme.accent : Theme.textSecondary)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(on ? Theme.accentWash : Theme.background)
-                    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
-                    .clipShape(Capsule())
-                }
-            }
-            Spacer()
-            HStack(spacing: 6) {
-                Image(systemName: "message")
-                Text("\(comments)")
-            }
-            .foregroundColor(Theme.textSecondary).font(Theme.caption).fontWeight(.semibold)
-        }
-        .padding(.top, 10)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
-    }
-    private func toggle(_ kind: ReactionKind) {
-        if picked.contains(kind) {
-            picked.remove(kind); reactions[kind] = max(0, (reactions[kind] ?? 1) - 1)
-        } else {
-            picked.insert(kind); reactions[kind] = (reactions[kind] ?? 0) + 1
-        }
-    }
-}
-
-// MARK: - Throwback
-
-struct ThrowbackCard: View {
-    let post: FeedPost
-    /// False until the signed-in user's night scores unlock.
-    var showScore: Bool = true
-    /// True for example content. Saving a sample night never sends a night id.
-    var isSample = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(spacing: 6) {
-                Image(systemName: "clock.arrow.circlepath").font(Theme.caption).foregroundColor(Theme.onAccent)
-                Text("ON THIS DAY").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
-                Spacer()
-                AvatarView(url: post.avatarURL, initial: post.initials, size: 18, bg: Theme.onAccent.opacity(0.25))
-                Text(post.who).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
-                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save", onDark: true)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(post.title)
-                    .font(Theme.title)
-                    .foregroundColor(Theme.onAccent)
-                Spacer()
-                if showScore {
-                    Text(String(format: "%.1f", post.score))
-                        .font(Theme.score)
-                        .foregroundColor(Theme.onAccent)
-                } else {
-                    Text(bandForScore(post.score).label)
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.onAccent)
-                }
-            }
-            (Text("with ").foregroundColor(Theme.onAccent.opacity(0.75)) +
-             Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
-             Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
-                .font(Theme.caption)
-            if !post.dateLine.isEmpty {
-                Text(post.dateLine)
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.onAccent.opacity(0.75))
-            }
-            if !post.tagged.isEmpty {
-                FeedTaggedRow(friends: post.tagged)
-                    .foregroundColor(Theme.onAccent.opacity(0.85))
-            }
-            HStack(spacing: 6) {
-                Text(post.stops.map { $0.name }.joined(separator: "  →  "))
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.onAccent.opacity(0.85))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops, onDark: true) }
-            }
-            .padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceLG)
-        .background(Theme.accent)
-        .cornerRadius(Theme.radiusLG)
-    }
 }
 
 // MARK: - Suggested to follow

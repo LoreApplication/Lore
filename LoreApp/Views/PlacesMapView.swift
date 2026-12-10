@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import LoreCore
 
 // MARK: - Pins
 
@@ -23,15 +24,7 @@ struct PlacePin: Identifiable {
     let bestNight: SBNight
 }
 
-/// Grouping key: case, accents and extra spaces are ignored in the name, and the
-/// coordinate is rounded to four decimal places.
-func placeKey(name: String, latitude: Double, longitude: Double) -> String {
-    let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-    let words = folded.split(whereSeparator: { $0.isWhitespace })
-    let lat = Int((latitude * 10_000).rounded())
-    let lng = Int((longitude * 10_000).rounded())
-    return "\(words.joined(separator: " "))|\(lat)|\(lng)"
-}
+// The grouping key, `placeKey(name:latitude:longitude:)`, lives in LoreCore (PlaceKey.swift).
 
 /// Builds the pins from server nights. Stops without both coordinates are skipped, which
 /// is every stop saved before the stop_coordinates migration.
@@ -341,7 +334,7 @@ private struct ServerNightSheet: View {
 
     private var byline: String {
         let owner = night.users.map { "@\($0.username) · " } ?? ""
-        return "\(owner)with \(night.person) · \(formatDateLabel(night.date))"
+        return owner + revealSubtitle(dateLabel: formatDateLabel(night.date), person: night.person)
     }
 
     var body: some View {

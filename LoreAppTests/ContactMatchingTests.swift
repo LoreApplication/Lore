@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// Phone-number normalization used to match address-book contacts to Lore accounts.

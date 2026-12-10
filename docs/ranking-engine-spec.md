@@ -2,6 +2,8 @@
 
 Implement this spec in the Lore iOS app. The numbers below are defaults Ben can change later. Put every tunable number in `LoreApp/RankingConfig.swift` and nowhere else. Do not invent a second config file.
 
+> **Moved (Dec 2026):** `RankingConfig.swift` and `RankingEngine.swift` now live in the LoreCore package, at `Packages/LoreCore/Sources/LoreCore/`, and their tests at `Packages/LoreCore/Tests/LoreCoreTests/` (run with `swift test --package-path Packages/LoreCore`). Every tunable number is still in that one `RankingConfig.swift`. The paths and project file IDs below are from when the spec was written.
+
 ## Do not touch
 
 - Do not edit `LoreApp/Views/MorningDebriefView.swift`.

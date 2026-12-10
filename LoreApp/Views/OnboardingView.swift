@@ -72,6 +72,8 @@ struct OnboardingView: View {
                         .contentShape(Rectangle())
                 }
             }
+            // ScreenWithActions puts 12pt above the bar; 4 more keeps the 16pt gap onboarding had.
+            .padding(.top, Theme.spaceXS)
         }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)

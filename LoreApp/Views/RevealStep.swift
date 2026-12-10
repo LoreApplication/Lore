@@ -109,6 +109,7 @@ struct TriageCardView: View {
     /// Tag shown beside the `seed` bucket ("current" when re-ranking).
     var seedLabel: String = "suggested"
     let onPick: (Bucket) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -135,13 +136,8 @@ struct TriageCardView: View {
             .cornerRadius(Theme.radiusLG)
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 1))
 
-            if let hint = hint {
-                Text(hint)
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .padding(Theme.spaceMD).frame(maxWidth: .infinity)
-                    .background(Theme.accentWash).cornerRadius(Theme.radiusMD)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.spaceMD)
+            if let hint = hint, !TriageCardView.hintBelowOptions(at: typeSize) {
+                hintView(hint).padding(.top, Theme.spaceMD)
             }
 
             Spacer(minLength: Theme.spaceXL)
@@ -177,8 +173,24 @@ struct TriageCardView: View {
                     }
                 }
             }
+
+            if let hint = hint, TriageCardView.hintBelowOptions(at: typeSize) {
+                hintView(hint).padding(.top, Theme.spaceLG)
+            }
         }
         }
+    }
+
+    /// At accessibility text sizes the tip ("…a night is more than its parts.") goes under the
+    /// options: above them it pushed the first option off the first screen.
+    static func hintBelowOptions(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private func hintView(_ hint: String) -> some View {
+        Text(hint)
+            .font(Theme.caption).foregroundColor(Theme.accent)
+            .padding(Theme.spaceMD).frame(maxWidth: .infinity)
+            .background(Theme.accentWash).cornerRadius(Theme.radiusMD)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func bucketLabel(_ info: Band) -> some View {
@@ -226,9 +238,13 @@ struct CompareCardView: View {
             // under them, always in view.
             ScrollView {
                 VStack(spacing: Theme.spaceMD) {
-                    ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: matchedHeight) { onChoose(true) }
-                    Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
-                    ChoiceCardView(data: oppCard, isNew: false, minHeight: matchedHeight) { onChoose(false) }
+                    ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: matchedHeight,
+                                   compact: compact) { onChoose(true) }
+                    if !compact {
+                        Text("vs").font(Theme.caption).italic().foregroundColor(Theme.textSecondary)
+                    }
+                    ChoiceCardView(data: oppCard, isNew: false, minHeight: matchedHeight,
+                                   compact: compact) { onChoose(false) }
                 }
                 .onPreferenceChange(ChoiceCardHeightKey.self) { cardHeight = $0 }
             }
@@ -252,6 +268,12 @@ struct CompareCardView: View {
         }
     }
 
+    /// At accessibility text sizes the cards are compact (title and date line, no stop chips, no
+    /// "vs"), so both options fit on one phone screen with the header and Undo / Skip / Too tough.
+    static func compactCards(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var compact: Bool { CompareCardView.compactCards(at: typeSize) }
+
     /// Both cards take the taller one's height, so they're the same shape. Not at accessibility
     /// text sizes: there the shorter card stays short, so more of both fits on the screen.
     private var matchedHeight: CGFloat {
@@ -271,38 +293,71 @@ struct ChoiceCardView: View {
     var tag: String = "new"
     /// Minimum height, so two cards on one screen match.
     var minHeight: CGFloat = 0
+    /// Accessibility text sizes: the title and the date line only. The tag ("new") leads the date
+    /// line instead of taking a row of its own, and the stop chips are left off.
+    var compact: Bool = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Spacer()
-                    if isNew {
-                        Text(tag).font(Theme.caption).bold().foregroundColor(Theme.onAccent)
-                            .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
-                            .background(Theme.accent).clipShape(Capsule())
-                    }
-                }
-                Text(data.title).font(Theme.title).foregroundColor(Theme.text)
-                Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                if data.isNight, !data.stops.isEmpty {
-                    WrapHStack(spacing: Theme.spaceXS) {
-                        ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in
-                            Chip(name: s.name, icon: s.category.icon, highlight: s.highlight)
-                        }
-                    }.padding(.top, Theme.spaceSM)
+            if compact { compactBody } else { fullBody }
+        }
+    }
+
+    private var compactBody: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(data.title)
+                .font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
+            subLine(tagged: isNew)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        // A button centers wrapped lines; each line starts at the left edge instead.
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    /// "Dec 6, 2026 · with Sam", led by the tag when there is one: "new · Dec 6, 2026 · with Sam".
+    private func subLine(tagged: Bool) -> Text {
+        guard tagged else { return Text(data.sub) }
+        let tagText = Text(tag).bold().foregroundColor(Theme.accent)
+        return data.sub.isEmpty ? tagText : tagText + Text(" · \(data.sub)")
+    }
+
+    private var fullBody: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Spacer()
+                if isNew {
+                    Text(tag).font(Theme.caption).bold().foregroundColor(Theme.onAccent)
+                        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
+                        .background(Theme.accent).clipShape(Capsule())
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Theme.spaceLG)
-            .background(GeometryReader { geo in
-                Color.clear.preference(key: ChoiceCardHeightKey.self, value: geo.size.height)
-            })
-            .frame(minHeight: minHeight, alignment: .top)
-            .background(Theme.surface)
-            .cornerRadius(Theme.radiusLG)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+            Text(data.title).font(Theme.title).foregroundColor(Theme.text)
+            Text(data.sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if data.isNight, !data.stops.isEmpty {
+                WrapHStack(spacing: Theme.spaceXS) {
+                    ForEach(Array(data.stops.enumerated()), id: \.offset) { _, s in
+                        Chip(name: s.name, icon: s.category.icon, highlight: s.highlight)
+                    }
+                }.padding(.top, Theme.spaceSM)
+            }
         }
+        // A button centers wrapped lines; each line starts at the left edge instead.
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceLG)
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: ChoiceCardHeightKey.self, value: geo.size.height)
+        })
+        .frame(minHeight: minHeight, alignment: .top)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
     }
 }
 

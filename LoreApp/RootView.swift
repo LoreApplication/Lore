@@ -371,10 +371,11 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let (nightRows, stopRows) = rankRows(next)
+        let server = editNightServer
         rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
-                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
                 messages.append(error.localizedDescription)
             }

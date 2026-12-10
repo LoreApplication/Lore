@@ -1376,7 +1376,9 @@ final class SupabaseAPI {
         var warnings: [String] = []
         let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
         do {
-            var nb: [String: Any] = ["id": id, "user_id": uid, "title": title, "person": person, "date": date]
+            // Title and person are one-line values: never send a newline (see `singleLineText`).
+            var nb: [String: Any] = ["id": id, "user_id": uid, "title": singleLineText(title),
+                                     "person": singleLineText(person), "date": date]
             if let s = score, s.isFinite { nb["score"] = s }
             if let b = bucket { nb["bucket"] = b.rawValue }
             if let r = rankIndex { nb["rank_index"] = r }
@@ -1868,14 +1870,14 @@ final class SupabaseAPI {
     func updateNightPerson(id: String, person: String) async throws {
         _ = try await call("/rest/v1/nights", method: "PATCH",
                            params: ["id": "eq.\(id)"],
-                           body: ["person": person],
+                           body: ["person": singleLineText(person)],
                            prefer: "return=minimal")
     }
 
     func updateNight(id: String, title: String, person: String, date: String) async throws {
         _ = try await call("/rest/v1/nights", method: "PATCH",
                            params: ["id": "eq.\(id)"],
-                           body: ["title": title, "person": person, "date": date],
+                           body: ["title": singleLineText(title), "person": singleLineText(person), "date": date],
                            prefer: "return=minimal")
     }
 

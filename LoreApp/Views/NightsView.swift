@@ -227,9 +227,11 @@ struct NightCard: View {
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
-                (Text("with ").foregroundColor(Theme.textSecondary) +
-                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                (withLine(ev.person) == nil
+                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
+                    : Text("with ").foregroundColor(Theme.textSecondary) +
+                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)

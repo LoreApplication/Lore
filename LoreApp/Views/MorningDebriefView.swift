@@ -56,6 +56,14 @@ struct MorningDebriefView: View {
         name.isEmpty ? "Good morning" : "Good morning, \(name)"
     }
 
+    /// The greeting's font. At the accessibility sizes the display face is so large that even
+    /// "Good morning," splits into one word per line, so it steps down to the title face there,
+    /// which is still the largest text on the screen.
+    static func greetingUsesTitleFont(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+    private var greetingFont: Font {
+        MorningDebriefView.greetingUsesTitleFont(at: typeSize) ? Theme.title : Theme.display
+    }
+
     /// "Good morning, maya_f" on one line when it fits. Otherwise the name gets its own line,
     /// so a long name wraps by itself instead of cutting the greeting off.
     @ViewBuilder
@@ -63,12 +71,12 @@ struct MorningDebriefView: View {
         let name = auth.currentUsername
         if name.isEmpty {
             Text("Good morning")
-                .font(Theme.display).foregroundColor(Theme.text)
+                .font(greetingFont).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             ViewThatFits(in: .horizontal) {
                 Text("Good morning, \(name)")
-                    .font(Theme.display).foregroundColor(Theme.text)
+                    .font(greetingFont).foregroundColor(Theme.text)
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Good morning,")
@@ -76,7 +84,7 @@ struct MorningDebriefView: View {
                     Text(name)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .font(Theme.display).foregroundColor(Theme.text)
+                .font(greetingFont).foregroundColor(Theme.text)
                 // One spoken label. `.combine` would join the two lines with its own ", ",
                 // reading "Good morning,, maya_f".
                 .accessibilityElement(children: .ignore)

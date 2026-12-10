@@ -102,4 +102,22 @@ final class MorningDebriefXLTests: XCTestCase {
         XCTAssertEqual(MorningDebriefView.greetingLabel(name: ""), "Good morning")
         XCTAssertFalse(MorningDebriefView.greetingLabel(name: "maya_f").contains(",,"))
     }
+
+    /// At AX3 the display face split "Good morning," into one word per line; the greeting
+    /// steps down to the title face at the accessibility sizes only.
+    func testGreetingStepsDownToTitleFontAtAccessibilitySizes() {
+        XCTAssertFalse(MorningDebriefView.greetingUsesTitleFont(at: .large))
+        XCTAssertFalse(MorningDebriefView.greetingUsesTitleFont(at: .xxxLarge))
+        XCTAssertTrue(MorningDebriefView.greetingUsesTitleFont(at: .accessibility1))
+        XCTAssertTrue(MorningDebriefView.greetingUsesTitleFont(at: .accessibility5))
+    }
+
+    /// "Good morning," must fit on one line in the title face at AX5 on the narrowest phone
+    /// width (375pt minus the screen's 24pt margins).
+    func testGoodMorningFitsOneLineAtAX5() {
+        let host = UIHostingController(rootView: Text("Good morning,").font(Theme.title)
+            .environment(\.dynamicTypeSize, .accessibility5))
+        let size = host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        XCTAssertLessThanOrEqual(size.width, 375 - 48, "\"Good morning,\" is \(size.width)pt wide at AX5")
+    }
 }

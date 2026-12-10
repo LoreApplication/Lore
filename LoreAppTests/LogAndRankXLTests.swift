@@ -28,14 +28,27 @@ final class LogAndRankXLTests: XCTestCase {
         return XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
     }
 
-    /// "Rank this night" covered the helper text at XL and the second stop's photo tile at
-    /// normal text. The form now scrolls in a view that stops above the button.
+    /// "Rank this night" covered the second stop's photo tile at normal text. At standard sizes
+    /// the form scrolls in a view that stops above the button's bar.
     func testRankButtonNeverCoversContent() {
         for withStops in [true, false] {
-            for size in [DynamicTypeSize.large, .accessibility3] {
-                XLLayoutProbe.assertButtonsBelowScroll(logNight(stops: withStops), size: size,
-                                                       "stops: \(withStops), \(size)")
+            XLLayoutProbe.assertButtonsBelowScroll(logNight(stops: withStops), size: .large,
+                                                   "stops: \(withStops), large")
+        }
+    }
+
+    /// At XL a pinned "Rank this night" bar cut the helper line. At accessibility sizes the
+    /// button now follows the form inside the scroll view (ScreenWithActions), so nothing is
+    /// pinned: the scroll view runs to the bottom of the page.
+    func testRankButtonScrollsWithTheFormAtXL() {
+        for withStops in [true, false] {
+            guard let main = XLLayoutProbe.scrollViews(logNight(stops: withStops), size: .accessibility3).first else {
+                XCTFail("stops: \(withStops): no scroll view")
+                continue
             }
+            let pageBottom = XLLayoutProbe.phone.height - XLLayoutProbe.pagePadding
+            XCTAssertEqual(main.frame.maxY, pageBottom, accuracy: 1,
+                           "stops: \(withStops): something is pinned under the form (\(main.frame))")
         }
     }
 
@@ -64,6 +77,40 @@ final class LogAndRankXLTests: XCTestCase {
         }
         XLLayoutProbe.assertButtonsBelowScroll(XLLayoutProbe.flowPage(view), size: .accessibility3,
                                                buttonArea: 30, "rank-compare at XL")
+    }
+
+    /// Round 4: at XL only one card showed; the second was off screen. At accessibility sizes the
+    /// cards are compact (title and date line), so on a 393x852 phone at AX3 both fit with the
+    /// header and Undo / Skip / Too tough, with no scrolling.
+    func testBothCompareCardsFitOnOneScreenAtXL() {
+        XCTAssertTrue(CompareCardView.compactCards(at: .accessibility3))
+        XCTAssertFalse(CompareCardView.compactCards(at: .large))
+
+        let new = CardData(title: "Tacos and a long walk", sub: "Dec 6, 2026 · with Sam", isNight: true,
+                           stops: [("Los Tacos No. 1", .dinner, false), ("Dante", .drinks, true)])
+        let old = CardData(title: "Rooftop Fridays", sub: "Nov 21, 2026", isNight: true,
+                           stops: [("Westlight", .drinks, false)])
+        let screen = VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: "How did it stack up?", sub: "Now the night as a whole", onClose: {})
+            ProgressDots(done: 2, total: 3).padding(.bottom, Theme.spaceLG)
+            CompareCardView(newCard: new, oppCard: old, canUndo: true, onChoose: { _ in })
+        }
+        // The phone's safe areas (59pt status bar, 34pt home indicator), which a test window lacks.
+        let page = XLLayoutProbe.flowPage(screen).padding(.top, 59).padding(.bottom, 34)
+        guard let cards = XLLayoutProbe.scrollViews(page, size: .accessibility3).first else {
+            return XCTFail("no scroll view around the compare cards")
+        }
+        XCTAssertLessThanOrEqual(cards.contentHeight, cards.frame.height + 1,
+                                 "the two cards don't both fit on screen at AX3 (\(cards))")
+    }
+
+    /// Round 4: at XL the "…a night is more than its parts." tip pushed the first option below
+    /// the fold. At accessibility sizes it goes under the options; at standard sizes it stays above.
+    func testTriageTipMovesBelowOptionsAtXL() {
+        XCTAssertTrue(TriageCardView.hintBelowOptions(at: .accessibility1))
+        XCTAssertTrue(TriageCardView.hintBelowOptions(at: .accessibility3))
+        XCTAssertFalse(TriageCardView.hintBelowOptions(at: .large))
+        XCTAssertFalse(TriageCardView.hintBelowOptions(at: .xxxLarge))
     }
 
     // MARK: One date format

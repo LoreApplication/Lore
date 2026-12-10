@@ -176,17 +176,38 @@ struct RequestPill: View {
     var disabled = false
     let action: () -> Void
 
+    /// The label ink. The quiet pill uses `text`, not `textSecondary`: on the `border` fill
+    /// `textSecondary` is only about 4.1:1 in light mode and reads faint in dark.
+    static func foreground(filled: Bool) -> Color { filled ? Theme.onAccent : Theme.text }
+    static func fill(filled: Bool) -> Color { filled ? Theme.accent : Theme.border }
+
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(filled ? Theme.onAccent : Theme.textSecondary)
+                .foregroundColor(Self.foreground(filled: filled))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(filled ? Theme.accent : Theme.border)
+                .background(Self.fill(filled: filled))
                 .cornerRadius(Theme.radiusLG)
                 .fixedSize()
         }
         .disabled(disabled)
+    }
+}
+
+/// A username or email address that wraps at "_", ".", "@" when it has to, with no hyphen
+/// and nothing cut off (`TextBreaks.wrappable`). VoiceOver reads the plain text.
+/// Set the font and color on it as on a `Text`.
+struct WrappingText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(verbatim: TextBreaks.wrappable(text))
+            .allowsTightening(true)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(Text(verbatim: text))
     }
 }
 
@@ -416,6 +437,7 @@ struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
     @State private var confirmUnfollow = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(ref: FriendRef) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref))
@@ -456,7 +478,8 @@ struct FriendProfileView: View {
             .padding(18)
         }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(model.username.isEmpty ? "Profile" : "@\(model.username)")
+        // No title: the header already shows the name and @username, as your own Profile
+        // does. A "@username" title as well repeated it (and was clipped at the top).
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
         .confirmationDialog("Unfollow @\(model.username)?", isPresented: $confirmUnfollow,
@@ -469,30 +492,38 @@ struct FriendProfileView: View {
 
     // MARK: Header
 
+    /// Avatar, name and Follow in one row. At the accessibility sizes they stack, so a long
+    /// name gets the full width instead of wrapping a word per line beside the pill.
     private var header: some View {
-        HStack(spacing: Theme.spaceMD) {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
+        return layout {
             AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.shownName)
                     .font(Theme.title).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if !model.username.isEmpty {
-                    Text("@\(model.username)")
+                    WrappingText("@\(model.username)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 if model.isPrivate {
                     HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "lock").font(Theme.caption)
                         Text("Private account").font(Theme.caption)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundColor(Theme.textSecondary)
                 }
             }
-            Spacer(minLength: Theme.spaceSM)
+            if !large { Spacer(minLength: Theme.spaceSM) }
             if !model.isMe && model.profile != nil {
                 FollowPill(state: model.state, busy: model.busy) { followTapped() }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func followTapped() {
@@ -513,19 +544,26 @@ struct FriendProfileView: View {
             Text("\(model.shownName) asked to follow you.")
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Theme.spaceSM) {
-                RequestPill(title: "Accept", filled: true, disabled: model.busy) {
-                    Task { await model.acceptTheirRequest() }
-                }
-                RequestPill(title: "Decline", disabled: model.busy) {
-                    Task { await model.declineTheirRequest() }
-                }
+            // Side by side, or one under the other if both don't fit at a large text size.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) { requestAnswers }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) { requestAnswers }
             }
         }
         .padding(Theme.spaceLG)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
+    }
+
+    @ViewBuilder
+    private var requestAnswers: some View {
+        RequestPill(title: "Accept", filled: true, disabled: model.busy) {
+            Task { await model.acceptTheirRequest() }
+        }
+        RequestPill(title: "Decline", disabled: model.busy) {
+            Task { await model.declineTheirRequest() }
+        }
     }
 
     // MARK: Nights
@@ -564,6 +602,7 @@ struct FriendProfileView: View {
                     } else if model.loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                             .font(Theme.caption)
+                            .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
                     }
                 }

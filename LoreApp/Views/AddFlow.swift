@@ -80,39 +80,37 @@ struct LogNightView: View {
     }
 
     var body: some View {
-        // The form scrolls above "Rank this night". The button is drawn under the scroll view, not
-        // on top of it, so it never covers a stop, a photo or the helper text at any text size.
-        VStack(spacing: Theme.spaceSM) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: "New night out", onClose: onClose)
+        // Standard text: the form scrolls above "Rank this night", which sits in a bar with a
+        // hairline, so it never covers a stop or a photo. Accessibility text: the button follows
+        // the form inside the scroll view, so the helper text is never cut by a pinned bar.
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                StepHeader(title: "New night out", onClose: onClose)
 
-                    dateRow
+                dateRow
 
-                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                        FieldLabel(label: "Name the night (optional)")
-                        AppTextField(placeholder: "e.g. Tacos and a long walk", text: $flow.title, wraps: true)
-                    }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    FieldLabel(label: "Name the night (optional)")
+                    AppTextField(placeholder: "e.g. Tacos and a long walk", text: $flow.title, wraps: true)
+                }
 
-                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                        FieldLabel(label: "Stops")
-                        StopSearchField(stops: $flow.stops)
-                        if flow.stops.isEmpty {
-                            Text("Search each place the night took you.")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text("Star the stop that made the night. Times reorder the list.")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            TimelineSection(stops: $flow.stops)
-                        }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    FieldLabel(label: "Stops")
+                    StopSearchField(stops: $flow.stops)
+                    if flow.stops.isEmpty {
+                        Text("Search each place the night took you.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("Star the stop that made the night. Times reorder the list.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        TimelineSection(stops: $flow.stops)
                     }
                 }
-                .padding(.bottom, Theme.spaceLG)
             }
-            .scrollDismissesKeyboard(.interactively)
-
+            .padding(.bottom, Theme.spaceLG)
+        } actions: {
             PrimaryButton(title: "Rank this night →", disabled: !ready) {
                 // A night name is one line: no newline is ever saved (see `singleLineText`).
                 flow.title = singleLineText(flow.title)
@@ -122,6 +120,7 @@ struct LogNightView: View {
                 flow.phase = "rank"
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .onAppear {
             if let prefill = auth.prefillNightDate {
@@ -142,6 +141,8 @@ struct LogNightView: View {
             if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
             // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
             DatePillLabel(text: formatDateLabelLong(flow.date), fullWidth: typeSize.isAccessibilitySize)
+                // VoiceOver reads the picker ("When, Dec 6, 2026"), not the date twice.
+                .accessibilityHidden(true)
                 .overlay(
                     DatePicker("When", selection: Binding(
                         get: { isoDate(flow.date) ?? Date() },
@@ -149,9 +150,19 @@ struct LogNightView: View {
                     ), in: ...Date(), displayedComponents: .date)
                     .labelsHidden()
                     .datePickerStyle(.compact)
-                    .opacity(0.02)
+                    .modifier(InvisibleButTappable())
                 )
         }
+    }
+}
+
+/// Hides a control that sits on top of its own visible label (the date pill's picker) while it
+/// still takes taps and VoiceOver focus. A low opacity alone left a faint second copy of the date
+/// showing (at XL text the picker's text is bigger and sits off the pill's label), so its colors
+/// are multiplied to clear. The opacity stays above UIKit's 0.01 hit-test cutoff.
+struct InvisibleButTappable: ViewModifier {
+    func body(content: Content) -> some View {
+        content.colorMultiply(.clear).opacity(0.011)
     }
 }
 

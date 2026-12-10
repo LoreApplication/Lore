@@ -14,11 +14,17 @@ enum Theme {
 
     // Hairlines.
     static let border = adaptive(0xE3DBD1, 0x322C28)
+    /// Text-field outline. Darker than `border` so a field's edge passes 3:1 (WCAG 1.4.11)
+    /// against both `surface` and `background`.
+    static let fieldBorder = adaptive(0x8F8882, 0x6A645F)
 
     // The add button, links, and other actions. One hue.
+    // Assets.xcassets/AccentColor holds the same two values: it is the app's default tint, so
+    // system controls (bordered buttons, menu pickers) that no `.tint` reaches aren't iOS blue.
     static let accent = adaptive(0xC23B56, 0xF2A8B4)
     static let onAccent = adaptive(0xFFF8F6, 0x1A1614)
-    static let accentWash = adaptive(0xF8E6EA, 0x3C242A)
+    // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
+    static let accentWash = adaptive(0xFBEEF1, 0x3C242A)
 
     // Loved / Fine / Meh. Not used for buttons or links.
     static let loved = adaptive(0x1F6B45, 0x8FCBAA)
@@ -35,6 +41,35 @@ enum Theme {
     static let body = Font.system(.body)
     static let caption = Font.system(.caption, weight: .medium)
     static let score = Font.system(.title, design: .serif, weight: .semibold)
+
+    /// `body` for a text field, sized for `size` (the view's `dynamicTypeSize`). A TextField is
+    /// drawn by UIKit, which sizes `.body` from the window's text size rather than SwiftUI's
+    /// `dynamicTypeSize`, so its text and placeholder could stay at the standard size while the
+    /// screen around them grew. A UIFont built for the environment's size always matches.
+    static func fieldBody(at size: DynamicTypeSize) -> Font {
+        Font(UIFont.preferredFont(forTextStyle: .body,
+                                  compatibleWith: UITraitCollection(preferredContentSizeCategory:
+                                                                        contentSizeCategory(size))))
+    }
+
+    /// UIKit's name for a Dynamic Type size.
+    static func contentSizeCategory(_ size: DynamicTypeSize) -> UIContentSizeCategory {
+        switch size {
+        case .xSmall: return .extraSmall
+        case .small: return .small
+        case .medium: return .medium
+        case .large: return .large
+        case .xLarge: return .extraLarge
+        case .xxLarge: return .extraExtraLarge
+        case .xxxLarge: return .extraExtraExtraLarge
+        case .accessibility1: return .accessibilityMedium
+        case .accessibility2: return .accessibilityLarge
+        case .accessibility3: return .accessibilityExtraLarge
+        case .accessibility4: return .accessibilityExtraExtraLarge
+        case .accessibility5: return .accessibilityExtraExtraExtraLarge
+        @unknown default: return .large
+        }
+    }
 
     static let spaceXS: CGFloat = 4
     static let spaceSM: CGFloat = 8

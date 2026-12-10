@@ -179,8 +179,8 @@ private struct TimelineStopCard: View {
                             Spacer(minLength: 4)
                             Button(action: onRerank) {
                                 HStack(spacing: 4) {
-                                    Image(systemName: "arrow.up.arrow.down").font(.system(size: 10, weight: .semibold))
-                                    Text("Re-rank").font(.system(size: 11.5, weight: .semibold))
+                                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption.weight(.semibold))
+                                    Text("Re-rank").font(Theme.caption.weight(.semibold))
                                 }
                                 .foregroundColor(Theme.accent)
                                 .padding(.horizontal, 10).padding(.vertical, 4)

@@ -73,36 +73,21 @@ struct LogNightView: View {
     var onClose: () -> Void
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     @State private var photosLoading = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var ready: Bool {
         !flow.stops.isEmpty && !flow.stops.contains(where: { $0.pending }) && !photosLoading
     }
 
     var body: some View {
-        ScrollView {
+        // The form scrolls above "Rank this night". The button is drawn under the scroll view, not
+        // on top of it, so it never covers a stop, a photo or the helper text at any text size.
+        VStack(spacing: Theme.spaceSM) {
+            ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: "New night out", onClose: onClose)
 
-                    HStack(alignment: .center, spacing: Theme.spaceSM) {
-                        FieldLabel(label: "When")
-                        Spacer(minLength: Theme.spaceSM)
-                        // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
-                        Text(formatDateLabelLong(flow.date))
-                            .font(Theme.body).foregroundColor(Theme.text)
-                            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-                            .background(Theme.surface)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                            .overlay(
-                                DatePicker("When", selection: Binding(
-                                    get: { isoDate(flow.date) ?? Date() },
-                                    set: { flow.date = isoString($0) }
-                                ), in: ...Date(), displayedComponents: .date)
-                                .labelsHidden()
-                                .datePickerStyle(.compact)
-                                .opacity(0.02)
-                            )
-                    }
+                    dateRow
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Name the night (optional)")
@@ -115,18 +100,19 @@ struct LogNightView: View {
                         if flow.stops.isEmpty {
                             Text("Search each place the night took you.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         } else {
                             Text("Star the stop that made the night. Times reorder the list.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                             TimelineSection(stops: $flow.stops)
                         }
                     }
                 }
-                // Room under the last card so the pinned button never covers it.
-                .padding(.bottom, Theme.spaceXL)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+                .padding(.bottom, Theme.spaceLG)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
             PrimaryButton(title: "Rank this night →", disabled: !ready) {
                 // A night name is one line: no newline is ever saved (see `singleLineText`).
                 flow.title = singleLineText(flow.title)
@@ -135,7 +121,6 @@ struct LogNightView: View {
                 }
                 flow.phase = "rank"
             }
-            .background(Theme.background)
         }
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .onAppear {
@@ -144,6 +129,47 @@ struct LogNightView: View {
                 auth.prefillNightDate = nil
             }
         }
+    }
+
+    /// "When" and the date pill on one row; at accessibility text sizes the pill gets a full-width
+    /// row under the label, so it stays one line instead of wrapping into a tall oval.
+    private var dateRow: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
+        return layout {
+            FieldLabel(label: "When")
+            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+            // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
+            DatePillLabel(text: formatDateLabelLong(flow.date), fullWidth: typeSize.isAccessibilitySize)
+                .overlay(
+                    DatePicker("When", selection: Binding(
+                        get: { isoDate(flow.date) ?? Date() },
+                        set: { flow.date = isoString($0) }
+                    ), in: ...Date(), displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .opacity(0.02)
+                )
+        }
+    }
+}
+
+/// The date pill's label ("Dec 6, 2026"): one line at any text size, scaling down a little
+/// before it would wrap. `fullWidth` stretches it across its row.
+struct DatePillLabel: View {
+    let text: String
+    var fullWidth: Bool = false
+
+    var body: some View {
+        Text(text)
+            .font(Theme.body).foregroundColor(Theme.text)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+            .background(Theme.surface)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
     }
 }
 

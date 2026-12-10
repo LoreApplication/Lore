@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import LoreCore
 @testable import LoreApp
 
 /// The XL check catches each kind of problem it claims to: each test draws a layout with one
@@ -89,6 +90,24 @@ final class XLScreenCheckTests: XCTestCase {
             .accessibilityLabel("Frame 1 is empty")
         let problems = XLScreenCheck.check(column(spoken)).problems
         XCTAssertFalse(problems.contains { $0.contains("one word per line") || $0.contains("mid-word") }, "\(problems)")
+    }
+
+    /// A text field's placeholder is checked in the field's font at the field's width, by the
+    /// same rules as Text: at AX3 "you@example.com" doesn't fit a ~340pt field (316pt inside its
+    /// padding) and breaks inside the address (Ben's "you@example. / com" on Login); the shorter
+    /// "you@email.com" fits on one line.
+    func testFindsAPlaceholderBrokenMidWord() {
+        func field(_ placeholder: String) -> some View {
+            AppTextField(placeholder: TextBreaks.wrappable(placeholder), text: .constant(""))
+                .frame(width: 340)
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Theme.background)
+        }
+        let long = XLScreenCheck.check(field("you@example.com")).problems
+        XCTAssertTrue(long.contains { $0.hasPrefix("placeholder") && $0.contains("mid-word") }, "\(long)")
+        let short = XLScreenCheck.check(field("you@email.com")).problems
+        XCTAssertFalse(short.contains { $0.hasPrefix("placeholder") }, "\(short)")
     }
 
     func testFindsAWordBrokenMidWord() {

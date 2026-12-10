@@ -156,6 +156,10 @@ enum XLScreenCheck {
         for e in found where e.drawsItsLabel {
             problems += TextWrap.problems(label: e.label, frame: e.frame)
         }
+        // Empty text fields: their placeholder, in the field's font at the field's width.
+        for field in placeholderFields(in: root, window: window, elements: found) {
+            problems += TextWrap.placeholderProblems(field.text, width: field.width, font: field.font)
+        }
 
         // UILabels that need more room than they have.
         func scanLabels(_ view: UIView) {
@@ -207,6 +211,62 @@ enum XLScreenCheck {
         let root = host.view ?? window
         return Self.elements(in: root, scrollFrames: scrollViews(in: root, window: window).map(\.frame))
             .filter { $0.drawsItsLabel && TextWrap.identify(label: $0.label, frame: $0.frame) != nil }.count
+    }
+
+    // MARK: Text field placeholders
+
+    /// An empty text field's placeholder as drawn: its text, the width it wraps in and the font.
+    struct PlaceholderField {
+        let text: String
+        let width: CGFloat
+        let font: UIFont
+        let frame: CGRect
+    }
+
+    /// Empty, on-screen text fields (UITextField and UITextView under SwiftUI's TextField) and
+    /// their placeholders. The placeholder is UIKit's own when the field has one. A field with an
+    /// empty prompt (AppTextField draws its placeholder as a SwiftUI Text the width of the field,
+    /// hidden from VoiceOver) gets it from the field's accessibility label, which AppTextField sets
+    /// to the placeholder unless the caller passes its own `label:`. The width is the field's
+    /// width; the font is the field's font, which the placeholder Text shares.
+    static func placeholderFields(in root: UIView, window: UIWindow, elements: [Element]) -> [PlaceholderField] {
+        var out: [PlaceholderField] = []
+        let bounds = window.bounds
+        func visit(_ v: UIView) {
+            guard !v.isHidden, v.alpha > 0.01 else { return }
+            var text: String? = nil
+            var font: UIFont? = nil
+            var system: String? = nil
+            if let field = v as? UITextField {
+                text = field.text
+                font = field.font
+                system = field.attributedPlaceholder?.string ?? field.placeholder
+            } else if let view = v as? UITextView, view.isEditable {
+                text = view.text
+                font = view.font
+            }
+            if let font, (text ?? "").isEmpty, v.bounds.width > 20 {
+                let frame = v.convert(v.bounds, to: window)
+                if frame.maxY > 0, frame.minY < bounds.height {
+                    let fromLabel = (v.accessibilityLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let fromElement = elements.first { e in
+                        !e.drawsItsLabel && frame.insetBy(dx: -2, dy: -2).contains(CGPoint(x: e.frame.midX, y: e.frame.midY))
+                    }?.label ?? ""
+                    let placeholder = [system ?? "", fromLabel, fromElement].first { !$0.isEmpty } ?? ""
+                    var width = v.bounds.width
+                    if let view = v as? UITextView {
+                        width -= view.textContainerInset.left + view.textContainerInset.right
+                            + 2 * view.textContainer.lineFragmentPadding
+                    }
+                    if !placeholder.isEmpty {
+                        out.append(PlaceholderField(text: placeholder, width: width, font: font, frame: frame))
+                    }
+                }
+            }
+            v.subviews.forEach(visit)
+        }
+        visit(root)
+        return out
     }
 
     // MARK: Scroll views
@@ -494,8 +554,31 @@ enum TextWrap {
     static func problems(label: String, frame: CGRect) -> [String] {
         let words = label.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty, frame.width > 4, let found = identify(label: label, frame: frame) else { return [] }
+        return problems(label: label, width: frame.width, found: found)
+    }
+
+    /// The same checks for an empty text field's placeholder, laid out in the field's `font` at
+    /// the field's `width` (the placeholder wraps there). Problems start with "placeholder".
+    static func placeholderProblems(_ placeholder: String, width: CGFloat, font: UIFont) -> [String] {
+        let label = placeholder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty, width > 4 else { return [] }
+        let entry = (name: "field font \(font.fontName) \(Int(font.pointSize.rounded()))pt",
+                     font: Font(font as CTFont))
+        let lh = lineHeight(entry)
+        guard lh > 1 else { return [] }
+        let laid = measure(label, entry.font, width: width)
+        let lines = max(1, Int((laid.height / lh).rounded()))
+        let shown = label.replacingOccurrences(of: "\u{200B}", with: "")
+        return problems(label: label, width: width, found: (entry: entry, lines: lines))
+            .map { "placeholder \"\(shown.prefix(40))\" in a \(Int(width))pt field: \($0)" }
+    }
+
+    /// (c) and (d) for `label` laid out in `found.lines` lines of `found.entry` at `width`.
+    private static func problems(label: String, width: CGFloat,
+                                 found: (entry: (name: String, font: Font), lines: Int)) -> [String] {
+        let words = label.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return [] }
         var problems: [String] = []
-        let width = frame.width
         let lh = lineHeight(found.entry)
         // One word per line, when the column squeezed it: at the page's full width it would take
         // fewer lines. A label whose words are simply too long for the phone isn't flagged here.

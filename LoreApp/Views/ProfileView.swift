@@ -23,7 +23,6 @@ struct ProfileView: View {
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let nights = history.nights(with: model)
@@ -359,8 +358,7 @@ struct ProfileView: View {
                 + (isCurrent ? " so far" : "")
         let showsSpinner = yearCardShowsSpinner(isFirstLoad: history.isFirstLoad, nightCount: review.stats.nightCount)
         return Button(action: { showYear = true }) {
-            YearCardLabel(title: "\(String(year)) in review", summary: summary, showsSpinner: showsSpinner,
-                          stacked: yearCardStacks(at: dynamicTypeSize))
+            YearCardLabel(title: "\(String(year)) in review", summary: summary, showsSpinner: showsSpinner)
         }
         .buttonStyle(.plain)
         .padding(.top, 10)
@@ -753,13 +751,26 @@ func yearCardStacks(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
 
+/// Which layout the year card drew (true: column). Only tests read it.
+struct YearCardStackedKey: PreferenceKey {
+    static let defaultValue: Bool? = nil
+    static func reduce(value: inout Bool?, nextValue: () -> Bool?) { value = nextValue() ?? value }
+}
+
 /// The year-in-review card's contents. Row layout at normal sizes; at accessibility sizes a column
 /// where the title, summary and "See it →" each get the card's full width and grow to any height.
+///
+/// It reads the text size from its own environment, like `StatTileRow`. It used to be handed
+/// `stacked` by ProfileView, read from ProfileView's environment: wherever the card was built
+/// outside ProfileView's own body (the Profile screenshot fixture builds it from a bare
+/// `ProfileView` value), that read gave the default size, so the card stayed a row at XL.
 struct YearCardLabel: View {
     let title: String
     let summary: String
     let showsSpinner: Bool
-    let stacked: Bool
+    @Environment(\.dynamicTypeSize) private var size
+
+    private var stacked: Bool { yearCardStacks(at: size) }
 
     var body: some View {
         Group {
@@ -787,6 +798,7 @@ struct YearCardLabel: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .preference(key: YearCardStackedKey.self, value: stacked)
     }
 
     private var icon: some View {

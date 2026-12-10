@@ -142,7 +142,7 @@ final class AppModel: ObservableObject {
     /// Sets who a just-logged night was with, and tags friends on it. The local night changes
     /// right away; the server writes run once the night's first save lands (or now, if it has).
     func addPeople(nightId: String, person: String, friends: [SBFriend]) {
-        let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
+        let who = singleLineText(person)
         guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
         var next = db
         if !who.isEmpty { next.evenings[nightId]?.person = who }
@@ -309,6 +309,9 @@ final class AppModel: ObservableObject {
             return a.offset < b.offset
         }.map { $0.element }
 
+        // Both are one-line values: no newline is ever kept or saved (see `singleLineText`).
+        let title = singleLineText(title)
+        let person = singleLineText(person)
         next.evenings[eveningId]?.title = title
         next.evenings[eveningId]?.person = person
         next.evenings[eveningId]?.date = date

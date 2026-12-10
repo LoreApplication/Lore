@@ -141,7 +141,7 @@ struct AppTextField: View {
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        // The title stays the field's VoiceOver label; the visible placeholder is drawn below.
+        // The visible placeholder is drawn below; VoiceOver reads `label`, else the placeholder.
         TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
             .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
             .lineLimit(wraps ? 1...3 : 1...1)

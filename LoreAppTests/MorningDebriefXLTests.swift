@@ -94,4 +94,12 @@ final class MorningDebriefXLTests: XCTestCase {
             .sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
         XCTAssertGreaterThan(xl.height, standard.height * 1.5)
     }
+
+    /// The two-line greeting is one VoiceOver element. Its label must read naturally,
+    /// without the doubled comma `.combine` produced ("Good morning,, maya_f").
+    func testGreetingLabelHasOneComma() {
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: "maya_f"), "Good morning, maya_f")
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: ""), "Good morning")
+        XCTAssertFalse(MorningDebriefView.greetingLabel(name: "maya_f").contains(",,"))
+    }
 }

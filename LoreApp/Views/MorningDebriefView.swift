@@ -51,6 +51,11 @@ struct MorningDebriefView: View {
         }
     }
 
+    /// What VoiceOver reads for the greeting, however it's laid out.
+    static func greetingLabel(name: String) -> String {
+        name.isEmpty ? "Good morning" : "Good morning, \(name)"
+    }
+
     /// "Good morning, maya_f" on one line when it fits. Otherwise the name gets its own line,
     /// so a long name wraps by itself instead of cutting the greeting off.
     @ViewBuilder
@@ -64,6 +69,7 @@ struct MorningDebriefView: View {
             ViewThatFits(in: .horizontal) {
                 Text("Good morning, \(name)")
                     .font(Theme.display).foregroundColor(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Good morning,")
                         .fixedSize(horizontal: false, vertical: true)
@@ -71,7 +77,11 @@ struct MorningDebriefView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(Theme.display).foregroundColor(Theme.text)
-                .accessibilityElement(children: .combine)
+                // One spoken label. `.combine` would join the two lines with its own ", ",
+                // reading "Good morning,, maya_f".
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
+                .accessibilityAddTraits(.isHeader)
             }
         }
     }

@@ -165,6 +165,37 @@ enum XLScreenCheck {
         return Self.elements(in: root, scrollFrames: scrollViews(in: root, window: window).map(\.frame)).count
     }
 
+    /// Draws `view` at accessibility XL text in a phone-sized window (as `ScreenSnapshotTests`
+    /// does) and returns what the checks find, with the picture. For the checks' own tests.
+    static func check<V: View>(_ view: V, height: CGFloat = XLLayoutProbe.phone.height)
+        -> (problems: [String], image: UIImage) {
+        enableAccessibility()
+        let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, .accessibility3)))
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = CGRect(x: 0, y: 0, width: XLLayoutProbe.phone.width, height: height)
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let found = problems(in: window, host: host)
+        window.isHidden = true
+        window.rootViewController = nil
+        return (found, image)
+    }
+
+    /// How many of the screen's accessibility elements are plain text whose font the text checks
+    /// could identify (and so check), for the report.
+    static func textChecked(in window: UIWindow, host: UIViewController) -> Int {
+        let root = host.view ?? window
+        return Self.elements(in: root, scrollFrames: scrollViews(in: root, window: window).map(\.frame))
+            .filter { TextWrap.identify(label: $0.label, frame: $0.frame) != nil }.count
+    }
+
     // MARK: Scroll views
 
     struct ScrollInfo {

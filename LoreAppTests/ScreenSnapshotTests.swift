@@ -108,17 +108,19 @@ final class ScreenSnapshotTests: XCTestCase {
             // Checked before the window is torn down.
             var problems: [String] = []
             var elementCount = 0
+            var textChecked = 0
             if v.name == "xl" {
                 problems = XLScreenCheck.problems(in: window, host: host)
                     .filter { problem in !(Self.xlKnown[name] ?? []).contains { problem.contains($0) } }
                 elementCount = XLScreenCheck.elementCount(in: window, host: host)
+                textChecked = XLScreenCheck.textChecked(in: window, host: host)
             }
             window.isHidden = true
             window.rootViewController = nil
             XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(10).joined(separator: "; "))
 
             let blank = XLScreenCheck.blankFraction(image)
-            print("XLREPORT \(name)-\(v.name) height=\(Int(windowHeight)) elements=\(elementCount) "
+            print("XLREPORT \(name)-\(v.name) height=\(Int(windowHeight)) elements=\(elementCount) text=\(textChecked) "
                   + "blank=\(Int(blank * 100))% problems=\(problems.count)")
             for p in problems { print("XLREPORT   \(name)-\(v.name): \(p)") }
             if Self.blankByDesign[name] == nil {

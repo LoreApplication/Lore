@@ -443,7 +443,7 @@ struct FeedPostCard: View {
                     ProfileLink(ref: authorRef) {
                         VStack(alignment: .leading, spacing: 1) {
                             (Text(post.who).fontWeight(.bold) +
-                             Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
+                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
                                 .font(Theme.body).foregroundColor(Theme.text)
                                 .multilineTextAlignment(.leading)
                             Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)

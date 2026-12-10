@@ -232,13 +232,21 @@ struct NotificationPrompt: View {
         self.dismissible = dismissible
     }
 
+    static let bodyCopy = "Hear when a friend logs a night or tags you in one, and get a nudge the morning after a night out."
+    static let footerCopy = "Only about people you follow, and your own nights."
+    /// The body and footer copy. A Theme text style, so it follows Dynamic Type (tests check it scales).
+    static let textFont = Theme.caption
+    /// The two buttons' labels. Also a Theme text style.
+    static let buttonFont = Theme.caption.weight(.semibold)
+
     var body: some View {
         if push.status == .notDetermined && !(dismissible && dismissed) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "bell").font(.system(size: 15)).foregroundColor(Theme.accent)
-                    Text("Hear when a friend logs a night or tags you in one, and get a nudge the morning after a night out.")
-                        .font(.system(size: 13.5)).foregroundColor(Theme.text)
+                    Image(systemName: "bell").font(Theme.body).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(Self.bodyCopy)
+                        .font(Self.textFont).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // Side by side when they fit; stacked, with a full-width pill that wraps
@@ -254,8 +262,9 @@ struct NotificationPrompt: View {
                         notNowButton
                     }
                 }
-                Text("Only about people you follow, and your own nights.")
-                    .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                Text(Self.footerCopy)
+                    .font(Self.textFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -270,7 +279,7 @@ struct NotificationPrompt: View {
             Task { await push.requestPermission() }
         } label: {
             Text("Turn on notifications")
-                .font(.system(.footnote, weight: .semibold)).foregroundColor(Theme.onAccent)
+                .font(Self.buttonFont).foregroundColor(Theme.onAccent)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: fullWidth ? .infinity : nil)
@@ -285,7 +294,7 @@ struct NotificationPrompt: View {
                 dismissed = true
             } label: {
                 Text("Not now")
-                    .font(.system(.footnote, weight: .semibold)).foregroundColor(Theme.textSecondary)
+                    .font(Self.buttonFont).foregroundColor(Theme.textSecondary)
                     .padding(.vertical, 6)
             }
         }

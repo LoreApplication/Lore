@@ -46,7 +46,7 @@ final class CompareAnonymousTests: XCTestCase {
 
     func testNoVerdictLineForAnAnonymousSide() {
         XCTAssertEqual(compareVerdicts([me, mollie, sam, .anonymous]),
-                       ["You liked it more than Mollie did.", "Sam hasn't ranked yet."])
+                       ["Mollie liked it more than you did.", "Sam hasn't ranked yet."])
         XCTAssertEqual(compareVerdicts([mollie, .anonymous]), [], "no lines without your side")
     }
 

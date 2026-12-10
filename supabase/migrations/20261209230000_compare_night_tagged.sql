@@ -13,10 +13,10 @@
 -- or replace, same signature, same eight return columns, same grants.
 --
 -- It replaces #132's section 5 version of compare_night with one function that
--- has both PRs' rules. If 20261209214700 is ever run again AFTER this file, its
--- section 5 puts back its own version (no not-yet-ranked rows, no blocked-tag
--- checks): run this file again straight after, until #132's guard learns to
--- keep the combined version.
+-- has both PRs' rules. If 20261209214700 is run again AFTER this file, its
+-- section 5 sees this combined version (it has both 'not_ranked' and
+-- 'visibility') and keeps it, and its checklist item 9 says "ok (combined
+-- version ...)". Keep both words in this function's body for that check.
 --
 -- Who comes back, in this order
 --   1. The owner's row (is_owner true).
@@ -46,15 +46,19 @@
 --     night_tags write policies require tagged_by = auth.uid() on your own night).
 --   * Blocks with the caller: anyone the caller blocked, or who blocked the
 --     caller, is dropped from every group.
---   * Private accounts (friend_profiles, 20261208120000): every row that is
---     not the owner's and not the caller's own must pass
---     public.friend_profiles_can_view(user_id), the same rule RLS uses for
---     nights. So a private account the caller doesn't follow is not listed,
---     ranked or not. (Tightening: the earlier versions listed them.) The
---     owner's row is not filtered by this rule; see the PR.
+--   * Private accounts (friend_profiles, 20261208120000): every row, the
+--     owner's included, must be the caller's own or pass
+--     public.friend_profiles_can_view(user_id). That is exactly the rule RLS
+--     uses for nights (private_accounts_hide_nights: user_id = auth.uid() or
+--     friend_profiles_can_view(user_id)). So a private account the caller
+--     doesn't follow is not listed, ranked or not. That includes the night's
+--     owner: if the owner's account is private, a tagged friend who doesn't
+--     follow them gets no owner row (no bucket or rank), only the other rows.
+--     The owner looking at their own night, and the caller's own row, always
+--     pass. (Tightening: the earlier versions listed all of these.)
 --
--- Tests: supabase/tests/compare_night_tagged.sql (run with psql on a local
--- stack or a branch DB, never live).
+-- Tests: supabase/tests/compare_night_tagged.sql, pgTAP. Run it with
+-- `supabase test db` or pg_prove on a local stack or a branch DB, never live.
 
 begin;
 
@@ -174,8 +178,9 @@ as $$
       where (b.blocker_id = caller.uid and b.blocked_id = m.user_id)
          or (b.blocked_id = caller.uid and b.blocker_id = m.user_id)
     )
-    -- private accounts the caller doesn't follow (not the owner, not the caller)
-    and (m.is_owner or m.user_id = caller.uid or public.friend_profiles_can_view(m.user_id))
+    -- private accounts the caller doesn't follow, the owner included: the nights
+    -- rule (private_accounts_hide_nights). The caller's own row always passes.
+    and (m.user_id = caller.uid or public.friend_profiles_can_view(m.user_id))
   order by m.grp, m.is_owner desc,
            lower(coalesce(nullif(u.display_name, ''), u.username)), u.id;
 $$;

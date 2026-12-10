@@ -9,4 +9,11 @@ final class SearchCopyTests: XCTestCase {
             XCTAssertTrue(SearchCopy.hintTitle.contains(word), SearchCopy.hintTitle)
         }
     }
+
+    /// They then still read differently ("Search nights, people, places…" vs "Search nights,
+    /// people and places"). Both must be the exact same string.
+    func testFieldAndHintAreTheSameString() {
+        XCTAssertEqual(SearchCopy.placeholder, "Search nights, people and places")
+        XCTAssertEqual(SearchCopy.hintTitle, SearchCopy.placeholder)
+    }
 }

@@ -1,36 +1,57 @@
 -- supabase/tests/compare_night_tagged.sql
 --
--- Tests for public.compare_night after
--- supabase/migrations/20261209194955_compare_night_tagged.sql.
+-- Tests for public.compare_night as defined by
+-- supabase/migrations/20261209230000_compare_night_tagged.sql (which needs #132,
+-- 20261209214700_private_nights.sql, applied first).
 --
--- LOCAL STACK OR BRANCH DB ONLY, never live: it inserts throwaway users, nights, tags and
--- blocks, then ROLLBACK undoes everything. Run as postgres (the SQL editor's default):
+-- Run with psql on a local stack or a branch DB, not `supabase test db`: this is
+-- a plain SQL script, not pgTAP, so pg_prove would report it as failed. Never on
+-- live. Run as postgres:
 --   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/compare_night_tagged.sql
--- Any failure raises an exception; success ends with the notice
--- "compare_night_tagged: all checks passed".
+-- It inserts throwaway users, invites, nights, tags, follows and blocks, and the
+-- final ROLLBACK undoes all of it. Any failure raises "FAIL ..." and aborts; success
+-- ends with the notice "compare_night_tagged: all checks passed".
 --
--- People (fixed uuids so the script is repeatable):
---   a owner      tags b, c, d, e, f on night 1
---   b ranked     has a linked copy (night 2), tagged on the night and on a stop
---   c pending    tagged, no copy
---   d blocked    tagged, then blocked by the owner (a blocks d)
---   e cut-off    tagged, then blocked the owner (e blocks a); the tag is still in the table,
---                but RLS (blocks_hide_night_tags) hides it from everyone
---   f pending    tagged, no copy, name sorts before c's
---   g outsider   not tagged
---   h aardvark   ranked (night 3, saved after b's), name sorts before b's
+-- People (fixed uuids so the script is repeatable). a owns night 1 and tags
+-- everyone below except g.
+--   a owner     owns night 1 (public), night 8 (private) and night 9 (no tags)
+--   b ranked    copy: night 2. Tagged on the night and on a stop
+--   c pending   no copy. The main "other tagged friend" caller. c blocks l
+--   d blocked   copy: night 4. a blocks d, so d's tag is hidden by a block
+--   e cutoff    no copy. e blocks a, so e's tag is hidden by a block
+--   f another   no copy, name sorts before c's
+--   g outsider  not tagged
+--   h aardvark  copy: night 3, name sorts first
+--   i twice     two copies: night 5 (older, rank 7) and night 6 (newer, rank 1)
+--   j hidden    copy: night 7, private ("Only me")
+--   k locked    private account, copy: night 10. a follows k; c and j don't
+--   l muted     no copy. Blocked by c only (no block with the owner)
 
 begin;
 
+-- users_require_invite refuses a public.users row without an invites row for
+-- it, so the invites go in first (as in supabase/seed/perf_seed.sql).
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-00000000000a', 'owner@test.local'),
   ('00000000-0000-4000-a000-00000000000b', 'ranked@test.local'),
   ('00000000-0000-4000-a000-00000000000c', 'pending@test.local'),
   ('00000000-0000-4000-a000-00000000000d', 'blocked@test.local'),
   ('00000000-0000-4000-a000-00000000000e', 'cutoff@test.local'),
-  ('00000000-0000-4000-a000-00000000000f', 'pending2@test.local'),
+  ('00000000-0000-4000-a000-00000000000f', 'another@test.local'),
   ('00000000-0000-4000-a000-000000000010', 'outsider@test.local'),
-  ('00000000-0000-4000-a000-000000000011', 'ranked2@test.local');
+  ('00000000-0000-4000-a000-000000000011', 'aardvark@test.local'),
+  ('00000000-0000-4000-a000-000000000012', 'twice@test.local'),
+  ('00000000-0000-4000-a000-000000000013', 'hidden@test.local'),
+  ('00000000-0000-4000-a000-000000000014', 'locked@test.local'),
+  ('00000000-0000-4000-a000-000000000015', 'muted@test.local');
+
+insert into public.invites (id, inviter_id, invitee_id, code_used)
+select ('00000000-0000-4000-e000-' || right(u.id::text, 12))::uuid, null, u.id, 'COMPARE-TEST'
+from auth.users u
+where u.email like '%@test.local'
+  and u.id::text like '00000000-0000-4000-a000-%'
+  and not exists (select 1 from public.invites i where i.invitee_id = u.id);
+
 insert into public.users (id, username, display_name) values
   ('00000000-0000-4000-a000-00000000000a', 'test_owner', 'Owner'),
   ('00000000-0000-4000-a000-00000000000b', 'test_ranked', 'Ranked'),
@@ -39,100 +60,242 @@ insert into public.users (id, username, display_name) values
   ('00000000-0000-4000-a000-00000000000e', 'test_cutoff', 'Cutoff'),
   ('00000000-0000-4000-a000-00000000000f', 'test_another', 'Another'),
   ('00000000-0000-4000-a000-000000000010', 'test_outsider', 'Outsider'),
-  ('00000000-0000-4000-a000-000000000011', 'test_aardvark', 'Aardvark')
+  ('00000000-0000-4000-a000-000000000011', 'test_aardvark', 'Aardvark'),
+  ('00000000-0000-4000-a000-000000000012', 'test_twice', 'Twice'),
+  ('00000000-0000-4000-a000-000000000013', 'test_hidden', 'Hidden'),
+  ('00000000-0000-4000-a000-000000000014', 'test_locked', 'Locked'),
+  ('00000000-0000-4000-a000-000000000015', 'test_muted', 'Muted')
   on conflict (id) do nothing;   -- in case a trigger on auth.users already made them
-insert into public.nights (id, user_id, title, person, date, bucket, rank_index, tagged_from_night_id) values
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000a', 'Test night', '', now(), 'loved', 0, null),
-  ('00000000-0000-4000-b000-000000000002', '00000000-0000-4000-a000-00000000000b', 'Test night', '', now(), 'fine', 2,
-   '00000000-0000-4000-b000-000000000001'),
-  ('00000000-0000-4000-b000-000000000003', '00000000-0000-4000-a000-000000000011', 'Test night', '', now(), 'meh', 5,
-   '00000000-0000-4000-b000-000000000001');
+
+-- a follows k while k is still public, then k goes private (as postgres, which
+-- the is_private guard allows; the app uses set_account_private).
+insert into public.follows (follower_id, following_id) values
+  ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-000000000014');
+update public.users set is_private = true where id = '00000000-0000-4000-a000-000000000014';
+
+insert into public.nights (id, user_id, title, person, date, bucket, rank_index, tagged_from_night_id,
+                           visibility, created_at) values
+  -- a's nights
+  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000a', 'Test night', '', '2026-12-01', 'loved', 0, null, 'public',  now() - interval '9 days'),
+  ('00000000-0000-4000-b000-000000000008', '00000000-0000-4000-a000-00000000000a', 'Private', '', '2026-12-02', 'fine', 1, null, 'private', now() - interval '9 days'),
+  ('00000000-0000-4000-b000-000000000009', '00000000-0000-4000-a000-00000000000a', 'Alone',   '', '2026-12-03', 'meh',  2, null, 'public',  now() - interval '9 days'),
+  -- copies of night 1
+  ('00000000-0000-4000-b000-000000000002', '00000000-0000-4000-a000-00000000000b', 'Test night', '', '2026-12-01', 'fine',  2, '00000000-0000-4000-b000-000000000001', 'public',  now() - interval '5 days'),
+  ('00000000-0000-4000-b000-000000000003', '00000000-0000-4000-a000-000000000011', 'Test night', '', '2026-12-01', 'meh',   5, '00000000-0000-4000-b000-000000000001', 'public',  now() - interval '4 days'),
+  ('00000000-0000-4000-b000-000000000004', '00000000-0000-4000-a000-00000000000d', 'Test night', '', '2026-12-01', 'loved', 3, '00000000-0000-4000-b000-000000000001', 'public',  now() - interval '4 days'),
+  ('00000000-0000-4000-b000-000000000005', '00000000-0000-4000-a000-000000000012', 'Test night', '', '2026-12-01', 'meh',   7, '00000000-0000-4000-b000-000000000001', 'public',  now() - interval '3 days'),
+  ('00000000-0000-4000-b000-000000000006', '00000000-0000-4000-a000-000000000012', 'Test night', '', '2026-12-01', 'loved', 1, '00000000-0000-4000-b000-000000000001', 'public',  now() - interval '1 day'),
+  ('00000000-0000-4000-b000-000000000007', '00000000-0000-4000-a000-000000000013', 'Test night', '', '2026-12-01', 'fine',  4, '00000000-0000-4000-b000-000000000001', 'private', now() - interval '2 days'),
+  ('00000000-0000-4000-b000-00000000000a', '00000000-0000-4000-a000-000000000014', 'Test night', '', '2026-12-01', 'fine',  6, '00000000-0000-4000-b000-000000000001', 'public',  now() - interval '2 days');
+
 insert into public.stops (id, night_id, name, category) values
   ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-000000000001', 'Test stop', 'Drinks');
+
 -- Tags go in before the blocks: the block guard trigger refuses a tag across a block.
-insert into public.night_tags (night_id, tagged_user_id, tagged_by, stop_id) values
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000b', '00000000-0000-4000-a000-00000000000a', null),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000b', '00000000-0000-4000-a000-00000000000a',
-   '00000000-0000-4000-c000-000000000001'),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000c', '00000000-0000-4000-a000-00000000000a', null),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000d', '00000000-0000-4000-a000-00000000000a', null),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000e', '00000000-0000-4000-a000-00000000000a', null),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000f', '00000000-0000-4000-a000-00000000000a', null),
-  ('00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-000000000011', '00000000-0000-4000-a000-00000000000a', null);
+insert into public.night_tags (night_id, tagged_user_id, tagged_by, stop_id)
+select '00000000-0000-4000-b000-000000000001'::uuid, x.id::uuid, '00000000-0000-4000-a000-00000000000a'::uuid, null::uuid
+from (values ('00000000-0000-4000-a000-00000000000b'), ('00000000-0000-4000-a000-00000000000c'),
+             ('00000000-0000-4000-a000-00000000000d'), ('00000000-0000-4000-a000-00000000000e'),
+             ('00000000-0000-4000-a000-00000000000f'), ('00000000-0000-4000-a000-000000000011'),
+             ('00000000-0000-4000-a000-000000000012'), ('00000000-0000-4000-a000-000000000013'),
+             ('00000000-0000-4000-a000-000000000014'), ('00000000-0000-4000-a000-000000000015')) as x(id)
+union all
+-- b again, on a stop: still one row for b
+select '00000000-0000-4000-b000-000000000001', '00000000-0000-4000-a000-00000000000b',
+       '00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-c000-000000000001'
+union all
+-- c on the private night 8
+select '00000000-0000-4000-b000-000000000008', '00000000-0000-4000-a000-00000000000c',
+       '00000000-0000-4000-a000-00000000000a', null;
+
 insert into public.blocks (blocker_id, blocked_id) values
-  ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000d'),
-  ('00000000-0000-4000-a000-00000000000e', '00000000-0000-4000-a000-00000000000a');
+  ('00000000-0000-4000-a000-00000000000a', '00000000-0000-4000-a000-00000000000d'),  -- a blocks d
+  ('00000000-0000-4000-a000-00000000000e', '00000000-0000-4000-a000-00000000000a'),  -- e blocks a
+  ('00000000-0000-4000-a000-00000000000c', '00000000-0000-4000-a000-000000000015');  -- c blocks l
 
 create temp table got (caller text, pos int, user_id uuid, night_id uuid, bucket text,
                        rank_index int, is_owner boolean) on commit drop;
 grant all on got to authenticated;
 
--- Each caller's rows, in the order the function returns them.
+-- Each call's rows, in the order the function returns them.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-00000000000a","role":"authenticated"}', true);
-insert into got select 'owner', row_number() over (), user_id, night_id, bucket, rank_index, is_owner
-  from public.compare_night('00000000-0000-4000-b000-000000000001');
+insert into got select 'owner', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
+insert into got select 'owner/private', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000008') f;
+insert into got select 'owner/untagged', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000009') f;
+insert into got select 'owner/missing', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-0000000000ff') f;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-00000000000c","role":"authenticated"}', true);
-insert into got select 'pending', row_number() over (), user_id, night_id, bucket, rank_index, is_owner
-  from public.compare_night('00000000-0000-4000-b000-000000000001');
+insert into got select 'pending', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
+insert into got select 'pending/private', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000008') f;
+insert into got select 'pending/untagged', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000009') f;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000013","role":"authenticated"}', true);
+insert into got select 'hidden', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-00000000000d","role":"authenticated"}', true);
+insert into got select 'blocked', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-00000000000e","role":"authenticated"}', true);
-insert into got select 'cutoff', row_number() over (), user_id, night_id, bucket, rank_index, is_owner
-  from public.compare_night('00000000-0000-4000-b000-000000000001');
+insert into got select 'cutoff', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000010","role":"authenticated"}', true);
-insert into got select 'outsider', row_number() over (), user_id, night_id, bucket, rank_index, is_owner
-  from public.compare_night('00000000-0000-4000-b000-000000000001');
+insert into got select 'outsider', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
+select set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+insert into got select 'nobody', row_number() over (), f.user_id, f.night_id, f.bucket, f.rank_index, f.is_owner from public.compare_night('00000000-0000-4000-b000-000000000001') f;
 reset role;
+select set_config('request.jwt.claims', '', true);
 
 do $$
 declare
+  v_me    text := current_user;  -- switched back to this, not RESET ROLE
+  v_fn    oid  := to_regprocedure('public.compare_night(uuid)')::oid;
   v_order text;
+  v_ok    boolean;
+  v_msg   text;
+  r       record;
 begin
-  -- 1. The owner sees: owner, ranked friends by name (Aardvark, Ranked; b once although
-  --    tagged twice), then not-yet-ranked friends by name (Another, Pending). Not d (blocked by the owner), not e (blocked the owner).
+  -- 0. Grants and settings ------------------------------------------------------------
+  if v_fn is null then
+    raise exception 'FAIL 0: public.compare_night(uuid) does not exist';
+  end if;
+  if not has_function_privilege('authenticated', v_fn, 'EXECUTE') then
+    raise exception 'FAIL 0: authenticated can''t execute compare_night';
+  end if;
+  if has_function_privilege('anon', v_fn, 'EXECUTE') then
+    raise exception 'FAIL 0: anon can execute compare_night';
+  end if;
+  if (select p.proacl is null from pg_proc p where p.oid = v_fn)
+     or exists (select 1 from pg_proc p, aclexplode(p.proacl) as a
+                where p.oid = v_fn and a.grantee = 0 and a.privilege_type = 'EXECUTE') then
+    raise exception 'FAIL 0: PUBLIC can execute compare_night';
+  end if;
+  if not (select p.prosecdef from pg_proc p where p.oid = v_fn) then
+    raise exception 'FAIL 0: compare_night is not SECURITY DEFINER';
+  end if;
+  if not exists (select 1 from pg_proc p, unnest(coalesce(p.proconfig, '{}'::text[])) as c(setting)
+                 where p.oid = v_fn and c.setting like 'search_path=%') then
+    raise exception 'FAIL 0: compare_night has no pinned search_path';
+  end if;
+  raise notice 'ok 0: authenticated only (not anon, not PUBLIC); security definer; search_path pinned';
+
+  -- anon is refused outright.
+  v_ok := false;
+  begin
+    perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+    set local role anon;
+    perform * from public.compare_night('00000000-0000-4000-b000-000000000001') f;
+  exception when insufficient_privilege then
+    v_ok := true;
+    v_msg := sqlerrm;
+  end;
+  execute format('set local role %I', v_me);
+  perform set_config('request.jwt.claims', '', true);
+  if not v_ok or v_msg not like 'permission denied%' then
+    raise exception 'FAIL 0: anon was not refused EXECUTE (%)', v_msg;
+  end if;
+  raise notice 'ok 0: anon gets permission denied';
+
+  -- 1. The owner: owner; ranked by name (Aardvark, Locked, Ranked, Twice); then
+  --    not yet ranked by name (Another, Muted, Pending). Not d (a blocked d), not e
+  --    (e blocked a), not j (only copy is private). k is a private account a follows.
   select string_agg(u.username, ',' order by g.pos) into v_order
   from got g join public.users u on u.id = g.user_id where g.caller = 'owner';
-  if v_order is distinct from 'test_owner,test_aardvark,test_ranked,test_another,test_pending' then
+  if v_order is distinct from
+     'test_owner,test_aardvark,test_locked,test_ranked,test_twice,test_another,test_muted,test_pending' then
     raise exception 'FAIL 1: owner sees %', v_order;
   end if;
-  if exists (select 1 from got where caller = 'owner' and user_id = '00000000-0000-4000-a000-00000000000c'
+  if not exists (select 1 from got where caller = 'owner' and pos = 1 and is_owner
+                 and night_id = '00000000-0000-4000-b000-000000000001' and bucket = 'loved' and rank_index = 0) then
+    raise exception 'FAIL 1: the owner''s row is wrong';
+  end if;
+  if not exists (select 1 from got where caller = 'owner' and user_id = '00000000-0000-4000-a000-00000000000b'
+                 and night_id = '00000000-0000-4000-b000-000000000002' and bucket = 'fine' and rank_index = 2
+                 and not is_owner) then
+    raise exception 'FAIL 1: the ranked friend''s row is wrong';
+  end if;
+  if exists (select 1 from got where caller = 'owner' and user_id in ('00000000-0000-4000-a000-00000000000c',
+                                                                      '00000000-0000-4000-a000-00000000000f',
+                                                                      '00000000-0000-4000-a000-000000000015')
              and (night_id is not null or bucket is not null or rank_index is not null or is_owner)) then
     raise exception 'FAIL 1: a not-yet-ranked row has a night, bucket, rank or owner flag';
   end if;
-  if not exists (select 1 from got where caller = 'owner' and user_id = '00000000-0000-4000-a000-00000000000b'
-                 and night_id = '00000000-0000-4000-b000-000000000002' and rank_index = 2) then
-    raise exception 'FAIL 1: the ranked friend''s row is wrong';
-  end if;
   raise notice 'ok 1: owner sees owner, ranked friends by name, then not-yet-ranked by name';
 
-  -- 2. Another tagged friend (c) sees the same people minus themselves. Not d or e either,
-  --    although c has no block with them: their tags cross a block with the owner (the
-  --    tagger), so RLS (blocks_hide_night_tags) hides those tags from everyone, and this
-  --    SECURITY DEFINER function must hide them too. Regression: c saw both as "hasn't ranked yet".
+  -- 2. Another tagged friend (c), who blocked l. Same people, except:
+  --    * d: a blocked d, so d's tag is hidden by a block. d HAS a ranked copy, so only
+  --      the tag check on the ranked copies hides d here (c has no block with d).
+  --    * l: hidden only by the caller's own block (c blocks l), the final filter.
+  --    * k: a private account c doesn't follow.
+  --    * c is listed as not yet ranked (their own "You haven't ranked yet." row).
   select string_agg(u.username, ',' order by g.pos) into v_order
   from got g join public.users u on u.id = g.user_id where g.caller = 'pending';
-  if v_order is distinct from 'test_owner,test_aardvark,test_ranked,test_another' then
+  if v_order is distinct from 'test_owner,test_aardvark,test_ranked,test_twice,test_another,test_pending' then
     raise exception 'FAIL 2: a tagged friend sees %', v_order;
   end if;
-  raise notice 'ok 2: a tagged friend never sees a tag hidden by a block between owner and tagged';
+  raise notice 'ok 2: blocked friend with a ranked copy, caller''s own block and private account are all hidden';
 
-  -- 3. Someone not tagged gets nothing.
-  if exists (select 1 from got where caller = 'outsider') then
-    raise exception 'FAIL 3: an untagged user got rows';
+  -- 3. The caller's own not-yet-ranked row (c, tagged, no copy): null night, bucket and
+  --    rank, not owner, in the not-yet-ranked group.
+  if (select count(*) from got where caller = 'pending' and user_id = '00000000-0000-4000-a000-00000000000c'
+        and night_id is null and bucket is null and rank_index is null and not is_owner
+        and pos > (select max(pos) from got where caller = 'pending' and night_id is not null)) <> 1 then
+    raise exception 'FAIL 3: the caller''s own not-yet-ranked row is missing or misplaced';
   end if;
-  raise notice 'ok 3: an untagged user gets no rows';
+  raise notice 'ok 3: a tagged caller who hasn''t ranked gets their own row with the not-yet-ranked group';
 
-  -- 3b. Someone whose tag is hidden by a block with the owner (e blocked a) is no longer
-  --     "tagged on the night" and gets nothing, as for anyone untagged.
-  if exists (select 1 from got where caller = 'cutoff') then
-    raise exception 'FAIL 3b: a person cut off by a block still got the night''s list';
+  -- 4. Two copies by one friend (i): one row, the newer copy (night 6, rank 1).
+  if (select count(*) from got where caller = 'owner' and user_id = '00000000-0000-4000-a000-000000000012') <> 1
+     or not exists (select 1 from got where caller = 'owner' and user_id = '00000000-0000-4000-a000-000000000012'
+                    and night_id = '00000000-0000-4000-b000-000000000006' and rank_index = 1) then
+    raise exception 'FAIL 4: a friend with two copies is not listed once with the newest copy';
   end if;
-  raise notice 'ok 3b: a tag hidden by a block gives no access';
+  raise notice 'ok 4: two copies by one friend -> one row, the newest copy';
 
-  -- 4. Nobody appears twice for any caller.
+  -- 5. Private copy (j): hidden from others (checks 1 and 2), shown to j as ranked.
+  select string_agg(u.username, ',' order by g.pos) into v_order
+  from got g join public.users u on u.id = g.user_id where g.caller = 'hidden';
+  if v_order is distinct from
+     'test_owner,test_aardvark,test_hidden,test_ranked,test_twice,test_another,test_muted,test_pending' then
+    raise exception 'FAIL 5: the friend with a private copy sees %', v_order;
+  end if;
+  if not exists (select 1 from got where caller = 'hidden' and user_id = '00000000-0000-4000-a000-000000000013'
+                 and night_id = '00000000-0000-4000-b000-000000000007' and rank_index = 4) then
+    raise exception 'FAIL 5: the friend does not see their own private copy';
+  end if;
+  raise notice 'ok 5: a private copy is shown only to its owner';
+
+  -- 6. Private night (8): the owner gets their row and c as not yet ranked; c gets nothing.
+  select string_agg(u.username, ',' order by g.pos) into v_order
+  from got g join public.users u on u.id = g.user_id where g.caller = 'owner/private';
+  if v_order is distinct from 'test_owner,test_pending' then
+    raise exception 'FAIL 6: owner of a private night sees %', v_order;
+  end if;
+  if exists (select 1 from got where caller = 'pending/private') then
+    raise exception 'FAIL 6: a tagged friend got rows for a private night';
+  end if;
+  raise notice 'ok 6: a private night gives rows to its owner only';
+
+  -- 7. A night with no tags: the owner gets only their own row; anyone else nothing.
+  select string_agg(u.username, ',' order by g.pos) into v_order
+  from got g join public.users u on u.id = g.user_id where g.caller = 'owner/untagged';
+  if v_order is distinct from 'test_owner' then
+    raise exception 'FAIL 7: owner of an untagged night sees %', v_order;
+  end if;
+  if exists (select 1 from got where caller = 'pending/untagged') then
+    raise exception 'FAIL 7: someone else got rows for an untagged night';
+  end if;
+  raise notice 'ok 7: a night with no tags -> only the owner''s row, for the owner only';
+
+  -- 8. No rows: a missing night id, an untagged user, a tag hidden by a block either way
+  --    (d was blocked by a, e blocked a), and a session with no user id.
+  for r in select * from unnest(array['owner/missing', 'outsider', 'blocked', 'cutoff', 'nobody']) as c(caller) loop
+    if exists (select 1 from got where got.caller = r.caller) then
+      raise exception 'FAIL 8: % got rows', r.caller;
+    end if;
+  end loop;
+  raise notice 'ok 8: missing night, untagged user, block-hidden tags and no user id get no rows';
+
+  -- 9. Nobody appears twice for any call.
   if exists (select 1 from got group by caller, user_id having count(*) > 1) then
-    raise exception 'FAIL 4: a person appears twice';
+    raise exception 'FAIL 9: a person appears twice';
   end if;
-  raise notice 'ok 4: no duplicates';
+  raise notice 'ok 9: no duplicates';
 
   raise notice 'compare_night_tagged: all checks passed';
 end $$;

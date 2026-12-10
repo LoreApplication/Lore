@@ -124,4 +124,31 @@ final class SpotRowMetaFlowTests: XCTestCase {
             }
         }
     }
+
+    /// The row number sits beside the name line with `.firstTextBaseline`. A custom layout has no
+    /// text baseline unless it reports one, so once "Bar Pisellino · Wine bar" wrapped at AX3 the
+    /// "2" sat above the name. The flow now reports its first row's baseline.
+    func testFlowReportsItsFirstRowBaselineWhenWrapped() {
+        final class Box { var baseline: CGFloat = -1; var height: CGFloat = -1 }
+        let box = Box()
+        let flow = Flow(gap: 4) {
+            Text("Bar Pisellino").font(Theme.body)
+            Text("·").font(Theme.body)
+            Text("Wine bar").font(Theme.body)
+        }
+        .frame(width: 180, alignment: .leading)
+        .alignmentGuide(.top) { d in
+            box.baseline = d[.firstTextBaseline]
+            box.height = d.height
+            return d[.top]
+        }
+        let host = UIHostingController(rootView: ZStack(alignment: .top) { flow }
+            .environment(\.dynamicTypeSize, .accessibility3))
+        host.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        host.view.layoutIfNeeded()
+        XCTAssertGreaterThan(box.baseline, 0)
+        // Two rows at this width: the first baseline is in the top half, not at the bottom.
+        XCTAssertLessThan(box.baseline, box.height * 0.6,
+                          "first baseline \(box.baseline) in a \(box.height)pt flow")
+    }
 }

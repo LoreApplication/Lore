@@ -323,32 +323,14 @@ struct RevealStepView: View {
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
+        // The content scrolls above the buttons. The buttons are drawn under the scroll view, not
+        // on top of it, so they never cover the ranking, the score or the cards at any text size.
         VStack(spacing: Theme.spaceSM) {
             ScrollView {
-                VStack(spacing: Theme.spaceLG) {
-                    header
-                    VStack(spacing: Theme.spaceSM) {
-                        Text("#\(result.position)")
-                            .font(Theme.display).foregroundColor(Theme.accent)
-                        ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
-                        Text(revealHeadline(position: result.position, total: result.total))
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.vertical, Theme.spaceXL)
-                    .scaleEffect(popped || reduceMotion ? 1 : 0.85)
-                    .opacity(popped || reduceMotion ? 1 : 0)
-                    .accessibilityElement(children: .combine)
-
-                    if let climb = result.climb { climbCard(climb) }
-                }
-                .padding(.top, Theme.spaceXL)
+                revealContent(band: band)
+                    .padding(.bottom, Theme.spaceLG)
             }
-            PrimaryButton(title: "Share the card") { showShareCard = true }
-            Button(action: onDone) {
-                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .padding(.vertical, 10).frame(maxWidth: .infinity)
-            }
+            actionButtons
         }
         .onAppear {
             guard !reduceMotion else { popped = true; return }
@@ -357,6 +339,37 @@ struct RevealStepView: View {
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    private func revealContent(band: Band) -> some View {
+        VStack(spacing: Theme.spaceLG) {
+            header
+            VStack(spacing: Theme.spaceSM) {
+                Text("#\(result.position)")
+                    .font(Theme.display).foregroundColor(Theme.accent)
+                ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
+                Text(revealHeadline(position: result.position, total: result.total))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.vertical, Theme.spaceXL)
+            .scaleEffect(popped || reduceMotion ? 1 : 0.85)
+            .opacity(popped || reduceMotion ? 1 : 0)
+            .accessibilityElement(children: .combine)
+
+            if let climb = result.climb { climbCard(climb) }
+        }
+        .padding(.top, Theme.spaceXL)
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: Theme.spaceSM) {
+            PrimaryButton(title: "Share the card") { showShareCard = true }
+            Button(action: onDone) {
+                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .padding(.vertical, 10).frame(maxWidth: .infinity)
+            }
         }
     }
 

@@ -334,7 +334,7 @@ private struct ServerNightSheet: View {
 
     private var byline: String {
         let owner = night.users.map { "@\($0.username) · " } ?? ""
-        return "\(owner)with \(night.person) · \(formatDateLabel(night.date))"
+        return owner + revealSubtitle(dateLabel: formatDateLabel(night.date), person: night.person)
     }
 
     var body: some View {

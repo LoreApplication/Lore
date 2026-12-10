@@ -80,6 +80,7 @@ final class ScreenSnapshotTests: XCTestCase {
             // At accessibility XL text, the reviewed screens must not overlap, spill sideways or cut off.
             // Checked before the window is torn down; the PNG below is still written when it fails.
             let problems = (v.name == "xl" && Self.xlChecked.contains(name)) ? xlProblems(in: window) : []
+            if v.name == "xl" { diagnose(name, window) }
             window.isHidden = true
             window.rootViewController = nil
             XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(8).joined(separator: "; "))
@@ -97,6 +98,40 @@ final class ScreenSnapshotTests: XCTestCase {
 
 
     // MARK: XL layout checks
+
+    override class func setUp() {
+        super.setUp()
+        if let handle = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW) {
+            for symbol in ["_AXSApplicationAccessibilitySetEnabled", "_AXSSetAutomationEnabled"] {
+                if let fn = dlsym(handle, symbol) {
+                    typealias SetEnabled = @convention(c) (Int32) -> Void
+                    unsafeBitCast(fn, to: SetEnabled.self)(1)
+                    print("XLDIAG enabled \(symbol)")
+                }
+            }
+        } else {
+            print("XLDIAG no libAccessibility")
+        }
+    }
+
+    private func diagnose(_ name: String, _ window: UIWindow) {
+        let elements = xlElements(in: window.rootViewController?.view ?? window)
+        print("XLDIAG \(name) elements=\(elements.count) " + elements.prefix(6).map { "\"\($0.label.prefix(24))\"@\($0.frame.integral)" }.joined(separator: " "))
+        var classes: [String: Int] = [:]
+        var scrolls: [String] = []
+        func walk(_ v: UIView) {
+            classes[String(describing: type(of: v)), default: 0] += 1
+            if let s = v as? UIScrollView {
+                scrolls.append("\(s.convert(s.bounds, to: window).integral) cs=\(s.contentSize) inset=\(s.adjustedContentInset) bh=\(s.alwaysBounceHorizontal) bv=\(s.alwaysBounceVertical)")
+            }
+            v.subviews.forEach(walk)
+        }
+        walk(window)
+        print("XLDIAG \(name) fit=\(window.rootViewController!.sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude))) safe=\(window.safeAreaInsets) scrolls=\(scrolls)")
+        if name == "reveal" || name == "compare-friends" {
+            print("XLDIAG \(name) classes=\(classes)")
+        }
+    }
 
     /// Screens Ben's #134 reviews flagged at XL text. At accessibility XL each must have no
     /// overlapping elements, nothing pushed past the screen's side edges, and no label cut off.

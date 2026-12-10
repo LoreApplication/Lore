@@ -788,6 +788,90 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("login-signup", LoginView(auth: AuthModel(), startMode: .signUp))
     }
 
+    // MARK: #116 edge fixes: rank column, long chip names, stored dates
+
+    /// A night database for the Nights list: one night per (rank, title, stops), ranked in order,
+    /// each stop a fixture venue.
+    private func edgeNights(_ nights: [(title: String, stops: [(String, LoreCore.Category)])]) -> AppDatabase {
+        var db = emptyDatabase()
+        for (i, night) in nights.enumerated() {
+            let id = "n\(i)"
+            var stopIds: [String] = []
+            for (j, stop) in night.stops.enumerated() {
+                let sid = "\(id)s\(j)"
+                db.items[sid] = Venue(id: sid, name: stop.0, category: stop.1, eveningId: id)
+                stopIds.append(sid)
+            }
+            db.evenings[id] = Evening(id: id, title: night.title, person: i % 2 == 0 ? "Sam" : "",
+                                      date: "2026-12-0\(6 - i % 5)", stopIds: stopIds)
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = .loved
+        }
+        return db
+    }
+
+    /// Nights list cards at ranks #1, #12 and #105 (#116: the rank column widens for two and
+    /// three digits instead of showing "#…"). Cards as NightsView draws them, scores hidden.
+    func testEdgeRankColumn() throws {
+        let db = edgeNights([("Tacos and a long walk", [("Los Tacos No. 1", .dinner), ("Dante", .drinks)]),
+                             ("Rooftop Fridays", [("Westlight", .drinks)]),
+                             ("Karaoke on 2nd Ave", [("Sing Sing", .activity), ("Lucien", .dinner)])])
+        let view = VStack(spacing: 10) {
+            ForEach(0..<3, id: \.self) { i in
+                if let ev = db.evenings[db.eveningRank[i]] {
+                    NightCard(ev: ev, rank: [1, 12, 105][i], score: nil, db: db, fresh: false,
+                              bucket: db.eveningBucket[ev.id], showScore: false)
+                }
+            }
+        }
+        try snap("edge-rank-column", fit: true, fitPage(view))
+    }
+
+    /// Stops with very long names (#116: a chip never runs past the row; later PRs wrap the name
+    /// inside its chip), on a night card and on their own in a chip row.
+    func testEdgeLongChips() throws {
+        let db = edgeNights([("Birthday crawl", [
+            ("The Long Island Bar & Restaurant on Atlantic Avenue", .drinks),
+            ("Bemelmans Bar at The Carlyle, A Rosewood Hotel", .drinks),
+            ("Joe's Pizza", .dinner),
+            ("Brooklyn Bridge Park Pier 6 Uplands and Picnic Peninsula", .activity)])])
+        let id = db.eveningRank[0]
+        let ev = try XCTUnwrap(db.evenings[id])
+        let view = VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            NightCard(ev: ev, rank: 3, score: nil, db: db, fresh: false, bucket: .loved, showScore: false)
+            Text("CHIP ROW ON ITS OWN").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            FlowChips(stopIds: ev.stopIds, db: db)
+        }
+        try snap("edge-long-chips", fit: true, fitPage(view))
+    }
+
+    /// #116 stores night dates as Gregorian yyyy-MM-dd whatever calendar the phone uses (a Thai
+    /// phone used to store 2569). The test process can't switch the phone's calendar, so this
+    /// page (drawn for review) shows one night's stored string and how the app labels it in a
+    /// Gregorian, Buddhist and Japanese locale, from the real LoreCore functions.
+    func testEdgeStoredDates() throws {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = .current
+        let night = try XCTUnwrap(gregorian.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 21)))
+        let stored = storedDayString(night)
+        XCTAssertEqual(stored, "2026-12-06")
+        XCTAssertEqual(storedDayString(try XCTUnwrap(storedDayDate(stored))), stored)
+        let rows: [(String, String)] = [("en_US", "Gregorian"), ("th_TH@calendar=buddhist", "Buddhist (Thai)"),
+                                        ("ja_JP@calendar=japanese", "Japanese")]
+        let view = VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text("NIGHT DATES (drawn for review)").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            Text("Stored: \(stored)").font(Theme.body).foregroundColor(Theme.text)
+            ForEach(rows.indices, id: \.self) { i in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rows[i].1).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    Text(formatDateLabel(stored, locale: Locale(identifier: rows[i].0)))
+                        .font(Theme.body).foregroundColor(Theme.text)
+                }
+            }
+        }
+        try snap("edge-stored-dates", fit: true, fitPage(view))
+    }
+
     // MARK: Auth and sign-up errors (#146, #147)
 
     /// Sign in with the wrong password: Auth's "Invalid login credentials" as #146 words it.

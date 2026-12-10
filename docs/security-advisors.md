@@ -11,7 +11,7 @@
 
 ## (a) public_profiles
 
-**Before:** the view ran as its owner (`security_invoker = false`). It needed that because RLS on `users` shows a signed-in person only their own row, and the view has to show everyone's name and photo for search, the feed, tags, the leaderboard and the Blocked users list.
+**Before:** the view ran as its owner (`security_invoker = false`). It needed that because RLS on `users` shows a signed-in person only their own row, and the view has to show everyone's name and photo for search, the feed, tags, the leaderboard and the Blocked people list.
 
 **Now:**
 - The view runs as the caller (`security_invoker = true`, `security_barrier = true`).

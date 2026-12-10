@@ -74,18 +74,23 @@ final class ScreenSnapshotTests: XCTestCase {
     /// height at that text size (for `fitPage` parts and tall pages) instead of a phone's height.
     /// At XL text the layout checks run (`XLScreenCheck`); in every variant the shot must not be
     /// mostly blank. Failures name the screen; the PNG is still written.
+    /// `measure`: what to measure for `fit` when `view` wraps it in something that can't be
+    /// measured (a NavigationStack). A fitted shot ignores the safe area, like a part of a screen.
     private func snap<V: View>(_ name: String, height: CGFloat = ScreenSnapshotTests.phone.height,
-                               fit: Bool = false, settle: TimeInterval = 0.5, _ view: V) throws {
+                               fit: Bool = false, measure: AnyView? = nil, settle: TimeInterval = 0.5,
+                               _ view: V) throws {
         try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
         XCTAssertTrue(Self.accessibilityOn, "couldn't switch on the accessibility runtime")
         for v in variants {
             var windowHeight = height
             if fit {
-                let needed = XLLayoutProbe.fittingSize(view, width: Self.phone.width, size: v.size).height
+                let needed = XLLayoutProbe.fittingSize(measure ?? AnyView(view), width: Self.phone.width,
+                                                       size: v.size).height
                 XCTAssertTrue(needed > 20 && needed < 6_000, "\(name)-\(v.name): can't size to content (\(needed))")
                 if needed > 20 && needed < 6_000 { windowHeight = ceil(needed) }
             }
             let host = UIHostingController(rootView: AnyView(view.environment(\.dynamicTypeSize, v.size)))
+            if fit { host.safeAreaRegions = [] }
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
             window.frame = CGRect(x: 0, y: 0, width: Self.phone.width, height: windowHeight)
@@ -143,7 +148,14 @@ final class ScreenSnapshotTests: XCTestCase {
 
     /// Full screens whose empty space below the content is how the app shows them, so the
     /// "mostly blank" check doesn't apply. Parts of screens are drawn with `fit` instead.
-    private static let blankByDesign: [String: String] = [:]
+    private static let blankByDesign: [String: String] = [
+        "search": "nothing typed yet: the hint sits at the top and results fill the rest",
+        "year-in-review": "no nights in 2026 yet: the empty state is one line under the header",
+        "login": "the sign-in form is short; the rest of the screen is empty by design",
+        "follow-requests": "three requests in a full-height sheet",
+        "friend-picker": "four friends in a full-height sheet",
+        "report-sheet": "a short form in a full-height sheet",
+    ]
 
     private func stop(_ name: String, _ category: LoreCore.Category, _ minutes: Int, area: String? = nil,
                       highlight: Bool = false) -> StopDraft {
@@ -390,19 +402,25 @@ final class ScreenSnapshotTests: XCTestCase {
         let profile = ProfileView(model: AppModel(), auth: AuthModel())
         let steps = getStartedSteps(nights: nights, rankedNights: ranked, following: following,
                                     unlockAt: RankingConfig.standard.minRankedBeforeScores)
-        let page = scrollPage(VStack(alignment: .leading, spacing: 0) {
+        return fitPage(VStack(alignment: .leading, spacing: 0) {
             profile.getStartedCard(steps)
             profile.emptyStatTiles
         })
-        return NavigationStack { page }
+    }
+
+    /// Profile's cards hold NavigationLinks, so they're drawn in a NavigationStack (bar hidden)
+    /// in a window as tall as the cards.
+    private func snapProfilePart<V: View>(_ name: String, _ page: V) throws {
+        try snap(name, fit: true, measure: AnyView(page),
+                 NavigationStack { page.toolbar(.hidden, for: .navigationBar) })
     }
 
     func testProfileGetStartedNew() throws {
-        try snap("profile-get-started", getStarted(nights: 0, ranked: 0, following: 0))
+        try snapProfilePart("profile-get-started", getStarted(nights: 0, ranked: 0, following: 0))
     }
 
     func testProfileGetStartedPartway() throws {
-        try snap("profile-get-started-partway", getStarted(nights: 1, ranked: 1, following: 2))
+        try snapProfilePart("profile-get-started-partway", getStarted(nights: 1, ranked: 1, following: 2))
     }
 
     /// All 8 launch kinds, earned at a mix of tiers (Bronze to Diamond). Kinds below Bronze are
@@ -471,12 +489,11 @@ final class ScreenSnapshotTests: XCTestCase {
     /// after the unlocks, with the stat tiles above them.
     func testProfileEarnedEntries() throws {
         let profile = ProfileView(model: AppModel(), auth: AuthModel())
-        let view = scrollPage(VStack(alignment: .leading, spacing: 0) {
+        try snapProfilePart("profile-earned-entries", fitPage(VStack(alignment: .leading, spacing: 0) {
             profile.emptyStatTiles
             profile.yearCard([])
             profile.leaderboardCard
-        })
-        try snap("profile-earned-entries", NavigationStack { view })
+        }))
     }
 
     // MARK: "Out last night?" reminder (#123)

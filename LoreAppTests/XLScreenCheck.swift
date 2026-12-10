@@ -219,9 +219,16 @@ enum XLScreenCheck {
         let mains = scrolls.filter {
             !$0.isHorizontal && $0.frame.height >= 120 && $0.frame.width >= 200
         }
+        // Navigation bars (with their search fields) sit over the top of a scroll view by design.
+        var navBottom: CGFloat = 0
+        func findBars(_ v: UIView) {
+            if v is UINavigationBar, !v.isHidden { navBottom = max(navBottom, v.convert(v.bounds, to: window).maxY) }
+            v.subviews.forEach(findBars)
+        }
+        findBars(window)
         for s in mains {
             let view = s.view
-            let top = max(s.frame.minY + view.adjustedContentInset.top, 0)
+            let top = max(s.frame.minY + view.adjustedContentInset.top, navBottom, 0)
             let bottom = min(s.frame.maxY, bounds.height)
             guard bottom - top > 20 else { continue }
             let wasHidden = view.isHidden
@@ -232,7 +239,9 @@ enum XLScreenCheck {
             view.isHidden = wasHidden
             guard let px = Pixels(image) else { continue }
             let region = CGRect(x: s.frame.minX + 1, y: top + 1, width: s.frame.width - 2, height: bottom - top - 2)
+            // A band touching the top edge is the bar above's edge or shadow, not something over content.
             let bands = px.busyBands(in: region, minHeight: 8)
+                .filter { !($0.lowerBound <= region.minY + 2 && $0.upperBound - $0.lowerBound <= 12) }
             // Where the content ends on screen at the current offset.
             let contentBottom = s.frame.minY - view.contentOffset.y + view.contentSize.height
             for band in bands where band.lowerBound < contentBottom {
@@ -431,31 +440,58 @@ enum TextWrap {
         return nil
     }
 
+    /// The page width most screens give their content (393 minus 18pt each side).
+    static let pageWidth: CGFloat = 357
+
     /// (c) one word per line and (d) words broken mid-word, for one label drawn in `frame`.
+    /// A SwiftUI Text's frame hugs its longest line, so laying the label out at the frame's width
+    /// gives the same lines. Breaking after a hyphen that is in the label ("Reyes-Castillo") is
+    /// fine; breaking anywhere else inside a word is not.
     static func problems(label: String, frame: CGRect) -> [String] {
         let words = label.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty, frame.width > 4, let found = identify(label: label, frame: frame) else { return [] }
         var problems: [String] = []
         let width = frame.width
+        let lh = lineHeight(found.entry)
+        // One word per line, when the column squeezed it: at the page's full width it would take
+        // fewer lines. A label whose words are simply too long for the phone isn't flagged here.
         if words.count >= 2, Double(found.lines) > Double(words.count) / 1.5 {
-            problems.append("one word per line: \"\(label.prefix(50))\" takes \(found.lines) lines for "
-                            + "\(words.count) words in a \(Int(width))pt column (\(found.entry.name))")
+            let roomy = Int((measure(label, found.entry.font, width: pageWidth).height / lh).rounded())
+            if roomy < found.lines {
+                problems.append("one word per line: \"\(label.prefix(50))\" takes \(found.lines) lines for "
+                                + "\(words.count) words in a \(Int(width))pt column; at \(Int(pageWidth))pt it takes "
+                                + "\(roomy) (\(found.entry.name))")
+            }
         }
-        // A word wider than the line is broken inside the word.
-        for word in words where lineWidth(word, found.entry) > width + 0.5 {
-            problems.append("broken mid-word: \"\(word)\" is wider than its \(Int(width))pt line "
+        // Pieces a line may break between: words, and the parts of a word after its own hyphens.
+        let pieces: [[String]] = words.map { word in
+            var parts: [String] = []
+            var current = ""
+            for ch in word {
+                current.append(ch)
+                if ch == "-" || ch == "\u{2010}" { parts.append(current); current = "" }
+            }
+            if !current.isEmpty { parts.append(current) }
+            return parts
+        }
+        for part in pieces.joined() where part.count > 1 && lineWidth(part, found.entry) > width + 1 {
+            problems.append("broken mid-word: \"\(part)\" is wider than its \(Int(width))pt line "
                             + "(\(found.entry.name)) in \"\(label.prefix(40))\"")
         }
-        // Wrapping only at spaces needs this many lines. Fewer means a word was hyphenated.
+        // Wrapping only at spaces and the label's own hyphens needs this many lines. Fewer means a
+        // word was broken (hyphenated) somewhere else.
         var lines = 1
         var current = ""
-        for word in words {
-            let candidate = current.isEmpty ? word : current + " " + word
-            if current.isEmpty || lineWidth(candidate, found.entry) <= width + 0.5 {
-                current = candidate
-            } else {
-                lines += 1
-                current = word
+        for (w, parts) in pieces.enumerated() {
+            for (i, part) in parts.enumerated() {
+                let joiner = (i == 0 && w > 0) ? " " : ""
+                let candidate = current.isEmpty ? part : current + joiner + part
+                if current.isEmpty || lineWidth(candidate, found.entry) <= width + 1 {
+                    current = candidate
+                } else {
+                    lines += 1
+                    current = part
+                }
             }
         }
         if found.lines < lines {

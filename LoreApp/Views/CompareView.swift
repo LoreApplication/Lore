@@ -1,0 +1,282 @@
+import SwiftUI
+import LoreCore
+
+// Compare with friends: you and the friends who were there each ranked the same night.
+// Approved mockup "Compare with friends" (Dec 9). Data: compare_night(p_night_id), which
+// returns the owner's night and each tagged friend's linked copy (nights.tagged_from_night_id).
+
+/// Your own rankings of nights friends tagged you in: original night id -> your copy's id.
+/// A cache only: the server's `nights.tagged_from_night_id` is the source of truth, and
+/// `refresh` rebuilds this from it each time your nights load (a new device or a reinstall
+/// starts empty). Written right away when you rank, so the buttons are right while it saves.
+enum RankedCopies {
+    private static let key = "lore.rankedCopies"
+    static var all: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:] }
+        set {
+            UserDefaults.standard.set(newValue, forKey: key)
+            RankedCopiesObserver.shared.changed()
+        }
+    }
+    /// Rebuilds the cache from your nights as the server returned them. `keepCopies`: copies
+    /// saved or saving in this run, which the fetch may not have seen yet.
+    static func refresh(serverNights: [RankedCopyLink], keepCopies: Set<String>) {
+        let next = refreshedRankedCopies(cached: all, serverNights: serverNights, keepCopies: keepCopies)
+        if next != all { all = next }
+    }
+    static func copy(of source: String) -> String? { all[source.lowercased()] }
+    static func source(of copy: String) -> String? {
+        all.first { $0.value.lowercased() == copy.lowercased() }?.key
+    }
+    static func record(source: String, copy: String) {
+        var map = all
+        map[source.lowercased()] = copy.lowercased()
+        all = map
+    }
+    /// Drops the record, but only if it still points at `copy` (a later copy may have replaced it).
+    static func forget(source: String, copy: String) {
+        var map = all
+        guard map[source.lowercased()] == copy.lowercased() else { return }
+        map.removeValue(forKey: source.lowercased())
+        all = map
+    }
+}
+
+/// Views that read `RankedCopies` observe this, so they redraw when the cache changes
+/// (for example when your nights finish loading on a new device).
+final class RankedCopiesObserver: ObservableObject {
+    static let shared = RankedCopiesObserver()
+    @Published private(set) var version = 0
+    func changed() {
+        if Thread.isMainThread { version += 1 } else { DispatchQueue.main.async { self.version += 1 } }
+    }
+}
+
+/// The night "Compare with friends" opens on, or nil to hide the button: the friend's night
+/// this one was ranked from, else this night when it's on the server and has tags (server or local).
+func compareSource(nightId: String, rankedFrom: String?, tagFetch: NightTagFetch,
+                   localTags: [NightTag]) -> String? {
+    if let rankedFrom { return rankedFrom }
+    guard SupabaseAPI.isUUID(nightId),
+          !tagFetch.friends(on: nightId, local: localTags).isEmpty else { return nil }
+    return nightId
+}
+
+/// A feed card asks the root view to open the add flow for "Rank it too".
+final class RankTooRouter: ObservableObject {
+    static let shared = RankTooRouter()
+    @Published var request: FeedPost? = nil
+}
+
+extension FlowState {
+    /// Starts ranking a friend's night as your own: same title, date and stops, linked back to it.
+    /// Goes straight to ranking; there is nothing to log.
+    init(rankingTaggedNight post: FeedPost) {
+        self.init()
+        phase = "rank"
+        title = post.title
+        person = post.who == "someone" ? "" : post.who
+        date = post.nightDate.map { String($0.prefix(10)) } ?? todayLabel()
+        // Coordinates and area come along, so the copy's stops land on your map and in Spots.
+        stops = post.stops.enumerated().map { i, s in
+            StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category, highlight: false,
+                      subtype: s.subtype, area: s.area, timeMinutes: s.timeMinutes ?? defaultStopTime(i),
+                      latitude: s.latitude, longitude: s.longitude)
+        }
+        taggedFromNightId = post.nightId
+    }
+}
+
+struct CompareView: View {
+    /// The original night (the owner's), whoever is looking.
+    let sourceNightId: String
+    let title: String
+    let dateLabel: String
+    @Binding var isPresented: Bool
+
+    @State private var sides: [CompareSide] = []
+    @State private var loading = true
+    @State private var loadError: String? = nil
+    @State private var shareImage: UIImage? = nil
+    @State private var sharing = false
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var me: CompareSide? { sides.first { $0.isMe } }
+    private var friends: [CompareSide] { sides.filter { !$0.isMe } }
+
+    var body: some View {
+        CompareLayout(title: title, subtitle: subtitle, onClose: { isPresented = false }, onShare: shareAction) {
+            content
+        }
+        .padding(18)
+        .background(Theme.background.ignoresSafeArea())
+        .task { await load() }
+        .sheet(isPresented: $sharing) {
+            if let img = shareImage { ShareSheet(items: [img]) }
+        }
+    }
+
+    /// Nil (no share button) until there's something to compare.
+    private var shareAction: (() -> Void)? {
+        guard compareCanShare(sides) else { return nil }
+        return {
+            shareImage = render()
+            sharing = shareImage != nil
+        }
+    }
+
+    private var subtitle: String {
+        let names = friends.map(\.name)
+        let who = names.isEmpty ? "" : "you and \(personFromNames(names)) were there"
+        return [dateLabel, who].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var content: some View {
+        if loading && sides.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+        } else if let loadError, sides.isEmpty {
+            Text("Couldn't load the comparison. \(loadError)")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else if friends.isEmpty {
+            Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else {
+            CompareCards(sides: sides)
+        }
+    }
+
+    private func load() async {
+        loading = true
+        do {
+            let rows = try await SupabaseAPI.shared.compareNight(nightId: sourceNightId)
+            sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+        }
+        loading = false
+    }
+
+    @MainActor
+    private func render() -> UIImage? {
+        let content = VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text(title).font(Theme.title).foregroundColor(Theme.text)
+            CompareCards(sides: sides)
+            Text("Lore").font(Theme.title).foregroundColor(Theme.text)
+        }
+        .frame(width: 360)
+        .padding(Theme.spaceXL)
+        .background(Theme.background)
+        .environment(\.colorScheme, colorScheme)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = displayScale
+        return renderer.uiImage
+    }
+}
+
+/// The compare screen without the loading and sharing: header, content, and the share button.
+/// Laid out by `ScreenWithActions`: at standard sizes the header and cards scroll above a button
+/// bar; at accessibility sizes the button comes after the cards in the same scroll view.
+struct CompareLayout<Content: View>: View {
+    let title: String
+    let subtitle: String
+    var onClose: (() -> Void)?
+    /// Nil hides the share button.
+    var onShare: (() -> Void)?
+    let content: Content
+
+    init(title: String, subtitle: String, onClose: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.subtitle = subtitle
+        self.onClose = onClose
+        self.onShare = onShare
+        self.content = content()
+    }
+
+    var body: some View {
+        if let onShare {
+            // Standard sizes: the button sits in a bar under the cards. Accessibility sizes: it
+            // follows the cards inside the scroll view, so a pinned bar never cuts Sam's card.
+            ScreenWithActions {
+                page
+            } actions: {
+                PrimaryButton(title: "Share the comparison", action: onShare)
+            }
+        } else {
+            ScrollView { page }
+        }
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: title, sub: subtitle, onClose: onClose)
+            content
+        }
+        .padding(.bottom, Theme.spaceLG)
+    }
+}
+
+/// Two-column cards, you first, then one verdict line per friend. Cards in a row share a
+/// height, a lone last card spans the row, and at accessibility text sizes each card gets its own row.
+struct CompareCards: View {
+    let sides: [CompareSide]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var perRow: Int { typeSize.isAccessibilitySize ? 1 : 2 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Grid(horizontalSpacing: Theme.spaceMD, verticalSpacing: Theme.spaceMD) {
+                ForEach(Array(compareRows(sides.count, perRow: perRow).enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        ForEach(row, id: \.self) { i in
+                            card(sides[i])
+                                .frame(maxHeight: .infinity)
+                                .gridCellColumns(row.count < perRow && sides.count > perRow ? perRow : 1)
+                        }
+                    }
+                }
+            }
+            if let me = sides.first(where: \.isMe) {
+                ForEach(Array(sides.filter { !$0.isMe }.enumerated()), id: \.offset) { _, friend in
+                    Text(compareVerdict(me: me, friend: friend))
+                        .font(Theme.body).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func card(_ side: CompareSide) -> some View {
+        let label = side.bucket.map { band(for: $0) }
+        return VStack(spacing: Theme.spaceXS) {
+            Text(side.isMe ? "You" : side.name)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if side.hasRanked {
+                Text(comparePositionLabel(side.position))
+                    .font(side.position == nil ? Theme.body : Theme.display)
+                    .foregroundColor(side.isMe ? Theme.accent : Theme.text)
+                if let label {
+                    Text(label.label).font(Theme.caption).fontWeight(.semibold).foregroundColor(label.color)
+                }
+            } else {
+                // Tagged, but no rank yet: no place, no band.
+                Text(compareNotRankedCaption(isMe: side.isMe))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
+            .stroke(side.isMe ? Theme.accent : Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}

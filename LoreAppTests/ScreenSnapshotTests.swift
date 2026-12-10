@@ -723,6 +723,31 @@ final class ScreenSnapshotTests: XCTestCase {
                                                        onEditNight: { _ in }, onStartNight: {}))
     }
 
+    /// The morning debrief when last night is already logged: "Here's last night." with the
+    /// night's card and its route (four stops, so the route line has to flow over several rows
+    /// at large text, #123's RouteFlow). The night is dated yesterday, as the debrief looks for.
+    func testMorningDebriefRecap() throws {
+        let yesterday = isoString(Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date())
+        var db = emptyDatabase()
+        let stops: [(String, String, LoreCore.Category)] = [("s1", "Los Tacos No. 1", .dinner),
+                                                            ("s2", "High Line", .activity),
+                                                            ("s3", "Dante", .drinks),
+                                                            ("s4", "Bar Pisellino", .drinks)]
+        for (id, name, category) in stops {
+            db.items[id] = Venue(id: id, name: name, category: category, eveningId: "n1")
+        }
+        db.evenings["n1"] = Evening(id: "n1", title: "Tacos and a long walk", person: "Sam", date: yesterday,
+                                    stopIds: stops.map { $0.0 })
+        db.eveningRank = ["n1"]
+        db.eveningBucket["n1"] = .loved
+        let model = AppModel()
+        model.db = db
+        let auth = AuthModel()
+        auth.currentUsername = "maya_f"
+        try snap("morning-debrief-recap", MorningDebriefView(model: model, auth: auth, isPresented: .constant(true),
+                                                             onEditNight: { _ in }, onStartNight: {}))
+    }
+
     // MARK: Dynamic Type, part 2 (#137)
 
     private let taggable = [

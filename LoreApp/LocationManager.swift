@@ -34,8 +34,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         return visit
     }
 
-    /// Location is allowed (While Using or Always). The morning debrief only takes a night
-    /// from the "Out last night?" reminder while it is (`lastNightPrompt` in LoreCore).
+    /// Location is allowed (While Using or Always). Only then does a detected visit make the
+    /// "Out last night?" reminder open the morning debrief (`lastNightPrompt` in LoreCore).
     var hasPermission: Bool {
         let status = manager.authorizationStatus
         return status == .authorizedAlways || status == .authorizedWhenInUse
@@ -115,10 +115,5 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
                                  area: area.isEmpty ? nil : area,
                                  arrivalISO: df.string(from: arrival),
                                  arrivedAt: arrival))
-        // The morning debrief asks about this night now, so a reminder for it that hasn't
-        // gone off is dropped (one that has keeps the night).
-        if hasPermission {
-            LastNightReminderScheduler.visitDetected(nightDate: visitNightDate(arrivedAt: arrival, calendar: .current))
-        }
     }
 }

@@ -90,19 +90,55 @@ final class LastNightReminderSchedulerTests: XCTestCase {
         XCTAssertFalse(LastNightReminderScheduler.covers([:], nightDates: ["2026-12-04"]))
     }
 
-    /// The morning debrief has the night when location is allowed and a visit was detected
-    /// for it, so no reminder is built. Without permission, or for another night's visit,
-    /// the reminder is built as usual.
-    func testNoReminderWhenTheDebriefHasThatNight() {
+    /// Option (b) in #123: a detected visit for that night no longer stops the reminder. It's
+    /// built as usual, and tapping it opens the morning debrief instead of the add flow.
+    func testReminderIsSetEvenWhenTheDebriefHasAVisitForThatNight() throws {
+        let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: []))
+        let route = try XCTUnwrap(PushRoute(userInfo: request.content.userInfo))
+        guard case .logLastNight(let nightDate) = route else { return XCTFail("\(route)") }
+        XCTAssertEqual(LastNightReminderScheduler.destination(
+            nightDate: nightDate, loggedNightDates: [], debriefShownNight: nil,
+            locationAuthorized: true, visitNightDate: "2026-12-04"), .morningDebrief)
+    }
+
+    /// Once the morning debrief asked about a night (opening Lore at 1 AM or 9 AM), leaving
+    /// the app again doesn't set a reminder for that night. Another night's debrief doesn't count.
+    func testNoReminderWhenTheDebriefAlreadyAskedAboutThatNight() {
         XCTAssertNil(LastNightReminderScheduler.makeRequest(
-            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: [],
-            locationAuthorized: true, visitNightDate: "2026-12-04"))
+            now: local(2026, 12, 5, 1), calendar: calendar, loggedNightDates: [],
+            debriefShownNight: "2026-12-04"))
         XCTAssertNotNil(LastNightReminderScheduler.makeRequest(
-            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: [],
-            locationAuthorized: false, visitNightDate: "2026-12-04"))
+            now: local(2026, 12, 5, 1), calendar: calendar, loggedNightDates: [],
+            debriefShownNight: "2026-12-03"))
         XCTAssertNotNil(LastNightReminderScheduler.makeRequest(
-            now: local(2026, 12, 4, 23), calendar: calendar, loggedNightDates: [],
-            locationAuthorized: true, visitNightDate: "2026-12-03"))
+            now: local(2026, 12, 5, 21), calendar: calendar, loggedNightDates: [],
+            debriefShownNight: "2026-12-04"))
+    }
+
+    /// Every combination of logged, debrief asked, permission and visit: the reminder is
+    /// built exactly when the night is unlogged and the debrief hasn't asked about it,
+    /// whatever the visit and permission.
+    func testReminderIsBuiltRegardlessOfTheVisitUnlessLoggedOrAsked() {
+        let now = local(2026, 12, 4, 22)
+        for logged in [true, false] {
+            for shown in [true, false] {
+                let request = LastNightReminderScheduler.makeRequest(
+                    now: now, calendar: calendar,
+                    loggedNightDates: logged ? ["2026-12-04"] : [],
+                    debriefShownNight: shown ? "2026-12-04" : nil)
+                XCTAssertEqual(request != nil, !logged && !shown, "logged \(logged) shown \(shown)")
+            }
+        }
+    }
+
+    func testDebriefShownNightReadsTheSavedNight() throws {
+        let suite = "LastNightReminderSchedulerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertNil(LastNightReminderScheduler.debriefShownNight(defaults: defaults))
+        defaults.set("2026-12-04", forKey: LastNightReminderScheduler.debriefNightKey)
+        XCTAssertEqual(LastNightReminderScheduler.debriefShownNight(defaults: defaults), "2026-12-04")
     }
 
     private func night(_ date: String, loggedAt: Date?) -> Evening {

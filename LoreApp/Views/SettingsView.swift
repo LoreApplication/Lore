@@ -137,12 +137,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var privacySections: some View {
         Section {
-            Toggle(isOn: Binding(get: { privacy.isPrivate },
-                                 set: { on in Task { await privacy.set(on) } })) {
-                rowLabel("Private account", icon: "lock")
-            }
-            .tint(Theme.accent)
-            .disabled(!privacy.available || privacy.saving)
+            privateAccountToggle
         } header: {
             header("Privacy")
         } footer: {
@@ -229,6 +224,32 @@ struct SettingsView: View {
     }
 
     // MARK: Rows
+
+    /// True when the switch sits under its title instead of beside it. At the accessibility sizes a
+    /// switch beside the title left "Private account" one word per line.
+    static func toggleStacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    @ViewBuilder
+    private var privateAccountToggle: some View {
+        let isOn = Binding(get: { privacy.isPrivate },
+                           set: { on in Task { await privacy.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    rowLabel("Private account", icon: "lock")
+                        .accessibilityHidden(true)
+                    Toggle("Private account", isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    rowLabel("Private account", icon: "lock")
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .disabled(!privacy.available || privacy.saving)
+    }
 
     private func rowLabel(_ title: String, icon: String) -> some View {
         SettingsRowLabel(title: title, icon: icon)

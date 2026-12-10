@@ -120,9 +120,27 @@ struct TaggedFriendsRow: View {
             if let caption {
                 Text(caption).font(.caption).foregroundStyle(Color.secondary)
             }
-            WrapHStack(spacing: 5) {
+            ChipFlow(spacing: 5) {
                 ForEach(friends) { FriendChip(friend: $0) }
             }
+        }
+    }
+}
+
+/// A row of chips that flows onto more lines (`WrapHStack`). At the accessibility sizes the
+/// chips go one per line instead, each offered the full width, so a long @username wraps
+/// inside its chip rather than running off the edge or ending in "…".
+struct ChipFlow<Content: View>: View {
+    var spacing: CGFloat = 6
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: spacing) { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            WrapHStack(spacing: spacing) { content() }
         }
     }
 }
@@ -136,7 +154,7 @@ struct NightTagsField: View {
     @State private var picking = false
 
     var body: some View {
-        WrapHStack(spacing: 6) {
+        ChipFlow(spacing: 6) {
             ForEach(tagged) { friend in
                 FriendChip(friend: friend) { tagged.removeAll { $0.id == friend.id } }
             }
@@ -144,6 +162,8 @@ struct NightTagsField: View {
                 Label(tagged.isEmpty ? "Tag friends on Lore" : "Tag more",
                       systemImage: "person.badge.plus")
                     .font(.footnote.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
@@ -159,17 +179,25 @@ struct NightTagsField: View {
 struct StopTagControl: View {
     @Binding var tagged: SBFriend?
     let onPick: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if let friend = tagged {
-            HStack(spacing: 6) {
+            // "With" above the chip at the accessibility sizes, so the chip has the full width.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 6))
+            layout {
                 Text("With").font(.caption).foregroundStyle(Color.secondary)
                 FriendChip(friend: friend) { tagged = nil }
+                    .layoutPriority(1)
             }
         } else {
             Button(action: onPick) {
                 Label("Tag a friend here", systemImage: "person.badge.plus")
                     .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.borderless)
         }
@@ -278,8 +306,7 @@ private struct FriendRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(friend.shownName).foregroundStyle(Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("@\(friend.username)").font(.footnote).foregroundStyle(Color.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                WrappingText("@\(friend.username)").font(.footnote).foregroundStyle(Color.secondary)
             }
             Spacer()
             if selected {
@@ -298,6 +325,7 @@ struct FriendChip: View {
     var onRemove: (() -> Void)? = nil
     /// Sized to the footnote text beside it, so the avatar keeps pace with the @username.
     @ScaledMetric(relativeTo: .footnote) private var avatarSize: CGFloat = 20
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if onRemove == nil {
@@ -312,10 +340,10 @@ struct FriendChip: View {
     private var chip: some View {
         HStack(spacing: 5) {
             FriendAvatar(friend: friend, size: avatarSize)
-            Text("@\(friend.username)")
+            // Wraps at "_" and "." inside the chip when it doesn't fit; never "…".
+            WrappingText("@\(friend.username)")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.primary)
-                .lineLimit(1)
             if let onRemove {
                 Button(action: onRemove) {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
@@ -327,7 +355,12 @@ struct FriendChip: View {
         .padding(.leading, 3)
         .padding(.trailing, onRemove == nil ? 9 : 5)
         .padding(.vertical, 3)
-        .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+        // A capsule on two lines of text would clip their corners, so a wrapped chip at the
+        // accessibility sizes gets a rounded rectangle.
+        .background(Color(uiColor: .secondarySystemBackground),
+                     in: typeSize.isAccessibilitySize
+                        ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+                        : AnyShape(Capsule()))
     }
 }
 

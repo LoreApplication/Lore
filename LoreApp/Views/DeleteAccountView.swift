@@ -104,7 +104,8 @@ struct DeleteAccountView: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     FieldLabel(label: "Type \(confirmWord) to confirm")
-                    AppTextField(placeholder: username.isEmpty ? "delete" : "Your username", text: $typed)
+                    AppTextField(placeholder: username.isEmpty ? "delete" : "Your username", text: $typed,
+                                 singleLine: true)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.done)

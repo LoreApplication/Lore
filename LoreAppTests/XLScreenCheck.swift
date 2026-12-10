@@ -157,8 +157,17 @@ enum XLScreenCheck {
             problems += TextWrap.problems(label: e.label, frame: e.frame)
         }
         // Empty text fields: their placeholder, in the field's font at the field's width.
-        for field in placeholderFields(in: root, window: window, elements: found) {
-            problems += TextWrap.placeholderProblems(field.text, width: field.width, font: field.font)
+        let fields = placeholderFields(in: root, window: window, elements: found)
+        if !fields.isEmpty {
+            let shot = UIGraphicsImageRenderer(bounds: bounds).image { _ in
+                _ = window.drawHierarchy(in: bounds, afterScreenUpdates: true)
+            }
+            let px = Pixels(shot)
+            for field in fields {
+                let below = px.map { drawnBelow(field.frame, in: $0) } ?? .greatestFiniteMagnitude
+                problems += TextWrap.placeholderProblems(field.text, width: field.width, font: field.font,
+                                                         drawnBelow: below)
+            }
         }
 
         // UILabels that need more room than they have.
@@ -223,12 +232,13 @@ enum XLScreenCheck {
         let frame: CGRect
     }
 
-    /// Empty, on-screen text fields (UITextField and UITextView under SwiftUI's TextField) and
-    /// their placeholders. The placeholder is UIKit's own when the field has one. A field with an
-    /// empty prompt (AppTextField draws its placeholder as a SwiftUI Text the width of the field,
-    /// hidden from VoiceOver) gets it from the field's accessibility label, which AppTextField sets
-    /// to the placeholder unless the caller passes its own `label:`. The width is the field's
-    /// width; the font is the field's font, which the placeholder Text shares.
+    /// Empty, on-screen text fields (UITextField and UITextView under SwiftUI's TextField) whose
+    /// placeholder SwiftUI draws: an empty UIKit prompt, with the placeholder drawn as a Text the
+    /// width of the field and hidden from VoiceOver (AppTextField's `WrappingPlaceholder`). Its text
+    /// comes from the field's accessibility label, which AppTextField sets to the placeholder
+    /// unless the caller passes its own `label:`. The width is the field's width; the font is the
+    /// field's font, which the placeholder Text shares. Fields with UIKit's own placeholder are
+    /// left out: UIKit draws it on one line and never wraps it.
     static func placeholderFields(in root: UIView, window: UIWindow, elements: [Element]) -> [PlaceholderField] {
         var out: [PlaceholderField] = []
         let bounds = window.bounds
@@ -252,7 +262,8 @@ enum XLScreenCheck {
                     let fromElement = elements.first { e in
                         !e.drawsItsLabel && frame.insetBy(dx: -2, dy: -2).contains(CGPoint(x: e.frame.midX, y: e.frame.midY))
                     }?.label ?? ""
-                    let placeholder = [system ?? "", fromLabel, fromElement].first { !$0.isEmpty } ?? ""
+                    let placeholder = (system ?? "").isEmpty
+                        ? ([fromLabel, fromElement].first { !$0.isEmpty } ?? "") : ""
                     var width = v.bounds.width
                     if let view = v as? UITextView {
                         width -= view.textContainerInset.left + view.textContainerInset.right
@@ -267,6 +278,26 @@ enum XLScreenCheck {
         }
         visit(root)
         return out
+    }
+
+    /// How far below a text field the box around it reaches, in points: read down the column
+    /// just left of the field (inside the box's padding) until the colour changes (the box's
+    /// border). A placeholder that wrapped onto more lines grows the box by those lines; one kept
+    /// on one line (scaled down, `singleLine`) leaves only the padding.
+    static func drawnBelow(_ field: CGRect, in px: Pixels) -> CGFloat {
+        let s = px.scale
+        let x = Int((field.minX - 4) * s)
+        let yMid = Int(field.midY * s)
+        guard x >= 0, x < px.width, yMid >= 0, yMid < px.height else { return .greatestFiniteMagnitude }
+        let ref = px.color(x, yMid)
+        var y = Int(field.maxY * s) + 1
+        let limit = min(px.height, Int((field.maxY + 300) * s))
+        while y < limit {
+            let c = px.color(x, y)
+            if abs(c.r - ref.r) > 12 || abs(c.g - ref.g) > 12 || abs(c.b - ref.b) > 12 { break }
+            y += 1
+        }
+        return CGFloat(y) / s - field.maxY
     }
 
     // MARK: Scroll views
@@ -559,7 +590,11 @@ enum TextWrap {
 
     /// The same checks for an empty text field's placeholder, laid out in the field's `font` at
     /// the field's `width` (the placeholder wraps there). Problems start with "placeholder".
-    static func placeholderProblems(_ placeholder: String, width: CGFloat, font: UIFont) -> [String] {
+    /// `drawnBelow`: how far the field's box reaches below the field (see
+    /// `XLScreenCheck.drawnBelow`). A placeholder that needs more than one line but left the box
+    /// at under half a line was kept on one line on purpose (scaled down), so it isn't checked.
+    static func placeholderProblems(_ placeholder: String, width: CGFloat, font: UIFont,
+                                    drawnBelow: CGFloat = .greatestFiniteMagnitude) -> [String] {
         let label = placeholder.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty, width > 4 else { return [] }
         let entry = (name: "field font \(font.fontName) \(Int(font.pointSize.rounded()))pt",
@@ -568,6 +603,7 @@ enum TextWrap {
         guard lh > 1 else { return [] }
         let laid = measure(label, entry.font, width: width)
         let lines = max(1, Int((laid.height / lh).rounded()))
+        if lines > 1, drawnBelow < lh * 0.5 { return [] }
         let shown = label.replacingOccurrences(of: "\u{200B}", with: "")
         return problems(label: label, width: width, found: (entry: entry, lines: lines))
             .map { "placeholder \"\(shown.prefix(40))\" in a \(Int(width))pt field: \($0)" }

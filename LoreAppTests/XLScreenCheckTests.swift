@@ -108,6 +108,14 @@ final class XLScreenCheckTests: XCTestCase {
         XCTAssertTrue(long.contains { $0.hasPrefix("placeholder") && $0.contains("mid-word") }, "\(long)")
         let short = XLScreenCheck.check(field("you@email.com")).problems
         XCTAssertFalse(short.contains { $0.hasPrefix("placeholder") }, "\(short)")
+        // Kept on one line on purpose (scaled down, `singleLine`): nothing breaks, nothing flagged.
+        let oneLine = AppTextField(placeholder: "you@example.com", text: .constant(""), singleLine: true)
+            .frame(width: 340)
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background)
+        let scaled = XLScreenCheck.check(oneLine).problems
+        XCTAssertFalse(scaled.contains { $0.hasPrefix("placeholder") }, "\(scaled)")
     }
 
     func testFindsAWordBrokenMidWord() {

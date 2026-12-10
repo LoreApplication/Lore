@@ -654,31 +654,272 @@ struct FeedTaggedRow: View {
     }
 }
 
+/// The night's route: "8 PM Los Tacos No. 1 → High Line walk → Westlight · Westlight was the
+/// highlight". It flows part by part (`RouteFlow`), so at large text it wraps between stops, never
+/// inside a stop name that fits a row, and never leaves an arrow or a dot hanging at a row's end:
+///
+///     ⤷ 8 PM Los Tacos No. 1
+///     → High Line walk
+///     → Westlight
+///     Westlight was the highlight
+///
+/// VoiceOver reads it once, as a sentence, without the arrows.
 struct ItineraryLine: View {
     let stops: [FeedStop]
-    var body: some View {
-        // One Text, so the line wraps as a paragraph at any text size: no part of it gets
-        // squeezed into a one-character-wide column beside the others.
-        line
-            .font(Theme.caption)
-            .fixedSize(horizontal: false, vertical: true)
+    /// One space at caption size, scaled with the text: the room between parts, and twice that on
+    /// each side of an arrow (the old line's "  →  ").
+    @ScaledMetric(relativeTo: .caption) private var gap: CGFloat = 3.5
+
+    static let iconName = "point.topleft.down.curvedto.point.bottomright.up"
+
+    enum Part: Equatable {
+        case icon
+        case time(String)
+        case stop(String)
+        case note(String)
     }
 
-    private var line: Text {
-        var text = Text(Image(systemName: "point.topleft.down.curvedto.point.bottomright.up"))
-            .foregroundColor(Theme.textSecondary)
-        if let start = stops.first?.timeMinutes {
-            text = text + Text(" ") + Text(shortTime(start)).fontWeight(.semibold).foregroundColor(Theme.accent)
-        }
-        // "Los Tacos No. 1": the number stays on the line with its label.
-        text = text + Text(" " + stops.map { keepingNumbersWithLabels($0.name) }.joined(separator: "  →  "))
-            .foregroundColor(Theme.textSecondary)
+    /// The route's parts in order: the icon, the start time, each stop, the highlight note.
+    /// "Los Tacos No. 1" keeps its number with its label if the name has to wrap.
+    static func parts(_ stops: [FeedStop]) -> [Part] {
+        var parts: [Part] = [.icon]
+        if let start = stops.first?.timeMinutes { parts.append(.time(shortTime(start))) }
+        parts += stops.map { .stop(keepingNumbersWithLabels($0.name)) }
         if let star = stops.first(where: { $0.highlight }) {
-            // No-break spaces on both sides: the dot never starts or ends a line.
-            text = text + Text("\u{00A0}·\u{00A0}\(keepingNumbersWithLabels(star.name)) was the highlight")
-                .foregroundColor(Theme.accent)
+            parts.append(.note("\(keepingNumbersWithLabels(star.name)) was the highlight"))
         }
-        return text
+        return parts
+    }
+
+    /// How each part joins the one before it (the first entry is unused): the icon is glued to
+    /// the time, the first stop follows a space, stops are joined by arrows, and the note by a dot.
+    static func joins(_ parts: [Part]) -> [RouteFlow.Join] {
+        parts.indices.map { i in
+            guard i > 0 else { return .glue }
+            switch (parts[i - 1], parts[i]) {
+            case (.icon, .time): return .glue
+            case (.stop, .stop): return .arrow
+            case (_, .note): return .dot
+            default: return .space
+            }
+        }
+    }
+
+    /// What VoiceOver reads: "8 PM, Los Tacos No. 1, then High Line walk, then Westlight.
+    /// Westlight was the highlight."
+    static func spokenLabel(_ stops: [FeedStop]) -> String {
+        guard !stops.isEmpty else { return "" }
+        var route = stops.map(\.name).joined(separator: ", then ")
+        if let start = stops.first?.timeMinutes { route = "\(shortTime(start)), " + route }
+        var label = route + "."
+        if let star = stops.first(where: { $0.highlight }) { label += " \(star.name) was the highlight." }
+        return label
+    }
+
+    var body: some View {
+        let parts = Self.parts(stops)
+        let joins = Self.joins(parts)
+        RouteFlow(joins: joins, gap: gap) {
+            ForEach(parts.indices, id: \.self) { i in
+                if i > 0 { separator(joins[i]) }
+                text(parts[i]).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(Theme.caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spokenLabel(stops))
+    }
+
+    private func text(_ part: Part) -> Text {
+        switch part {
+        case .icon: return Text(Image(systemName: Self.iconName)).foregroundColor(Theme.textSecondary)
+        case .time(let time): return Text(time).fontWeight(.semibold).foregroundColor(Theme.accent)
+        case .stop(let name): return Text(name).foregroundColor(Theme.textSecondary)
+        case .note(let note): return Text(note).foregroundColor(Theme.accent)
+        }
+    }
+
+    /// The view before part `i`. Glue and space joins have nothing to draw, but still take a
+    /// subview slot so the flow's subviews keep alternating part, separator, part.
+    @ViewBuilder private func separator(_ join: RouteFlow.Join) -> some View {
+        switch join {
+        case .arrow: glyph(Text("→").foregroundColor(Theme.textSecondary))
+        case .dot: glyph(Text("·").foregroundColor(Theme.accent))
+        case .glue, .space: Color.clear.frame(width: 0, height: 0)
+        }
+    }
+
+    private func glyph(_ text: Text) -> some View {
+        text.fixedSize()
+            // A dot the layout leaves off (at a wrap) is given no room, and clipping makes sure
+            // none of it shows.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .clipped()
+            .accessibilityHidden(true)
+    }
+
+    /// A flow layout for the route, after `SpotRow.MetaFlow`. Its subviews alternate part,
+    /// separator, part. Parts go left to right and wrap only between parts; a part wider than a
+    /// whole row wraps inside itself. Each part's join to the one before it decides the wrap:
+    /// - `glue`: never wraps (the icon and the time).
+    /// - `space`: a gap on the same row; dropped at a wrap.
+    /// - `arrow`: drawn between two parts on one row; at a wrap it leads the next row, so no row
+    ///   ends with "→".
+    /// - `dot`: drawn only between two parts on one row; dropped at a wrap, so no row starts or
+    ///   ends with "·".
+    /// Rows align on their first baselines, and the flow reports its first and last baselines.
+    struct RouteFlow: Layout {
+        enum Join: Equatable { case glue, space, arrow, dot }
+
+        var joins: [Join]
+        var gap: CGFloat
+        var rowSpacing: CGFloat = 0
+
+        enum Item: Equatable {
+            case part(Int)
+            /// The arrow or dot before part `n`.
+            case separator(Int)
+        }
+
+        /// An item on a row: where it starts and how wide it may be (a part narrower than its
+        /// natural width wraps inside itself).
+        struct Placed: Equatable {
+            var item: Item
+            var x: CGFloat
+            var width: CGFloat
+        }
+
+        /// The room on each side of a separator.
+        static func padding(_ join: Join, gap: CGFloat) -> CGFloat { join == .arrow ? 2 * gap : gap }
+
+        /// Breaks parts of the given natural widths into rows no wider than `maxWidth`. Pure, so
+        /// it can be tested without drawing.
+        static func rows(widths: [CGFloat], joins: [Join], arrowWidth: CGFloat, dotWidth: CGFloat,
+                         gap: CGFloat, maxWidth: CGFloat) -> [[Placed]] {
+            var rows: [[Placed]] = []
+            var row: [Placed] = []
+            var x: CGFloat = 0
+            func place(_ i: Int, at start: CGFloat) {
+                let width = min(widths[i], max(maxWidth - start, 0))
+                row.append(Placed(item: .part(i), x: start, width: width))
+                x = start + width
+            }
+            func fits(_ end: CGFloat) -> Bool { end <= maxWidth + 0.5 }
+            for i in widths.indices {
+                guard i > 0, !row.isEmpty else { place(i, at: 0); continue }
+                let join = i < joins.count ? joins[i] : .space
+                let pad = padding(join, gap: gap)
+                switch join {
+                case .glue:
+                    place(i, at: x + gap)
+                case .space:
+                    if fits(x + gap + widths[i]) {
+                        place(i, at: x + gap)
+                    } else {
+                        rows.append(row); row = []
+                        place(i, at: 0)
+                    }
+                case .arrow, .dot:
+                    let glyph = join == .arrow ? arrowWidth : dotWidth
+                    if fits(x + pad + glyph + pad + widths[i]) {
+                        row.append(Placed(item: .separator(i), x: x + pad, width: glyph))
+                        place(i, at: x + pad + glyph + pad)
+                    } else {
+                        rows.append(row); row = []
+                        if join == .arrow {
+                            row.append(Placed(item: .separator(i), x: 0, width: glyph))
+                            place(i, at: glyph + pad)
+                        } else {
+                            place(i, at: 0)
+                        }
+                    }
+                }
+            }
+            if !row.isEmpty { rows.append(row) }
+            return rows
+        }
+
+        private struct Arrangement {
+            var frames: [Int: CGRect] = [:]
+            var size: CGSize = .zero
+            /// Baselines of the first and last rows, from the top of the layout.
+            var firstBaseline: CGFloat?
+            var lastBaseline: CGFloat?
+        }
+
+        private func subviewIndex(_ item: Item) -> Int {
+            switch item {
+            case .part(let i): return 2 * i
+            case .separator(let i): return 2 * i - 1
+            }
+        }
+
+        private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> Arrangement {
+            let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+            let partCount = (subviews.count + 1) / 2
+            let widths = (0..<partCount).map { ideal[2 * $0].width }
+            func glyphWidth(_ kind: Join) -> CGFloat {
+                (1..<max(partCount, 1)).first { $0 < joins.count && joins[$0] == kind }
+                    .map { ideal[2 * $0 - 1].width } ?? 0
+            }
+            var result = Arrangement()
+            var y: CGFloat = 0
+            for row in Self.rows(widths: widths, joins: joins, arrowWidth: glyphWidth(.arrow),
+                                 dotWidth: glyphWidth(.dot), gap: gap, maxWidth: maxWidth) {
+                // Each item's size at the width it is given on the row, and its first baseline.
+                let measured: [(index: Int, x: CGFloat, size: CGSize, baseline: CGFloat)] = row.map { placed in
+                    let i = subviewIndex(placed.item)
+                    let proposal: ProposedViewSize
+                    if case .part = placed.item {
+                        proposal = ProposedViewSize(width: placed.width, height: nil)
+                    } else {
+                        proposal = ProposedViewSize(ideal[i])
+                    }
+                    let size = subviews[i].sizeThatFits(proposal)
+                    return (i, placed.x, size, subviews[i].dimensions(in: proposal)[.firstTextBaseline])
+                }
+                let ascent = measured.map { $0.baseline }.max() ?? 0
+                let descent = measured.map { $0.size.height - $0.baseline }.max() ?? 0
+                for m in measured {
+                    result.frames[m.index] = CGRect(x: m.x, y: y + ascent - m.baseline,
+                                                    width: m.size.width, height: m.size.height)
+                    result.size.width = max(result.size.width, m.x + m.size.width)
+                }
+                if result.firstBaseline == nil { result.firstBaseline = y + ascent }
+                result.lastBaseline = y + ascent
+                y += ascent + descent + rowSpacing
+            }
+            result.size.height = max(0, y - rowSpacing)
+            return result
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            arrange(subviews, maxWidth: proposal.width ?? .infinity).size
+        }
+
+        /// Reports the text baselines, so the line lines up with text beside it.
+        func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                               subviews: Subviews, cache: inout ()) -> CGFloat? {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            switch guide {
+            case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
+            case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
+            default: return nil
+            }
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            for (i, sub) in subviews.enumerated() {
+                if let frame = arrangement.frames[i] {
+                    sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                              proposal: ProposedViewSize(frame.size))
+                } else {
+                    // A dot left off at a wrap (or a glue/space slot): no room, so nothing is drawn.
+                    sub.place(at: bounds.origin, proposal: ProposedViewSize(width: 0, height: 0))
+                }
+            }
+        }
     }
 }
 

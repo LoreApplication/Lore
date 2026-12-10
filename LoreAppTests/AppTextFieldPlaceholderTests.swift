@@ -36,4 +36,39 @@ final class AppTextFieldPlaceholderTests: XCTestCase {
                            "wraps: \(wraps): an empty field should be one line tall at the default size")
         }
     }
+
+    // MARK: One-line placeholders and field text size (round 4)
+
+    private func fieldHeight(placeholder: String, text: String, singleLine: Bool,
+                             size: DynamicTypeSize) -> CGFloat {
+        let field = AppTextField(placeholder: placeholder, text: .constant(text), singleLine: singleLine)
+            .environment(\.dynamicTypeSize, size)
+        let host = UIHostingController(rootView: field)
+        return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    }
+
+    /// "you@example.com" broke mid-address ("you@example. / com") at AX4/AX5. Email, username
+    /// and phone fields keep their placeholder on one line, scaled down instead.
+    func testSingleLinePlaceholderNeverWraps() {
+        for size in [DynamicTypeSize.accessibility4, .accessibility5] {
+            let empty = fieldHeight(placeholder: "you@example.com", text: "", singleLine: true, size: size)
+            let typed = fieldHeight(placeholder: "you@example.com", text: "a", singleLine: true, size: size)
+            XCTAssertLessThanOrEqual(empty, typed + 1, "\(size): the email placeholder wrapped")
+        }
+        // Free-text fields still wrap their placeholder (the address would break without the option).
+        let wrapped = fieldHeight(placeholder: "you@example.com", text: "", singleLine: false, size: .accessibility5)
+        let typed = fieldHeight(placeholder: "you@example.com", text: "a", singleLine: false, size: .accessibility5)
+        XCTAssertGreaterThan(wrapped, typed + 20, "the wrapping placeholder should still wrap at AX5")
+    }
+
+    /// The typed text is drawn by UIKit, which ignored the screen's Dynamic Type size, so a
+    /// field's text stayed small while the screen around it grew.
+    func testTypedTextFollowsDynamicTypeSize() {
+        XCTAssertEqual(appContentSizeCategory(.large), .large)
+        XCTAssertEqual(appContentSizeCategory(.accessibility3), .accessibilityExtraLarge)
+        XCTAssertEqual(appContentSizeCategory(.accessibility5), .accessibilityExtraExtraExtraLarge)
+        let standard = fieldHeight(placeholder: "Your name", text: "Sam", singleLine: true, size: .large)
+        let xl = fieldHeight(placeholder: "Your name", text: "Sam", singleLine: true, size: .accessibility3)
+        XCTAssertGreaterThan(xl, standard + 15, "typed text didn't grow at AX3 (\(standard) vs \(xl))")
+    }
 }

@@ -36,8 +36,7 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        // The placeholder breaks at "@" and "." if it has to wrap at a large text size.
-                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
+                        AppTextField(placeholder: "you@example.com", text: $email, singleLine: true)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
@@ -56,14 +55,14 @@ struct LoginView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username)
+                            AppTextField(placeholder: "yourname", text: $username, singleLine: true)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Phone (optional)")
-                            AppTextField(placeholder: "(555) 555-5555", text: $phone)
+                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true)
                                 .keyboardType(.phonePad)
                         }.padding(.bottom, 14)
                     }
@@ -197,7 +196,7 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
+                        AppTextField(placeholder: "you@example.com", text: $email, singleLine: true)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()

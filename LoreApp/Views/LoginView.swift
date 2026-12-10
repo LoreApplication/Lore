@@ -41,7 +41,7 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email)
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
@@ -201,7 +201,7 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email)
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()

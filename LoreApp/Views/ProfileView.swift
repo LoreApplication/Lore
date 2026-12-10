@@ -744,19 +744,6 @@ func yearCardShowsSpinner(isFirstLoad: Bool, nightCount: Int) -> Bool {
     isFirstLoad && nightCount > 0
 }
 
-/// Two stat tiles side by side; stacked at accessibility text sizes so labels never truncate.
-struct StatTileRow<Content: View>: View {
-    @Environment(\.dynamicTypeSize) private var size
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        if size.isAccessibilitySize {
-            VStack(spacing: 10) { content() }
-        } else {
-            HStack(spacing: 10) { content() }
-        }
-    }
-}
-
 /// The year card switches from a row (icon | text | "See it →") to a column at accessibility text
 /// sizes. In the row, the 36 pt icon and the trailing link squeezed the title to one word per line
 /// and the card was cut off at the bottom.

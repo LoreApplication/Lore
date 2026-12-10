@@ -106,29 +106,23 @@ struct CompareView: View {
     private var friends: [CompareSide] { sides.filter { !$0.isMe } }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                StepHeader(title: title, sub: subtitle, onClose: { isPresented = false })
-                content
-            }
-            // Room under the last card so the pinned button never covers it.
-            .padding(.bottom, Theme.spaceXL)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if compareCanShare(sides) {
-                PrimaryButton(title: "Share the comparison") {
-                    shareImage = render()
-                    sharing = shareImage != nil
-                }
-                .padding(.top, Theme.spaceSM)
-                .background(Theme.background)
-            }
+        CompareLayout(title: title, subtitle: subtitle, onClose: { isPresented = false }, onShare: shareAction) {
+            content
         }
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
         .task { await load() }
         .sheet(isPresented: $sharing) {
             if let img = shareImage { ShareSheet(items: [img]) }
+        }
+    }
+
+    /// Nil (no share button) until there's something to compare.
+    private var shareAction: (() -> Void)? {
+        guard compareCanShare(sides) else { return nil }
+        return {
+            shareImage = render()
+            sharing = shareImage != nil
         }
     }
 
@@ -178,6 +172,42 @@ struct CompareView: View {
         let renderer = ImageRenderer(content: content)
         renderer.scale = displayScale
         return renderer.uiImage
+    }
+}
+
+/// The compare screen without the loading and sharing: header, content, and the share button.
+/// The header and cards scroll above the button; the button is drawn under the scroll view, not
+/// on top of it, so it never covers a card at any text size.
+struct CompareLayout<Content: View>: View {
+    let title: String
+    let subtitle: String
+    var onClose: (() -> Void)?
+    /// Nil hides the share button.
+    var onShare: (() -> Void)?
+    let content: Content
+
+    init(title: String, subtitle: String, onClose: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
+         @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.subtitle = subtitle
+        self.onClose = onClose
+        self.onShare = onShare
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: Theme.spaceSM) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    StepHeader(title: title, sub: subtitle, onClose: onClose)
+                    content
+                }
+                .padding(.bottom, Theme.spaceLG)
+            }
+            if let onShare {
+                PrimaryButton(title: "Share the comparison", action: onShare)
+            }
+        }
     }
 }
 

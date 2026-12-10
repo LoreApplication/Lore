@@ -328,7 +328,8 @@ final class ScreenSnapshotTests: XCTestCase {
     // MARK: Share card, one automatic layout (#121)
 
     private var shareData: ShareCardData {
-        ShareCardData(title: "Tacos and a long walk", person: "Sam", score: 9.4, dateLabel: "Dec 6",
+        ShareCardData(title: "Tacos and a long walk", person: "Sam", score: 9.4,
+                      dateLabel: formatDateLabel("2026-12-06"),   // as the reveal builds it
                       venues: [(name: "Los Tacos No. 1", category: .dinner),
                                (name: "High Line", category: .activity),
                                (name: "Dante", category: .drinks),

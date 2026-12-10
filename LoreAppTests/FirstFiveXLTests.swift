@@ -40,6 +40,18 @@ final class FirstFiveXLTests: XCTestCase {
         }
     }
 
+    /// The largest text size too: the first night's reveal keeps Share and Done after the card.
+    func testFirstRevealButtonsFollowTheCardAtLargestText() {
+        let first = RevealResult(
+            nightScore: 7.0, position: 1, total: 1, aggregate: 7.0,
+            stops: [], person: "Maya", title: "Tacos and a long walk", bucket: .loved,
+            showNightScore: false, showStopScores: false,
+            climb: nil, date: "2026-12-08", nightId: "n", rankedNights: 1)
+        RevealLayoutProbe.assertButtonsScrollWithContent(
+            XLLayoutProbe.flowPage(RevealStepView(result: first, onDone: {})), size: .accessibility5,
+            "first night at accessibility5")
+    }
+
     // MARK: "Example" tag
 
     /// The tag hyphenated to "Exam-ple" when squeezed. It stays one line at its own width.

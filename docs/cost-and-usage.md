@@ -154,11 +154,19 @@ Friday, Dec 11 at 11:33 PM ET.
 plan** (about $9 Code Bot + about $9 cloud agents). This is a share of a fixed
 subscription, not extra spend. The first version counted only Code Bot (about $9).
 
-**Token estimate: not possible from published data.** For rough scale only, Grok 4.7's
-API price is $2 per million input tokens, $6 per million output and $0.50 per million
-cached input (below 200K prompt tokens). At those prices $18 would buy somewhere between
-about 3M tokens (all output) and 37M tokens (all cached input). Treat that as a wide
-range, not a measurement.
+### Grok token estimate (estimate)
+
+- **xAI publishes no token counts for the plan**, so none of the figures below are
+  measured.
+- **Floor: about 30M tokens.** Lore's ~$18.41 share of this week's plan, divided by a
+  blended Grok 4.7 API rate of about $0.615 per million tokens. The blend uses the same
+  mix as Ben's Claude usage: ~95% cache reads at $0.50, ~4% input at $2, ~1% output at
+  $6 per million (0.95 × $0.50 + 0.04 × $2 + 0.01 × $6 = $0.615). That is about 15M for
+  Code Bot and about 15M for the cloud agents.
+- **Working estimate: about 100–300M tokens.** Subscription plans typically give many
+  times their price in API value. Ben's Claude plan did about $468 of API-priced work in
+  about three days. A roughly 10× multiple on the ~$18 plan share gives about 300M.
+- **Compare:** Ben's Claude was 539.3M tokens, measured from the Claude Code transcripts.
 
 ---
 

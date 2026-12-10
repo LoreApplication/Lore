@@ -644,6 +644,10 @@ private struct SBErrorBody: Codable {
 /// there, so this is decoded on its own and just comes back nil for those.
 private struct SBErrorCode: Codable { let code: String? }
 
+/// Supabase Auth's error shape without an API version header puts its named code in
+/// `error_code` (`{"code":422,"error_code":"user_already_exists","msg":"User already registered"}`).
+private struct SBAuthErrorCode: Codable { let error_code: String? }
+
 // MARK: - Helpers
 
 func timeAgo(_ iso: String) -> String {
@@ -683,6 +687,20 @@ func usernameAvailability(fromRPCBody data: Data) -> UsernameAvailability {
 /// Shown when the username RPC itself is missing. Sign-up stops; no account is created.
 let usernameCheckUnavailableMessage =
     "Sign-up can't check usernames right now. Nothing was created. Try again in a few minutes."
+
+/// Sign-up created the login but a later step (invite, profile) failed. Nothing is stored on
+/// the phone, and tapping Sign up again with the same details finishes the account.
+let signUpUnfinishedMessage =
+    "Couldn't finish creating your account. Nothing was saved on this phone. Check your connection and tap Sign up again."
+
+/// Sign-up found a login for this email, and the password didn't sign in to it.
+let accountAlreadyExistsMessage =
+    "That email already has an account. Log in instead, or reset your password."
+
+/// A stored session (or a sign-in) whose account has no profile row: an earlier sign-up
+/// stopped partway. Signing up again with the same email and password finishes it.
+let unfinishedSignUpNotice =
+    "Your sign-up didn't finish. Enter the same email and password and tap Sign up to finish it."
 
 /// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
 func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
@@ -766,6 +784,21 @@ final class SupabaseAPI {
             guard case .http(_, let code, _) = self else { return false }
             return code == "PGRST202" || code == "42883"
         }
+        /// Sign-up was refused because a login with this email already exists. Supabase Auth
+        /// names it `user_already_exists` (or `email_exists`), in `code` or `error_code`
+        /// depending on the API version; older servers only say "User already registered".
+        var isUserAlreadyRegistered: Bool {
+            guard case .http(_, let code, let message) = self else { return false }
+            if code == "user_already_exists" || code == "email_exists" { return true }
+            return message.localizedCaseInsensitiveContains("already registered")
+                || message.localizedCaseInsensitiveContains("already been registered")
+        }
+        /// A unique constraint said no (23505): on the users insert, the username was taken
+        /// between the availability check and the insert.
+        var isUniqueViolation: Bool {
+            if case .http(_, let code, _) = self { return code == "23505" }
+            return false
+        }
     }
 
     /// True for ids a Postgres uuid column accepts. IDGen's "id1001" is not one.
@@ -833,6 +866,7 @@ final class SupabaseAPI {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
+                ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data))?.error_code
             if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
@@ -1011,33 +1045,123 @@ final class SupabaseAPI {
             throw Err.api(message)
         }
 
-        let data = try await call("/auth/v1/signup", method: "POST",
-                                  body: ["email": email, "password": password], authd: false)
-        let auth = try decode(SBAuthResponse.self, data)
-        save(auth, username: username)
+        // The new session is held in memory until the account is whole (invite redeemed and
+        // profile row inserted). Only then is it stored, so a sign-up that fails partway never
+        // leaves this phone signed in to a login with no profile.
+        let auth: SBAuthResponse
+        do {
+            let data = try await call("/auth/v1/signup", method: "POST",
+                                      body: ["email": email, "password": password], authd: false)
+            auth = try decode(SBAuthResponse.self, data)
+        } catch let error as Err where error.isUserAlreadyRegistered {
+            // An earlier try created the login and then failed. Sign in with the same email
+            // and password and finish the steps it missed.
+            try await resumeSignUp(email: email, password: password, username: username,
+                                   phone: phone, codeUsed: codeUsed, isDevCode: isDevCode)
+            return
+        }
+        try await finishSignUp(auth, username: username, phone: phone,
+                               codeUsed: codeUsed, isDevCode: isDevCode)
+    }
 
-        // The server looks up the inviter, records the invite, and makes us follow
-        // the inviter. It must run before the profile insert: the database rejects
-        // a profile with no invite row. Debug LOREDEV skips this, so that profile
-        // insert fails once the server trigger is in place.
-        if !isDevCode {
-            let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
-                                          body: ["code": codeUsed])
-            guard (try? decode(Bool.self, redeemed)) == true else {
-                throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
+    /// Redeems the invite and inserts the profile with the new login's token, then stores the
+    /// session. If either step fails nothing is stored and the new session is signed out.
+    private func finishSignUp(_ auth: SBAuthResponse, username: String, phone: String?,
+                              codeUsed: String, isDevCode: Bool) async throws {
+        let token = auth.accessToken
+        let created: Data
+        do {
+            // The server looks up the inviter, records the invite, and makes us follow
+            // the inviter. It must run before the profile insert: the database rejects
+            // a profile with no invite row. A retried sign-up redeems again harmlessly.
+            // Debug LOREDEV skips this, so that profile insert fails once the server
+            // trigger is in place.
+            if !isDevCode {
+                let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
+                                              body: ["code": codeUsed], bearer: token)
+                guard (try? decode(Bool.self, redeemed)) == true else {
+                    throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
+                }
             }
+
+            // The server replaces invite_code with its own long random code; cache that one.
+            var profile: [String: Any] = ["id": auth.user.id, "username": username,
+                                          "invite_code": generateInviteCode(username)]
+            if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
+            created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
+                                     body: profile, prefer: "return=representation", bearer: token)
+        } catch {
+            await revokeSession(token)
+            if let e = error as? Err {
+                if case .api = e { throw e }
+                if e.isUniqueViolation { throw Err.api("Username '\(username)' is already taken.") }
+            }
+            throw Err.api(signUpUnfinishedMessage)
         }
 
-        // The server replaces invite_code with its own long random code; cache that one.
-        var profile: [String: Any] = ["id": auth.user.id, "username": username,
-                                      "invite_code": generateInviteCode(username)]
-        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
-        let created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
-                                     body: profile, prefer: "return=representation")
+        save(auth, username: username)
         struct CodeOnly: Codable { let invite_code: String? }
         if let code = (try? decode([CodeOnly].self, created))?.first?.invite_code {
             UserDefaults.standard.set(code, forKey: kInviteCode)
         }
+    }
+
+    /// Sign-up said this email already has a login. If the password signs in and the account
+    /// has no profile row (an earlier sign-up failed partway), finish it. If the account is
+    /// already complete, this is a normal sign-in.
+    private func resumeSignUp(email: String, password: String, username: String, phone: String?,
+                              codeUsed: String, isDevCode: Bool) async throws {
+        let auth: SBAuthResponse
+        do {
+            let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
+                                      body: ["email": email, "password": password], authd: false)
+            auth = try decode(SBAuthResponse.self, data)
+        } catch let error as Err {
+            if case .http = error { throw Err.api(accountAlreadyExistsMessage) }
+            throw Err.api(signUpUnfinishedMessage)
+        } catch {
+            throw Err.api(signUpUnfinishedMessage)
+        }
+
+        let existing: String?
+        do {
+            existing = try await profileUsername(userId: auth.user.id, bearer: auth.accessToken)
+        } catch {
+            await revokeSession(auth.accessToken)
+            throw Err.api(signUpUnfinishedMessage)
+        }
+        if let existing {
+            save(auth, username: existing)
+            return
+        }
+        try await finishSignUp(auth, username: username, phone: phone,
+                               codeUsed: codeUsed, isDevCode: isDevCode)
+    }
+
+    /// The account's username, or nil when it has no `users` row. Throws when it can't tell.
+    private func profileUsername(userId: String, bearer: String? = nil) async throws -> String? {
+        let data = try await call("/rest/v1/users", params: ["id": "eq.\(userId)", "select": "username"],
+                                  bearer: bearer)
+        struct UsernameOnly: Codable { let username: String }
+        return try decode([UsernameOnly].self, data).first?.username
+    }
+
+    /// Best effort: ends one session on the server (`scope=local`, so the account's other
+    /// sessions are left alone). Never throws; nothing on this phone changes.
+    func revokeSession(_ token: String) async {
+        _ = try? await call("/auth/v1/logout", method: "POST", params: ["scope": "local"], bearer: token)
+    }
+
+    /// Whether the stored session's account has a `users` row. Nil when it couldn't tell
+    /// (offline, server trouble, no session): callers must then leave the session alone.
+    func storedSessionHasProfile() async -> Bool? {
+        guard isLoggedIn, let uid = userId else { return nil }
+        guard let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "id"]) else {
+            return nil
+        }
+        struct IdOnly: Codable { let id: String }
+        guard let rows = try? JSONDecoder().decode([IdOnly].self, from: data) else { return nil }
+        return !rows.isEmpty
     }
 
     private let kInviteCode = "sb.invite"
@@ -1144,7 +1268,15 @@ final class SupabaseAPI {
             throw error
         }
         struct UsernameOnly: Codable { let username: String }
-        let username = (try? decode([UsernameOnly].self, pd))?.first?.username ?? email
+        let rows = try? decode([UsernameOnly].self, pd)
+        if let rows, rows.isEmpty {
+            // The login exists but its sign-up stopped before the profile row: don't open a
+            // signed-in app with no profile. Signing up again with the same details finishes it.
+            clearSession()
+            await revokeSession(auth.accessToken)
+            throw Err.api(unfinishedSignUpNotice)
+        }
+        let username = rows?.first?.username ?? email
         save(auth, username: username)
     }
 

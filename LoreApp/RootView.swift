@@ -151,7 +151,6 @@ final class AppModel: ObservableObject {
         tags += fresh.map { NightTag(friend: $0, stopId: nil) }
         next.nightTags[nightId] = tags
         db = next
-        syncingNights.insert(addedId)
         localEditCount += 1
 
         let ids = fresh.map(\.id)

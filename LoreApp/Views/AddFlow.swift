@@ -62,10 +62,9 @@ struct LogNightView: View {
     }
 
     var body: some View {
-        // One scroll view at least the screen's height. "Rank this night" sits at the bottom when
-        // everything fits and follows the stops when they don't (more stops, large text), so it
-        // never covers a stop, a photo or the helper text, and it is always reachable.
-        GeometryReader { geo in
+        // The form scrolls above "Rank this night". The button is drawn under the scroll view, not
+        // on top of it, so it never covers a stop, a photo or the helper text at any text size.
+        VStack(spacing: Theme.spaceSM) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: "New night out", onClose: onClose)
@@ -91,21 +90,19 @@ struct LogNightView: View {
                             TimelineSection(stops: $flow.stops)
                         }
                     }
-
-                    Spacer(minLength: 0)
-
-                    PrimaryButton(title: "Rank this night →", disabled: !ready) {
-                        // A night name is one line: no newline is ever saved (see `singleLineText`).
-                        flow.title = singleLineText(flow.title)
-                        if flow.title.isEmpty {
-                            flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
-                        }
-                        flow.phase = "rank"
-                    }
                 }
-                .frame(minHeight: geo.size.height, alignment: .top)
+                .padding(.bottom, Theme.spaceLG)
             }
             .scrollDismissesKeyboard(.interactively)
+
+            PrimaryButton(title: "Rank this night →", disabled: !ready) {
+                // A night name is one line: no newline is ever saved (see `singleLineText`).
+                flow.title = singleLineText(flow.title)
+                if flow.title.isEmpty {
+                    flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
+                }
+                flow.phase = "rank"
+            }
         }
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .onAppear {
@@ -126,15 +123,7 @@ struct LogNightView: View {
             FieldLabel(label: "When")
             if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
             // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
-            Text(formatDateLabelLong(flow.date))
-                .font(Theme.body).foregroundColor(Theme.text)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-                .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil,
-                       alignment: .leading)
-                .background(Theme.surface)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+            DatePillLabel(text: formatDateLabelLong(flow.date), fullWidth: typeSize.isAccessibilitySize)
                 .overlay(
                     DatePicker("When", selection: Binding(
                         get: { isoDate(flow.date) ?? Date() },
@@ -145,6 +134,24 @@ struct LogNightView: View {
                     .opacity(0.02)
                 )
         }
+    }
+}
+
+/// The date pill's label ("Dec 6, 2026"): one line at any text size, scaling down a little
+/// before it would wrap. `fullWidth` stretches it across its row.
+struct DatePillLabel: View {
+    let text: String
+    var fullWidth: Bool = false
+
+    var body: some View {
+        Text(text)
+            .font(Theme.body).foregroundColor(Theme.text)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+            .background(Theme.surface)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
     }
 }
 

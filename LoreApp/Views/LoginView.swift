@@ -209,7 +209,7 @@ struct ForgotPasswordView: View {
     }
 
     private func send() {
-        let e = email.trimmingCharacters(in: .whitespaces)
+        let e = SupabaseAPI.cleanEmail(email)
         guard e.contains("@") else { error = "Enter the email you signed up with."; return }
         error = nil; loading = true
         Task {

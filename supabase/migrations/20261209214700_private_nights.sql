@@ -65,9 +65,11 @@
 -- again straight after: theirs would put back the version without the
 -- private-night check. The same goes for 20261208050000_rls_policies.sql, which
 -- drops every policy on nights, stops and night_photos when it runs.
--- compare_night has a second, unmerged version: 20261209194955_compare_night_tagged.sql
--- (branch claude/compare-night-tagged). This file refuses to run if that version
--- is live, rather than undo it; the two need merging first.
+-- compare_night has a later, combined version: 20261209230000_compare_night_tagged.sql
+-- (#129, applied AFTER this file). It has this file's private-night checks plus
+-- the tagged friends who haven't ranked yet. If it is live, section 5 keeps it,
+-- so running this file again never undoes it. This file still refuses to run if
+-- the older 20261209194955 version (no private-night check) is live.
 --
 -- Photo links. While the night-photos and night-cards buckets are public,
 -- anyone holding a file's public link can open it, private night or not. The
@@ -209,15 +211,17 @@ begin
   end if;
 
   -- Section 5 copies compare_night from 20261209143834_compare_with_friends.sql.
-  -- A second version, 20261209194955_compare_night_tagged.sql (branch
-  -- claude/compare-night-tagged, which also lists tagged friends who haven't
-  -- ranked yet), would be undone without warning. If that version is live,
-  -- stop: the private-night checks have to be merged into it first.
+  -- The older 20261209194955_compare_night_tagged.sql version (which also lists
+  -- tagged friends who haven't ranked yet, but has no private-night check) would
+  -- be undone without warning. If that version is live, stop: apply
+  -- 20261209230000_compare_night_tagged.sql instead. The combined 230000 version
+  -- has both 'not_ranked' and 'visibility', so it passes here and section 5
+  -- keeps it.
   if exists (select 1 from pg_proc p
              where p.oid = to_regprocedure('public.compare_night(uuid)')
                and p.prosrc ~ 'not_ranked'
                and p.prosrc !~ 'visibility') then
-    raise exception 'public.compare_night is the version from 20261209194955_compare_night_tagged.sql. Section 5 of this file would undo it. Nothing was changed; ask Ben to merge the private-night checks into that version.';
+    raise exception 'public.compare_night is the older version from 20261209194955_compare_night_tagged.sql, with no private-night check. Section 5 of this file would undo it. Nothing was changed; apply 20261209230000_compare_night_tagged.sql after this file instead, and tell Ben.';
   end if;
 
   -- Remembered for the self-test: on the first run, no night may be private.
@@ -427,10 +431,22 @@ end $$;
 --     that participant.
 -- Still SECURITY DEFINER (it has to read other participants' nights, which the
 -- caller may not follow), still answers only for auth.uid(), never a passed id.
+-- Skipped when the combined 20261209230000_compare_night_tagged.sql version is
+-- already live: it has these checks, so a re-run of this file keeps it.
 do $do$
 begin
   if to_regprocedure('public.compare_night(uuid)') is null then
     raise notice 'public.compare_night does not exist; skipped. Run this file again after 20261209143834_compare_with_friends.sql.';
+    return;
+  end if;
+
+  -- The combined version (20261209230000_compare_night_tagged.sql, #129) already
+  -- has these private-night checks plus the not-yet-ranked rows: keep it.
+  if exists (select 1 from pg_proc p
+             where p.oid = to_regprocedure('public.compare_night(uuid)')
+               and p.prosrc ~ 'not_ranked'
+               and p.prosrc ~ 'visibility') then
+    raise notice 'public.compare_night is the combined version from 20261209230000_compare_night_tagged.sql; kept.';
     return;
   end if;
 
@@ -878,9 +894,12 @@ from (
            when to_regprocedure('public.compare_night(uuid)') is null
              then 'SKIPPED: apply 20261209143834_compare_with_friends.sql, then run this file again'
            when pg_get_functiondef(to_regprocedure('public.compare_night(uuid)')) ~ 'visibility'
-             then 'ok'
+                and pg_get_functiondef(to_regprocedure('public.compare_night(uuid)')) ~ 'not_ranked'
+             then 'ok (combined version from 20261209230000_compare_night_tagged.sql)'
+           when pg_get_functiondef(to_regprocedure('public.compare_night(uuid)')) ~ 'visibility'
+             then 'ok (apply 20261209230000_compare_night_tagged.sql next for not-yet-ranked friends)'
            when pg_get_functiondef(to_regprocedure('public.compare_night(uuid)')) ~ 'not_ranked'
-             then 'REPLACED by 20261209194955_compare_night_tagged.sql, which has no private-night check. Tell Ben.'
+             then 'REPLACED by an older compare_night_tagged version with no private-night check. Apply 20261209230000_compare_night_tagged.sql. Tell Ben.'
            else 'OLD VERSION: run this file again'
          end
   union all

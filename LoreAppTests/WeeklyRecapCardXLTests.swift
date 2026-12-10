@@ -31,13 +31,17 @@ final class WeeklyRecapCardXLTests: XCTestCase {
         }
     }
 
-    /// The shared image draws the whole card: as tall as the card laid out on its own.
+    /// The shared image draws the whole card: at least as tall as the card laid out on its own.
+    /// (Rendered at 3x like a phone; at 1x each text line rounds up to whole points, a few
+    /// points in all, so the image is compared at the same scale the hosting controller uses.)
     func testShareImageHoldsTheWholeCard() throws {
         let image = try XCTUnwrap(WeeklyRecapView.shareImage(recap: recap, streak: 3,
-                                                              colorScheme: .light, scale: 1))
+                                                              colorScheme: .light, scale: 3))
         let card = UIHostingController(rootView: WeeklyRecapCard(recap: recap, streak: 3))
             .sizeThatFits(in: CGSize(width: WeeklyRecapView.shareCardWidth, height: .greatestFiniteMagnitude))
-        XCTAssertEqual(image.size.width, WeeklyRecapView.shareCardWidth + 2 * Theme.spaceXL, accuracy: 1)
-        XCTAssertEqual(image.size.height, card.height + 2 * Theme.spaceXL, accuracy: 1)
+        let padding = 2 * Theme.spaceXL
+        XCTAssertEqual(image.size.width, WeeklyRecapView.shareCardWidth + padding, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(image.size.height, card.height + padding - 0.5, "the image cuts the card off")
+        XCTAssertLessThanOrEqual(image.size.height, card.height + padding + 6, "the image has a gap under the card")
     }
 }

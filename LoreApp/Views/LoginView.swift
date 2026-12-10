@@ -15,6 +15,12 @@ struct LoginView: View {
 
     enum Mode { case signIn, signUp }
 
+    /// `startMode` is for the #134 preview's screenshots; the app always starts on sign in.
+    init(auth: AuthModel, startMode: Mode = .signIn) {
+        self.auth = auth
+        _mode = State(initialValue: startMode)
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()

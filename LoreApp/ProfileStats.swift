@@ -370,6 +370,15 @@ final class ProfileStatsModel: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// Screenshots and layout tests only: a finished first load with these nights, no network.
+    func finishLoadForPreview(nights: [StatNight] = []) {
+        serverNights = nights
+        phase = .loaded
+        isFirstLoad = false
+    }
+    #endif
+
     /// Local nights merged with whatever the server has returned so far.
     func nights(with model: AppModel) -> [StatNight] {
         StatNight.merged(

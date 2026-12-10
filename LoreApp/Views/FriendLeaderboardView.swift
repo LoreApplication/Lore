@@ -11,9 +11,17 @@ struct FriendLeaderboardView: View {
     /// Nights the signed-in user still has to rank before scores unlock.
     let nightsToUnlock: Int
 
-    @StateObject private var board = LeaderboardModel()
+    @StateObject private var board: LeaderboardModel
     @State private var metric: LeaderboardMetric = .nights
     @State private var showFindFriends = false
+
+    /// `board` is for the #134 preview's screenshots; the app always starts with an empty one.
+    init(isPresented: Binding<Bool>, scoresVisible: Bool, nightsToUnlock: Int, board: LeaderboardModel? = nil) {
+        _isPresented = isPresented
+        self.scoresVisible = scoresVisible
+        self.nightsToUnlock = nightsToUnlock
+        _board = StateObject(wrappedValue: board ?? LeaderboardModel())
+    }
 
     var body: some View {
         NavigationStack {

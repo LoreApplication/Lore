@@ -48,9 +48,14 @@ struct WeeklyRecapBanner: View {
     let onOpen: () -> Void
     let onDismiss: () -> Void
 
-    /// The arrow is joined to "recap" with a no-break space, so at large text it stays on the
-    /// same line as the word instead of dropping onto a line of its own.
-    static let openLabel = "See your recap\u{00A0}→"
+    /// The link's words. The arrow is not a separate view: it is an SF Symbol concatenated into the
+    /// same Text after a no-break space, so it wraps with "recap" instead of dropping onto a line of
+    /// its own at large text.
+    static let openWords = "See your recap"
+    static let arrowSymbol = "arrow.right"
+    static var openLabel: Text {
+        Text(openWords + "\u{00A0}") + Text(Image(systemName: arrowSymbol))
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
@@ -59,7 +64,10 @@ struct WeeklyRecapBanner: View {
                     Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
                         .multilineTextAlignment(.leading)
-                    Text(WeeklyRecapBanner.openLabel).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    WeeklyRecapBanner.openLabel
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(WeeklyRecapBanner.openWords)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

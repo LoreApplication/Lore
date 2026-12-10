@@ -8,9 +8,19 @@ struct AddFlowView: View {
     @ObservedObject var auth: AuthModel
     @Binding var isPresented: Bool
     @Binding var didLogNight: Bool
-    @State private var flow = FlowState()
+    @State private var flow: FlowState
     /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
     @State private var tags = TagDraft()
+
+    /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
+    init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
+         prefill: FlowState? = nil) {
+        self.model = model
+        self.auth = auth
+        _isPresented = isPresented
+        _didLogNight = didLogNight
+        _flow = State(initialValue: prefill ?? FlowState())
+    }
 
     var body: some View {
         VStack {
@@ -18,10 +28,15 @@ struct AddFlowView: View {
             case "log":
                 LogNightView(flow: $flow, auth: auth, onClose: { isPresented = false })
             case "rank":
-                RankStepView(flow: $flow, tags: tags, model: model)
+                // "Rank it too" opens straight on ranking, so it needs its own way out.
+                RankStepView(flow: $flow, tags: tags, model: model,
+                             onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
             case "reveal":
                 if let result = flow.result {
-                    RevealStepView(result: result, onDone: { flow.phase = "who" })
+                    // A friend's night you ranked already says who you were with.
+                    RevealStepView(result: result, onDone: {
+                        if flow.taggedFromNightId == nil { flow.phase = "who" } else { finish() }
+                    })
                 }
             case "who":
                 WhoWasThereView(person: $flow.person, tagged: $tags.night,
@@ -40,6 +55,9 @@ struct AddFlowView: View {
         .background(Theme.background)
         .interactiveDismissDisabled()
     }
+
+    /// Leaves without saving (nothing is committed before ranking finishes).
+    private func closeFlow() { isPresented = false }
 
     private func finish() {
         didLogNight = true

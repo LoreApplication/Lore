@@ -6,12 +6,15 @@ struct RankStepView: View {
     /// Lore accounts tagged in the add flow, staged on the night as it commits.
     let tags: TagDraft
     @ObservedObject var model: AppModel
+    /// Shows a close button. Nothing is saved until ranking finishes, so closing loses nothing.
+    var onClose: (() -> Void)? = nil
     @StateObject private var session: RankSession
 
-    init(flow: Binding<FlowState>, tags: TagDraft, model: AppModel) {
+    init(flow: Binding<FlowState>, tags: TagDraft, model: AppModel, onClose: (() -> Void)? = nil) {
         _flow = flow
         self.tags = tags
         self.model = model
+        self.onClose = onClose
         _session = StateObject(wrappedValue: RankSession(flow: flow.wrappedValue, db: model.db))
     }
 
@@ -21,7 +24,8 @@ struct RankStepView: View {
                 title: "How did it stack up?",
                 sub: session.stage == "venue"
                     ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
-                    : "Now the night as a whole"
+                    : "Now the night as a whole",
+                onClose: onClose
             )
             ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
 
@@ -30,7 +34,7 @@ struct RankStepView: View {
                     name: session.mode == "triage" ? session.curName : session.flowTitle,
                     isEvening: session.mode == "eveningTriage",
                     person: session.flowPerson,
-                    hint: session.mode == "eveningTriage"
+                    hint: session.mode == "eveningTriage" && !session.newStops.isEmpty
                         ? (session.stopScoresVisible
                             ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
                             : "You've ranked the stops — but a night is more than its parts.")
@@ -55,7 +59,8 @@ struct RankStepView: View {
                 stageTags()
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
                 stageStopPhotos()
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos)
+                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                             taggedFromNightId: flow.taggedFromNightId)
                 flow.result = result
                 flow.phase = "reveal"
             }

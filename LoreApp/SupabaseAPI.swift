@@ -858,6 +858,9 @@ final class SupabaseAPI {
             if code == "user_already_exists" || code == "email_exists" { return true }
             return message.localizedCaseInsensitiveContains("already registered")
                 || message.localizedCaseInsensitiveContains("already been registered")
+                // `errorMessage` rewrites Auth's "User already registered" into this sentence
+                // before it gets here, so servers that send no code are still recognised.
+                || message.localizedCaseInsensitiveContains("already an account with that email")
         }
         /// A unique constraint said no (23505): on the users insert, the username was taken
         /// between the availability check and the insert.

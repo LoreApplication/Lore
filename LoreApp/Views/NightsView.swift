@@ -77,7 +77,7 @@ struct NightsView: View {
             }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
-        .task(id: photoReloadKey) { await loadPhotos() }
+        .signedPhotoReload(id: photoReloadKey) { await loadPhotos() }
         .task(id: serverNightIds) {
             guard !serverNightIds.isEmpty else { return }
             tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
@@ -143,44 +143,55 @@ struct NightsView: View {
     private func prepareShare(_ ev: Evening) {
         preparingShare = true
         shareNightId = ev.id
-        // The card's stops, in order. A photo's stop is its index in this list.
-        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
-            guard let v = model.db.items[sid] else { return nil }
-            return (sid, v)
-        }
-        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category) }
         Task {
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
-            // Each stop's photos in stop order, then the night's other photos.
-            var urls: [String] = []
-            var photoStops: [String: Int] = [:]
-            for (i, stop) in stops.enumerated() {
-                for url in index.byStop[stop.id] ?? [] where photoStops[url] == nil {
-                    urls.append(url)
-                    photoStops[url] = i
-                }
-            }
-            urls += (index.unattached[ev.id] ?? []).filter { photoStops[$0] == nil }
-            shareData = ShareCardData(
-                title: ev.title, person: ev.person,
+            shareData = Self.shareCardData(
+                for: ev, db: model.db,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatDateLabel(ev.date),
-                venues: venues, photoURLs: urls, photoStops: photoStops,
-                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
-            )
+                index: index)
             preparingShare = false
             showShareCard = true
         }
     }
 
+    /// The share card for one of your nights: each stop's photos in stop order, then the night's
+    /// other photos, each once. A photo's stop is its index in `venues`. The URLs are the signed
+    /// ones from `index`, so `photoStops` is keyed exactly like `photoURLs`.
+    static func shareCardData(for ev: Evening, db: AppDatabase, score: Double?,
+                              index: NightPhotoIndex) -> ShareCardData {
+        // The card's stops, in order. A photo's stop is its index in this list.
+        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
+            guard let v = db.items[sid] else { return nil }
+            return (sid, v)
+        }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category) }
+        var urls: [String] = []
+        var photoStops: [String: Int] = [:]
+        for (i, stop) in stops.enumerated() {
+            for url in index.byStop[stop.id] ?? [] where photoStops[url] == nil {
+                urls.append(url)
+                photoStops[url] = i
+            }
+        }
+        var seen = Set(urls)
+        urls += (index.unattached[ev.id] ?? []).filter { seen.insert($0).inserted }
+        return ShareCardData(
+            title: ev.title, person: ev.person, score: score,
+            dateLabel: formatDateLabel(ev.date),
+            venues: venues, photoURLs: urls, photoStops: photoStops,
+            bandLabel: db.eveningBucket[ev.id].map { band(for: $0).label }
+        )
+    }
+
     @MainActor
     private func loadPhotos() async {
         let index = await SupabaseAPI.shared.photoIndex(for: rows, db: model.db, perStop: false)
-        // A newer load replaced this one; its half-finished index would blank the strips.
-        guard !Task.isCancelled else { return }
+        // A newer load replaced this one; its half-finished index would blank the strips. A failed
+        // reload (offline) keeps the strips already showing.
+        guard !Task.isCancelled, index.photosLoaded else { return }
         photosByNight = index.byNight
     }
 }

@@ -60,7 +60,7 @@ struct NightRecapView: View {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
-            .task { await loadPhotos() }
+            .signedPhotoReload(id: eveningId) { await loadPhotos() }
             .task {
                 guard SupabaseAPI.isUUID(eveningId) else { return }
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
@@ -185,7 +185,10 @@ struct NightRecapView: View {
 
     private func loadPhotos() async {
         loadingPhotos = true
-        photoURLs = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)) ?? []
+        // A failed reload (offline) keeps the photos already showing.
+        if let urls = try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId) {
+            photoURLs = urls
+        }
         loadingPhotos = false
     }
 }

@@ -47,8 +47,12 @@ final class RevealClimbCardTests: XCTestCase {
         let long = XLLayoutProbe.fittingSize(card(title: "Noah's Friday night"), width: pageWidth, size: .large)
         let short = XLLayoutProbe.fittingSize(card(title: "Noah's"), width: pageWidth, size: .large)
         XCTAssertEqual(long.height, short.height, accuracy: 1)
-        // Rank, title and arrow share a line, so each row is one title line plus "New" / "Was #3":
-        // far less than a separate rank line would add.
-        XCTAssertLessThan(long.height, body * 6)
+        // Rank, title and arrow share a line, so each row is one title line plus "New" / "Was #3"
+        // (2pt apart) inside 12pt padding, and the rows have a 1pt rule between them. A rank line
+        // above each title would add a body line per row.
+        let caption = UIFont.preferredFont(
+            forTextStyle: .caption1, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).lineHeight
+        let oneLineRows = 2 * (body + caption + 2 + 2 * Theme.spaceMD) + 1
+        XCTAssertLessThan(long.height, oneLineRows + body * 0.5, "\(long.height) vs \(oneLineRows)")
     }
 }

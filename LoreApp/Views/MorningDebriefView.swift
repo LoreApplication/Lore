@@ -64,6 +64,24 @@ struct MorningDebriefView: View {
         MorningDebriefView.greetingUsesTitleFont(at: typeSize) ? Theme.title : Theme.display
     }
 
+    static let greetingFirstLine = "Good morning,"
+    static let greetingShortFirstLine = "Morning,"
+
+    private func twoLineGreeting(_ firstLine: String, name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(firstLine)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(name)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(greetingFont).foregroundColor(Theme.text)
+        // One spoken label. `.combine` would join the two lines with its own ", ",
+        // reading "Good morning,, maya_f".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
+        .accessibilityAddTraits(.isHeader)
+    }
+
     /// "Good morning, maya_f" on one line when it fits. Otherwise the name gets its own line,
     /// so a long name wraps by itself instead of cutting the greeting off.
     @ViewBuilder
@@ -78,18 +96,10 @@ struct MorningDebriefView: View {
                 Text("Good morning, \(name)")
                     .font(greetingFont).foregroundColor(Theme.text)
                     .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Good morning,")
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(name)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(greetingFont).foregroundColor(Theme.text)
-                // One spoken label. `.combine` would join the two lines with its own ", ",
-                // reading "Good morning,, maya_f".
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
-                .accessibilityAddTraits(.isHeader)
+                twoLineGreeting(MorningDebriefView.greetingFirstLine, name: name)
+                // At the largest sizes even "Good morning," is wider than the screen, which split
+                // it one word per line; "Morning," keeps the greeting to two lines.
+                twoLineGreeting(MorningDebriefView.greetingShortFirstLine, name: name)
             }
         }
     }

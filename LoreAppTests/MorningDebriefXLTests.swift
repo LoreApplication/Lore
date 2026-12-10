@@ -112,12 +112,12 @@ final class MorningDebriefXLTests: XCTestCase {
         XCTAssertTrue(MorningDebriefView.greetingUsesTitleFont(at: .accessibility5))
     }
 
-    /// "Good morning," must fit on one line in the title face at AX5 on the narrowest phone
-    /// width (375pt minus the screen's 24pt margins).
-    func testGoodMorningFitsOneLineAtAX5() {
-        let host = UIHostingController(rootView: Text("Good morning,").font(Theme.title)
+    /// The last-resort first line must fit on one line in the title face at AX5 on the narrowest
+    /// phone width (375pt minus the screen's 24pt margins). "Good morning," doesn't (385pt).
+    func testShortGreetingFitsOneLineAtAX5() {
+        let host = UIHostingController(rootView: Text(MorningDebriefView.greetingShortFirstLine).font(Theme.title)
             .environment(\.dynamicTypeSize, .accessibility5))
         let size = host.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-        XCTAssertLessThanOrEqual(size.width, 375 - 48, "\"Good morning,\" is \(size.width)pt wide at AX5")
+        XCTAssertLessThanOrEqual(size.width, 375 - 48, "\"\(MorningDebriefView.greetingShortFirstLine)\" is \(size.width)pt wide at AX5")
     }
 }

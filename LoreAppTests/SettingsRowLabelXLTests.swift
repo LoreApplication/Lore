@@ -36,4 +36,13 @@ final class SettingsRowLabelXLTests: XCTestCase {
         let text = width(Text("Blocked people"), size: .large)
         XCTAssertGreaterThan(label, text + 10)
     }
+
+    /// At AX3 a switch beside "Private account" squeezed it to one word per line; at the
+    /// accessibility sizes the switch goes under the title instead.
+    func testPrivateAccountSwitchStacksOnlyAtAccessibilitySizes() {
+        XCTAssertFalse(SettingsView.toggleStacks(at: .large))
+        XCTAssertFalse(SettingsView.toggleStacks(at: .xxxLarge))
+        XCTAssertTrue(SettingsView.toggleStacks(at: .accessibility1))
+        XCTAssertTrue(SettingsView.toggleStacks(at: .accessibility5))
+    }
 }

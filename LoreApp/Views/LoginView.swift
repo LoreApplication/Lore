@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct LoginView: View {
     @ObservedObject var auth: AuthModel
@@ -29,7 +30,8 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: "you@example.com", text: $email)
+                        // The placeholder breaks at "@" and "." if it has to wrap at a large text size.
+                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
@@ -38,11 +40,12 @@ struct LoginView: View {
                     if mode == .signUp {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Invite code")
-                            AppTextField(placeholder: "Enter your invite code", text: $inviteCode)
+                            AppTextField(placeholder: "From a friend", text: $inviteCode)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
                             Text("Lore is invite-only. Ask a friend for their code.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -65,13 +68,14 @@ struct LoginView: View {
                             .font(Theme.body)
                             .padding(Theme.spaceMD)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
                     }.padding(.bottom, Theme.spaceSM)
 
                     if mode == .signIn {
                         Button("Forgot password?") { showReset = true }
                             .font(Theme.caption).fontWeight(.semibold)
                             .foregroundColor(Theme.accent)
+                            .multilineTextAlignment(.trailing)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.bottom, Theme.spaceSM)
                     }
@@ -84,7 +88,8 @@ struct LoginView: View {
                     }
 
                     PrimaryButton(
-                        title: loading ? "Please wait…" : (mode == .signIn ? "Log in" : "Sign up"),
+                        title: loading ? (mode == .signIn ? "Logging in…" : "Signing up…")
+                                       : (mode == .signIn ? "Log in" : "Sign up"),
                         disabled: loading
                     ) { submit() }
                     .padding(.top, Theme.spaceSM)
@@ -110,6 +115,8 @@ struct LoginView: View {
                              : "Already have an account? Log in")
                             .font(Theme.body).fontWeight(.semibold)
                             .foregroundColor(Theme.accent)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, Theme.spaceLG)
@@ -176,7 +183,7 @@ struct ForgotPasswordView: View {
                         .font(Theme.title).foregroundColor(Theme.text)
                         .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
                     Text(sent
-                         ? "If \(email) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
+                         ? "If \(TextBreaks.wrappable(email)) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
                          : "Enter your email and we'll send you a link to reset your password.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -184,7 +191,7 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: "you@example.com", text: $email)
+                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
@@ -198,7 +205,7 @@ struct ForgotPasswordView: View {
                     }
 
                     PrimaryButton(
-                        title: loading ? "Please wait…" : (sent ? "Send again" : "Send reset link"),
+                        title: loading ? "Sending…" : (sent ? "Send again" : "Send reset link"),
                         disabled: loading
                     ) { send() }
                     .padding(.top, Theme.spaceSM)
@@ -259,7 +266,7 @@ struct SetNewPasswordView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        PrimaryButton(title: loading ? "Please wait…" : "Save and log in",
+                        PrimaryButton(title: loading ? "Saving…" : "Save and log in",
                                       disabled: loading) { save() }
                             .padding(.top, Theme.spaceSM)
                     }
@@ -278,7 +285,7 @@ struct SetNewPasswordView: View {
                 .font(Theme.body)
                 .padding(Theme.spaceMD)
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
         }.padding(.bottom, 14)
     }
 

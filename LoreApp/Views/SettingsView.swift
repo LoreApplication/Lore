@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
-/// Account, Display, Privacy, Notifications, Help & About, then Log out and, last,
+/// Account, Display, Privacy, Notifications, Help and about, then Log out and, last,
 /// Delete account. Opened as a sheet, like Profile's other screens.
 struct SettingsView: View {
     @ObservedObject var auth: AuthModel
@@ -15,6 +15,9 @@ struct SettingsView: View {
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
     @Environment(\.openURL) private var openURL
+    /// At the accessibility text sizes a row's value goes under its label instead of
+    /// squeezing it, and nothing is cut to one line.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var email: String?
     @State private var emailLoaded = false
@@ -88,19 +91,25 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
-            LabeledContent {
+            valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
                 if emailLoaded {
-                    Text(SettingsInfo.accountLine(email: email, username: auth.currentUsername))
+                    let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
+                    // The whole address at every size: it wraps at "@" and "." when it doesn't
+                    // fit, never cut short or hyphenated mid-word.
+                    WrappingText(line)
                         .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1).truncationMode(.middle)
-                        .textSelection(.enabled)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        // Copies the plain address, without the wrap marks a text selection
+                        // would pick up.
+                        .contextMenu {
+                            Button { UIPasteboard.general.string = line } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
                 } else {
                     ProgressView()
                 }
-            } label: {
-                rowLabel(email == nil && emailLoaded ? "Signed in as" : "Email", icon: "envelope")
             }
-            .accessibilityElement(children: .combine)
         } header: {
             header("Account")
         }
@@ -156,10 +165,15 @@ struct SettingsView: View {
         return Section {
             Button(action: notificationsTapped) {
                 HStack {
-                    rowLabel("Push notifications", icon: "bell")
-                    Spacer(minLength: Theme.spaceSM)
-                    Text(state.value)
-                        .foregroundColor(state == .ask ? Theme.accent : Theme.textSecondary)
+                    // Label over value at the accessibility sizes, so neither is cut short.
+                    stackedIfLarge {
+                        rowLabel("Notifications", icon: "bell")
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                        Text(state.value)
+                            .foregroundColor(state == .ask ? Theme.accent : Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     if state != .checking { chevron }
                 }
             }
@@ -178,14 +192,11 @@ struct SettingsView: View {
             navRow("Send feedback", icon: "bubble.left") { sendFeedback() }
             linkRow("Privacy Policy", icon: "hand.raised.square", url: SettingsInfo.privacyPolicyURL)
             linkRow("Terms of Service", icon: "doc.text", url: SettingsInfo.termsURL)
-            LabeledContent {
+            valueRow("Version", icon: "info.circle") {
                 Text(SettingsInfo.appVersion).foregroundColor(Theme.textSecondary)
-            } label: {
-                rowLabel("Version", icon: "info.circle")
             }
-            .accessibilityElement(children: .combine)
         } header: {
-            header("Help & About")
+            header("Help and about")
         }
         .listRowBackground(Theme.surface)
     }
@@ -220,9 +231,18 @@ struct SettingsView: View {
     private func rowLabel(_ title: String, icon: String) -> some View {
         Label {
             Text(title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: icon).foregroundColor(Theme.accent)
         }
+    }
+
+    /// A row's label and value side by side, or one over the other at the accessibility sizes.
+    private func stackedIfLarge<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+            : AnyLayout(HStackLayout())
+        return layout(content)
     }
 
     private var chevron: some View {
@@ -230,6 +250,19 @@ struct SettingsView: View {
             .font(.footnote.weight(.semibold))
             .foregroundColor(Theme.textSecondary)
             .accessibilityHidden(true)
+    }
+
+    /// A label with a read-only value: on the trailing edge, or under the label at the
+    /// accessibility sizes.
+    private func valueRow<Value: View>(_ title: String, icon: String,
+                                       @ViewBuilder value: () -> Value) -> some View {
+        stackedIfLarge {
+            rowLabel(title, icon: icon)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+            value()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     /// A row that opens another screen.

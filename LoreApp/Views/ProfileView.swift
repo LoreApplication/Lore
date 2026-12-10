@@ -22,6 +22,7 @@ struct ProfileView: View {
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let nights = history.nights(with: model)
@@ -326,6 +327,7 @@ struct ProfileView: View {
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     Text("See who's logged the most nights")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
@@ -352,33 +354,10 @@ struct ProfileView: View {
             ? "No nights logged yet this year."
             : "\(countLabel(review.stats.nightCount, "night")) · \(countLabel(review.stats.spotCount, "spot"))"
                 + (isCurrent ? " so far" : "")
+        let showsSpinner = yearCardShowsSpinner(isFirstLoad: history.isFirstLoad, nightCount: review.stats.nightCount)
         return Button(action: { showYear = true }) {
-            HStack(spacing: 12) {
-                Image(systemName: "calendar")
-                    .font(Theme.body.weight(.semibold))
-                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .foregroundColor(Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.accentWash).clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(String(year)) in review")
-                        .font(Theme.title).foregroundColor(Theme.text)
-                    HStack(spacing: 6) {
-                        Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        if history.isFirstLoad {
-                            ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-                Text("See it →")
-                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-            }
-            .padding(14)
-            .background(Theme.surface)
-            .cornerRadius(16)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+            YearCardLabel(title: "\(String(year)) in review", summary: summary, showsSpinner: showsSpinner,
+                          stacked: yearCardStacks(at: dynamicTypeSize))
         }
         .buttonStyle(.plain)
         .padding(.top, 10)
@@ -662,4 +641,87 @@ func countLabel(_ n: Int, _ unit: String) -> String {
 /// One decimal, or an em dash when there is no score.
 func scoreText(_ score: Double?) -> String {
     score.map { String(format: "%.1f", $0) } ?? "—"
+}
+
+
+/// Spinner beside the year card's summary: only while the first load is still running AND there
+/// are nights to count. With no nights it sat next to "No nights logged yet this year." forever.
+func yearCardShowsSpinner(isFirstLoad: Bool, nightCount: Int) -> Bool {
+    isFirstLoad && nightCount > 0
+}
+
+/// The year card switches from a row (icon | text | "See it →") to a column at accessibility text
+/// sizes. In the row, the 36 pt icon and the trailing link squeezed the title to one word per line
+/// and the card was cut off at the bottom.
+func yearCardStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
+}
+
+/// The year-in-review card's contents. Row layout at normal sizes; at accessibility sizes a column
+/// where the title, summary and "See it →" each get the card's full width and grow to any height.
+struct YearCardLabel: View {
+    let title: String
+    let summary: String
+    let showsSpinner: Bool
+    let stacked: Bool
+
+    var body: some View {
+        Group {
+            if stacked {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    icon
+                    titleText
+                    summaryLine
+                    seeIt
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Theme.spaceMD) {
+                    icon
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleText
+                        summaryLine
+                    }
+                    Spacer(minLength: 0)
+                    seeIt
+                }
+            }
+        }
+        .padding(14)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private var icon: some View {
+        Image(systemName: "calendar")
+            .font(Theme.body.weight(.semibold))
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+    }
+
+    private var titleText: some View {
+        Text(title)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var summaryLine: some View {
+        HStack(spacing: 6) {
+            Text(summary).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if showsSpinner {
+                ProgressView().scaleEffect(0.6).frame(width: 12, height: 12)
+            }
+        }
+    }
+
+    private var seeIt: some View {
+        Text("See it →")
+            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 }

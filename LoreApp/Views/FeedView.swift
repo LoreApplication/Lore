@@ -24,7 +24,8 @@ struct FeedView: View {
     /// started can tell it is stale and drop itself.
     @State private var generation = 0
     @State private var loadMoreTask: Task<Void, Never>? = nil
-    @State private var showFindFriends = false
+    /// The open Find Friends sheet, and whether it was opened to sync contacts.
+    @State private var findFriends: FindFriendsEntry? = nil
     @State private var showShare = false
     @State private var inviteCode: String? = nil
     @State private var suggested: [SBProfile] = []
@@ -39,49 +40,28 @@ struct FeedView: View {
     /// Shown instead of a feed when there is no stored session.
     static let signedOutMessage = "You're signed out. Log in again to see your friends' nights."
 
+    /// Following nobody yet: the feed explains itself and shows an example (design/v3 First5Feed).
+    private var showsFirstRun: Bool {
+        feedShowsFirstRun(isLoading: isLoading, loadFailed: loadError != nil, followingCount: followedIds.count)
+    }
+
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
-            // Big invite button
-            Button(action: { Task { await prepareInviteAndShare() } }) {
-                HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "envelope.fill").font(Theme.body)
-                    Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "square.and.arrow.up").font(Theme.body)
-                }
-                .foregroundColor(Theme.onAccent)
-                .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
-                .background(Theme.accent)
-                .cornerRadius(Theme.radiusLG)
+            if showsFirstRun {
+                firstRun
+            } else {
+                inviteAndFindFriends
+
+                // Offers push notifications; gone once iOS has an answer. Not while following
+                // nobody: Find friends offers it after the first follow.
+                NotificationPrompt()
+
+                // Suggested to follow (empty for now until contacts/graph populate)
+                SuggestedRow(suggested: suggested, following: $followingSuggested)
             }
-
-            // Find friends (secondary). The hint doubles as the feed's empty state.
-            HStack {
-                // Not after a failed load: nothing on screen then says the user follows nobody.
-                if !isLoading && posts.isEmpty && loadError == nil {
-                    Text("Follow friends to see their nights")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Spacer()
-                Button(action: { showFindFriends = true }) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.badge.plus").font(Theme.caption)
-                        Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
-                    }
-                    .foregroundColor(Theme.accent)
-                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
-                    .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
-                }
-            }
-
-            // Offers push notifications; gone once iOS has an answer.
-            NotificationPrompt()
-
-            // Suggested to follow (empty for now until contacts/graph populate)
-            SuggestedRow(suggested: suggested, following: $followingSuggested)
 
             if isLoading {
                 ProgressView().padding(.vertical, 50)
@@ -147,16 +127,16 @@ struct FeedView: View {
             // closure can still hold the nil from before the code loaded.
             ShareSheet(items: [Invite.message(code: SupabaseAPI.shared.myInviteCode ?? inviteCode)])
         }
-        .sheet(isPresented: $showFindFriends, onDismiss: {
+        .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
-        }) {
+        }) { entry in
             NavigationStack {
-                FindFriendsView()
+                FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
                     .navigationTitle("Find Friends")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") { showFindFriends = false }
+                            Button("Done") { findFriends = nil }
                                 .foregroundColor(Theme.accent)
                         }
                     }
@@ -167,6 +147,59 @@ struct FeedView: View {
         // this feed does: numbers once the signed-in user's scores unlock.
         .friendProfileHost()
         .environment(\.nightScoresVisible, showScores)
+    }
+
+    /// The invite button and Find Friends, once the user follows someone.
+    @ViewBuilder private var inviteAndFindFriends: some View {
+        // Big invite button
+        Button(action: { Task { await prepareInviteAndShare() } }) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "envelope.fill").font(Theme.body)
+                Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
+                Spacer()
+                Image(systemName: "square.and.arrow.up").font(Theme.body)
+            }
+            .foregroundColor(Theme.onAccent)
+            .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
+            .background(Theme.accent)
+            .cornerRadius(Theme.radiusLG)
+        }
+
+        // Find friends (secondary). The hint doubles as the feed's empty state.
+        HStack {
+            // Not after a failed load: nothing on screen then says the user follows nobody.
+            if !isLoading && posts.isEmpty && loadError == nil {
+                Text("Follow friends to see their nights")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Spacer()
+            Button(action: { findFriends = .browse }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "person.badge.plus").font(Theme.caption)
+                    Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.accent)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
+                .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
+        }
+    }
+
+    /// Following nobody: two ways to find friends, an example post, and "Invite friends"
+    /// as the screen's one primary button.
+    @ViewBuilder private var firstRun: some View {
+        FeedFirstRunCard(
+            onSync: { findFriends = .syncContacts },
+            onSearch: { findFriends = .browse })
+        // Contacts already matched (access granted earlier) are real people to follow.
+        SuggestedRow(suggested: suggested, following: $followingSuggested)
+        Text("WHAT YOUR FEED WILL LOOK LIKE")
+            .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Theme.spaceSM)
+        ExampleFeedPostCard()
+        PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
+            .padding(.top, Theme.spaceSM)
     }
 
     private func loadInviteCode() async {
@@ -351,6 +384,15 @@ struct FeedView: View {
         if gen == generation { await loadSocial() }
         isLoadingMore = false
     }
+}
+
+/// How Find Friends was opened from the feed.
+private enum FindFriendsEntry: String, Identifiable {
+    /// Search and suggestions; contact sync waits for "Sync contacts".
+    case browse
+    /// "Sync" on the empty feed: contact sync starts on open.
+    case syncContacts
+    var id: String { rawValue }
 }
 
 private func isCancellation(_ error: Error) -> Bool {
@@ -615,24 +657,24 @@ struct FeedTaggedRow: View {
 struct ItineraryLine: View {
     let stops: [FeedStop]
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            if let start = stops.first?.timeMinutes {
-                Text(shortTime(start))
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .monospacedDigit()
-            }
-            Text(stops.map { $0.name }.joined(separator: "  →  "))
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).truncationMode(.tail)
-            if let star = stops.first(where: { $0.highlight }) {
-                Text("· \(star.name) was the highlight")
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .lineLimit(1).layoutPriority(-1)
-            }
+        // One Text, so the line wraps as a paragraph at any text size: no part of it gets
+        // squeezed into a one-character-wide column beside the others.
+        line
+            .font(Theme.caption)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var line: Text {
+        var text = Text(Image(systemName: "point.topleft.down.curvedto.point.bottomright.up"))
+            .foregroundColor(Theme.textSecondary)
+        if let start = stops.first?.timeMinutes {
+            text = text + Text(" ") + Text(shortTime(start)).fontWeight(.semibold).foregroundColor(Theme.accent)
         }
+        text = text + Text(" " + stops.map { $0.name }.joined(separator: "  →  ")).foregroundColor(Theme.textSecondary)
+        if let star = stops.first(where: { $0.highlight }) {
+            text = text + Text(" · \(star.name) was the highlight").foregroundColor(Theme.accent)
+        }
+        return text
     }
 }
 
@@ -747,5 +789,190 @@ struct SuggestedCard: View {
         }
         .frame(width: 92)
         .padding(.vertical, Theme.spaceXS)
+    }
+}
+
+// MARK: - First run: following nobody yet
+
+/// Why the feed is empty, and the two ways in: contacts (the strongest path, so it gets the
+/// filled pill) and search by username.
+struct FeedFirstRunCard: View {
+    let onSync: () -> Void
+    let onSearch: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text("Your feed fills up with friends")
+                    .font(Theme.title).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Follow people you go out with to see their nights.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, Theme.spaceMD)
+
+            row(icon: "person.badge.plus", title: "Friends already on Lore",
+                sub: "Matched from your contacts, privately", action: onSync) {
+                Text("Sync")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.onAccent)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                    .background(Theme.accent)
+                    .clipShape(Capsule())
+            }
+            row(icon: "magnifyingglass", title: "Search by username",
+                sub: "If you know their handle", action: onSearch) {
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func row<Trailing: View>(icon: String, title: String, sub: String,
+                                     action: @escaping () -> Void,
+                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        Button(action: action) {
+            // At accessibility text sizes the icon and the button share a top row and the title
+            // and line under it get the card's full width, instead of one word per line.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        HStack(spacing: Theme.spaceMD) {
+                            rowIcon(icon)
+                            Spacer(minLength: Theme.spaceSM)
+                            trailing()
+                        }
+                        rowText(title: title, sub: sub)
+                    }
+                } else {
+                    HStack(spacing: Theme.spaceMD) {
+                        rowIcon(icon)
+                        rowText(title: title, sub: sub)
+                        Spacer(minLength: Theme.spaceSM)
+                        trailing()
+                    }
+                }
+            }
+            .padding(.vertical, Theme.spaceMD)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+    }
+
+    private func rowIcon(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(Theme.caption).fontWeight(.semibold)
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+            .accessibilityHidden(true)
+    }
+
+    private func rowText(title: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What a friend's night looks like in the feed. Static, tagged "Example", and never from
+/// the server: real New York places, no real person.
+struct ExampleFeedPostCard: View {
+    private let post = FirstRunExamples.feedPost
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var stops: [FeedStop] {
+        post.stops.enumerated().map { i, s in
+            FeedStop(name: s.name, category: s.category, subtype: s.subtype, highlight: s.highlight,
+                     repeatCount: 1, timeMinutes: i == 0 ? post.startMinutes : nil)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // At accessibility text sizes the "Example" tag and the pill get their own rows, so
+            // the name, date and title keep the card's full width.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(spacing: 9) {
+                        avatar
+                        Spacer(minLength: Theme.spaceSM)
+                        ExampleTag()
+                    }
+                    whoAndDate
+                }
+                .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    postTitle
+                    pill
+                }
+            } else {
+                HStack(alignment: .top, spacing: 9) {
+                    avatar
+                    whoAndDate
+                    Spacer(minLength: Theme.spaceSM)
+                    ExampleTag()
+                }
+                .padding(.bottom, 10)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    postTitle
+                    Spacer(minLength: 8)
+                    pill
+                }
+            }
+
+            HStack(spacing: 5) {
+                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            }
+            .padding(.top, 6)
+
+            ItineraryLine(stops: stops).padding(.top, 11)
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var avatar: some View {
+        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34, bg: Theme.accent)
+            .accessibilityHidden(true)
+    }
+
+    private var whoAndDate: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            (Text(post.who).fontWeight(.bold) +
+             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var postTitle: some View {
+        Text(post.title)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Band label only: an example never shows a made-up number.
+    private var pill: some View {
+        ScorePill(score: 0, band: band(for: post.bucket), hidden: true)
     }
 }

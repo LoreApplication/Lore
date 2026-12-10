@@ -97,9 +97,10 @@ struct PlaceMeta: View {
     let price: Int?
     var compact: Bool = false
     var body: some View {
-        let bits = [area, priceStr(price).isEmpty ? nil : priceStr(price)].compactMap { $0 }
-        if !bits.isEmpty {
-            Text(bits.joined(separator: "  ·  "))
+        let line = placeMetaLine(area: area, price: price)
+        if !line.isEmpty {
+            // Non-breaking around the dot: the price never sits alone on its own line.
+            Text(line)
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -294,6 +295,9 @@ struct ExampleTag: View {
         Text(FirstRunExamples.label)
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
+            // One short word: never wrapped or hyphenated ("Exam-ple"); it scales down a little
+            // before it would have to.
+            .lineLimit(1).minimumScaleFactor(0.8).fixedSize()
             .padding(.horizontal, Theme.spaceSM).padding(.vertical, Theme.spaceXS)
             // `background` with a hairline, not a `border` fill: keeps the label at AA contrast.
             .background(Theme.background)

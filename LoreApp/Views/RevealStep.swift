@@ -323,42 +323,18 @@ struct RevealStepView: View {
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
-        ScrollView {
-                VStack(spacing: Theme.spaceLG) {
-                    header
-                    VStack(spacing: Theme.spaceSM) {
-                        Text("#\(result.position)")
-                            .font(Theme.display).foregroundColor(Theme.accent)
-                        ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
-                        Text(revealHeadline(position: result.position, total: result.total))
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.vertical, Theme.spaceXL)
-                    .scaleEffect(popped || reduceMotion ? 1 : 0.85)
-                    .opacity(popped || reduceMotion ? 1 : 0)
-                    .accessibilityElement(children: .combine)
-
-                    // First night ever, and every night until scores unlock (design/v3 First5Reveal).
-                    if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
-                        unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
-                    }
-                    if let climb = result.climb { climbCard(climb) }
+        // One scroll view. The buttons sit at the bottom of the screen when everything fits, and
+        // follow the content when it doesn't (large accessibility text), so they never cover the
+        // ranking, the score or the cards, and nothing is out of reach.
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: Theme.spaceSM) {
+                    revealContent(band: band)
+                    Spacer(minLength: Theme.spaceLG)
+                    actionButtons
                 }
-                .padding(.top, Theme.spaceXL)
-                // Room under the last card so the pinned buttons never cover it.
-                .padding(.bottom, Theme.spaceXL)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: Theme.spaceSM) {
-                PrimaryButton(title: "Share the card") { showShareCard = true }
-                Button(action: onDone) {
-                    Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                        .padding(.vertical, 10).frame(maxWidth: .infinity)
-                }
+                .frame(minHeight: geo.size.height)
             }
-            .padding(.top, Theme.spaceSM)
-            .background(Theme.background)
         }
         .onAppear {
             guard !reduceMotion else { popped = true; return }
@@ -367,6 +343,41 @@ struct RevealStepView: View {
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    private func revealContent(band: Band) -> some View {
+        VStack(spacing: Theme.spaceLG) {
+            header
+            VStack(spacing: Theme.spaceSM) {
+                Text("#\(result.position)")
+                    .font(Theme.display).foregroundColor(Theme.accent)
+                ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
+                Text(revealHeadline(position: result.position, total: result.total))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.vertical, Theme.spaceXL)
+            .scaleEffect(popped || reduceMotion ? 1 : 0.85)
+            .opacity(popped || reduceMotion ? 1 : 0)
+            .accessibilityElement(children: .combine)
+
+            // First night ever, and every night until scores unlock (design/v3 First5Reveal).
+            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
+                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
+            }
+            if let climb = result.climb { climbCard(climb) }
+        }
+        .padding(.top, Theme.spaceXL)
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: Theme.spaceSM) {
+            PrimaryButton(title: "Share the card") { showShareCard = true }
+            Button(action: onDone) {
+                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .padding(.vertical, 10).frame(maxWidth: .infinity)
+            }
         }
     }
 
@@ -386,19 +397,20 @@ struct RevealStepView: View {
     }
 
     /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
+    /// The title and the count share a row when the title fits on one line; otherwise (large
+    /// text) the count goes under the title, so the title keeps the card's full width.
     private func unlockCard(_ progress: ScoreUnlockProgress) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
-                Image(systemName: "lock").font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .accessibilityHidden(true)
-                Text(progress.title)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Theme.spaceSM)
-                Text(progress.countLabel)
-                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                    unlockTitle(progress).fixedSize()
+                    Spacer(minLength: Theme.spaceSM)
+                    unlockCount(progress)
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    unlockTitle(progress)
+                    unlockCount(progress)
+                }
             }
             ProgressDots(done: progress.done, total: progress.threshold)
                 .accessibilityHidden(true)
@@ -411,6 +423,24 @@ struct RevealStepView: View {
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
         .accessibilityElement(children: .combine)
+    }
+
+    private func unlockTitle(_ progress: ScoreUnlockProgress) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            Image(systemName: "lock").font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            Text(progress.title)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func unlockCount(_ progress: ScoreUnlockProgress) -> some View {
+        Text(progress.countLabel)
+            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+            .monospacedDigit()
+            .lineLimit(1)
     }
 
     private func climbCard(_ climb: RevealClimb) -> some View {

@@ -877,8 +877,22 @@ final class SupabaseAPI {
         var c = URLComponents(string: base + path)!
         var items = c.queryItems ?? []
         items += params.map { URLQueryItem(name: $0.key, value: $0.value) }
-        if !items.isEmpty { c.queryItems = items }
+        if !items.isEmpty {
+            c.percentEncodedQueryItems = items.map {
+                URLQueryItem(name: Self.queryEncoded($0.name), value: $0.value.map(Self.queryEncoded))
+            }
+        }
         return c.url!
+    }
+
+    /// Characters a query name or value may carry as they are. `URLComponents.queryItems`
+    /// leaves "+" alone, which PostgREST reads as a space, so "+", "&", "=", ";" and "#" are
+    /// always percent-encoded here. PostgREST's own punctuation (`.`, `*`, `,`, `(`, `)`, `:`)
+    /// stays readable; the server decodes either form the same way.
+    private static let queryValueAllowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&=;#"))
+
+    static func queryEncoded(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? text
     }
 
     /// `bearer` sends that token instead of the stored session's (the password-reset session).
@@ -2720,12 +2734,28 @@ final class SupabaseAPI {
         return found
     }
 
+    /// The PostgREST filter for usernames containing `query`, as typed. ILIKE treats `%` and `_`
+    /// as wildcards and `\` as its escape character, so each is escaped to match itself
+    /// ("a_b" must not find "axb"). PostgREST turns every `*` into `%`, and there is no way to
+    /// escape one, so a `*` is dropped rather than left to match anything. Nil when nothing is
+    /// left to search for. URL encoding is `makeURL`'s job.
+    static func usernameSearchFilter(_ query: String) -> String? {
+        let typed = query.trimmingCharacters(in: .whitespacesAndNewlines).filter { $0 != "*" }
+        guard !typed.isEmpty else { return nil }
+        var escaped = ""
+        for ch in typed {
+            if ch == "\\" || ch == "%" || ch == "_" { escaped.append("\\") }
+            escaped.append(ch)
+        }
+        return "ilike.*\(escaped)*"
+    }
+
     func searchUsers(_ query: String) async throws -> [SBProfile] {
-        guard let uid = userId, !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+        guard let uid = userId, let filter = Self.usernameSearchFilter(query) else { return [] }
         let perf = PerfSignpost.begin("search.users")
         defer { PerfSignpost.end(perf) }
         let data = try await call("/rest/v1/public_profiles", params: [
-            "username": "ilike.*\(query)*",
+            "username": filter,
             "id": "neq.\(uid)",
             "select": "id,username,display_name,avatar_url",
             "limit": "20"

@@ -510,36 +510,7 @@ struct RevealStepView: View {
     }
 
     private func climbCard(_ climb: RevealClimb) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Theme.spaceMD) {
-                Text("#\(result.position)")
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .frame(minWidth: 36, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(result.title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    Text("New").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up").foregroundColor(Theme.accent).accessibilityHidden(true)
-            }
-            .padding(Theme.spaceMD)
-            Rectangle().fill(Theme.border).frame(height: 1)
-            HStack(spacing: Theme.spaceMD) {
-                Text("#\(climb.nowPosition)")
-                    .font(Theme.body).foregroundColor(Theme.textSecondary)
-                    .frame(minWidth: 36, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(climb.title).font(Theme.body).foregroundColor(Theme.text)
-                    Text("Was #\(climb.wasPosition)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(Theme.spaceMD)
-        }
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-        .accessibilityElement(children: .combine)
+        RevealClimbCard(position: result.position, title: result.title, climb: climb)
     }
 
     private var shareData: ShareCardData {
@@ -552,5 +523,68 @@ struct RevealStepView: View {
             photoURLs: [],
             bandLabel: result.bucket.map { band(for: $0).label }
         )
+    }
+}
+
+/// The two-row ranking on the reveal: the new night with an up arrow, and the night it moved past.
+/// At accessibility text sizes each row's rank (and the arrow) sits on a line above the title, so
+/// the title gets the row's full width: "#3 | Noah's / Friday / night | ↑" stacked one word per
+/// line at AX3. Standard sizes keep rank, title and arrow on one line.
+struct RevealClimbCard: View {
+    let position: Int
+    let title: String
+    let climb: RevealClimb
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Whether the rank and arrow go on their own line above the title.
+    static func ranksAboveTitle(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            row(rank: Text("#\(position)").fontWeight(.semibold).foregroundColor(Theme.accent),
+                title: Text(title).fontWeight(.semibold),
+                sub: "New", arrow: true)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            row(rank: Text("#\(climb.nowPosition)").foregroundColor(Theme.textSecondary),
+                title: Text(climb.title),
+                sub: "Was #\(climb.wasPosition)", arrow: false)
+        }
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func row(rank: Text, title: Text, sub: String, arrow: Bool) -> some View {
+        let titleAndSub = VStack(alignment: .leading, spacing: 2) {
+            title.font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let arrowImage = Image(systemName: "arrow.up").foregroundColor(Theme.accent).accessibilityHidden(true)
+        Group {
+            if Self.ranksAboveTitle(at: typeSize) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Theme.spaceMD) {
+                        rank.font(Theme.body)
+                        Spacer(minLength: 0)
+                        if arrow { arrowImage }
+                    }
+                    titleAndSub
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Theme.spaceMD) {
+                    rank.font(Theme.body)
+                        .frame(minWidth: 36, alignment: .leading)
+                    titleAndSub
+                    Spacer(minLength: 0)
+                    if arrow { arrowImage }
+                }
+            }
+        }
+        .padding(Theme.spaceMD)
     }
 }

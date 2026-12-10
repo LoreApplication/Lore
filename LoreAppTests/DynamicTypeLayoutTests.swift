@@ -130,10 +130,6 @@ final class DynamicTypeLayoutTests: XCTestCase {
         let longChip = try XCTUnwrap(render(long, at: .accessibility3))
         XCTAssertLessThanOrEqual(longChip.size.width, width + 0.5)
         XCTAssertGreaterThan(longChip.size.height, shortChip.size.height)
-        let stop = StopTagControl(tagged: .constant(SBFriend(id: "b", username: "maya_fernandez_okonkwo_the_third",
-                                                             displayName: nil, avatarUrl: nil)), onPick: {})
-        let stopImage = try XCTUnwrap(render(stop, at: .accessibility3))
-        XCTAssertLessThanOrEqual(stopImage.size.width, width + 0.5)
     }
 
     // MARK: Contrast

@@ -162,8 +162,8 @@ struct AppTextField: View {
             .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty, wraps: !singleLine) {
                 focused = true
             })
-            // Typed text and placeholder follow the screen's text size (see `appFieldBody`).
-            .font(appFieldBody(at: typeSize))
+            // Typed text and placeholder follow the screen's text size (see `Theme.fieldBody`).
+            .font(Theme.fieldBody(at: typeSize))
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
             .padding(Theme.spaceMD)
@@ -312,34 +312,4 @@ struct WrapHStack: Layout {
 func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> String {
     let trimmed = label?.trimmingCharacters(in: .whitespaces) ?? ""
     return trimmed.isEmpty ? placeholder : trimmed
-}
-
-/// The body font for a text field at `size`. A TextField's text is drawn by UIKit, which sizes
-/// `.body` from the window's text size rather than SwiftUI's `dynamicTypeSize`, so typed text
-/// could stay at the standard size while the screen around it grew. A UIFont built for the
-/// environment's size always matches. Same approach as `Theme.fieldBody` in #143; switch to that
-/// once it merges.
-func appFieldBody(at size: DynamicTypeSize) -> Font {
-    Font(UIFont.preferredFont(forTextStyle: .body,
-                              compatibleWith: UITraitCollection(preferredContentSizeCategory:
-                                                                    appContentSizeCategory(size))))
-}
-
-/// UIKit's name for a Dynamic Type size.
-func appContentSizeCategory(_ size: DynamicTypeSize) -> UIContentSizeCategory {
-    switch size {
-    case .xSmall: return .extraSmall
-    case .small: return .small
-    case .medium: return .medium
-    case .large: return .large
-    case .xLarge: return .extraLarge
-    case .xxLarge: return .extraExtraLarge
-    case .xxxLarge: return .extraExtraExtraLarge
-    case .accessibility1: return .accessibilityMedium
-    case .accessibility2: return .accessibilityLarge
-    case .accessibility3: return .accessibilityExtraLarge
-    case .accessibility4: return .accessibilityExtraExtraLarge
-    case .accessibility5: return .accessibilityExtraExtraExtraLarge
-    @unknown default: return .large
-    }
 }

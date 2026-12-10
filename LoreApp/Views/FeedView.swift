@@ -543,7 +543,7 @@ struct FeedPostCard: View {
         urls += post.photoURLs.filter { photoStops[$0] == nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
-            dateLabel: post.dateLabel ?? post.when,
+            dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category) },
             photoURLs: urls, photoStops: photoStops,
             bandLabel: bandForScore(post.score).label

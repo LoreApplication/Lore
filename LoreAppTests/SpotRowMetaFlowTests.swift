@@ -127,28 +127,40 @@ final class SpotRowMetaFlowTests: XCTestCase {
 
     /// The row number sits beside the name line with `.firstTextBaseline`. A custom layout has no
     /// text baseline unless it reports one, so once "Bar Pisellino · Wine bar" wrapped at AX3 the
-    /// "2" sat above the name. The flow now reports its first row's baseline.
-    func testFlowReportsItsFirstRowBaselineWhenWrapped() {
-        final class Box { var baseline: CGFloat = -1; var height: CGFloat = -1 }
+    /// "2" sat above the name. With the flow reporting its first row's baseline, the number and
+    /// the name (same font) start at the same height.
+    func testRowNumberLinesUpWithTheWrappedNameLine() {
+        final class Box { var number: CGFloat = -1; var name: CGFloat = -1 }
         let box = Box()
-        let flow = Flow(gap: 4) {
-            Text("Bar Pisellino").font(Theme.body)
-            Text("·").font(Theme.body)
-            Text("Wine bar").font(Theme.body)
+        func reader(_ set: @escaping (CGFloat) -> Void) -> some View {
+            GeometryReader { g -> Color in
+                set(g.frame(in: .global).minY)
+                return Color.clear
+            }
         }
-        .frame(width: 180, alignment: .leading)
-        .alignmentGuide(.top) { d in
-            box.baseline = d[.firstTextBaseline]
-            box.height = d.height
-            return d[.top]
+        let row = HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("2").font(Theme.body)
+                .background(reader { box.number = $0 })
+            Flow(gap: 4) {
+                Text("Bar Pisellino").font(Theme.body)
+                    .background(reader { box.name = $0 })
+                Text("·").font(Theme.body)
+                Text("Wine bar").font(Theme.body)
+            }
         }
-        let host = UIHostingController(rootView: ZStack(alignment: .top) { flow }
-            .environment(\.dynamicTypeSize, .accessibility3))
+        .frame(width: 220, alignment: .leading)
+        .environment(\.dynamicTypeSize, .accessibility3)
+        let host = UIHostingController(rootView: row)
         host.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        host.view.setNeedsLayout()
         host.view.layoutIfNeeded()
-        XCTAssertGreaterThan(box.baseline, 0)
-        // Two rows at this width: the first baseline is in the top half, not at the bottom.
-        XCTAssertLessThan(box.baseline, box.height * 0.6,
-                          "first baseline \(box.baseline) in a \(box.height)pt flow")
+        let window = UIWindow(frame: host.view.frame)
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.layoutIfNeeded()
+        XCTAssertGreaterThanOrEqual(box.number, 0)
+        XCTAssertGreaterThanOrEqual(box.name, 0)
+        XCTAssertEqual(box.number, box.name, accuracy: 2,
+                       "number top \(box.number), name top \(box.name)")
     }
 }

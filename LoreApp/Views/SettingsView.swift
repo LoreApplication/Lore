@@ -95,13 +95,19 @@ struct SettingsView: View {
             navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
             valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
                 if emailLoaded {
-                    Text(SettingsInfo.accountLine(email: email, username: auth.currentUsername))
+                    let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
+                    // The whole address at every size: it wraps at "@" and "." when it doesn't
+                    // fit, never cut short or hyphenated mid-word.
+                    WrappingText(line)
                         .foregroundColor(Theme.textSecondary)
-                        // One line, cut in the middle, at the usual sizes. The whole address at
-                        // the accessibility sizes, where it sits on its own line.
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1).truncationMode(.middle)
-                        .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
-                        .textSelection(.enabled)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        // Copies the plain address, without the wrap marks a text selection
+                        // would pick up.
+                        .contextMenu {
+                            Button { UIPasteboard.general.string = line } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
                 } else {
                     ProgressView()
                 }

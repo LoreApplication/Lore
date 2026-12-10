@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct LoginView: View {
     @ObservedObject var auth: AuthModel
@@ -35,7 +36,8 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: "you@example.com", text: $email)
+                        // The placeholder breaks at "@" and "." if it has to wrap at a large text size.
+                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
@@ -187,7 +189,7 @@ struct ForgotPasswordView: View {
                         .font(Theme.title).foregroundColor(Theme.text)
                         .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
                     Text(sent
-                         ? "If \(email) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
+                         ? "If \(TextBreaks.wrappable(email)) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
                          : "Enter your email and we'll send you a link to reset your password.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -195,7 +197,7 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: "you@example.com", text: $email)
+                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()

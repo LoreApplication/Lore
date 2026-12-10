@@ -167,6 +167,7 @@ Symbols take the same tokens: `Image(systemName:).font(Theme.caption)` rather th
   ```
 
 - **Let titles wrap.** User-written titles use `.fixedSize(horizontal: false, vertical: true)` or a multiline alignment. Use `.lineLimit(1)` only on metadata. Dynamic Type will grow these styles; do not pin text inside a fixed height.
+- **Usernames and emails wrap without hyphens.** Show an @username or an email address with `WrappingText` (or `TextBreaks.wrappable` for a string inside other text). It breaks at `_`, `.` and `@` instead of being cut short or hyphenated mid-word.
 - **No letter-spacing in app chrome.** `.tracking` belongs to the share card, if it is used at all.
 
 ---
@@ -491,7 +492,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `star` / `star.fill` | The highlight of a night. `accent` when on, `border` when off. |
 | `sparkles` | Rank context; "the whole night" |
 | `flame` / `flame.fill` | Streaks and frequency. `accent`. |
-| `trophy` / `trophy.fill` | Best and top three. First is `accent`, second is `textSecondary`, third is `border`. |
+| `trophy` / `trophy.fill` | Best and top three. First is `accent`, second is `text`, third is `textSecondary`, so each clears 3:1 on the page in both modes. |
 | `heart` | Nights |
 | `mappin` | Spots and stops |
 | `map` | The map entry on Profile |

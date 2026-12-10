@@ -176,8 +176,6 @@ struct FollowRequestsView: View {
     /// Rows with an answer on its way, so a second tap can't race the first.
     @State private var busy: Set<String> = []
     @State private var failure: String?
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
 
     var body: some View {
         NavigationStack {
@@ -246,40 +244,9 @@ struct FollowRequestsView: View {
             .padding(.top, Theme.spaceXL).padding(.bottom, Theme.spaceXS)
     }
 
-    /// The person, then the answer pills: side by side, or the pills on their own line at the
-    /// accessibility sizes so the name isn't squeezed down to nothing.
     private func row<Actions: View>(_ request: FollowRequest,
                                     @ViewBuilder actions: () -> Actions) -> some View {
-        let user = request.profile
-        let large = typeSize.isAccessibilitySize
-        let layout = large
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
-            : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
-        return layout {
-            ProfileLink(ref: FriendRef(user)) {
-                HStack(spacing: Theme.spaceMD) {
-                    // Capped so the avatar doesn't crowd out the name at the largest sizes.
-                    AvatarView(url: user.avatarUrl,
-                               initial: String(user.username.prefix(1)).uppercased(),
-                               size: min(avatarSize, 56))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .lineLimit(large ? nil : 1)
-                            .fixedSize(horizontal: false, vertical: large)
-                        Text("@\(user.username) · \(timeAgo(request.createdAt))")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .lineLimit(large ? nil : 1)
-                            .fixedSize(horizontal: false, vertical: large)
-                    }
-                }
-            }
-            if !large { Spacer(minLength: Theme.spaceSM) }
-            HStack(spacing: Theme.spaceMD) { actions() }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, Theme.spaceMD)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        FollowRequestRow(request: request, actions: actions())
     }
 
     private func emptyState(text: String, retry: (() -> Void)? = nil) -> some View {
@@ -355,6 +322,81 @@ struct FollowRequestsView: View {
                 failure = followFailureMessage(error)
             }
             busy.remove(key)
+        }
+    }
+}
+
+/// One request: the person, then the answer pills.
+///
+/// Side by side when the name and @username fit on one line beside the pills. When they
+/// don't (a long name, or a narrow phone), the pills move under the person so the name wraps
+/// instead of being cut to "Alexandra M…". Always stacked at the accessibility sizes.
+struct FollowRequestRow<Actions: View>: View {
+    let request: FollowRequest
+    let actions: Actions
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceMD) {
+                        person(wraps: false)
+                        Spacer(minLength: Theme.spaceSM)
+                        pills
+                    }
+                    stacked
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Theme.spaceMD)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            person(wraps: true)
+            pills
+        }
+    }
+
+    private var pills: some View {
+        HStack(spacing: Theme.spaceMD) { actions }
+    }
+
+    /// `wraps` false: one line each, used only when that already fits (ViewThatFits checks).
+    private func person(wraps: Bool) -> some View {
+        let user = request.profile
+        let name = user.displayName?.isEmpty == false ? user.displayName! : user.username
+        return ProfileLink(ref: FriendRef(user)) {
+            HStack(spacing: Theme.spaceMD) {
+                // Capped so the avatar doesn't crowd out the name at the largest sizes.
+                AvatarView(url: user.avatarUrl,
+                           initial: String(user.username.prefix(1)).uppercased(),
+                           size: min(avatarSize, 56))
+                VStack(alignment: .leading, spacing: 2) {
+                    if wraps {
+                        Text(name)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        WrappingText("@\(user.username) · \(timeAgo(request.createdAt))")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    } else {
+                        Text(name)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .lineLimit(1)
+                        Text("@\(user.username) · \(timeAgo(request.createdAt))")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+            }
         }
     }
 }

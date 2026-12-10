@@ -94,11 +94,7 @@ struct FriendLeaderboardView: View {
 
     @ViewBuilder
     private var standings: some View {
-        // Side by side, or stacked when both chips don't fit at a large text size.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.spaceSM) { metricChips }
-            VStack(alignment: .leading, spacing: Theme.spaceSM) { metricChips }
-        }
+        LeaderboardMetricPicker(metric: $metric)
 
         Text(caption)
             .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -157,23 +153,49 @@ struct FriendLeaderboardView: View {
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
         }
     }
+}
 
-    private var metricChips: some View {
-        ForEach(LeaderboardMetric.allCases) { option in
-            metricChip(option)
+/// "Nights logged" / "Avg night". Two pills side by side. At the accessibility sizes, or
+/// whenever both don't fit on one line, they become a full-width list, one option per line,
+/// every pill the same width, so it never stacks into pills of uneven sizes.
+struct LeaderboardMetricPicker: View {
+    @Binding var metric: LeaderboardMetric
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            list
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) {
+                    ForEach(LeaderboardMetric.allCases) { chip($0, fullWidth: false) }
+                }
+                list
+            }
         }
     }
 
-    private func metricChip(_ option: LeaderboardMetric) -> some View {
+    private var list: some View {
+        VStack(spacing: Theme.spaceSM) {
+            ForEach(LeaderboardMetric.allCases) { chip($0, fullWidth: true) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func chip(_ option: LeaderboardMetric, fullWidth: Bool) -> some View {
         let on = metric == option
         return Button(action: { metric = option }) {
             Text(option.label)
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(on ? Theme.accent : Theme.surface)
                 .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                 .clipShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -200,17 +222,32 @@ struct LeaderboardRow: View {
                         place.frame(minWidth: placeWidth)
                         avatar
                     }
-                    who
+                    who(wraps: true)
                     value
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                HStack(spacing: Theme.spaceMD) {
-                    place.frame(minWidth: placeWidth)
-                    avatar
-                    who
-                    Spacer(minLength: Theme.spaceSM)
-                    value
+                // One line when the name fits beside the number. When it doesn't, the name
+                // gets the width and wraps, and the number goes under it, so a long name
+                // isn't cut to "Alexandra M…".
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceMD) {
+                        place.frame(minWidth: placeWidth)
+                        avatar
+                        who(wraps: false)
+                        Spacer(minLength: Theme.spaceSM)
+                        value
+                    }
+                    HStack(spacing: Theme.spaceMD) {
+                        place.frame(minWidth: placeWidth)
+                        avatar
+                        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                            who(wraps: true)
+                            value
+                        }
+                        .layoutPriority(1)
+                        Spacer(minLength: 0)
+                    }
                 }
             }
         }
@@ -227,16 +264,16 @@ struct LeaderboardRow: View {
                    size: min(avatarSize, 56))
     }
 
-    /// Name, the "you" tag, and @username. One line each at the usual sizes; they wrap at the
-    /// accessibility sizes, where they have the row to themselves.
-    private var who: some View {
-        let large = typeSize.isAccessibilitySize
-        return VStack(alignment: .leading, spacing: 2) {
+    /// Name, the "you" tag, and @username. `wraps` false: one line each, used only where that
+    /// already fits. Otherwise the name wraps, and @username breaks at "_" and "." with no
+    /// hyphen.
+    private func who(wraps: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: Theme.spaceSM) {
                 Text(entry.person.name)
                     .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .lineLimit(large ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: large)
+                    .lineLimit(wraps ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: wraps)
                 if entry.person.isMe {
                     Text("you")
                         .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -246,23 +283,38 @@ struct LeaderboardRow: View {
                 }
             }
             if !entry.person.username.isEmpty {
-                Text("@\(entry.person.username)")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .lineLimit(large ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: large)
+                if wraps {
+                    WrappingText("@\(entry.person.username)")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                } else {
+                    Text("@\(entry.person.username)")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
             }
+        }
+    }
+
+    /// The trophy ink for the top three: accent, then ink, then secondary ink, so each clears
+    /// 3:1 against the page in light and dark. (Third place was `border`, about 1.2:1.)
+    static func trophyColor(rank: Int) -> Color? {
+        switch rank {
+        case 1: return Theme.accent
+        case 2: return Theme.text
+        case 3: return Theme.textSecondary
+        default: return nil
         }
     }
 
     /// A trophy for the top three, "#4" after that, and a dash for no place yet.
     @ViewBuilder
     private var place: some View {
-        switch entry.rank {
-        case 1?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.accent)
-        case 2?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.textSecondary)
-        case 3?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.border)
-        case let rank?: Text("#\(rank)").font(Theme.body).foregroundColor(Theme.textSecondary)
-        case nil: Text("—").font(Theme.body).foregroundColor(Theme.textSecondary)
+        if let rank = entry.rank, let color = Self.trophyColor(rank: rank) {
+            Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(color)
+        } else if let rank = entry.rank {
+            Text("#\(rank)").font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else {
+            Text("—").font(Theme.body).foregroundColor(Theme.textSecondary)
         }
     }
 
@@ -272,7 +324,7 @@ struct LeaderboardRow: View {
         case .nights:
             Text(countLabel(entry.nights, "night"))
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .fixedSize(horizontal: false, vertical: true)
         case .average:
             if let average = entry.average {
                 ScorePill(score: average, band: bandForScore(average), small: true)

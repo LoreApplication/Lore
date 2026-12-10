@@ -23,7 +23,7 @@ struct StopDraft: Identifiable {
 }
 
 struct FlowState {
-    var phase: String = "details" // details, stops, rank, reveal
+    var phase: String = "log" // log, rank, reveal, who
     var title: String = ""
     var person: String = ""
     var date: String = todayLabel()
@@ -49,6 +49,8 @@ struct RevealResult {
     var climb: RevealClimb? = nil
     /// The night's date as stored ("yyyy-MM-dd").
     var date: String = ""
+    /// The new night's id, for "Who was there?" after the reveal.
+    var nightId: String = ""
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit
@@ -354,7 +356,8 @@ final class RankSession: ObservableObject {
                                showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg),
                                climb: revealClimb(eveningRank: work.eveningRank, newId: eveningId,
                                                   titles: work.evenings.mapValues(\.title)),
-                               date: work.evenings[eveningId]?.date ?? "")
+                               date: work.evenings[eveningId]?.date ?? "",
+                               nightId: eveningId)
         finished = true
     }
 
@@ -368,10 +371,16 @@ final class RankSession: ObservableObject {
             oppCard = CardData(title: ov.name, sub: subForVenue(oppId), isNight: false, stops: [])
         } else {
             guard let oe = work.evenings[oppId] else { return nil }
-            newCard = CardData(title: flowTitle, sub: "with \(flowPerson)", isNight: true, stops: stopsSummary(eveningId))
-            oppCard = CardData(title: oe.title, sub: "with \(oe.person)", isNight: true, stops: stopsSummary(oppId))
+            newCard = CardData(title: flowTitle, sub: nightCardSub(eveningId), isNight: true, stops: stopsSummary(eveningId))
+            oppCard = CardData(title: oe.title, sub: nightCardSub(oppId), isNight: true, stops: stopsSummary(oppId))
         }
         return (newCard, oppCard)
+    }
+
+    /// "Dec 6, 2026 · with Sam" under a night on the compare card. The person is optional.
+    private func nightCardSub(_ id: String) -> String {
+        guard let ev = work.evenings[id] else { return "" }
+        return revealSubtitle(dateLabel: ev.date.isEmpty ? "" : formatDateLabelLong(ev.date), person: ev.person)
     }
 
     private func subForVenue(_ id: String) -> String {

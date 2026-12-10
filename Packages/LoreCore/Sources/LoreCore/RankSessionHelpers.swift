@@ -123,3 +123,29 @@ public func revealSubtitle(dateLabel: String, person: String) -> String {
     let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
     return [dateLabel, who.isEmpty ? "" : "with \(who)"].filter { !$0.isEmpty }.joined(separator: " · ")
 }
+
+// MARK: - Who was there
+
+/// "with Sam" for a night's byline, or nil when nobody is named (the person is optional).
+public func withLine(_ person: String) -> String? {
+    let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
+    return who.isEmpty ? nil : "with \(who)"
+}
+
+/// The person line a night gets from the friends picked in "Who was there?":
+/// "Sam", "Sam and Priya", "Sam, Priya and 2 more". Blank names are skipped.
+public func personFromNames(_ names: [String]) -> String {
+    let n = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    switch n.count {
+    case 0: return ""
+    case 1: return n[0]
+    case 2: return "\(n[0]) and \(n[1])"
+    default: return "\(n[0]), \(n[1]) and \(n.count - 2) more"
+    }
+}
+
+/// The person saved after "Who was there?": a typed name wins, else the tagged friends' names.
+public func resolvedPerson(typed: String, taggedNames: [String]) -> String {
+    let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    return t.isEmpty ? personFromNames(taggedNames) : t
+}

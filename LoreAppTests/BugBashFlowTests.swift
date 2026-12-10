@@ -282,7 +282,7 @@ final class BugBashFlowTests: XCTestCase {
         fill(email: "casey@example.com ", code: "MAYA2345", user: "casey", password: "hunter22")
         submit()
         let space = f.shot(s, "email-trailing-space")
-        f.expect(auth.isLoggedIn || s.has("email"), "An email with a trailing space (QuickType adds one) still signs up, or says the email is the problem",
+        f.expect(auth.isLoggedIn || s.has("validate email") || s.has("email address"), "An email with a trailing space (QuickType adds one) still signs up, or says the email is the problem",
                  expected: "The email is trimmed and the account is created, or a message about the email",
                  actual: auth.isLoggedIn ? "Signed up" : "\(s.has("Something went wrong.") ? "\"Something went wrong.\"" : s.summary()) The email isn't trimmed before /auth/v1/signup, and Auth rejects \"casey@example.com \" as an invalid format.",
                  severity: "medium", confidence: "medium",
@@ -366,7 +366,7 @@ final class BugBashFlowTests: XCTestCase {
         f.tap(s3, "Log in", exact: true)
         BB.wait(6) { !s3.has("Please wait") }
         let wrong = f.shot(s3, "login-wrong-password")
-        f.expect(s3.has("Invalid login credentials") || s3.has("password"), "A wrong password says so",
+        f.expect(s3.has("Invalid login credentials") || s3.has("Wrong password") || s3.has("wrong password"), "A wrong password says so",
                  expected: "\"Invalid login credentials\" (or similar)",
                  actual: s3.has("Something went wrong.") ? "\"Something went wrong.\" Auth's text is in `msg`, which SBErrorBody doesn't read." : s3.summary(),
                  severity: "medium", confidence: "medium-high",

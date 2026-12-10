@@ -15,6 +15,11 @@ struct LoginView: View {
 
     enum Mode { case signIn, signUp }
 
+    /// The email fields' placeholder. An address is one value on one line: short enough to fit
+    /// the field at accessibility XL text, with no break marks ("you@example.com" broke into
+    /// "you@example." / "com").
+    static let emailPlaceholder = "you@email.com"
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -30,8 +35,7 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        // The placeholder breaks at "@" and "." if it has to wrap at a large text size.
-                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()
@@ -191,7 +195,7 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: TextBreaks.wrappable("you@example.com"), text: $email)
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email)
                             .textInputAutocapitalization(.never)
                             .keyboardType(.emailAddress)
                             .autocorrectionDisabled()

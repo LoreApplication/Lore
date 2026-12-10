@@ -220,8 +220,9 @@ struct LeaderboardRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 // One line when the name fits beside the number. When it doesn't, the name
-                // gets the width and wraps, and the number goes under it, so a long name
-                // isn't cut to "Alexandra M…".
+                // wraps in the space left of the number, and the number stays trailing on the
+                // name's first line, so a long name isn't cut to "Alexandra M…" and the count
+                // doesn't drop under it.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Theme.spaceMD) {
                         place.frame(minWidth: placeWidth)
@@ -233,12 +234,11 @@ struct LeaderboardRow: View {
                     HStack(spacing: Theme.spaceMD) {
                         place.frame(minWidth: placeWidth)
                         avatar
-                        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
                             who(wraps: true)
-                            value
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            value.fixedSize()
                         }
-                        .layoutPriority(1)
-                        Spacer(minLength: 0)
                     }
                 }
             }

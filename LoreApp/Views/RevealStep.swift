@@ -243,88 +243,159 @@ struct ChoiceCardView: View {
     }
 }
 
+/// The end of the add flow: the night's rank and score, and the night it moved past.
+/// Combines mockups A (score pop) and C (climb the list), per Ben's Dec 9 review.
 struct RevealStepView: View {
     let result: RevealResult
     let onDone: () -> Void
+    @State private var showShareCard = false
+    @State private var popped = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
                                scoresVisible: result.showNightScore)
-        let delta = RankingEngine.roundScore(result.nightScore - result.aggregate)
-        ScrollView {
-            VStack(spacing: 0) {
-                Text("YOUR NIGHT WITH \(result.person.uppercased())")
+        // Standard text: the content scrolls above a bar with Share and Done, so the buttons never
+        // cover the ranking. Accessibility text: the buttons come after the content in the same
+        // scroll view, so the cards get the whole screen (see ScreenWithActions).
+        ScreenWithActions {
+            revealContent(band: band)
+                .padding(.bottom, Theme.spaceLG)
+        } actions: {
+            actionButtons
+        }
+        .onAppear {
+            guard !reduceMotion else { popped = true; return }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
+        }
+        .sheet(isPresented: $showShareCard) {
+            // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
+            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    private func revealContent(band: Band) -> some View {
+        VStack(spacing: Theme.spaceLG) {
+            header
+            VStack(spacing: Theme.spaceSM) {
+                Text("#\(result.position)")
+                    .font(Theme.display).foregroundColor(Theme.accent)
+                ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
+                Text(revealHeadline(position: result.position, total: result.total))
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                Text(result.title)
-                    .font(Theme.display).foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
-                    .padding(.top, Theme.spaceXS)
+            }
+            .padding(.vertical, Theme.spaceXL)
+            .scaleEffect(popped || reduceMotion ? 1 : 0.85)
+            .opacity(popped || reduceMotion ? 1 : 0)
+            .accessibilityElement(children: .combine)
 
-                VStack(spacing: 2) {
-                    if result.showNightScore {
-                        Text(String(format: "%.1f", result.nightScore))
-                            .font(Theme.display).foregroundColor(band.color)
-                        Text("\(band.label) · ranked #\(result.position) of \(result.total)")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    } else {
-                        // Scores are still locked: show the rank and the bucket, no number.
-                        Text("#\(result.position)")
-                            .font(Theme.display).foregroundColor(band.color)
-                        Text("\(band.label) · of \(result.total)")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                }
-                .padding(.vertical, 20)
+            if let climb = result.climb { climbCard(climb) }
+        }
+        .padding(.top, Theme.spaceXL)
+    }
 
-                // The delta compares night and stop numbers, so it needs both unlocked.
-                if delta != 0 && result.showNightScore && result.showStopScores {
-                    Group {
-                        if delta > 0 {
-                            (Text("Your gut put it ") +
-                             Text("\(abs(delta), specifier: "%.1f") above").foregroundColor(Theme.accent).fontWeight(.bold) +
-                             Text(" its stop average — the night was more than its parts."))
-                        } else {
-                            (Text("Your gut put it ") +
-                             Text("\(abs(delta), specifier: "%.1f") below").foregroundColor(Theme.textSecondary).fontWeight(.bold) +
-                             Text(" the stop average. Off night, even with good spots."))
-                        }
-                    }
-                    .font(Theme.body).foregroundColor(Theme.text)
-                    .padding(14).frame(maxWidth: .infinity)
-                    .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-                }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("THE STOPS").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.bottom, Theme.spaceSM).padding(.top, 18)
-                    ForEach(Array(result.stops.enumerated()), id: \.offset) { _, s in
-                        let sb = displayBand(bucket: s.bucket, score: s.score,
-                                             scoresVisible: result.showStopScores)
-                        HStack(spacing: 10) {
-                            Image(systemName: s.category.icon).foregroundColor(s.highlight ? Theme.accent : Theme.accent)
-                            HStack(spacing: Theme.spaceXS) {
-                                Text(s.name).font(Theme.body).foregroundColor(Theme.text)
-                                if let st = s.subtype { Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary) }
-                                if s.highlight { Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent) }
-                            }
-                            Spacer()
-                            if result.showStopScores {
-                                Text(s.score != nil ? String(format: "%.1f", s.score!) : "—")
-                                    .font(Theme.score).foregroundColor(sb.color)
-                            } else {
-                                Text(s.bucket != nil ? sb.label : "—")
-                                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(sb.color)
-                            }
-                        }
-                        .padding(.vertical, 10)
-                        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
-                    }
-                }
-
-                PrimaryButton(title: "See it in your rankings") { onDone() }
-                    .padding(.top, 20)
+    private var actionButtons: some View {
+        VStack(spacing: Theme.spaceSM) {
+            PrimaryButton(title: "Share the card") { showShareCard = true }
+            Button(action: onDone) {
+                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private var header: some View {
+        VStack(spacing: Theme.spaceSM) {
+            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+                                     person: result.person)
+            if !sub.isEmpty {
+                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Text(result.title)
+                .font(Theme.display).foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func climbCard(_ climb: RevealClimb) -> some View {
+        RevealClimbCard(position: result.position, title: result.title, climb: climb)
+    }
+
+    private var shareData: ShareCardData {
+        ShareCardData(
+            title: result.title, person: result.person,
+            // Hidden until night scores unlock; a nil score hides the number on the card.
+            score: result.showNightScore ? result.nightScore : nil,
+            dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+            venues: result.stops.map { (name: $0.name, category: $0.category) },
+            photoURLs: [],
+            bandLabel: result.bucket.map { band(for: $0).label }
+        )
+    }
+}
+
+/// The two-row ranking on the reveal: the new night with an up arrow, and the night it moved past.
+/// At accessibility text sizes each row's rank (and the arrow) sits on a line above the title, so
+/// the title gets the row's full width: "#3 | Noah's / Friday / night | ↑" stacked one word per
+/// line at AX3. Standard sizes keep rank, title and arrow on one line.
+struct RevealClimbCard: View {
+    let position: Int
+    let title: String
+    let climb: RevealClimb
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Whether the rank and arrow go on their own line above the title.
+    static func ranksAboveTitle(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            row(rank: Text("#\(position)").fontWeight(.semibold).foregroundColor(Theme.accent),
+                title: Text(title).fontWeight(.semibold),
+                sub: "New", arrow: true)
+            Rectangle().fill(Theme.border).frame(height: 1)
+            row(rank: Text("#\(climb.nowPosition)").foregroundColor(Theme.textSecondary),
+                title: Text(climb.title),
+                sub: "Was #\(climb.wasPosition)", arrow: false)
+        }
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func row(rank: Text, title: Text, sub: String, arrow: Bool) -> some View {
+        let titleAndSub = VStack(alignment: .leading, spacing: 2) {
+            title.font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let arrowImage = Image(systemName: "arrow.up").foregroundColor(Theme.accent).accessibilityHidden(true)
+        Group {
+            if Self.ranksAboveTitle(at: typeSize) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Theme.spaceMD) {
+                        rank.font(Theme.body)
+                        Spacer(minLength: 0)
+                        if arrow { arrowImage }
+                    }
+                    titleAndSub
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: Theme.spaceMD) {
+                    rank.font(Theme.body)
+                        .frame(minWidth: 36, alignment: .leading)
+                    titleAndSub
+                    Spacer(minLength: 0)
+                    if arrow { arrowImage }
+                }
+            }
+        }
+        .padding(Theme.spaceMD)
     }
 }

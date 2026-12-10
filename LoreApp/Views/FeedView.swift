@@ -799,8 +799,11 @@ struct ItineraryLine: View {
             var rows: [[Placed]] = []
             var row: [Placed] = []
             var x: CGFloat = 0
-            func place(_ i: Int, at start: CGFloat) {
-                let width = min(widths[i], max(maxWidth - start, 0))
+            // A part that fits where it goes keeps its full width, even if it runs up to half a point
+            // past the row (rounding): narrowing it by a fraction would wrap its last word. Only a
+            // part starting a row (or glued) is narrowed to the room left, and wraps inside itself.
+            func place(_ i: Int, at start: CGFloat, fitted: Bool = false) {
+                let width = fitted ? widths[i] : min(widths[i], max(maxWidth - start, 0))
                 row.append(Placed(item: .part(i), x: start, width: width))
                 x = start + width
             }
@@ -814,7 +817,7 @@ struct ItineraryLine: View {
                     place(i, at: x + gap)
                 case .space:
                     if fits(x + gap + widths[i]) {
-                        place(i, at: x + gap)
+                        place(i, at: x + gap, fitted: true)
                     } else {
                         rows.append(row); row = []
                         place(i, at: 0)
@@ -823,7 +826,7 @@ struct ItineraryLine: View {
                     let glyph = join == .arrow ? arrowWidth : dotWidth
                     if fits(x + pad + glyph + pad + widths[i]) {
                         row.append(Placed(item: .separator(i), x: x + pad, width: glyph))
-                        place(i, at: x + pad + glyph + pad)
+                        place(i, at: x + pad + glyph + pad, fitted: true)
                     } else {
                         rows.append(row); row = []
                         if join == .arrow {

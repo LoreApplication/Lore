@@ -139,7 +139,8 @@ final class ScreenSnapshotTests: XCTestCase {
                   + "blank=\(Int(blank * 100))% problems=\(problems.count)")
             for p in problems { print("XLREPORT   \(name)-\(v.name): \(p)") }
             if Self.blankByDesign[name] == nil {
-                XCTAssertLessThanOrEqual(blank, 0.4, "\(name)-\(v.name).png is \(Int(blank * 100))% blank "
+                let limit = Self.blankAllowance[name]?.limit ?? 0.4
+                XCTAssertLessThanOrEqual(blank, limit, "\(name)-\(v.name).png is \(Int(blank * 100))% blank "
                                          + "background below its content")
             }
             if !fit, windowHeight > Self.phone.height + 1 {
@@ -317,6 +318,14 @@ final class ScreenSnapshotTests: XCTestCase {
 
     /// Full screens whose empty space below the content is how the app shows them, so the
     /// "mostly blank" check doesn't apply. Parts of screens are drawn with `fit` instead.
+    /// Screens that are short by design but still checked: the most of the shot, from the bottom
+    /// up, that may be plain background (every other full screen: 40%). Raised per screen, with
+    /// the reason, instead of raising the limit for every screen.
+    private static let blankAllowance: [String: (limit: Double, why: String)] = [
+        "friend-profile-blocked": (0.65, "a blocked profile has no nights: the header and the blocked note, then nothing"),
+        "login-error-wrong-password": (0.45, "the sign-in form is short; with the error line it ends just past 60% of the screen"),
+    ]
+
     private static let blankByDesign: [String: String] = [
         "search": "nothing typed yet: the hint sits at the top and results fill the rest",
         "year-in-review": "no nights in 2026 yet: the empty state is one line under the header",

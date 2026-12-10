@@ -25,3 +25,13 @@ final class FeedPostFormatterTests: XCTestCase {
         XCTAssertNotEqual(formatDateLabel("2026-12-05"), "2026-12-05")
     }
 }
+
+final class DatePillFormatTests: XCTestCase {
+    func testLongDateLabelIsOneFormat() {
+        XCTAssertEqual(formatDateLabelLong("2026-12-06"), "Dec 6, 2026")
+        XCTAssertEqual(formatDateLabelLong("2026-01-31"), "Jan 31, 2026")
+        XCTAssertNotEqual(formatDateLabelLong("2026-12-06"), "12/6/26")
+        XCTAssertEqual(formatDateLabelLong("May 3"), "May 3")
+        XCTAssertEqual(formatDateLabelLong(""), "")
+    }
+}

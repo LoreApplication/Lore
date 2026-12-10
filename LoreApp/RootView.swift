@@ -17,8 +17,27 @@ final class AppModel: ObservableObject {
     @Published var syncMessage: String? = nil
 
     private var didStartLoad = false
+    /// True once the signed-in user's nights have come back from the server. Until then (and
+    /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
+    @Published private(set) var libraryLoaded = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
+    /// Ranking screens open now; see `rankingSessionStarted`.
+    private var rankingSessions = 0
+    /// A load that finished while a ranking screen was open, applied (or not) when it closes.
+    private var deferredLoad: (lib: MyLibrary, editsAtStart: Int)? = nil
+    /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
+    /// another in order. A new stop is saved after the Save that came before it, and
+    /// back-to-back rank writes land in the order they were made, so older rank rows can't
+    /// overwrite newer ones.
+    private let rankWrites = SerialTaskQueue()
+    /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
+    var editNightServer: EditNightServer = SupabaseAPI.shared
+
+    /// Waits until every server write queued so far has run. Used by tests.
+    func serverWritesDone() async {
+        await rankWrites.enqueue {}.value
+    }
 
     /// Scores are computed once per database change instead of on every read. Views read
     /// `eveningScores[id]` once per row, so recomputing each time made lists O(n²).
@@ -77,17 +96,63 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             do {
                 let lib = try await SupabaseAPI.shared.fetchMyLibrary()
-                if self.localEditCount == editsAtStart {
-                    self.db = lib.db
-                }
-                if !lib.rankingColumnsAvailable {
-                    self.syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
-                }
+                self.finishLoad(lib, editsAtStart: editsAtStart)
             } catch {
                 self.didStartLoad = false
                 self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
             }
         }
+    }
+
+    /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
+    /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
+    @MainActor
+    private func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
+        switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
+                                  rankingInProgress: rankingSessions > 0) {
+        case .waitForRanking:
+            deferredLoad = (lib, editsAtStart)
+            return
+        case .apply:
+            db = lib.db
+        case .keepLocal:
+            break
+        }
+        // "Rank it too" links come from the server; the phone's map is only a cache.
+        if let links = lib.copyLinks {
+            RankedCopies.refresh(serverNights: links,
+                                 keepCopies: syncingNights.union(syncedNights))
+        }
+        libraryLoaded = true
+        if !lib.rankingColumnsAvailable {
+            syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
+        }
+    }
+
+    /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
+    /// on a copy of `db` and save it back, so a load must not land while one is open.
+    @MainActor
+    func rankingSessionStarted() { rankingSessions += 1 }
+
+    @MainActor
+    func rankingSessionEnded() {
+        rankingSessions = max(0, rankingSessions - 1)
+        guard rankingSessions == 0, let held = deferredLoad else { return }
+        deferredLoad = nil
+        finishLoad(held.lib, editsAtStart: held.editsAtStart)
+    }
+
+    /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
+    /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
+    /// true while a load runs (and after one succeeds), so this never starts a second load.
+    /// Not after any local change: the load replaces `db`, which would drop a night logged
+    /// offline since launch (its save failed, so the phone has the only copy).
+    func retryLoadIfNeeded() {
+        guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
+                                     libraryLoaded: libraryLoaded,
+                                     loadInFlight: didStartLoad,
+                                     hasLocalEdits: localEditCount > 0) else { return }
+        loadFromServer()
     }
 
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
@@ -116,8 +181,56 @@ final class AppModel: ObservableObject {
         if !unique.isEmpty { syncMessage = unique.joined(separator: "\n") }
     }
 
-    func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = []) {
+    /// Nights whose first save is still on its way, and nights that have reached the server.
+    /// "Who was there?" runs after the reveal, so its writes wait for the night to exist.
+    private var syncingNights: Set<String> = []
+    private var syncedNights: Set<String> = []
+    private var afterSync: [String: [() async -> [String]]] = [:]
+
+    /// Sets who a just-logged night was with, and tags friends on it. The local night changes
+    /// right away; the server writes run once the night's first save lands (or now, if it has).
+    func addPeople(nightId: String, person: String, friends: [SBFriend]) {
+        let who = singleLineText(person)
+        guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
+        var next = db
+        if !who.isEmpty { next.evenings[nightId]?.person = who }
+        var tags = next.nightTags[nightId] ?? []
+        let fresh = friends.filter { f in !tags.contains { $0.friend.id == f.id && $0.stopId == nil } }
+        tags += fresh.map { NightTag(friend: $0, stopId: nil) }
+        next.nightTags[nightId] = tags
         db = next
+        localEditCount += 1
+
+        let ids = fresh.map(\.id)
+        let job: () async -> [String] = {
+            var out: [String] = []
+            if !who.isEmpty {
+                // Only the person, read when the write runs: the job can wait behind photo uploads,
+                // and an Edit Night save made meanwhile must not be overwritten with older values.
+                let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
+                do {
+                    try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
+                } catch {
+                    out.append("Who you were with didn't save: \(error.localizedDescription)")
+                }
+            }
+            if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
+            return out
+        }
+        if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
+            afterSync[nightId, default: []].append(job)
+        } else {
+            Task { @MainActor in self.report(await job()) }
+        }
+    }
+
+    func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
+                taggedFromNightId: String? = nil) {
+        db = next
+        // Recorded now so a second "Rank it too" tap during the save opens the comparison;
+        // taken back below if the night doesn't reach the server.
+        if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
+        syncingNights.insert(addedId)
         localEditCount += 1
         justAdded = addedId
         if let ev = next.evenings[addedId] {
@@ -148,7 +261,8 @@ final class AppModel: ObservableObject {
                 do {
                     messages += try await SupabaseAPI.shared.syncNight(
                         id: addedId, title: ev.title, person: ev.person, date: ev.date,
-                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops)
+                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops,
+                        taggedFromNightId: taggedFromNightId)
                     nightSaved = true
                 } catch let e as RankingColumnsMissingError {
                     nightSaved = true
@@ -170,6 +284,19 @@ final class AppModel: ObservableObject {
                 }
                 if nightSaved && !photoData.isEmpty {
                     messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                }
+                self.syncingNights.remove(addedId)
+                // A copy that never saved can't be compared, and the night is gone after a
+                // relaunch: without this the feed card would say "Compare your ranks" for good.
+                if !nightSaved, let source = taggedFromNightId {
+                    RankedCopies.forget(source: source, copy: addedId)
+                }
+                let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
+                if nightSaved {
+                    self.syncedNights.insert(addedId)
+                    for job in waiting { messages += await job() }
+                } else if !waiting.isEmpty {
+                    messages.append("Who was there didn't save, because the night didn't reach the server.")
                 }
                 self.report(messages)
             }
@@ -199,7 +326,7 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let (nightRows, stopRows) = rankRows(next)
-        Task { @MainActor in
+        rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
                 try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -210,7 +337,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func updateNight(eveningId: String, title: String, person: String, date: String, stops: [StopDraft]) {
+    /// Saves an Edit Night edit. Returns every stop id in timeline order (the index is the
+    /// `sort_order` each stop gets).
+    ///
+    /// A stop in `stops` that isn't in the database yet (one just added in Edit Night) is not
+    /// added here, locally or on the server: a stop is never saved without its rank. It keeps
+    /// its slot in the timeline, so the other stops' `sort_order` leaves room for it. Edit Night
+    /// ranks it next, then `saveRankedNewStop` adds it with its rank.
+    @discardableResult
+    func updateNight(eveningId: String, title: String, person: String, date: String,
+                     stops: [StopDraft]) -> [String] {
         var next = db
         let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
         // Same timeline order a newly logged night uses, so sort_order matches the rail.
@@ -221,6 +357,9 @@ final class AppModel: ObservableObject {
             return a.offset < b.offset
         }.map { $0.element }
 
+        // Both are one-line values: no newline is ever kept or saved (see `singleLineText`).
+        let title = singleLineText(title)
+        let person = singleLineText(person)
         next.evenings[eveningId]?.title = title
         next.evenings[eveningId]?.person = person
         next.evenings[eveningId]?.date = date
@@ -236,7 +375,8 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        for s in ordered {
+        // New stops (not in the database) are held back until they are ranked.
+        for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
             next.items[s.tmpId]?.timeMinutes = s.timeMinutes
@@ -247,22 +387,14 @@ final class AppModel: ObservableObject {
             next.items[s.tmpId]?.price = s.price
         }
 
-        for s in ordered where next.items[s.tmpId] == nil {
-            next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category,
-                                        eveningId: eveningId, bucket: nil,
-                                        subtype: s.subtype, area: s.area, price: s.price,
-                                        timeMinutes: s.timeMinutes,
-                                        latitude: s.latitude, longitude: s.longitude)
-            next.catRanks[s.category, default: []].append(s.tmpId)
-        }
-
-        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }
+        next.evenings[eveningId]?.stopIds = ordered.map { $0.tmpId }.filter { next.items[$0] != nil }
 
         db = next
         localEditCount += 1
 
-        // Every stop stays in this list, including ones that only exist on this phone, so a
-        // real stop keeps the sort_order of its place on the timeline.
+        // Every stop stays in this list, including ones that only exist on this phone and the
+        // held-back new ones, so a real stop keeps the sort_order of its place on the timeline.
+        // A new stop has no bucket here, and `saveEditedStops` never inserts a stop without one.
         let serverStops: [SyncStop] = ordered.map { s in
             let v = next.items[s.tmpId]
             let category = v?.category ?? s.category
@@ -276,23 +408,60 @@ final class AppModel: ObservableObject {
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
         }
         let (nightRows, stopRows) = rankRows(next)
-        Task { @MainActor in
+        let server = editNightServer
+        rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
-                try await SupabaseAPI.shared.updateNight(id: eveningId, title: title,
-                                                         person: person, date: date)
+                try await server.updateNight(id: eveningId, title: title, person: person, date: date)
             } catch {
                 messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
             }
             if isServerUUID(eveningId) {
                 do {
-                    try await SupabaseAPI.shared.saveEditedStops(nightId: eveningId, ordered: serverStops)
+                    try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
                 } catch {
                     messages.append(error.localizedDescription)
                 }
             }
             do {
-                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                messages.append(error.localizedDescription)
+            }
+            self.report(messages)
+        }
+        return ordered.map { $0.tmpId }
+    }
+
+    /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
+    /// with the stop in it and ranked, and `params` the save-together call, both from
+    /// `EditNightNewStops.finishRanking`. The stop reaches the server in that one call, stop and
+    /// rank together, after any earlier Edit Night writes; then the other stops' shifted places
+    /// follow, as for any rank. Once saved, a matching Want to Try row is marked done. If the call
+    /// fails, the banner says so and nothing unranked is left on the server. The returned task
+    /// finishes when the server writes are done.
+    @discardableResult
+    func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
+        db = next
+        localEditCount += 1
+        let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
+        let server = editNightServer
+        return rankWrites.enqueue { @MainActor in
+            var messages: [String] = []
+            if isServerUUID(params.nightId) {
+                do {
+                    try await server.saveRankedNewStop(params)
+                } catch {
+                    self.report([EditedStopsFailedError(reason: error.localizedDescription).localizedDescription])
+                    return
+                }
+                // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
+                do {
+                    try await server.markWantToTryDone(matching: [(name: params.name, placeId: nil)])
+                } catch { /* best effort */ }
+            }
+            do {
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
                 messages.append(error.localizedDescription)
             }
@@ -308,6 +477,11 @@ struct RootView: View {
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
     @State private var showAddFlow = false
+    /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
+    @State private var addPrefill: FlowState? = nil
+    @ObservedObject private var rankToo = RankTooRouter.shared
+    /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
+    @State private var compareSource: FeedPost? = nil
     @State private var showDebrief = false
     @State private var showOnboarding = false
     @State private var debriefEditId: String? = nil
@@ -343,14 +517,26 @@ struct RootView: View {
                 TabBarView(tab: $tab, onAdd: { showAddFlow = true })
             }
         }
+        .onChange(of: rankToo.request?.id) { _, id in
+            guard id != nil, let post = rankToo.request else { return }
+            rankToo.request = nil
+            Task { @MainActor in await openRankToo(post) }
+        }
+        .sheet(item: $compareSource) { post in
+            CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                        dateLabel: post.dateLabel ?? "",
+                        isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
+        }
         .sheet(isPresented: $showAddFlow, onDismiss: {
+            addPrefill = nil
             if didLogNight {
                 didLogNight = false
                 tab = .profile
                 profilePath = [.nights]
             }
         }) {
-            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight)
+            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
+                        prefill: addPrefill)
         }
         .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
@@ -380,6 +566,7 @@ struct RootView: View {
             OnboardingView(isPresented: $showOnboarding)
         }
         .onAppear {
+            PerfSignpost.endLaunch()
             model.loadFromServer()
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
@@ -394,7 +581,10 @@ struct RootView: View {
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { presentMorningDebriefIfNeeded() }
+            if phase == .active {
+                model.retryLoadIfNeeded()
+                presentMorningDebriefIfNeeded()
+            }
         }
         // A tapped notification is about a friend's night, which lives in the feed.
         // Go there and rebuild it so the new night is loaded.
@@ -436,6 +626,37 @@ struct RootView: View {
     }
 
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
+    /// "Rank it too": if you already ranked this night (another device, a reinstall), compare
+    /// instead of making a second copy. Otherwise rank it as your own night, linked to theirs.
+    /// If compare_night fails, the copy on this phone (filled from the server when your nights
+    /// load) decides; with none, it says it couldn't check rather than risk a duplicate copy.
+    @MainActor
+    private func openRankToo(_ post: FeedPost) async {
+        guard let source = post.nightId else { return }
+        let me = SupabaseAPI.shared.userId?.lowercased()
+        let lookup: RankTooLookup
+        do {
+            let rows = try await SupabaseAPI.shared.compareNight(nightId: source)
+            if let copyId = myRankedCopyId(in: rows, me: me) {
+                RankedCopies.record(source: source, copy: copyId)
+                lookup = .found(copyId: copyId)
+            } else {
+                lookup = .notFound
+            }
+        } catch {
+            lookup = .failed
+        }
+        switch rankTooAction(lookup: lookup, knownCopy: RankedCopies.copy(of: source)) {
+        case .compare:
+            compareSource = post
+        case .rank:
+            addPrefill = FlowState(rankingTaggedNight: post)
+            showAddFlow = true
+        case .cantCheck:
+            model.syncMessage = rankTooCantCheckMessage
+        }
+    }
+
     private func markMorningDebriefShown() {
         guard let key = morningDebriefKey else { return }
         UserDefaults.standard.set(localDayStamp(), forKey: key)

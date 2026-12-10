@@ -127,7 +127,7 @@ struct SpotDetailView: View {
                                 Text(ev.title)
                                     .font(.system(size: 14.5, weight: .semibold))
                                     .foregroundColor(Theme.text).lineLimit(1)
-                                Text("with \(ev.person) · \(formatDateLabel(ev.date))")
+                                Text(revealSubtitle(dateLabel: formatDateLabel(ev.date), person: ev.person))
                                     .font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)

@@ -43,10 +43,109 @@ public func stopSummaryLines(stopIds: [String], items: [String: Venue],
     }
 }
 
+/// Words on the re-rank sheet (`RerankView`).
+/// `firstRank`: the item has no bucket yet, so it's being ranked, not re-ranked.
+/// `mustRank`: the sheet Edit Night opens after Save for a stop it just added. It has no close
+/// button; the stop gets ranked, or the sheet's "Remove this stop" drops it.
+/// `position` is the item's place now ("#3 of 12 in Dinner"); nil when it has none.
+public struct RerankCopy: Equatable {
+    public let title: String
+    public let subtitle: String
+    public let hint: String
+    /// Tag on the item's card in the comparisons.
+    public let newTag: String
+
+    public init(isNight: Bool, firstRank: Bool, mustRank: Bool, position: String?, nightTitle: String) {
+        let what = isNight ? "night" : "stop"
+        title = firstRank ? "Rank this \(what)" : "Re-rank this \(what)"
+
+        let place = position.map { "Now \($0)" } ?? (firstRank ? "Not ranked yet" : nil)
+        let from = isNight || nightTitle.isEmpty ? nil : "from \(nightTitle)"
+        let parts = [place, from].compactMap { $0 }
+        subtitle = parts.isEmpty ? "Rank this \(what) again" : parts.joined(separator: " · ")
+
+        let pick = "Pick a bucket, then compare it with the others in it."
+        if mustRank {
+            hint = "\(pick) If you didn't mean to add this stop, remove it below."
+        } else if firstRank {
+            hint = pick
+        } else {
+            hint = "\(pick) Close to keep it where it is."
+        }
+
+        newTag = firstRank ? "new" : "re-rank"
+    }
+}
+
 /// Weighted average of a night's stop scores. Starred stops count `highlightWeight`,
 /// others `unhighlightedWeight`.
 public func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: RankingConfig = .standard) -> Double {
     guard let ev = work.evenings[eveningId] else { return 0 }
     let scores = venueScoresFor(work, config: config)
     return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
+}
+
+// MARK: - Reveal: rank and climb
+
+/// The night the new one moved past, shown under the reveal as "Was #N".
+public struct RevealClimb: Equatable {
+    /// Title of the night that is now right below the new one.
+    public let title: String
+    /// Where that night was before the new one went in (the new night's spot now).
+    public let wasPosition: Int
+    /// Where that night is now.
+    public let nowPosition: Int
+
+    public init(title: String, wasPosition: Int, nowPosition: Int) {
+        self.title = title
+        self.wasPosition = wasPosition
+        self.nowPosition = nowPosition
+    }
+}
+
+/// After a new night goes into `eveningRank` (best first), the night right below it held the
+/// new night's position before. Nil when the new night is last (it passed nobody) or missing.
+public func revealClimb(eveningRank: [String], newId: String, titles: [String: String]) -> RevealClimb? {
+    guard let i = eveningRank.firstIndex(of: newId), i + 1 < eveningRank.count else { return nil }
+    let title = (titles[eveningRank[i + 1]] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    return RevealClimb(title: title.isEmpty ? "Untitled night" : title, wasPosition: i + 1, nowPosition: i + 2)
+}
+
+/// The line under the rank on the reveal. `position` is 1-based.
+public func revealHeadline(position: Int, total: Int) -> String {
+    if total <= 1 { return "Your first ranked night" }
+    if position == 1 { return "Your new best night, out of \(total)" }
+    return "#\(position) of your \(total) nights"
+}
+
+/// "Dec 6 · with Sam" above the reveal title. Either part is left out when empty.
+public func revealSubtitle(dateLabel: String, person: String) -> String {
+    let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
+    return [dateLabel, who.isEmpty ? "" : "with \(who)"].filter { !$0.isEmpty }.joined(separator: " · ")
+}
+
+// MARK: - Who was there
+
+/// "with Sam" for a night's byline, or nil when nobody is named (the person is optional).
+public func withLine(_ person: String) -> String? {
+    let who = person.trimmingCharacters(in: .whitespacesAndNewlines)
+    return who.isEmpty ? nil : "with \(who)"
+}
+
+/// The person line a night gets from the friends picked in "Who was there?":
+/// "Sam", "Sam and Priya", "Sam, Priya and 2 more". Blank names are skipped.
+public func personFromNames(_ names: [String]) -> String {
+    let n = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    switch n.count {
+    case 0: return ""
+    case 1: return n[0]
+    case 2: return "\(n[0]) and \(n[1])"
+    default: return "\(n[0]), \(n[1]) and \(n.count - 2) more"
+    }
+}
+
+/// The person saved after "Who was there?": a typed name wins, else the tagged friends' names.
+public func resolvedPerson(typed: String, taggedNames: [String]) -> String {
+    let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    return t.isEmpty ? personFromNames(taggedNames) : t
 }

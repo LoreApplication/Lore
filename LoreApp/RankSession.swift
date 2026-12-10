@@ -23,13 +23,15 @@ struct StopDraft: Identifiable {
 }
 
 struct FlowState {
-    var phase: String = "details" // details, stops, rank, reveal
+    var phase: String = "log" // log, rank, reveal, who
     var title: String = ""
     var person: String = ""
     var date: String = todayLabel()
     var stops: [StopDraft] = []
     var photos: [UIImage] = []
     var result: RevealResult? = nil
+    /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
+    var taggedFromNightId: String? = nil
 }
 
 struct RevealResult {
@@ -45,9 +47,16 @@ struct RevealResult {
     let showNightScore: Bool
     /// False until enough stops are ranked (`minRankedBeforeScores`).
     let showStopScores: Bool
+    /// The night the new one moved past, if any ("Was #N" on the reveal).
+    var climb: RevealClimb? = nil
+    /// The night's date as stored ("yyyy-MM-dd").
+    var date: String = ""
+    /// The new night's id, for "Who was there?" after the reveal.
+    var nightId: String = ""
 }
 
-/// Something already in the user's lists that is being ranked again.
+/// Something in the user's lists that is being ranked again, or (a stop just added in Edit
+/// Night) ranked for the first time.
 enum RerankTarget: Equatable, Identifiable {
     case night(String)
     case stop(String)
@@ -122,6 +131,12 @@ final class RankSession: ObservableObject {
             stopIds.append(id)
         }
         work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
+        // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
+        // go straight to the night, instead of a blank "Stop 1 of 0" card.
+        if newStops.isEmpty {
+            stage = "evening"
+            mode = "eveningTriage"
+        }
     }
 
     /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).
@@ -164,8 +179,10 @@ final class RankSession: ObservableObject {
     }
 
     /// Where the item sits right now, e.g. "#3 of 12" or "#2 of 5 in Dinner".
+    /// Nil for an item that had no bucket when the sheet opened (a stop just added in Edit
+    /// Night): it is only appended to its list, so its index there isn't a rank.
     var currentPositionText: String? {
-        guard isValid else { return nil }
+        guard isValid, originalBucket != nil else { return nil }
         let list = listFor()
         guard let i = list.firstIndex(of: curId) else { return nil }
         if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
@@ -227,6 +244,8 @@ final class RankSession: ObservableObject {
     var canUndo: Bool { engine?.canUndo ?? false }
 
     func beginSearch(_ bucket: Bucket) {
+        let perf = PerfSignpost.begin("rank.begin")
+        defer { PerfSignpost.end(perf) }
         // Read the list before writing the new bucket, so an already-ranked id
         // is seen in its old bucket.
         let current = rankedItems()
@@ -239,7 +258,10 @@ final class RankSession: ObservableObject {
     }
 
     func answerCompare(newIsBetter: Bool) {
+        // Timed after the guard, so a stray tap with no comparison open logs nothing.
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = newIsBetter ? e.newIsBetter() : e.opponentIsBetter()
         engine = e
         handle(step)
@@ -247,6 +269,8 @@ final class RankSession: ObservableObject {
 
     func skipCompare() {
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = e.skip()
         engine = e
         handle(step)
@@ -254,6 +278,8 @@ final class RankSession: ObservableObject {
 
     func tooTough() {
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = e.tooTough()
         engine = e
         handle(step)
@@ -321,7 +347,10 @@ final class RankSession: ObservableObject {
     @Published var finished = false
     var result: RevealResult? = nil
 
+    /// Builds the reveal (scores, position, stop list).
     private func finish() {
+        let perf = PerfSignpost.begin("rank.reveal")
+        defer { PerfSignpost.end(perf) }
         let cfg = RankingConfig.standard
         let escores = eveningScoresFor(work, config: cfg)
         let pos = (work.eveningRank.firstIndex(of: eveningId) ?? 0) + 1
@@ -332,7 +361,11 @@ final class RankSession: ObservableObject {
                                aggregate: agg, stops: stops, person: flowPerson, title: flowTitle,
                                bucket: work.eveningBucket[eveningId],
                                showNightScore: scoresAreVisible(rankedCount: rankedNightCount(work), config: cfg),
-                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg))
+                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg),
+                               climb: revealClimb(eveningRank: work.eveningRank, newId: eveningId,
+                                                  titles: work.evenings.mapValues(\.title)),
+                               date: work.evenings[eveningId]?.date ?? "",
+                               nightId: eveningId)
         finished = true
     }
 
@@ -346,10 +379,16 @@ final class RankSession: ObservableObject {
             oppCard = CardData(title: ov.name, sub: subForVenue(oppId), isNight: false, stops: [])
         } else {
             guard let oe = work.evenings[oppId] else { return nil }
-            newCard = CardData(title: flowTitle, sub: "with \(flowPerson)", isNight: true, stops: stopsSummary(eveningId))
-            oppCard = CardData(title: oe.title, sub: "with \(oe.person)", isNight: true, stops: stopsSummary(oppId))
+            newCard = CardData(title: flowTitle, sub: nightCardSub(eveningId), isNight: true, stops: stopsSummary(eveningId))
+            oppCard = CardData(title: oe.title, sub: nightCardSub(oppId), isNight: true, stops: stopsSummary(oppId))
         }
         return (newCard, oppCard)
+    }
+
+    /// "Dec 6, 2026 · with Sam" under a night on the compare card. The person is optional.
+    private func nightCardSub(_ id: String) -> String {
+        guard let ev = work.evenings[id] else { return "" }
+        return revealSubtitle(dateLabel: ev.date.isEmpty ? "" : formatDateLabelLong(ev.date), person: ev.person)
     }
 
     private func subForVenue(_ id: String) -> String {

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
-/// Account, Display, Privacy, Notifications, Help & About, then Log out and, last,
+/// Account, Display, Privacy, Notifications, Help and about, then Log out and, last,
 /// Delete account. Opened as a sheet, like Profile's other screens.
 struct SettingsView: View {
     @ObservedObject var auth: AuthModel
@@ -15,6 +15,9 @@ struct SettingsView: View {
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
     @Environment(\.openURL) private var openURL
+    /// At the accessibility text sizes a row's value goes under its label instead of
+    /// squeezing it, and nothing is cut to one line.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var email: String?
     @State private var emailLoaded = false
@@ -88,19 +91,25 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
-            LabeledContent {
+            valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
                 if emailLoaded {
-                    Text(SettingsInfo.accountLine(email: email, username: auth.currentUsername))
+                    let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
+                    // The whole address at every size: it wraps at "@" and "." when it doesn't
+                    // fit, never cut short or hyphenated mid-word.
+                    WrappingText(line)
                         .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1).truncationMode(.middle)
-                        .textSelection(.enabled)
+                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                        // Copies the plain address, without the wrap marks a text selection
+                        // would pick up.
+                        .contextMenu {
+                            Button { UIPasteboard.general.string = line } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
+                            }
+                        }
                 } else {
                     ProgressView()
                 }
-            } label: {
-                rowLabel(email == nil && emailLoaded ? "Signed in as" : "Email", icon: "envelope")
             }
-            .accessibilityElement(children: .combine)
         } header: {
             header("Account")
         }
@@ -126,12 +135,7 @@ struct SettingsView: View {
     @ViewBuilder
     private var privacySections: some View {
         Section {
-            Toggle(isOn: Binding(get: { privacy.isPrivate },
-                                 set: { on in Task { await privacy.set(on) } })) {
-                rowLabel("Private account", icon: "lock")
-            }
-            .tint(Theme.accent)
-            .disabled(!privacy.available || privacy.saving)
+            privateAccountToggle
         } header: {
             header("Privacy")
         } footer: {
@@ -146,7 +150,7 @@ struct SettingsView: View {
         .listRowBackground(Theme.surface)
 
         Section {
-            navRow("Blocked users", icon: "hand.raised") { showBlocked = true }
+            navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
         }
         .listRowBackground(Theme.surface)
     }
@@ -156,10 +160,15 @@ struct SettingsView: View {
         return Section {
             Button(action: notificationsTapped) {
                 HStack {
-                    rowLabel("Push notifications", icon: "bell")
-                    Spacer(minLength: Theme.spaceSM)
-                    Text(state.value)
-                        .foregroundColor(state == .ask ? Theme.accent : Theme.textSecondary)
+                    // Label over value at the accessibility sizes, so neither is cut short.
+                    stackedIfLarge {
+                        rowLabel("Notifications", icon: "bell")
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                        Text(state.value)
+                            .foregroundColor(state == .ask ? Theme.accent : Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     if state != .checking { chevron }
                 }
             }
@@ -178,14 +187,11 @@ struct SettingsView: View {
             navRow("Send feedback", icon: "bubble.left") { sendFeedback() }
             linkRow("Privacy Policy", icon: "hand.raised.square", url: SettingsInfo.privacyPolicyURL)
             linkRow("Terms of Service", icon: "doc.text", url: SettingsInfo.termsURL)
-            LabeledContent {
+            valueRow("Version", icon: "info.circle") {
                 Text(SettingsInfo.appVersion).foregroundColor(Theme.textSecondary)
-            } label: {
-                rowLabel("Version", icon: "info.circle")
             }
-            .accessibilityElement(children: .combine)
         } header: {
-            header("Help & About")
+            header("Help and about")
         }
         .listRowBackground(Theme.surface)
     }
@@ -217,12 +223,42 @@ struct SettingsView: View {
 
     // MARK: Rows
 
-    private func rowLabel(_ title: String, icon: String) -> some View {
-        Label {
-            Text(title).foregroundColor(Theme.text)
-        } icon: {
-            Image(systemName: icon).foregroundColor(Theme.accent)
+    /// True when the switch sits under its title instead of beside it. At the accessibility sizes a
+    /// switch beside the title left "Private account" one word per line.
+    static func toggleStacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    @ViewBuilder
+    private var privateAccountToggle: some View {
+        let isOn = Binding(get: { privacy.isPrivate },
+                           set: { on in Task { await privacy.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    rowLabel("Private account", icon: "lock")
+                        .accessibilityHidden(true)
+                    Toggle("Private account", isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    rowLabel("Private account", icon: "lock")
+                }
+            }
         }
+        .tint(Theme.accent)
+        .disabled(!privacy.available || privacy.saving)
+    }
+
+    private func rowLabel(_ title: String, icon: String) -> some View {
+        SettingsRowLabel(title: title, icon: icon)
+    }
+
+    /// A row's label and value side by side, or one over the other at the accessibility sizes.
+    private func stackedIfLarge<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+            : AnyLayout(HStackLayout())
+        return layout(content)
     }
 
     private var chevron: some View {
@@ -230,6 +266,19 @@ struct SettingsView: View {
             .font(.footnote.weight(.semibold))
             .foregroundColor(Theme.textSecondary)
             .accessibilityHidden(true)
+    }
+
+    /// A label with a read-only value: on the trailing edge, or under the label at the
+    /// accessibility sizes.
+    private func valueRow<Value: View>(_ title: String, icon: String,
+                                       @ViewBuilder value: () -> Value) -> some View {
+        stackedIfLarge {
+            rowLabel(title, icon: icon)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+            value()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     /// A row that opens another screen.
@@ -301,5 +350,38 @@ struct SettingsView: View {
         openURL(url) { accepted in
             if !accepted { showFeedbackFallback = true }
         }
+    }
+}
+
+/// A Settings row's icon and title. At the standard sizes it is a plain Label, as before. At the
+/// accessibility sizes the icon sits above the title, so the title gets the row's whole width and
+/// its lines wrap under each other. (As a Label in a List, the second line started under the icon
+/// at the row's left edge, and "Blocked people" broke one word per line.)
+struct SettingsRowLabel: View {
+    let title: String
+    let icon: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func iconAboveTitle(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    var body: some View {
+        if Self.iconAboveTitle(at: typeSize) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Image(systemName: icon).foregroundColor(Theme.accent)
+                    .accessibilityHidden(true)
+                titleText
+            }
+        } else {
+            Label {
+                titleText
+            } icon: {
+                Image(systemName: icon).foregroundColor(Theme.accent)
+            }
+        }
+    }
+
+    private var titleText: some View {
+        Text(title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -127,7 +127,7 @@ final class ScreenSnapshotTests: XCTestCase {
             v.subviews.forEach(walk)
         }
         walk(window)
-        print("XLDIAG \(name) fit=\(window.rootViewController!.sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude))) safe=\(window.safeAreaInsets) scrolls=\(scrolls)")
+        print("XLDIAG \(name) fit=\(String(describing: (window.rootViewController as? UIHostingController<AnyView>)?.sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude)))) safe=\(window.safeAreaInsets) scrolls=\(scrolls)")
         if name == "reveal" || name == "compare-friends" {
             print("XLDIAG \(name) classes=\(classes)")
         }

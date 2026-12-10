@@ -229,12 +229,7 @@ struct SettingsView: View {
     // MARK: Rows
 
     private func rowLabel(_ title: String, icon: String) -> some View {
-        Label {
-            Text(title).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: icon).foregroundColor(Theme.accent)
-        }
+        SettingsRowLabel(title: title, icon: icon)
     }
 
     /// A row's label and value side by side, or one over the other at the accessibility sizes.
@@ -334,5 +329,38 @@ struct SettingsView: View {
         openURL(url) { accepted in
             if !accepted { showFeedbackFallback = true }
         }
+    }
+}
+
+/// A Settings row's icon and title. At the standard sizes it is a plain Label, as before. At the
+/// accessibility sizes the icon sits above the title, so the title gets the row's whole width and
+/// its lines wrap under each other. (As a Label in a List, the second line started under the icon
+/// at the row's left edge, and "Blocked people" broke one word per line.)
+struct SettingsRowLabel: View {
+    let title: String
+    let icon: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func iconAboveTitle(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    var body: some View {
+        if Self.iconAboveTitle(at: typeSize) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Image(systemName: icon).foregroundColor(Theme.accent)
+                    .accessibilityHidden(true)
+                titleText
+            }
+        } else {
+            Label {
+                titleText
+            } icon: {
+                Image(systemName: icon).foregroundColor(Theme.accent)
+            }
+        }
+    }
+
+    private var titleText: some View {
+        Text(title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -1,6 +1,6 @@
 # Lore: cost, token use and efficiency
 
-Snapshot taken Thursday, Dec 10, 2026, about 4:51 PM ET. It covers Lore work from
+Snapshot updated Thursday, Dec 10, 2026, 5:00 PM ET (first version 4:51 PM ET). It covers Lore work from
 Monday, Dec 7 (first Claude Code log entry 10:15 PM ET) to now.
 
 Ben's Claude usage and Ben's Grok usage are kept in separate sections below. They run on
@@ -20,36 +20,53 @@ script is [`docs/sum-claude-usage.py`](sum-claude-usage.py).
 The queue's own logs in `.lore-queue/logs/` are plain text (`--output-format text`), so
 they have no `total_cost_usd` field. The transcripts are the source of truth.
 
+**Recount (Dec 10, 5:00 PM ET), checking for anything missed:**
+
+- **Sub-agent transcripts:** 16 files live in `<project>/<session>/subagents/*.jsonl`,
+  and they hold about 28.3M tokens of sidechain usage. The script already reads them
+  recursively, so they were in the first total.
+- **Folders not named "Lore":** every `~/.claude/projects/*` folder was checked by its
+  `cwd` values. The only folders without "Lore" in the name are Ben's home folder and a
+  Claude desktop scratch workspace. Their few "lore" text hits are the word "Explore" in
+  agent listings, not Lore work. No `/tmp` or other Lore transcript folders exist.
+- **Before Dec 7:** the earliest Lore usage line is Dec 7, 10:15 PM ET. Nothing earlier.
+- **`ccusage`:** not installed on the Mac, so it could not be used as a second check.
+- **Claude plan usage page:** not visible from here, so not compared.
+
+**Result:** nothing was missed. The total rose from 529.0M (4:51 PM ET) to **539.3M**
+(5:00 PM ET) only because Mac Claude kept working: the log-screen job (#153) and the
+security audit.
+
 ### Tokens by model
 
 | Model | Input | Output | Cache write (5 min) | Cache write (1 h) | Cache read | Total tokens | Sessions |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Opus 5.5 | 6,506 | 4,059,466 | 1,810,058 | 10,585,415 | 418,416,714 | 434,878,159 | 74 |
+| Opus 5.5 | 6,702 | 4,101,854 | 1,930,565 | 10,788,632 | 428,287,233 | 445,114,986 | 75 |
 | Fable 5.2 | 1,266 | 2,157,025 | 524,623 | 5,948,131 | 85,374,150 | 94,005,195 | 28 |
 | Sonnet 5.5 | 6 | 10,038 | 0 | 23,346 | 69,821 | 103,211 | 1 |
 | Haiku 5.5 | 16 | 3,920 | 23,695 | 0 | 16,030 | 43,661 | 4 |
-| **All** | 7,794 | 6,230,449 | 2,358,376 | 16,556,892 | 503,876,715 | **529,030,226** | 102 |
+| **All** | 7,990 | 6,272,837 | 2,478,883 | 16,760,109 | 513,747,234 | **539,267,053** | 103 |
 
 Session counts are per model, so a session that used two models is counted under each.
-There are 102 distinct sessions overall.
+There are 103 distinct sessions overall.
 
-About 95% of all tokens are cache reads (503.9M of 529.0M). These are repeated context
+About 95% of all tokens are cache reads (513.7M of 539.3M). These are repeated context
 re-read on each step of a long agent run, and they are the cheapest token type.
 
 ### Cost
 
 - **Actual extra cost: $0** beyond Ben's Claude subscription. Claude Code here runs on
   the subscription, not the pay-per-use API.
-- **API-equivalent estimate: about $463.** This is what the same tokens would have cost
+- **API-equivalent estimate: about $468.** This is what the same tokens would have cost
   at Anthropic's published pay-per-use API prices. It is not money spent.
 
 | Model | API-equivalent estimate |
 |---|---:|
-| Opus 5.5 | $258.63 |
+| Opus 5.5 | $263.68 |
 | Fable 5.2 | $203.78 |
 | Sonnet 5.5 | $0.20 |
 | Haiku 5.5 | $0.01 |
-| **All** | **$462.62** |
+| **All** | **$467.67** |
 
 **How the API-equivalent is calculated.** Tokens × list price per million, by token type:
 
@@ -65,8 +82,8 @@ pricing page (apicost.app, benchlm.ai, getapipulse.com, brandmediaworks.com; che
 Dec 10, 2026). Five-minute cache writes are 1.25× the input price, 1-hour writes 2×.
 
 Worked example, Opus 5.5:
-6,506 × $4 + 4,059,466 × $20 + 1,810,058 × $5 + 10,585,415 × $8 + 418,416,714 × $0.20,
-all ÷ 1,000,000 = **$258.63**.
+6,702 × $4 + 4,101,854 × $20 + 1,930,565 × $5 + 10,788,632 × $8 + 428,287,233 × $0.20,
+all ÷ 1,000,000 = **$263.68**.
 
 ### By day (ET)
 
@@ -76,7 +93,7 @@ all ÷ 1,000,000 = **$258.63**.
 | Dec 8 | Fable 5.2 | 94.0M | $203.78 |
 | Dec 8 | Opus 5.5 + Haiku 5.5 | 31.4M | $14.30 |
 | Dec 9 | Opus 5.5 + Sonnet 5.5 + Haiku 5.5 | 272.3M | $143.45 |
-| Dec 10 (to 4:51 PM) | Opus 5.5 + Haiku 5.5 | 59.9M | $31.87 |
+| Dec 10 (to 5:00 PM) | Opus 5.5 + Haiku 5.5 | 70.2M | $37.02 |
 
 Fable 5.2 costs about twice as much per token as Opus 5.5, so Dec 8's Fable work is a
 large share of the dollar estimate despite fewer tokens.
@@ -85,29 +102,36 @@ large share of the dollar estimate despite fewer tokens.
 
 The "Tokens used" column on the Lore Tasks list has a number on 26 rows, which add up to
 about **277.9M** tokens. Most other rows say "not logged", "pending" or "n/a". So the list
-covers only about half of the 529.0M in the transcripts. Use the transcripts for totals
+covers only about half of the 539.3M in the transcripts. Use the transcripts for totals
 and the list for per-job detail.
 
 ---
 
-## 2. Ben's Grok usage (Grok Bot / Code Bot / Cursor)
+## 2. Ben's Grok usage (Grok Bot / Code Bot / Cursor cloud agents)
 
 **Source:** the subscription usage report for Ben's Grok "Super" plan, read Dec 10, 2026
-(this session's reading: 98% of the weekly limit used). The report gives **percentages
-only**. There are no Grok token counts anywhere we can see.
+at about 4:58 PM ET. The report gives **percentages only**. There are no Grok token counts
+anywhere we can see, and it does not break out Cursor cloud agents.
 
 | Measure | Share |
 |---|---:|
-| Weekly limit used, all apps on the plan | 98% |
-| Of that used amount, Grok Bot | 58.8% → about 57.6% of the weekly limit |
-| Code Bot's share of Grok Bot usage | 68% |
-| **Code Bot's share of the weekly limit** | **about 39%** (0.98 × 0.588 × 0.68) |
+| Weekly limit used, all apps on the plan | 98.4% |
+| Of that used amount, Grok Bot | 59.1% → about 58.2% of the weekly limit |
+| Of that used amount, other apps (Cursor, mainly cloud agents) | 40.9% → about 40.2% of the weekly limit |
+| Code Bot's share of Grok Bot usage | 68% → about 39.5% of the weekly limit |
+| **Ben's Grok/Cursor for Lore: Code Bot + other apps** | **about 79.8% of the weekly limit** |
 
-An earlier reading at 4 PM ET gave 96.7% used with Grok Bot at 57.5% of the limit, so
-Grok Bot's share is stable at about 57–58%.
+Earlier readings: 96.7% used at 4 PM ET (Grok Bot 57.5% of the limit) and 98% used at
+about 4:47 PM ET (Grok Bot 58.8% of the used amount). The split is stable.
 
-The report's window is "this week" (Dec 5 – Dec 10, UTC), which starts before Lore did.
-Code Bot also does some non-Lore work, so Code Bot's share is an upper bound for Lore.
+The other-apps share is not broken out by product. It is **attributed to the Cursor cloud
+agents Code Bot launched for Lore on Dec 7–8** (Ben's reading), so it is an **estimate**.
+Some of it could be other Cursor use. The report's window is "this week" (Dec 5 – Dec 10,
+UTC), which starts before Lore did, and Code Bot also does some non-Lore work.
+
+**The plan is effectively maxed out for the week because of Lore.** 98.4% of the weekly
+limit is used, and about 80% of the weekly limit is Lore work on this side. It resets
+Friday, Dec 11 at 11:33 PM ET.
 
 ### Cost
 
@@ -120,22 +144,21 @@ Code Bot also does some non-Lore work, so Code Bot's share is an upper bound for
 
 | Slice | Share of weekly limit | Plan-cost share (estimate) |
 |---|---:|---:|
-| All used this week | 98% | $22.62 |
-| Grok Bot | about 57.6% | $13.30 |
-| **Code Bot** | **about 39.2%** | **$9.04** |
+| All used this week | 98.4% | $22.71 |
+| Grok Bot (all bots) | about 58.2% | $13.42 |
+| Code Bot | about 39.5% | $9.13 |
+| Other apps, mainly Lore cloud agents (estimate) | about 40.2% | $9.29 |
+| **Ben's Grok/Cursor for Lore: Code Bot + cloud agents** | **about 79.8%** | **$18.41** |
 
-**Estimate:** Code Bot's Grok usage this week is worth about **$9 of the Super plan**.
-This is a share of a fixed subscription, not extra spend.
+**Estimate:** Ben's Grok/Cursor usage on Lore this week is worth about **$18 of the Super
+plan** (about $9 Code Bot + about $9 cloud agents). This is a share of a fixed
+subscription, not extra spend. The first version counted only Code Bot (about $9).
 
 **Token estimate: not possible from published data.** For rough scale only, Grok 4.7's
 API price is $2 per million input tokens, $6 per million output and $0.50 per million
-cached input (below 200K prompt tokens). At those prices $9 would buy somewhere between
-about 1.5M tokens (all output) and 18M tokens (all cached input). Treat that as a wide
+cached input (below 200K prompt tokens). At those prices $18 would buy somewhere between
+about 3M tokens (all output) and 37M tokens (all cached input). Treat that as a wide
 range, not a measurement.
-
-**Cursor cloud agents** were used on Lore on Dec 7–8. The usage report does not break
-them out (it says it can't see Cursor usage on its own), so their tokens and cost are
-**unknown / not itemized**.
 
 ---
 
@@ -156,9 +179,10 @@ or "not logged".
   tokens. The biggest single folders are App Store assets (60.1M), the Consultant audit
   (34.9M), offline sync (29.6M), the test pass (26.7M) and the logic package (25.8M).
   Fable 5.2 (Dec 8) cost about twice the Opus rate per token.
-- **Ben's Grok:** Code Bot is 68% of Grok Bot's usage this week. Within Code Bot, chats
+- **Ben's Grok:** about 80% of the weekly limit is Lore work: Code Bot about 39.5%, and
+  other apps (mainly the Lore cloud agents of Dec 7–8) about 40.2%. Within Code Bot, chats
   with the user are 45% and routines 20%. Heavy reading and reviewing inside chat, and
-  Cursor cloud agents on Dec 7–8, were the main drivers on the Grok side.
+  Cursor cloud agents, were the main drivers on the Grok side.
 
 ### Ways to cut tokens
 
@@ -193,15 +217,18 @@ or "not logged".
    The script sits in `docs/` rather than `scripts/` so this PR stays docs-only and does
    not trigger the Swift CI build (the workflow ignores `docs/**` and `**/*.md`).
 3. **Grok side:** check the subscription usage report now and then while already working.
-   Record the Code Bot share. Don't create a dedicated routine for it.
+   Record the Code Bot share and the other-apps (cloud agent) share. Don't create a
+   dedicated routine for it.
 
 ---
 
 ## Combined line
 
-Ben's Claude: 529.0M tokens, $0 extra beyond the subscription (API-equivalent estimate
-about $463). Ben's Grok: no token counts published; Code Bot is about 39% of this week's
-weekly limit, about $9 of the $100/month Super plan (estimate). Noah's side: pending.
+Ben's Claude: 539.3M tokens, $0 extra beyond the subscription (API-equivalent estimate
+about $468). Ben's Grok/Cursor: no token counts published; Code Bot plus the Lore cloud
+agents are about 80% of this week's weekly limit, about $18 of the $100/month Super plan
+(estimate). The plan is effectively maxed out for the week because of Lore. Noah's side:
+pending.
 
-The log-screen job (#153) was still running at snapshot time, so the Claude totals keep
-growing slowly. Re-run the script for current numbers.
+Mac Claude is still running jobs, so the Claude totals keep growing. Re-run the script for
+current numbers.

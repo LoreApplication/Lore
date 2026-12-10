@@ -51,9 +51,13 @@ final class CompareLayoutXLTests: XCTestCase {
         XCTAssertGreaterThan(main.contentHeight, main.frame.height)
     }
 
-    /// With nothing to share, there's no button and the cards use the whole page.
+    /// With nothing to share, there's no button (and no empty bar) and the cards use the whole
+    /// page, at standard and accessibility sizes.
     func testNoShareButtonWithoutAnAction() throws {
-        let main = try XCTUnwrap(XLLayoutProbe.scrollViews(page(share: false), size: .large).first)
-        XCTAssertGreaterThan(main.frame.maxY, XLLayoutProbe.phone.height - XLLayoutProbe.pagePadding - 2)
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let main = try XCTUnwrap(XLLayoutProbe.scrollViews(page(share: false), size: size).first)
+            XCTAssertGreaterThan(main.frame.maxY, XLLayoutProbe.phone.height - XLLayoutProbe.pagePadding - 2,
+                                 "\(size)")
+        }
     }
 }

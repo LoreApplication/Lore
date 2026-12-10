@@ -121,35 +121,69 @@ struct SpotRow: View {
     var photoURLs: [String] = []
     /// False on example rows, which can't be saved to a list.
     var canSave: Bool = true
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 10) {
-            Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                (Text(v.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text) +
-                 Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(Theme.caption).foregroundColor(Theme.textSecondary))
-                if v.area != nil || v.price != nil {
-                    PlaceMeta(area: v.area, price: v.price, compact: true)
+        // At accessibility text sizes the save button and pill go under the name, so the name and
+        // its area and price get the row's full width.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        indexLabel
+                        details
+                    }
+                    HStack(spacing: 10) {
+                        pill
+                        if canSave { SaveToListButton(draft: WantToTryDraft(placeName: v.name)) }
+                        Spacer(minLength: 0)
+                    }
                 }
-                if let ev = ev {
-                    Text([ev.title, ev.person.trimmingCharacters(in: .whitespacesAndNewlines)]
-                            .filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !photoURLs.isEmpty {
-                    PhotoStrip(urls: photoURLs, size: 44).padding(.top, 4)
+            } else {
+                HStack(spacing: 10) {
+                    indexLabel
+                    details
+                    Spacer(minLength: 0)
+                    if canSave {
+                        SaveToListButton(draft: WantToTryDraft(placeName: v.name))
+                    }
+                    pill
                 }
             }
-            Spacer(minLength: 0)
-            if canSave {
-                SaveToListButton(draft: WantToTryDraft(placeName: v.name))
-            }
-            ScorePill(score: score,
-                      band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
-                      small: true, hidden: !showScore)
         }
         .padding(.vertical, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    private var indexLabel: some View {
+        Text("\(index)").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).fixedSize()
+            .frame(minWidth: 22)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            (Text(v.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text) +
+             Text(v.subtype != nil ? " · \(v.subtype!)" : "").font(Theme.caption).foregroundColor(Theme.textSecondary))
+                .fixedSize(horizontal: false, vertical: true)
+            if v.area != nil || v.price != nil {
+                PlaceMeta(area: v.area, price: v.price, compact: true)
+            }
+            if let ev = ev {
+                Text([ev.title, ev.person.trimmingCharacters(in: .whitespacesAndNewlines)]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !photoURLs.isEmpty {
+                PhotoStrip(urls: photoURLs, size: 44).padding(.top, 4)
+            }
+        }
+    }
+
+    private var pill: some View {
+        ScorePill(score: score,
+                  band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
+                  small: true, hidden: !showScore)
     }
 }

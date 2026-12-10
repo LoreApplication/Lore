@@ -396,19 +396,20 @@ struct RevealStepView: View {
     }
 
     /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
+    /// The title and the count share a row when the title fits on one line; otherwise (large
+    /// text) the count goes under the title, so the title keeps the card's full width.
     private func unlockCard(_ progress: ScoreUnlockProgress) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
-                Image(systemName: "lock").font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .accessibilityHidden(true)
-                Text(progress.title)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Theme.spaceSM)
-                Text(progress.countLabel)
-                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .monospacedDigit()
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                    unlockTitle(progress).fixedSize()
+                    Spacer(minLength: Theme.spaceSM)
+                    unlockCount(progress)
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    unlockTitle(progress)
+                    unlockCount(progress)
+                }
             }
             ProgressDots(done: progress.done, total: progress.threshold)
                 .accessibilityHidden(true)
@@ -421,6 +422,24 @@ struct RevealStepView: View {
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
         .accessibilityElement(children: .combine)
+    }
+
+    private func unlockTitle(_ progress: ScoreUnlockProgress) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            Image(systemName: "lock").font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            Text(progress.title)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func unlockCount(_ progress: ScoreUnlockProgress) -> some View {
+        Text(progress.countLabel)
+            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+            .monospacedDigit()
+            .lineLimit(1)
     }
 
     private func climbCard(_ climb: RevealClimb) -> some View {

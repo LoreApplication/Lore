@@ -657,24 +657,24 @@ struct FeedTaggedRow: View {
 struct ItineraryLine: View {
     let stops: [FeedStop]
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            if let start = stops.first?.timeMinutes {
-                Text(shortTime(start))
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .monospacedDigit()
-            }
-            Text(stops.map { $0.name }.joined(separator: "  →  "))
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let star = stops.first(where: { $0.highlight }) {
-                Text("· \(star.name) was the highlight")
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .fixedSize(horizontal: false, vertical: true).layoutPriority(-1)
-            }
+        // One Text, so the line wraps as a paragraph at any text size: no part of it gets
+        // squeezed into a one-character-wide column beside the others.
+        line
+            .font(Theme.caption)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var line: Text {
+        var text = Text(Image(systemName: "point.topleft.down.curvedto.point.bottomright.up"))
+            .foregroundColor(Theme.textSecondary)
+        if let start = stops.first?.timeMinutes {
+            text = text + Text(" ") + Text(shortTime(start)).fontWeight(.semibold).foregroundColor(Theme.accent)
         }
+        text = text + Text(" " + stops.map { $0.name }.joined(separator: "  →  ")).foregroundColor(Theme.textSecondary)
+        if let star = stops.first(where: { $0.highlight }) {
+            text = text + Text(" · \(star.name) was the highlight").foregroundColor(Theme.accent)
+        }
+        return text
     }
 }
 
@@ -799,6 +799,7 @@ struct SuggestedCard: View {
 struct FeedFirstRunCard: View {
     let onSync: () -> Void
     let onSearch: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -838,23 +839,26 @@ struct FeedFirstRunCard: View {
                                      action: @escaping () -> Void,
                                      @ViewBuilder trailing: () -> Trailing) -> some View {
         Button(action: action) {
-            HStack(spacing: Theme.spaceMD) {
-                Image(systemName: icon)
-                    .font(Theme.caption).fontWeight(.semibold)
-                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .foregroundColor(Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.accentWash).clipShape(Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            // At accessibility text sizes the icon and the button share a top row and the title
+            // and line under it get the card's full width, instead of one word per line.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        HStack(spacing: Theme.spaceMD) {
+                            rowIcon(icon)
+                            Spacer(minLength: Theme.spaceSM)
+                            trailing()
+                        }
+                        rowText(title: title, sub: sub)
+                    }
+                } else {
+                    HStack(spacing: Theme.spaceMD) {
+                        rowIcon(icon)
+                        rowText(title: title, sub: sub)
+                        Spacer(minLength: Theme.spaceSM)
+                        trailing()
+                    }
                 }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: Theme.spaceSM)
-                trailing()
             }
             .padding(.vertical, Theme.spaceMD)
             .contentShape(Rectangle())
@@ -862,12 +866,33 @@ struct FeedFirstRunCard: View {
         .buttonStyle(.plain)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
     }
+
+    private func rowIcon(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(Theme.caption).fontWeight(.semibold)
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+            .accessibilityHidden(true)
+    }
+
+    private func rowText(title: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
 }
 
 /// What a friend's night looks like in the feed. Static, tagged "Example", and never from
 /// the server: real New York places, no real person.
 struct ExampleFeedPostCard: View {
     private let post = FirstRunExamples.feedPost
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var stops: [FeedStop] {
         post.stops.enumerated().map { i, s in
@@ -878,27 +903,35 @@ struct ExampleFeedPostCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 9) {
-                AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34, bg: Theme.accent)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    (Text(post.who).fontWeight(.bold) +
-                     Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                        .font(Theme.body).foregroundColor(Theme.text)
-                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            // At accessibility text sizes the "Example" tag and the pill get their own rows, so
+            // the name, date and title keep the card's full width.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(spacing: 9) {
+                        avatar
+                        Spacer(minLength: Theme.spaceSM)
+                        ExampleTag()
+                    }
+                    whoAndDate
                 }
-                Spacer(minLength: Theme.spaceSM)
-                ExampleTag()
-            }
-            .padding(.bottom, 10)
-
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-                Text(post.title)
-                    .font(Theme.title).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                // Band label only: an example never shows a made-up number.
-                ScorePill(score: 0, band: band(for: post.bucket), hidden: true)
+                .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    postTitle
+                    pill
+                }
+            } else {
+                HStack(alignment: .top, spacing: 9) {
+                    avatar
+                    whoAndDate
+                    Spacer(minLength: Theme.spaceSM)
+                    ExampleTag()
+                }
+                .padding(.bottom, 10)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    postTitle
+                    Spacer(minLength: 8)
+                    pill
+                }
             }
 
             HStack(spacing: 5) {
@@ -914,5 +947,32 @@ struct ExampleFeedPostCard: View {
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
+    }
+
+    private var avatar: some View {
+        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34, bg: Theme.accent)
+            .accessibilityHidden(true)
+    }
+
+    private var whoAndDate: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            (Text(post.who).fontWeight(.bold) +
+             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var postTitle: some View {
+        Text(post.title)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Band label only: an example never shows a made-up number.
+    private var pill: some View {
+        ScorePill(score: 0, band: band(for: post.bucket), hidden: true)
     }
 }

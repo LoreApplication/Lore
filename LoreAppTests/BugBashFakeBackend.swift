@@ -237,12 +237,10 @@ final class BBFake {
         case nil: return nil
         case is NSNull: return nil
         case let s as String: return s
-        case let b as Bool: return b ? "true" : "false"
         case let n as NSNumber:
+            // Before any `as Bool`: a JSON 0 or 1 also casts to Bool.
             if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
             return n.stringValue
-        case let i as Int: return String(i)
-        case let d as Double: return String(d)
         default: return "\(v!)"
         }
     }
@@ -726,12 +724,12 @@ final class BBFake {
             if wantRows { return (200, changed.map { project($0, parseSelect(select), table: source, uid: uid, embedOrders: [:]) }) }
             return (204, nil)
         case "DELETE":
-            var removed: [BBRow] = []
-            tables[source]?.removeAll { r in
-                let hit = owns(source, r, uid) && filters.allSatisfy { matches(r, $0.0, $0.1) }
-                if hit { removed.append(r) }
-                return hit
-            }
+            // Decide first, then remove: `owns` reads `tables`, which removeAll is mutating.
+            let current = tables[source] ?? []
+            let hits = current.indices.filter { i in owns(source, current[i], uid) && filters.allSatisfy { matches(current[i], $0.0, $0.1) } }
+            let removed = hits.map { current[$0] }
+            let keep = Set(hits)
+            tables[source] = current.indices.filter { !keep.contains($0) }.map { current[$0] }
             if wantRows { return (200, removed.map { project($0, parseSelect(select), table: source, uid: uid, embedOrders: [:]) }) }
             return (204, nil)
         default:

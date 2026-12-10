@@ -145,7 +145,17 @@ final class BBScreen {
             + textInputs(all: true).compactMap { ($0 as? UITextField)?.text ?? ($0 as? UITextView)?.text }
     }
 
-    func has(_ text: String) -> Bool { texts().contains { $0.contains(text) } }
+    /// Whether `text` is anywhere on screen, scrolling down to look when it isn't in view.
+    /// The scroll position is put back afterwards.
+    func has(_ text: String) -> Bool {
+        if texts().contains(where: { $0.contains(text) }) { return true }
+        let saved = scrollViews().map { ($0, $0.contentOffset) }
+        guard !saved.isEmpty else { return false }
+        let found = scrollUntil { self.texts().contains { $0.contains(text) } }
+        for (sv, o) in saved { sv.setContentOffset(o, animated: false) }
+        BB.spin(0.1)
+        return found
+    }
 
     /// The first labels on screen, for a finding's "actual".
     func summary(_ max: Int = 30) -> String {
@@ -173,15 +183,75 @@ final class BBScreen {
 
     @discardableResult
     func tap(_ label: String, exact: Bool = false, index: Int = 0) -> BBTap {
-        let hits = find(label, exact: exact)
+        if tapAlertAction(label) { return .ok }
+        var hits = find(label, exact: exact)
+        if hits.count <= index, scrollUntil({ self.find(label, exact: exact).count > index }) {
+            hits = find(label, exact: exact)
+        }
         guard hits.count > index else { return .notFound }
-        return activate(hits[index])
+        let r = activate(hits[index])
+        if r != .ok, tapAlertAction(label) { return .ok }
+        return r
     }
 
     @discardableResult
     func tap(where match: (BBElement) -> Bool) -> BBTap {
-        guard let e = elements().first(where: match) ?? elements(all: true).first(where: match) else { return .notFound }
-        return activate(e)
+        var hit = elements().first(where: match) ?? elements(all: true).first(where: match)
+        if hit == nil, scrollUntil({ self.elements().contains(where: match) }) { hit = elements().first(where: match) }
+        guard let found = hit else { return .notFound }
+        return activate(found)
+    }
+
+    /// A confirmation dialog or alert in front: runs the action with this title the way a tap
+    /// would (UIAlertController actions don't always answer accessibilityActivate in tests).
+    func tapAlertAction(_ title: String) -> Bool {
+        guard let alert = topController as? UIAlertController,
+              let action = alert.actions.first(where: { $0.title == title }) else { return false }
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        guard let block = action.value(forKey: "handler") else { return false }
+        let handler = unsafeBitCast(block as AnyObject, to: Handler.self)
+        alert.dismiss(animated: false) { handler(action) }
+        BB.spin(0.6)
+        return true
+    }
+
+    /// Vertical scroll views on the front screen that have content below their edge.
+    private func scrollViews() -> [UIScrollView] {
+        var out: [UIScrollView] = []
+        func visit(_ v: UIView) {
+            if v.isHidden { return }
+            if let sv = v as? UIScrollView, sv.contentSize.height > sv.bounds.height + 1,
+               sv.contentSize.width <= sv.bounds.width + 1 { out.append(sv) }
+            v.subviews.forEach(visit)
+        }
+        visit(topController.view ?? window)
+        return out
+    }
+
+    /// Scrolls each scroll view down a page at a time until `cond` holds. Leaves it there.
+    @discardableResult
+    func scrollUntil(_ cond: () -> Bool) -> Bool {
+        for sv in scrollViews() {
+            let maxY = max(0, sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height)
+            var y = -sv.adjustedContentInset.top
+            sv.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+            BB.spin(0.2)
+            if cond() { return true }
+            while y < maxY {
+                y = min(maxY, y + sv.bounds.height * 0.7)
+                sv.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                BB.spin(0.25)
+                if cond() { return true }
+            }
+            sv.setContentOffset(CGPoint(x: 0, y: -sv.adjustedContentInset.top), animated: false)
+            BB.spin(0.1)
+        }
+        return false
+    }
+
+    func scrollToTop() {
+        for sv in scrollViews() { sv.setContentOffset(CGPoint(x: 0, y: -sv.adjustedContentInset.top), animated: false) }
+        BB.spin(0.2)
     }
 
     private func activate(_ e: BBElement) -> BBTap {
@@ -262,7 +332,8 @@ final class BBScreen {
         let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
             _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        let file = "\(name).png"
+        let safe = String(name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "-" })
+        let file = "\(safe).png"
         try? FileManager.default.createDirectory(at: BB.outDir, withIntermediateDirectories: true)
         if let png = image.pngData() { try? png.write(to: BB.outDir.appendingPathComponent(file)) }
         BBReport.shared.screenshots.append(file)
@@ -312,6 +383,20 @@ final class BBReport {
     var harnessNotes: [String] = []
     var screenshots: [String] = []
     var flowsRun: [String] = []
+    private var unhandledEarlier: [String] = []
+
+    /// Picks up the report an earlier test process wrote, so a crash and relaunch (xcodebuild
+    /// restarts the remaining tests) keeps what was found before it.
+    private init() {
+        let url = BB.outDir.appendingPathComponent("report.json")
+        guard let data = try? Data(contentsOf: url), let old = try? JSONDecoder().decode(Out.self, from: data) else { return }
+        findings = old.findings
+        steps = old.steps
+        harnessNotes = old.harnessNotes + ["(report continued in a new test process: the previous one ended early, see the step log)"]
+        screenshots = old.screenshots
+        flowsRun = old.flowsRun
+        unhandledEarlier = old.unhandledByFake
+    }
 
     struct Out: Codable {
         var generatedAt: String
@@ -326,7 +411,7 @@ final class BBReport {
     func write() {
         try? FileManager.default.createDirectory(at: BB.outDir, withIntermediateDirectories: true)
         let out = Out(generatedAt: ISO8601DateFormatter().string(from: Date()), flowsRun: flowsRun, findings: findings,
-                      harnessNotes: harnessNotes, unhandledByFake: Array(Set(BBFake.shared.unhandledSnapshot)).sorted(),
+                      harnessNotes: harnessNotes, unhandledByFake: Array(Set(BBFake.shared.unhandledSnapshot + unhandledEarlier)).sorted(),
                       screenshots: screenshots, steps: steps)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -365,6 +450,7 @@ final class BBFlow {
     init(_ name: String) {
         self.name = name
         BBReport.shared.flowsRun.append(name)
+        BBReport.shared.write()
     }
 
     func step(_ s: String) {
@@ -395,6 +481,7 @@ final class BBFlow {
             BBReport.shared.findings.append(BBFinding(id: id, flow: name, title: title, steps: steps, expected: expected,
                                                       actual: actual, screenshot: shot ?? lastShot, severity: severity,
                                                       realBugConfidence: confidence, note: note))
+            BBReport.shared.write()
         }
         return ok
     }
@@ -402,6 +489,7 @@ final class BBFlow {
     func harness(_ note: String) {
         BBReport.shared.harnessNotes.append("[\(name)] \(note)")
         BBReport.shared.steps.append(BBStepLog(flow: name, step: "Harness: \(note)", result: "harness", screenshot: nil))
+        BBReport.shared.write()
     }
 
     @discardableResult

@@ -907,8 +907,7 @@ final class BugBashFlowTests: XCTestCase {
         f.tap(jp3, "Following", exact: true)
         BB.spin(1)
         let conf = f.shot(jp3, "unfollow-confirm")
-        if jp3.has("Unfollow") {
-            f.tap(jp3, "Unfollow", exact: true)
+        if jp3.has("Unfollow @jordan?"), f.tap(jp3, "Unfollow", exact: true) {
             BB.wait(4) { !self.fake.rows("follows").contains { BBFake.str($0["follower_id"]) == w.me && BBFake.str($0["following_id"]) == w.jordan } }
             f.shot(jp3, "unfollowed")
             f.expect(!fake.rows("follows").contains { str($0["follower_id"]) == w.me && str($0["following_id"]) == w.jordan } && !jp3.has("Jordan's secret supper"),
@@ -995,8 +994,7 @@ final class BugBashFlowTests: XCTestCase {
         f.tap(s, "Log out", exact: true)
         BB.spin(1)
         let lo = f.shot(s, "log-out-confirm")
-        if s.has("Log out of Lore?") {
-            s.tap(where: { $0.label == "Log out" && $0.isButton && $0.frame.minY > 400 })
+        if s.has("Log out of Lore?"), f.tap(s, "Log out", exact: true) {
             BB.wait(3) { !auth.isLoggedIn }
             f.expect(!auth.isLoggedIn && !SupabaseAPI.shared.isLoggedIn, "Log out signs out", expected: "logged out, session cleared",
                      actual: "isLoggedIn \(auth.isLoggedIn)", severity: "high", shot: lo)

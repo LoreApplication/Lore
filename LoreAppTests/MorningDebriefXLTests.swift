@@ -80,9 +80,9 @@ final class MorningDebriefXLTests: XCTestCase {
             let text = Text(copy).font(NotificationPrompt.textFont)
                 .fixedSize(horizontal: false, vertical: true)
             let standard = UIHostingController(rootView: AnyView(text.environment(\.dynamicTypeSize, .large)))
-                .sizeThatFits(in: CGSize(width: 300, height: .greatestFiniteMagnitude))
+                .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
             let xl = UIHostingController(rootView: AnyView(text.environment(\.dynamicTypeSize, .accessibility3)))
-                .sizeThatFits(in: CGSize(width: 300, height: .greatestFiniteMagnitude))
+                .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
             XCTAssertGreaterThan(xl.height, standard.height * 1.5,
                                  "\"\(copy)\" should grow at XL text (\(standard.height) -> \(xl.height))")
         }

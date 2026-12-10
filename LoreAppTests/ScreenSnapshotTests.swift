@@ -131,6 +131,8 @@ final class ScreenSnapshotTests: XCTestCase {
             XCTAssertTrue(problems.isEmpty, "\(name) at XL text: " + problems.prefix(10).joined(separator: "; "))
 
             var image = shot.image
+            XCTAssertFalse(Self.isAllOneColor(image), "\(name)-\(v.name): the snapshot drew nothing "
+                           + "(\(Int(windowHeight))pt at @\(image.scale)x)")
             let blank = XLScreenCheck.blankFraction(image)
             print("XLREPORT \(name)-\(v.name) height=\(Int(windowHeight)) elements=\(elementCount) text=\(textChecked) "
                   + "blank=\(Int(blank * 100))% problems=\(problems.count)")
@@ -174,9 +176,8 @@ final class ScreenSnapshotTests: XCTestCase {
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(settle))
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
+        // Full-length shots past ~2,730pt are drawn below @3x (see `XLScreenCheck.snapshot`).
+        let image = XLScreenCheck.snapshot(window)
         return Shot(window: window, host: host, image: image)
     }
 
@@ -199,6 +200,16 @@ final class ScreenSnapshotTests: XCTestCase {
             extra = max(extra, inset.top + view.contentSize.height + inset.bottom - view.bounds.height)
         }
         return extra
+    }
+
+    /// True when every sampled pixel is the same colour: a snapshot that drew nothing.
+    private static func isAllOneColor(_ image: UIImage) -> Bool {
+        guard let px = Pixels(image), px.width > 0, px.height > 0 else { return true }
+        let ref = px.color(0, 0)
+        for y in stride(from: 0, to: px.height, by: max(1, px.height / 200)) {
+            if !px.rowIsFlat(y, x0: 0, x1: px.width, ref: ref, tolerance: 2) { return false }
+        }
+        return true
     }
 
     /// `image` with a 2px dashed line across it at `y` points (the bottom of a phone screen) and a

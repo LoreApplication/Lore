@@ -105,6 +105,29 @@ enum XLScreenCheck {
         return out
     }
 
+    // MARK: Drawing
+
+    /// The tallest picture the GPU draws a window into, in pixels. A taller snapshot comes back
+    /// all black (a 2,813pt full-length Settings shot at @3x is 8,439px).
+    static let maxSnapshotPixels: CGFloat = 8_192
+
+    /// The scale a snapshot of `window` is drawn at: the screen's, or less for a window too tall
+    /// for that (full-length shots), so it stays under `maxSnapshotPixels`.
+    static func snapshotScale(for window: UIWindow) -> CGFloat {
+        let screen = window.traitCollection.displayScale > 0 ? window.traitCollection.displayScale : 3
+        let height = max(window.bounds.height, 1)
+        return min(screen, floor(maxSnapshotPixels / height * 100) / 100)
+    }
+
+    /// The window as drawn on screen (its whole hierarchy), at `snapshotScale(for:)`.
+    static func snapshot(_ window: UIWindow) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = snapshotScale(for: window)
+        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+    }
+
     // MARK: The checks
 
     /// Every problem found on a screen drawn in `window` at accessibility XL text.
@@ -159,9 +182,7 @@ enum XLScreenCheck {
         // Empty text fields: their placeholder, in the field's font at the field's width.
         let fields = placeholderFields(in: root, window: window, elements: found)
         if !fields.isEmpty {
-            let shot = UIGraphicsImageRenderer(bounds: bounds).image { _ in
-                _ = window.drawHierarchy(in: bounds, afterScreenUpdates: true)
-            }
+            let shot = snapshot(window)
             let px = Pixels(shot)
             for field in fields {
                 let below = px.map { drawnBelow(field.frame, in: $0) } ?? .greatestFiniteMagnitude
@@ -205,9 +226,7 @@ enum XLScreenCheck {
         host.view.frame = window.bounds
         host.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
-        }
+        let image = snapshot(window)
         let found = problems(in: window, host: host)
         window.isHidden = true
         window.rootViewController = nil
@@ -368,9 +387,7 @@ enum XLScreenCheck {
             guard bottom - top > 20 else { continue }
             let wasHidden = view.isHidden
             view.isHidden = true
-            let image = UIGraphicsImageRenderer(bounds: bounds).image { _ in
-                _ = window.drawHierarchy(in: bounds, afterScreenUpdates: true)
-            }
+            let image = snapshot(window)
             view.isHidden = wasHidden
             guard let px = Pixels(image) else { continue }
             let region = CGRect(x: s.frame.minX + 1, y: top + 1, width: s.frame.width - 2, height: bottom - top - 2)

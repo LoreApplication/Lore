@@ -10,6 +10,11 @@ struct FeedStop {
     var timeMinutes: Int? = nil
     /// Photos tied to this stop (needs night_photos.stop_id; empty until that column exists).
     var photoURLs: [String] = []
+    /// From the feed's `stops(*)`. Nil for old stops and names MapKit never resolved.
+    /// "Rank it too" copies these, so the copy's stops show on your map.
+    var area: String? = nil
+    var latitude: Double? = nil
+    var longitude: Double? = nil
 }
 
 /// A friend tagged on a night. `id` is the tagged user's id.
@@ -41,6 +46,8 @@ struct FeedPost: Identifiable {
     var comments: Int
     /// The user id of the night's owner. `SBNight.toFeedPost()` sets it.
     var ownerId: String? = nil
+    /// The night's stored date ("yyyy-MM-dd"), for "Rank it too". Only real nights have one.
+    var nightDate: String? = nil
     /// The Supabase night id. `SBNight.toFeedPost()` sets it.
     var nightId: String? = nil
     /// Likes from Supabase. Kept on the post, not in the card, so they outlive
@@ -71,7 +78,8 @@ extension SBNight {
                      category: Category(rawValue: s.category) ?? .other,
                      subtype: s.subtype, highlight: s.highlight, repeatCount: 1,
                      timeMinutes: s.timeMinutes,
-                     photoURLs: photos.filter { $0.stopId != nil && $0.stopId == s.id }.map { $0.url })
+                     photoURLs: photos.filter { $0.stopId != nil && $0.stopId == s.id }.map { $0.url },
+                     area: s.area, latitude: s.latitude, longitude: s.longitude)
         }
         // The night strip keeps photos with no stop (old rows, or no stop_id in the select).
         let stopIds = Set(sorted.compactMap { $0.id })
@@ -92,6 +100,6 @@ extension SBNight {
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,
                         rankContext: rankCtx,
-                        comments: 0, ownerId: userId, nightId: id)
+                        comments: 0, ownerId: userId, nightDate: date, nightId: id)
     }
 }

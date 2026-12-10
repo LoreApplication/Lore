@@ -176,17 +176,38 @@ struct RequestPill: View {
     var disabled = false
     let action: () -> Void
 
+    /// The label ink. The quiet pill uses `text`, not `textSecondary`: on the `border` fill
+    /// `textSecondary` is only about 4.1:1 in light mode and reads faint in dark.
+    static func foreground(filled: Bool) -> Color { filled ? Theme.onAccent : Theme.text }
+    static func fill(filled: Bool) -> Color { filled ? Theme.accent : Theme.border }
+
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(filled ? Theme.onAccent : Theme.textSecondary)
+                .foregroundColor(Self.foreground(filled: filled))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(filled ? Theme.accent : Theme.border)
+                .background(Self.fill(filled: filled))
                 .cornerRadius(Theme.radiusLG)
                 .fixedSize()
         }
         .disabled(disabled)
+    }
+}
+
+/// A username or email address that wraps at "_", ".", "@" when it has to, with no hyphen
+/// and nothing cut off (`TextBreaks.wrappable`). VoiceOver reads the plain text.
+/// Set the font and color on it as on a `Text`.
+struct WrappingText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(verbatim: TextBreaks.wrappable(text))
+            .allowsTightening(true)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(Text(verbatim: text))
     }
 }
 
@@ -218,6 +239,9 @@ final class FriendProfileModel: ObservableObject {
     @Published private(set) var requestedMe = false
     @Published private(set) var loading = true
     @Published private(set) var loadFailed = false
+    /// The signed-in user has blocked this account. `friend_profile` hides a blocked account
+    /// (`block_between`), so its load fails; the page says they're blocked instead.
+    @Published private(set) var blocked = false
     @Published var posts: [FeedPost] = []
     @Published private(set) var nightsLoading = false
     @Published private(set) var nightsFailed = false
@@ -257,11 +281,26 @@ final class FriendProfileModel: ObservableObject {
         await reload()
     }
 
+    /// "You blocked @riley."
+    var blockedText: String {
+        username.isEmpty ? "You blocked this account." : "You blocked @\(username)."
+    }
+
     func reload() async {
         loading = true
         loadFailed = false
+        if BlockList.shared.contains(userId) {
+            showBlocked()
+            return
+        }
         do {
             let loaded = try await SupabaseAPI.shared.fetchFriendProfile(userId: userId)
+            // Blocked while the profile was loading (from a night's menu, or another device's
+            // list arriving): stay blocked rather than show the profile that came back.
+            if blocked || BlockList.shared.contains(userId) {
+                showBlocked()
+                return
+            }
             profile = loaded
             username = loaded.username
             displayName = loaded.displayName
@@ -271,8 +310,41 @@ final class FriendProfileModel: ObservableObject {
             loading = false
             if canSeeNights { await loadNights() }
         } catch {
-            loadFailed = true
-            loading = false
+            // The block may have been made on another device, so this phone's list doesn't
+            // have it yet. Check the server's list once before calling it a failure.
+            await BlockList.shared.refresh()
+            if BlockList.shared.contains(userId) {
+                showBlocked()
+            } else {
+                loadFailed = true
+                loading = false
+            }
+        }
+    }
+
+    private func showBlocked() {
+        blocked = true
+        profile = nil
+        state = .none
+        requestedMe = false
+        posts = []
+        hasMore = false
+        loadFailed = false
+        loading = false
+        // A follow or unblock failure from before the block no longer applies.
+        actionError = nil
+    }
+
+    /// The block list changed while this page is open: blocked from a night's menu here, or
+    /// unblocked somewhere else. `ids` is the new list (lowercased ids).
+    func blockListChanged(_ ids: Set<String>) async {
+        guard !busy else { return }   // `unblock` reloads by itself
+        let nowBlocked = ids.contains(userId.lowercased())
+        if nowBlocked && !blocked {
+            showBlocked()
+        } else if !nowBlocked && blocked {
+            blocked = false
+            await reload()
         }
     }
 
@@ -397,6 +469,14 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    func unblock() async {
+        await act {
+            try await BlockList.shared.unblock(self.userId)
+            self.blocked = false
+        }
+        if !blocked { await reload() }
+    }
+
     private func act(_ work: @escaping () async throws -> Void) async {
         guard !busy else { return }
         busy = true
@@ -416,6 +496,7 @@ struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
     @State private var confirmUnfollow = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(ref: FriendRef) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref))
@@ -456,9 +537,11 @@ struct FriendProfileView: View {
             .padding(18)
         }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(model.username.isEmpty ? "Profile" : "@\(model.username)")
+        // No title: the header already shows the name and @username, as your own Profile
+        // does. A "@username" title as well repeated it (and was clipped at the top).
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
+        .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
         .confirmationDialog("Unfollow @\(model.username)?", isPresented: $confirmUnfollow,
                             titleVisibility: .visible) {
             Button("Unfollow", role: .destructive) { Task { await model.unfollow() } }
@@ -469,30 +552,38 @@ struct FriendProfileView: View {
 
     // MARK: Header
 
+    /// Avatar, name and Follow in one row. At the accessibility sizes they stack, so a long
+    /// name gets the full width instead of wrapping a word per line beside the pill.
     private var header: some View {
-        HStack(spacing: Theme.spaceMD) {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
+        return layout {
             AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.shownName)
                     .font(Theme.title).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if !model.username.isEmpty {
-                    Text("@\(model.username)")
+                    WrappingText("@\(model.username)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
                 if model.isPrivate {
                     HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "lock").font(Theme.caption)
                         Text("Private account").font(Theme.caption)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundColor(Theme.textSecondary)
                 }
             }
-            Spacer(minLength: Theme.spaceSM)
+            if !large { Spacer(minLength: Theme.spaceSM) }
             if !model.isMe && model.profile != nil {
                 FollowPill(state: model.state, busy: model.busy) { followTapped() }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func followTapped() {
@@ -513,13 +604,10 @@ struct FriendProfileView: View {
             Text("\(model.shownName) asked to follow you.")
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Theme.spaceSM) {
-                RequestPill(title: "Accept", filled: true, disabled: model.busy) {
-                    Task { await model.acceptTheirRequest() }
-                }
-                RequestPill(title: "Decline", disabled: model.busy) {
-                    Task { await model.declineTheirRequest() }
-                }
+            // Side by side, or one under the other if both don't fit at a large text size.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) { requestAnswers }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) { requestAnswers }
             }
         }
         .padding(Theme.spaceLG)
@@ -528,11 +616,23 @@ struct FriendProfileView: View {
         .cornerRadius(Theme.radiusLG)
     }
 
+    @ViewBuilder
+    private var requestAnswers: some View {
+        RequestPill(title: "Accept", filled: true, disabled: model.busy) {
+            Task { await model.acceptTheirRequest() }
+        }
+        RequestPill(title: "Decline", disabled: model.busy) {
+            Task { await model.declineTheirRequest() }
+        }
+    }
+
     // MARK: Nights
 
     @ViewBuilder
     private var nights: some View {
-        if model.loading {
+        if model.blocked {
+            blockedNote
+        } else if model.loading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
@@ -564,11 +664,43 @@ struct FriendProfileView: View {
                     } else if model.loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
                             .font(Theme.caption)
+                            .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
                     }
                 }
             }
         }
+    }
+
+    /// Shown instead of the profile for someone the signed-in user has blocked.
+    private var blockedNote: some View {
+        VStack(spacing: Theme.spaceSM) {
+            Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
+            Text(model.blockedText)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("You won't see each other's nights, and neither of you can follow or tag the other.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.busy {
+                ProgressView().padding(.top, Theme.spaceXS)
+            } else {
+                Button(action: { Task { await model.unblock() } }) {
+                    Text("Unblock")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                        .padding(.horizontal, 18).padding(.vertical, 8)
+                        .background(Theme.accentWash)
+                        .clipShape(Capsule())
+                }
+                .padding(.top, Theme.spaceXS)
+                .accessibilityLabel(model.username.isEmpty ? "Unblock" : "Unblock @\(model.username)")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40).padding(.horizontal, Theme.spaceXL)
     }
 
     /// Why there are no nights here, then what to do about it.

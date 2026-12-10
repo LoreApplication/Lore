@@ -14,6 +14,9 @@ struct NightsView: View {
     @State private var tagFetch: NightTagFetch = .idle
     @State private var rerankId: String? = nil
     @State private var showSearch = false
+    @State private var showWeekRecap = false
+    /// The week closed this session, so the card hides without waiting on UserDefaults.
+    @State private var closedWeek: String? = nil
 
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
 
@@ -32,7 +35,19 @@ struct NightsView: View {
     var body: some View {
         let showScores = model.nightScoresVisible
         let scores = model.eveningScores
+        let weekRecap = model.lastWeekRecap()
         VStack(spacing: 10) {
+            if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
+                WeeklyRecapBanner(recap: recap,
+                                  onOpen: { showWeekRecap = true },
+                                  onDismiss: {
+                                      WeeklyRecapStore.dismiss(recap.weekStart)
+                                      closedWeek = recap.weekStart
+                                  })
+                .sheet(isPresented: $showWeekRecap) {
+                    WeeklyRecapView(recap: recap, streak: model.currentWeekStreak, isPresented: $showWeekRecap)
+                }
+            }
             SectionLabel(n: rows.count, unit: "nights")
             if !showScores {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
@@ -212,9 +227,11 @@ struct NightCard: View {
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
-                (Text("with ").foregroundColor(Theme.textSecondary) +
-                 Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                 Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                (withLine(ev.person) == nil
+                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
+                    : Text("with ").foregroundColor(Theme.textSecondary) +
+                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)

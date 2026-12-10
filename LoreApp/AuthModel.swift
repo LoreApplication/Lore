@@ -7,6 +7,9 @@ final class AuthModel: ObservableObject {
     @Published var pendingInviteCode: String = ""
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
+    /// Set when a stored session turned out to have no profile (a sign-up that stopped
+    /// partway). LoginView shows it on the sign-up form, once.
+    @Published var signUpNotice: String? = nil
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
@@ -20,7 +23,8 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signUp(email: email, password: password,
                                                 username: username, phone: phone,
                                                 inviteCode: inviteCode)
-            currentUsername = username
+            // A sign-up that found an already complete account signs in to it, under its own name.
+            currentUsername = SupabaseAPI.shared.storedUsername ?? username
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
@@ -110,6 +114,23 @@ final class AuthModel: ObservableObject {
             }
             return error.localizedDescription
         }
+    }
+
+    /// At launch. A stored session whose account has no `users` row was left by a sign-up that
+    /// stopped partway (before the fix that stores the session only once the profile exists).
+    /// Opening the app with it shows a broken, profile-less account, so sign out instead and
+    /// ask for the same email and password on the sign-up form, which finishes the account.
+    /// Does nothing when the check can't tell (offline, server trouble).
+    @MainActor
+    func signOutIfSignUpUnfinished() async {
+        guard isLoggedIn, let uid = SupabaseAPI.shared.userId,
+              await SupabaseAPI.shared.storedSessionHasProfile() == false,
+              // Still the same account (a refresh may have changed the token, not the user).
+              isLoggedIn, SupabaseAPI.shared.userId == uid,
+              let token = SupabaseAPI.shared.accessToken else { return }
+        signUpNotice = unfinishedSignUpNotice
+        logOut()
+        await SupabaseAPI.shared.revokeSession(token)
     }
 
     @MainActor

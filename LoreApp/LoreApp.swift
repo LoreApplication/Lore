@@ -56,6 +56,11 @@ struct LoreApp: App {
                     location.startMonitoring()
                 }
             }
+            .task {
+                // A session left by a sign-up that stopped partway has no profile: sign out
+                // and send the person back to the sign-up form to finish it.
+                await auth.signOutIfSignUpUnfinished()
+            }
         }
     }
 

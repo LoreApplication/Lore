@@ -16,6 +16,9 @@ struct ProfileView: View {
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
+    /// The "Get started" card was hidden with its Hide control, or every step was done once.
+    /// Stored per user so the card never comes back.
+    @State private var getStartedDismissed = GetStartedStore.isDismissed()
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
@@ -25,6 +28,16 @@ struct ProfileView: View {
         let st = NightStats(nights: nights)
         // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
         let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: followingCount)
+        let steps = getStartedSteps(nights: max(st.nightCount, model.db.evenings.count),
+                                    rankedNights: rankedNightCount(model.db),
+                                    following: followingCount,
+                                    unlockAt: RankingConfig.standard.minRankedBeforeScores)
+        let stepsDone = getStartedAllDone(steps)
+        // Wait for the first history load and the library load so an existing user doesn't see
+        // the card flash in, and an offline one doesn't see it with the wrong counts.
+        let showGetStarted = !history.isFirstLoad
+            && getStartedCardVisible(steps, following: followingCount, libraryLoaded: model.libraryLoaded,
+                                     dismissed: getStartedDismissed)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 13) {
                 AvatarView(url: profile.avatarUrl,
@@ -35,8 +48,11 @@ struct ProfileView: View {
                         .font(Theme.score).foregroundColor(Theme.text)
                     Text("@\(auth.currentUsername)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    // With no nights the empty stat tiles say it; "0 nights · 0 spots" adds nothing.
+                    if st.nightCount > 0 {
+                        Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
                 }
                 Spacer()
                 Button(action: { showEdit = true }) {
@@ -82,7 +98,15 @@ struct ProfileView: View {
                 .padding(.bottom, 20)
             }
 
-            statTiles(st)
+            if showGetStarted {
+                getStartedCard(steps)
+            }
+
+            if st.nightCount == 0 {
+                emptyStatTiles
+            } else {
+                statTiles(st)
+            }
             if unlocks.yearInReview {
                 yearCard(nights)
             }
@@ -135,15 +159,8 @@ struct ProfileView: View {
                 HistoryStatusLine(history: history).padding(.top, 12)
             }
 
-            if st.nightCount == 0 {
-                VStack(spacing: 8) {
-                    Image(systemName: "heart").font(Theme.score).foregroundColor(Theme.border)
-                    Text("No nights logged yet. Tap + to log your first.")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
-            } else {
+            // With no nights, the empty tiles and their caption above stand in for these sections.
+            if st.nightCount > 0 {
                 peopleSection(st)
                 placesSection(st)
                 bandsSection(st)
@@ -151,6 +168,10 @@ struct ProfileView: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 90)
+        // Once every step is done the card is gone for good, even if a count drops later.
+        .onChange(of: stepsDone, initial: true) { _, done in
+            if done { dismissGetStarted() }
+        }
         .task { await profile.load() }
         .task { await history.load() }
         .task { await privacy.load() }
@@ -185,7 +206,7 @@ struct ProfileView: View {
 
     @ViewBuilder
     private func statTiles(_ st: NightStats) -> some View {
-        StatTileRow {
+        StatRow {
             NavigationLink(value: ProfileDestination.nights) {
                 StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
             }
@@ -195,7 +216,7 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
         }
-        StatTileRow {
+        StatRow {
             StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                      value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
             StatCard(icon: "trophy", label: "Top night",
@@ -203,11 +224,75 @@ struct ProfileView: View {
                      sub: st.best?.title)
         }
         .padding(.top, 10)
-        StatTileRow {
+        StatRow {
             StatCard(icon: "flame", label: "Weeks in a row", value: st.currentStreak.map { "\($0)" } ?? "—")
             StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
         }
         .padding(.top, 10)
+    }
+
+    /// Zero nights: three tiles with an em dash and one line on what fills them in,
+    /// instead of six tiles of zeros.
+    private var emptyStatTiles: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            StatRow {
+                NavigationLink(value: ProfileDestination.nights) {
+                    StatCard(icon: "heart", label: "Nights logged", value: "—")
+                }
+                .buttonStyle(.plain)
+                NavigationLink(value: ProfileDestination.spots) {
+                    StatCard(icon: "mappin", label: "Spots ranked", value: "—")
+                }
+                .buttonStyle(.plain)
+                StatCard(icon: "trophy", label: "Top night", value: "—")
+            }
+            Text("Your stats, top spots and streaks fill in as you log.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Get started
+
+    private func getStartedCard(_ steps: [GetStartedStep]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            HStack(spacing: Theme.spaceMD) {
+                Text("GET STARTED")
+                    .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                Text("\(getStartedDoneCount(steps)) of \(steps.count)")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
+                    .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
+                Button(action: { withAnimation { dismissGetStarted() } }) {
+                    Text("Hide")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .lineLimit(1).fixedSize()
+                        .padding(.vertical, Theme.spaceXS)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Hide get started")
+            }
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                GetStartedRow(step: step)
+                if i < steps.count - 1 {
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                }
+            }
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .padding(.bottom, Theme.spaceMD)
+    }
+
+    private func dismissGetStarted() {
+        GetStartedStore.markDismissed()
+        getStartedDismissed = true
     }
 
     // MARK: Unlocks
@@ -325,7 +410,85 @@ struct ProfileView: View {
     }
 }
 
+// MARK: - Get started
+
+/// Remembers, per signed-in user, that the "Get started" card was hidden or finished.
+private enum GetStartedStore {
+    private static var key: String? {
+        guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
+        return "profile.getStartedDismissed.\(uid)"
+    }
+
+    static func isDismissed() -> Bool {
+        guard let key else { return false }
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    static func markDismissed() {
+        guard let key else { return }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+}
+
+/// One checklist row: an accent check when done, an empty ring when not, the step, and
+/// "N of M" on the trailing edge while a counted step is unfinished.
+struct GetStartedRow: View {
+    let step: GetStartedStep
+    @ScaledMetric(relativeTo: .body) private var mark: CGFloat = 22
+
+    var body: some View {
+        HStack(spacing: Theme.spaceMD) {
+            Group {
+                if step.done {
+                    Image(systemName: "checkmark")
+                        .font(Theme.caption).fontWeight(.bold)
+                        .foregroundColor(Theme.onAccent)
+                        .frame(width: mark, height: mark)
+                        .background(Theme.accent).clipShape(Circle())
+                } else {
+                    Circle().stroke(Theme.border, lineWidth: 1)
+                        .frame(width: mark, height: mark)
+                }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(step.title)
+                    .font(Theme.body).fontWeight(step.done ? Font.Weight.regular : Font.Weight.semibold)
+                    .foregroundColor(step.done ? Theme.textSecondary : Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !step.done, let detail = step.detail {
+                    Text(detail)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if let progress = step.progressLabel {
+                Text(progress).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(.vertical, Theme.spaceXS)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(step.done ? "Done" : "Not done")
+    }
+}
+
 // MARK: - Stat components
+
+/// A row of stat tiles: side by side at normal text sizes, one per line at accessibility sizes,
+/// where two or three across would cut their labels. Tiles in a row share a height.
+struct StatRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 10) { content() }
+        } else {
+            HStack(spacing: 10) { content() }
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
 
 struct StatCard: View {
     let icon: String
@@ -337,10 +500,13 @@ struct StatCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
             Text(value).font(Theme.display).foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .padding(.top, 4)
-            Text(sub ?? label).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+            // Wraps between words instead of being cut off at large text sizes.
+            Text(sub ?? label).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(14)
         .background(accent ? Theme.accentWash : Theme.surface)
         .cornerRadius(16)
@@ -482,19 +648,6 @@ func yearCardShowsSpinner(isFirstLoad: Bool, nightCount: Int) -> Bool {
     isFirstLoad && nightCount > 0
 }
 
-/// Two stat tiles side by side; stacked at accessibility text sizes so labels never truncate.
-struct StatTileRow<Content: View>: View {
-    @Environment(\.dynamicTypeSize) private var size
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        if size.isAccessibilitySize {
-            VStack(spacing: 10) { content() }
-        } else {
-            HStack(spacing: 10) { content() }
-        }
-    }
-}
-
 /// The year card switches from a row (icon | text | "See it →") to a column at accessibility text
 /// sizes. In the row, the 36 pt icon and the trailing link squeezed the title to one word per line
 /// and the card was cut off at the bottom.
@@ -511,7 +664,7 @@ struct YearCardStackedKey: PreferenceKey {
 /// The year-in-review card's contents. Row layout at normal sizes; at accessibility sizes a column
 /// where the title, summary and "See it →" each get the card's full width and grow to any height.
 ///
-/// It reads the text size from its own environment, like `StatTileRow`. It used to be handed
+/// It reads the text size from its own environment, like `StatRow`. It used to be handed
 /// `stacked` by ProfileView, read from ProfileView's environment: wherever the card was built
 /// outside ProfileView's own body (the Profile screenshot fixture builds it from a bare
 /// `ProfileView` value), that read gave the default size, so the card stayed a row at XL.

@@ -54,6 +54,9 @@ struct RankStepView: View {
                 }
             }
         }
+        // The session ranks a copy of model.db; a library load waits until this closes.
+        .onAppear { model.rankingSessionStarted() }
+        .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
             if finished, let result = session.result {
                 stageTags()

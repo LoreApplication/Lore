@@ -57,27 +57,61 @@ struct WeeklyRecapBanner: View {
         Text(openWords + "\u{00A0}") + Text(Image(systemName: arrowSymbol))
     }
 
+    /// The close button's tap area: Apple's 44pt minimum.
+    static let closeHitSize: CGFloat = 44
+    /// The room the close button takes in the header row: the old 32pt button's width, so the
+    /// x sits where it did, and no height, so the row is only as tall as "YOUR WEEK".
+    static let closeLayoutWidth: CGFloat = 32
+
+    /// What VoiceOver reads for the open button: the eyebrow, the headline, then the link, as
+    /// when "YOUR WEEK" was inside the button.
+    static func openAccessibilityLabel(headline: String) -> String {
+        "Your week. \(headline). \(openWords)"
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            // The close button sits in the header row, beside "YOUR WEEK", so the headline and
+            // the link get the card's full width. In a column of its own it squeezed them, and at
+            // XL "See your recap" broke onto two lines.
+            HStack(alignment: .center, spacing: Theme.spaceSM) {
+                Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onOpen)
+                    // Read as part of the open button.
+                    .accessibilityHidden(true)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .frame(width: Self.closeHitSize, height: Self.closeHitSize)
+                        .contentShape(Rectangle())
+                }
+                // 44pt to tap, laid out 32pt wide and no taller than the header text, so the
+                // card is no taller than before. The extra tap area spills into the card's padding.
+                .padding(.horizontal, -(Self.closeHitSize - Self.closeLayoutWidth) / 2)
+                .padding(.vertical, -Self.closeHitSize / 2)
+                .accessibilityLabel("Hide last week's recap")
+            }
+            // Above the open button, so the part of the close button's tap area that spills
+            // over the headline still closes.
+            .zIndex(1)
+
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
                         .multilineTextAlignment(.leading)
                     WeeklyRecapBanner.openLabel
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(WeeklyRecapBanner.openWords)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .accessibilityLabel(WeeklyRecapBanner.openAccessibilityLabel(headline: recap.headline))
             .accessibilityHint("Opens last week's recap")
-            Button(action: onDismiss) {
-                Image(systemName: "xmark").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .frame(width: 32, height: 32)
-            }
-            .accessibilityLabel("Hide last week's recap")
+            // Read before the close button, as when the close button came after it.
+            .accessibilitySortPriority(1)
         }
+        .accessibilityElement(children: .contain)
         .padding(Theme.spaceLG)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)

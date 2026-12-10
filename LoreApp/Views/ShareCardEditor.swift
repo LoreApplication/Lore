@@ -134,6 +134,8 @@ struct ShareCardEditor: View {
 
     // MARK: Photo picker
 
+    /// Its words use Theme fonts, so they grow with the text size. (The card preview above stays
+    /// fixed-size on purpose: it is the image that gets shared.)
     private var photoPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -141,12 +143,12 @@ struct ShareCardEditor: View {
                     FieldLabel(label: "Photos")
                     Spacer()
                     Text("\(picks.count) of \(picks.cap)")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(Theme.caption).fontWeight(.semibold)
                         .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
                         .monospacedDigit()
                 }
                 Text("Pick up to \(picks.cap), one per frame. Use the arrows to change the order.")
-                    .font(.system(size: 11.5))
+                    .font(Theme.caption)
                     .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -158,7 +160,7 @@ struct ShareCardEditor: View {
 
             if let hint = pickHint {
                 Text(hint)
-                    .font(.system(size: 12))
+                    .font(Theme.caption)
                     .foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -170,7 +172,7 @@ struct ShareCardEditor: View {
 
     private func stripTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
     }
 
@@ -237,7 +239,7 @@ struct ShareCardEditor: View {
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     Text("\(i + 1)")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(Theme.caption).fontWeight(.semibold)
                         .foregroundColor(Theme.textSecondary.opacity(0.6))
                 }
             // Same height as the arrows under a picked photo, so the row keeps its height.
@@ -283,7 +285,7 @@ struct ShareCardEditor: View {
             stripTitle("From this night")
             if nightURLs.isEmpty {
                 Text("No photos on this night yet.")
-                    .font(.system(size: 12))
+                    .font(Theme.caption)
                     .foregroundColor(Theme.textSecondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -318,7 +320,7 @@ struct ShareCardEditor: View {
                 }
             }
             Text("Library photos only go on this card. They aren't added to the night.")
-                .font(.system(size: 11))
+                .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -57,27 +57,66 @@ struct WeeklyRecapBanner: View {
         Text(openWords + "\u{00A0}") + Text(Image(systemName: arrowSymbol))
     }
 
+    /// The close button's tap area: Apple's 44pt minimum.
+    static let closeHitSize: CGFloat = 44
+    /// The room the close button takes in the header row: the old 32pt button's width, so the
+    /// x sits where it did. The extra 6pt each side of its tap area spills into the card's padding.
+    static let closeLayoutWidth: CGFloat = 32
+    /// The header row is at least as tall as the close button's tap area, so that area never
+    /// reaches the headline or "See your recap" below it (a tap there would hide the card).
+    static let headerMinHeight: CGFloat = closeHitSize
+    /// How far the header row moves up into the card's top padding, to keep the card compact.
+    /// Less than the padding, so the tap area stays inside the card.
+    static let headerLift: CGFloat = Theme.spaceSM
+
+    /// What VoiceOver reads for the open button: the eyebrow, the headline, then the link, as
+    /// when "YOUR WEEK" was inside the button.
+    static func openAccessibilityLabel(headline: String) -> String {
+        "Your week. \(headline). \(openWords)"
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            // The close button sits in the header row, beside "YOUR WEEK", so the headline and
+            // the link get the card's full width. In a column of its own it squeezed them, and at
+            // XL "See your recap" broke onto two lines.
+            HStack(alignment: .center, spacing: Theme.spaceSM) {
+                Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onOpen)
+                    // Read as part of the open button.
+                    .accessibilityHidden(true)
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .frame(width: Self.closeHitSize, height: Self.closeHitSize)
+                        .contentShape(Rectangle())
+                }
+                // 44pt to tap, laid out 32pt wide; the extra width spills into the card's padding.
+                .padding(.horizontal, -(Self.closeHitSize - Self.closeLayoutWidth) / 2)
+                .accessibilityLabel("Hide last week's recap")
+            }
+            // Tall enough for the whole 44pt tap area, so it never overlaps the open button
+            // below, at any text size. Lifted into the card's top padding to stay compact.
+            .frame(minHeight: Self.headerMinHeight)
+            .padding(.top, -Self.headerLift)
+
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    Text("YOUR WEEK").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
                         .multilineTextAlignment(.leading)
                     WeeklyRecapBanner.openLabel
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(WeeklyRecapBanner.openWords)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .accessibilityLabel(WeeklyRecapBanner.openAccessibilityLabel(headline: recap.headline))
             .accessibilityHint("Opens last week's recap")
-            Button(action: onDismiss) {
-                Image(systemName: "xmark").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .frame(width: 32, height: 32)
-            }
-            .accessibilityLabel("Hide last week's recap")
+            // Read before the close button, as when the close button came after it.
+            .accessibilitySortPriority(1)
         }
+        .accessibilityElement(children: .contain)
         .padding(Theme.spaceLG)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
@@ -121,6 +160,9 @@ struct WeeklyRecapCard: View {
                 }
             }
         }
+        // Every line at its full height: squeezed for height (the sheet, large text), SwiftUI cut
+        // the headline to "3 nights out, 7…" instead of wrapping it. The sheet scrolls instead.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(Theme.spaceLG)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
@@ -195,13 +237,22 @@ struct WeeklyRecapView: View {
     /// The card as an image, on the page background so its edges show in a story or chat.
     @MainActor
     private func render() -> UIImage? {
+        Self.shareImage(recap: recap, streak: streak, colorScheme: colorScheme, scale: displayScale)
+    }
+
+    /// The shared image: the card 360pt wide at its full height.
+    @MainActor
+    static func shareImage(recap: WeeklyRecap, streak: Int?, colorScheme: ColorScheme,
+                           scale: CGFloat) -> UIImage? {
         let content = WeeklyRecapCard(recap: recap, streak: streak)
-            .frame(width: 360)
+            .frame(width: shareCardWidth)
             .padding(Theme.spaceXL)
             .background(Theme.background)
             .environment(\.colorScheme, colorScheme)
         let renderer = ImageRenderer(content: content)
-        renderer.scale = displayScale
+        renderer.scale = scale
         return renderer.uiImage
     }
+
+    static let shareCardWidth: CGFloat = 360
 }

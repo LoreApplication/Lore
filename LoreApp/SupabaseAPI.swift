@@ -773,7 +773,8 @@ final class SupabaseAPI {
 
     // MARK: HTTP
 
-    private func makeURL(_ path: String, params: [String: String] = [:]) -> URL {
+    /// Internal, not private, so tests can check the query strings it builds.
+    func makeURL(_ path: String, params: [String: String] = [:]) -> URL {
         var c = URLComponents(string: base + path)!
         var items = c.queryItems ?? []
         items += params.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -785,14 +786,27 @@ final class SupabaseAPI {
         return c.url!
     }
 
-    /// Characters a query name or value may carry as they are. `URLComponents.queryItems`
-    /// leaves "+" alone, which PostgREST reads as a space, so "+", "&", "=", ";" and "#" are
-    /// always percent-encoded here. PostgREST's own punctuation (`.`, `*`, `,`, `(`, `)`, `:`)
-    /// stays readable; the server decodes either form the same way.
-    private static let queryValueAllowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&=;#"))
+    /// The bytes a query name or value may carry as they are: `CharacterSet.urlQueryAllowed`
+    /// without "&", "=", "+" and ";". Compared with the `URLComponents.queryItems` setter used
+    /// before, which already encoded "&", "=" and "#", only "+" and ";" change: PostgREST and
+    /// GoTrue read a bare "+" as a space and split on a bare ";", so they go as %2B and %3B.
+    /// PostgREST's own punctuation (`.`, `*`, `,`, `(`, `)`, `:`, `!`) stays readable.
+    private static let queryValueAllowed = Set(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$'()*,/:?@".utf8)
 
+    /// Percent-encodes every UTF-8 byte outside `queryValueAllowed` (uppercase hex, as
+    /// `addingPercentEncoding` does). Total: there is no unencoded fallback.
     static func queryEncoded(_ text: String) -> String {
-        text.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? text
+        var out = ""
+        out.reserveCapacity(text.utf8.count)
+        for byte in text.utf8 {
+            if queryValueAllowed.contains(byte) {
+                out.unicodeScalars.append(Unicode.Scalar(byte))
+            } else {
+                out += String(format: "%%%02X", byte)
+            }
+        }
+        return out
     }
 
     /// `bearer` sends that token instead of the stored session's (the password-reset session).

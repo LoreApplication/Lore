@@ -33,6 +33,65 @@ final class FriendSearchEscapeTests: XCTestCase {
         XCTAssertEqual(SupabaseAPI.queryEncoded("a b"), "a%20b")
     }
 
+    /// `queryEncoded` is written out by hand (no unencoded fallback); it must agree byte for byte
+    /// with Foundation's encoding for the same allowed set.
+    func testQueryEncodedMatchesFoundationsEncoding() {
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&=;#"))
+        let samples = ["in.(a,b)", "ilike.*x*", "a+b&c=d;e#f", #"\_%"#, "a b", "caf\u{E9}",
+                       "\u{1F378} night", "lore://reset-password", "x?y/z@w!$'~-", "%20", ""]
+        for text in samples {
+            XCTAssertEqual(SupabaseAPI.queryEncoded(text),
+                           text.addingPercentEncoding(withAllowedCharacters: allowed), text)
+        }
+    }
+
+    /// Ben's review of BB-4: the request shapes the app really sends. `makeURL` leaves each query
+    /// as written and encodes only `+` and `;`, and every value decodes back to what was sent.
+    func testMakeURLLeavesRealRequestShapesUnchanged() throws {
+        let a = "11111111-1111-4111-8111-111111111111"
+        let b = "22222222-2222-4222-8222-222222222222"
+        let tagEmbed = "night_id,stop_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)"
+        let cases: [(path: String, params: [String: String], query: String)] = [
+            // Feed: the authors filter and the richest embedded select.
+            ("/rest/v1/nights", ["user_id": "in.(\(a),\(b))"], "user_id=in.(\(a),\(b))"),
+            ("/rest/v1/nights", ["select": "*,stops(*),night_photos(url,stop_id),night_tags(tagged_user_id)"],
+             "select=*,stops(*),night_photos(url,stop_id),night_tags(tagged_user_id)"),
+            // Tagged people: an embed with an alias (`:`) and a named foreign key (`!`).
+            ("/rest/v1/night_tags", ["select": tagEmbed], "select=" + tagEmbed),
+            // Follow requests either way round.
+            ("/rest/v1/follow_requests", ["or": "(requester_id.eq.\(a),target_id.eq.\(a))"],
+             "or=(requester_id.eq.\(a),target_id.eq.\(a))"),
+            // Auth: the query written into the path.
+            ("/auth/v1/token?grant_type=password", [:], "grant_type=password"),
+            ("/auth/v1/token?grant_type=refresh_token", [:], "grant_type=refresh_token"),
+            ("/auth/v1/recover", ["redirect_to": SupabaseAPI.passwordResetRedirect],
+             "redirect_to=lore://reset-password"),
+            // A timestamp with an offset: a bare + would reach the server as a space.
+            ("/rest/v1/nights", ["created_at": "gte.2026-12-10T21:00:00+00:00"],
+             "created_at=gte.2026-12-10T21:00:00%2B00:00"),
+            // A bare ; would split the value.
+            ("/rest/v1/public_profiles", ["username": "ilike.*a;b*"], "username=ilike.*a%3Bb*"),
+        ]
+        for c in cases {
+            let url = SupabaseAPI.shared.makeURL(c.path, params: c.params)
+            let comps = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+            let parts = c.path.split(separator: "?", maxSplits: 1).map(String.init)
+            XCTAssertEqual(comps.path, parts[0], c.path)
+            XCTAssertEqual(comps.percentEncodedQuery, c.query, c.path)
+
+            // As written, apart from + and ;.
+            let written = parts.count > 1 ? parts[1] : c.params.map { "\($0.key)=\($0.value)" }.joined()
+            let unescaped = c.query.replacingOccurrences(of: "%2B", with: "+")
+                .replacingOccurrences(of: "%3B", with: ";")
+            XCTAssertEqual(unescaped, written, c.path)
+
+            // The server reads back exactly what was sent.
+            for (name, value) in c.params {
+                XCTAssertEqual(comps.queryItems?.first { $0.name == name }?.value, value, c.path)
+            }
+        }
+    }
+
     /// End to end: the request the app sends for a search with wildcards and delimiters in it.
     func testSearchRequestCarriesTheEscapedPattern() async throws {
         let keys = ["sb.access", "sb.uid", "sb.blocked"]
@@ -216,6 +275,56 @@ final class FriendProfileBlockedTests: XCTestCase {
         XCTAssertNotNil(m.profile)
     }
 
+    /// Review nit: a block that lands while the profile is still loading must win. `reload()`
+    /// used to fill in the profile that came back after `blockListChanged` had shown the block.
+    func testBlockWhileProfileIsLoadingStaysBlocked() async throws {
+        server.profileBody = #"[{"id":"\#(riley)","username":"riley","i_follow":false}]"#
+        let arrived = expectation(description: "friend_profile asked for")
+        arrived.assertForOverFulfill = false
+        let gate = DispatchSemaphore(value: 0)
+        // Hold friend_profile's reply (on the stub's thread) until the block has landed.
+        server.beforeProfile = {
+            arrived.fulfill()
+            _ = gate.wait(timeout: .now() + 10)
+        }
+        let m = model()
+        let loading = Task { await m.load() }
+        await fulfillment(of: [arrived], timeout: 10)
+
+        await m.blockListChanged([riley])
+        XCTAssertTrue(m.blocked)
+        gate.signal()
+        await loading.value
+
+        XCTAssertTrue(m.blocked)
+        XCTAssertNil(m.profile)
+        XCTAssertFalse(m.loading)
+        XCTAssertFalse(m.loadFailed)
+    }
+
+    /// Review nit: the blocked page dropped none of an earlier action's error sentence.
+    func testBlockClearsAnEarlierActionError() async {
+        await blockLocally()
+        let m = model()
+        await m.load()
+        server.deleteStatus = 500
+        await m.unblock()
+        XCTAssertNotNil(m.actionError)
+
+        // Unblocked on another device; the page loads the profile.
+        server.blockedRows = []
+        await BlockList.shared.refresh()
+        XCTAssertFalse(BlockList.shared.contains(riley))
+        server.profileBody = #"[{"id":"\#(riley)","username":"riley","i_follow":false}]"#
+        await m.blockListChanged([])
+        XCTAssertFalse(m.blocked)
+
+        // Then blocked again: the old "Couldn't unblock" sentence goes with the profile.
+        await m.blockListChanged([riley])
+        XCTAssertTrue(m.blocked)
+        XCTAssertNil(m.actionError)
+    }
+
     func testBlockedTextWithoutAUsername() {
         let m = FriendProfileModel(ref: FriendRef(id: riley))
         XCTAssertEqual(m.blockedText, "You blocked this account.")
@@ -232,6 +341,7 @@ private final class BlockServer: @unchecked Sendable {
     private var _deleteStatus = 204
     private var _deleted = false
     private var _paths: [String] = []
+    private var _beforeProfile: (() -> Void)?
 
     var profileStatus: Int { get { lock.withLock { _profileStatus } } set { lock.withLock { _profileStatus = newValue } } }
     var profileBody: String { get { lock.withLock { _profileBody } } set { lock.withLock { _profileBody = newValue } } }
@@ -240,8 +350,11 @@ private final class BlockServer: @unchecked Sendable {
     var deleteStatus: Int { get { lock.withLock { _deleteStatus } } set { lock.withLock { _deleteStatus = newValue } } }
     var deletedBlock: Bool { lock.withLock { _deleted } }
     var paths: [String] { lock.withLock { _paths } }
+    /// Runs before friend_profile is answered, outside the lock (a test can hold the reply here).
+    var beforeProfile: (() -> Void)? { get { lock.withLock { _beforeProfile } } set { lock.withLock { _beforeProfile = newValue } } }
 
     func handle(_ rq: URLRequest) -> (Int, String) {
+        if rq.url?.path == "/rest/v1/rpc/friend_profile", let hold = beforeProfile { hold() }
         lock.withLock {
             let path = rq.url?.path ?? ""
             _paths.append(path)

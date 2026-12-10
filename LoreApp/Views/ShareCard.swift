@@ -19,13 +19,6 @@ struct ShareCardData {
     var bandLabel: String? = nil
 }
 
-enum CardLayout: String, CaseIterable, Identifiable {
-    case scatter = "Scatter"
-    case stack   = "Stack"
-    case column  = "Column"
-    var id: String { rawValue }
-}
-
 enum CardTheme: String, CaseIterable, Identifiable {
     case light = "Light"
     case dark  = "Dark"
@@ -108,8 +101,23 @@ private struct TornPhoto: View {
     let theme: CardTheme
     let seed: Int
     let size: CGSize
+    /// The collage draws every photo first and then every label in a second pass, so a photo
+    /// never covers the caption of the photo under it. `.photo` is the paper and picture only,
+    /// `.label` is the name strip only (same frame, so it lands in the same place).
+    var part: Part = .both
+
+    enum Part: Hashable { case both, photo, label }
 
     var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if part != .label { photoLayer }
+            if part != .photo { labelLayer }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    @ViewBuilder
+    private var photoLayer: some View {
         ZStack(alignment: .bottomLeading) {
             // White torn paper backing + shadow
             TornRect(seed: seed)
@@ -142,8 +150,15 @@ private struct TornPhoto: View {
             .frame(width: size.width - 24, height: size.height - 24)
             .clipped()
             .padding(12)
+        }
+        .frame(width: size.width, height: size.height)
+    }
 
-            // Name label (its own little torn strip) — a Maps link
+    // Name label (its own little torn strip) — a Maps link
+    @ViewBuilder
+    private var labelLayer: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear
             Link(destination: mapsURL(name)) {
                 HStack(spacing: 4) {
                     Image(systemName: category.icon).font(.system(size: 9.5, weight: .bold))
@@ -169,7 +184,6 @@ private struct Placement { let x: CGFloat; let y: CGFloat; let rot: Double; let 
 
 struct ShareCardView: View {
     let data: ShareCardData
-    let layout: CardLayout
     let theme: CardTheme
     /// Pre-fetched images (so the renderer is synchronous): night photos keyed by URL, photos
     /// from the library by a local key.
@@ -179,7 +193,7 @@ struct ShareCardView: View {
     var picked: [String]? = nil
 
     /// Each layout has four torn frames, so the card holds at most this many photos.
-    static let maxPhotos = 4
+    static let maxPhotos = CardLayout.maxPhotos
 
     // Collage box size inside the card padding.
     private let box = CGSize(width: 304, height: 404)
@@ -256,9 +270,11 @@ struct ShareCardView: View {
         return i < data.venues.count ? data.venues[i] : (name: "Add a stop", category: Category.dinner)
     }
 
+    /// The frames for `count` photos, in the layout the card picks for that many
+    /// (`CardLayout.forPhotoCount`).
     private func placements(_ count: Int) -> [Placement] {
         let all: [Placement]
-        switch layout {
+        switch CardLayout.forPhotoCount(count) {
         case .scatter:
             all = [
                 Placement(x: 98,  y: 118, rot: -6, w: 168, h: 186),
@@ -295,18 +311,22 @@ struct ShareCardView: View {
                 emptyFrame
             } else {
                 // One frame per photo, in the order picked; a photo is never repeated.
-                ForEach(Array(placements(photos.count).enumerated()), id: \.offset) { i, p in
-                    let venue = frameVenue(i, stop: photos[i].stop)
-                    TornPhoto(
-                        image: photos[i].image,
-                        name: venue.name,
-                        category: venue.category,
-                        theme: theme,
-                        seed: i * 101 + 17,
-                        size: CGSize(width: p.w, height: p.h)
-                    )
-                    .rotationEffect(.degrees(p.rot))
-                    .position(x: p.x, y: p.y)
+                // Photos first, then every caption on top, so no photo covers another's caption.
+                ForEach([TornPhoto.Part.photo, .label], id: \.self) { part in
+                    ForEach(Array(placements(photos.count).enumerated()), id: \.offset) { i, p in
+                        let venue = frameVenue(i, stop: photos[i].stop)
+                        TornPhoto(
+                            image: photos[i].image,
+                            name: venue.name,
+                            category: venue.category,
+                            theme: theme,
+                            seed: i * 101 + 17,
+                            size: CGSize(width: p.w, height: p.h),
+                            part: part
+                        )
+                        .rotationEffect(.degrees(p.rot))
+                        .position(x: p.x, y: p.y)
+                    }
                 }
             }
         }

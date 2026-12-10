@@ -251,7 +251,7 @@ struct NightCommentsView: View {
                     .padding(12)
                     .background(Theme.surface)
                     .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
                     .onChange(of: draft) { _, text in
                         if text.unicodeScalars.count > SupabaseAPI.commentMaxLength {
                             draft = SupabaseAPI.clampedComment(text)

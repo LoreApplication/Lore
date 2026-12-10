@@ -129,6 +129,10 @@ struct SBNight: Codable, Identifiable {
     var nightTags: [SBNightTag]?
     var bucket: String? = nil
     var rankIndex: Int? = nil
+    /// The friend's night this one was ranked from ("Rank it too"). Null on your own nights,
+    /// on rows saved before the column existed, and when the original was deleted.
+    /// Only `fetchMyLibrary`'s richest select asks for it.
+    var taggedFromNightId: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users, bucket
         case userId = "user_id"
@@ -136,6 +140,7 @@ struct SBNight: Codable, Identifiable {
         case nightPhotos = "night_photos"
         case nightTags = "night_tags"
         case rankIndex = "rank_index"
+        case taggedFromNightId = "tagged_from_night_id"
     }
 }
 
@@ -386,6 +391,10 @@ struct MyLibrary {
     let db: AppDatabase
     /// False when the server has not had the rank migration applied yet.
     let rankingColumnsAvailable: Bool
+    /// Every night loaded, oldest first, with the friend's night it was ranked from.
+    /// Nil when the select couldn't ask for `tagged_from_night_id`: the links are unknown,
+    /// so `RankedCopies` keeps its cache as is.
+    var copyLinks: [RankedCopyLink]? = nil
 }
 
 /// The night (or stop) saved, but the server has no ranking columns yet.
@@ -480,6 +489,11 @@ enum DeleteAccountError: LocalizedError, Equatable {
 /// Builds the local database from the server's nights and nested stops.
 /// Nights sort by `rank_index` (missing last, then `created_at`). Stops in each
 /// category sort by `category_rank` (missing last, then `sort_order`, then id).
+/// Each loaded night with the friend's night it was ranked from (nil on old rows and own nights).
+func libraryCopyLinks(_ nights: [SBNight]) -> [RankedCopyLink] {
+    nights.map { RankedCopyLink(nightId: $0.id, taggedFromNightId: $0.taggedFromNightId) }
+}
+
 func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
     var db = emptyDatabase()
 
@@ -696,6 +710,10 @@ private struct SBErrorBody: Decodable {
 /// there, so this is decoded on its own and just comes back nil for those.
 private struct SBErrorCode: Codable { let code: String? }
 
+/// Supabase Auth's error shape without an API version header puts its named code in
+/// `error_code` (`{"code":422,"error_code":"user_already_exists","msg":"User already registered"}`).
+private struct SBAuthErrorCode: Codable { let error_code: String? }
+
 // MARK: - Helpers
 
 func timeAgo(_ iso: String) -> String {
@@ -735,6 +753,20 @@ func usernameAvailability(fromRPCBody data: Data) -> UsernameAvailability {
 /// Shown when the username RPC itself is missing. Sign-up stops; no account is created.
 let usernameCheckUnavailableMessage =
     "Sign-up can't check usernames right now. Nothing was created. Try again in a few minutes."
+
+/// Sign-up created the login but a later step (invite, profile) failed. Nothing is stored on
+/// the phone, and tapping Sign up again with the same details finishes the account.
+let signUpUnfinishedMessage =
+    "Couldn't finish creating your account. Nothing was saved on this phone. Check your connection and tap Sign up again."
+
+/// Sign-up found a login for this email, and the password didn't sign in to it.
+let accountAlreadyExistsMessage =
+    "That email already has an account. Log in instead, or reset your password."
+
+/// A stored session (or a sign-in) whose account has no profile row: an earlier sign-up
+/// stopped partway. Signing up again with the same email and password finishes it.
+let unfinishedSignUpNotice =
+    "Your sign-up didn't finish. Enter the same email and password and tap Sign up to finish it."
 
 /// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
 func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
@@ -818,6 +850,21 @@ final class SupabaseAPI {
             guard case .http(_, let code, _) = self else { return false }
             return code == "PGRST202" || code == "42883"
         }
+        /// Sign-up was refused because a login with this email already exists. Supabase Auth
+        /// names it `user_already_exists` (or `email_exists`), in `code` or `error_code`
+        /// depending on the API version; older servers only say "User already registered".
+        var isUserAlreadyRegistered: Bool {
+            guard case .http(_, let code, let message) = self else { return false }
+            if code == "user_already_exists" || code == "email_exists" { return true }
+            return message.localizedCaseInsensitiveContains("already registered")
+                || message.localizedCaseInsensitiveContains("already been registered")
+        }
+        /// A unique constraint said no (23505): on the users insert, the username was taken
+        /// between the availability check and the insert.
+        var isUniqueViolation: Bool {
+            if case .http(_, let code, _) = self { return code == "23505" }
+            return false
+        }
     }
 
     /// True for ids a Postgres uuid column accepts. IDGen's "id1001" is not one.
@@ -857,6 +904,7 @@ final class SupabaseAPI {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = Self.errorMessage(path: path, status: h.statusCode, body: data)
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
+                ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data))?.error_code
             if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
@@ -1053,33 +1101,123 @@ final class SupabaseAPI {
             throw Err.api(message)
         }
 
-        let data = try await call("/auth/v1/signup", method: "POST",
-                                  body: ["email": email, "password": password], authd: false)
-        let auth = try decode(SBAuthResponse.self, data)
-        save(auth, username: username)
+        // The new session is held in memory until the account is whole (invite redeemed and
+        // profile row inserted). Only then is it stored, so a sign-up that fails partway never
+        // leaves this phone signed in to a login with no profile.
+        let auth: SBAuthResponse
+        do {
+            let data = try await call("/auth/v1/signup", method: "POST",
+                                      body: ["email": email, "password": password], authd: false)
+            auth = try decode(SBAuthResponse.self, data)
+        } catch let error as Err where error.isUserAlreadyRegistered {
+            // An earlier try created the login and then failed. Sign in with the same email
+            // and password and finish the steps it missed.
+            try await resumeSignUp(email: email, password: password, username: username,
+                                   phone: phone, codeUsed: codeUsed, isDevCode: isDevCode)
+            return
+        }
+        try await finishSignUp(auth, username: username, phone: phone,
+                               codeUsed: codeUsed, isDevCode: isDevCode)
+    }
 
-        // The server looks up the inviter, records the invite, and makes us follow
-        // the inviter. It must run before the profile insert: the database rejects
-        // a profile with no invite row. Debug LOREDEV skips this, so that profile
-        // insert fails once the server trigger is in place.
-        if !isDevCode {
-            let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
-                                          body: ["code": codeUsed])
-            guard (try? decode(Bool.self, redeemed)) == true else {
-                throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
+    /// Redeems the invite and inserts the profile with the new login's token, then stores the
+    /// session. If either step fails nothing is stored and the new session is signed out.
+    private func finishSignUp(_ auth: SBAuthResponse, username: String, phone: String?,
+                              codeUsed: String, isDevCode: Bool) async throws {
+        let token = auth.accessToken
+        let created: Data
+        do {
+            // The server looks up the inviter, records the invite, and makes us follow
+            // the inviter. It must run before the profile insert: the database rejects
+            // a profile with no invite row. A retried sign-up redeems again harmlessly.
+            // Debug LOREDEV skips this, so that profile insert fails once the server
+            // trigger is in place.
+            if !isDevCode {
+                let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
+                                              body: ["code": codeUsed], bearer: token)
+                guard (try? decode(Bool.self, redeemed)) == true else {
+                    throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
+                }
             }
+
+            // The server replaces invite_code with its own long random code; cache that one.
+            var profile: [String: Any] = ["id": auth.user.id, "username": username,
+                                          "invite_code": generateInviteCode(username)]
+            if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
+            created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
+                                     body: profile, prefer: "return=representation", bearer: token)
+        } catch {
+            await revokeSession(token)
+            if let e = error as? Err {
+                if case .api = e { throw e }
+                if e.isUniqueViolation { throw Err.api("Username '\(username)' is already taken.") }
+            }
+            throw Err.api(signUpUnfinishedMessage)
         }
 
-        // The server replaces invite_code with its own long random code; cache that one.
-        var profile: [String: Any] = ["id": auth.user.id, "username": username,
-                                      "invite_code": generateInviteCode(username)]
-        if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
-        let created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
-                                     body: profile, prefer: "return=representation")
+        save(auth, username: username)
         struct CodeOnly: Codable { let invite_code: String? }
         if let code = (try? decode([CodeOnly].self, created))?.first?.invite_code {
             UserDefaults.standard.set(code, forKey: kInviteCode)
         }
+    }
+
+    /// Sign-up said this email already has a login. If the password signs in and the account
+    /// has no profile row (an earlier sign-up failed partway), finish it. If the account is
+    /// already complete, this is a normal sign-in.
+    private func resumeSignUp(email: String, password: String, username: String, phone: String?,
+                              codeUsed: String, isDevCode: Bool) async throws {
+        let auth: SBAuthResponse
+        do {
+            let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
+                                      body: ["email": email, "password": password], authd: false)
+            auth = try decode(SBAuthResponse.self, data)
+        } catch let error as Err {
+            if case .http = error { throw Err.api(accountAlreadyExistsMessage) }
+            throw Err.api(signUpUnfinishedMessage)
+        } catch {
+            throw Err.api(signUpUnfinishedMessage)
+        }
+
+        let existing: String?
+        do {
+            existing = try await profileUsername(userId: auth.user.id, bearer: auth.accessToken)
+        } catch {
+            await revokeSession(auth.accessToken)
+            throw Err.api(signUpUnfinishedMessage)
+        }
+        if let existing {
+            save(auth, username: existing)
+            return
+        }
+        try await finishSignUp(auth, username: username, phone: phone,
+                               codeUsed: codeUsed, isDevCode: isDevCode)
+    }
+
+    /// The account's username, or nil when it has no `users` row. Throws when it can't tell.
+    private func profileUsername(userId: String, bearer: String? = nil) async throws -> String? {
+        let data = try await call("/rest/v1/users", params: ["id": "eq.\(userId)", "select": "username"],
+                                  bearer: bearer)
+        struct UsernameOnly: Codable { let username: String }
+        return try decode([UsernameOnly].self, data).first?.username
+    }
+
+    /// Best effort: ends one session on the server (`scope=local`, so the account's other
+    /// sessions are left alone). Never throws; nothing on this phone changes.
+    func revokeSession(_ token: String) async {
+        _ = try? await call("/auth/v1/logout", method: "POST", params: ["scope": "local"], bearer: token)
+    }
+
+    /// Whether the stored session's account has a `users` row. Nil when it couldn't tell
+    /// (offline, server trouble, no session): callers must then leave the session alone.
+    func storedSessionHasProfile() async -> Bool? {
+        guard isLoggedIn, let uid = userId else { return nil }
+        guard let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "id"]) else {
+            return nil
+        }
+        struct IdOnly: Codable { let id: String }
+        guard let rows = try? JSONDecoder().decode([IdOnly].self, from: data) else { return nil }
+        return !rows.isEmpty
     }
 
     private let kInviteCode = "sb.invite"
@@ -1188,7 +1326,15 @@ final class SupabaseAPI {
             throw error
         }
         struct UsernameOnly: Codable { let username: String }
-        let username = (try? decode([UsernameOnly].self, pd))?.first?.username ?? email
+        let rows = try? decode([UsernameOnly].self, pd)
+        if let rows, rows.isEmpty {
+            // The login exists but its sign-up stopped before the profile row: don't open a
+            // signed-in app with no profile. Signing up again with the same details finishes it.
+            clearSession()
+            await revokeSession(auth.accessToken)
+            throw Err.api(unfinishedSignUpNotice)
+        }
+        let username = rows?.first?.username ?? email
         save(auth, username: username)
     }
 
@@ -1363,6 +1509,14 @@ final class SupabaseAPI {
         }
     }
 
+    /// Everyone who ranked a shared night: the owner's row and each tagged friend's linked copy.
+    /// Pass the original night's id. Empty for local-only ids.
+    func compareNight(nightId: String) async throws -> [SBCompareRow] {
+        guard SupabaseAPI.isUUID(nightId) else { return [] }
+        let data = try await call("/rest/v1/rpc/compare_night", method: "POST", body: ["p_night_id": nightId])
+        return try decode([SBCompareRow].self, data)
+    }
+
     /// Tags friends on the whole night after it's saved ("Who was there?" after the reveal).
     /// Returns a line to show when the tags didn't reach the server.
     func addNightTags(friendIds: [String], nightId: String) async -> String? {
@@ -1421,7 +1575,8 @@ final class SupabaseAPI {
     /// Returns lines for things that didn't save even though the night did (tagged friends).
     @discardableResult
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop]) async throws -> [String] {
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String? = nil) async throws -> [String] {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
         let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
@@ -1444,6 +1599,8 @@ final class SupabaseAPI {
             if let s = score, s.isFinite { nb["score"] = s }
             if let b = bucket { nb["bucket"] = b.rawValue }
             if let r = rankIndex { nb["rank_index"] = r }
+            // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
+            if let source = taggedFromNightId, SupabaseAPI.isUUID(source) { nb["tagged_from_night_id"] = source }
             missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
             nightSaved = true
             if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
@@ -1568,6 +1725,10 @@ final class SupabaseAPI {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         let withRanks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
+        // "Rank it too" links. Asked for on top of everything else, so a database without the
+        // column steps down to `withRanks` and loses only the links.
+        let withLinks = "id,user_id,title,person,date,score,created_at,bucket,rank_index,tagged_from_night_id,"
+            + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude,bucket,category_rank)"
         let ranksOnly = "id,user_id,title,person,date,score,created_at,bucket,rank_index,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,bucket,category_rank)"
         let withoutRanks = "id,user_id,title,person,date,score,created_at,"
@@ -1579,19 +1740,26 @@ final class SupabaseAPI {
             (error as? Err)?.isMissingColumn == true || isMissingRankingColumn(error.localizedDescription)
         }
         var available = true
+        var linksAsked = true
         let data: Data
         do {
-            data = try await call("/rest/v1/nights", params: params(withRanks))
-        } catch let err where missingColumn(err) {
+            data = try await call("/rest/v1/nights", params: params(withLinks))
+        } catch let err0 where missingColumn(err0) {
+            linksAsked = false
             do {
-                data = try await call("/rest/v1/nights", params: params(ranksOnly))
-            } catch let err2 where missingColumn(err2) {
-                available = false
-                data = try await call("/rest/v1/nights", params: params(withoutRanks))
+                data = try await call("/rest/v1/nights", params: params(withRanks))
+            } catch let err where missingColumn(err) {
+                do {
+                    data = try await call("/rest/v1/nights", params: params(ranksOnly))
+                } catch let err2 where missingColumn(err2) {
+                    available = false
+                    data = try await call("/rest/v1/nights", params: params(withoutRanks))
+                }
             }
         }
         let nights = try decode([SBNight].self, data)
-        return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available)
+        return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available,
+                         copyLinks: linksAsked ? libraryCopyLinks(nights) : nil)
     }
 
     // MARK: Feed
@@ -3541,4 +3709,58 @@ extension SupabaseAPI {
         }
         return rows
     }
+}
+
+/// One row of `compare_night(p_night_id)`.
+struct SBCompareRow: Decodable, Equatable {
+    let userId: String
+    let username: String
+    let displayName: String?
+    let avatarUrl: String?
+    /// The night this person ranked (the owner's, or their linked copy). Nil for a tagged
+    /// friend who hasn't ranked it yet; `bucket` and `rankIndex` are nil then too.
+    let nightId: String?
+    let bucket: String?
+    let rankIndex: Int?
+    let isOwner: Bool
+    enum CodingKeys: String, CodingKey {
+        case username, bucket
+        case userId = "user_id"
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case nightId = "night_id"
+        case rankIndex = "rank_index"
+        case isOwner = "is_owner"
+    }
+
+    var shownName: String {
+        if let d = displayName, !d.isEmpty { return d }
+        return username
+    }
+
+    /// False for a tagged friend who hasn't ranked the night yet (no night id).
+    var hasRanked: Bool { nightId != nil }
+}
+
+/// One person's row as `compareSides` takes it.
+typealias CompareSideRow = (userId: String, name: String, rankIndex: Int?, bucket: String?)
+
+/// `compare_night`'s rows for `compareSides`. A row that hasn't ranked yet has no place and no
+/// bucket, whatever else it says. If one person has both kinds of row, the ranked one is used.
+func compareSideRows(_ rows: [SBCompareRow]) -> [CompareSideRow] {
+    let ranked = Set(rows.filter(\.hasRanked).map { $0.userId.lowercased() })
+    return rows.compactMap { r -> CompareSideRow? in
+        guard r.hasRanked else {
+            if ranked.contains(r.userId.lowercased()) { return nil }
+            return (userId: r.userId, name: r.shownName, rankIndex: nil, bucket: nil)
+        }
+        return (userId: r.userId, name: r.shownName, rankIndex: r.rankIndex, bucket: r.bucket)
+    }
+}
+
+/// Your own ranked copy of the night among `compare_night`'s rows, or nil. A row for you
+/// with no night id means you were tagged but haven't ranked it yet: not a copy.
+func myRankedCopyId(in rows: [SBCompareRow], me: String?) -> String? {
+    guard let me = me?.lowercased() else { return nil }
+    return rows.first { !$0.isOwner && $0.userId.lowercased() == me && $0.hasRanked }?.nightId
 }

@@ -30,6 +30,8 @@ struct FlowState {
     var stops: [StopDraft] = []
     var photos: [UIImage] = []
     var result: RevealResult? = nil
+    /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
+    var taggedFromNightId: String? = nil
 }
 
 struct RevealResult {
@@ -129,6 +131,12 @@ final class RankSession: ObservableObject {
             stopIds.append(id)
         }
         work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
+        // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
+        // go straight to the night, instead of a blank "Stop 1 of 0" card.
+        if newStops.isEmpty {
+            stage = "evening"
+            mode = "eveningTriage"
+        }
     }
 
     /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).

@@ -45,6 +45,10 @@ struct RevealResult {
     let showNightScore: Bool
     /// False until enough stops are ranked (`minRankedBeforeScores`).
     let showStopScores: Bool
+    /// The night the new one moved past, if any ("Was #N" on the reveal).
+    var climb: RevealClimb? = nil
+    /// The night's date as stored ("yyyy-MM-dd").
+    var date: String = ""
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit
@@ -347,7 +351,10 @@ final class RankSession: ObservableObject {
                                aggregate: agg, stops: stops, person: flowPerson, title: flowTitle,
                                bucket: work.eveningBucket[eveningId],
                                showNightScore: scoresAreVisible(rankedCount: rankedNightCount(work), config: cfg),
-                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg))
+                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg),
+                               climb: revealClimb(eveningRank: work.eveningRank, newId: eveningId,
+                                                  titles: work.evenings.mapValues(\.title)),
+                               date: work.evenings[eveningId]?.date ?? "")
         finished = true
     }
 

@@ -1,0 +1,978 @@
+{
+  "findings" : [
+    {
+      "actual" : "score 10, rank_index false",
+      "expected" : "score 10.0, rank_index 0",
+      "flow" : "reveal",
+      "id" : "BB-01",
+      "note" : "",
+      "realBugConfidence" : "high",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "severity" : "high",
+      "steps" : [
+        "Log \"Jazz and dumplings\" with Robin, one stop (Smalls)",
+        "Tap \"Rank this night →\"",
+        "Gut take for Smalls: Loved it",
+        "Which was better? Pick Smalls",
+        "Which was better? Pick Smalls",
+        "Gut take for Jazz and dumplings: Loved it",
+        "Which was better? Pick Jazz and dumplings",
+        "Which was better? Pick Jazz and dumplings"
+      ],
+      "title" : "The server gets the same score and place the reveal shows"
+    },
+    {
+      "actual" : "Results include names without \"a_\": the query goes into `ilike.*a_*` unescaped, so _ matches any character. Screen shows: \"Search by username…\", \"a_\", \"Notifications\", \"Hear when a friend logs a night or tags you in one.\", \"Turn on notifications\", \"Only about people you follow. Nothing else.\", \"M, Maya, @maya\", \"Following\", \"More options for @maya\", \"J, Jordan, @jordan\", \"Requested\", \"More options for @jordan\"",
+      "expected" : "No users found for \"a_\"",
+      "flow" : "friends",
+      "id" : "BB-02",
+      "note" : "Same for %. Escape LIKE wildcards in searchUsers.",
+      "realBugConfidence" : "high",
+      "screenshot" : "friends-05-search-underscore.png",
+      "severity" : "low",
+      "steps" : [
+        "Profile → Find friends",
+        "Type \"sam\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"jor\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"a_\" into the search box"
+      ],
+      "title" : "Searching \"a_\" only finds usernames containing \"a_\""
+    },
+    {
+      "actual" : "\"Couldn't load this profile.\" with Try again (friend_profile returns no row across a block, which reads as a load failure). Screen shows: \"R\", \"Riley\", \"@riley\", \"person.slash\", \"Couldn't load this profile.\", \"Try again\", \"Done\"",
+      "expected" : "Something like \"You blocked @riley\" with a way to unblock",
+      "flow" : "friends",
+      "id" : "BB-03",
+      "note" : "Reachable from a feed card or tag opened before the block, or from Follow requests.",
+      "realBugConfidence" : "medium",
+      "screenshot" : "friends-15-blocked-profile.png",
+      "severity" : "low",
+      "steps" : [
+        "Profile → Find friends",
+        "Type \"sam\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"jor\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"a_\" into the search box",
+        "Open @jordan's profile",
+        "As jordan: Profile → Follow requests",
+        "Tap \"Accept\"",
+        "As casey: open @jordan's profile again",
+        "Feed",
+        "Report @riley (Spam), then Block from the report sheet",
+        "Tap \"Spam\"",
+        "Tap \"Send report\"",
+        "Tap \"Block @riley\"",
+        "Type \"ril\" into the search box",
+        "Open @riley's profile (blocked)"
+      ],
+      "title" : "A blocked account's profile says it's blocked"
+    },
+    {
+      "actual" : "Screen shows: \"J\", \"Jordan\", \"@jordan\", \"Following\", \"Lock\", \"Private account\", \"NIGHTS\", \"jordan · with Lee, Dec 4 · 1m\", \"Save to Want to try\", \"Share night\", \"More options for @jordan\", \"Jordan's secret supper\", \"Not great\", \"Sparkle\", \"a rough one\", \"point.topleft.down.curvedto.point.bottomright.up\", \"Dhamaka\", \"Save a stop to Want to try\", \"Like night\", \"0\", \"Comments\", \"Done\", \"Unfollow @jordan?\", \"Their account is private, so you'd have to ask to follow them again.\", \"Unfollow\"",
+      "expected" : "no follow; nights hidden",
+      "flow" : "friends",
+      "id" : "BB-04",
+      "note" : "",
+      "realBugConfidence" : "high",
+      "screenshot" : "friends-19-unfollow-confirm.png",
+      "severity" : "medium",
+      "steps" : [
+        "Profile → Find friends",
+        "Type \"sam\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"jor\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"a_\" into the search box",
+        "Open @jordan's profile",
+        "As jordan: Profile → Follow requests",
+        "Tap \"Accept\"",
+        "As casey: open @jordan's profile again",
+        "Feed",
+        "Report @riley (Spam), then Block from the report sheet",
+        "Tap \"Spam\"",
+        "Tap \"Send report\"",
+        "Tap \"Block @riley\"",
+        "Type \"ril\" into the search box",
+        "Open @riley's profile (blocked)",
+        "As riley: search \"cas\" and tap Follow",
+        "Settings → Blocked people → Unblock @riley",
+        "Tap \"Unblock @riley\"",
+        "Open @jordan, tap Following (private account: asks first)",
+        "Tap \"Following\"",
+        "Tap \"Unfollow\""
+      ],
+      "title" : "Unfollowing a private account hides its nights again"
+    }
+  ],
+  "flowsRun" : [
+    "reveal",
+    "spots",
+    "friends",
+    "settings",
+    "delete"
+  ],
+  "generatedAt" : "2026-12-10T15:15:47Z",
+  "harnessNotes" : [
+    "[spots] tapping a spot row (onTapGesture) through accessibility didn't open the sheet (activate returned false); drawing SpotDetailView directly",
+    "[friends] couldn't tap \"Unfollow\" (activate returned false). Screen shows: \"J\", \"Jordan\", \"@jordan\", \"Following\", \"Lock\", \"Private account\", \"NIGHTS\", \"jordan · with Lee, Dec 4 · 1m\", \"Save to Want to try\", \"Share night\", \"More options for @jordan\", \"Jordan's secret supper\", \"Not great\", \"Sparkle\", \"a rough one\", \"point.topleft.down.curvedto.point.bottomright.up\", \"Dhamaka\", \"Save a stop to Want to try\", \"Like night\", \"0\"",
+    "[settings] couldn't tap \"Log out\" (not found). Screen shows: \"Edit profile\", \"Email, casey@example.com\", \"Appearance, Match system\", \"Private account\", \"0\", \"Blocked people\", \"Push notifications, Turn on\", \"Send feedback\", \"Privacy Policy\", \"Account\", \"Display\", \"Privacy\", \"Anyone on Lore can follow you and see your nights.\", \"Private accounts aren't switched on yet.\", \"Notifications\", \"Hear when someone you follow logs a night or tags you in one.\", \"Help & About\", \"Settings\", \"Done\"",
+    "[settings] the log-out confirmation didn't show or isn't reachable through accessibility. Screen shows: \"Edit profile\", \"Email, casey@example.com\", \"Appearance, Match system\", \"Private account\", \"0\", \"Blocked people\", \"Push notifications, Turn on\", \"Send feedback\", \"Privacy Policy\", \"Account\""
+  ],
+  "screenshots" : [
+    "reveal-01-triage-Smalls.png",
+    "reveal-01-triage-Smalls-ax3.png",
+    "reveal-02-compare-Smalls.png",
+    "reveal-03-compare-Smalls.png",
+    "reveal-04-triage-Jazz and dum.png",
+    "reveal-05-reveal-scored.png",
+    "reveal-05-reveal-scored-ax3.png",
+    "reveal-06-share-card.png",
+    "spots-01-spots.png",
+    "spots-01-spots-ax3.png",
+    "spots-02-saved-to-list.png",
+    "spots-03-spot-detail.png",
+    "spots-03-spot-detail-ax3.png",
+    "friends-01-find-friends.png",
+    "friends-01-find-friends-ax3.png",
+    "friends-02-search-sam.png",
+    "friends-03-followed-sam.png",
+    "friends-04-requested-jordan.png",
+    "friends-05-search-underscore.png",
+    "friends-06-jordan-private-profile.png",
+    "friends-06-jordan-private-profile-ax3.png",
+    "friends-07-jordan-requests.png",
+    "friends-07-jordan-requests-ax3.png",
+    "friends-08-jordan-accepted.png",
+    "friends-09-jordan-after-accept.png",
+    "friends-10-feed.png",
+    "friends-10-feed-ax3.png",
+    "friends-11-report.png",
+    "friends-11-report-ax3.png",
+    "friends-12-report-sent.png",
+    "friends-13-feed-after-block.png",
+    "friends-14-search-blocked.png",
+    "friends-15-blocked-profile.png",
+    "friends-16-blocked-side-follow.png",
+    "friends-17-blocked-list.png",
+    "friends-17-blocked-list-ax3.png",
+    "friends-18-unblocked.png",
+    "friends-19-unfollow-confirm.png",
+    "friends-20-unfollowed.png",
+    "settings-01-settings.png",
+    "settings-01-settings-ax3.png",
+    "settings-02-private-on.png",
+    "settings-03-private-with-request.png",
+    "settings-04-private-off.png",
+    "settings-05-private-unavailable.png",
+    "settings-06-blocked-people-empty.png",
+    "settings-07-edit-profile.png",
+    "settings-07-edit-profile-ax3.png",
+    "settings-08-log-out-confirm.png",
+    "delete-01-warning.png",
+    "delete-01-warning-ax3.png",
+    "delete-02-confirm.png",
+    "delete-02-confirm-ax3.png",
+    "delete-03-delete-failed.png",
+    "delete-04-deleted.png"
+  ],
+  "steps" : [
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "step" : "Check: Ten ranked nights unlock night scores"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Log \"Jazz and dumplings\" with Robin, one stop (Smalls)"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Tap \"Rank this night →\""
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-01-triage-Smalls.png",
+      "step" : "Screenshot reveal-01-triage-Smalls.png, reveal-01-triage-Smalls-ax3.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Gut take for Smalls: Loved it"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-02-compare-Smalls.png",
+      "step" : "Screenshot reveal-02-compare-Smalls.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Smalls"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-03-compare-Smalls.png",
+      "step" : "Screenshot reveal-03-compare-Smalls.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Smalls"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-04-triage-Jazz and dum.png",
+      "step" : "Screenshot reveal-04-triage-Jazz and dum.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Gut take for Jazz and dumplings: Loved it"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Jazz and dumplings"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Jazz and dumplings"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Screenshot reveal-05-reveal-scored.png, reveal-05-reveal-scored-ax3.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Check: The reveal shows the rank and the score"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "FINDING",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Check: The server gets the same score and place the reveal shows"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Check: The Nights list score matches the reveal"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Tap \"Share the card\""
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-06-share-card.png",
+      "step" : "Screenshot reveal-06-share-card.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-06-share-card.png",
+      "step" : "Check: Share the card opens the card editor"
+    },
+    {
+      "flow" : "spots",
+      "result" : "done",
+      "step" : "Profile → Spots"
+    },
+    {
+      "flow" : "spots",
+      "result" : "shot",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Screenshot spots-01-spots.png, spots-01-spots-ax3.png"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Check: Spots lists each category's places"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Check: Dinner is in ranked order"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Check: Spots says how many more to rank before scores show"
+    },
+    {
+      "flow" : "spots",
+      "result" : "done",
+      "step" : "Tap \"Save to Want to try\""
+    },
+    {
+      "flow" : "spots",
+      "result" : "shot",
+      "screenshot" : "spots-02-saved-to-list.png",
+      "step" : "Screenshot spots-02-saved-to-list.png"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-02-saved-to-list.png",
+      "step" : "Check: The bookmark saves the place to Want to try"
+    },
+    {
+      "flow" : "spots",
+      "result" : "done",
+      "step" : "Tap a spot (Via Carota)"
+    },
+    {
+      "flow" : "spots",
+      "result" : "harness",
+      "step" : "Harness: tapping a spot row (onTapGesture) through accessibility didn't open the sheet (activate returned false); drawing SpotDetailView directly"
+    },
+    {
+      "flow" : "spots",
+      "result" : "shot",
+      "screenshot" : "spots-03-spot-detail.png",
+      "step" : "Screenshot spots-03-spot-detail.png, spots-03-spot-detail-ax3.png"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-03-spot-detail.png",
+      "step" : "Check: The spot's page shows the night it was on"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Profile → Find friends"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-01-find-friends.png",
+      "step" : "Screenshot friends-01-find-friends.png, friends-01-find-friends-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"sam\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-02-search-sam.png",
+      "step" : "Screenshot friends-02-search-sam.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-02-search-sam.png",
+      "step" : "Check: Searching a username finds them"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Follow\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-03-followed-sam.png",
+      "step" : "Screenshot friends-03-followed-sam.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-03-followed-sam.png",
+      "step" : "Check: Follow on a public account follows straight away"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"jor\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Follow\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-04-requested-jordan.png",
+      "step" : "Screenshot friends-04-requested-jordan.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-04-requested-jordan.png",
+      "step" : "Check: Follow on a private account sends a request"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"a_\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-05-search-underscore.png",
+      "step" : "Screenshot friends-05-search-underscore.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "FINDING",
+      "screenshot" : "friends-05-search-underscore.png",
+      "step" : "Check: Searching \"a_\" only finds usernames containing \"a_\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Open @jordan's profile"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-06-jordan-private-profile.png",
+      "step" : "Screenshot friends-06-jordan-private-profile.png, friends-06-jordan-private-profile-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-06-jordan-private-profile.png",
+      "step" : "Check: A private account you've asked to follow hides its nights"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "As jordan: Profile → Follow requests"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-07-jordan-requests.png",
+      "step" : "Screenshot friends-07-jordan-requests.png, friends-07-jordan-requests-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-07-jordan-requests.png",
+      "step" : "Check: Jordan sees casey's request"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Accept\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-08-jordan-accepted.png",
+      "step" : "Screenshot friends-08-jordan-accepted.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-08-jordan-accepted.png",
+      "step" : "Check: Accept turns the request into a follow and clears the row"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "As casey: open @jordan's profile again"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-09-jordan-after-accept.png",
+      "step" : "Screenshot friends-09-jordan-after-accept.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-09-jordan-after-accept.png",
+      "step" : "Check: After the accept, casey sees jordan's nights"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Feed"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-10-feed.png",
+      "step" : "Screenshot friends-10-feed.png, friends-10-feed-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-10-feed.png",
+      "step" : "Check: The feed shows nights from everyone casey follows"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Report @riley (Spam), then Block from the report sheet"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-11-report.png",
+      "step" : "Screenshot friends-11-report.png, friends-11-report-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Spam\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Send report\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-12-report-sent.png",
+      "step" : "Screenshot friends-12-report-sent.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-12-report-sent.png",
+      "step" : "Check: The report is sent"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Block @riley\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-12-report-sent.png",
+      "step" : "Check: Blocking removes the follows both ways"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-13-feed-after-block.png",
+      "step" : "Screenshot friends-13-feed-after-block.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-13-feed-after-block.png",
+      "step" : "Check: A blocked account's nights leave the feed"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"ril\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-14-search-blocked.png",
+      "step" : "Screenshot friends-14-search-blocked.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-14-search-blocked.png",
+      "step" : "Check: A blocked account doesn't show in search"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Open @riley's profile (blocked)"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-15-blocked-profile.png",
+      "step" : "Screenshot friends-15-blocked-profile.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "FINDING",
+      "screenshot" : "friends-15-blocked-profile.png",
+      "step" : "Check: A blocked account's profile says it's blocked"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "As riley: search \"cas\" and tap Follow"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-16-blocked-side-follow.png",
+      "step" : "Screenshot friends-16-blocked-side-follow.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-16-blocked-side-follow.png",
+      "step" : "Check: The blocked person can't follow back"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Settings → Blocked people → Unblock @riley"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-17-blocked-list.png",
+      "step" : "Screenshot friends-17-blocked-list.png, friends-17-blocked-list-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Unblock @riley\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-18-unblocked.png",
+      "step" : "Screenshot friends-18-unblocked.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-18-unblocked.png",
+      "step" : "Check: Unblock removes the block and the row"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-18-unblocked.png",
+      "step" : "Check: The phone forgets the block too"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Open @jordan, tap Following (private account: asks first)"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Following\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-19-unfollow-confirm.png",
+      "step" : "Screenshot friends-19-unfollow-confirm.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Unfollow\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "harness",
+      "step" : "Harness: couldn't tap \"Unfollow\" (activate returned false). Screen shows: \"J\", \"Jordan\", \"@jordan\", \"Following\", \"Lock\", \"Private account\", \"NIGHTS\", \"jordan · with Lee, Dec 4 · 1m\", \"Save to Want to try\", \"Share night\", \"More options for @jordan\", \"Jordan's secret supper\", \"Not great\", \"Sparkle\", \"a rough one\", \"point.topleft.down.curvedto.point.bottomright.up\", \"Dhamaka\", \"Save a stop to Want to try\", \"Like night\", \"0\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-20-unfollowed.png",
+      "step" : "Screenshot friends-20-unfollowed.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "FINDING",
+      "screenshot" : "friends-19-unfollow-confirm.png",
+      "step" : "Check: Unfollowing a private account hides its nights again"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Profile → gear (Settings)"
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-01-settings.png",
+      "step" : "Screenshot settings-01-settings.png, settings-01-settings-ax3.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-01-settings.png",
+      "step" : "Check: Settings shows the signed-in email"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-01-settings.png",
+      "step" : "Check: The Private account switch is usable"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Private account\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-02-private-on.png",
+      "step" : "Screenshot settings-02-private-on.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-02-private-on.png",
+      "step" : "Check: Private account turns on"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "As sam: follow casey while casey is private"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-02-private-on.png",
+      "step" : "Check: Following a private account asks"
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-03-private-with-request.png",
+      "step" : "Screenshot settings-03-private-with-request.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "As casey: turn Private account off"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Private account\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-04-private-off.png",
+      "step" : "Screenshot settings-04-private-off.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-04-private-off.png",
+      "step" : "Check: Going public lets waiting requests in"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Server without the private-account rules applied (LORE2): turn Private account on"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Private account\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-05-private-unavailable.png",
+      "step" : "Screenshot settings-05-private-unavailable.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-05-private-unavailable.png",
+      "step" : "Check: When the server can't do private accounts, the switch says so and stays off"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Blocked people\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-06-blocked-people-empty.png",
+      "step" : "Screenshot settings-06-blocked-people-empty.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-06-blocked-people-empty.png",
+      "step" : "Check: Blocked people with nobody blocked"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Edit profile\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-07-edit-profile.png",
+      "step" : "Screenshot settings-07-edit-profile.png, settings-07-edit-profile-ax3.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Type \"Casey R.\" into Your name"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Save profile\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-07-edit-profile.png",
+      "step" : "Check: Edit profile saves the name"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Log out\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "harness",
+      "step" : "Harness: couldn't tap \"Log out\" (not found). Screen shows: \"Edit profile\", \"Email, casey@example.com\", \"Appearance, Match system\", \"Private account\", \"0\", \"Blocked people\", \"Push notifications, Turn on\", \"Send feedback\", \"Privacy Policy\", \"Account\", \"Display\", \"Privacy\", \"Anyone on Lore can follow you and see your nights.\", \"Private accounts aren't switched on yet.\", \"Notifications\", \"Hear when someone you follow logs a night or tags you in one.\", \"Help & About\", \"Settings\", \"Done\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-08-log-out-confirm.png",
+      "step" : "Screenshot settings-08-log-out-confirm.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "harness",
+      "step" : "Harness: the log-out confirmation didn't show or isn't reachable through accessibility. Screen shows: \"Edit profile\", \"Email, casey@example.com\", \"Appearance, Match system\", \"Private account\", \"0\", \"Blocked people\", \"Push notifications, Turn on\", \"Send feedback\", \"Privacy Policy\", \"Account\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Settings → Delete account"
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-01-warning.png",
+      "step" : "Screenshot delete-01-warning.png, delete-01-warning-ax3.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap \"Continue →\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-02-confirm.png",
+      "step" : "Screenshot delete-02-confirm.png, delete-02-confirm-ax3.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-02-confirm.png",
+      "step" : "Check: Delete stays off until the username is typed"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "The file listing fails once (server error)"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Type \"@Casey \" into the confirm field"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap \"Delete my account\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-03-delete-failed.png",
+      "step" : "Screenshot delete-03-delete-failed.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-03-delete-failed.png",
+      "step" : "Check: A failed delete keeps everything and says so"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap Delete my account again"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap \"Delete my account\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Screenshot delete-04-deleted.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: Deleting signs out and returns to login"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: Everything of the account is gone on the server"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: The phone forgets the account"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Sign up again with the same email"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: The email and username are free again"
+    }
+  ],
+  "unhandledByFake" : [
+
+  ]
+}

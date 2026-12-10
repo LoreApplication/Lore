@@ -171,8 +171,10 @@ final class PushManager: NSObject, ObservableObject {
 enum PushRoute: Equatable {
     /// A friend logged a night, or tagged you in one. Both show up in the feed.
     case feedNight(nightId: String)
-    /// The "Out last night?" reminder: open the add flow, dated that night when the
-    /// payload says which (yyyy-MM-dd), otherwise today as usual.
+    /// The "Out last night?" reminder for that night (yyyy-MM-dd, nil when the payload has
+    /// no usable date). `LastNightReminderScheduler.destination` decides where it opens: the
+    /// morning debrief when a detected visit belongs to that night, otherwise the add flow
+    /// dated to it (today when there's no date).
     case logLastNight(nightDate: String?)
 
     init?(userInfo: [AnyHashable: Any]) {
@@ -298,21 +300,22 @@ struct NotificationPrompt: View {
 /// allowed; this never asks for permission. Timing rules live in LoreCore
 /// (`lastNightReminderDate` and friends) so they can be tested without a simulator.
 ///
-/// Sharing a night with the morning debrief (`lastNightPrompt` in LoreCore): when location
-/// is allowed and visit detection found a place for that night, the debrief asks about it
-/// and the reminder is not set, or is dropped once the visit shows up. Otherwise the
-/// reminder asks, and the debrief doesn't come up for that visit; once the reminder has gone
-/// off, a visit for that night found later doesn't bring up the debrief either. Never both
-/// for one night.
+/// Sharing a night with the morning debrief (`lastNightPrompt` in LoreCore): the reminder is
+/// set for every night that isn't logged, whether or not visit detection found a place.
+/// Tapping it opens the morning debrief when a fresh visit belongs to that night (and
+/// location is allowed), otherwise the add flow dated to that night. The debrief asks about
+/// a night at most once: when it does (from the tap, or from opening Lore that morning),
+/// `debriefAsked(nightDate:)` records the night and drops the reminder for it, pending or
+/// already in Notification Center, and the debrief cover doesn't come up for it again.
 enum LastNightReminderScheduler {
     static let identifier = "lore.lastNightReminder"
     /// `type` in the payload, which `PushRoute` reads when the reminder is tapped.
     static let payloadType = "last_night"
     /// The evening the reminder asks about (yyyy-MM-dd); the add flow is dated to it.
     static let nightDateKey = "night_date"
-    /// The reminder last set: its night and fire time, so the debrief can tell the reminder
-    /// already went off for a night (`wentOff(forNight:)`).
-    private static let scheduledKey = "lore.lastNightReminder.scheduled"
+    /// The night (yyyy-MM-dd) the morning debrief last asked about, so neither the reminder
+    /// nor the debrief cover asks about it again.
+    static let debriefNightKey = "lore.lastNightReminder.debriefNight"
 
     /// The nights (evenings, yyyy-MM-dd) that `evenings` are about, for matching against a
     /// reminder's night. A night logged after midnight is dated that day but is about the
@@ -324,17 +327,17 @@ enum LastNightReminderScheduler {
 
     /// The reminder for leaving the app at `now`, or nil when it's not during a night out,
     /// that night is already in `loggedNightDates` (from `loggedNightDates(_:calendar:)`), or
-    /// the morning debrief has that night (location allowed and `visitNightDate` is it).
+    /// the morning debrief already asked about it (`debriefShownNight`). A detected visit
+    /// doesn't stop it: where the reminder goes is decided when it's tapped (`destination`).
     static func makeRequest(now: Date, calendar: Calendar,
                             loggedNightDates: Set<String>,
-                            locationAuthorized: Bool = false,
-                            visitNightDate: String? = nil) -> UNNotificationRequest? {
+                            debriefShownNight: String? = nil) -> UNNotificationRequest? {
         guard let fire = lastNightReminderDate(now: now, calendar: calendar) else { return nil }
         let nightDate = lastNightReminderNightDate(fireDate: fire, calendar: calendar)
-        // Set only during that night, before 11:00, so it can't have gone off yet.
+        // The visit inputs only choose between the debrief and the add flow; either sets it.
         guard lastNightPrompt(nightDate: nightDate, nightLogged: loggedNightDates.contains(nightDate),
-                              reminderWentOff: false, locationAuthorized: locationAuthorized,
-                              visitNightDate: visitNightDate) == .reminder else { return nil }
+                              debriefShown: debriefShownNight == nightDate,
+                              locationAuthorized: false, visitNightDate: nil).setsReminder else { return nil }
 
         let content = UNMutableNotificationContent()
         content.title = "Out last night?"
@@ -346,6 +349,19 @@ enum LastNightReminderScheduler {
         return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
     }
 
+    /// Where tapping the reminder for `nightDate` (from `PushRoute.logLastNight`) goes:
+    /// `.morningDebrief` when location is allowed and the fresh visit (`visitNightDate`)
+    /// belongs to that night, `.logFlow` otherwise (also when the payload had no usable
+    /// date), and `.none` when that night is logged or the debrief already asked about it.
+    static func destination(nightDate: String?, loggedNightDates: Set<String>,
+                            debriefShownNight: String?, locationAuthorized: Bool,
+                            visitNightDate: String?) -> LastNightPrompt {
+        guard let nightDate else { return .logFlow }
+        return lastNightPrompt(nightDate: nightDate, nightLogged: loggedNightDates.contains(nightDate),
+                               debriefShown: debriefShownNight == nightDate,
+                               locationAuthorized: locationAuthorized, visitNightDate: visitNightDate)
+    }
+
     /// True when a reminder's payload asks about a night in `nightDates` (evenings, as
     /// `loggedNightDates(_:calendar:)` gives them).
     static func covers(_ userInfo: [AnyHashable: Any], nightDates: Set<String>) -> Bool {
@@ -353,23 +369,16 @@ enum LastNightReminderScheduler {
     }
 
     /// Lore went to the background. Sets (or replaces) the reminder when it's during a
-    /// night out, that night isn't logged yet, the debrief doesn't have it, and
-    /// notifications are already allowed.
-    static func appDidEnterBackground(loggedNightDates: Set<String>, locationAuthorized: Bool,
-                                      visitNightDate: String?, now: Date = Date()) {
+    /// night out, that night isn't logged yet, the debrief hasn't already asked about it,
+    /// and notifications are already allowed.
+    static func appDidEnterBackground(loggedNightDates: Set<String>, now: Date = Date()) {
         guard let request = makeRequest(now: now, calendar: .current,
                                         loggedNightDates: loggedNightDates,
-                                        locationAuthorized: locationAuthorized,
-                                        visitNightDate: visitNightDate) else { return }
+                                        debriefShownNight: debriefShownNight()) else { return }
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
-                if let night = request.content.userInfo[Self.nightDateKey] as? String,
-                   let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() {
-                    UserDefaults.standard.set([Self.nightDateKey: night, "fire": fire.timeIntervalSince1970],
-                                              forKey: Self.scheduledKey)
-                }
                 center.add(request)
             default:
                 break
@@ -378,28 +387,22 @@ enum LastNightReminderScheduler {
     }
 
     /// Lore came forward. Drops the reminder only when the night it asks about is already
-    /// logged (`loggedNightDates`), its time has passed, or the morning debrief now has that
-    /// night (a visit for it was detected while location is allowed). Just opening the app
-    /// the morning after keeps it.
-    static func appDidBecomeActive(loggedNightDates: Set<String>, locationAuthorized: Bool,
-                                   visitNightDate: String?, now: Date = Date()) {
+    /// logged (`loggedNightDates`), the debrief already asked about it, or its time has
+    /// passed. Just opening the app the morning after keeps it, even with a detected visit:
+    /// the debrief cover then asks (and drops it through `debriefAsked`) or, if the cover
+    /// can't come up, the reminder still goes off and opens the debrief when tapped.
+    static func appDidBecomeActive(loggedNightDates: Set<String>, now: Date = Date()) {
         let id = identifier
+        var asked: Set<String> = loggedNightDates
+        if let night = debriefShownNight() { asked.insert(night) }
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             guard let request = requests.first(where: { $0.identifier == id }) else { return }
             let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now
-            let nightLogged = Self.covers(request.content.userInfo, nightDates: loggedNightDates)
-            let debriefHasIt = (request.content.userInfo[Self.nightDateKey] as? String).map {
-                // Still pending, so it hasn't gone off.
-                lastNightPrompt(nightDate: $0, nightLogged: nightLogged, reminderWentOff: false,
-                                locationAuthorized: locationAuthorized,
-                                visitNightDate: visitNightDate) == .morningDebrief
-            } ?? false
-            guard debriefHasIt
-                    || lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: nightLogged)
+            let nightAsked = Self.covers(request.content.userInfo, nightDates: asked)
+            guard lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: nightAsked)
             else { return }
             center.removePendingNotificationRequests(withIdentifiers: [id])
-            if now < fire { Self.forgetScheduled() }
         }
     }
 
@@ -410,33 +413,18 @@ enum LastNightReminderScheduler {
         remove(forNights: [nightOfDate(date, loggedAt: now, calendar: .current)])
     }
 
-    /// Visit detection found a place for `nightDate` (location is allowed, or it couldn't
-    /// have): the morning debrief asks about that night now, so drop a reminder for it that
-    /// hasn't gone off. One that already went off keeps the night (`lastNightPrompt`).
-    static func visitDetected(nightDate: String) {
-        let id = identifier
-        let center = UNUserNotificationCenter.current()
-        center.getPendingNotificationRequests { requests in
-            if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: [nightDate]) }) {
-                center.removePendingNotificationRequests(withIdentifiers: [id])
-                Self.forgetScheduled()
-            }
-        }
+    /// The morning debrief just asked about `nightDate` (its detected visit), from tapping
+    /// the reminder or from opening Lore. Records it, so the debrief cover doesn't come up
+    /// for that night again and no reminder is set for it, and drops the reminder for it,
+    /// pending or already in Notification Center: never two asks for one night.
+    static func debriefAsked(nightDate: String, defaults: UserDefaults = .standard) {
+        defaults.set(nightDate, forKey: debriefNightKey)
+        remove(forNights: [nightDate])
     }
 
-    /// True when the reminder for `nightDate` has already gone off: it asked about that
-    /// night, so the morning debrief doesn't.
-    static func wentOff(forNight nightDate: String, now: Date = Date(),
-                        defaults: UserDefaults = .standard) -> Bool {
-        let saved = defaults.dictionary(forKey: scheduledKey)
-        return lastNightReminderWentOff(
-            scheduledNight: saved?[nightDateKey] as? String,
-            scheduledFire: (saved?["fire"] as? Double).map(Date.init(timeIntervalSince1970:)),
-            nightDate: nightDate, now: now)
-    }
-
-    private static func forgetScheduled() {
-        UserDefaults.standard.removeObject(forKey: scheduledKey)
+    /// The night the morning debrief last asked about, or nil.
+    static func debriefShownNight(defaults: UserDefaults = .standard) -> String? {
+        defaults.string(forKey: debriefNightKey)
     }
 
     /// Takes the reminder out, pending or already delivered, when it asks about one of `nights`.
@@ -446,7 +434,6 @@ enum LastNightReminderScheduler {
         center.getPendingNotificationRequests { requests in
             if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: nights) }) {
                 center.removePendingNotificationRequests(withIdentifiers: [id])
-                Self.forgetScheduled()
             }
         }
         center.getDeliveredNotifications { delivered in
@@ -462,6 +449,6 @@ enum LastNightReminderScheduler {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
-        forgetScheduled()
+        UserDefaults.standard.removeObject(forKey: debriefNightKey)
     }
 }

@@ -488,6 +488,9 @@ struct RootView: View {
     /// over another sheet.
     @State private var addFlowOnScreen = false
     @State private var showDebrief = false
+    /// The detected place and night the open debrief asks about, set when it's presented
+    /// (the rule stops giving them out once the debrief has asked).
+    @State private var debriefVisit: (place: String, night: String)? = nil
     @State private var showOnboarding = false
     /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
     @State private var logLastNightAfterOnboarding = false
@@ -556,11 +559,13 @@ struct RootView: View {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
-                detectedPlace: debriefVisitPlace,
+                detectedPlace: debriefVisit?.place,
                 onEditNight: { id in debriefEditId = id },
                 onStartNight: {
                     let cal = Calendar.current
-                    if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
+                    if let night = debriefVisit?.night {
+                        auth.prefillNightDate = night
+                    } else if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
                         auth.prefillNightDate = isoString(yesterday)
                     }
                     showAddFlow = true
@@ -601,22 +606,17 @@ struct RootView: View {
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
         // The morning debrief comes up when Lore comes forward. The "Out last night?" reminder
-        // is set when Lore leaves the screen during a night out, and dropped when Lore comes
-        // forward and that night is already logged or the debrief has it (`lastNightPrompt`).
+        // is set when Lore leaves the screen during a night out (detected visit or not), and
+        // dropped when Lore comes forward and that night is already logged or the debrief
+        // already asked about it (`lastNightPrompt`).
         .onChange(of: scenePhase) { _, phase in
-            let logged = LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
-            let location = LocationManager.shared
             switch phase {
             case .active:
                 model.retryLoadIfNeeded()
-                LastNightReminderScheduler.appDidBecomeActive(
-                    loggedNightDates: logged, locationAuthorized: location.hasPermission,
-                    visitNightDate: location.pendingVisitNightDate)
+                LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
             case .background:
-                LastNightReminderScheduler.appDidEnterBackground(
-                    loggedNightDates: logged, locationAuthorized: location.hasPermission,
-                    visitNightDate: location.pendingVisitNightDate)
+                LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
             default:
                 break
             }
@@ -630,9 +630,27 @@ struct RootView: View {
                 profilePath = []
                 tab = .feed
                 feedReload += 1
-            // The "Out last night?" reminder: start logging that night.
+            // The "Out last night?" reminder: the morning debrief when a detected visit
+            // belongs to that night, otherwise start logging that night.
             case .logLastNight(let nightDate):
-                guard !showAddFlow else { break }
+                let location = LocationManager.shared
+                let destination = LastNightReminderScheduler.destination(
+                    nightDate: nightDate, loggedNightDates: loggedNightDates,
+                    debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+                    locationAuthorized: location.hasPermission,
+                    visitNightDate: location.pendingVisitNightDate)
+                switch destination {
+                case .morningDebrief:
+                    // Not when it's already up (opening Lore brought it) or can't go over these.
+                    if !showDebrief, !showAddFlow, !showOnboarding { presentDebrief() }
+                    return
+                case .none:
+                    // Logged already, or the debrief already asked: nothing more to ask.
+                    return
+                case .logFlow:
+                    break
+                }
+                guard !showAddFlow, !showDebrief else { break }
                 auth.prefillNightDate = nightDate
                 showAddFlow = true
                 // With another sheet open (Settings, Edit night, onboarding…) the add flow
@@ -718,7 +736,23 @@ struct RootView: View {
     /// there is something to debrief.
     private func presentMorningDebriefIfNeeded() {
         guard !showDebrief, !showOnboarding, !showAddFlow, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        presentDebrief()
+    }
+
+    /// Shows the debrief. When it asks about a detected visit, that night is recorded as
+    /// asked and its "Out last night?" reminder dropped (pending or delivered), so the night
+    /// gets one ask: neither the reminder nor this cover comes back for it.
+    private func presentDebrief() {
+        debriefVisit = currentDebriefVisit
+        if let night = debriefVisit?.night {
+            LastNightReminderScheduler.debriefAsked(nightDate: night)
+        }
         showDebrief = true
+    }
+
+    /// The nights (evenings) already logged, for the reminder.
+    private var loggedNightDates: Set<String> {
+        LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
     }
 
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
@@ -727,29 +761,29 @@ struct RootView: View {
         UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
-    /// The detected place the debrief asks about, or nil when the debrief doesn't have that
-    /// night. One rule (`lastNightPrompt` in LoreCore) decides between the debrief and the
-    /// "Out last night?" reminder, so they never both ask about the same night: the debrief
-    /// needs location permission and a fresh visit for that night, and the reminder must
-    /// not have gone off for it already. A logged night still gets the debrief's recap
-    /// through `shouldShowDebrief`; this only decides whether the visit can ask.
+    /// The detected visit (place and night) the debrief can ask about, or nil. One rule
+    /// (`lastNightPrompt` in LoreCore) decides, the same one that routes the "Out last night?"
+    /// reminder: location permission, a fresh visit for that night, that night not logged,
+    /// and the debrief not already asked about it (from the reminder's tap or an earlier
+    /// open). A logged night still gets the debrief's recap through `shouldShowDebrief`;
+    /// this only decides whether the visit can ask.
     @MainActor
-    private var debriefVisitPlace: String? {
+    private var currentDebriefVisit: (place: String, night: String)? {
         let location = LocationManager.shared
         guard let visit = location.pendingVisit, let night = location.pendingVisitNightDate else { return nil }
-        let prompt = lastNightPrompt(nightDate: night, nightLogged: false,
-                                     reminderWentOff: LastNightReminderScheduler.wentOff(forNight: night),
+        let prompt = lastNightPrompt(nightDate: night, nightLogged: loggedNightDates.contains(night),
+                                     debriefShown: LastNightReminderScheduler.debriefShownNight() == night,
                                      locationAuthorized: location.hasPermission, visitNightDate: night)
-        return prompt == .morningDebrief ? visit.placeName : nil
+        return prompt.opensDebrief ? (place: visit.placeName, night: night) : nil
     }
 
     /// Only surface the morning debrief when there's something to debrief — a
     /// night logged today or yesterday, or a location visit we detected (and that
-    /// the debrief, not the reminder, has; see `debriefVisitPlace`) — so it
+    /// the debrief hasn't already asked about; see `currentDebriefVisit`) — so it
     /// never becomes a daily full-screen nag on quiet days.
     @MainActor
     private func shouldShowDebrief() -> Bool {
-        if debriefVisitPlace != nil { return true }
+        if currentDebriefVisit != nil { return true }
         let cal = Calendar.current
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]

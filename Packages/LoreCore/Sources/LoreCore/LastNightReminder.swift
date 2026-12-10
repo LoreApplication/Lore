@@ -78,32 +78,43 @@ func lastNightReminderDayString(_ date: Date, calendar: Calendar) -> String {
 
 // MARK: - Sharing a night with the morning debrief
 
-/// Which one thing asks about a night out, so the morning debrief and the "Out last night?"
-/// reminder never both ask about the same night.
+/// What asks about a night out (option (b) in #123): the "Out last night?" reminder is set
+/// for every night that isn't logged, and tapping it opens the morning debrief when visit
+/// detection found a place for that night, otherwise the add flow. The debrief asks about a
+/// night at most once (from the tap or from opening Lore); once it has, the reminder for that
+/// night is dropped and the debrief cover doesn't come up for it again.
 public enum LastNightPrompt: Equatable {
-    /// The night is already logged: nothing asks to log it.
+    /// Nothing asks: the night is already logged, or the debrief already asked about it.
     case none
-    /// Visit detection found a place for that night and location is allowed: the morning
-    /// debrief ("Looks like you were at …") asks, and the reminder isn't set (or is dropped).
+    /// A fresh detected visit belongs to the night and location is allowed: the reminder is
+    /// set, tapping it opens the morning debrief ("Looks like you were at …"), and opening
+    /// Lore that morning shows the debrief (once).
     case morningDebrief
-    /// Otherwise the reminder asks, and a detected visit doesn't bring up the debrief.
-    case reminder
+    /// No visit for the night (or no location permission): the reminder is set, tapping it
+    /// opens the add flow dated to that night, and no debrief cover asks about it.
+    case logFlow
+
+    /// The reminder for the night is set, or kept if already set.
+    public var setsReminder: Bool { self != .none }
+    /// The morning debrief may ask about the night's detected visit (on open or on tap).
+    public var opensDebrief: Bool { self == .morningDebrief }
 }
 
 /// The rule for night `nightDate` (yyyy-MM-dd, the evening):
 /// 1. Logged already: `.none`.
-/// 2. The reminder for that night already went off (`reminderWentOff`): `.reminder`. It has
-///    asked, so a visit that turns up later (say, leaving home at noon) doesn't ask again.
-/// 3. Location allowed and a fresh detected visit belongs to that night
-///    (`visitNightDate`): `.morningDebrief`. The detected place makes the debrief the better
-///    prompt, so it takes precedence.
-/// 4. Otherwise: `.reminder`.
-public func lastNightPrompt(nightDate: String, nightLogged: Bool, reminderWentOff: Bool,
+/// 2. The debrief already asked about that night (`debriefShown`, from tapping the reminder
+///    or opening Lore that morning): `.none`. Never two asks for one night.
+/// 3. Location allowed and a fresh detected visit belongs to that night (`visitNightDate`):
+///    `.morningDebrief`.
+/// 4. Otherwise: `.logFlow`.
+///
+/// The reminder is set whenever the result isn't `.none` (`setsReminder`): the debrief
+/// having the night no longer stops it; the reminder just opens the debrief instead.
+public func lastNightPrompt(nightDate: String, nightLogged: Bool, debriefShown: Bool,
                             locationAuthorized: Bool, visitNightDate: String?) -> LastNightPrompt {
-    if nightLogged { return .none }
-    if reminderWentOff { return .reminder }
+    if nightLogged || debriefShown { return .none }
     if locationAuthorized, visitNightDate == nightDate { return .morningDebrief }
-    return .reminder
+    return .logFlow
 }
 
 /// The night (yyyy-MM-dd, the evening) a detected visit belongs to. A visit that began
@@ -116,12 +127,4 @@ public func visitNightDate(arrivedAt: Date, calendar: Calendar) -> String {
         return lastNightReminderDayString(dayBefore, calendar: calendar)
     }
     return lastNightReminderDayString(day, calendar: calendar)
-}
-
-/// True when the reminder set for `scheduledNight`, firing at `scheduledFire`, has gone off
-/// for night `nightDate` by `now` (the `reminderWentOff` input to `lastNightPrompt`).
-public func lastNightReminderWentOff(scheduledNight: String?, scheduledFire: Date?,
-                                     nightDate: String, now: Date) -> Bool {
-    guard let scheduledNight, let scheduledFire else { return false }
-    return scheduledNight == nightDate && now >= scheduledFire
 }

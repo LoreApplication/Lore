@@ -118,6 +118,23 @@ final class XLScreenCheckTests: XCTestCase {
         XCTAssertFalse(scaled.contains { $0.hasPrefix("placeholder") }, "\(scaled)")
     }
 
+    /// The morning debrief's greeting: "Good morning," over the name, combined into one element
+    /// that VoiceOver reads "Good morning,, maya_f". The doubled comma isn't drawn, so "morning,"
+    /// fits its line and nothing is flagged.
+    func testCombinedTextsEndingInACommaAreMeasuredAsDrawn() {
+        let greeting = VStack(alignment: .leading, spacing: 0) {
+            Text("Good morning,").fixedSize(horizontal: false, vertical: true)
+            Text("maya_f").fixedSize(horizontal: false, vertical: true)
+        }
+        .font(Theme.display)
+        .accessibilityElement(children: .combine)
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.background)
+        let problems = XLScreenCheck.check(greeting).problems
+        XCTAssertFalse(problems.contains { $0.contains("mid-word") || $0.contains("one word per line") }, "\(problems)")
+    }
+
     func testFindsAWordBrokenMidWord() {
         let narrow = Text("Unforgettable").font(Theme.display).frame(width: 150).padding(18)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -583,6 +583,10 @@ enum TextWrap {
     /// gives the same lines. Breaking after a hyphen that is in the label ("Reyes-Castillo") is
     /// fine; breaking anywhere else inside a word is not.
     static func problems(label: String, frame: CGRect) -> [String] {
+        // `.accessibilityElement(children: .combine)` joins its texts with ", ", so a text that
+        // ends in a comma ("Good morning," over "maya_f") reads "Good morning,, maya_f". The
+        // doubled comma isn't drawn; measuring it made "morning,," look wider than its line.
+        let label = label.replacingOccurrences(of: ",,", with: ",")
         let words = label.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty, frame.width > 4, let found = identify(label: label, frame: frame) else { return [] }
         return problems(label: label, width: frame.width, found: found)

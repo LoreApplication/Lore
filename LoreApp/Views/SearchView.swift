@@ -4,6 +4,14 @@ import LoreCore
 /// Search across your nights and places. Night matches scan title, person, and
 /// each stop's name/area; place matches scan name/area/subtype/category. Results
 /// tap through to the night recap or the spot detail.
+/// The search screen's copy. The field's placeholder and the empty-state title are one string, so
+/// they can never drift apart: search matches night titles, who you went with, and places.
+enum SearchCopy {
+    static let prompt = "Search nights, people and places"
+    static let placeholder = prompt
+    static let hintTitle = prompt
+}
+
 struct SearchView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
@@ -98,7 +106,7 @@ struct SearchView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
-            TextField("Search nights, people, places…", text: $query)
+            TextField(SearchCopy.placeholder, text: $query)
                 .font(Theme.body)
                 .foregroundColor(Theme.text)
                 .tint(Theme.accent)
@@ -152,7 +160,7 @@ struct SearchView: View {
     private var hint: some View {
         VStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(Theme.display).foregroundColor(Theme.border)
-            Text("Search your nights and places")
+            Text(SearchCopy.hintTitle)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
             Text("Try a name, a person, or a neighborhood.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)

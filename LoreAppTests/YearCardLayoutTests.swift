@@ -37,16 +37,9 @@ final class YearCardRenderTests: XCTestCase {
     /// The Profile page's width (393 minus 16 each side).
     private let width: CGFloat = 361
 
-    /// Draws the card (built outside any view body, as the screenshot does) at `size` text in a
-    /// phone-width window. Returns the layout it drew and its height.
-    private func draw(at size: DynamicTypeSize) -> (stacked: Bool?, height: CGFloat) {
-        let recorder = Recorder()
-        let card = YearCardLabel(title: title, summary: summary, showsSpinner: false)
-        let root = card
-            .frame(width: width)
-            .environment(\.dynamicTypeSize, size)
-            .onPreferenceChange(YearCardStackedKey.self) { recorder.stacked = $0 }
-        let host = UIHostingController(rootView: AnyView(root))
+    /// Draws `view` at `size` text in a phone-width window and returns its height there.
+    private func drawnHeight<V: View>(_ view: V, at size: DynamicTypeSize) -> CGFloat {
+        let host = UIHostingController(rootView: AnyView(view.frame(width: width).environment(\.dynamicTypeSize, size)))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         window.rootViewController = host
         window.isHidden = false
@@ -56,14 +49,17 @@ final class YearCardRenderTests: XCTestCase {
         let height = host.sizeThatFits(in: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude)).height
         window.isHidden = true
         window.rootViewController = nil
-        return (recorder.stacked, height)
+        return height
     }
 
-    private func textHeight(_ text: String, _ font: Font, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
-        let view = Text(text).font(font).fixedSize(horizontal: false, vertical: true)
-            .environment(\.dynamicTypeSize, size)
-        return UIHostingController(rootView: AnyView(view))
-            .sizeThatFits(in: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)).height
+    /// Draws the card (built outside any view body, as the screenshot does) at `size` text.
+    /// Returns the layout it drew and its height.
+    private func draw(at size: DynamicTypeSize) -> (stacked: Bool?, height: CGFloat) {
+        let recorder = Recorder()
+        let card = YearCardLabel(title: title, summary: summary, showsSpinner: false)
+            .onPreferenceChange(YearCardStackedKey.self) { recorder.stacked = $0 }
+        let height = drawnHeight(card, at: size)
+        return (recorder.stacked, height)
     }
 
     func testCardIsAColumnAtAccessibilitySizesWhereverItIsBuilt() {
@@ -75,18 +71,22 @@ final class YearCardRenderTests: XCTestCase {
         }
     }
 
-    /// At AX3 the title, summary and "See it →" each get the card's full width: the card is no
-    /// taller than the icon plus those three laid out at full width (the row's word stack was
-    /// far taller).
+    /// At AX3 the card is as tall as the same content laid out as a plain full-width column
+    /// (icon, then title, summary and "See it →" each at the card's full width). The old row
+    /// squeezed the title and summary into a narrow middle column, which made it taller.
     func testTitleAndSummaryGetTheFullWidthAtAX3() {
         let size = DynamicTypeSize.accessibility3
-        let inner = width - 28   // 14pt padding each side
-        let expected = 28 + 36 + 3 * Theme.spaceSM
-            + textHeight(title, Theme.title, width: inner, size: size)
-            + textHeight(summary, Theme.caption, width: inner, size: size)
-            + textHeight("See it →", Theme.caption.weight(.semibold), width: inner, size: size)
+        let column = VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Color.clear.frame(width: 36, height: 36)
+            Text(title).font(Theme.title).fixedSize(horizontal: false, vertical: true)
+            Text(summary).font(Theme.caption).fixedSize(horizontal: false, vertical: true)
+            Text("See it →").font(Theme.caption.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        let expected = drawnHeight(column, at: size)
         let drawn = draw(at: size).height
-        XCTAssertLessThanOrEqual(drawn, expected + 6,
-                                 "the year card is \(drawn)pt tall at AX3; a full-width column is \(expected)pt")
+        XCTAssertEqual(drawn, expected, accuracy: 2,
+                       "the year card is \(drawn)pt tall at AX3; the same content as a full-width column is \(expected)pt")
     }
 }

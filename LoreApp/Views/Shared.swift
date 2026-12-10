@@ -79,6 +79,7 @@ struct Chip: View {
             Image(systemName: icon).font(Theme.caption)
                 .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
             Text(name).font(Theme.caption)
+                .lineLimit(1).truncationMode(.tail)
             if highlight {
                 Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent)
             }
@@ -264,32 +265,30 @@ struct StepHeader: View {
     }
 }
 
-/// Minimal flow-layout wrapper for chip rows.
+/// Minimal flow-layout wrapper for chip rows. Each chip is offered at most the row's width,
+/// so a long name truncates inside the row instead of running off-screen. The row-breaking
+/// math is `chipRowLayout` in LoreCore (tested there).
 struct WrapHStack: Layout {
     var spacing: CGFloat = 6
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
-        for sub in subviews {
-            let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > maxWidth, x > 0 {
-                x = 0; y += lineHeight + spacing; lineHeight = 0
-            }
-            x += size.width + spacing
-            lineHeight = max(lineHeight, size.height)
+
+    private func rows(width: CGFloat?, subviews: Subviews) -> ChipRowLayout {
+        let sizes = subviews.map { sub -> ChipSize in
+            let size = sub.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            return ChipSize(width: Double(size.width), height: Double(size.height))
         }
-        return CGSize(width: maxWidth, height: y + lineHeight)
+        return chipRowLayout(sizes, maxWidth: width.map { Double($0) } ?? .infinity, spacing: Double(spacing))
     }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = rows(width: proposal.width, subviews: subviews)
+        return CGSize(width: proposal.width ?? CGFloat(result.width), height: CGFloat(result.height))
+    }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x: CGFloat = bounds.minX, y: CGFloat = bounds.minY, lineHeight: CGFloat = 0
-        for sub in subviews {
-            let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > bounds.maxX, x > bounds.minX {
-                x = bounds.minX; y += lineHeight + spacing; lineHeight = 0
-            }
-            sub.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            lineHeight = max(lineHeight, size.height)
+        let result = rows(width: bounds.width, subviews: subviews)
+        for (sub, frame) in zip(subviews, result.frames) {
+            sub.place(at: CGPoint(x: bounds.minX + CGFloat(frame.x), y: bounds.minY + CGFloat(frame.y)),
+                      proposal: ProposedViewSize(width: CGFloat(frame.width), height: CGFloat(frame.height)))
         }
     }
 }

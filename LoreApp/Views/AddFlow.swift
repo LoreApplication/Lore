@@ -277,12 +277,9 @@ func defaultStopTime(_ existingCount: Int) -> Int {
     return total >= 24 * 60 ? total - 24 * 60 : total
 }
 
-func isoDate(_ s: String) -> Date? {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s)
-}
-func isoString(_ d: Date) -> String {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d)
-}
+/// Stored night dates are Gregorian on every phone (see `storedDayFormatter` in LoreCore).
+func isoDate(_ s: String) -> Date? { storedDayDate(s) }
+func isoString(_ d: Date) -> String { storedDayString(d) }
 
 // MARK: - Stop search
 

@@ -1,13 +1,52 @@
 import Foundation
 
-public func formatDateLabel(_ s: String) -> String {
+// MARK: Stored night dates
+
+/// The calendar stored night dates are in: Gregorian, whatever calendar the phone is set to
+/// (Buddhist in Thailand, Japanese, Hijri). Use it to build or split a stored date.
+public func storedDayCalendar(timeZone: TimeZone = .current) -> Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = timeZone
+    return c
+}
+
+/// The one formatter for the stored night date ("yyyy-MM-dd"), for reading and writing it.
+/// Pinned to the Gregorian calendar and en_US_POSIX: a plain `DateFormatter` follows the phone's
+/// calendar, so a Thai phone wrote "2569-12-09" and a Japanese-calendar phone wrote "0008-12-09".
+public func storedDayFormatter(timeZone: TimeZone = .current) -> DateFormatter {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")   // set before `calendar`: a new locale resets it
+    f.calendar = storedDayCalendar(timeZone: timeZone)
+    f.timeZone = timeZone
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+}
+
+/// `date`'s day as stored ("yyyy-MM-dd", Gregorian) in `timeZone`.
+public func storedDayString(_ date: Date, timeZone: TimeZone = .current) -> String {
+    storedDayFormatter(timeZone: timeZone).string(from: date)
+}
+
+/// A stored "yyyy-MM-dd" as the start of that day in `timeZone`, or nil if it isn't one.
+public func storedDayDate(_ s: String, timeZone: TimeZone = .current) -> Date? {
+    storedDayFormatter(timeZone: timeZone).date(from: s)
+}
+
+/// A stored "yyyy-MM-dd" for display ("Dec 9"), in `locale`'s language. Anything else is
+/// returned unchanged. The day is read and shown in the Gregorian calendar, so it matches
+/// the stored date on any phone.
+public func formatDateLabel(_ s: String, locale: Locale = .current) -> String {
     if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
     let parts = s.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return s }
     var comps = DateComponents()
     comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-    guard let date = Calendar.current.date(from: comps) else { return s }
+    let calendar = storedDayCalendar()
+    guard let date = calendar.date(from: comps) else { return s }
     let f = DateFormatter()
+    f.locale = locale
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
     f.dateFormat = "MMM d"
     return f.string(from: date)
 }
@@ -17,10 +56,9 @@ public func priceStr(_ p: Int?) -> String {
     return String(repeating: "$", count: max(1, min(4, p)))
 }
 
-public func todayLabel() -> String {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"
-    return f.string(from: Date())
+/// Today as a stored night date ("yyyy-MM-dd", Gregorian).
+public func todayLabel(now: Date = Date(), timeZone: TimeZone = .current) -> String {
+    storedDayString(now, timeZone: timeZone)
 }
 
 /// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
@@ -29,13 +67,8 @@ public func nightTimelineKey(_ minutes: Int) -> Int {
     minutes < 5 * 60 ? minutes + 24 * 60 : minutes
 }
 
-private let statDayFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"   // same format `isoString(_:)` writes
-    // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
-    f.timeZone = TimeZone.gmt
-    return f
-}()
+// Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
+private let statDayFormatter = storedDayFormatter(timeZone: .gmt)
 
 /// Parses the leading yyyy-MM-dd of a stored night date. Anything else ("May 3") is nil.
 ///
@@ -45,9 +78,8 @@ private let statDayFormatter: DateFormatter = {
 public func statDay(_ s: String) -> Date? {
     let head = s.prefix(10)
     guard head.count == 10, let gmtDay = statDayFormatter.date(from: String(head)) else { return nil }
-    let local = Calendar.current
-    var gmt = local
-    gmt.timeZone = TimeZone.gmt
+    let local = storedDayCalendar()
+    let gmt = storedDayCalendar(timeZone: .gmt)
     let parts = gmt.dateComponents([.era, .year, .month, .day], from: gmtDay)
     return local.date(from: DateComponents(era: parts.era, year: parts.year, month: parts.month, day: parts.day))
 }

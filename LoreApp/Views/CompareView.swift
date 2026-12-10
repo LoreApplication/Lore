@@ -127,7 +127,7 @@ struct CompareView: View {
     }
 
     private var subtitle: String {
-        let names = friends.map(\.name)
+        let names = compareFriendNames(sides)
         let who = names.isEmpty ? "" : "you and \(personFromNames(names)) were there"
         return [dateLabel, who].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -239,12 +239,11 @@ struct CompareCards: View {
                     }
                 }
             }
-            if let me = sides.first(where: \.isMe) {
-                ForEach(Array(sides.filter { !$0.isMe }.enumerated()), id: \.offset) { _, friend in
-                    Text(compareVerdict(me: me, friend: friend))
-                        .font(Theme.body).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            // One line per named friend; none for someone whose copy is private.
+            ForEach(Array(compareVerdicts(sides).enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -256,7 +255,13 @@ struct CompareCards: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if side.hasRanked {
+            if side.isAnonymous {
+                // Their copy is private: no name, no avatar, no place, no band.
+                Text(compareAnonymousCaption)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if side.hasRanked {
                 Text(comparePositionLabel(side.position))
                     .font(side.position == nil ? Theme.body : Theme.display)
                     .foregroundColor(side.isMe ? Theme.accent : Theme.text)

@@ -176,8 +176,8 @@ struct CompareView: View {
 }
 
 /// The compare screen without the loading and sharing: header, content, and the share button.
-/// One scroll view at least the screen's height: the button sits at the bottom when everything
-/// fits and follows the cards when they don't (large text), so it never covers a card.
+/// The header and cards scroll above the button; the button is drawn under the scroll view, not
+/// on top of it, so it never covers a card at any text size.
 struct CompareLayout<Content: View>: View {
     let title: String
     let subtitle: String
@@ -196,17 +196,16 @@ struct CompareLayout<Content: View>: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
+        VStack(spacing: Theme.spaceSM) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     StepHeader(title: title, sub: subtitle, onClose: onClose)
                     content
-                    Spacer(minLength: Theme.spaceXL)
-                    if let onShare {
-                        PrimaryButton(title: "Share the comparison", action: onShare)
-                    }
                 }
-                .frame(minHeight: geo.size.height, alignment: .top)
+                .padding(.bottom, Theme.spaceLG)
+            }
+            if let onShare {
+                PrimaryButton(title: "Share the comparison", action: onShare)
             }
         }
     }

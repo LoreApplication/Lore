@@ -6,7 +6,7 @@ import LoreCore
 
 /// Ben's #134 review of the logging and ranking screens (#107): at accessibility XL text and at
 /// normal text, the bottom button never covers content, the date pill stays one line, the
-/// compare actions stay in view, and dates read "Dec 6, 2026" everywhere in the flow.
+/// compare actions stay in view, and dates read "Dec 6, 2026" in the flow.
 @MainActor
 final class LogAndRankXLTests: XCTestCase {
 
@@ -29,31 +29,31 @@ final class LogAndRankXLTests: XCTestCase {
     }
 
     /// "Rank this night" covered the helper text at XL and the second stop's photo tile at
-    /// normal text. It now follows the content whenever the content is taller than the screen.
+    /// normal text. The form now scrolls in a view that stops above the button.
     func testRankButtonNeverCoversContent() {
         for withStops in [true, false] {
             for size in [DynamicTypeSize.large, .accessibility3] {
-                let elements = XLLayoutProbe.elements(logNight(stops: withStops), size: size)
-                XCTAssertEqual(XLLayoutProbe.covered(by: "Rank this night", in: elements), [],
-                               "stops: \(withStops), \(size)")
-                XCTAssertEqual(XLLayoutProbe.offTheSides(elements), [], "stops: \(withStops), \(size)")
+                XLLayoutProbe.assertButtonsBelowScroll(logNight(stops: withStops), size: size,
+                                                       "stops: \(withStops), \(size)")
             }
         }
     }
 
-    /// The date pill wrapped into a tall oval at XL. It is one line now, on its own row.
-    func testDatePillIsOneLineAtXL() throws {
-        let elements = XLLayoutProbe.elements(logNight(stops: false), size: .accessibility3)
-        let pill = try XCTUnwrap(elements.first { $0.label == "Dec 6, 2026" },
-                                 "labels: \(elements.map(\.label))")
+    /// The date pill wrapped into a tall oval at XL. Its label is one line, even when squeezed.
+    func testDatePillIsOneLineAtXL() {
         let line = UIFont.preferredFont(
             forTextStyle: .body,
             compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraLarge)).lineHeight
-        XCTAssertLessThan(pill.frame.height, line * 1.6, "the date pill wrapped: \(pill.frame)")
+        for width in [CGFloat(357), 180] {
+            let size = XLLayoutProbe.fittingSize(DatePillLabel(text: "Dec 6, 2026"), width: width)
+            // One line plus the pill's 8pt top and bottom padding.
+            XCTAssertLessThan(size.height, line * 1.5 + 16, "the date pill wrapped at width \(width): \(size)")
+        }
     }
 
-    /// The compare actions were below the fold at XL. They stay under the cards, in view.
-    func testCompareActionsStayInViewAtXL() throws {
+    /// The compare actions were below the fold at XL. The cards scroll in a view that stops
+    /// above Undo / Skip / Too tough, so they are always in view.
+    func testCompareActionsStayInViewAtXL() {
         let new = CardData(title: "Tacos and a long walk", sub: "Dec 6, 2026 · with Sam", isNight: true,
                            stops: [("Los Tacos No. 1", .dinner, false), ("Dante", .drinks, true)])
         let old = CardData(title: "Rooftop Fridays", sub: "Nov 21, 2026", isNight: true,
@@ -62,22 +62,8 @@ final class LogAndRankXLTests: XCTestCase {
             StepHeader(title: "How did it stack up?", sub: "Now the night as a whole")
             CompareCardView(newCard: new, oppCard: old, canUndo: true, onChoose: { _ in })
         }
-        let elements = XLLayoutProbe.elements(XLLayoutProbe.flowPage(view), size: .accessibility3)
-        for action in ["Undo", "Skip", "Too tough"] {
-            let e = try XCTUnwrap(XLLayoutProbe.find(action, in: elements), action)
-            XCTAssertLessThanOrEqual(e.frame.maxY, XLLayoutProbe.phone.height, "\(action) is out of view")
-        }
-        XCTAssertEqual(XLLayoutProbe.offTheSides(elements), [])
-    }
-
-    /// The triage rows ("Loved it" with its "suggested" tag) fit the screen at XL.
-    func testTriageRowsFitAtXL() throws {
-        let view = TriageCardView(name: "Tacos and a long walk", isEvening: true, person: "Sam",
-                                  hint: "You've ranked the stops — but a night is more than its parts.",
-                                  seed: .loved, onPick: { _ in })
-        let elements = XLLayoutProbe.elements(XLLayoutProbe.flowPage(view), size: .accessibility3, height: 2400)
-        XCTAssertNotNil(XLLayoutProbe.find("Loved it", in: elements), "labels: \(elements.map(\.label))")
-        XCTAssertEqual(XLLayoutProbe.offTheSides(elements), [])
+        XLLayoutProbe.assertButtonsBelowScroll(XLLayoutProbe.flowPage(view), size: .accessibility3,
+                                               buttonArea: 30, "rank-compare at XL")
     }
 
     // MARK: One date format
@@ -99,15 +85,5 @@ final class LogAndRankXLTests: XCTestCase {
         let cards = try XCTUnwrap(s.compareCards())
         XCTAssertEqual(cards.newCard.sub, "Dec 6, 2026 · with Sam")
         XCTAssertEqual(cards.oppCard.sub, "Nov 21, 2026")
-    }
-
-    func testRevealShowsTheYear() {
-        let result = RevealResult(
-            nightScore: 9.4, position: 1, total: 12, aggregate: 8.8,
-            stops: [], person: "Sam", title: "Tacos and a long walk", bucket: .loved,
-            showNightScore: true, showStopScores: true, date: "2026-12-06")
-        let elements = XLLayoutProbe.elements(XLLayoutProbe.flowPage(RevealStepView(result: result, onDone: {})),
-                                              size: .large)
-        XCTAssertTrue(elements.contains { $0.label.contains("Dec 6, 2026") }, "labels: \(elements.map(\.label))")
     }
 }

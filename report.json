@@ -1,0 +1,2250 @@
+{
+  "findings" : [
+    {
+      "actual" : "\"Something went wrong.\" The app reads only `message`\/`error`\/`error_description` from the error body; Supabase Auth sends its text in `msg` (no X-Supabase-Api-Version header is sent).",
+      "expected" : "A line such as \"Password should be at least 6 characters.\" (Supabase Auth's own message), or a check before sending",
+      "flow" : "signup",
+      "id" : "BB-01",
+      "note" : "GoTrue's pre-2024 error shape is {code, error_code, msg} (supabase\/auth commit e4beea1). SBErrorBody has no `msg` key. Same root cause as the email and wrong-password findings.",
+      "realBugConfidence" : "medium-high",
+      "screenshot" : "signup-06-short-password.png",
+      "severity" : "medium",
+      "steps" : [
+        "Open Lore logged out",
+        "Tap \"Don't have an account? Sign up\"",
+        "Leave every field empty",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"NOPE2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"maya\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"abc\" into Password",
+        "Tap \"Sign up\""
+      ],
+      "title" : "A too-short password gets a message that says why"
+    },
+    {
+      "actual" : "\"Something went wrong.\" The email isn't trimmed before \/auth\/v1\/signup, and Auth rejects \"casey@example.com \" as an invalid format.",
+      "expected" : "The email is trimmed and the account is created, or a message about the email",
+      "flow" : "signup",
+      "id" : "BB-02",
+      "note" : "Signing in trims nothing either. The fake rejects whitespace like GoTrue's checkmail format check.",
+      "realBugConfidence" : "medium",
+      "screenshot" : "signup-07-email-trailing-space.png",
+      "severity" : "medium",
+      "steps" : [
+        "Open Lore logged out",
+        "Tap \"Don't have an account? Sign up\"",
+        "Leave every field empty",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"NOPE2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"maya\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"abc\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com \" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\""
+      ],
+      "title" : "An email with a trailing space (QuickType adds one) still signs up, or says the email is the problem"
+    },
+    {
+      "actual" : "The new login's session stays stored (SupabaseAPI.isLoggedIn = true) while the form shows the error. A fresh AuthModel (next launch) reports isLoggedIn = true, with no profile row.",
+      "expected" : "No stored session; the error is shown; trying again finishes the account",
+      "flow" : "signup",
+      "id" : "BB-03",
+      "note" : "SupabaseAPI.signUp saves the session right after \/auth\/v1\/signup and never clears it if redeem_invite or the users insert fails.",
+      "realBugConfidence" : "high",
+      "screenshot" : "signup-10-signup-connection-dropped.png",
+      "severity" : "high",
+      "steps" : [
+        "Open Lore logged out",
+        "Tap \"Don't have an account? Sign up\"",
+        "Leave every field empty",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"NOPE2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"maya\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"abc\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com \" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"maya2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "App switches to the signed-in app (first run)",
+        "Log out. On a new sign-up form, the connection drops right after the login is created (redeem_invite never answers)",
+        "Type \"dana@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"dana\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\""
+      ],
+      "title" : "A sign-up that fails partway doesn't leave a half-made session on the phone"
+    },
+    {
+      "actual" : "\"Something went wrong.\". The login already exists (Auth: \"User already registered\"), so sign-up can't finish and there's no way to add the profile.",
+      "expected" : "Signed in as dana with a profile row",
+      "flow" : "signup",
+      "id" : "BB-04",
+      "note" : "",
+      "realBugConfidence" : "high",
+      "screenshot" : "signup-11-signup-retry.png",
+      "severity" : "high",
+      "steps" : [
+        "Open Lore logged out",
+        "Tap \"Don't have an account? Sign up\"",
+        "Leave every field empty",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"NOPE2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"maya\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"abc\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com \" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"maya2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "App switches to the signed-in app (first run)",
+        "Log out. On a new sign-up form, the connection drops right after the login is created (redeem_invite never answers)",
+        "Type \"dana@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"dana\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Tap Sign up again with the same details",
+        "Tap \"Sign up\""
+      ],
+      "title" : "Trying again after a dropped sign-up finishes the account"
+    },
+    {
+      "actual" : "The app opens signed in as \"dana\" with no users row. Screen shows: \"Lore\", \"What your friends are up to\", \"Invite friends to Lore\", \"Follow friends to see their nights\", \"Find Friends\", \"Notifications\", \"Hear when a friend logs a night or tags you in one.\", \"Turn on notifications\", \"Not now\", \"Only about people you follow. Nothing else.\", \"Feed\", \"Log a night\", \"Profile\", \"Skip\", \"Your nights out, ranked\"",
+      "expected" : "Login screen",
+      "flow" : "signup",
+      "id" : "BB-05",
+      "note" : "",
+      "realBugConfidence" : "high",
+      "screenshot" : "signup-12-relaunch-after-failed-signup.png",
+      "severity" : "high",
+      "steps" : [
+        "Open Lore logged out",
+        "Tap \"Don't have an account? Sign up\"",
+        "Leave every field empty",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"NOPE2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"maya\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"abc\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com \" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"maya2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "App switches to the signed-in app (first run)",
+        "Log out. On a new sign-up form, the connection drops right after the login is created (redeem_invite never answers)",
+        "Type \"dana@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"dana\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Tap Sign up again with the same details",
+        "Tap \"Sign up\"",
+        "Relaunch the app (new AuthModel)"
+      ],
+      "title" : "After a failed sign-up a relaunch doesn't open the app as a profile-less account"
+    },
+    {
+      "actual" : "\"Something went wrong.\" Auth's text is in `msg`, which SBErrorBody doesn't read.",
+      "expected" : "\"Invalid login credentials\" (or similar)",
+      "flow" : "signup",
+      "id" : "BB-06",
+      "note" : "Current Supabase Auth answers a bad password with 400 {code, error_code: invalid_credentials, msg}. Older servers used {error, error_description}, which the app does read.",
+      "realBugConfidence" : "medium-high",
+      "screenshot" : "signup-13-login-wrong-password.png",
+      "severity" : "medium",
+      "steps" : [
+        "Open Lore logged out",
+        "Tap \"Don't have an account? Sign up\"",
+        "Leave every field empty",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"NOPE2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"maya\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"abc\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com \" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Type \"casey@example.com\" into Email",
+        "Type \"maya2345\" into Invite code",
+        "Type \"casey\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "App switches to the signed-in app (first run)",
+        "Log out. On a new sign-up form, the connection drops right after the login is created (redeem_invite never answers)",
+        "Type \"dana@example.com\" into Email",
+        "Type \"MAYA2345\" into Invite code",
+        "Type \"dana\" into Username",
+        "Type \"hunter22\" into Password",
+        "Tap \"Sign up\"",
+        "Tap Sign up again with the same details",
+        "Tap \"Sign up\"",
+        "Relaunch the app (new AuthModel)",
+        "Log in as casey with the wrong password",
+        "Type \"casey@example.com\" into Email",
+        "Type \"wrongpass1\" into Password",
+        "Tap \"Log in\""
+      ],
+      "title" : "A wrong password says so"
+    },
+    {
+      "actual" : "No tagged friend on the card. fetchNightTags embeds `tagged:users!night_tags_tagged_user_id_fkey(...)`, and `users` row level security (users_select_own) only returns your own row, so every other person's embed is null and the tag is dropped.",
+      "expected" : "\"Birthday dinner\" shows @maya as tagged",
+      "flow" : "lognight",
+      "id" : "BB-07",
+      "note" : "Tags made in this session still show (they're local). Reading names from public_profiles instead, as fetchTaggableFriends does, would fix it.",
+      "realBugConfidence" : "medium-high",
+      "screenshot" : "lognight-16-nights-list-after-relaunch.png",
+      "severity" : "medium",
+      "steps" : [
+        "Tap + (Log a night)",
+        "Add three stops (as picked from search: Lilia 7pm, Bar Goto 9pm starred, Le Bain 11:30pm); leave the name empty",
+        "Tap \"Rank this night →\"",
+        "Gut take for Lilia: Loved it",
+        "Gut take for Bar Goto: Loved it",
+        "Gut take for Le Bain: It was fine",
+        "Gut take for casey's Thursday night: Loved it",
+        "Tap \"Done\"",
+        "Type \"Sam\" into Or type a name",
+        "Tap \"Save\"",
+        "Log a second night named \"Birthday dinner\"",
+        "Type \"Birthday dinner\" into Name the night",
+        "Tap \"Rank this night →\"",
+        "Gut take for Via Carota: Loved it",
+        "Which was better? Pick Via Carota",
+        "Gut take for Dante: It was fine",
+        "Gut take for Birthday dinner: Loved it",
+        "Which was better? Pick Birthday dinner",
+        "Tap \"Done\"",
+        "Who was there: tap the Maya chip, type Jordan, Save",
+        "Tap \"Maya\"",
+        "Type \"Jordan\" into Or type a name",
+        "Tap \"Save\"",
+        "Relaunch: load the library from the server"
+      ],
+      "title" : "After a relaunch, the Nights list still shows who was tagged"
+    },
+    {
+      "actual" : "No tagged row. fetchNightTags' users embed comes back null for anyone but you under users_select_own, so the tag is dropped.",
+      "expected" : "\"Tagged on Lore\" with @maya (night_tags row exists)",
+      "flow" : "editnight",
+      "id" : "BB-08",
+      "note" : "",
+      "realBugConfidence" : "medium-high",
+      "screenshot" : "editnight-01-open.png",
+      "severity" : "medium",
+      "steps" : [
+        "Open Edit Night on \"Tacos and a long walk\""
+      ],
+      "title" : "Edit Night shows the friend tagged on this night"
+    },
+    {
+      "actual" : "Results include names without \"a_\": the query goes into `ilike.*a_*` unescaped, so _ matches any character. Screen shows: \"Search by username…\", \"a_\", \"Notifications\", \"Hear when a friend logs a night or tags you in one.\", \"Turn on notifications\", \"Only about people you follow. Nothing else.\", \"M, Maya, @maya\", \"Following\", \"More options for @maya\", \"J, Jordan, @jordan\", \"Requested\", \"More options for @jordan\"",
+      "expected" : "No users found for \"a_\"",
+      "flow" : "friends",
+      "id" : "BB-09",
+      "note" : "Same for %. Escape LIKE wildcards in searchUsers.",
+      "realBugConfidence" : "high",
+      "screenshot" : "friends-05-search-underscore.png",
+      "severity" : "low",
+      "steps" : [
+        "Profile → Find friends",
+        "Type \"sam\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"jor\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"a_\" into the search box"
+      ],
+      "title" : "Searching \"a_\" only finds usernames containing \"a_\""
+    },
+    {
+      "actual" : "\"Couldn't load this profile.\" with Try again (friend_profile returns no row across a block, which reads as a load failure). Screen shows: \"R\", \"Riley\", \"@riley\", \"person.slash\", \"Couldn't load this profile.\", \"Try again\", \"Done\"",
+      "expected" : "Something like \"You blocked @riley\" with a way to unblock",
+      "flow" : "friends",
+      "id" : "BB-10",
+      "note" : "Reachable from a feed card or tag opened before the block, or from Follow requests.",
+      "realBugConfidence" : "medium",
+      "screenshot" : "friends-15-blocked-profile.png",
+      "severity" : "low",
+      "steps" : [
+        "Profile → Find friends",
+        "Type \"sam\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"jor\" into the search box",
+        "Tap \"Follow\"",
+        "Type \"a_\" into the search box",
+        "Open @jordan's profile",
+        "As jordan: Profile → Follow requests",
+        "Tap \"Accept\"",
+        "As casey: open @jordan's profile again",
+        "Feed",
+        "Report @riley (Spam), then Block from the report sheet",
+        "Tap \"Spam\"",
+        "Tap \"Send report\"",
+        "Tap \"Block @riley\"",
+        "Type \"ril\" into the search box",
+        "Open @riley's profile (blocked)"
+      ],
+      "title" : "A blocked account's profile says it's blocked"
+    }
+  ],
+  "flowsRun" : [
+    "harness",
+    "signup",
+    "lognight",
+    "editnight",
+    "reveal",
+    "spots",
+    "friends",
+    "settings",
+    "delete"
+  ],
+  "generatedAt" : "2026-12-10T20:04:26Z",
+  "harnessNotes" : [
+    "[harness] accessibility runtime on: true; elements seen: 3",
+    "[harness] tap via accessibilityActivate: ok, action ran: true",
+    "[harness] typing: field took text true, binding updated: true",
+    "[harness] the app's Supabase base is https:\/\/lore-test.invalid; a request to it was answered by the fake: true (status 200)",
+    "[harness] a request to the live project was failed on the simulator: true, recorded: [\"GET uuvmkntzriiwnrqbjdtg.supabase.co\/rest\/v1\/nights\"]",
+    "[lognight] stops are put on the flow as search results would; MapKit search isn't run in tests (network)",
+    "[editnight] Edit Night's \"Add a stop\" isn't driven: both ways in (typed name + Add stop, or a search row) call MapKit, which needs the network",
+    "[spots] tapping a spot row (onTapGesture) through accessibility didn't open the sheet (activate returned false); drawing SpotDetailView directly"
+  ],
+  "screenshots" : [
+    "harness-01-probe.png",
+    "signup-01-login.png",
+    "signup-02-signup-form.png",
+    "signup-02-signup-form-ax3.png",
+    "signup-03-empty-submit.png",
+    "signup-04-bad-invite-code.png",
+    "signup-05-username-taken.png",
+    "signup-06-short-password.png",
+    "signup-07-email-trailing-space.png",
+    "signup-08-signed-up.png",
+    "signup-09-first-run.png",
+    "signup-09-first-run-ax3.png",
+    "signup-10-signup-connection-dropped.png",
+    "signup-11-signup-retry.png",
+    "signup-12-relaunch-after-failed-signup.png",
+    "signup-13-login-wrong-password.png",
+    "signup-14-login-ok.png",
+    "lognight-01-log-empty.png",
+    "lognight-01-log-empty-ax3.png",
+    "lognight-02-log-stops.png",
+    "lognight-02-log-stops-ax3.png",
+    "lognight-03-triage-Lilia.png",
+    "lognight-03-triage-Lilia-ax3.png",
+    "lognight-04-triage-Bar-Goto.png",
+    "lognight-05-triage-casey-s-Thur.png",
+    "lognight-06-reveal-first.png",
+    "lognight-06-reveal-first-ax3.png",
+    "lognight-07-who-was-there.png",
+    "lognight-07-who-was-there-ax3.png",
+    "lognight-08-log-second.png",
+    "lognight-09-triage-Via-Carota.png",
+    "lognight-09-triage-Via-Carota-ax3.png",
+    "lognight-10-compare-Via-Carota.png",
+    "lognight-11-triage-Dante.png",
+    "lognight-12-triage-Birthday-din.png",
+    "lognight-13-compare-Birthday-din.png",
+    "lognight-14-reveal-climb.png",
+    "lognight-14-reveal-climb-ax3.png",
+    "lognight-15-who-tagged.png",
+    "lognight-16-nights-list-after-relaunch.png",
+    "lognight-16-nights-list-after-relaunch-ax3.png",
+    "editnight-01-open.png",
+    "editnight-01-open-ax3.png",
+    "editnight-02-edited.png",
+    "editnight-03-rerank-open.png",
+    "editnight-03-rerank-open-ax3.png",
+    "editnight-04-rerank-compare.png",
+    "editnight-05-rerank-done.png",
+    "reveal-01-triage-Smalls.png",
+    "reveal-01-triage-Smalls-ax3.png",
+    "reveal-02-compare-Smalls.png",
+    "reveal-03-compare-Smalls.png",
+    "reveal-04-triage-Jazz-and-dum.png",
+    "reveal-05-reveal-scored.png",
+    "reveal-05-reveal-scored-ax3.png",
+    "reveal-06-share-card.png",
+    "spots-01-spots.png",
+    "spots-01-spots-ax3.png",
+    "spots-02-saved-to-list.png",
+    "spots-03-spot-detail.png",
+    "spots-03-spot-detail-ax3.png",
+    "friends-01-find-friends.png",
+    "friends-01-find-friends-ax3.png",
+    "friends-02-search-sam.png",
+    "friends-03-followed-sam.png",
+    "friends-04-requested-jordan.png",
+    "friends-05-search-underscore.png",
+    "friends-06-jordan-private-profile.png",
+    "friends-06-jordan-private-profile-ax3.png",
+    "friends-07-jordan-requests.png",
+    "friends-07-jordan-requests-ax3.png",
+    "friends-08-jordan-accepted.png",
+    "friends-09-jordan-after-accept.png",
+    "friends-10-feed.png",
+    "friends-10-feed-ax3.png",
+    "friends-11-report.png",
+    "friends-11-report-ax3.png",
+    "friends-12-report-sent.png",
+    "friends-13-feed-after-block.png",
+    "friends-14-search-blocked.png",
+    "friends-15-blocked-profile.png",
+    "friends-16-blocked-side-follow.png",
+    "friends-17-blocked-list.png",
+    "friends-17-blocked-list-ax3.png",
+    "friends-18-unblocked.png",
+    "friends-19-unfollow-confirm.png",
+    "friends-20-unfollowed.png",
+    "settings-01-settings.png",
+    "settings-01-settings-ax3.png",
+    "settings-02-private-on.png",
+    "settings-03-private-with-request.png",
+    "settings-04-private-off.png",
+    "settings-05-private-unavailable.png",
+    "settings-06-blocked-people-empty.png",
+    "settings-07-edit-profile.png",
+    "settings-07-edit-profile-ax3.png",
+    "settings-08-log-out-confirm.png",
+    "delete-01-warning.png",
+    "delete-01-warning-ax3.png",
+    "delete-02-confirm.png",
+    "delete-02-confirm-ax3.png",
+    "delete-03-delete-failed.png",
+    "delete-04-deleted.png"
+  ],
+  "steps" : [
+    {
+      "flow" : "harness",
+      "result" : "harness",
+      "step" : "Harness: accessibility runtime on: true; elements seen: 3"
+    },
+    {
+      "flow" : "harness",
+      "result" : "harness",
+      "step" : "Harness: tap via accessibilityActivate: ok, action ran: true"
+    },
+    {
+      "flow" : "harness",
+      "result" : "harness",
+      "step" : "Harness: typing: field took text true, binding updated: true"
+    },
+    {
+      "flow" : "harness",
+      "result" : "shot",
+      "screenshot" : "harness-01-probe.png",
+      "step" : "Screenshot harness-01-probe.png"
+    },
+    {
+      "flow" : "harness",
+      "result" : "harness",
+      "step" : "Harness: the app's Supabase base is https:\/\/lore-test.invalid; a request to it was answered by the fake: true (status 200)"
+    },
+    {
+      "flow" : "harness",
+      "result" : "harness",
+      "step" : "Harness: a request to the live project was failed on the simulator: true, recorded: [\"GET uuvmkntzriiwnrqbjdtg.supabase.co\/rest\/v1\/nights\"]"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Open Lore logged out"
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-01-login.png",
+      "step" : "Screenshot signup-01-login.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-01-login.png",
+      "step" : "Check: Login screen shows when logged out"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Don't have an account? Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-02-signup-form.png",
+      "step" : "Screenshot signup-02-signup-form.png, signup-02-signup-form-ax3.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-02-signup-form.png",
+      "step" : "Check: Sign-up form opens"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Leave every field empty"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-03-empty-submit.png",
+      "step" : "Screenshot signup-03-empty-submit.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-03-empty-submit.png",
+      "step" : "Check: Empty sign-up says what's missing"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey@example.com\" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"NOPE2345\" into Invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey\" into Username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"hunter22\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-04-bad-invite-code.png",
+      "step" : "Screenshot signup-04-bad-invite-code.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-04-bad-invite-code.png",
+      "step" : "Check: A wrong invite code is refused in plain words"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey@example.com\" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"MAYA2345\" into Invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"maya\" into Username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"hunter22\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-05-username-taken.png",
+      "step" : "Screenshot signup-05-username-taken.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-05-username-taken.png",
+      "step" : "Check: A taken username is refused before an account is made"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-05-username-taken.png",
+      "step" : "Check: No login is created for a taken username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey@example.com\" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"MAYA2345\" into Invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey\" into Username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"abc\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-06-short-password.png",
+      "step" : "Screenshot signup-06-short-password.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "FINDING",
+      "screenshot" : "signup-06-short-password.png",
+      "step" : "Check: A too-short password gets a message that says why"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey@example.com \" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"MAYA2345\" into Invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey\" into Username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"hunter22\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-07-email-trailing-space.png",
+      "step" : "Screenshot signup-07-email-trailing-space.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "FINDING",
+      "screenshot" : "signup-07-email-trailing-space.png",
+      "step" : "Check: An email with a trailing space (QuickType adds one) still signs up, or says the email is the problem"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey@example.com\" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"maya2345\" into Invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey\" into Username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"hunter22\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-08-signed-up.png",
+      "step" : "Screenshot signup-08-signed-up.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-08-signed-up.png",
+      "step" : "Check: A good sign-up logs in"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-08-signed-up.png",
+      "step" : "Check: The profile row is created"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-08-signed-up.png",
+      "step" : "Check: The new account follows the friend whose code it used"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-08-signed-up.png",
+      "step" : "Check: The phone keeps the server's invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "App switches to the signed-in app (first run)"
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-09-first-run.png",
+      "step" : "Screenshot signup-09-first-run.png, signup-09-first-run-ax3.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Log out. On a new sign-up form, the connection drops right after the login is created (redeem_invite never answers)"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"dana@example.com\" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"MAYA2345\" into Invite code"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"dana\" into Username"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"hunter22\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-10-signup-connection-dropped.png",
+      "step" : "Screenshot signup-10-signup-connection-dropped.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "FINDING",
+      "screenshot" : "signup-10-signup-connection-dropped.png",
+      "step" : "Check: A sign-up that fails partway doesn't leave a half-made session on the phone"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap Sign up again with the same details"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Sign up\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-11-signup-retry.png",
+      "step" : "Screenshot signup-11-signup-retry.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "FINDING",
+      "screenshot" : "signup-11-signup-retry.png",
+      "step" : "Check: Trying again after a dropped sign-up finishes the account"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Relaunch the app (new AuthModel)"
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-12-relaunch-after-failed-signup.png",
+      "step" : "Screenshot signup-12-relaunch-after-failed-signup.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "FINDING",
+      "screenshot" : "signup-12-relaunch-after-failed-signup.png",
+      "step" : "Check: After a failed sign-up a relaunch doesn't open the app as a profile-less account"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Log in as casey with the wrong password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"casey@example.com\" into Email"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"wrongpass1\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Log in\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-13-login-wrong-password.png",
+      "step" : "Screenshot signup-13-login-wrong-password.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "FINDING",
+      "screenshot" : "signup-13-login-wrong-password.png",
+      "step" : "Check: A wrong password says so"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Type \"hunter22\" into Password"
+    },
+    {
+      "flow" : "signup",
+      "result" : "done",
+      "step" : "Tap \"Log in\""
+    },
+    {
+      "flow" : "signup",
+      "result" : "shot",
+      "screenshot" : "signup-14-login-ok.png",
+      "step" : "Screenshot signup-14-login-ok.png"
+    },
+    {
+      "flow" : "signup",
+      "result" : "ok",
+      "screenshot" : "signup-14-login-ok.png",
+      "step" : "Check: Logging in with the right password works"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap + (Log a night)"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-01-log-empty.png",
+      "step" : "Screenshot lognight-01-log-empty.png, lognight-01-log-empty-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-01-log-empty.png",
+      "step" : "Check: Rank is off with no stops"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Add three stops (as picked from search: Lilia 7pm, Bar Goto 9pm starred, Le Bain 11:30pm); leave the name empty"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "harness",
+      "step" : "Harness: stops are put on the flow as search results would; MapKit search isn't run in tests (network)"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-02-log-stops.png",
+      "step" : "Screenshot lognight-02-log-stops.png, lognight-02-log-stops-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Rank this night →\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-02-log-stops.png",
+      "step" : "Check: An empty night name gets an automatic one"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-03-triage-Lilia.png",
+      "step" : "Screenshot lognight-03-triage-Lilia.png, lognight-03-triage-Lilia-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for Lilia: Loved it"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-04-triage-Bar-Goto.png",
+      "step" : "Screenshot lognight-04-triage-Bar-Goto.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for Bar Goto: Loved it"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for Le Bain: It was fine"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-05-triage-casey-s-Thur.png",
+      "step" : "Screenshot lognight-05-triage-casey-s-Thur.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for casey's Thursday night: Loved it"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Screenshot lognight-06-reveal-first.png, lognight-06-reveal-first-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Check: The first night's reveal"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Check: The night saves with its rank"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Check: Every stop saves with its rank"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Check: The starred stop saves as the highlight"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Check: Stops save in timeline order"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-06-reveal-first.png",
+      "step" : "Check: No sync error after saving"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Done\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-07-who-was-there.png",
+      "step" : "Screenshot lognight-07-who-was-there.png, lognight-07-who-was-there-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-07-who-was-there.png",
+      "step" : "Check: Done on the reveal asks who was there, with friends to tag"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Type \"Sam\" into Or type a name"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Save\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-07-who-was-there.png",
+      "step" : "Check: Who was there saves the person"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Log a second night named \"Birthday dinner\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Type \"Birthday dinner\" into Name the night"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-08-log-second.png",
+      "step" : "Screenshot lognight-08-log-second.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Rank this night →\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-08-log-second.png",
+      "step" : "Check: The typed name is kept"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-09-triage-Via-Carota.png",
+      "step" : "Screenshot lognight-09-triage-Via-Carota.png, lognight-09-triage-Via-Carota-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for Via Carota: Loved it"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-10-compare-Via-Carota.png",
+      "step" : "Screenshot lognight-10-compare-Via-Carota.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Which was better? Pick Via Carota"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-11-triage-Dante.png",
+      "step" : "Screenshot lognight-11-triage-Dante.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for Dante: It was fine"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-12-triage-Birthday-din.png",
+      "step" : "Screenshot lognight-12-triage-Birthday-din.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Gut take for Birthday dinner: Loved it"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-13-compare-Birthday-din.png",
+      "step" : "Screenshot lognight-13-compare-Birthday-din.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Which was better? Pick Birthday dinner"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-14-reveal-climb.png",
+      "step" : "Screenshot lognight-14-reveal-climb.png, lognight-14-reveal-climb-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-14-reveal-climb.png",
+      "step" : "Check: Beating the old #1 shows the climb"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-14-reveal-climb.png",
+      "step" : "Check: The server order follows the new ranking"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-14-reveal-climb.png",
+      "step" : "Check: Dinner order on the server: Via Carota above Lilia"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Done\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Who was there: tap the Maya chip, type Jordan, Save"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Maya\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Type \"Jordan\" into Or type a name"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-15-who-tagged.png",
+      "step" : "Screenshot lognight-15-who-tagged.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Tap \"Save\""
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-15-who-tagged.png",
+      "step" : "Check: The @maya tag saves with the night"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-15-who-tagged.png",
+      "step" : "Check: The typed person saves"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-15-who-tagged.png",
+      "step" : "Check: No sync error after the second night"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "done",
+      "step" : "Relaunch: load the library from the server"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "ok",
+      "screenshot" : "lognight-15-who-tagged.png",
+      "step" : "Check: The ranking survives a relaunch"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "shot",
+      "screenshot" : "lognight-16-nights-list-after-relaunch.png",
+      "step" : "Screenshot lognight-16-nights-list-after-relaunch.png, lognight-16-nights-list-after-relaunch-ax3.png"
+    },
+    {
+      "flow" : "lognight",
+      "result" : "FINDING",
+      "screenshot" : "lognight-16-nights-list-after-relaunch.png",
+      "step" : "Check: After a relaunch, the Nights list still shows who was tagged"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "step" : "Check: The library loads in rank order"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Open Edit Night on \"Tacos and a long walk\""
+    },
+    {
+      "flow" : "editnight",
+      "result" : "shot",
+      "screenshot" : "editnight-01-open.png",
+      "step" : "Screenshot editnight-01-open.png, editnight-01-open-ax3.png"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-01-open.png",
+      "step" : "Check: Fields open filled in"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-01-open.png",
+      "step" : "Check: The ranking line"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "FINDING",
+      "screenshot" : "editnight-01-open.png",
+      "step" : "Check: Edit Night shows the friend tagged on this night"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Type \"Tacos, then a long walk\" into What was the night?"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Type \"Sam and Alex\" into Who with?"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Tap \"Highlight Bar Goto\""
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Tap \"Remove Le Bain\""
+    },
+    {
+      "flow" : "editnight",
+      "result" : "shot",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Screenshot editnight-02-edited.png"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: A removed stop leaves the list"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Tap \"Save changes\""
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: Save closes Edit Night"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: The new name and person save"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: The removed stop is deleted on the server"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: The new highlight saves"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: No sync error after Save"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: Edits survive a relaunch"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Open Edit Night on \"Quiet Tuesday\", change the name, then Cancel"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Type \"Should not save\" into What was the night?"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Tap \"Cancel\""
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-02-edited.png",
+      "step" : "Check: Cancel keeps the night as it was"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Open Edit Night on \"Quiet Tuesday\" and tap Re-rank night"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Tap \"Re-rank night\""
+    },
+    {
+      "flow" : "editnight",
+      "result" : "shot",
+      "screenshot" : "editnight-03-rerank-open.png",
+      "step" : "Screenshot editnight-03-rerank-open.png, editnight-03-rerank-open-ax3.png"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "done",
+      "step" : "Gut take: Loved it, then pick Quiet Tuesday over the other night"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "shot",
+      "screenshot" : "editnight-04-rerank-compare.png",
+      "step" : "Screenshot editnight-04-rerank-compare.png"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "shot",
+      "screenshot" : "editnight-05-rerank-done.png",
+      "step" : "Screenshot editnight-05-rerank-done.png"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "ok",
+      "screenshot" : "editnight-05-rerank-done.png",
+      "step" : "Check: Re-ranking a night moves it on the phone and the server"
+    },
+    {
+      "flow" : "editnight",
+      "result" : "harness",
+      "step" : "Harness: Edit Night's \"Add a stop\" isn't driven: both ways in (typed name + Add stop, or a search row) call MapKit, which needs the network"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "step" : "Check: Ten ranked nights unlock night scores"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Log \"Jazz and dumplings\", one stop (Smalls)"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Tap \"Rank this night →\""
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-01-triage-Smalls.png",
+      "step" : "Screenshot reveal-01-triage-Smalls.png, reveal-01-triage-Smalls-ax3.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Gut take for Smalls: Loved it"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-02-compare-Smalls.png",
+      "step" : "Screenshot reveal-02-compare-Smalls.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Smalls"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-03-compare-Smalls.png",
+      "step" : "Screenshot reveal-03-compare-Smalls.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Smalls"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-04-triage-Jazz-and-dum.png",
+      "step" : "Screenshot reveal-04-triage-Jazz-and-dum.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Gut take for Jazz and dumplings: Loved it"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Jazz and dumplings"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Which was better? Pick Jazz and dumplings"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Screenshot reveal-05-reveal-scored.png, reveal-05-reveal-scored-ax3.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Check: The reveal shows the rank and the score"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Check: The server gets the same score and place the reveal shows"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-05-reveal-scored.png",
+      "step" : "Check: The Nights list score matches the reveal"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "done",
+      "step" : "Tap \"Share the card\""
+    },
+    {
+      "flow" : "reveal",
+      "result" : "shot",
+      "screenshot" : "reveal-06-share-card.png",
+      "step" : "Screenshot reveal-06-share-card.png"
+    },
+    {
+      "flow" : "reveal",
+      "result" : "ok",
+      "screenshot" : "reveal-06-share-card.png",
+      "step" : "Check: Share the card opens the card editor"
+    },
+    {
+      "flow" : "spots",
+      "result" : "done",
+      "step" : "Profile → Spots"
+    },
+    {
+      "flow" : "spots",
+      "result" : "shot",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Screenshot spots-01-spots.png, spots-01-spots-ax3.png"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Check: Spots lists each category's places"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Check: Dinner is in ranked order"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-01-spots.png",
+      "step" : "Check: Spots says how many more to rank before scores show"
+    },
+    {
+      "flow" : "spots",
+      "result" : "done",
+      "step" : "Tap \"Save to Want to try\""
+    },
+    {
+      "flow" : "spots",
+      "result" : "shot",
+      "screenshot" : "spots-02-saved-to-list.png",
+      "step" : "Screenshot spots-02-saved-to-list.png"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-02-saved-to-list.png",
+      "step" : "Check: The bookmark saves the place to Want to try"
+    },
+    {
+      "flow" : "spots",
+      "result" : "done",
+      "step" : "Tap a spot (Via Carota)"
+    },
+    {
+      "flow" : "spots",
+      "result" : "harness",
+      "step" : "Harness: tapping a spot row (onTapGesture) through accessibility didn't open the sheet (activate returned false); drawing SpotDetailView directly"
+    },
+    {
+      "flow" : "spots",
+      "result" : "shot",
+      "screenshot" : "spots-03-spot-detail.png",
+      "step" : "Screenshot spots-03-spot-detail.png, spots-03-spot-detail-ax3.png"
+    },
+    {
+      "flow" : "spots",
+      "result" : "ok",
+      "screenshot" : "spots-03-spot-detail.png",
+      "step" : "Check: The spot's page shows the night it was on"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Profile → Find friends"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-01-find-friends.png",
+      "step" : "Screenshot friends-01-find-friends.png, friends-01-find-friends-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"sam\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-02-search-sam.png",
+      "step" : "Screenshot friends-02-search-sam.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-02-search-sam.png",
+      "step" : "Check: Searching a username finds them"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Follow\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-03-followed-sam.png",
+      "step" : "Screenshot friends-03-followed-sam.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-03-followed-sam.png",
+      "step" : "Check: Follow on a public account follows straight away"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"jor\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Follow\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-04-requested-jordan.png",
+      "step" : "Screenshot friends-04-requested-jordan.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-04-requested-jordan.png",
+      "step" : "Check: Follow on a private account sends a request"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"a_\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-05-search-underscore.png",
+      "step" : "Screenshot friends-05-search-underscore.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "FINDING",
+      "screenshot" : "friends-05-search-underscore.png",
+      "step" : "Check: Searching \"a_\" only finds usernames containing \"a_\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Open @jordan's profile"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-06-jordan-private-profile.png",
+      "step" : "Screenshot friends-06-jordan-private-profile.png, friends-06-jordan-private-profile-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-06-jordan-private-profile.png",
+      "step" : "Check: A private account you've asked to follow hides its nights"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "As jordan: Profile → Follow requests"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-07-jordan-requests.png",
+      "step" : "Screenshot friends-07-jordan-requests.png, friends-07-jordan-requests-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-07-jordan-requests.png",
+      "step" : "Check: Jordan sees casey's request"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Accept\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-08-jordan-accepted.png",
+      "step" : "Screenshot friends-08-jordan-accepted.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-08-jordan-accepted.png",
+      "step" : "Check: Accept turns the request into a follow and clears the row"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "As casey: open @jordan's profile again"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-09-jordan-after-accept.png",
+      "step" : "Screenshot friends-09-jordan-after-accept.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-09-jordan-after-accept.png",
+      "step" : "Check: After the accept, casey sees jordan's nights"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Feed"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-10-feed.png",
+      "step" : "Screenshot friends-10-feed.png, friends-10-feed-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-10-feed.png",
+      "step" : "Check: The feed shows nights from everyone casey follows"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Report @riley (Spam), then Block from the report sheet"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-11-report.png",
+      "step" : "Screenshot friends-11-report.png, friends-11-report-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Spam\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Send report\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-12-report-sent.png",
+      "step" : "Screenshot friends-12-report-sent.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-12-report-sent.png",
+      "step" : "Check: The report is sent"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Block @riley\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-12-report-sent.png",
+      "step" : "Check: Blocking removes the follows both ways"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-13-feed-after-block.png",
+      "step" : "Screenshot friends-13-feed-after-block.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-13-feed-after-block.png",
+      "step" : "Check: A blocked account's nights leave the feed"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Type \"ril\" into the search box"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-14-search-blocked.png",
+      "step" : "Screenshot friends-14-search-blocked.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-14-search-blocked.png",
+      "step" : "Check: A blocked account doesn't show in search"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Open @riley's profile (blocked)"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-15-blocked-profile.png",
+      "step" : "Screenshot friends-15-blocked-profile.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "FINDING",
+      "screenshot" : "friends-15-blocked-profile.png",
+      "step" : "Check: A blocked account's profile says it's blocked"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "As riley: search \"cas\" and tap Follow"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-16-blocked-side-follow.png",
+      "step" : "Screenshot friends-16-blocked-side-follow.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-16-blocked-side-follow.png",
+      "step" : "Check: The blocked person can't follow back"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Settings → Blocked people → Unblock @riley"
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-17-blocked-list.png",
+      "step" : "Screenshot friends-17-blocked-list.png, friends-17-blocked-list-ax3.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Unblock @riley\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-18-unblocked.png",
+      "step" : "Screenshot friends-18-unblocked.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-18-unblocked.png",
+      "step" : "Check: Unblock removes the block and the row"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-18-unblocked.png",
+      "step" : "Check: The phone forgets the block too"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Open @jordan, tap Following (private account: asks first)"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Following\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-19-unfollow-confirm.png",
+      "step" : "Screenshot friends-19-unfollow-confirm.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "done",
+      "step" : "Tap \"Unfollow\""
+    },
+    {
+      "flow" : "friends",
+      "result" : "shot",
+      "screenshot" : "friends-20-unfollowed.png",
+      "step" : "Screenshot friends-20-unfollowed.png"
+    },
+    {
+      "flow" : "friends",
+      "result" : "ok",
+      "screenshot" : "friends-19-unfollow-confirm.png",
+      "step" : "Check: Unfollowing a private account hides its nights again"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Profile → gear (Settings)"
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-01-settings.png",
+      "step" : "Screenshot settings-01-settings.png, settings-01-settings-ax3.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-01-settings.png",
+      "step" : "Check: Settings shows the signed-in email"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-01-settings.png",
+      "step" : "Check: The Private account switch is usable"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Private account\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-02-private-on.png",
+      "step" : "Screenshot settings-02-private-on.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-02-private-on.png",
+      "step" : "Check: Private account turns on"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "As sam: follow casey while casey is private"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-02-private-on.png",
+      "step" : "Check: Following a private account asks"
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-03-private-with-request.png",
+      "step" : "Screenshot settings-03-private-with-request.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "As casey: turn Private account off"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Private account\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-04-private-off.png",
+      "step" : "Screenshot settings-04-private-off.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-04-private-off.png",
+      "step" : "Check: Going public lets waiting requests in"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Server without the private-account rules applied (LORE2): turn Private account on"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Private account\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-05-private-unavailable.png",
+      "step" : "Screenshot settings-05-private-unavailable.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-05-private-unavailable.png",
+      "step" : "Check: When the server can't do private accounts, the switch says so and stays off"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Blocked people\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-06-blocked-people-empty.png",
+      "step" : "Screenshot settings-06-blocked-people-empty.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-06-blocked-people-empty.png",
+      "step" : "Check: Blocked people with nobody blocked"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Edit profile\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-07-edit-profile.png",
+      "step" : "Screenshot settings-07-edit-profile.png, settings-07-edit-profile-ax3.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Type \"Casey R.\" into Your name"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Save profile\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-07-edit-profile.png",
+      "step" : "Check: Edit profile saves the name"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Log out\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "shot",
+      "screenshot" : "settings-08-log-out-confirm.png",
+      "step" : "Screenshot settings-08-log-out-confirm.png"
+    },
+    {
+      "flow" : "settings",
+      "result" : "done",
+      "step" : "Tap \"Log out\""
+    },
+    {
+      "flow" : "settings",
+      "result" : "ok",
+      "screenshot" : "settings-08-log-out-confirm.png",
+      "step" : "Check: Log out signs out"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Settings → Delete account"
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-01-warning.png",
+      "step" : "Screenshot delete-01-warning.png, delete-01-warning-ax3.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap \"Continue →\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-02-confirm.png",
+      "step" : "Screenshot delete-02-confirm.png, delete-02-confirm-ax3.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-02-confirm.png",
+      "step" : "Check: Delete stays off until the username is typed"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "The file listing fails once (server error)"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Type \"@Casey \" into the confirm field"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap \"Delete my account\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-03-delete-failed.png",
+      "step" : "Screenshot delete-03-delete-failed.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-03-delete-failed.png",
+      "step" : "Check: A failed delete keeps everything and says so"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap Delete my account again"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Tap \"Delete my account\""
+    },
+    {
+      "flow" : "delete",
+      "result" : "shot",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Screenshot delete-04-deleted.png"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: Deleting signs out and returns to login"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: Everything of the account is gone on the server"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: The phone forgets the account"
+    },
+    {
+      "flow" : "delete",
+      "result" : "done",
+      "step" : "Sign up again with the same email"
+    },
+    {
+      "flow" : "delete",
+      "result" : "ok",
+      "screenshot" : "delete-04-deleted.png",
+      "step" : "Check: The email and username are free again"
+    }
+  ],
+  "unhandledByFake" : [
+
+  ]
+}

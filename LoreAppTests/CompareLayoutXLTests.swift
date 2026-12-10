@@ -4,7 +4,10 @@ import LoreCore
 @testable import LoreApp
 
 /// Ben's #134 review (compare-friends at XL): "Share the comparison" covered Sam's card, so
-/// "It was fine" was hidden. The cards now scroll in a view that stops above the button.
+/// "It was fine" was hidden. Round 4 (XL review of run 48468060008): even as a bar under the scroll
+/// view, the button took a fifth of the screen at XL and cut Sam's card. The screen now uses
+/// `ScreenWithActions`: a bar under the cards at standard sizes, and at accessibility sizes the
+/// button comes after the cards inside the scroll view.
 @MainActor
 final class CompareLayoutXLTests: XCTestCase {
 
@@ -20,9 +23,25 @@ final class CompareLayoutXLTests: XCTestCase {
             })
     }
 
-    func testShareButtonNeverCoversACard() {
-        for size in [DynamicTypeSize.large, .accessibility3] {
+    /// Standard sizes: the button is in a bar below the scroll view, never on top of a card.
+    func testShareButtonSitsBelowTheCardsAtStandardSizes() {
+        for size in [DynamicTypeSize.large, .xxxLarge] {
             XLLayoutProbe.assertButtonsBelowScroll(page(share: true), size: size, "\(size)")
+        }
+    }
+
+    /// Accessibility sizes: nothing is pinned. The scroll view runs to the bottom of the page and
+    /// the button scrolls in after the cards (the content is taller by at least the button).
+    func testShareButtonScrollsAfterTheCardsAtAccessibilitySizes() throws {
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            let withShare = try XCTUnwrap(XLLayoutProbe.scrollViews(page(share: true), size: size).first)
+            let without = try XCTUnwrap(XLLayoutProbe.scrollViews(page(share: false), size: size).first)
+            let pageBottom = XLLayoutProbe.phone.height - XLLayoutProbe.pagePadding
+            XCTAssertGreaterThan(withShare.frame.maxY, pageBottom - 2,
+                                 "\(size): a pinned bar still takes the bottom of the screen (\(withShare.frame))")
+            XCTAssertLessThan(withShare.bottomInset, 1, "\(size): content is inset under a pinned bar")
+            XCTAssertGreaterThanOrEqual(withShare.contentHeight, without.contentHeight + 44,
+                                        "\(size): the share button isn't inside the scroll view")
         }
     }
 

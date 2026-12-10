@@ -633,11 +633,77 @@ struct SBWantToTry: Codable, Identifiable {
     var isDone: Bool { doneAt != nil }
 }
 
-private struct SBErrorBody: Codable {
+/// An error reply's text. PostgREST and Storage use `message` (Storage also `error`). Supabase
+/// Auth answers in one of two shapes: without an `X-Supabase-Api-Version` header (how the app
+/// calls it) it sends `{"code":422,"error_code":"weak_password","msg":"..."}`; older and OAuth
+/// replies send `{"error":"invalid_grant","error_description":"..."}`. Each field is read on its
+/// own, so one with an unexpected type (Auth's numeric `code`) doesn't lose the others.
+private struct SBErrorBody: Decodable {
     let message: String?
+    let msg: String?
     let error: String?
     let error_description: String?
-    var display: String { error_description ?? message ?? error ?? "Something went wrong." }
+    let error_code: String?
+    /// Only when it is a string: Auth with the version header puts its error code here.
+    let code: String?
+
+    private enum Keys: String, CodingKey { case message, msg, error, error_description, error_code, code }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        func text(_ k: Keys) -> String? {
+            guard let v = try? c.decodeIfPresent(String.self, forKey: k) else { return nil }
+            let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+            return t.isEmpty ? nil : t
+        }
+        message = text(.message); msg = text(.msg); error = text(.error)
+        error_description = text(.error_description); error_code = text(.error_code); code = text(.code)
+    }
+
+    /// The server's own words, or nil when the body had none.
+    var serverText: String? { error_description ?? msg ?? message ?? error }
+    var display: String { serverText ?? "Something went wrong." }
+
+    /// A short plain sentence for a Supabase Auth error, from its error code or, when the reply
+    /// has none, its text. Falls back to the server's text, then "Something went wrong."
+    func authDisplay(status: Int) -> String {
+        let codeText = (error_code ?? code ?? "").lowercased()
+        let text = (serverText ?? "").lowercased()
+        func has(_ parts: String...) -> Bool { parts.contains { text.contains($0) } }
+
+        if codeText == "weak_password" || has("password should be at least", "password should contain",
+                                                "password is too short", "password is known to be weak") {
+            if has("easy to guess", "known to be weak", "pwned") {
+                return "That password is too easy to guess. Choose a different one."
+            }
+            if has("should contain") {
+                return "Use a stronger password with a mix of letters, numbers and symbols."
+            }
+            return "Use at least 6 characters for your password."
+        }
+        if codeText == "invalid_credentials" || has("invalid login credentials") {
+            return "That email and password don't match."
+        }
+        if codeText == "user_already_exists" || codeText == "email_exists"
+            || has("user already registered", "already been registered") {
+            return "There's already an account with that email. Try logging in."
+        }
+        if codeText == "email_address_invalid" || has("unable to validate email address", "invalid format",
+                                                       "email address is invalid") {
+            return "That email address doesn't look right. Check it and try again."
+        }
+        if codeText == "email_not_confirmed" || has("email not confirmed") {
+            return "Confirm your email first. Open the link we sent you, then log in."
+        }
+        if codeText == "over_email_send_rate_limit" || has("email rate limit") {
+            return "We've sent a lot of emails to that address. Wait a few minutes and try again."
+        }
+        if status == 429 || codeText.hasPrefix("over_") || codeText.hasSuffix("rate_limit")
+            || has("rate limit", "too many requests", "for security purposes, you can only request this") {
+            return "Too many tries. Wait a minute and try again."
+        }
+        return display
+    }
 }
 
 /// PostgREST puts the Postgres error code (e.g. "42703") in `code`. Auth errors can put a number
@@ -792,6 +858,9 @@ final class SupabaseAPI {
             if code == "user_already_exists" || code == "email_exists" { return true }
             return message.localizedCaseInsensitiveContains("already registered")
                 || message.localizedCaseInsensitiveContains("already been registered")
+                // `errorMessage` rewrites Auth's "User already registered" into this sentence
+                // before it gets here, so servers that send no code are still recognised.
+                || message.localizedCaseInsensitiveContains("already an account with that email")
         }
         /// A unique constraint said no (23505): on the users insert, the username was taken
         /// between the availability check and the insert.
@@ -836,13 +905,30 @@ final class SupabaseAPI {
         }
         let (data, resp) = try await send(rq, label: "\(method) \(path)")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            let msg = (try? JSONDecoder().decode(SBErrorBody.self, from: data))?.display ?? "HTTP \(h.statusCode)"
+            let msg = Self.errorMessage(path: path, status: h.statusCode, body: data)
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
                 ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data))?.error_code
             if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
         return data
+    }
+
+    /// The sentence an error reply becomes. Auth replies (`/auth/v1/...`) get short plain
+    /// sentences for the common cases; other replies keep the server's text.
+    static func errorMessage(path: String, status: Int, body: Data) -> String {
+        guard let parsed = try? JSONDecoder().decode(SBErrorBody.self, from: body) else {
+            return path.hasPrefix("/auth/v1/") ? (status == 429 ? "Too many tries. Wait a minute and try again."
+                                                                 : "Something went wrong.")
+                                               : "HTTP \(status)"
+        }
+        return path.hasPrefix("/auth/v1/") ? parsed.authDisplay(status: status) : parsed.display
+    }
+
+    /// Emails are sent trimmed: QuickType adds a trailing space after a suggested address, and
+    /// Auth rejects " you@example.com " as an invalid email.
+    static func cleanEmail(_ email: String) -> String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Runs a request and tells `ErrorReporter` about a failure on the way
@@ -982,6 +1068,7 @@ final class SupabaseAPI {
 
     func signUp(email: String, password: String, username: String, phone: String?,
                 inviteCode: String) async throws {
+        let email = Self.cleanEmail(email)
         let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
 
         // Dev bypass: a fixed code testers can use in Debug builds only.
@@ -1159,6 +1246,7 @@ final class SupabaseAPI {
     }
 
     func signIn(email: String, password: String) async throws {
+        let email = Self.cleanEmail(email)
         let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
                                   body: ["email": email, "password": password], authd: false)
         let auth = try decode(SBAuthResponse.self, data)
@@ -1174,6 +1262,7 @@ final class SupabaseAPI {
     /// Emails a password-reset link. Supabase answers the same way whether or not the address
     /// has an account, so this never reveals who is signed up.
     func sendPasswordResetEmail(email: String) async throws {
+        let email = Self.cleanEmail(email)
         _ = try await call("/auth/v1/recover", method: "POST",
                            params: ["redirect_to": Self.passwordResetRedirect],
                            body: ["email": email], authd: false)

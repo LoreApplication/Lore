@@ -10,9 +10,12 @@ import UIKit
 @MainActor
 final class XLScreenCheckTests: XCTestCase {
 
-    private let tall = VStack(alignment: .leading, spacing: 12) {
-        ForEach(0..<14, id: \.self) { i in
-            Text("Row \(i): Tacos and a long walk").font(Theme.body).frame(maxWidth: .infinity, alignment: .leading)
+    private var tall: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(0..<14, id: \.self) { i in
+                Text("Row \(i): Tacos and a long walk").font(Theme.body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 

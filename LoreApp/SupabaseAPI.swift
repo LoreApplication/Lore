@@ -237,10 +237,17 @@ func syncNightStopRows(_ stops: [SyncStop], nightId: String) -> [[String: Any]] 
     }
 }
 
-/// Whether a failed `syncNight` stops insert is sent once more without coordinates: only when
-/// a column other than a rank column is missing (the stop_coordinates migration) and the rows
-/// have coordinates. A missing rank column is never retried, so the insert fails instead of
-/// saving stops without their rank.
+/// The `stops` rows an Edit Night save inserts for its new stops, each with the `sort_order` of
+/// its slot on the timeline. Rank columns are always included; `planEditedStopSync` only puts
+/// stops that have both a bucket and a category_rank in `insert`, so every row carries its rank.
+func editedStopInsertRows(_ inserts: [StopWrite], nightId: String) -> [[String: Any]] {
+    inserts.map { stopRowBody($0.stop, nightId: nightId, sortOrder: $0.sortOrder, includeRanking: true) }
+}
+
+/// Whether a failed stops insert (`syncNight`, or new stops in `saveEditedStops`) is sent once
+/// more without coordinates: only when a column other than a rank column is missing (the
+/// stop_coordinates migration) and the rows have coordinates. A missing rank column is never
+/// retried, so the insert fails instead of saving stops without their rank.
 func retriesSyncStopsWithoutCoordinates(_ error: Error, rows: [[String: Any]]) -> Bool {
     guard (error as? SupabaseAPI.Err)?.isMissingColumn == true,
           !isMissingRankingColumn(error.localizedDescription) else { return false }
@@ -1874,7 +1881,9 @@ final class SupabaseAPI {
     }
 
     /// Writes the stops from an Edit Night save.
-    /// Stops that don't have a row yet are inserted with the same columns as `syncNight`.
+    /// Stops that don't have a row yet are inserted with the same columns as `syncNight`,
+    /// bucket and category_rank included. They are never saved without their rank: a failed
+    /// insert throws `EditedStopsFailedError`.
     /// Stops that already have a row keep that id (so photos stay attached) and get their
     /// time, highlight, name, and order patched. Stops the edit removed are deleted only
     /// after the inserts land, so a failed insert never leaves the night with fewer stops.
@@ -1887,31 +1896,25 @@ final class SupabaseAPI {
         let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id })
 
         if !plan.insert.isEmpty {
-            let rows = plan.insert.map {
-                stopRowBody($0.stop, nightId: nightId, sortOrder: $0.sortOrder, includeRanking: true)
-            }
+            // New stops always go with their rank. If the insert fails (rank columns included),
+            // it surfaces as EditedStopsFailedError; it is never retried without rank.
+            let rows = editedStopInsertRows(plan.insert, nightId: nightId)
             let groups = Dictionary(grouping: rows) { $0.keys.sorted().joined(separator: ",") }
             for key in groups.keys.sorted() {
                 let rows = groups[key] ?? []
                 do {
-                    _ = try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: rows)
-                } catch {
-                    // Before the stop_coordinates migration runs, retry without the coordinates.
-                    guard (error as? Err)?.isMissingColumn == true,
-                          rows.contains(where: { $0["latitude"] != nil }) else {
-                        throw EditedStopsFailedError(reason: error.localizedDescription)
-                    }
-                    let plain = rows.map { row -> [String: Any] in
-                        var copy = row
-                        copy.removeValue(forKey: "latitude")
-                        copy.removeValue(forKey: "longitude")
-                        return copy
-                    }
                     do {
-                        _ = try await writeWithRankingFallback("/rest/v1/stops", method: "POST", body: plain)
-                    } catch {
-                        throw EditedStopsFailedError(reason: error.localizedDescription)
+                        _ = try await call("/rest/v1/stops", method: "POST", body: rows,
+                                           prefer: "return=minimal")
+                    } catch let err where retriesSyncStopsWithoutCoordinates(err, rows: rows) {
+                        // Before the stop_coordinates migration runs: once more without
+                        // latitude/longitude only. The rank columns stay in the rows.
+                        _ = try await call("/rest/v1/stops", method: "POST",
+                                           body: stopRowsWithoutCoordinates(rows),
+                                           prefer: "return=minimal")
                     }
+                } catch {
+                    throw EditedStopsFailedError(reason: error.localizedDescription)
                 }
             }
             let logged = plan.insert.map { (name: $0.stop.name, placeId: nil as String?) }
@@ -3308,7 +3311,7 @@ extension SupabaseAPI {
         } catch Err.missingTable(_) {
             throw Err.api("Blocking isn't switched on yet.")
         } catch is Err {
-            throw Err.api("Couldn't load your blocked users. Try again.")
+            throw Err.api("Couldn't load the people you've blocked. Try again.")
         }
     }
 
@@ -3322,7 +3325,7 @@ extension SupabaseAPI {
         return ids
     }
 
-    /// The accounts the signed-in user has blocked, newest block first, for the Blocked users
+    /// The accounts the signed-in user has blocked, newest block first, for the Blocked people
     /// list. An account whose profile can't be read still gets a row, so it can be unblocked.
     func fetchBlockedUsers() async throws -> [SBProfile] {
         guard let uid = userId else { return [] }

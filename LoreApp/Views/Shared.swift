@@ -132,11 +132,15 @@ struct AppTextField: View {
     /// Wraps long typed text onto up to three lines instead of scrolling it sideways.
     /// The placeholder always wraps (see `WrappingPlaceholder`).
     var wraps: Bool = false
+    /// What VoiceOver calls the field (and what a screenshot page can caption it with).
+    /// Defaults to the placeholder.
+    var label: String? = nil
     @FocusState private var focused: Bool
     var body: some View {
-        // The title stays the field's VoiceOver label; the visible placeholder is drawn below.
+        // VoiceOver reads `label` (or the title); the visible placeholder is drawn below.
         TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
             .lineLimit(wraps ? 1...3 : 1...1)
+            .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
             // A vertical-axis field takes Return as a newline. This is still a one-line value,
             // so Return reads "Done" and dismisses the keyboard instead.
             .modifier(ReturnDismisses(enabled: wraps) { focused = false })
@@ -160,7 +164,7 @@ struct AppTextField: View {
             .padding(Theme.spaceMD)
             .background(Theme.surface)
             .cornerRadius(Theme.radiusMD)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
     }
 }
 
@@ -234,16 +238,19 @@ struct StepHeader: View {
             HStack {
                 if let onBack = onBack {
                     Button(action: onBack) {
+                        // 34pt circle, 44pt tap area (Apple's minimum).
                         Image(systemName: "arrow.left").foregroundColor(Theme.text)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Back")
-                } else { Spacer().frame(width: 34) }
+                } else { Spacer().frame(width: 44) }
                 Spacer()
                 if let onClose = onClose {
                     Button(action: onClose) {
                         Image(systemName: "xmark").foregroundColor(Theme.textSecondary)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Close")
                 }
@@ -305,4 +312,10 @@ struct ExampleTag: View {
             .clipShape(Capsule())
             .accessibilityLabel(FirstRunExamples.label)
     }
+}
+
+/// The accessibility label for an `AppTextField`: the explicit label when it has one, else the placeholder.
+func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> String {
+    let trimmed = label?.trimmingCharacters(in: .whitespaces) ?? ""
+    return trimmed.isEmpty ? placeholder : trimmed
 }

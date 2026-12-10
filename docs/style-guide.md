@@ -32,9 +32,10 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 | `text` | `#1A1614` | `#F3EEE6` | Primary text | Titles, body, field input. Also the app-wide default foreground (set in `LoreApp.swift`). As a fill it is the square add-stop button beside a place-search field, with a `background` glyph. |
 | `textSecondary` | `#6F675F` | `#A69C92` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tabs, neutral icons, "Cancel", help under a field. |
 | `border` | `#E3DBD1` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
+| `fieldBorder` | `#8F8882` | `#6A645F` | Field outline | The 1 pt outline of text fields. Darker than `border` so a field's edge is at least 3:1 against `surface` and `background` (WCAG 1.4.11). Cards and dividers keep `border`. |
 | `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
 | `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
-| `accentWash` | `#F8E6EA` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
+| `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
 | `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
 | `background` | `#F3EEE6` | `#12100E` | Page | Root shell, sheets, flows, login, and the morning debrief. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
 | `loved` | `#1F6B45` | `#8FCBAA` | Loved scores | The "Loved it" band only. Never a button, link, or icon that is not a score. |
@@ -508,7 +509,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `lock` | Scores still hidden (`ScoreUnlockHint`) |
 | `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
 | `flag` | Report |
-| `hand.raised` | Block, and the Blocked users list |
+| `hand.raised` | Block, and the Blocked people list |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 

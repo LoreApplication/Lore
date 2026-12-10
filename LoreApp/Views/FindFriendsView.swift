@@ -194,9 +194,9 @@ struct FindFriendsView: View {
     @ViewBuilder
     private var inviteSection: some View {
         HStack(spacing: 6) {
-            Image(systemName: "envelope.fill").font(.system(size: 12)).foregroundColor(Theme.accent)
+            Image(systemName: "envelope.fill").font(Theme.caption).foregroundColor(Theme.accent)
             Text("INVITE TO LORE")
-                .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             Spacer()
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 4)
@@ -206,15 +206,17 @@ struct FindFriendsView: View {
             Button(action: { invite(nil) }) {
                 HStack(spacing: 12) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.accent)
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 38, height: 38)
                         .background(Theme.accentWash).clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(canText ? "Text an invite" : "Share your invite")
-                            .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                         if let code = inviteCode {
                             Text("Invite code \(code)")
-                                .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
                     Spacer()
@@ -244,10 +246,10 @@ struct FindFriendsView: View {
                     .background(Theme.accentWash).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(contact.name)
-                        .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     if contact.name != contact.phone {
                         Text(contact.phone)
-                            .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -257,7 +259,7 @@ struct FindFriendsView: View {
                 } else {
                     Button(action: { invite(contact) }) {
                         Text(done ? "Invited" : "Invite")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(Theme.caption.weight(.semibold))
                             .foregroundColor(done ? Theme.textSecondary : Theme.accent)
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(done ? Theme.border : Theme.accentWash)
@@ -276,7 +278,7 @@ struct FindFriendsView: View {
     private func noteLine(for rowId: String) -> some View {
         if let note = inviteNote, note.rowId == rowId {
             Text(note.text)
-                .font(.system(size: 12.5))
+                .font(Theme.caption)
                 .foregroundColor(note.blocking ? Theme.accent : Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

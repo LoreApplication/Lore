@@ -177,7 +177,7 @@ struct NightRecapView: View {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
             score: model.eveningScores[eveningId],
-            dateLabel: formatDateLabel(ev?.date ?? ""),
+            dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
             photoURLs: photoURLs
         )

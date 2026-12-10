@@ -33,6 +33,8 @@ struct FeedPost: Identifiable {
     let when: String
     /// The night's own date ("Dec 5").
     var dateLabel: String? = nil
+    /// The same date with the year ("Dec 5, 2026"), for the share card.
+    var shareDateLabel: String? = nil
     let title: String
     let person: String
     let score: Double
@@ -93,7 +95,7 @@ extension SBNight {
         }
         return FeedPost(id: id, who: who, initials: initial,
                         avatarURL: users?.avatarUrl,
-                        when: timeAgo(createdAt), dateLabel: formatDateLabel(date),
+                        when: timeAgo(createdAt), dateLabel: formatDateLabel(date), shareDateLabel: formatShareCardDate(date),
                         title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,

@@ -233,11 +233,11 @@ struct CompareCardView: View {
             Text("Which was better?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, Theme.spaceMD)
+                .padding(.bottom, compact ? Theme.spaceSM : Theme.spaceMD)
             // The cards scroll when they don't both fit (large text); Undo / Skip / Too tough stay
             // under them, always in view.
             ScrollView {
-                VStack(spacing: Theme.spaceMD) {
+                VStack(spacing: compact ? Theme.spaceSM : Theme.spaceMD) {
                     ChoiceCardView(data: newCard, isNew: true, tag: newTag, minHeight: matchedHeight,
                                    compact: compact) { onChoose(true) }
                     if !compact {
@@ -264,7 +264,7 @@ struct CompareCardView: View {
             .font(Theme.caption)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
-            .padding(.top, Theme.spaceMD)
+            .padding(.top, compact ? Theme.spaceSM : Theme.spaceMD)
         }
     }
 
@@ -313,7 +313,7 @@ struct ChoiceCardView: View {
         // A button centers wrapped lines; each line starts at the left edge instead.
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceMD)
+        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))

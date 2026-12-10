@@ -19,7 +19,6 @@ struct SearchView: View {
     @State private var query = ""
     @State private var recapId: String? = nil
     @State private var detailSpot: Venue? = nil
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var q: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
@@ -105,27 +104,8 @@ struct SearchView: View {
     // MARK: Search field
 
     private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
-            TextField(SearchCopy.placeholder, text: $query)
-                // Theme.body at this view's text size: a plain `.font(Theme.body)` reaches the
-                // UIKit field at the standard size, so the placeholder didn't grow at XL.
-                .font(Theme.fieldBody(at: typeSize))
-                .foregroundColor(Theme.text)
-                .tint(Theme.accent)
-                .autocorrectionDisabled()
-            if !query.isEmpty {
-                Button(action: { query = "" }) {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
-                }
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(12)
-        .background(Theme.surface)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-        .cornerRadius(12)
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+        SearchField(query: $query)
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
     }
 
     // MARK: Sections
@@ -181,3 +161,53 @@ struct SearchView: View {
 }
 
 private struct IdS: Identifiable { let value: String; var id: String { value } }
+
+/// The search bar: magnifying glass, the field, and a clear button once something is typed.
+///
+/// The placeholder is SwiftUI Text drawn behind the field, not UIKit's own placeholder. UIKit drew
+/// its placeholder at the standard text size whatever font the field had, so at accessibility
+/// sizes it stayed tiny beside a large icon. As Text it follows the screen's text size and wraps,
+/// and the bar grows to fit it.
+struct SearchField: View {
+    @Binding var query: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
+            ZStack(alignment: .topLeading) {
+                if query.isEmpty {
+                    Text(SearchCopy.placeholder)
+                        .font(Theme.body)
+                        .foregroundColor(Color(uiColor: .placeholderText))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
+                }
+                // The title stays the field's VoiceOver label; the visible placeholder is the Text.
+                TextField(SearchCopy.placeholder, text: $query, prompt: Text(""))
+                    // Typed text at this view's text size: a plain `.font(Theme.body)` reaches
+                    // the UIKit field at the standard size.
+                    .font(Theme.fieldBody(at: typeSize))
+                    .foregroundColor(Theme.text)
+                    .tint(Theme.accent)
+                    .autocorrectionDisabled()
+                    .focused($focused)
+            }
+            // A tap on the placeholder's second line (below the field's own line) still focuses.
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
+            if !query.isEmpty {
+                Button(action: { query = "" }) {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                }
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(12)
+        .background(Theme.surface)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+        .cornerRadius(12)
+    }
+}

@@ -155,7 +155,7 @@ struct ReportSheet: View {
                 .lineLimit(3...6)
                 .padding(Theme.spaceMD)
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
             Text("Only the Lore team sees reports. \(sentenceHandle) isn't told.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

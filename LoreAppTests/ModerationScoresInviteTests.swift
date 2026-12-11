@@ -145,6 +145,20 @@ final class CommentModerationTests: XCTestCase {
         }
     }
 
+    /// XL review of #165: "alexandra_montgomery · 1h" wrapped and broke mid-word. The byline is
+    /// one line at every size now: as tall with a long name as with a short one, in a column
+    /// narrower than the name.
+    @MainActor
+    func testBylineStaysOneLineWithALongName() {
+        for size in [DynamicTypeSize.large, .accessibility3, .accessibility5] {
+            let short = XLLayoutProbe.fittingSize(CommentByline(name: "riley", when: "1h"), width: 200, size: size)
+            let long = XLLayoutProbe.fittingSize(CommentByline(name: "alexandra_montgomery_whitfield", when: "1h"),
+                                                 width: 200, size: size)
+            XCTAssertEqual(long.height, short.height, accuracy: 1, "\(size): the long name wrapped")
+            XCTAssertLessThanOrEqual(long.width, 201, "\(size): the byline is wider than its column")
+        }
+    }
+
     @MainActor
     func testPlaceholderIsUnchanged() {
         XCTAssertEqual(NightCommentsView.placeholder, "Add a comment…")

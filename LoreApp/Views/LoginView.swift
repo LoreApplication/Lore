@@ -63,11 +63,9 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Password")
+                        // Same box, outline and text size as the email field above it.
                         SecureField("", text: $password)
-                            .font(Theme.body)
-                            .padding(Theme.spaceMD)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                            .modifier(AppFieldBox())
                     }.padding(.bottom, Theme.spaceSM)
 
                     if mode == .signIn {
@@ -288,10 +286,7 @@ struct SetNewPasswordView: View {
             FieldLabel(label: label)
             SecureField("At least 6 characters", text: text)
                 .textContentType(.newPassword)
-                .font(Theme.body)
-                .padding(Theme.spaceMD)
-                .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                .modifier(AppFieldBox())
         }.padding(.bottom, 14)
     }
 

@@ -20,6 +20,8 @@ final class AppModel: ObservableObject {
     /// True once the signed-in user's nights have come back from the server. Until then (and
     /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
     @Published private(set) var libraryLoaded = false
+    /// True after a library load failed, until the next one starts. Drives the rank step's Try again.
+    @Published private(set) var libraryLoadFailed = false
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
     /// Ranking screens open now; see `rankingSessionStarted`.
@@ -92,6 +94,7 @@ final class AppModel: ObservableObject {
     func loadFromServer() {
         guard !didStartLoad, SupabaseAPI.shared.isLoggedIn else { return }
         didStartLoad = true
+        libraryLoadFailed = false
         let editsAtStart = localEditCount
         Task { @MainActor in
             do {
@@ -99,15 +102,38 @@ final class AppModel: ObservableObject {
                 self.finishLoad(lib, editsAtStart: editsAtStart)
             } catch {
                 self.didStartLoad = false
+                self.libraryLoadFailed = true
                 self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
             }
         }
     }
 
+    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`).
+    var rankGate: RankStepGate {
+        rankStepGate(libraryLoaded: libraryLoaded, loadInFlight: didStartLoad && !libraryLoaded,
+                     lastLoadFailed: libraryLoadFailed)
+    }
+
+    /// A ranking session for a new night, against the whole library. Nil until the library has
+    /// loaded: ranked against the empty list, the night was saved at rank 0, on top of the real #1.
+    func newNightRankSession(_ flow: FlowState) -> RankSession? {
+        guard rankGate == .rank else { return nil }
+        return RankSession(flow: flow, db: db)
+    }
+
+    /// The rank step calls this while it waits, and from Try again: starts a load if none has
+    /// loaded or is running. If one can't start (see `shouldRetryLibraryLoad`), it says so, so
+    /// the step offers Try again instead of waiting for good.
+    func loadLibraryForRanking() {
+        retryLoadIfNeeded()
+        if !libraryLoaded && !didStartLoad { libraryLoadFailed = true }
+    }
+
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
     /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
+    /// Internal (not private) so tests can apply a library without the network.
     @MainActor
-    private func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
+    func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
         switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
                                   rankingInProgress: rankingSessions > 0) {
         case .waitForRanking:

@@ -33,6 +33,12 @@ enum RankedCopies {
         map[source.lowercased()] = copy.lowercased()
         all = map
     }
+    /// Forgets every record. Log out and delete account call this: the next account to sign in
+    /// on this phone has its own rankings.
+    static func removeAll() {
+        UserDefaults.standard.removeObject(forKey: key)
+        RankedCopiesObserver.shared.changed()
+    }
     /// Drops the record, but only if it still points at `copy` (a later copy may have replaced it).
     static func forget(source: String, copy: String) {
         var map = all

@@ -361,6 +361,11 @@ final class ScreenSnapshotTests: XCTestCase {
     private static let blankAllowance: [String: (limit: Double, why: String)] = [
         "friend-profile-blocked": (0.65, "a blocked profile has no nights: the header and the blocked note, then nothing"),
         "login-error-wrong-password": (0.45, "the sign-in form is short; with the error line it ends just past 60% of the screen"),
+        "login-email-trailing-space": (0.5, "the sign-in form is short; without an error line it ends a little higher than login-error-wrong-password"),
+        "rank-wait-loading": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
+        "rank-wait-loading-rank-it-too": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
+        "rank-wait-failed": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
+        "rank-wait-failed-rank-it-too": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
     ]
 
     private static let blankByDesign: [String: String] = [
@@ -490,6 +495,37 @@ final class ScreenSnapshotTests: XCTestCase {
         let card = CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard, canUndo: session.canUndo,
                                    onChoose: { _ in })
         try snap("rank-compare", flowPage(rankStep(session, card)))
+    }
+
+    // MARK: The rank step before your nights load (#151, BB-6)
+
+    /// What the add flow draws on the rank step until the library has loaded: `RankWaitView`
+    /// with the gate `AppModel.rankGate` gives (`rankStepGate`, from LoreCore). A new night shows
+    /// the back arrow (back to its details); "Rank it too" opens straight on ranking, so it shows
+    /// the close button instead, as AddFlowView passes them.
+    private func rankWait(loading: Bool, rankItToo: Bool) throws -> some View {
+        let gate = rankStepGate(libraryLoaded: false, loadInFlight: loading, lastLoadFailed: !loading)
+        XCTAssertEqual(gate, loading ? .loading : .failed)
+        let tap: () -> Void = {}
+        let back: (() -> Void)? = rankItToo ? nil : tap
+        let close: (() -> Void)? = rankItToo ? tap : nil
+        return flowPage(RankWaitView(gate: gate, onRetry: tap, onBack: back, onClose: close))
+    }
+
+    func testRankWaitLoading() throws {
+        try snap("rank-wait-loading", rankWait(loading: true, rankItToo: false))
+    }
+
+    func testRankWaitFailed() throws {
+        try snap("rank-wait-failed", rankWait(loading: false, rankItToo: false))
+    }
+
+    func testRankWaitLoadingRankItToo() throws {
+        try snap("rank-wait-loading-rank-it-too", rankWait(loading: true, rankItToo: true))
+    }
+
+    func testRankWaitFailedRankItToo() throws {
+        try snap("rank-wait-failed-rank-it-too", rankWait(loading: false, rankItToo: true))
     }
 
     func testWhoWasThere() throws {
@@ -949,6 +985,245 @@ final class ScreenSnapshotTests: XCTestCase {
         model.fillBlockedForPreview(username: "riley")
         XCTAssertEqual(model.blockedText, "You blocked @riley.")
         try snap("friend-profile-blocked", NavigationStack { FriendProfileView(model: model) })
+    }
+
+    // MARK: Bug bash reshoots with fakes (BB-1 #147, BB-2 #146, BB-4 #148)
+
+    /// Session keys a fake sign-in or sign-up writes. Emptied for the test, then put back.
+    private static let sessionKeys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked"]
+
+    /// Runs `body` with every request answered by `handler` (the `SignUpStub` seam: nothing leaves
+    /// the simulator) and the session keys emptied, then puts the keys back. The stub stays up
+    /// through `body`, snapshots included, and a moment after, so background work a sign-in
+    /// starts (push refresh, error report flush) is answered by it too.
+    private func withFakeServer(_ handler: @escaping (SignUpStub.Seen) -> (Int, String),
+                                _ body: () async throws -> Void) async throws {
+        var saved: [String: Any] = [:]
+        for k in Self.sessionKeys {
+            saved[k] = UserDefaults.standard.object(forKey: k)
+            UserDefaults.standard.removeObject(forKey: k)
+        }
+        SignUpStub.start(handler)
+        func restore() {
+            SignUpStub.stop()
+            for k in Self.sessionKeys {
+                if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
+                else { UserDefaults.standard.removeObject(forKey: k) }
+            }
+        }
+        do {
+            try await body()
+            try await Task.sleep(nanoseconds: 500_000_000)
+        } catch {
+            restore()
+            throw error
+        }
+        restore()
+    }
+
+    /// The email in a request's JSON body, as sent.
+    nonisolated private static func sentEmail(_ r: SignUpStub.Seen) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: Data(r.body.utf8)) as? [String: Any] else { return nil }
+        return json["email"] as? String
+    }
+
+    /// Supabase Auth refuses an address with a trailing space (no API version header shape).
+    nonisolated private static let invalidEmailReply =
+        (400, #"{"code":400,"error_code":"email_address_invalid","msg":"Unable to validate email address: invalid format"}"#)
+
+    /// BB-1, first try: the connection drops after the login is made (at the invite step). Ben's
+    /// bug bash showed "Something went wrong." here; the form now says nothing was saved and to
+    /// tap Sign up again. The message is the one `AuthModel.signUp` returned from the fake server.
+    func testSignupRetryFirstTryFails() async throws {
+        let server = FakeSignUpServer()
+        server.redeemReply = (0, "")
+        try await withFakeServer({ server.handle($0) }) {
+            let auth = AuthModel()
+            let first = await auth.signUp(email: "dana@example.com", password: "hunter22", username: "dana",
+                                          phone: nil, inviteCode: "MAYA2345")
+            XCTAssertEqual(first, signUpUnfinishedMessage)
+            XCTAssertTrue(server.loginExists, "the login was made before the drop")
+            XCTAssertFalse(auth.isLoggedIn)
+            try snap("signup-retry-1-failed", LoginView(auth: auth, startMode: .signUp,
+                                                        previewEmail: "dana@example.com", previewUsername: "dana",
+                                                        previewPassword: "hunter22", previewInviteCode: "MAYA2345",
+                                                        previewError: first))
+        }
+    }
+
+    /// BB-1, the retry: Sign up again with the same details finishes the half-made account
+    /// (signs in to the login, redeems the invite, inserts the profile) and the app opens signed
+    /// in. LoreApp then shows RootView, which opens onboarding on a first run; RootView itself
+    /// starts server loads, so its onboarding cover is drawn directly here.
+    func testSignupRetrySucceeds() async throws {
+        let server = FakeSignUpServer()
+        server.redeemReply = (0, "")
+        try await withFakeServer({ server.handle($0) }) {
+            let auth = AuthModel()
+            _ = await auth.signUp(email: "dana@example.com", password: "hunter22", username: "dana",
+                                  phone: nil, inviteCode: "MAYA2345")
+            server.redeemReply = nil
+            let second = await auth.signUp(email: "dana@example.com", password: "hunter22", username: "dana",
+                                           phone: nil, inviteCode: "MAYA2345")
+            XCTAssertNil(second, "the retry finishes the account (Ben saw 'Something went wrong.')")
+            XCTAssertTrue(auth.isLoggedIn)
+            XCTAssertEqual(auth.currentUsername, "dana")
+            XCTAssertEqual(server.profileUsername, "dana")
+            try snap("signup-retry-2-next", OnboardingView(isPresented: .constant(true)))
+        }
+    }
+
+    /// BB-1, relaunch: a session stored by the old bug (a login with no profile) is signed out at
+    /// launch (`signOutIfSignUpUnfinished`), and the login screen opens on the sign-up form with
+    /// how to finish. Ben's bug bash opened onboarding in a profile-less account instead.
+    func testSignupRelaunchUnfinished() async throws {
+        let server = FakeSignUpServer()
+        server.loginExists = true   // and no profile row
+        try await withFakeServer({ server.handle($0) }) {
+            UserDefaults.standard.set("old-access", forKey: "sb.access")
+            UserDefaults.standard.set("old-refresh", forKey: "sb.refresh")
+            UserDefaults.standard.set(FakeSignUpServer.uid, forKey: "sb.uid")
+            UserDefaults.standard.set("dana", forKey: "sb.username")
+            let auth = AuthModel()
+            XCTAssertTrue(auth.isLoggedIn, "the stored session opens signed in until the check runs")
+            await auth.signOutIfSignUpUnfinished()
+            XCTAssertFalse(auth.isLoggedIn)
+            let notice = try XCTUnwrap(auth.signUpNotice)
+            XCTAssertEqual(notice, unfinishedSignUpNotice)
+            // LoginView takes the notice on appear (and clears it), so each drawing gets its own
+            // AuthModel holding the notice the launch check left.
+            try snap("signup-relaunch-unfinished", LaunchLogin(notice: notice))
+        }
+    }
+
+    /// LoginView as LoreApp shows it once signed out, with the AuthModel's sign-up notice set.
+    private struct LaunchLogin: View {
+        @StateObject private var auth: AuthModel
+        init(notice: String) {
+            _auth = StateObject(wrappedValue: {
+                let auth = AuthModel()
+                auth.signUpNotice = notice
+                return auth
+            }())
+        }
+        var body: some View { LoginView(auth: auth) }
+    }
+
+    /// Emails the fake Auth received, in order (the stub answers off the main thread).
+    private final class SentEmails: @unchecked Sendable {
+        private let lock = NSLock()
+        private var emails: [String] = []
+        func add(_ email: String) { lock.withLock { emails.append(email) } }
+        var all: [String] { lock.withLock { emails } }
+    }
+
+    /// BB-2: "maya.f@email.com " (QuickType's trailing space) logs in. The fake Auth refuses an
+    /// untrimmed address as Supabase does; the app sends it trimmed, so there is no error.
+    func testLoginEmailTrailingSpace() async throws {
+        let typed = "maya.f@email.com "
+        let sent = SentEmails()
+        try await withFakeServer({ r in
+            switch (r.method, r.path) {
+            case ("POST", "/auth/v1/token"):
+                let email = Self.sentEmail(r) ?? ""
+                sent.add(email)
+                guard email == "maya.f@email.com" else { return Self.invalidEmailReply }
+                return (200, FakeSignUpServer.session)
+            case ("GET", "/rest/v1/users"):
+                return (200, #"[{"username":"maya_f"}]"#)
+            default:
+                return (404, #"{"message":"no route"}"#)
+            }
+        }) {
+            let auth = AuthModel()
+            let error = await auth.signIn(email: typed, password: "hunter22")
+            XCTAssertNil(error)
+            XCTAssertEqual(sent.all, ["maya.f@email.com"])
+            XCTAssertTrue(auth.isLoggedIn)
+            try snap("login-email-trailing-space", LoginView(auth: AuthModel(), previewEmail: typed,
+                                                             previewPassword: "hunter22", previewError: error))
+        }
+    }
+
+    /// BB-2 on the sign-up form: the same address with its trailing space signs up, no error.
+    func testSignupEmailTrailingSpace() async throws {
+        let typed = "maya.f@email.com "
+        let server = FakeSignUpServer()
+        let sent = SentEmails()
+        try await withFakeServer({ r in
+            if r.method == "POST", r.path == "/auth/v1/signup" || r.path == "/auth/v1/token" {
+                let email = Self.sentEmail(r) ?? ""
+                sent.add(email)
+                if email != "maya.f@email.com" { return Self.invalidEmailReply }
+            }
+            return server.handle(r)
+        }) {
+            let auth = AuthModel()
+            let error = await auth.signUp(email: typed, password: "hunter22", username: "maya_f",
+                                          phone: nil, inviteCode: "SAM12345")
+            XCTAssertNil(error)
+            XCTAssertEqual(sent.all, ["maya.f@email.com"])
+            XCTAssertTrue(auth.isLoggedIn)
+            try snap("signup-email-trailing-space", LoginView(auth: AuthModel(), startMode: .signUp,
+                                                              previewEmail: typed, previewUsername: "maya_f",
+                                                              previewPassword: "hunter22",
+                                                              previewInviteCode: "SAM12345", previewError: error))
+        }
+    }
+
+    /// A `public_profiles` stand-in that answers `username=ilike.<pattern>` as Postgres does:
+    /// `*` (PostgREST's `%`) and `%` match any run, `_` any one character, `\` escapes the next.
+    nonisolated private static func ilikeMatches(_ filter: String, _ username: String) -> Bool {
+        guard filter.hasPrefix("ilike.") else { return false }
+        var regex = "^"
+        var escaped = false
+        for ch in filter.dropFirst("ilike.".count) {
+            if escaped { regex += NSRegularExpression.escapedPattern(for: String(ch)); escaped = false; continue }
+            switch ch {
+            case "\\": escaped = true
+            case "*", "%": regex += ".*"
+            case "_": regex += "."
+            default: regex += NSRegularExpression.escapedPattern(for: String(ch))
+            }
+        }
+        regex += "$"
+        return username.range(of: regex, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// BB-4: searching "a_" found anyone with an "a" and one more letter (`_` was a wildcard).
+    /// Against a fake search of Maya, Jordan and Sam it now finds no one, and Find Friends shows
+    /// its no-results state. The results drawn are what `searchUsers("a_")` returned.
+    func testFriendSearchUnderscore() async throws {
+        let people = [("u1", "maya", "Maya"), ("u2", "jordan", "Jordan"), ("u3", "sam", "Sam")]
+        func handle(_ r: SignUpStub.Seen) -> (Int, String) {
+            guard r.method == "GET", r.path == "/rest/v1/public_profiles" else { return (404, #"{"message":"no route"}"#) }
+            let raw = r.query.split(separator: "&").first { $0.hasPrefix("username=") }
+                .map { String($0.dropFirst("username=".count)) } ?? ""
+            let filter = raw.removingPercentEncoding ?? raw
+            let rows = people.filter { Self.ilikeMatches(filter, $0.1) }
+                .map { #"{"id":"\#($0.0)","username":"\#($0.1)","display_name":"\#($0.2)","avatar_url":null}"# }
+            return (200, "[" + rows.joined(separator: ",") + "]")
+        }
+        // The fake is a fair ILIKE: the old unescaped pattern finds all three.
+        XCTAssertEqual(people.filter { Self.ilikeMatches("ilike.*a_*", $0.1) }.count, 3)
+        try await withFakeServer(handle) {
+            UserDefaults.standard.set("access", forKey: "sb.access")
+            UserDefaults.standard.set("11111111-1111-4111-8111-111111111111", forKey: "sb.uid")
+            let am = try await SupabaseAPI.shared.searchUsers("am")
+            XCTAssertEqual(am.map(\.username), ["sam"])
+            let results = try await SupabaseAPI.shared.searchUsers("a_")
+            XCTAssertEqual(results.map(\.username), [])
+            try snap("friend-search-no-match", NavigationStack {
+                FindFriendsView(previewQuery: "a_", previewResults: results)
+                    .navigationTitle("Find Friends")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") {}.foregroundColor(Theme.accent)
+                        }
+                    }
+            })
+        }
     }
 
     func testDeleteAccount() throws {

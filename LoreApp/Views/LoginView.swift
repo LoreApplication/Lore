@@ -48,10 +48,8 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if mode == .signUp {
@@ -67,15 +65,12 @@ struct LoginView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username, singleLine: true)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
+                            AppTextField(placeholder: "yourname", text: $username, singleLine: true, input: .username)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Phone (optional)")
-                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true)
-                                .keyboardType(.phonePad)
+                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true, input: .phone)
                         }.padding(.bottom, 14)
                     }
 
@@ -217,10 +212,8 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if let error = error {

@@ -275,7 +275,7 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `StatCard(icon:label:value:sub:accent:)` | Profile stat tile (`ProfileView.swift`). The value is `display`. |
 | `NightCard(ev:rank:score:db:fresh:)` | A ranked night row. Optional `bucket`, `showScore`, `photoURLs`, and `tagged`. |
 | `FlowChips(stopIds:db:)` | A night's stops as a wrapping row of `Chip`s (`NightsView.swift`) |
-| `ItineraryLine(stops:)` | One itinerary sentence: start time, the stops joined by arrows, and the highlight (`FeedView.swift`) |
+| `ItineraryLine(stops:)` | The night's route: start time, the stops joined by arrows, and the highlight. Flows stop by stop (`RouteFlow`): an arrow leads a wrapped row, the dot before the highlight drops at a wrap (`FeedView.swift`) |
 | `TimelineSection(stops:)` | Editable stop list on a time rail (`TimelineSection.swift`) |
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
 | `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
@@ -444,7 +444,8 @@ VStack(spacing: Theme.spaceSM) {
 - The icon is `border`. It is decoration, not a call to action.
 - One sentence: what is missing, then what to do about it.
 - End of a list: a single `caption` sentence in `textSecondary`, "You're all caught up."
-- Never show made-up people or nights. With nothing real to show, show the empty state.
+- Never show made-up people or nights as if they were real. With nothing real to show, show the empty state.
+- First-run screens (Nights, Spots, the feed while following nobody) may add one static example under the empty state, so a new user sees where things will go. It is visibly labeled "Example" (`ExampleTag`, or a caption that starts with "Example"), it comes from `FirstRunExamples` in LoreCore (real New York places, never from the server), it can't be tapped into or saved, and its score pill shows the band label, never a number.
 - A missing value inside a layout is an em dash, "—", never "N/A" or 0.
 - If a section has nothing to show and nothing to ask, render nothing (`SuggestedRow` returns `EmptyView()`).
 

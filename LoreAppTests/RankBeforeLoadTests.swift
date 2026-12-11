@@ -89,6 +89,9 @@ final class RankBeforeLoadTests: XCTestCase {
 
     /// Edit Night's server writes go nowhere.
     private final class FakeServer: EditNightServer {
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { [] }
         func updateNight(id: String, title: String, person: String, date: String) async throws {}
         func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
         func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {}

@@ -859,8 +859,8 @@ final class SupabaseAPI {
             if code == "user_already_exists" || code == "email_exists" { return true }
             return message.localizedCaseInsensitiveContains("already registered")
                 || message.localizedCaseInsensitiveContains("already been registered")
-                // #146 rewrites Auth's "User already registered" into this sentence before it
-                // gets here (preview merge of #146 + #147: keeps the old-server fallback working).
+                // `errorMessage` rewrites Auth's "User already registered" into this sentence
+                // before it gets here, so servers that send no code are still recognised.
                 || message.localizedCaseInsensitiveContains("already an account with that email")
         }
         /// A unique constraint said no (23505): on the users insert, the username was taken
@@ -876,7 +876,8 @@ final class SupabaseAPI {
 
     // MARK: HTTP
 
-    private func makeURL(_ path: String, params: [String: String] = [:]) -> URL {
+    /// Internal, not private, so tests can check the query strings it builds.
+    func makeURL(_ path: String, params: [String: String] = [:]) -> URL {
         var c = URLComponents(string: base + path)!
         var items = c.queryItems ?? []
         items += params.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -888,14 +889,27 @@ final class SupabaseAPI {
         return c.url!
     }
 
-    /// Characters a query name or value may carry as they are. `URLComponents.queryItems`
-    /// leaves "+" alone, which PostgREST reads as a space, so "+", "&", "=", ";" and "#" are
-    /// always percent-encoded here. PostgREST's own punctuation (`.`, `*`, `,`, `(`, `)`, `:`)
-    /// stays readable; the server decodes either form the same way.
-    private static let queryValueAllowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&=;#"))
+    /// The bytes a query name or value may carry as they are: `CharacterSet.urlQueryAllowed`
+    /// without "&", "=", "+" and ";". Compared with the `URLComponents.queryItems` setter used
+    /// before, which already encoded "&", "=" and "#", only "+" and ";" change: PostgREST and
+    /// GoTrue read a bare "+" as a space and split on a bare ";", so they go as %2B and %3B.
+    /// PostgREST's own punctuation (`.`, `*`, `,`, `(`, `)`, `:`, `!`) stays readable.
+    private static let queryValueAllowed = Set(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~!$'()*,/:?@".utf8)
 
+    /// Percent-encodes every UTF-8 byte outside `queryValueAllowed` (uppercase hex, as
+    /// `addingPercentEncoding` does). Total: there is no unencoded fallback.
     static func queryEncoded(_ text: String) -> String {
-        text.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? text
+        var out = ""
+        out.reserveCapacity(text.utf8.count)
+        for byte in text.utf8 {
+            if queryValueAllowed.contains(byte) {
+                out.unicodeScalars.append(Unicode.Scalar(byte))
+            } else {
+                out += String(format: "%%%02X", byte)
+            }
+        }
+        return out
     }
 
     /// `bearer` sends that token instead of the stored session's (the password-reset session).
@@ -1533,6 +1547,30 @@ final class SupabaseAPI {
         guard SupabaseAPI.isUUID(nightId) else { return [] }
         let data = try await call("/rest/v1/rpc/compare_night", method: "POST", body: ["p_night_id": nightId])
         return try decode([SBCompareRow].self, data)
+    }
+
+    /// Whether your night is "Only me" (#132's `nights.visibility`). Nil when it can't tell:
+    /// a local-only id, no answer, or a database without the column yet (before #132).
+    func nightIsPrivate(nightId: String) async -> Bool? {
+        guard SupabaseAPI.isUUID(nightId),
+              let data = try? await call("/rest/v1/nights", params: ["id": "eq.\(nightId)", "select": "visibility"]),
+              let rows = try? decode([SBNightVisibility].self, data),
+              let row = rows.first else { return nil }
+        return row.isPrivate
+    }
+
+    /// Switches your night between "Only me" and public: `PATCH nights?id=eq.<id>` with
+    /// `{"visibility": ...}`, the switch #132 documents. Only the owner's row changes; if none
+    /// did (not yours, or gone), it throws.
+    func setNightPrivate(nightId: String, _ isPrivate: Bool) async throws {
+        let data = try await call("/rest/v1/nights", method: "PATCH",
+                                  params: ["id": "eq.\(nightId)", "select": "visibility"],
+                                  body: ["visibility": isPrivate ? "private" : "public"],
+                                  prefer: "return=representation")
+        let rows = try decode([SBNightVisibility].self, data)
+        guard rows.first?.isPrivate == isPrivate else {
+            throw Err.api("Couldn't change who can see this night. Try again.")
+        }
     }
 
     /// Tags friends on the whole night after it's saved ("Who was there?" after the reveal).
@@ -3745,10 +3783,18 @@ extension SupabaseAPI {
     }
 }
 
+/// `nights?select=visibility`: "public" or "private" (#132).
+struct SBNightVisibility: Decodable, Equatable {
+    let visibility: String
+    var isPrivate: Bool { visibility == "private" }
+}
+
 /// One row of `compare_night(p_night_id)`.
 struct SBCompareRow: Decodable, Equatable {
-    let userId: String
-    let username: String
+    /// Nil for someone whose own copy of the night is private (`status` "private"): the server
+    /// sends no id, name, avatar, night, bucket or rank for them.
+    let userId: String?
+    let username: String?
     let displayName: String?
     let avatarUrl: String?
     /// The night this person ranked (the owner's, or their linked copy). Nil for a tagged
@@ -3757,8 +3803,11 @@ struct SBCompareRow: Decodable, Equatable {
     let bucket: String?
     let rankIndex: Int?
     let isOwner: Bool
+    /// "owner", "ranked", "not_ranked" or "private" (20261210150000). Nil from the server
+    /// before that migration.
+    let status: String?
     enum CodingKeys: String, CodingKey {
-        case username, bucket
+        case username, bucket, status
         case userId = "user_id"
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
@@ -3767,28 +3816,49 @@ struct SBCompareRow: Decodable, Equatable {
         case isOwner = "is_owner"
     }
 
-    var shownName: String {
-        if let d = displayName, !d.isEmpty { return d }
-        return username
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decodeIfPresent(String.self, forKey: .userId)
+        username = try c.decodeIfPresent(String.self, forKey: .username)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        nightId = try c.decodeIfPresent(String.self, forKey: .nightId)
+        bucket = try c.decodeIfPresent(String.self, forKey: .bucket)
+        rankIndex = try c.decodeIfPresent(Int.self, forKey: .rankIndex)
+        isOwner = try c.decodeIfPresent(Bool.self, forKey: .isOwner) ?? false
+        status = try c.decodeIfPresent(String.self, forKey: .status)
     }
 
-    /// False for a tagged friend who hasn't ranked the night yet (no night id).
-    var hasRanked: Bool { nightId != nil }
+    var shownName: String {
+        if let d = displayName, !d.isEmpty { return d }
+        return username ?? ""
+    }
+
+    /// Someone who was there whose own copy is private: shown as "Someone else who was there".
+    var isAnonymous: Bool { status == "private" || (userId?.isEmpty ?? true) }
+
+    /// False for a tagged friend who hasn't ranked the night yet (no night id), and for an
+    /// anonymous row.
+    var hasRanked: Bool { nightId != nil && !isAnonymous }
 }
 
-/// One person's row as `compareSides` takes it.
-typealias CompareSideRow = (userId: String, name: String, rankIndex: Int?, bucket: String?)
+/// One person's row as `compareSides` takes it. A nil user id is an anonymous row.
+typealias CompareSideRow = (userId: String?, name: String, rankIndex: Int?, bucket: String?)
 
 /// `compare_night`'s rows for `compareSides`. A row that hasn't ranked yet has no place and no
 /// bucket, whatever else it says. If one person has both kinds of row, the ranked one is used.
+/// An anonymous row keeps nothing but its place in the list.
 func compareSideRows(_ rows: [SBCompareRow]) -> [CompareSideRow] {
-    let ranked = Set(rows.filter(\.hasRanked).map { $0.userId.lowercased() })
+    let ranked = Set(rows.filter(\.hasRanked).compactMap { $0.userId?.lowercased() })
     return rows.compactMap { r -> CompareSideRow? in
-        guard r.hasRanked else {
-            if ranked.contains(r.userId.lowercased()) { return nil }
-            return (userId: r.userId, name: r.shownName, rankIndex: nil, bucket: nil)
+        guard !r.isAnonymous, let userId = r.userId else {
+            return (userId: nil, name: "", rankIndex: nil, bucket: nil)
         }
-        return (userId: r.userId, name: r.shownName, rankIndex: r.rankIndex, bucket: r.bucket)
+        guard r.hasRanked else {
+            if ranked.contains(userId.lowercased()) { return nil }
+            return (userId: userId, name: r.shownName, rankIndex: nil, bucket: nil)
+        }
+        return (userId: userId, name: r.shownName, rankIndex: r.rankIndex, bucket: r.bucket)
     }
 }
 
@@ -3796,7 +3866,17 @@ func compareSideRows(_ rows: [SBCompareRow]) -> [CompareSideRow] {
 /// with no night id means you were tagged but haven't ranked it yet: not a copy.
 func myRankedCopyId(in rows: [SBCompareRow], me: String?) -> String? {
     guard let me = me?.lowercased() else { return nil }
-    return rows.first { !$0.isOwner && $0.userId.lowercased() == me && $0.hasRanked }?.nightId
+    return rows.first { !$0.isOwner && $0.userId?.lowercased() == me && $0.hasRanked }?.nightId
+}
+
+/// For "Make yours public?" on your own copy: other tagged friends whose copies you can see
+/// (not you, not the night's owner), and friends whose copies are private (anonymous rows).
+func shareNudgeCounts(in rows: [SBCompareRow], me: String?) -> (othersShared: Int, othersPrivate: Int) {
+    let me = me?.lowercased()
+    let shared = Set(rows.filter { !$0.isOwner && $0.hasRanked }
+        .compactMap { $0.userId?.lowercased() }
+        .filter { $0 != me })
+    return (shared.count, rows.filter(\.isAnonymous).count)
 }
 // MARK: - Badges
 

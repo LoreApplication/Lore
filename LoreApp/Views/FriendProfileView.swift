@@ -318,6 +318,12 @@ final class FriendProfileModel: ObservableObject {
         }
         do {
             let loaded = try await SupabaseAPI.shared.fetchFriendProfile(userId: userId)
+            // Blocked while the profile was loading (from a night's menu, or another device's
+            // list arriving): stay blocked rather than show the profile that came back.
+            if blocked || BlockList.shared.contains(userId) {
+                showBlocked()
+                return
+            }
             profile = loaded
             username = loaded.username
             displayName = loaded.displayName
@@ -348,6 +354,8 @@ final class FriendProfileModel: ObservableObject {
         hasMore = false
         loadFailed = false
         loading = false
+        // A follow or unblock failure from before the block no longer applies.
+        actionError = nil
     }
 
     /// The block list changed while this page is open: blocked from a night's menu here, or

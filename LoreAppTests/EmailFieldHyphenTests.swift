@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import LoreCore
 @testable import LoreApp
 
 /// Regression test for preview round 10 (login-error-wrong-password-xl, signup-retry-1-failed-xl):

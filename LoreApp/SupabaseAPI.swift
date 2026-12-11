@@ -1340,12 +1340,17 @@ final class SupabaseAPI {
 
     /// Sets the new password with the reset session, then signs in with it, replacing any
     /// stored session. If the password can't be set, the stored session is left as it was.
-    func setNewPassword(_ password: String) async throws {
+    /// `willSignIn` runs once the password is set, with the reset account's id, while the stored
+    /// session is still the old one: AuthModel ends the old account there when the link was for
+    /// another account (removing this phone's push token needs the old session).
+    func setNewPassword(_ password: String,
+                        willSignIn: @MainActor (_ userId: String) -> Void = { _ in }) async throws {
         guard let r = recovery else {
             throw Err.api("That reset link has expired. Ask for a new one.")
         }
         _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password], bearer: r.access)
         recovery = nil
+        await willSignIn(r.uid)
         try await finishSignIn(SBAuthResponse(accessToken: r.access, refreshToken: r.refresh,
                                               user: SBUser(id: r.uid)), email: "")
     }

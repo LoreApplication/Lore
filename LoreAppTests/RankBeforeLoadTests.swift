@@ -92,7 +92,11 @@ final class RankBeforeLoadTests: XCTestCase {
         func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                        bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
                        taggedFromNightId: String?) async throws -> [String] { [] }
-        func updateNight(id: String, title: String, person: String, date: String) async throws {}
+        /// Runs when Edit Night's write reaches the server: a test can sign out there.
+        var onUpdateNight: () -> Void = {}
+        func updateNight(id: String, title: String, person: String, date: String) async throws {
+            onUpdateNight()
+        }
         func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
         func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {}
         func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {}
@@ -104,10 +108,11 @@ final class RankBeforeLoadTests: XCTestCase {
     /// A model whose launch load came back after a local change (an Edit Night save of "n9"), so
     /// `finishLoad` kept the local database (`.keepLocal`). `server` is what the server has.
     @MainActor
-    private func modelWithKeptLocalLoad(server: AppDatabase) -> AppModel {
+    private func modelWithKeptLocalLoad(server: AppDatabase,
+                                        editServer: FakeServer = FakeServer()) -> AppModel {
         let model = AppModel()
         model.isSignedIn = { false }
-        model.editNightServer = FakeServer()
+        model.editNightServer = editServer
         var local = emptyDatabase()
         local.evenings["n9"] = Evening(id: "n9", title: "Tacos", person: "P", date: "2026-12-02", stopIds: [])
         model.db = local
@@ -175,5 +180,74 @@ final class RankBeforeLoadTests: XCTestCase {
         XCTAssertEqual(model.rankGate, .loading)
         await model.libraryLoadTask?.value
         XCTAssertEqual(model.rankGate, .rank)
+    }
+
+    // MARK: The account changes while Try again's load runs (BB-12, from #162)
+
+    private let accountA = "11111111-1111-4111-8111-111111111111"
+    private let accountB = "22222222-2222-4222-8222-222222222222"
+
+    /// Signs in as `uid` (stored session only, no network) and returns what puts the phone back.
+    private func signIn(as uid: String) -> () -> Void {
+        let keys = ["sb.access", "sb.uid"]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        UserDefaults.standard.set("access-a", forKey: "sb.access")
+        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        return {
+            for (k, v) in zip(keys, saved) {
+                if let v { UserDefaults.standard.set(v, forKey: k) }
+                else { UserDefaults.standard.removeObject(forKey: k) }
+            }
+        }
+    }
+
+    /// Regression: Try again's reload is account A's. A logs out and B signs in while the fetch
+    /// is out, so the reply is A's library. It must not land: `finishLoad` has to be told which
+    /// account the load started for, or it checks against B, who is signed in now.
+    @MainActor
+    func testTryAgainLoadThatOutlivesItsAccountChangesNothing() async {
+        let restore = signIn(as: accountA)
+        defer { restore() }
+        let model = modelWithKeptLocalLoad(server: library())
+        model.isSignedIn = { true }
+        let aLibrary = library()
+        let nextAccount = accountB
+        model.fetchLibrary = {
+            UserDefaults.standard.set(nextAccount, forKey: "sb.uid")
+            return MyLibrary(db: aLibrary, rankingColumnsAvailable: true)
+        }
+
+        model.loadLibraryForRanking()
+        await model.libraryLoadTask?.value
+
+        XCTAssertFalse(model.serverLibraryApplied)
+        XCTAssertEqual(Set(model.db.evenings.keys), ["n9"], "account A's library never lands")
+        XCTAssertNil(model.newNightRankSession(newNight()))
+    }
+
+    /// Try again waits for queued writes before it fetches. If A signs out while they run, it
+    /// doesn't fetch at all: the fetch would go out under B's session.
+    @MainActor
+    func testTryAgainDoesNotFetchWhenTheAccountChangedDuringQueuedWrites() async {
+        let restore = signIn(as: accountA)
+        defer { restore() }
+        let editServer = FakeServer()
+        let nextAccount = accountB
+        editServer.onUpdateNight = { UserDefaults.standard.set(nextAccount, forKey: "sb.uid") }
+        let model = modelWithKeptLocalLoad(server: library(), editServer: editServer)
+        model.isSignedIn = { true }
+        var fetches = 0
+        let aLibrary = library()
+        model.fetchLibrary = {
+            fetches += 1
+            return MyLibrary(db: aLibrary, rankingColumnsAvailable: true)
+        }
+
+        model.loadLibraryForRanking()
+        await model.libraryLoadTask?.value
+
+        XCTAssertEqual(fetches, 0, "no fetch after the account changed")
+        XCTAssertFalse(model.serverLibraryApplied)
+        XCTAssertEqual(Set(model.db.evenings.keys), ["n9"])
     }
 }

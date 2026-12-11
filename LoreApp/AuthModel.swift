@@ -1,5 +1,16 @@
 import Foundation
 
+/// The sentence a login, sign-up, password or delete-account screen shows for a failure. Pure, so
+/// it can be tested. Auth's own sentences (`SupabaseAPI.errorMessage`, BB-2) and the app's
+/// (`DeleteAccountError`, sign-up messages) show as they are; offline is "No connection. Try again.";
+/// anything raw ("HTTP 503", JSON, a decode error) is `fallback`.
+func authFailureMessage(_ error: Error, fallback: String) -> String {
+    if let e = error as? URLError { return e.code == .cancelled ? fallback : "No connection. Try again." }
+    if let e = error as? DeleteAccountError { return e.localizedDescription }
+    if let e = error as? SupabaseAPI.Err, let text = e.errorDescription, isPlainSentence(text) { return text }
+    return fallback
+}
+
 final class AuthModel: ObservableObject {
     @Published var isLoggedIn: Bool = false
     @Published var currentUsername: String = ""
@@ -31,7 +42,7 @@ final class AuthModel: ObservableObject {
             // Logging out or deleting the account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return authFailureMessage(error, fallback: "Couldn't create your account. Try again.") }
     }
 
     @MainActor
@@ -45,7 +56,7 @@ final class AuthModel: ObservableObject {
             // Logging out or deleting the account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
     }
 
     /// True while a password-reset link has opened the app and the new password isn't set yet.
@@ -57,7 +68,7 @@ final class AuthModel: ObservableObject {
         do {
             try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.") }
     }
 
     /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
@@ -141,7 +152,7 @@ final class AuthModel: ObservableObject {
                 isLoggedIn = false
                 currentUsername = ""
             }
-            return error.localizedDescription
+            return authFailureMessage(error, fallback: "Couldn't set your new password. Try again.")
         }
     }
 
@@ -207,7 +218,7 @@ final class AuthModel: ObservableObject {
         do {
             try await SupabaseAPI.shared.deleteAccount()
         } catch {
-            return error.localizedDescription
+            return authFailureMessage(error, fallback: "Couldn't delete your account. Try again.")
         }
 
         // The account no longer exists. Nothing below can fail, so the phone is never left

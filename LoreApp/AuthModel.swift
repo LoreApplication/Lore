@@ -7,6 +7,9 @@ final class AuthModel: ObservableObject {
     @Published var pendingInviteCode: String = ""
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
+    /// Set when a stored session turned out to have no profile (a sign-up that stopped
+    /// partway). LoginView shows it on the sign-up form, once.
+    @Published var signUpNotice: String? = nil
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
@@ -20,11 +23,12 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signUp(email: email, password: password,
                                                 username: username, phone: phone,
                                                 inviteCode: inviteCode)
-            currentUsername = username
+            // A sign-up that found an already complete account signs in to it, under its own name.
+            currentUsername = SupabaseAPI.shared.storedUsername ?? username
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
+            // Logging out or deleting the account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
@@ -38,7 +42,7 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
+            // Logging out or deleting the account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
@@ -112,17 +116,54 @@ final class AuthModel: ObservableObject {
         }
     }
 
+    /// At launch. A stored session whose account has no `users` row was left by a sign-up that
+    /// stopped partway (before the fix that stores the session only once the profile exists).
+    /// Opening the app with it shows a broken, profile-less account, so sign out instead and
+    /// ask for the same email and password on the sign-up form, which finishes the account.
+    /// Does nothing when the check can't tell (offline, server trouble).
+    @MainActor
+    func signOutIfSignUpUnfinished() async {
+        guard isLoggedIn, let uid = SupabaseAPI.shared.userId,
+              await SupabaseAPI.shared.storedSessionHasProfile() == false,
+              // Still the same account (a refresh may have changed the token, not the user).
+              isLoggedIn, SupabaseAPI.shared.userId == uid,
+              let token = SupabaseAPI.shared.accessToken else { return }
+        signUpNotice = unfinishedSignUpNotice
+        logOut()
+        await SupabaseAPI.shared.revokeSession(token)
+    }
+
     @MainActor
     func logOut() {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // The reminder is about this account's night.
-        LastNightReminderScheduler.cancel()
-        // The photo cache is large now; don't leave this account's photos for the next person.
-        URLCache.shared.removeAllCachedResponses()
+        // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
+        // dropped with the rest of this account's data, and a pass still running stops.
+        clearThisPhonesAccountData()
         isLoggedIn = false
         currentUsername = ""
+    }
+
+    /// What this phone keeps for the signed-in account that the next person to sign in here must
+    /// not get. Log out and delete account both run it, after the session is cleared, so the two
+    /// can't drift apart again.
+    @MainActor
+    private func clearThisPhonesAccountData() {
+        // Photos still waiting to upload, and their files on disk. An upload pass that is still
+        // running checks the queue before each request, so it sends nothing more.
+        StopPhotoUploads.shared.removeAll()
+        // Visit detection, and a detected visit waiting for the morning debrief (it names this
+        // account's place).
+        LocationManager.shared.stopMonitoring()
+        LocationManager.shared.clearPending()
+        // This account's rankings of nights friends tagged it in (Compare with friends).
+        RankedCopies.removeAll()
+        // An "Out last night?" reminder waiting to fire: it is about this account's night.
+        LastNightReminderScheduler.cancel()
+        // Photos and avatars the image loader kept. The cache is large; don't leave this
+        // account's photos for the next person.
+        URLCache.shared.removeAllCachedResponses()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -145,15 +186,9 @@ final class AuthModel: ObservableObject {
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // Photos still waiting to upload, and their files on disk.
-        StopPhotoUploads.shared.removeAll()
-        // A detected visit waiting for the morning debrief.
-        LocationManager.shared.stopMonitoring()
-        LocationManager.shared.clearPending()
-        // An "Out last night?" reminder waiting to fire.
-        LastNightReminderScheduler.cancel()
-        // Photos and avatars the image loader kept.
-        URLCache.shared.removeAllCachedResponses()
+        // Unsent photos, the pending visit, visit detection, the compare cache, the last-night
+        // reminder, the image cache.
+        clearThisPhonesAccountData()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
         if let domain = Bundle.main.bundleIdentifier {

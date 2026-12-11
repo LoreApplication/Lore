@@ -785,10 +785,10 @@ struct RootView: View {
     /// asked and its "Out last night?" reminder dropped (pending or delivered), so the night
     /// gets one ask: neither the reminder nor this cover comes back for it.
     private func presentDebrief() {
-        debriefVisit = currentDebriefVisit
-        if let night = debriefVisit?.night {
-            LastNightReminderScheduler.debriefAsked(nightDate: night)
-        }
+        let location = LocationManager.shared
+        debriefVisit = LastNightReminderScheduler.beginDebrief(
+            visit: location.pendingVisit, now: Date(), calendar: .current,
+            loggedNightDates: loggedNightDates, locationAuthorized: location.hasPermission)
         showDebrief = true
     }
 
@@ -846,16 +846,17 @@ struct RootView: View {
     /// (`lastNightPrompt` in LoreCore) decides, the same one that routes the "Out last night?"
     /// reminder: location permission, a fresh visit for that night, that night not logged,
     /// and the debrief not already asked about it (from the reminder's tap or an earlier
-    /// open). A logged night still gets the debrief's recap through `shouldShowDebrief`;
-    /// this only decides whether the visit can ask.
+    /// open). The visit's night must also be over (`nightIsOver`): a visit from earlier today
+    /// belongs to tonight, so it waits for the morning. A logged night still gets the
+    /// debrief's recap through `shouldShowDebrief`; this only decides whether the visit can ask.
     @MainActor
     private var currentDebriefVisit: (place: String, night: String)? {
         let location = LocationManager.shared
-        guard let visit = location.pendingVisit, let night = location.pendingVisitNightDate else { return nil }
-        let prompt = lastNightPrompt(nightDate: night, nightLogged: loggedNightDates.contains(night),
-                                     debriefShown: LastNightReminderScheduler.debriefShownNight() == night,
-                                     locationAuthorized: location.hasPermission, visitNightDate: night)
-        return prompt.opensDebrief ? (place: visit.placeName, night: night) : nil
+        return LastNightReminderScheduler.debriefVisit(
+            location.pendingVisit, now: Date(), calendar: .current,
+            loggedNightDates: loggedNightDates,
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            locationAuthorized: location.hasPermission)
     }
 
     /// Only surface the morning debrief when there's something to debrief — a

@@ -5,32 +5,45 @@ import LoreCore
 /// Warm paper and ink, one rose accent, three score colors.
 /// Light and dark each resolve at render time.
 enum Theme {
+    // The hex values live in LoreCore's `Palette`, where a unit test checks their contrast.
+
     // Page ground and the cards that sit on it.
-    static let background = adaptive(0xF3EEE6, 0x12100E)
-    static let surface = adaptive(0xFBF8F4, 0x1C1916)
+    static let background = adaptive(Palette.background)
+    static let surface = adaptive(Palette.surface)
 
     // Type.
-    static let text = adaptive(0x1A1614, 0xF3EEE6)
-    static let textSecondary = adaptive(0x6F675F, 0xA69C92)
+    static let text = adaptive(Palette.text)
+    static let textSecondary = adaptive(Palette.textSecondary)
 
     // Hairlines.
-    static let border = adaptive(0xE3DBD1, 0x322C28)
+    static let border = adaptive(Palette.border)
     /// Text-field outline. Darker than `border` so a field's edge passes 3:1 (WCAG 1.4.11)
     /// against both `surface` and `background`.
-    static let fieldBorder = adaptive(0x8F8882, 0x6A645F)
+    static let fieldBorder = adaptive(Palette.fieldBorder)
 
     // The add button, links, and other actions. One hue.
     // Assets.xcassets/AccentColor holds the same two values: it is the app's default tint, so
     // system controls (bordered buttons, menu pickers) that no `.tint` reaches aren't iOS blue.
-    static let accent = adaptive(0xC23B56, 0xF2A8B4)
-    static let onAccent = adaptive(0xFFF8F6, 0x1A1614)
+    static let accent = adaptive(Palette.accent)
+    static let onAccent = adaptive(Palette.onAccent)
     // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
-    static let accentWash = adaptive(0xFBEEF1, 0x3C242A)
+    static let accentWash = adaptive(Palette.accentWash)
 
     // Loved / Fine / Meh. Not used for buttons or links.
-    static let loved = adaptive(0x1F6B45, 0x8FCBAA)
-    static let fine = adaptive(0x6E5220, 0xE2C48A)
-    static let meh = adaptive(0x6E5A54, 0xCDB5AC)
+    static let loved = adaptive(Palette.loved)
+    static let fine = adaptive(Palette.fine)
+    static let meh = adaptive(Palette.meh)
+
+    /// Destructive text, e.g. "Delete account". Use instead of `.red`, which is 3.1:1 in light mode.
+    static let danger = adaptive(Palette.danger)
+    /// Warning text, e.g. a failed upload. Use instead of `.orange`, which is 2.0:1 in light mode.
+    static let warning = adaptive(Palette.warning)
+
+    // Places map pins by score band, and the glyph drawn on a filled pin.
+    static let pinLoved = adaptive(Palette.pinLoved)
+    static let pinFine = adaptive(Palette.pinFine)
+    static let pinMeh = adaptive(Palette.pinMeh)
+    static let onPin = adaptive(Palette.onPin)
 
     /// Dimmer over a photo. Stays dark in both modes because the photo does not flip.
     static let scrim = Color.black.opacity(0.45)
@@ -72,6 +85,43 @@ enum Theme {
         }
     }
 
+    /// A fixed design size that follows Dynamic Type: exactly `size` at the standard text size
+    /// (Large), and grown at larger sizes by the curve of `style`, the text style nearest `size`
+    /// unless given. For screens drawn at hand-picked sizes (12.5, 14.5, ...) that the five
+    /// Theme fonts don't match: they keep their look at standard size and still scale.
+    static func scaledSize(_ size: CGFloat, relativeTo style: UIFont.TextStyle? = nil,
+                           at typeSize: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: contentSizeCategory(typeSize))
+        // `scaledValue(for:)` rounds to the screen's pixel grid (12.5 came back 12.67 at Large),
+        // so take the curve's ratio from a large round value and apply it to `size` exactly.
+        let reference: CGFloat = 1000
+        let ratio = UIFontMetrics(forTextStyle: style ?? textStyle(nearest: size))
+            .scaledValue(for: reference, compatibleWith: traits) / reference
+        return size * ratio
+    }
+
+    /// The iOS text style whose standard size is closest to `size`, so a hand-picked size
+    /// scales like the text around it (11 caption2, 12 caption1, 13 footnote, 15 subheadline,
+    /// 16 callout, 17 body, 20 title3, 22 title2, 28 title1, 34 largeTitle).
+    static func textStyle(nearest size: CGFloat) -> UIFont.TextStyle {
+        let styles: [(CGFloat, UIFont.TextStyle)] = [
+            (11, .caption2), (12, .caption1), (13, .footnote), (15, .subheadline), (16, .callout),
+            (17, .body), (20, .title3), (22, .title2), (28, .title1), (34, .largeTitle),
+        ]
+        // On a tie the smaller style wins (12.5 scales like caption1, not footnote).
+        return styles.min { abs($0.0 - size) < abs($1.0 - size) }!.1
+    }
+
+    /// Smallest tap target, in points (Apple HIG; WCAG 2.5.5).
+    static let minTarget: CGFloat = 44
+
+    /// How far a `minTarget` tap area reaches above and below a control drawn `drawnHeight`
+    /// tall, when negative padding keeps the row at the drawn height. Zero once the drawn
+    /// control is 44 pt or taller.
+    static func targetOverflow(drawnHeight: CGFloat) -> CGFloat {
+        max(0, (minTarget - drawnHeight) / 2)
+    }
+
     static let spaceXS: CGFloat = 4
     static let spaceSM: CGFloat = 8
     static let spaceMD: CGFloat = 12
@@ -93,6 +143,10 @@ extension Theme {
         return (adaptive(l.light, d.light), adaptive(l.mid, d.mid),
                 adaptive(l.dark, d.dark), adaptive(l.ink, d.ink))
     }
+}
+
+private func adaptive(_ pair: ColorPair) -> Color {
+    adaptive(pair.light, pair.dark)
 }
 
 private func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -122,5 +176,28 @@ extension Color {
         let g = Double((rgb & 0x00FF00) >> 8) / 255.0
         let b = Double(rgb & 0x0000FF) / 255.0
         self.init(red: r, green: g, blue: b)
+    }
+}
+
+/// `.font(.system(size:weight:design:))` that grows with Dynamic Type. Same font as the fixed
+/// size at the standard text size; see `Theme.scaledSize`.
+private struct ScaledSystemFont: ViewModifier {
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+    let style: UIFont.TextStyle?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: Theme.scaledSize(size, relativeTo: style, at: typeSize),
+                             weight: weight, design: design))
+    }
+}
+
+extension View {
+    /// A system font of `size` points at the standard text size that scales with Dynamic Type.
+    func scaledFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default,
+                    relativeTo style: UIFont.TextStyle? = nil) -> some View {
+        modifier(ScaledSystemFont(size: size, weight: weight, design: design, style: style))
     }
 }

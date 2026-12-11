@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LoreCore
 
 /// The combined stop list + timeline. Each stop is a card beside a vertical
@@ -72,6 +73,17 @@ private struct TimelineStopCard: View {
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
     var onRerank: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// How far the star / ✕ targets reach past the card's content edge, into its 12 pt padding.
+    static let trailingInset: CGFloat = 12
+
+    /// Height of one line of the stop's name (`Theme.body`) at the current text size.
+    private var bodyLineHeight: CGFloat {
+        UIFont.preferredFont(forTextStyle: .body,
+                             compatibleWith: UITraitCollection(preferredContentSizeCategory:
+                                                                Theme.contentSizeCategory(typeSize))).lineHeight
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -112,17 +124,30 @@ private struct TimelineStopCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
-                        Button(action: { stop.highlight.toggle() }) {
-                            Image(systemName: stop.highlight ? "star.fill" : "star")
-                                .font(Theme.caption)
-                                .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
+                        // Star and remove: 44 pt targets (Apple HIG), glyphs unchanged, with a
+                        // gap so a tap meant for the star can't remove the stop. Negative
+                        // padding keeps the row its old height and the ✕ near the card's edge:
+                        // the extra target reaches into the card's padding and the gap below.
+                        HStack(spacing: Theme.spaceXS) {
+                            Button(action: { stop.highlight.toggle() }) {
+                                Image(systemName: stop.highlight ? "star.fill" : "star")
+                                    .font(Theme.caption)
+                                    .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
+                                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
+                            Button(action: onRemove) {
+                                Image(systemName: "xmark")
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Remove \(stop.name)")
                         }
-                        .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
-                        Button(action: onRemove) {
-                            Image(systemName: "xmark")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
-                        .accessibilityLabel("Remove \(stop.name)")
+                        .buttonStyle(.borderless)
+                        .padding(.vertical, -Theme.targetOverflow(drawnHeight: bodyLineHeight))
+                        .padding(.trailing, -Self.trailingInset)
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -154,7 +179,7 @@ private struct TimelineStopCard: View {
                 .modifier(RerankMenu(onRerank: onRerank))
 
                 // Time control — tap − / + for 15-min steps, drag the pill to scrub.
-                TimeStepper(minutes: $stop.timeMinutes)
+                TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name)
 
                 if !savedPhotos.isEmpty {
                     PhotoStrip(urls: savedPhotos, size: 56)
@@ -197,16 +222,19 @@ private struct RerankMenu: ViewModifier {
 }
 
 /// Compact time control: − and + buttons step by 15 min, and the time label
-/// itself can be dragged horizontally to scrub quickly.
-private struct TimeStepper: View {
+/// itself can be dragged horizontally to scrub quickly. For VoiceOver the time is one
+/// adjustable element (swipe up / down for ±15 min) and the buttons name the stop.
+struct TimeStepper: View {
     @Binding var minutes: Int
+    /// The stop's name, for VoiceOver: "Move Westlight 15 minutes earlier".
+    var stopName: String = ""
     @State private var dragAnchor: Int? = nil
 
     var body: some View {
         HStack(spacing: 0) {
-            stepButton(systemName: "minus") { step(-15) }
+            stepButton(systemName: "minus", earlier: true)
 
-            Text(timeLabel(minutes))
+            Text(clockLabel(minutes))
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.accent)
                 .monospacedDigit()
@@ -218,44 +246,40 @@ private struct TimeStepper: View {
                             if dragAnchor == nil { dragAnchor = minutes }
                             // 8 px per 15-min tick
                             let ticks = Int((value.translation.width / 8).rounded())
-                            minutes = wrap((dragAnchor ?? minutes) + ticks * 15)
+                            minutes = steppedTime(dragAnchor ?? minutes, by: ticks * timeStepMinutes)
                         }
                         .onEnded { _ in dragAnchor = nil }
                 )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(timeAdjustLabel(stopName: stopName))
+                .accessibilityValue(clockLabel(minutes))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: step(timeStepMinutes)
+                    case .decrement: step(-timeStepMinutes)
+                    @unknown default: break
+                    }
+                }
 
-            stepButton(systemName: "plus") { step(15) }
+            stepButton(systemName: "plus", earlier: false)
         }
-        .padding(.vertical, 5)
         .background(Theme.background)
         .cornerRadius(9)
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.border, lineWidth: 1))
     }
 
-    private func stepButton(systemName: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    /// The − / + glyph is drawn the same size as before; its target is 44 × 44 pt (Apple HIG),
+    /// which is also the control's height (it was 24 pt plus 5 pt padding above and below).
+    private func stepButton(systemName: String, earlier: Bool) -> some View {
+        Button(action: { step(earlier ? -timeStepMinutes : timeStepMinutes) }) {
             Image(systemName: systemName)
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(Theme.text)
-                .frame(width: 38, height: 24)
+                .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(systemName == "minus" ? "15 minutes earlier" : "15 minutes later")
+        .accessibilityLabel(timeStepLabel(stopName: stopName, earlier: earlier))
     }
 
-    private func step(_ delta: Int) { minutes = wrap(minutes + delta) }
-
-    private func wrap(_ m: Int) -> Int {
-        var v = m % (24 * 60)
-        if v < 0 { v += 24 * 60 }
-        return v
-    }
-
-    private func timeLabel(_ minutes: Int) -> String {
-        let h24 = (minutes / 60) % 24
-        let m = minutes % 60
-        let ampm = h24 < 12 ? "AM" : "PM"
-        var h12 = h24 % 12
-        if h12 == 0 { h12 = 12 }
-        return String(format: "%d:%02d %@", h12, m, ampm)
-    }
+    private func step(_ delta: Int) { minutes = steppedTime(minutes, by: delta) }
 }

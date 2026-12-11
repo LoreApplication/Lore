@@ -229,8 +229,10 @@ struct NightCommentsView: View {
                     .padding(.top, Theme.spaceXS)
                 }
             }
-            Spacer(minLength: 8)
+            // Stacked, the text takes the row's whole width; beside the buttons, as before.
+            .frame(maxWidth: stacked ? .infinity : nil, alignment: .leading)
             if !stacked {
+                Spacer(minLength: 8)
                 rowControls(comment, target: target, deletable: deletable)
             }
         }

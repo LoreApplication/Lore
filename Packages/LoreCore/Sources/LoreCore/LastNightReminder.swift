@@ -128,3 +128,19 @@ public func visitNightDate(arrivedAt: Date, calendar: Calendar) -> String {
     }
     return lastNightReminderDayString(day, calendar: calendar)
 }
+
+/// The night (yyyy-MM-dd, the evening) it is at `now`: today, or the day before until 5 AM
+/// (`nightAfterMidnightEndHour`). The same rule as `visitNightDate` and `nightOfDate`, so at
+/// 1 AM it's still last night.
+public func currentNightDate(now: Date, calendar: Calendar) -> String {
+    visitNightDate(arrivedAt: now, calendar: calendar)
+}
+
+/// True once night `nightDate` (yyyy-MM-dd) is over at `now`: it's an earlier night than the
+/// one it is now (`currentNightDate`). The morning debrief only asks about a detected visit
+/// then. A visit from earlier today (an afternoon at the office) belongs to tonight, so
+/// opening Lore that evening must not ask "Looks like you were at …" or use up tonight's one
+/// ask (`debriefAsked`), which would also drop tonight's "Out last night?" reminder.
+public func nightIsOver(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {
+    nightDate < currentNightDate(now: now, calendar: calendar)
+}

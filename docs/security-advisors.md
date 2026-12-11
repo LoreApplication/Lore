@@ -68,7 +68,7 @@ These are worked out from every GRANT and REVOKE in `supabase/migrations/`. Most
 
 ## (c) invites: RLS on, no policies
 
-This is intentional default-deny, as `docs/handoff-rls.md` and `docs/security-rls.md` planned:
+This is intentional default-deny, as `docs/security-rls.md` planned:
 - The app never reads or writes `invites` directly.
 - Three SECURITY DEFINER functions use it as the table owner: `redeem_invite` writes the row, `users_require_invite` checks it, and `delete_my_account` removes it.
 - `anon` and `authenticated` have no table privileges on it either.

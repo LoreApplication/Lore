@@ -93,22 +93,51 @@ final class AuthModel: ObservableObject {
         passwordRecoveryPending = false
     }
 
+    /// Bumped when the signed-in account changes without a log out in between (a reset link for
+    /// another account). LoreApp keys RootView on it, so the new account gets a new AppModel
+    /// instead of the last account's nights and queued saves.
+    @Published private(set) var accountSwitches = 0
+
+    /// True when signing in as `newUserId` replaces a different signed-in account.
+    static func isAccountSwitch(wasSignedIn: Bool, previousUserId: String?, newUserId: String?) -> Bool {
+        wasSignedIn && previousUserId?.lowercased() != newUserId?.lowercased()
+    }
+
     /// Sets the new password and signs in. Returns a sentence to show if it failed.
     @MainActor
     func setNewPassword(_ password: String) async -> String? {
+        let api = SupabaseAPI.shared
+        let wasSignedIn = isLoggedIn
+        let previousUserId = api.userId
+        // For the failure path below, where the stored session is already gone.
+        let previousToken = api.accessToken
         do {
-            try await SupabaseAPI.shared.setNewPassword(password)
+            try await api.setNewPassword(password) { resetUserId in
+                // A link for another account: end the signed-in one first, as log out does,
+                // while its session is still stored. The same account keeps everything.
+                guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
+                                           newUserId: resetUserId) else { return }
+                PushManager.shared.sessionWillEnd()
+                self.clearThisPhonesAccountData()
+            }
             passwordRecoveryPending = false
-            currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+            currentUsername = api.storedUsername ?? ""
             isLoggedIn = true
+            if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
+                                    newUserId: api.userId) {
+                accountSwitches += 1
+            }
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             LocationManager.shared.startMonitoring()
             return nil
         } catch {
             // If the password was set but the sign-in after it failed, the stored session is
-            // gone. Go back to the login screen rather than stay half signed in.
-            if !SupabaseAPI.shared.isLoggedIn {
+            // gone. Clean up as log out does and go back to the login screen rather than stay
+            // half signed in. Push gets the old token, since the stored one is gone.
+            if !api.isLoggedIn {
+                PushManager.shared.sessionWillEnd(bearer: previousToken)
+                clearThisPhonesAccountData()
                 isLoggedIn = false
                 currentUsername = ""
             }

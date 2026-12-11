@@ -367,6 +367,15 @@ final class ScreenSnapshotTests: XCTestCase {
         "rank-wait-loading-rank-it-too": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
         "rank-wait-failed": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
         "rank-wait-failed-rank-it-too": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
+        "spot-detail-scores-locked": (0.6, "a spot with two visits: header, the visits tile and two rows; the numbers are hidden while locked"),
+        "comments-own-night": (0.7, "three comments in a full-height sheet, composer at the bottom"),
+        "comments-their-night": (0.7, "three comments in a full-height sheet, composer at the bottom"),
+        "friend-profile-menu": (0.6, "a followed profile with no nights logged yet"),
+        "friend-profile-own-no-menu": (0.7, "your own page from a link: header and bio, no nights in the fixture"),
+        "follow-requests-menu": (0.7, "three requests in a full-height sheet"),
+        "search-scores-locked": (0.6, "three nights and two places match"),
+        "unfollow-confirm-private": (0.85, "the Suggested row at the top; the dialog sits at the bottom"),
+        "unfollow-confirm-unknown": (0.85, "the Suggested row at the top; the dialog sits at the bottom"),
         "delete-account-confirm": (0.6, "Delete account's confirm step in a full-height sheet: a title, one sentence, the field and the button (57% blank in light and dark)"),
     ]
 
@@ -1312,5 +1321,327 @@ final class ScreenSnapshotTests: XCTestCase {
             NightPhotosSection(images: .constant(two), maxCount: 2, thumbSize: 72)
         }
         try snap("night-photos", fit: true, fitPage(view))
+    }
+}
+
+// MARK: - #165: report/block menus, locked scores, invite without a code, private unfollow
+
+/// Shots for #165 (BB-13/14/15/20/21). Ids are UUIDs and a fake session is signed in, so the ⋯
+/// menus show (`ReportTarget.isActionable`); every request goes to the fake server, which answers
+/// 404. A menu that is open, or a list of a menu's items, can't be drawn from a window, so those
+/// shots are stand-ins named "-static" and say so at the top.
+extension ScreenSnapshotTests {
+
+    private static let me165 = "11111111-1111-4111-8111-111111111111"
+    private static let riley165 = "22222222-2222-4222-8222-222222222201"
+    private static let alexandra165 = "22222222-2222-4222-8222-222222222202"
+    private static let jordan165 = "22222222-2222-4222-8222-222222222203"
+
+    /// Signed in as `me165`, with every request answered 404 by the fake server.
+    private func signedIn165(_ body: () async throws -> Void) async throws {
+        try await withFakeServer({ _ in (404, #"{"message":"no route"}"#) }) {
+            UserDefaults.standard.set("access", forKey: "sb.access")
+            UserDefaults.standard.set("refresh", forKey: "sb.refresh")
+            UserDefaults.standard.set(Self.me165, forKey: "sb.uid")
+            UserDefaults.standard.set("maya_f", forKey: "sb.username")
+            try await body()
+        }
+    }
+
+    /// A stand-in for a menu or dialog that can't be drawn: a note saying so, then its items in
+    /// the system's order and colours. `role` "destructive" draws red; "cancel" bold.
+    private func staticItems(_ title: String?, message: String?,
+                             _ items: [(label: String, icon: String?, role: String?)]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text("Stand-in: these are the items it shows. An open menu or dialog can't be captured.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                if title != nil || message != nil {
+                    VStack(spacing: 4) {
+                        if let title {
+                            Text(title).font(.footnote.weight(.semibold)).foregroundColor(.secondary)
+                        }
+                        if let message {
+                            Text(message).font(.footnote).foregroundColor(.secondary)
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(Theme.spaceMD).frame(maxWidth: .infinity)
+                    Divider()
+                }
+                ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    if i > 0 { Divider() }
+                    HStack {
+                        Text(item.label)
+                            .fontWeight(item.role == "cancel" ? .semibold : .regular)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: Theme.spaceSM)
+                        if let icon = item.icon { Image(systemName: icon) }
+                    }
+                    .font(.body)
+                    .foregroundColor(item.role == "destructive" ? .red : .primary)
+                    .padding(.horizontal, Theme.spaceLG).padding(.vertical, 12)
+                }
+            }
+            .background(Color(uiColor: .secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+        }
+    }
+
+    private func comment165(_ n: Int, by userId: String, _ name: String, _ body: String,
+                            hoursAgo: Double) -> SBNightComment {
+        let when = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-hoursAgo * 3600))
+        return SBNightComment(id: String(format: "33333333-3333-4333-8333-%012d", n), nightId: Self.nightId165,
+                              userId: userId, body: body, createdAt: when, username: name)
+    }
+
+    private static let nightId165 = "44444444-4444-4444-8444-444444444444"
+
+    private func commentsSheet165(nightOwner: String) -> some View {
+        let post = FeedPost(id: Self.nightId165, who: "maya_f", initials: "M", when: "2h",
+                            title: "Tacos, then the rooftop", person: "", score: 8.1, stops: [],
+                            rankContext: "", comments: 3, ownerId: nightOwner)
+        let comments = [
+            comment165(1, by: Self.riley165, "riley", "The rooftop was packed but worth it.", hoursAgo: 3),
+            comment165(2, by: Self.me165, "maya_f", "Next time we go before sunset.", hoursAgo: 2),
+            comment165(3, by: Self.alexandra165, "alexandra_montgomery",
+                       "Saving this one. Which taco place was it? The one on Fifth or the truck?", hoursAgo: 1),
+        ]
+        return NightCommentsView(post: .constant(post), isPresented: .constant(true), preview: comments)
+    }
+
+    /// BB-13 on your own night: someone else's comment has ⋯ and ✕ (you can delete any comment
+    /// on your night); your own has ✕ only.
+    func testCommentsOwnNight165() async throws {
+        try await signedIn165 {
+            try snap("comments-own-night", commentsSheet165(nightOwner: Self.me165))
+        }
+    }
+
+    /// BB-13 on someone else's night: their comments have ⋯ only; yours has ✕ only.
+    func testCommentsTheirNight165() async throws {
+        try await signedIn165 {
+            try snap("comments-their-night", commentsSheet165(nightOwner: Self.riley165))
+        }
+    }
+
+    func testCommentMenuItemsStatic165() throws {
+        try snap("comment-menu-items-static", fit: true, fitPage(staticItems(nil, message: nil, [
+            ("Report comment", "flag", nil),
+            ("Block @riley", "hand.raised", "destructive"),
+        ])))
+    }
+
+    /// BB-14: ⋯ in a profile's toolbar, beside Done, as the profile sheet shows it.
+    func testFriendProfileMenu165() async throws {
+        let json = """
+        {"id": "\(Self.jordan165)", "username": "jordan_r", "display_name": "Jordan Reyes-Castillo",
+         "avatar_url": null, "bio": "Natural wine, late dinners, and any karaoke bar that stays open past two.",
+         "taste_tags": ["Wine bars", "Karaoke"], "is_private": true,
+         "i_follow": true, "i_requested": false, "requested_me": false}
+        """
+        let loaded = try JSONDecoder().decode(SBFriendProfile.self, from: Data(json.utf8))
+        try await signedIn165 {
+            let model = FriendProfileModel(ref: FriendRef(id: Self.jordan165))
+            model.fillForPreview(loaded)
+            XCTAssertNotNil(model.moderationTarget)
+            try snap("friend-profile-menu", NavigationStack {
+                FriendProfileView(model: model)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") {}.foregroundColor(Theme.accent)
+                        }
+                    }
+            })
+        }
+    }
+
+    /// Your own page from a profile link: no ⋯.
+    func testFriendProfileOwnNoMenu165() async throws {
+        let json = """
+        {"id": "\(Self.me165)", "username": "maya_f", "display_name": "Maya Fernández",
+         "avatar_url": null, "bio": "Rooftops and ramen.", "taste_tags": [], "is_private": false,
+         "i_follow": false, "i_requested": false, "requested_me": false}
+        """
+        let loaded = try JSONDecoder().decode(SBFriendProfile.self, from: Data(json.utf8))
+        try await signedIn165 {
+            let model = FriendProfileModel(ref: FriendRef(id: Self.me165))
+            model.fillForPreview(loaded)
+            XCTAssertNil(model.moderationTarget)
+            try snap("friend-profile-own-no-menu", NavigationStack {
+                FriendProfileView(model: model)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") {}.foregroundColor(Theme.accent)
+                        }
+                    }
+            })
+        }
+    }
+
+    func testUserMenuItemsStatic165() throws {
+        try snap("user-menu-items-static", fit: true, fitPage(staticItems(nil, message: nil, [
+            ("Report account", "flag", nil),
+            ("Block @jordan_r", "hand.raised", "destructive"),
+        ])))
+    }
+
+    /// BB-14: ⋯ after Accept and Decline on incoming rows; a short name side by side, a long
+    /// name stacked. Sent rows have no ⋯.
+    func testFollowRequestsMenu165() async throws {
+        let requests = FollowRequests(
+            incoming: [FollowRequest(profile: profile(Self.riley165, "riley", "Riley"),
+                                     createdAt: "2026-12-10T22:10:00Z"),
+                       FollowRequest(profile: profile(Self.alexandra165, "alexandra_montgomery",
+                                                      "Alexandra Montgomery-Whitfield"),
+                                     createdAt: "2026-12-09T19:00:00Z")],
+            sent: [FollowRequest(profile: profile(Self.jordan165, "jordan_r", nil),
+                                 createdAt: "2026-12-07T12:00:00Z")])
+        try await signedIn165 {
+            try snap("follow-requests-menu", FollowRequestsView(isPresented: .constant(true), preview: requests))
+        }
+    }
+
+    /// Three ranked nights at two bars: scores locked (10 needed) for nights and for stops.
+    private func lockedModel165() -> AppModel {
+        var db = emptyDatabase()
+        let nights: [(String, String, String, Bucket, String, LoreCore.Category, String)] = [
+            ("e1", "Tacos and a long walk", "2026-12-06", .loved, "Bar Pisellino", .drinks, "West Village"),
+            ("e2", "Birthday at Bar Lucia", "2026-11-28", .fine, "Bar Lucia", .drinks, "East Village"),
+            ("e3", "Late one after work", "2026-11-14", .meh, "Bar Pisellino", .drinks, "West Village"),
+        ]
+        for (id, title, date, bucket, place, cat, area) in nights {
+            let stopId = "s-" + id
+            db.evenings[id] = Evening(id: id, title: title, person: "Sam", date: date, stopIds: [stopId])
+            db.items[stopId] = Venue(id: stopId, name: place, category: cat, eveningId: id, bucket: bucket,
+                                     subtype: "Wine bar", area: area, price: 2)
+            db.catRanks[cat, default: []].append(stopId)
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = bucket
+        }
+        let model = AppModel()
+        model.db = db
+        return model
+    }
+
+    /// BB-15: Search with scores locked shows Loved it / It was fine / Not great, not numbers.
+    func testSearchScoresLocked165() throws {
+        let model = lockedModel165()
+        XCTAssertFalse(model.nightScoresVisible)
+        XCTAssertFalse(model.stopScoresVisible)
+        try snap("search-scores-locked", settle: 0.8,
+                 SearchView(model: model, isPresented: .constant(true), previewQuery: "bar"))
+    }
+
+    /// BB-15: a spot's page with stop scores locked: the visits tile only, band labels on visits.
+    func testSpotDetailScoresLocked165() throws {
+        let model = lockedModel165()
+        let spot = try XCTUnwrap(model.db.items["s-e1"])
+        try snap("spot-detail-scores-locked",
+                 SpotDetailView(spot: spot, model: model, isPresented: .constant(true)))
+    }
+
+    /// BB-20: tapping Invite with no code. The Feed's buttons and line are private to FeedView, so
+    /// they're drawn here as FeedView draws them (same views and modifiers), with the line under.
+    func testFeedInviteNoCode165() throws {
+        let errorLine = Text(inviteCodeMissingMessage)
+            .font(Theme.caption).foregroundColor(Theme.accent)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        let following = VStack(spacing: Theme.spaceMD) {
+            Button(action: {}) {
+                HStack(spacing: Theme.spaceSM) {
+                    Image(systemName: "envelope.fill").font(Theme.body)
+                    Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
+                    Spacer()
+                    Image(systemName: "square.and.arrow.up").font(Theme.body)
+                }
+                .foregroundColor(Theme.onAccent)
+                .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
+                .background(Theme.accent)
+                .cornerRadius(Theme.radiusLG)
+            }
+            errorLine
+            HStack {
+                Spacer()
+                HStack(spacing: 5) {
+                    Image(systemName: "person.badge.plus").font(Theme.caption)
+                    Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.accent)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
+                .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
+        }
+        try snap("feed-invite-no-code", fit: true, fitPage(following))
+
+        let firstRun = VStack(spacing: Theme.spaceMD) {
+            ExampleFeedPostCard()
+            PrimaryButton(title: "Invite friends") {}
+                .padding(.top, Theme.spaceSM)
+            errorLine
+        }
+        try snap("feed-invite-no-code-first-run", fit: true, fitPage(firstRun))
+    }
+
+    private func suggested165() -> [SBProfile] {
+        [profile(Self.riley165, "riley", "Riley"),
+         profile(Self.alexandra165, "alexandra_montgomery", "Alexandra Montgomery-Whitfield"),
+         profile(Self.jordan165, "jordan_r", "Jordan")]
+    }
+
+    /// BB-21: the real "Unfollow @name?" dialog over the Suggested row, for a private account.
+    func testUnfollowConfirmPrivate165() async throws {
+        let prompt = UnfollowPrompt(userId: Self.jordan165, username: "jordan_r", isPrivate: true)
+        try await signedIn165 {
+            try snap("unfollow-confirm-private", settle: 1.5,
+                     scrollPage(SuggestedRow(suggested: suggested165(), following: .constant([Self.jordan165]))
+                        .unfollowConfirmation(.constant(prompt)) { _ in }))
+        }
+    }
+
+    /// The same when privacy couldn't be checked: it still asks, without claiming they're private.
+    func testUnfollowConfirmUnknown165() async throws {
+        let prompt = UnfollowPrompt(userId: Self.jordan165, username: "jordan_r", isPrivate: nil)
+        try await signedIn165 {
+            try snap("unfollow-confirm-unknown", settle: 1.5,
+                     scrollPage(SuggestedRow(suggested: suggested165(), following: .constant([Self.jordan165]))
+                        .unfollowConfirmation(.constant(prompt)) { _ in }))
+        }
+    }
+
+    func testUnfollowConfirmStatic165() throws {
+        try snap("unfollow-confirm-items-static", fit: true, fitPage(staticItems(
+            "Unfollow @jordan_r?", message: unfollowConfirmMessage(isPrivate: true), [
+                ("Unfollow", nil, "destructive"),
+                ("Cancel", nil, "cancel"),
+            ])))
+    }
+
+    /// BB-21: the Suggested row with the failure line, and each pill state, including a pill
+    /// that's disabled while privacy is checked.
+    func testSuggestedRowStates165() async throws {
+        let people = suggested165()
+        try await signedIn165 {
+            let view = VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                SuggestedRow(suggested: people, following: .constant([Self.jordan165]),
+                             previewFailure: followFailureMessage(URLError(.notConnectedToInternet)))
+                Text("PILL STATES").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                HStack(spacing: 10) {
+                    SuggestedCard(user: people[0], state: .none) {}
+                    SuggestedCard(user: people[1], state: .requested) {}
+                }
+                HStack(spacing: 10) {
+                    SuggestedCard(user: people[2], state: .following) {}
+                    SuggestedCard(user: people[2], state: .following, busy: true) {}
+                }
+                Text("Left: Following. Right: Following while privacy is checked (disabled).")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            try snap("suggested-row-states", fit: true, fitPage(view))
+        }
     }
 }

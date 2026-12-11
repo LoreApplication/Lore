@@ -6,6 +6,13 @@ enum ProfileDestination: Hashable { case nights, spots }
 
 enum AppTab: String { case feed, profile }
 
+/// True while `userId`, the account signed in when some work started, is still the signed-in
+/// account. Work started for an account that has since signed out must not write anything: a
+/// save would land under the next account, and a library load would refill its caches.
+func isStillSignedIn(as userId: String?) -> Bool {
+    SupabaseAPI.shared.userId?.lowercased() == userId?.lowercased()
+}
+
 final class AppModel: ObservableObject {
     /// Starts empty. A signed-in account's nights come from `loadFromServer()`.
     @Published var db: AppDatabase = emptyDatabase() {
@@ -44,7 +51,11 @@ final class AppModel: ObservableObject {
     /// Ranking screens open now; see `rankingSessionStarted`.
     private var rankingSessions = 0
     /// A load that finished while a ranking screen was open, applied (or not) when it closes.
-    private var deferredLoad: (lib: MyLibrary, editsAtStart: Int)? = nil
+    private var deferredLoad: (lib: MyLibrary, editsAtStart: Int, userId: String?)? = nil
+    /// Where library loads come from. Tests swap in fakes so nothing goes over the network.
+    var fetchLibrary: () async throws -> MyLibrary = { try await SupabaseAPI.shared.fetchMyLibrary() }
+    /// The running (or last) library load. Tests await it.
+    private(set) var libraryLoadTask: Task<Void, Never>? = nil
     /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
     /// another in order. A new stop is saved after the Save that came before it, and
     /// back-to-back rank writes land in the order they were made, so older rank rows can't
@@ -121,6 +132,8 @@ final class AppModel: ObservableObject {
         libraryLoadInFlight = true
         libraryLoadFailed = false
         let editsAtCall = localEditCount
+        // The account this load is for. Log out (or a switch) while it runs ends it: see `finishLoad`.
+        let userId = SupabaseAPI.shared.userId
         libraryLoadTask = Task { @MainActor in
             var editsAtStart = editsAtCall
             if afterQueuedWrites {
@@ -129,8 +142,9 @@ final class AppModel: ObservableObject {
             }
             do {
                 let lib = try await self.fetchLibrary()
-                self.finishLoad(lib, editsAtStart: editsAtStart)
+                self.finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
             } catch {
+                guard isStillSignedIn(as: userId) else { return }
                 self.didStartLoad = false
                 self.libraryLoadInFlight = false
                 self.libraryLoadFailed = true
@@ -172,8 +186,13 @@ final class AppModel: ObservableObject {
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
     /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
     /// Internal, not private, so tests can hand it a library without the network.
+    /// `startedFor` is the account signed in when the load started. If that account has since
+    /// signed out, the load is the old account's: it changes nothing, not even `RankedCopies`,
+    /// which log out cleared.
     @MainActor
-    func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
+    func finishLoad(_ lib: MyLibrary, editsAtStart: Int,
+                    startedFor userId: String? = SupabaseAPI.shared.userId) {
+        guard isStillSignedIn(as: userId) else { return }
         let outcome = libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
                                          rankingInProgress: rankingSessions > 0)
         // For the rank step: a held load is still in flight; kept out offers Try again.
@@ -182,7 +201,7 @@ final class AppModel: ObservableObject {
         if outcome == .keepLocal { libraryLoadFailed = true }
         switch outcome {
         case .waitForRanking:
-            deferredLoad = (lib, editsAtStart)
+            deferredLoad = (lib, editsAtStart, userId)
             return
         case .apply:
             db = lib.db
@@ -214,7 +233,7 @@ final class AppModel: ObservableObject {
         rankingSessions = max(0, rankingSessions - 1)
         guard rankingSessions == 0, let held = deferredLoad else { return }
         deferredLoad = nil
-        finishLoad(held.lib, editsAtStart: held.editsAtStart)
+        finishLoad(held.lib, editsAtStart: held.editsAtStart, startedFor: held.userId)
     }
 
     /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
@@ -356,7 +375,11 @@ final class AppModel: ObservableObject {
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
             let server = editNightServer
+            // The account that logged the night. The save waits its turn in the queue; if that
+            // account has signed out by then, nothing is sent (it would go under the next one).
+            let userId = SupabaseAPI.shared.userId
             rankWrites.enqueue { @MainActor in
+                guard isStillSignedIn(as: userId) else { return }
                 var messages: [String] = []
                 var nightSaved = false
                 if unencodable > 0 {
@@ -385,7 +408,7 @@ final class AppModel: ObservableObject {
                 // Neighbors' scores shift too. Without the rank columns this still
                 // updates `score` (the rank fields are dropped on retry). Built from `db` now,
                 // leaving out new nights still waiting for their own insert.
-                if nightSaved {
+                if nightSaved, isStillSignedIn(as: userId) {
                     let current = self.db
                     let waiting = self.nightsAwaitingInsert
                     let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
@@ -401,6 +424,7 @@ final class AppModel: ObservableObject {
                 let saved = nightSaved
                 let soFar = messages
                 Task { @MainActor in
+                    guard isStillSignedIn(as: userId) else { return }
                     let nightSaved = saved
                     var messages = soFar
                     if nightSaved && !photoData.isEmpty {
@@ -450,7 +474,9 @@ final class AppModel: ObservableObject {
 
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
+        let userId = SupabaseAPI.shared.userId
         rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -533,7 +559,9 @@ final class AppModel: ObservableObject {
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
+        let userId = SupabaseAPI.shared.userId
         rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             do {
                 try await server.updateNight(id: eveningId, title: title, person: person, date: date)
@@ -570,7 +598,9 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
+        let userId = SupabaseAPI.shared.userId
         return rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             if isServerUUID(params.nightId) {
                 do {
@@ -826,10 +856,10 @@ struct RootView: View {
     /// asked and its "Out last night?" reminder dropped (pending or delivered), so the night
     /// gets one ask: neither the reminder nor this cover comes back for it.
     private func presentDebrief() {
-        debriefVisit = currentDebriefVisit
-        if let night = debriefVisit?.night {
-            LastNightReminderScheduler.debriefAsked(nightDate: night)
-        }
+        let location = LocationManager.shared
+        debriefVisit = LastNightReminderScheduler.beginDebrief(
+            visit: location.pendingVisit, now: Date(), calendar: .current,
+            loggedNightDates: loggedNightDates, locationAuthorized: location.hasPermission)
         showDebrief = true
     }
 
@@ -887,16 +917,17 @@ struct RootView: View {
     /// (`lastNightPrompt` in LoreCore) decides, the same one that routes the "Out last night?"
     /// reminder: location permission, a fresh visit for that night, that night not logged,
     /// and the debrief not already asked about it (from the reminder's tap or an earlier
-    /// open). A logged night still gets the debrief's recap through `shouldShowDebrief`;
-    /// this only decides whether the visit can ask.
+    /// open). The visit's night must also be over (`nightIsOver`): a visit from earlier today
+    /// belongs to tonight, so it waits for the morning. A logged night still gets the
+    /// debrief's recap through `shouldShowDebrief`; this only decides whether the visit can ask.
     @MainActor
     private var currentDebriefVisit: (place: String, night: String)? {
         let location = LocationManager.shared
-        guard let visit = location.pendingVisit, let night = location.pendingVisitNightDate else { return nil }
-        let prompt = lastNightPrompt(nightDate: night, nightLogged: loggedNightDates.contains(night),
-                                     debriefShown: LastNightReminderScheduler.debriefShownNight() == night,
-                                     locationAuthorized: location.hasPermission, visitNightDate: night)
-        return prompt.opensDebrief ? (place: visit.placeName, night: night) : nil
+        return LastNightReminderScheduler.debriefVisit(
+            location.pendingVisit, now: Date(), calendar: .current,
+            loggedNightDates: loggedNightDates,
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            locationAuthorized: location.hasPermission)
     }
 
     /// Only surface the morning debrief when there's something to debrief — a

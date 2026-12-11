@@ -89,15 +89,16 @@ final class PushManager: NSObject, ObservableObject {
     }
 
     /// At log out, before the session is cleared: the delete below needs the
-    /// user's access token.
-    func sessionWillEnd() {
+    /// user's access token. `bearer` stands in for it when the session is
+    /// already gone (a sign-in after a password reset that failed).
+    func sessionWillEnd(bearer: String? = nil) {
         uploadedKey = nil
         retryAfter = .distantPast
         // Stops delivery to this device even if the delete never reaches the
         // server. Logging in again registers again.
         UIApplication.shared.unregisterForRemoteNotifications()
         guard let token = UserDefaults.standard.string(forKey: kToken),
-              let jwt = SupabaseAPI.shared.accessToken else { return }
+              let jwt = bearer ?? SupabaseAPI.shared.accessToken else { return }
         UserDefaults.standard.removeObject(forKey: kToken)
         Task { await SupabaseAPI.shared.deleteDeviceToken(token, bearer: jwt) }
     }

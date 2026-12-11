@@ -358,9 +358,13 @@ func stagedPhotosBySavedStop(_ staged: [PendingStopPhoto], stops: [SyncStop],
     return (upload, failed)
 }
 
-/// The server writes Edit Night makes. `SupabaseAPI` in the app; tests swap in a fake
+/// The server writes Edit Night makes, and the first save of a newly logged night (`syncNight`),
+/// which runs in the same queue. `SupabaseAPI` in the app; tests swap in a fake
 /// (`AppModel.editNightServer`) so nothing goes over the network.
 protocol EditNightServer {
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String?) async throws -> [String]
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
@@ -2524,7 +2528,12 @@ final class SupabaseAPI {
             await StopPhotoUploads.shared.fail(batch, reason: Self.notOnServer)
             return
         }
-        var work = batch
+        // Photos dropped since the batch was taken (log out clears the queue) are not sent.
+        var work: [PendingStopPhoto] = []
+        for photo in batch {
+            if await StopPhotoUploads.shared.isQueued(photo.id) { work.append(photo) }
+        }
+        guard !work.isEmpty else { return }
         // Another photo of the same stop may already carry its stops.id (Edit night stages photos
         // with it). Reuse it first. Otherwise that id counts as "claimed" below and this stop's other
         // photos fail, or land on a different stop that has the same name.
@@ -2568,7 +2577,11 @@ final class SupabaseAPI {
     }
 
     /// One photo: the bucket object (unless an earlier try already put it there), then its row.
+    /// Checks the photo is still queued before each request: after log out (`StopPhotoUploads.removeAll`)
+    /// a pass that was already running sends nothing more, so the last account's photos never go out
+    /// with the next account's session.
     private func uploadStopPhoto(_ item: PendingStopPhoto, stopId: String, nightId: String, uid: String) async {
+        guard await StopPhotoUploads.shared.isQueued(item.id) else { return }
         var item = item
         item.stopId = stopId
         do {
@@ -2591,6 +2604,7 @@ final class SupabaseAPI {
                 item.url = url
                 await StopPhotoUploads.shared.update(item)
             }
+            guard await StopPhotoUploads.shared.isQueued(item.id) else { return }
             _ = try await call("/rest/v1/night_photos", method: "POST",
                                body: ["night_id": nightId, "user_id": uid, "url": url, "stop_id": stopId],
                                prefer: "return=minimal")
@@ -3451,8 +3465,10 @@ final class StopPhotoUploads: ObservableObject {
         forget(Set(pending(for: nightId).map { $0.id }))
     }
 
-    /// The account was deleted: drops every waiting photo and its file, busy or not. An upload
-    /// still in flight finds nothing left to update.
+    /// Log out or delete account: drops every waiting photo and its file, busy or not. A pass
+    /// that is still running checks `isQueued` before each request, so it stops at its next step
+    /// instead of sending this account's photos with whatever session is stored next, and its
+    /// later `update`/`fail`/`finish`/`release` calls find nothing to change.
     func removeAll() {
         items = []
         fresh = [:]
@@ -3460,6 +3476,9 @@ final class StopPhotoUploads: ObservableObject {
         again = []
         try? FileManager.default.removeItem(at: folder)
     }
+
+    /// False once the photo has left the queue: landed, discarded, or dropped by `removeAll`.
+    func isQueued(_ id: String) -> Bool { items.contains { $0.id == id } }
 
     /// JPEG bytes for a photo, from this run's memory or from disk.
     func jpeg(for id: String) -> Data? { fresh[id] ?? (try? Data(contentsOf: file(id))) }
@@ -3876,4 +3895,49 @@ func shareNudgeCounts(in rows: [SBCompareRow], me: String?) -> (othersShared: In
         .compactMap { $0.userId?.lowercased() }
         .filter { $0 != me })
     return (shared.count, rows.filter(\.isAnonymous).count)
+}
+
+// MARK: - Badges
+
+/// One `my_badge_progress()` row. The server sends `tier` 0 below Bronze and
+/// `next_threshold` null at Diamond.
+struct SBBadgeProgress: Decodable, Equatable {
+    let kind: String
+    let value: Int?
+    let tier: Int?
+    let nextThreshold: Int?
+    enum CodingKeys: String, CodingKey {
+        case kind, value, tier
+        case nextThreshold = "next_threshold"
+    }
+
+    /// Nil for a kind this build doesn't know yet.
+    var progress: BadgeProgress? {
+        BadgeProgress(serverKind: kind, value: value ?? 0, tier: tier, nextThreshold: nextThreshold)
+    }
+}
+
+extension SupabaseAPI {
+    /// Recomputes the signed-in user's badges on the server. Cheap and idempotent: it catches
+    /// anything the save triggers missed. Does nothing while the server has no badges function.
+    func refreshMyBadges() async throws {
+        guard isLoggedIn else { return }
+        do {
+            _ = try await call("/rest/v1/rpc/refresh_my_badges", method: "POST", body: [String: Any]())
+        } catch let error as Err where error.isMissingFunction {
+            return
+        }
+    }
+
+    /// Live progress on every badge kind for the signed-in user. Kinds this build doesn't know
+    /// are dropped. Empty while the server has no badges function.
+    func fetchMyBadgeProgress() async throws -> [BadgeProgress] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/rpc/my_badge_progress", method: "POST", body: [String: Any]())
+            return try decode([SBBadgeProgress].self, data).compactMap { $0.progress }
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
 }

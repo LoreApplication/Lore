@@ -28,7 +28,7 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
+            // Logging out or deleting the account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
@@ -42,7 +42,7 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
+            // Logging out or deleting the account stops visit detection. Does nothing without location permission.
             LocationManager.shared.startMonitoring()
             return nil
         } catch { return error.localizedDescription }
@@ -138,10 +138,30 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // The photo cache is large now; don't leave this account's photos for the next person.
-        URLCache.shared.removeAllCachedResponses()
+        // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
+        // dropped with the rest of this account's data, and a pass still running stops.
+        clearThisPhonesAccountData()
         isLoggedIn = false
         currentUsername = ""
+    }
+
+    /// What this phone keeps for the signed-in account that the next person to sign in here must
+    /// not get. Log out and delete account both run it, after the session is cleared, so the two
+    /// can't drift apart again.
+    @MainActor
+    private func clearThisPhonesAccountData() {
+        // Photos still waiting to upload, and their files on disk. An upload pass that is still
+        // running checks the queue before each request, so it sends nothing more.
+        StopPhotoUploads.shared.removeAll()
+        // Visit detection, and a detected visit waiting for the morning debrief (it names this
+        // account's place).
+        LocationManager.shared.stopMonitoring()
+        LocationManager.shared.clearPending()
+        // This account's rankings of nights friends tagged it in (Compare with friends).
+        RankedCopies.removeAll()
+        // Photos and avatars the image loader kept. The cache is large; don't leave this
+        // account's photos for the next person.
+        URLCache.shared.removeAllCachedResponses()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -164,13 +184,8 @@ final class AuthModel: ObservableObject {
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // Photos still waiting to upload, and their files on disk.
-        StopPhotoUploads.shared.removeAll()
-        // A detected visit waiting for the morning debrief.
-        LocationManager.shared.stopMonitoring()
-        LocationManager.shared.clearPending()
-        // Photos and avatars the image loader kept.
-        URLCache.shared.removeAllCachedResponses()
+        // Unsent photos, the pending visit, visit detection, the compare cache, the image cache.
+        clearThisPhonesAccountData()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
         if let domain = Bundle.main.bundleIdentifier {

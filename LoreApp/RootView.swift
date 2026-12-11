@@ -650,6 +650,13 @@ struct RootView: View {
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
     @Environment(\.scenePhase) private var scenePhase
+    /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
+    @ObservedObject private var location = LocationManager.shared
+    @State private var showAlwaysAsk = false
+    /// True while that sheet is on screen (not just asked for), like `addFlowOnScreen`.
+    @State private var alwaysAskOnScreen = false
+    /// "Continue" was tapped: iOS's prompt comes up once the sheet has gone.
+    @State private var alwaysAskContinued = false
 
     var body: some View {
         ZStack {
@@ -687,7 +694,7 @@ struct RootView: View {
             rankToo.request = nil
             Task { @MainActor in await openRankToo(post) }
         }
-        .sheet(item: $compareSource) { post in
+        .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "",
                         isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
@@ -695,6 +702,7 @@ struct RootView: View {
         .sheet(isPresented: $showAddFlow, onDismiss: {
             addPrefill = nil
             addFlowOnScreen = false
+            scheduleAlwaysAsk()
             // A reminder's date is for that one add flow, never the next "+".
             auth.prefillNightDate = nil
             if didLogNight {
@@ -707,7 +715,10 @@ struct RootView: View {
                         prefill: addPrefill)
                 .onAppear { addFlowOnScreen = true }
         }
-        .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
+        .fullScreenCover(isPresented: $showDebrief, onDismiss: {
+            markMorningDebriefShown()
+            scheduleAlwaysAsk()
+        }) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
@@ -727,7 +738,7 @@ struct RootView: View {
         .sheet(item: Binding(
             get: { debriefEditId.map { IdentifiableStr(value: $0) } },
             set: { debriefEditId = $0?.value }
-        )) { item in
+        ), onDismiss: scheduleAlwaysAsk) { item in
             EditNightView(eveningId: item.value, model: model,
                           isPresented: Binding(
                             get: { debriefEditId != nil },
@@ -737,10 +748,33 @@ struct RootView: View {
             if logLastNightAfterOnboarding {
                 logLastNightAfterOnboarding = false
                 openAddFlowForLastNight()
+            } else {
+                scheduleAlwaysAsk()
             }
         }) {
             OnboardingView(isPresented: $showOnboarding,
                            onLogLastNight: { logLastNightAfterOnboarding = true })
+        }
+        .sheet(isPresented: $showAlwaysAsk, onDismiss: {
+            let wasOnScreen = alwaysAskOnScreen
+            alwaysAskOnScreen = false
+            guard wasOnScreen else { return }
+            if alwaysAskContinued {
+                // iOS's prompt goes over the main screen, not over the closing sheet.
+                alwaysAskContinued = false
+                location.alwaysAskContinue()
+            } else {
+                // "Not now", or swiped away.
+                location.alwaysAskNotNow()
+            }
+        }) {
+            AlwaysLocationAskView(
+                onContinue: {
+                    alwaysAskContinued = true
+                    showAlwaysAsk = false
+                },
+                onNotNow: { showAlwaysAsk = false })
+                .onAppear { alwaysAskOnScreen = true }
         }
         .onAppear {
             PerfSignpost.endLaunch()
@@ -752,6 +786,16 @@ struct RootView: View {
             } else {
                 presentMorningDebriefIfNeeded()
             }
+            scheduleAlwaysAsk()
+        }
+        // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
+        // grant, or a session start), and again on coming back to a tab.
+        .onChange(of: location.alwaysAskDue) { _, due in
+            if due { scheduleAlwaysAsk() }
+        }
+        .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
+        .onChange(of: profilePath.isEmpty) { _, atRoot in
+            if atRoot { scheduleAlwaysAsk() }
         }
         // A friend's profile shows their nights the way the feed does: numbers once your own
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
@@ -767,6 +811,7 @@ struct RootView: View {
                 model.retryLoadIfNeeded()
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
+                scheduleAlwaysAsk()
             case .background:
                 LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
             default:
@@ -816,6 +861,48 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    /// BB-25: puts the Always ask up when it's due, after a second's wait so a closing sheet has
+    /// gone and anything that opens next (the add flow after onboarding, the morning debrief)
+    /// goes first. Then only at a calm moment (`AlwaysLocationAsk.isCalmMoment`); otherwise the
+    /// next trigger (a tab, coming back to Lore, a sheet closing) tries again.
+    private func scheduleAlwaysAsk() {
+        guard location.alwaysAskDue else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            presentAlwaysAskIfCalm()
+        }
+    }
+
+    private func presentAlwaysAskIfCalm() {
+        // Re-checked now: permission or the account may have changed during the wait.
+        location.refreshAlwaysAsk()
+        guard location.alwaysAskDue, !showAlwaysAsk,
+              AlwaysLocationAsk.isCalmMoment(
+                appActive: scenePhase == .active,
+                onboardingDone: Onboarding.isDone,
+                somethingPresented: showOnboarding || showDebrief || showAddFlow || addFlowOnScreen
+                    || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
+                atTabRoot: profilePath.isEmpty)
+        else { return }
+        alwaysAskContinued = false
+        showAlwaysAsk = true
+        // If SwiftUI couldn't present it (a sheet opened from deeper in the app), let go of it
+        // so a later calm moment can try again.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if !alwaysAskOnScreen { showAlwaysAsk = false }
+        }
+    }
+
+    /// True when any sheet or cover is up, including ones opened from deeper in the app
+    /// (Settings, Edit night, Find friends) that RootView has no flag for.
+    private static func windowIsPresenting() -> Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 
     /// "Log last night": the add flow with yesterday's date filled in.

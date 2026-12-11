@@ -17,6 +17,9 @@ private struct InviteNote {
 }
 
 struct FindFriendsView: View {
+    /// Starts contact sync on open, asking for access if it hasn't been asked yet
+    /// ("Sync" on the empty feed). Otherwise the screen waits for "Sync contacts".
+    var syncContactsOnAppear = false
     @State private var query = ""
     @State private var results: [SBProfile] = []
     @State private var suggested: [SBProfile] = []
@@ -93,7 +96,11 @@ struct FindFriendsView: View {
         .onAppear {
             canText = MessageComposer.canSendText
             contactState = ContactSync.permissionStatus()
-            if contactState == .granted { Task { await syncContacts() } }
+            if contactState == .granted {
+                Task { await syncContacts() }
+            } else if syncContactsOnAppear && contactState == .notDetermined {
+                Task { await requestAndSync() }
+            }
         }
         .task {
             if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }

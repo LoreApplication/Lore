@@ -53,6 +53,8 @@ struct RevealResult {
     var date: String = ""
     /// The new night's id, for "Who was there?" after the reveal.
     var nightId: String = ""
+    /// Ranked nights including this one, for the reveal's "Scores unlock at N nights" card.
+    var rankedNights: Int = 0
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit
@@ -365,7 +367,8 @@ final class RankSession: ObservableObject {
                                climb: revealClimb(eveningRank: work.eveningRank, newId: eveningId,
                                                   titles: work.evenings.mapValues(\.title)),
                                date: work.evenings[eveningId]?.date ?? "",
-                               nightId: eveningId)
+                               nightId: eveningId,
+                               rankedNights: rankedNightCount(work))
         finished = true
     }
 

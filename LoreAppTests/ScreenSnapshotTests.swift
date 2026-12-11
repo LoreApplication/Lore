@@ -998,16 +998,11 @@ final class ScreenSnapshotTests: XCTestCase {
                                                              nightsToUnlock: 0, board: board))
     }
 
-    /// The tag controls: the night's tagged chips with Tag more, a night's read-only row,
-    /// and a stop's control with and without a friend.
+    /// A night's read-only row of tagged friends. (#154 removed the old stop-tag and
+    /// night-tag fields; friends are picked after the reveal in "Who was there?".)
     func testFriendTagging() throws {
         let view = VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            FieldLabel(label: "Tagged on the night")
-            NightTagsField(tagged: .constant(Array(taggable.prefix(3))))
-            NightTagsField(tagged: .constant([]))
             TaggedFriendsRow(friends: taggable, caption: "With")
-            StopTagControl(tagged: .constant(taggable[2]), onPick: {})
-            StopTagControl(tagged: .constant(nil), onPick: {})
         }
         try snap("friend-tagging", fit: true, fitPage(view))
     }

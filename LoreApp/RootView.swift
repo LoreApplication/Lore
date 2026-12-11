@@ -131,7 +131,7 @@ final class AppModel: ObservableObject {
 
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
     /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
-    /// Internal (not private) so tests can apply a library without the network.
+    /// Internal, not private, so tests can hand it a library without the network.
     @MainActor
     func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
         switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
@@ -141,7 +141,12 @@ final class AppModel: ObservableObject {
             return
         case .apply:
             db = lib.db
+            // Only now does `db` hold the server's library, so counts read from it are real.
+            libraryLoaded = true
         case .keepLocal:
+            // A local change landed during the load, so `db` holds only this session's edits,
+            // not the library. Get started would count from it ("Rank 10 nights: 1 of 10" for
+            // someone with dozens), so the library stays not loaded until the next launch.
             break
         }
         // "Rank it too" links come from the server; the phone's map is only a cache.
@@ -149,7 +154,6 @@ final class AppModel: ObservableObject {
             RankedCopies.refresh(serverNights: links,
                                  keepCopies: syncingNights.union(syncedNights))
         }
-        libraryLoaded = true
         if !lib.rankingColumnsAvailable {
             syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
         }

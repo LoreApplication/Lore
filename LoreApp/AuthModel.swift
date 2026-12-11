@@ -28,8 +28,9 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Logging out or deleting the account stops visit detection. Does nothing without location permission.
-            LocationManager.shared.startMonitoring()
+            // Asks for location if the phone hasn't been asked, and starts visit detection when
+            // it's allowed. Logging out or deleting the account stops it.
+            LocationManager.shared.sessionDidStart()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -42,8 +43,9 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Logging out or deleting the account stops visit detection. Does nothing without location permission.
-            LocationManager.shared.startMonitoring()
+            // Asks for location if the phone hasn't been asked, and starts visit detection when
+            // it's allowed. Logging out or deleting the account stops it.
+            LocationManager.shared.sessionDidStart()
             return nil
         } catch { return error.localizedDescription }
     }
@@ -129,7 +131,7 @@ final class AuthModel: ObservableObject {
             }
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            LocationManager.shared.startMonitoring()
+            LocationManager.shared.sessionDidStart()
             return nil
         } catch {
             // If the password was set but the sign-in after it failed, the stored session is

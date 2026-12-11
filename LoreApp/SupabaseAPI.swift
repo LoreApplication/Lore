@@ -25,12 +25,17 @@ struct SBProfile: Codable, Identifiable {
     let avatarUrl: String?
     let tasteTags: [String]?
     let inviteCode: String?
+    /// Only from `match_contacts`: which of *your own* numbers sent for matching found this
+    /// person, exactly as you sent it. Never their stored phone. Nil from servers that
+    /// predate the column (BB-16) and from every other endpoint.
+    var matchedPhone: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, username, phone, bio
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
         case tasteTags = "taste_tags"
         case inviteCode = "invite_code"
+        case matchedPhone = "matched_phone"
     }
 }
 
@@ -2771,13 +2776,15 @@ final class SupabaseAPI {
 
     /// Given normalized phone numbers from the device's contacts, returns
     /// registered users whose phone matches — the basis for suggested friends.
-    /// The server matches exact numbers, excludes you, and never returns phones.
-    /// Results carry id, username, display_name and avatar_url only.
+    /// The server matches exact numbers, excludes you, and never returns anyone's
+    /// stored phone. Results carry id, username, display_name and avatar_url, plus
+    /// matched_phone: the number from `phones` that matched, so the invite list can
+    /// leave that contact out (nil on servers without the BB-16 migration).
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
         guard userId != nil, !phones.isEmpty else { return [] }
-        // match_contacts only reads the first 300 numbers, and it never returns
-        // the phone itself. A long address book goes in batches so a friend who
-        // is already on Lore is not left looking like someone to invite.
+        // match_contacts only reads the first 300 numbers. A long address book goes
+        // in batches so a friend who is already on Lore is not left looking like
+        // someone to invite.
         let batchSize = 300
         var found: [SBProfile] = []
         var seen = Set<String>()

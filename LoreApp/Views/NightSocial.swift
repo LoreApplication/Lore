@@ -102,6 +102,30 @@ func commentsStackControls(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
 
+/// "priya · 2h", the same shape as the byline on a feed card. One line at every text size: a
+/// long username is shortened in the middle ("alexandra…gomery") and "· 1h" always shows. It
+/// used to wrap, and at accessibility sizes "alexandra_montgomery" broke mid-word.
+struct CommentByline: View {
+    let name: String
+    let when: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(name)
+                .fontWeight(.bold).foregroundColor(Theme.text)
+                .lineLimit(1).truncationMode(.middle)
+            if !when.isEmpty {
+                Text(" · \(when)")
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
+                    .layoutPriority(1)
+            }
+        }
+        .font(Theme.caption)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The comments on one night: the thread, oldest first, with a field to add to it.
 /// You can delete your own comments, and any comment on your own night.
 struct NightCommentsView: View {
@@ -192,7 +216,9 @@ struct NightCommentsView: View {
         return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 // The name opens their profile, as a feed card's byline does.
-                ProfileLink(ref: commentAuthorRef(comment)) { byline(comment) }
+                ProfileLink(ref: commentAuthorRef(comment)) {
+                    CommentByline(name: comment.username ?? "someone", when: timeAgo(comment.createdAt))
+                }
                 Text(comment.body)
                     .font(Theme.caption).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -231,14 +257,6 @@ struct NightCommentsView: View {
             .accessibilityLabel("Delete comment")
             .disabled(deleting.contains(comment.id))
         }
-    }
-
-    /// "priya · 2h", the same shape as the byline on a feed card.
-    private func byline(_ comment: SBNightComment) -> Text {
-        let when = timeAgo(comment.createdAt)
-        return (Text(comment.username ?? "someone").fontWeight(.bold) +
-                Text(when.isEmpty ? "" : " · \(when)").foregroundColor(Theme.textSecondary))
-            .font(Theme.caption).foregroundColor(Theme.text)
     }
 
     /// Who wrote it, for the byline's profile link. Nil when the name couldn't be read.

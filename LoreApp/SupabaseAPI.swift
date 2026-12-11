@@ -358,9 +358,13 @@ func stagedPhotosBySavedStop(_ staged: [PendingStopPhoto], stops: [SyncStop],
     return (upload, failed)
 }
 
-/// The server writes Edit Night makes. `SupabaseAPI` in the app; tests swap in a fake
+/// The server writes Edit Night makes, and the first save of a newly logged night (`syncNight`),
+/// which runs in the same queue. `SupabaseAPI` in the app; tests swap in a fake
 /// (`AppModel.editNightServer`) so nothing goes over the network.
 protocol EditNightServer {
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String?) async throws -> [String]
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws

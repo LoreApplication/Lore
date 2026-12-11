@@ -134,19 +134,32 @@ struct AppTextField: View {
     var wraps: Bool = false
     /// Keeps the placeholder on one line, scaling it down instead of wrapping. For values that
     /// must not break mid-word, like an email address or a username ("you@example.com").
+    /// What the person types still wraps at accessibility text sizes (see `typedTextWraps`), so a
+    /// long address is never cut with "…".
     var singleLine: Bool = false
     /// What VoiceOver calls the field (and what a screenshot page can caption it with).
     /// Defaults to the placeholder.
     var label: String? = nil
     @FocusState private var focused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Whether typed text wraps onto more lines: always for `wraps`, and for `singleLine` fields
+    /// at accessibility sizes only, where one line can't show a whole email ("maya.f@email.co…").
+    /// Standard sizes keep the one-line field as before.
+    static func typedTextWraps(wraps: Bool, singleLine: Bool, at size: DynamicTypeSize) -> Bool {
+        wraps || (singleLine && size.isAccessibilitySize)
+    }
     var body: some View {
+        let multiline = AppTextField.typedTextWraps(wraps: wraps, singleLine: singleLine, at: typeSize)
         // The visible placeholder is drawn below; VoiceOver reads `label`, else the placeholder.
-        TextField(placeholder, text: $text, prompt: Text(""), axis: wraps ? .vertical : .horizontal)
+        TextField(placeholder, text: $text, prompt: Text(""), axis: multiline ? .vertical : .horizontal)
             .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
-            .lineLimit(wraps ? 1...3 : 1...1)
+            // An email can need more than three lines at AX5 (about 12 characters a line), and
+            // past the limit the field scrolls inside, so one-value fields get room for six.
+            .lineLimit(!multiline ? 1...1 : (wraps ? 1...3 : 1...6))
             // A vertical-axis field takes Return as a newline. This is still a one-line value,
-            // so Return reads "Done" and dismisses the keyboard instead.
+            // so Return reads "Done" and dismisses the keyboard instead. Only for `wraps`: a
+            // `singleLine` field that wraps at XL keeps its caller's own Return key label, and its
+            // Return still just dismisses the keyboard (the newline is dropped below).
             .modifier(ReturnDismisses(enabled: wraps) { focused = false })
             .focused($focused)
             // Every AppTextField holds one value, so no line break may get in: a Return typed

@@ -343,7 +343,7 @@ struct FindFriendsView: View {
             following = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
             requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(matches.map { $0.id })) ?? [])
         } catch let e {
-            error = e.localizedDescription
+            error = plainMessage(e, fallback: "Couldn't check your contacts. Try again.")
             invitable = contacts   // matching failed, but inviting still works
         }
         syncing = false
@@ -406,7 +406,7 @@ struct FindFriendsView: View {
                     loading = false
                 }
             } catch let e {
-                if !Task.isCancelled { error = e.localizedDescription; loading = false }
+                if !Task.isCancelled { error = plainMessage(e, fallback: "Couldn't search right now. Try again."); loading = false }
             }
         }
     }
@@ -436,7 +436,7 @@ struct FindFriendsView: View {
                     setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
                 }
                 error = nil
-            } catch let e { error = e.localizedDescription }
+            } catch let e { error = plainMessage(e, fallback: "Couldn't save that. Try again.") }
         }
     }
 }

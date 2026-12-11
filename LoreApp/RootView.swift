@@ -113,7 +113,7 @@ final class AppModel: ObservableObject {
             } catch {
                 guard isStillSignedIn(as: userId) else { return }
                 self.didStartLoad = false
-                self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
+                self.syncMessage = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
             }
         }
     }

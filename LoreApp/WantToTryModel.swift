@@ -31,7 +31,8 @@ struct WantToTryDraft {
                 note: note, sourceNightId: sourceNightId)
             return r.created ? .added(r.row) : .alreadyOpen(r.row)
         } catch {
-            return .failed(error.localizedDescription)
+            // Shown after "<name> wasn't saved."
+            return .failed(plainMessage(error, fallback: "Try again."))
         }
     }
 }
@@ -69,7 +70,8 @@ final class WantToTryModel: ObservableObject {
             items = try await SupabaseAPI.shared.fetchWantToTry()
             loadError = nil
         } catch {
-            loadError = error.localizedDescription
+            // Shown after "Couldn't load your list."
+            loadError = plainMessage(error, fallback: "Try again.")
         }
         loading = false
         loaded = true
@@ -102,7 +104,7 @@ final class WantToTryModel: ObservableObject {
             let row = try await SupabaseAPI.shared.updateWantToTryNote(id: item.id, note: note)
             upsert(row)
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return plainMessage(error, fallback: "Try again.") }
     }
 
     /// Returns nil on success, or a short error to show.
@@ -111,7 +113,7 @@ final class WantToTryModel: ObservableObject {
             try await SupabaseAPI.shared.deleteWantToTry(id: item.id)
             items.removeAll { $0.id == item.id }
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return plainMessage(error, fallback: "Try again.") }
     }
 
     private func upsert(_ row: SBWantToTry) {

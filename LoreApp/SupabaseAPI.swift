@@ -785,6 +785,44 @@ func usernameAvailabilityMessage(_ availability: UsernameAvailability, username:
     }
 }
 
+// MARK: - Plain error messages
+
+/// A Storage upload (avatar, night photo, stop photo, share card) that the server refused.
+/// Storage answers with a JSON body (`{"statusCode":"403","error":"Unauthorized",...}`); that
+/// body is never shown. `status` is kept for logic and logs; the description is a plain sentence.
+struct StorageUploadError: LocalizedError, Equatable {
+    let status: Int
+    var errorDescription: String? {
+        status == 413 ? "That image is too big to upload." : "The upload didn't go through. Try again."
+    }
+}
+
+/// The one plain sentence a screen shows for a failed request. Pure, so it can be tested.
+/// - No connection or a timeout (`URLError`): "No connection. Try again."
+/// - `SupabaseAPI.Err.api` that is already a plain sentence: that sentence.
+/// - Anything else (an `HTTP 500`, a raw Postgres or Storage reply, a decode error): `fallback`.
+/// Auth screens keep their own messages (`SupabaseAPI.errorMessage`); this is for the rest.
+func plainMessage(_ error: Error, fallback: String) -> String {
+    if let e = error as? URLError {
+        return e.code == .cancelled ? fallback : "No connection. Try again."
+    }
+    if case .api(let message)? = error as? SupabaseAPI.Err, isPlainSentence(message) {
+        return message
+    }
+    return fallback
+}
+
+/// False for text that is plainly the server's raw reply rather than a sentence for a person:
+/// JSON, "HTTP 500", or a Postgres / PostgREST / Storage error.
+func isPlainSentence(_ text: String) -> Bool {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty, !t.hasPrefix("HTTP ") else { return false }
+    let lower = t.lowercased()
+    let raw = ["{", "}", "violates", "row-level", "row level security", "pgrst", "statuscode",
+               "schema cache", "duplicate key", "jwt", "upload failed ("]
+    return !raw.contains { lower.contains($0) }
+}
+
 // MARK: - API Client
 
 final class SupabaseAPI {
@@ -2429,10 +2467,9 @@ final class SupabaseAPI {
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.setValue("true", forHTTPHeaderField: "x-upsert")
         rq.httpBody = jpeg
-        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/avatars")
+        let (_, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/avatars")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
-            throw Err.api(msg)
+            throw StorageUploadError(status: h.statusCode)
         }
         return "\(base)/storage/v1/object/public/avatars/\(path)"
     }
@@ -2447,10 +2484,9 @@ final class SupabaseAPI {
         rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.httpBody = jpeg
-        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
+        let (_, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
-            throw Err.api(msg)
+            throw StorageUploadError(status: h.statusCode)
         }
         let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
         _ = try await call("/rest/v1/night_photos", method: "POST",
@@ -2479,7 +2515,7 @@ final class SupabaseAPI {
             do {
                 _ = try await uploadNightPhoto(data, nightId: nightId)
             } catch {
-                errors.append("Photo \(i + 1) didn't upload: \(error.localizedDescription)")
+                errors.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
             }
         }
         return errors
@@ -2499,7 +2535,7 @@ final class SupabaseAPI {
             return "The photo uploaded, but the server can't link photos to stops until the night_photos.stop_id migration is applied."
         }
         if error is URLError { return "No connection. The photos are kept on this phone for a retry." }
-        return error.localizedDescription
+        return plainMessage(error, fallback: "The photo didn't upload. Try again.")
     }
 
     /// Right after `syncNight` inserted the stops: ties each staged photo to the stop row made for
@@ -2636,7 +2672,7 @@ final class SupabaseAPI {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let body = String(data: data, encoding: .utf8) ?? ""
             if h.statusCode == 409 || body.contains("Duplicate") || body.contains("already exists") { return url }
-            throw Err.api(body.isEmpty ? "Upload failed (\(h.statusCode))" : body)
+            throw StorageUploadError(status: h.statusCode)
         }
         return url
     }
@@ -2744,6 +2780,9 @@ final class SupabaseAPI {
         return index
     }
 
+    /// Shown when the card uploaded but no night row took its URL: the night isn't on the server yet.
+    static let cardNotSavedMessage = "This night isn't on the server yet, so the card wasn't saved. Try again in a moment."
+
     /// Renders-share-card: uploads the finished card image to the `night-cards`
     /// bucket and stores its URL on the night so it persists in Nights.
     @discardableResult
@@ -2757,15 +2796,21 @@ final class SupabaseAPI {
         rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         rq.setValue("true", forHTTPHeaderField: "x-upsert")
         rq.httpBody = jpeg
-        let (data, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-cards")
+        let (_, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-cards")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            let msg = String(data: data, encoding: .utf8) ?? "Upload failed (\(h.statusCode))"
-            throw Err.api(msg)
+            throw StorageUploadError(status: h.statusCode)
         }
         let url = "\(base)/storage/v1/object/public/night-cards/\(path)"
-        _ = try await call("/rest/v1/nights", method: "PATCH",
-                           params: ["id": "eq.\(nightId)"],
-                           body: ["card_url": url], prefer: "return=minimal")
+        // `return=minimal` reported success even when the filter matched no row (the night's own
+        // insert hadn't landed yet), so the editor said "Saved to your night." for nothing. Ask for
+        // the row back and treat an empty answer as not saved.
+        let patched = try await call("/rest/v1/nights", method: "PATCH",
+                                     params: ["id": "eq.\(nightId)", "select": "id"],
+                                     body: ["card_url": url], prefer: "return=representation")
+        struct IdOnly: Decodable { let id: String }
+        guard !((try? decode([IdOnly].self, patched)) ?? []).isEmpty else {
+            throw Err.api(Self.cardNotSavedMessage)
+        }
         return url
     }
 

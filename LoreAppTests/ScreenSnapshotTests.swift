@@ -1377,6 +1377,8 @@ extension ScreenSnapshotTests {
                         Text(item.label)
                             .fontWeight(item.role == "cancel" ? .semibold : .regular)
                             .fixedSize(horizontal: false, vertical: true)
+                            // The label gets the row's width first; the icon takes what's left.
+                            .layoutPriority(1)
                         Spacer(minLength: Theme.spaceSM)
                         if let icon = item.icon { Image(systemName: icon) }
                     }
@@ -1592,13 +1594,24 @@ extension ScreenSnapshotTests {
          profile(Self.jordan165, "jordan_r", "Jordan")]
     }
 
+    /// The Suggested row at the top of a plain page (no scroll view: the dialog is meant to cover
+    /// the bottom of the screen, which the XL check would read as a bar over scroll content).
+    private func suggestedBehindDialog165() -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SuggestedRow(suggested: suggested165(), following: .constant([Self.jordan165]))
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.spaceLG)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.background)
+    }
+
     /// BB-21: the real "Unfollow @name?" dialog over the Suggested row, for a private account.
     func testUnfollowConfirmPrivate165() async throws {
         let prompt = UnfollowPrompt(userId: Self.jordan165, username: "jordan_r", isPrivate: true)
         try await signedIn165 {
             try snap("unfollow-confirm-private", settle: 1.5,
-                     scrollPage(SuggestedRow(suggested: suggested165(), following: .constant([Self.jordan165]))
-                        .unfollowConfirmation(.constant(prompt)) { _ in }))
+                     suggestedBehindDialog165().unfollowConfirmation(.constant(prompt)) { _ in })
         }
     }
 
@@ -1607,8 +1620,7 @@ extension ScreenSnapshotTests {
         let prompt = UnfollowPrompt(userId: Self.jordan165, username: "jordan_r", isPrivate: nil)
         try await signedIn165 {
             try snap("unfollow-confirm-unknown", settle: 1.5,
-                     scrollPage(SuggestedRow(suggested: suggested165(), following: .constant([Self.jordan165]))
-                        .unfollowConfirmation(.constant(prompt)) { _ in }))
+                     suggestedBehindDialog165().unfollowConfirmation(.constant(prompt)) { _ in })
         }
     }
 

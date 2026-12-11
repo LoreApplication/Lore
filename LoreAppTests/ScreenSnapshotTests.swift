@@ -1328,8 +1328,9 @@ final class ScreenSnapshotTests: XCTestCase {
 
 /// Shots for #165 (BB-13/14/15/20/21). Ids are UUIDs and a fake session is signed in, so the ⋯
 /// menus show (`ReportTarget.isActionable`); every request goes to the fake server, which answers
-/// 404. A menu that is open, or a list of a menu's items, can't be drawn from a window, so those
-/// shots are stand-ins named "-static" and say so at the top.
+/// 404. An open ⋯ menu is system UI that can't be drawn from a window, so the shots show the ⋯
+/// button; its items are "Report comment"/"Report account" and "Block @name" (red). The unfollow
+/// dialog is drawn for real; "unfollow-confirm-items-static" is a stand-in kept as a fallback.
 extension ScreenSnapshotTests {
 
     private static let me165 = "11111111-1111-4111-8111-111111111111"
@@ -1429,13 +1430,6 @@ extension ScreenSnapshotTests {
         }
     }
 
-    func testCommentMenuItemsStatic165() throws {
-        try snap("comment-menu-items-static", fit: true, fitPage(staticItems(nil, message: nil, [
-            ("Report comment", "flag", nil),
-            ("Block @riley", "hand.raised", "destructive"),
-        ])))
-    }
-
     /// BB-14: ⋯ in a profile's toolbar, beside Done, as the profile sheet shows it.
     func testFriendProfileMenu165() async throws {
         let json = """
@@ -1481,13 +1475,6 @@ extension ScreenSnapshotTests {
                     }
             })
         }
-    }
-
-    func testUserMenuItemsStatic165() throws {
-        try snap("user-menu-items-static", fit: true, fitPage(staticItems(nil, message: nil, [
-            ("Report account", "flag", nil),
-            ("Block @jordan_r", "hand.raised", "destructive"),
-        ])))
     }
 
     /// BB-14: ⋯ after Accept and Decline on incoming rows; a short name side by side, a long

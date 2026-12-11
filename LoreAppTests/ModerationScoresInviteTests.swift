@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LoreCore
 @testable import LoreApp
 
@@ -121,6 +122,23 @@ final class CommentModerationTests: XCTestCase {
     func testNoTargetWhenSignedOut() {
         XCTAssertNil(commentModerationTarget(comment(by: riley), me: nil))
         XCTAssertNil(commentModerationTarget(comment(by: riley), me: ""))
+    }
+
+    /// XL review of #165: beside ⋯ and ✕ the text column was 246pt at accessibility XL, so
+    /// "alexandra_montgomery" broke mid-word, and "Add a comment…" was cut off beside Send.
+    /// At accessibility sizes the buttons go under the text and Send under the field.
+    func testControlsStackUnderTheTextAtAccessibilitySizes() {
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            XCTAssertTrue(commentsStackControls(at: size), "\(size)")
+        }
+        for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
+            XCTAssertFalse(commentsStackControls(at: size), "\(size): standard sizes keep the row as it was")
+        }
+    }
+
+    @MainActor
+    func testPlaceholderIsUnchanged() {
+        XCTAssertEqual(NightCommentsView.placeholder, "Add a comment…")
     }
 
     func testAnUnreadableAuthorNameStillGetsATarget() throws {

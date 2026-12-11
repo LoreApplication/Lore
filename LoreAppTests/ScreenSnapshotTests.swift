@@ -367,6 +367,7 @@ final class ScreenSnapshotTests: XCTestCase {
         "rank-wait-loading-rank-it-too": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
         "rank-wait-failed": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
         "rank-wait-failed-rank-it-too": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
+        "delete-account-confirm": (0.6, "Delete account's confirm step in a full-height sheet: a title, one sentence, the field and the button (57% blank in light and dark)"),
     ]
 
     private static let blankByDesign: [String: String] = [

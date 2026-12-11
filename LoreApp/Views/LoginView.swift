@@ -65,6 +65,8 @@ struct LoginView: View {
                         FieldLabel(label: "Password")
                         // Same box, outline and text size as the email field above it.
                         SecureField("", text: $password)
+                            // The field has no title of its own, so VoiceOver read it with no name.
+                            .accessibilityLabel("Password")
                             .modifier(AppFieldBox())
                     }.padding(.bottom, Theme.spaceSM)
 
@@ -286,6 +288,8 @@ struct SetNewPasswordView: View {
             FieldLabel(label: label)
             SecureField("At least 6 characters", text: text)
                 .textContentType(.newPassword)
+                // VoiceOver names the field by its visible label, not by the placeholder.
+                .accessibilityLabel(label)
                 .modifier(AppFieldBox())
         }.padding(.bottom, 14)
     }

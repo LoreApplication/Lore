@@ -75,10 +75,13 @@ public func todayLabel(now: Date = Date(), timeZone: TimeZone = .current) -> Str
     storedDayString(now, timeZone: timeZone)
 }
 
+/// Hours before this (5 AM) belong to the night before: the after-midnight rule.
+public let nightAfterMidnightEndHour = 5
+
 /// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
 /// the rest of the night, so 1:00 AM comes after 11:00 PM. Every timeline sort uses this.
 public func nightTimelineKey(_ minutes: Int) -> Int {
-    minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+    minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }
 
 // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
@@ -111,4 +114,15 @@ public func formatDateLabelLong(_ s: String) -> String {
     f.locale = Locale(identifier: "en_US_POSIX")
     f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
+}
+
+/// The day before `now` as a stored night date (yyyy-MM-dd), in `calendar`'s time zone.
+/// "Log last night" (onboarding, the morning debrief) prefills the add flow with it.
+/// The string is always Gregorian with ASCII digits, whatever calendar the phone uses.
+public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current) -> String {
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400)
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }

@@ -24,7 +24,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 | Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / Tacos and a long walk |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
-- **Only people you follow.** A notification is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow. Nothing else.") and night visibility (`can_see_night`).
+- **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
 - **Blocks:**
   - Blocking removes follows in both directions (the `blocks_remove_follows` trigger), so a blocked person stops getting night notifications.
@@ -120,6 +120,17 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 | `{"error":"…"}` | A secret is missing, or the `.p8` didn't paste in whole. The text says which. |
 
 3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. About 10 seconds later B gets "A logged a night", and tapping it opens B's feed. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
+
+## "Out last night?" reminder (local, no server)
+
+Besides pushes, the app sets one local notification itself (`LastNightReminderScheduler` in `LoreApp/PushNotifications.swift`; timing in `Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift`). It works alongside the morning debrief (location-based visit detection), not instead of it.
+
+- **When it's set:** Lore goes to the background between 6 PM and 4 AM local time. It fires at 11:00 the next morning (or that same morning, after midnight): **Out last night?** / Log it while it's fresh.
+- **One at a time:** it always uses the identifier `lore.lastNightReminder`, so leaving the app again replaces it.
+- **When it's dropped:** that night is logged (a night logged before 5 AM and dated that day counts as the evening before, the same after-midnight rule as timelines, so it never stands in for the next night); Lore is opened after that night is logged; the morning debrief asks about that night; or the person logs out or deletes the account. Just opening Lore the next morning keeps it.
+- **Permission:** only set when notifications are already allowed. It never shows the system prompt.
+- **With the morning debrief:** one rule decides (`lastNightPrompt` in LoreCore, tests in `LastNightPromptTests`). The reminder is set for every night that isn't logged, whether or not visit detection found a place. If location is allowed and a fresh detected visit belongs to that night, opening Lore that morning shows the debrief ("Looks like you were at …") once, and tapping the reminder opens the debrief too. Without such a visit, tapping it opens the add flow dated to that night. Never two asks for one night: when the debrief asks about a night (from the tap or from opening Lore), that night is saved (`lore.lastNightReminder.debriefNight`), its reminder is dropped (pending, or taken out of Notification Center), and the debrief cover doesn't come up for it again. The debrief can still show a recap of a night that's already logged; that isn't asking to log it.
+- **Tapping it** opens the debrief or the add flow, as above (`LastNightReminderScheduler.destination`). The payload is `{"type": "last_night", "night_date": "yyyy-MM-dd"}`, read by `PushRoute`.
 
 ## Things to know
 

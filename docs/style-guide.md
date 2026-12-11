@@ -25,7 +25,7 @@ How Lore looks, reads, and is put together, written so a feature job can follow 
 
 ### Theme tokens
 
-All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `adaptive(light, dark)` and resolves from the interface style at render time. Hex values below are the two arguments in that file.
+All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color resolves from the interface style at render time. The hex values below live in LoreCore's `Palette` (`Packages/LoreCore/Sources/LoreCore/Palette.swift`), where `PaletteContrastTests` checks every text pairing against WCAG AA (4.5:1) in both modes.
 
 | Token | Light | Dark | Role | Use it for |
 |---|---|---|---|---|
@@ -33,7 +33,7 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 | `textSecondary` | `#6F675F` | `#A69C92` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tabs, neutral icons, "Cancel", help under a field. |
 | `border` | `#E3DBD1` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
 | `fieldBorder` | `#8F8882` | `#6A645F` | Field outline | The 1 pt outline of text fields. Darker than `border` so a field's edge is at least 3:1 against `surface` and `background` (WCAG 1.4.11). Cards and dividers keep `border`. |
-| `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
+| `accent` | `#BE3753` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
 | `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
 | `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
 | `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
@@ -41,6 +41,10 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 | `loved` | `#1F6B45` | `#8FCBAA` | Loved scores | The "Loved it" band only. Never a button, link, or icon that is not a score. |
 | `fine` | `#6E5220` | `#E2C48A` | Fine scores | The "It was fine" band only. A missing score uses this band. |
 | `meh` | `#6E5A54` | `#CDB5AC` | Meh scores | The "Not great" band only. |
+| `danger` | `#C0392F` | `#FF453A` | Destructive text | "Delete account". Use instead of `.red` (3.1:1 in light mode). |
+| `warning` | `#AD4E00` | `#FF9F0A` | Warning text | A failed photo upload. Use instead of `.orange` (2.0:1 in light mode). |
+| `pinLoved` / `pinFine` / `pinMeh` | `#C0392F` / `#AD4E00` / `#68686D` | `#FF453A` / `#FF9F0A` / `#8E8E93` | Map pins | Places map pins, legend dots and the callout score, by band. |
+| `onPin` | `#FFFFFF` | `#1A1614` | Glyph on a pin | The category glyph on the callout's filled pin circle. |
 | `scrim` | black at 45% | black at 45% | Photo dimmer | `Color.black.opacity(0.45)`. Stays dark in both modes because the photo does not flip. Avatar-upload overlay and the circle behind a photo's remove glyph. |
 | `onScrim` | white | white | Glyph on `scrim` | `Color.white`. The remove glyph on a photo thumbnail. |
 

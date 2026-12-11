@@ -3,6 +3,8 @@ import LoreCore
 
 struct NightsView: View {
     @ObservedObject var model: AppModel
+    /// "Log last night →" on the empty state: the add flow, dated yesterday.
+    var onLogLastNight: () -> Void = {}
     @State private var editingId: String? = nil
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
@@ -48,9 +50,14 @@ struct NightsView: View {
                     WeeklyRecapView(recap: recap, streak: model.currentWeekStreak, isPresented: $showWeekRecap)
                 }
             }
-            SectionLabel(n: rows.count, unit: "nights")
-            if !showScores {
-                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+            if nightsShowsFirstRun(nightCount: rows.count) {
+                // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
+                NightsFirstRun(onLogLastNight: onLogLastNight)
+            } else {
+                SectionLabel(n: rows.count, unit: "nights")
+                if !showScores {
+                    ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+                }
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
@@ -185,6 +192,49 @@ struct NightsView: View {
     }
 }
 
+/// Nights with no nights: the empty state, one example night where their #1 will go,
+/// and "Log last night →".
+private struct NightsFirstRun: View {
+    let onLogLastNight: () -> Void
+
+    var body: some View {
+        VStack(spacing: Theme.spaceXL) {
+            VStack(spacing: Theme.spaceSM) {
+                Image(systemName: "heart").font(Theme.display).foregroundColor(Theme.border)
+                    .accessibilityHidden(true)
+                Text("No nights yet. Log last night and it starts your rankings.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceXL)
+
+            exampleNight
+
+            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+        }
+    }
+
+    @ViewBuilder private var exampleNight: some View {
+        let db = FirstRunExamples.nightDatabase
+        if let id = db.eveningRank.first, let ev = db.evenings[id] {
+            VStack(spacing: Theme.spaceSM) {
+                // Scores are always hidden with no nights, so the pill shows the band label.
+                // The score is only there so the pill draws that label instead of "—".
+                NightCard(ev: ev, rank: 1, score: 0, db: db, fresh: false,
+                          bucket: db.eveningBucket[id], showScore: false)
+                (Text(FirstRunExamples.label).fontWeight(.semibold) +
+                 Text(" — your #1 will sit right here."))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 private struct IdentifiableString: Identifiable {
     let value: String
     var id: String { value }
@@ -222,12 +272,16 @@ struct NightCard: View {
                         .font(Theme.body)
                         .accessibilityLabel("Rank \(rank)")
                 } else {
+                    // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
                     Text("#\(rank)")
                         .font(Theme.body).fontWeight(.semibold)
+                        .monospacedDigit()
                         .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
-            .frame(width: 24)
+            .frame(minWidth: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 // Wraps instead of truncating: at accessibility sizes the stacked card offered the
@@ -308,7 +362,8 @@ struct FlowChips: View {
         WrapHStack(spacing: 5) {
             ForEach(stopIds, id: \.self) { sid in
                 if let v = db.items[sid] {
-                    Chip(name: v.name, icon: v.category.icon, highlight: db.highlights.contains(sid))
+                    Chip(name: keepingNumbersWithLabels(v.name), icon: v.category.icon,
+                         highlight: db.highlights.contains(sid))
                 }
             }
         }

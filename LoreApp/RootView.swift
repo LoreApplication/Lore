@@ -557,11 +557,14 @@ struct RootView: View {
                     }
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
-                        case .nights: ScrollView { NightsView(model: model) }.navigationTitle("Nights")
-                        case .spots: ScrollView { SpotsView(model: model) }.navigationTitle("Spots")
+                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Nights")
+                        case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
                         }
                     }
                 }
+                // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
+                // Full-screen moments cover it: onboarding and the debrief are full-screen
+                // covers, and the add flow (logging, ranking, the reveal) is a sheet.
                 TabBarView(tab: $tab, onAdd: { showAddFlow = true })
             }
         }
@@ -709,6 +712,14 @@ struct RootView: View {
         case .cantCheck:
             model.syncMessage = rankTooCantCheckMessage
         }
+    }
+
+    /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
+    private func logLastNight() {
+        if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
+            auth.prefillNightDate = isoString(yesterday)
+        }
+        showAddFlow = true
     }
 
     private func markMorningDebriefShown() {

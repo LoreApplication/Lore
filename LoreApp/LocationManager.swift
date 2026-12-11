@@ -44,6 +44,19 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         return visit
     }
 
+    /// Location is allowed (While Using or Always). Only then does a detected visit make the
+    /// "Out last night?" reminder open the morning debrief (`lastNightPrompt` in LoreCore).
+    var hasPermission: Bool {
+        let status = manager.authorizationStatus
+        return status == .authorizedAlways || status == .authorizedWhenInUse
+    }
+
+    /// The night (yyyy-MM-dd, the evening) the fresh detected visit belongs to, or nil.
+    var pendingVisitNightDate: String? {
+        guard let arrivedAt = pendingVisit?.arrivedAt else { return nil }
+        return visitNightDate(arrivedAt: arrivedAt, calendar: .current)
+    }
+
     private let manager = CLLocationManager()
     /// Where visit detection is started and stopped: `manager`, or a test's fake.
     lazy var visits: VisitMonitoring = manager

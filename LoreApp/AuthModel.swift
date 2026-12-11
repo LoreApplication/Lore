@@ -159,6 +159,8 @@ final class AuthModel: ObservableObject {
         LocationManager.shared.clearPending()
         // This account's rankings of nights friends tagged it in (Compare with friends).
         RankedCopies.removeAll()
+        // An "Out last night?" reminder waiting to fire: it is about this account's night.
+        LastNightReminderScheduler.cancel()
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
@@ -184,7 +186,8 @@ final class AuthModel: ObservableObject {
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // Unsent photos, the pending visit, visit detection, the compare cache, the image cache.
+        // Unsent photos, the pending visit, visit detection, the compare cache, the last-night
+        // reminder, the image cache.
         clearThisPhonesAccountData()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.

@@ -92,8 +92,12 @@ enum Theme {
     static func scaledSize(_ size: CGFloat, relativeTo style: UIFont.TextStyle? = nil,
                            at typeSize: DynamicTypeSize) -> CGFloat {
         let traits = UITraitCollection(preferredContentSizeCategory: contentSizeCategory(typeSize))
-        return UIFontMetrics(forTextStyle: style ?? textStyle(nearest: size))
-            .scaledValue(for: size, compatibleWith: traits)
+        // `scaledValue(for:)` rounds to the screen's pixel grid (12.5 came back 12.67 at Large),
+        // so take the curve's ratio from a large round value and apply it to `size` exactly.
+        let reference: CGFloat = 1000
+        let ratio = UIFontMetrics(forTextStyle: style ?? textStyle(nearest: size))
+            .scaledValue(for: reference, compatibleWith: traits) / reference
+        return size * ratio
     }
 
     /// The iOS text style whose standard size is closest to `size`, so a hand-picked size

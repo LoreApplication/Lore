@@ -265,23 +265,7 @@ struct NightCard: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         layout {
-            VStack {
-                if rank <= 3 {
-                    Image(systemName: "trophy.fill")
-                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
-                        .font(Theme.body)
-                        .accessibilityLabel("Rank \(rank)")
-                } else {
-                    // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
-                    Text("#\(rank)")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .monospacedDigit()
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .frame(minWidth: 24)
+            NightRankColumn(rank: rank)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(ev.title)
@@ -349,6 +333,53 @@ struct NightCard: View {
 /// accessibility sizes, where the row left the title a few characters wide.
 func nightCardStacks(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
+}
+
+/// The rank at the left of a night card: a trophy for #1 to #3, then "#4", "#12", "#105".
+/// The column is always as wide as "#105" in the current text size, so every card's title
+/// starts at the same x whatever its rank shows. A hidden "#105" sets that width, so it scales
+/// with Dynamic Type exactly as the visible label does. Digits are monospaced, so every 3-digit
+/// rank is the same width; a 4-digit rank widens its own column rather than truncating.
+/// When the card stacks at accessibility sizes the column sits above the title, leading, and
+/// its reserved width doesn't show.
+struct NightRankColumn: View {
+    let rank: Int
+
+    /// The widest rank the column is sized for.
+    static let widestLabel = "#105"
+
+    /// Rose for every trophy. It was accent, secondary ink, then `border` for third place,
+    /// which is a hairline color (about 1.3:1 on a card) and left the #3 trophy nearly
+    /// invisible. The three were a fade, not gold, silver and bronze, so they now match the
+    /// #1 trophy (4.9:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
+    /// the order of the list says which.
+    static func trophyColor(rank: Int) -> Color? {
+        (1...3).contains(rank) ? Theme.accent : nil
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            label(Self.widestLabel).hidden().accessibilityHidden(true)
+            if let color = Self.trophyColor(rank: rank) {
+                Image(systemName: "trophy.fill")
+                    .foregroundColor(color)
+                    .font(Theme.body)
+                    .accessibilityLabel("Rank \(rank)")
+            } else {
+                label("#\(rank)")
+            }
+        }
+    }
+
+    /// Never truncated: a rank label keeps its full width on one line.
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.body).fontWeight(.semibold)
+            .monospacedDigit()
+            .foregroundColor(Theme.textSecondary)
+            .lineLimit(1)
+            .fixedSize()
+    }
 }
 
 struct FlowChips: View {

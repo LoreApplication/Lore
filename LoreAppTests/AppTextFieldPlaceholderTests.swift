@@ -64,9 +64,9 @@ final class AppTextFieldPlaceholderTests: XCTestCase {
     /// The typed text is drawn by UIKit, which ignored the screen's Dynamic Type size, so a
     /// field's text stayed small while the screen around it grew.
     func testTypedTextFollowsDynamicTypeSize() {
-        XCTAssertEqual(appContentSizeCategory(.large), .large)
-        XCTAssertEqual(appContentSizeCategory(.accessibility3), .accessibilityExtraLarge)
-        XCTAssertEqual(appContentSizeCategory(.accessibility5), .accessibilityExtraExtraExtraLarge)
+        XCTAssertEqual(Theme.contentSizeCategory(.large), .large)
+        XCTAssertEqual(Theme.contentSizeCategory(.accessibility3), .accessibilityExtraLarge)
+        XCTAssertEqual(Theme.contentSizeCategory(.accessibility5), .accessibilityExtraExtraExtraLarge)
         let standard = fieldHeight(placeholder: "Your name", text: "Sam", singleLine: true, size: .large)
         let xl = fieldHeight(placeholder: "Your name", text: "Sam", singleLine: true, size: .accessibility3)
         XCTAssertGreaterThan(xl, standard + 15, "typed text didn't grow at AX3 (\(standard) vs \(xl))")

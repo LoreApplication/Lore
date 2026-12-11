@@ -1237,6 +1237,16 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("delete-account", DeleteAccountView(auth: auth, isPresented: .constant(true)))
     }
 
+    /// The confirm step with the username typed: the other one-value field #149 changed (Done key,
+    /// `.disabled(deleting)`), which no shot covered.
+    func testDeleteAccountConfirm() throws {
+        let auth = AuthModel()
+        auth.currentUsername = "maya_f"
+        try snap("delete-account-confirm", settle: 1.2,
+                 DeleteAccountView(auth: auth, isPresented: .constant(true),
+                                   previewConfirming: true, previewTyped: "maya_f"))
+    }
+
     func testFollowRequests() throws {
         let requests = FollowRequests(
             incoming: [FollowRequest(profile: profile("r1", "riley", "Riley"), createdAt: "2026-12-08T22:10:00Z"),

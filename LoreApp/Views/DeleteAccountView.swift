@@ -15,6 +15,16 @@ struct DeleteAccountView: View {
     /// none is clipped at the larger sizes.
     @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
 
+    /// `previewConfirming` and `previewTyped` are for the UI preview's screenshots: they open on
+    /// the confirm step with the username already typed. The app always starts on the first step
+    /// with nothing typed.
+    init(auth: AuthModel, isPresented: Binding<Bool>, previewConfirming: Bool = false, previewTyped: String = "") {
+        self.auth = auth
+        _isPresented = isPresented
+        _confirming = State(initialValue: previewConfirming)
+        _typed = State(initialValue: previewTyped)
+    }
+
     private var username: String { auth.currentUsername.trimmingCharacters(in: .whitespaces) }
 
     /// What has to be typed. Every account has a username; "delete" covers one that somehow doesn't.

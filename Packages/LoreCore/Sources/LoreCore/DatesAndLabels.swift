@@ -115,3 +115,14 @@ public func formatDateLabelLong(_ s: String) -> String {
     f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
 }
+
+/// The day before `now` as a stored night date (yyyy-MM-dd), in `calendar`'s time zone.
+/// "Log last night" (onboarding, the morning debrief) prefills the add flow with it.
+/// The string is always Gregorian with ASCII digits, whatever calendar the phone uses.
+public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current) -> String {
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400)
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+}

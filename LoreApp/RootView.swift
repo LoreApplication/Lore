@@ -20,8 +20,25 @@ final class AppModel: ObservableObject {
     /// True once the signed-in user's nights have come back from the server. Until then (and
     /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
     @Published private(set) var libraryLoaded = false
-    /// True after a library load failed, until the next one starts. Drives the rank step's Try again.
+    /// True after a library load failed, or finished without being applied (`.keepLocal`), until
+    /// the next one starts. Drives the rank step's Try again.
     @Published private(set) var libraryLoadFailed = false
+    /// True from the moment a library load starts until it finishes: applied, kept out or failed.
+    /// A load held for an open ranking screen (`deferredLoad`) is still in flight. Not
+    /// `didStartLoad`, which stays set after a kept-out load and would read as loading for good.
+    @Published private(set) var libraryLoadInFlight = false
+    /// True once a load has put the server's library into `db`. A new night is ranked only then.
+    /// Not `libraryLoaded`, which (before #154) is also set when a load is kept out (`.keepLocal`),
+    /// and then `db` holds only this session's edits, not the library.
+    @Published private(set) var serverLibraryApplied = false
+    /// Nights whose first save failed: they exist only on this phone, so a reload must not
+    /// replace `db` while there are any.
+    private var unsavedNights: Set<String> = []
+    /// Where library loads come from. Tests swap in fakes so nothing goes over the network.
+    var fetchLibrary: () async throws -> MyLibrary = { try await SupabaseAPI.shared.fetchMyLibrary() }
+    var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
+    /// The running (or last) library load. Tests await it.
+    private(set) var libraryLoadTask: Task<Void, Never>? = nil
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
     /// Ranking screens open now; see `rankingSessionStarted`.
@@ -92,25 +109,41 @@ final class AppModel: ObservableObject {
 
     /// Replaces the local database with the signed-in user's nights from Supabase.
     func loadFromServer() {
-        guard !didStartLoad, SupabaseAPI.shared.isLoggedIn else { return }
+        guard !didStartLoad, isSignedIn() else { return }
+        startLibraryLoad(afterQueuedWrites: false)
+    }
+
+    /// Starts a library load. `afterQueuedWrites` waits for queued server writes (Edit Night,
+    /// re-rank) first, so a reload after local changes fetches them back instead of older rows.
+    /// The edit count is read when the fetch starts: a change made after it keeps the result out.
+    private func startLibraryLoad(afterQueuedWrites: Bool) {
         didStartLoad = true
+        libraryLoadInFlight = true
         libraryLoadFailed = false
-        let editsAtStart = localEditCount
-        Task { @MainActor in
+        let editsAtCall = localEditCount
+        libraryLoadTask = Task { @MainActor in
+            var editsAtStart = editsAtCall
+            if afterQueuedWrites {
+                await self.serverWritesDone()
+                editsAtStart = self.localEditCount
+            }
             do {
-                let lib = try await SupabaseAPI.shared.fetchMyLibrary()
+                let lib = try await self.fetchLibrary()
                 self.finishLoad(lib, editsAtStart: editsAtStart)
             } catch {
                 self.didStartLoad = false
+                self.libraryLoadInFlight = false
                 self.libraryLoadFailed = true
                 self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
             }
         }
     }
 
-    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`).
+    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`). It ranks
+    /// only once the server's library is in `db`; a load that finished without applying it
+    /// (failed, or kept out by a local change) offers Try again, never "Loading" for good.
     var rankGate: RankStepGate {
-        rankStepGate(libraryLoaded: libraryLoaded, loadInFlight: didStartLoad && !libraryLoaded,
+        rankStepGate(libraryLoaded: serverLibraryApplied, loadInFlight: libraryLoadInFlight,
                      lastLoadFailed: libraryLoadFailed)
     }
 
@@ -121,12 +154,19 @@ final class AppModel: ObservableObject {
         return RankSession(flow: flow, db: db)
     }
 
-    /// The rank step calls this while it waits, and from Try again: starts a load if none has
-    /// loaded or is running. If one can't start (see `shouldRetryLibraryLoad`), it says so, so
-    /// the step offers Try again instead of waiting for good.
+    /// The rank step calls this while it waits, and from Try again: starts a load unless the
+    /// library is in or a load is running. Unlike `retryLoadIfNeeded` it also reloads after a
+    /// load was kept out by a local change (`.keepLocal`), once every local change is on the
+    /// server: no first save still running and none failed. The reload then applies unless
+    /// another change lands while it runs. If no load can start, it says so, so the step offers
+    /// Try again instead of waiting for good.
     func loadLibraryForRanking() {
-        retryLoadIfNeeded()
-        if !libraryLoaded && !didStartLoad { libraryLoadFailed = true }
+        guard !serverLibraryApplied, !libraryLoadInFlight else { return }
+        if isSignedIn(), syncingNights.isEmpty, unsavedNights.isEmpty {
+            startLibraryLoad(afterQueuedWrites: true)
+        } else {
+            libraryLoadFailed = true
+        }
     }
 
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
@@ -134,8 +174,13 @@ final class AppModel: ObservableObject {
     /// Internal (not private) so tests can apply a library without the network.
     @MainActor
     func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
-        switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
-                                  rankingInProgress: rankingSessions > 0) {
+        let outcome = libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
+                                         rankingInProgress: rankingSessions > 0)
+        // For the rank step: a held load is still in flight; kept out offers Try again.
+        if outcome != .waitForRanking { libraryLoadInFlight = false }
+        if outcome == .apply { serverLibraryApplied = true }
+        if outcome == .keepLocal { libraryLoadFailed = true }
+        switch outcome {
         case .waitForRanking:
             deferredLoad = (lib, editsAtStart)
             return
@@ -312,6 +357,7 @@ final class AppModel: ObservableObject {
                     messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
                 }
                 self.syncingNights.remove(addedId)
+                if !nightSaved { self.unsavedNights.insert(addedId) }
                 // A copy that never saved can't be compared, and the night is gone after a
                 // relaunch: without this the feed card would say "Compare your ranks" for good.
                 if !nightSaved, let source = taggedFromNightId {

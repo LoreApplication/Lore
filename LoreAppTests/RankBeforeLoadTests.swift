@@ -84,4 +84,93 @@ final class RankBeforeLoadTests: XCTestCase {
         let opponent = try XCTUnwrap(s.compareCards()?.oppCard.title)
         XCTAssertTrue(["Top Spot", "Second Spot"].contains(opponent))
     }
+
+    // MARK: A load that finished without applying the library (#154's `.keepLocal`)
+
+    /// Edit Night's server writes go nowhere.
+    private final class FakeServer: EditNightServer {
+        func updateNight(id: String, title: String, person: String, date: String) async throws {}
+        func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
+        func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {}
+        func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {}
+        func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
+    }
+
+    private struct Offline: Error {}
+
+    /// A model whose launch load came back after a local change (an Edit Night save of "n9"), so
+    /// `finishLoad` kept the local database (`.keepLocal`). `server` is what the server has.
+    @MainActor
+    private func modelWithKeptLocalLoad(server: AppDatabase) -> AppModel {
+        let model = AppModel()
+        model.isSignedIn = { false }
+        model.editNightServer = FakeServer()
+        var local = emptyDatabase()
+        local.evenings["n9"] = Evening(id: "n9", title: "Tacos", person: "P", date: "2026-12-02", stopIds: [])
+        model.db = local
+        model.updateNight(eveningId: "n9", title: "Tacos and a walk", person: "P", date: "2026-12-02", stops: [])
+        model.finishLoad(MyLibrary(db: server, rankingColumnsAvailable: true), editsAtStart: 0)
+        return model
+    }
+
+    /// With #154, `.keepLocal` leaves `libraryLoaded` false while the launch load counts as
+    /// started, and the rank step said "Loading your nights…" for good, with no Try again.
+    /// Before #154, `.keepLocal` set `libraryLoaded`, and a night was ranked against `db`, which
+    /// held only this session's edits. Either way the step now offers Try again.
+    @MainActor
+    func testKeptLocalLoadOffersTryAgainNotLoading() {
+        let model = modelWithKeptLocalLoad(server: library())
+        XCTAssertEqual(model.db.evenings["n9"]?.title, "Tacos and a walk", "the local change is kept")
+        XCTAssertFalse(model.serverLibraryApplied)
+        XCTAssertNotEqual(model.rankGate, .loading, "a finished load must not read as loading")
+        XCTAssertEqual(model.rankGate, .failed)
+        XCTAssertNil(model.newNightRankSession(newNight()), "never ranked against this session's edits alone")
+    }
+
+    /// Try again after a kept-out load reloads, and with no change during the reload it applies:
+    /// the step ranks against the whole library.
+    @MainActor
+    func testTryAgainAfterKeptLocalLoadAppliesTheLibrary() async throws {
+        var server = library()
+        server.evenings["n9"] = Evening(id: "n9", title: "Tacos and a walk", person: "P",
+                                        date: "2026-12-02", stopIds: [])
+        let saved = server
+        let model = modelWithKeptLocalLoad(server: library())
+        model.isSignedIn = { true }
+        model.fetchLibrary = { MyLibrary(db: saved, rankingColumnsAvailable: true) }
+
+        model.loadLibraryForRanking()
+        XCTAssertEqual(model.rankGate, .loading)
+        await model.libraryLoadTask?.value
+        XCTAssertTrue(model.serverLibraryApplied)
+        XCTAssertEqual(model.rankGate, .rank)
+        XCTAssertEqual(Set(model.db.evenings.keys), ["n1", "n2", "n9"])
+        let s = try XCTUnwrap(model.newNightRankSession(newNight()))
+        s.beginSearch(.meh)
+        s.beginSearch(.meh)
+        XCTAssertEqual(s.result?.total, 3, "ranked against the whole library")
+    }
+
+    /// A failed load offers Try again, and a retry that succeeds opens ranking.
+    @MainActor
+    func testFailedLoadThenTryAgainRanks() async {
+        let model = AppModel()
+        model.isSignedIn = { true }
+        var offline = true
+        let lib = library()
+        model.fetchLibrary = {
+            if offline { throw Offline() }
+            return MyLibrary(db: lib, rankingColumnsAvailable: true)
+        }
+        model.loadLibraryForRanking()
+        XCTAssertEqual(model.rankGate, .loading)
+        await model.libraryLoadTask?.value
+        XCTAssertEqual(model.rankGate, .failed)
+
+        offline = false
+        model.loadLibraryForRanking()
+        XCTAssertEqual(model.rankGate, .loading)
+        await model.libraryLoadTask?.value
+        XCTAssertEqual(model.rankGate, .rank)
+    }
 }

@@ -133,12 +133,19 @@ struct AppTextField: View {
     /// Keeps the placeholder on one line, scaling it down instead of wrapping. For values that
     /// must not break mid-word, like an email address or a username ("you@example.com").
     /// What the person types still wraps at accessibility text sizes (see `typedTextWraps`), so a
-    /// long address is never cut with "…".
+    /// long address is never cut with "…", and it wraps without hyphens (see `HyphenFreeTextView`).
     var singleLine: Bool = false
     /// What VoiceOver calls the field (and what a screenshot page can caption it with).
     /// Defaults to the placeholder.
     var label: String? = nil
+    /// Keyboard, capitals, autocorrect and Return key for a `singleLine` field. Set them here, not
+    /// with `.keyboardType` / `.textInputAutocapitalization` / `.autocorrectionDisabled` /
+    /// `.submitLabel` on the field: at accessibility sizes a `singleLine` field is a UIKit text
+    /// view, which those SwiftUI modifiers don't reach. Nil leaves the caller's own modifiers.
+    var input: AppFieldInput? = nil
     @FocusState private var focused: Bool
+    /// Bumped to put the cursor in the UIKit text view (see `HyphenFreeTextView.focusRequest`).
+    @State private var focusRequest = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Whether typed text wraps onto more lines: always for `wraps`, and for `singleLine` fields
     /// at accessibility sizes only, where one line can't show a whole email ("maya.f@email.co…").
@@ -146,43 +153,252 @@ struct AppTextField: View {
     static func typedTextWraps(wraps: Bool, singleLine: Bool, at size: DynamicTypeSize) -> Bool {
         wraps || (singleLine && size.isAccessibilitySize)
     }
+    /// Whether the field is drawn by `HyphenFreeTextView` instead of a SwiftUI TextField: a
+    /// `singleLine` field that wraps. A wrapping SwiftUI TextField hyphenates where it breaks a
+    /// line ("maya.f@email.-" / "com"), and SwiftUI has no setting to stop it on iOS 17.
+    static func usesHyphenFreeView(wraps: Bool, singleLine: Bool, at size: DynamicTypeSize) -> Bool {
+        singleLine && !wraps && typedTextWraps(wraps: wraps, singleLine: singleLine, at: size)
+    }
     var body: some View {
         let multiline = AppTextField.typedTextWraps(wraps: wraps, singleLine: singleLine, at: typeSize)
-        // The visible placeholder is drawn below; VoiceOver reads `label`, else the placeholder.
-        TextField(placeholder, text: $text, prompt: Text(""), axis: multiline ? .vertical : .horizontal)
-            .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
-            // An email can need more than three lines at AX5 (about 12 characters a line), and
-            // past the limit the field scrolls inside, so one-value fields get room for six.
-            .lineLimit(!multiline ? 1...1 : (wraps ? 1...3 : 1...6))
-            // A vertical-axis field takes Return as a newline. This is still a one-line value,
-            // so Return reads "Done" and dismisses the keyboard instead. Only for `wraps`: a
-            // `singleLine` field that wraps at XL keeps its caller's own Return key label, and its
-            // Return still just dismisses the keyboard (the newline is dropped below).
-            .modifier(ReturnDismisses(enabled: wraps) { focused = false })
-            .focused($focused)
-            // Every AppTextField holds one value, so no line break may get in: a Return typed
-            // into a wrapping field is dropped (and dismisses the keyboard), and pasted
-            // multi-line text is flattened onto one line. Saves flatten it again.
-            .onChange(of: text) { old, new in
-                guard new.contains(where: \.isNewline) else { return }
-                if isReturnKeyPress(old: old, new: new) {
-                    text = old
-                    focused = false
-                } else {
-                    text = singleLineText(new)
-                }
+        let hyphenFree = AppTextField.usesHyphenFreeView(wraps: wraps, singleLine: singleLine, at: typeSize)
+        Group {
+            if hyphenFree {
+                // Up to six lines: an email can need more than three at AX5 (about 12 characters
+                // a line), and past the limit the view scrolls inside. Return never adds a line:
+                // it dismisses the keyboard.
+                HyphenFreeTextView(text: $text, font: appFieldUIFont(at: typeSize),
+                                   textColor: UIColor(Theme.text), tint: UIColor(Theme.accent),
+                                   input: input ?? AppFieldInput(), maxLines: 6,
+                                   accessibilityLabel: appTextFieldAccessibilityLabel(label: label, placeholder: placeholder),
+                                   focusRequest: focusRequest)
+            } else {
+                // The visible placeholder is drawn below; VoiceOver reads `label`, else the placeholder.
+                TextField(placeholder, text: $text, prompt: Text(""), axis: multiline ? .vertical : .horizontal)
+                    .lineLimit(!multiline ? 1...1 : (wraps ? 1...3 : 1...6))
+                    // A vertical-axis field takes Return as a newline. This is still a one-line
+                    // value, so Return reads "Done" and dismisses the keyboard instead.
+                    .modifier(ReturnDismisses(enabled: wraps) { focused = false })
+                    .modifier(AppFieldInputTraits(input: input))
+                    .focused($focused)
             }
-            .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty, wraps: !singleLine) {
-                focused = true
-            })
-            // Typed text and placeholder follow the screen's text size (see `appFieldBody`).
-            .font(appFieldBody(at: typeSize))
-            .foregroundColor(Theme.text)
-            .tint(Theme.accent)
-            .padding(Theme.spaceMD)
-            .background(Theme.surface)
-            .cornerRadius(Theme.radiusMD)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
+        }
+        .accessibilityLabel(appTextFieldAccessibilityLabel(label: label, placeholder: placeholder))
+        // Every AppTextField holds one value, so no line break may get in: a Return typed
+        // into a wrapping field is dropped (and dismisses the keyboard), and pasted
+        // multi-line text is flattened onto one line. Saves flatten it again.
+        .onChange(of: text) { old, new in
+            guard new.contains(where: \.isNewline) else { return }
+            if isReturnKeyPress(old: old, new: new) {
+                text = old
+                focused = false
+            } else {
+                text = singleLineText(new)
+            }
+        }
+        .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty, wraps: !singleLine) {
+            if hyphenFree { focusRequest += 1 } else { focused = true }
+        })
+        // Typed text and placeholder follow the screen's text size (see `appFieldBody`).
+        .font(appFieldBody(at: typeSize))
+        .foregroundColor(Theme.text)
+        .tint(Theme.accent)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
+    }
+}
+
+/// How a one-value field types: keyboard, capitals, autocorrect and the Return key's label.
+struct AppFieldInput: Equatable {
+    var keyboard: UIKeyboardType = .default
+    /// `.sentences` is the system default; `.none` is SwiftUI's `.never`.
+    var capitals: UITextAutocapitalizationType = .sentences
+    var autocorrects: Bool = true
+    /// Return reads "Done" (SwiftUI's `.submitLabel(.done)`); otherwise the system's "return".
+    var doneKey: Bool = false
+
+    static let email = AppFieldInput(keyboard: .emailAddress, capitals: .none, autocorrects: false)
+    static let username = AppFieldInput(capitals: .none, autocorrects: false)
+    static let phone = AppFieldInput(keyboard: .phonePad)
+
+    /// The same, with a "Done" Return key.
+    var withDoneKey: AppFieldInput {
+        var input = self
+        input.doneKey = true
+        return input
+    }
+}
+
+/// Applies an `AppFieldInput` to a SwiftUI TextField. Nil applies nothing, so a caller's own
+/// `.keyboardType` and the like still reach the field.
+private struct AppFieldInputTraits: ViewModifier {
+    let input: AppFieldInput?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let input {
+            content
+                .keyboardType(input.keyboard)
+                .textInputAutocapitalization(input.capitals.swiftUI)
+                .autocorrectionDisabled(!input.autocorrects)
+                .modifier(DoneKey(enabled: input.doneKey))
+        } else {
+            content
+        }
+    }
+    private struct DoneKey: ViewModifier {
+        let enabled: Bool
+        @ViewBuilder func body(content: Content) -> some View {
+            if enabled { content.submitLabel(.done) } else { content }
+        }
+    }
+}
+
+private extension UITextAutocapitalizationType {
+    var swiftUI: TextInputAutocapitalization {
+        switch self {
+        case .none: return .never
+        case .words: return .words
+        case .allCharacters: return .characters
+        default: return .sentences
+        }
+    }
+}
+
+/// A one-value field's typed text as a UIKit text view that wraps without hyphens, for
+/// `singleLine` fields at accessibility sizes. A wrapping SwiftUI TextField (vertical axis) breaks
+/// "maya.f@email.com" as "maya.f@email.-" / "com", showing a hyphen that isn't in the address, and
+/// on iOS 17 SwiftUI has no environment or typesetting setting to turn that off. Here every line
+/// is laid out with `paragraphStyle`: character wrapping (a line breaks after whatever character
+/// fills it, and hyphenation only ever happens in word wrapping), hyphenation factor 0 and
+/// no language-default hyphenation, set on the text and on what's typed next.
+/// Return never adds a line: it dismisses the keyboard. Pasted line breaks are flattened.
+struct HyphenFreeTextView: UIViewRepresentable {
+    @Binding var text: String
+    let font: UIFont
+    let textColor: UIColor
+    let tint: UIColor
+    let input: AppFieldInput
+    /// Lines shown before the view scrolls inside.
+    let maxLines: Int
+    /// What VoiceOver calls the field (the SwiftUI label is set on it too).
+    var accessibilityLabel: String? = nil
+    /// Changing this puts the cursor in the view (the placeholder's tap action).
+    var focusRequest: Int = 0
+
+    /// No hyphens, ever: wrap at characters, hyphenation off, and no per-language default.
+    static let paragraphStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byCharWrapping
+        style.hyphenationFactor = 0
+        style.usesDefaultHyphenation = false
+        return style
+    }()
+
+    static func attributes(font: UIFont, color: UIColor) -> [NSAttributedString.Key: Any] {
+        [.font: font, .foregroundColor: color, .paragraphStyle: paragraphStyle]
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.backgroundColor = .clear
+        // Laid out like a SwiftUI TextField: no inset, text from the leading edge.
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.textContainer.lineBreakMode = .byCharWrapping
+        view.isScrollEnabled = false
+        view.adjustsFontForContentSizeCategory = false
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.delegate = context.coordinator
+        context.coordinator.focusRequest = focusRequest
+        configure(view, isEnabled: context.environment.isEnabled, coordinator: context.coordinator)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.text = $text
+        configure(view, isEnabled: context.environment.isEnabled, coordinator: context.coordinator)
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            DispatchQueue.main.async { view.becomeFirstResponder() }
+        }
+    }
+
+    /// Sets the view's typing traits, look and text, always with `paragraphStyle`. The text is
+    /// only replaced when it or the font changed, so typing, undo and autocorrect aren't reset on
+    /// every keystroke.
+    func configure(_ view: UITextView, isEnabled: Bool, coordinator: Coordinator) {
+        view.keyboardType = input.keyboard
+        view.autocapitalizationType = input.capitals
+        view.autocorrectionType = input.autocorrects ? .default : .no
+        view.returnKeyType = input.doneKey ? .done : .default
+        view.tintColor = tint
+        view.isEditable = isEnabled
+        view.isSelectable = isEnabled
+        view.accessibilityLabel = accessibilityLabel
+        let attributes = Self.attributes(font: font, color: textColor)
+        let fontChanged = coordinator.appliedFont.map {
+            $0.fontName != font.fontName || $0.pointSize != font.pointSize
+        } ?? true
+        if view.text != text || fontChanged {
+            view.attributedText = NSAttributedString(string: text, attributes: attributes)
+            // An empty view sizes its one line from `font`, not from typing attributes.
+            view.font = font
+            view.textColor = textColor
+            let end = (text as NSString).length
+            view.selectedRange = NSRange(location: end, length: 0)
+            coordinator.appliedFont = font
+        }
+        view.typingAttributes = attributes
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let unbounded = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        var width = proposal.width ?? uiView.sizeThatFits(unbounded).width
+        if !width.isFinite { width = uiView.sizeThatFits(unbounded).width }
+        let fitting = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let lineHeight = ceil(font.lineHeight)
+        let maxHeight = ceil(font.lineHeight * CGFloat(maxLines))
+        // Past `maxLines` the view keeps its height and scrolls inside, like a line-limited field.
+        uiView.isScrollEnabled = fitting > maxHeight + 0.5
+        return CGSize(width: width, height: max(lineHeight, min(fitting, maxHeight)))
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var text: Binding<String>
+        var focusRequest = 0
+        /// The font the view's text was last set in.
+        var appliedFont: UIFont?
+        init(text: Binding<String>) { self.text = text }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange,
+                      replacementText replacement: String) -> Bool {
+            // Return (on-screen or hardware) dismisses the keyboard and adds nothing.
+            if replacement.count == 1, replacement.first?.isNewline == true {
+                textView.resignFirstResponder()
+                return false
+            }
+            return true
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            var value = textView.text ?? ""
+            if value.contains(where: \.isNewline) {
+                // Pasted line breaks: flatten onto one line, as the SwiftUI field does.
+                value = singleLineText(value)
+                var attributes = textView.typingAttributes
+                attributes[.paragraphStyle] = HyphenFreeTextView.paragraphStyle
+                textView.attributedText = NSAttributedString(string: value, attributes: attributes)
+                textView.typingAttributes = attributes
+            } else if textView.markedTextRange == nil, textView.textStorage.length > 0 {
+                // Keep every character on the no-hyphen style, whatever was pasted or typed.
+                textView.textStorage.addAttribute(.paragraphStyle, value: HyphenFreeTextView.paragraphStyle,
+                                                  range: NSRange(location: 0, length: textView.textStorage.length))
+            }
+            if text.wrappedValue != value { text.wrappedValue = value }
+        }
     }
 }
 
@@ -333,9 +549,13 @@ func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> Stri
 /// environment's size always matches. Same approach as `Theme.fieldBody` in #143; switch to that
 /// once it merges.
 func appFieldBody(at size: DynamicTypeSize) -> Font {
-    Font(UIFont.preferredFont(forTextStyle: .body,
-                              compatibleWith: UITraitCollection(preferredContentSizeCategory:
-                                                                    appContentSizeCategory(size))))
+    Font(appFieldUIFont(at: size))
+}
+
+/// `appFieldBody` as a UIFont, for the UIKit text view a `singleLine` field uses at XL.
+func appFieldUIFont(at size: DynamicTypeSize) -> UIFont {
+    UIFont.preferredFont(forTextStyle: .body,
+                         compatibleWith: UITraitCollection(preferredContentSizeCategory: appContentSizeCategory(size)))
 }
 
 /// UIKit's name for a Dynamic Type size.

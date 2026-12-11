@@ -54,9 +54,10 @@ struct LoreApp: App {
                 SetNewPasswordView(auth: auth)
             }
             .task {
+                // Signed in at launch. Sign-in, sign-up and a new password call the same thing
+                // themselves (AuthModel), so someone who signs in later is asked too.
                 if auth.isLoggedIn {
-                    location.requestPermission()
-                    location.startMonitoring()
+                    location.sessionDidStart()
                 }
             }
             .task {

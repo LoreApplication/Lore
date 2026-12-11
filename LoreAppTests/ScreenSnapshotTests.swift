@@ -1737,14 +1737,15 @@ extension ScreenSnapshotTests {
         let b = try mapNight169("m2", owner: nil, title: "Late one after work", score: 6.4,
                                 stops: [("Joe's Pizza", "Dinner", "Pizza", false, 40.7306, -73.9890)])
         let c = try mapNight169("m3", owner: nil, title: "Quiet Tuesday", score: 3.9,
-                                stops: [("Smalls", "Activity", "Jazz club", false, 40.7344, -74.0026)])
+                                stops: [("Smalls", "Activity", "Jazz club", false, 40.7212, -73.9968)])
         return [
             PlacePin(id: "p1", name: "Bar Pisellino", category: .drinks,
                      coordinate: .init(latitude: 40.7336, longitude: -74.0027), visits: 3, bestScore: 8.7, bestNight: a),
             PlacePin(id: "p2", name: "Joe's Pizza", category: .dinner,
                      coordinate: .init(latitude: 40.7306, longitude: -73.9890), visits: 1, bestScore: 6.4, bestNight: b),
+            // About 1.5 km from the other two, so no two markers overlap at any text size.
             PlacePin(id: "p3", name: "Smalls", category: .activity,
-                     coordinate: .init(latitude: 40.7344, longitude: -74.0026), visits: 1, bestScore: 3.9, bestNight: c),
+                     coordinate: .init(latitude: 40.7212, longitude: -73.9968), visits: 1, bestScore: 3.9, bestNight: c),
         ]
     }
 

@@ -538,7 +538,8 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
         }
 
         db.evenings[n.id] = Evening(id: n.id, title: n.title, person: n.person, date: n.date,
-                                    stopIds: stopIds, serverScore: bucket == nil ? n.score : nil)
+                                    stopIds: stopIds, serverScore: bucket == nil ? n.score : nil,
+                                    loggedAt: supabaseDate(n.createdAt))
         if let b = bucket { db.eveningBucket[n.id] = b }
     }
 

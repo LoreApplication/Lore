@@ -75,10 +75,13 @@ public func todayLabel(now: Date = Date(), timeZone: TimeZone = .current) -> Str
     storedDayString(now, timeZone: timeZone)
 }
 
+/// Hours before this (5 AM) belong to the night before: the after-midnight rule.
+public let nightAfterMidnightEndHour = 5
+
 /// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
 /// the rest of the night, so 1:00 AM comes after 11:00 PM. Every timeline sort uses this.
 public func nightTimelineKey(_ minutes: Int) -> Int {
-    minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+    minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }
 
 // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.

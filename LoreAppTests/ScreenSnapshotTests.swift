@@ -1373,14 +1373,14 @@ extension ScreenSnapshotTests {
                 }
                 ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                     if i > 0 { Divider() }
-                    HStack {
+                    HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                        // The label takes the row's width first; the icon sits at the end.
                         Text(item.label)
                             .fontWeight(item.role == "cancel" ? .semibold : .regular)
                             .fixedSize(horizontal: false, vertical: true)
-                            // The label gets the row's width first; the icon takes what's left.
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .layoutPriority(1)
-                        Spacer(minLength: Theme.spaceSM)
-                        if let icon = item.icon { Image(systemName: icon) }
+                        if let icon = item.icon { Image(systemName: icon).fixedSize() }
                     }
                     .font(.body)
                     .foregroundColor(item.role == "destructive" ? .red : .primary)

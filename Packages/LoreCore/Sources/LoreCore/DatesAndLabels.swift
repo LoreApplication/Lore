@@ -51,6 +51,20 @@ public func formatDateLabel(_ s: String, locale: Locale = .current) -> String {
     return f.string(from: date)
 }
 
+/// The share card's date: "Dec 6, 2026", with the year (Ben's call, Dec 9). Anything
+/// that isn't yyyy-MM-dd comes back unchanged.
+public func formatShareCardDate(_ s: String) -> String {
+    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
+    let parts = s.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return s }
+    var comps = DateComponents()
+    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
+    guard let date = Calendar.current.date(from: comps) else { return s }
+    let f = DateFormatter()
+    f.dateFormat = "MMM d, yyyy"
+    return f.string(from: date)
+}
+
 public func priceStr(_ p: Int?) -> String {
     guard let p = p, p > 0 else { return "" }
     return String(repeating: "$", count: max(1, min(4, p)))
@@ -97,4 +111,15 @@ public func formatDateLabelLong(_ s: String) -> String {
     f.locale = Locale(identifier: "en_US_POSIX")
     f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
+}
+
+/// The day before `now` as a stored night date (yyyy-MM-dd), in `calendar`'s time zone.
+/// "Log last night" (onboarding, the morning debrief) prefills the add flow with it.
+/// The string is always Gregorian with ASCII digits, whatever calendar the phone uses.
+public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current) -> String {
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400)
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }

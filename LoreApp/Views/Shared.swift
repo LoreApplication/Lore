@@ -34,7 +34,7 @@ struct ScorePill: View {
             Text(score != nil ? band.label : "—")
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(band.color)
-                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 9)
                 .frame(minWidth: small ? 40 : 50, minHeight: small ? 24 : 32)
                 .background(band.color.opacity(0.08))
@@ -79,7 +79,7 @@ struct Chip: View {
             Image(systemName: icon).font(Theme.caption)
                 .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
             Text(name).font(Theme.caption)
-                .lineLimit(1).truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
             if highlight {
                 Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent)
             }
@@ -87,8 +87,8 @@ struct Chip: View {
         .foregroundColor(Theme.text)
         .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
         .background(highlight ? Theme.accentWash : Theme.background)
-        .overlay(Capsule().stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
-        .clipShape(Capsule())
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -97,9 +97,10 @@ struct PlaceMeta: View {
     let price: Int?
     var compact: Bool = false
     var body: some View {
-        let bits = [area, priceStr(price).isEmpty ? nil : priceStr(price)].compactMap { $0 }
-        if !bits.isEmpty {
-            Text(bits.joined(separator: "  ·  "))
+        let line = placeMetaLine(area: area, price: price)
+        if !line.isEmpty {
+            // Non-breaking around the dot: the price never sits alone on its own line.
+            Text(line)
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -306,6 +307,24 @@ struct WrapHStack: Layout {
     }
 }
 
+/// The tag on example content in the first-run screens (Nights, Spots, Feed), so an
+/// example never reads as a real night or a real spot.
+struct ExampleTag: View {
+    var body: some View {
+        Text(FirstRunExamples.label)
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.textSecondary)
+            // One short word: never wrapped or hyphenated ("Exam-ple"); it scales down a little
+            // before it would have to.
+            .lineLimit(1).minimumScaleFactor(0.8).fixedSize()
+            .padding(.horizontal, Theme.spaceSM).padding(.vertical, Theme.spaceXS)
+            // `background` with a hairline, not a `border` fill: keeps the label at AA contrast.
+            .background(Theme.background)
+            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+            .clipShape(Capsule())
+            .accessibilityLabel(FirstRunExamples.label)
+    }
+}
 
 /// The accessibility label for an `AppTextField`: the explicit label when it has one, else the placeholder.
 func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> String {

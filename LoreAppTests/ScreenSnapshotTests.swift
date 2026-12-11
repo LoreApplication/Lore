@@ -2,6 +2,7 @@ import XCTest
 import SwiftUI
 import UIKit
 import UserNotifications
+import CoreLocation
 import LoreCore
 @testable import LoreApp
 
@@ -367,6 +368,12 @@ final class ScreenSnapshotTests: XCTestCase {
         "rank-wait-loading-rank-it-too": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
         "rank-wait-failed": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
         "rank-wait-failed-rank-it-too": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
+        "spot-detail": (0.6, "a spot with three visits: header, three tiles and three rows"),
+        "night-recap": (0.6, "a night with three stops"),
+        "map-friend-night": (0.7, "a friend's night with three stops in a full-height sheet"),
+        "want-to-try": (0.7, "four saved places"),
+        "always-location-ask": (0.7, "a short sheet (a bit over half the screen in the app) drawn full height"),
+        "places-map": (0.9, "map tiles may not load on the test simulator; the header, legend and callout are the subject"),
         "spot-detail-scores-locked": (0.6, "a spot with two visits: header, the visits tile and two rows; the numbers are hidden while locked"),
         "comments-own-night": (0.7, "three comments in a full-height sheet, composer at the bottom"),
         "comments-their-night": (0.7, "three comments in a full-height sheet, composer at the bottom"),
@@ -1642,5 +1649,203 @@ extension ScreenSnapshotTests {
             }
             try snap("suggested-row-states", fit: true, fitPage(view))
         }
+    }
+}
+
+// MARK: - #169 (type, contrast, targets) and #170 (Always location ask)
+
+/// Shots for #169 and #170. Requests go to the fake server, which answers 404, with nobody
+/// signed in. Accent-coloured text (the new BE3753) shows in every light shot.
+extension ScreenSnapshotTests {
+
+    /// Nobody signed in; every request answered 404.
+    private func offline169(_ body: () async throws -> Void) async throws {
+        try await withFakeServer({ _ in (404, #"{"message":"no route"}"#) }) { try await body() }
+    }
+
+    /// Ten ranked nights (scores unlocked); Bar Pisellino visited on three of them.
+    private func unlockedModel169() -> AppModel {
+        var db = emptyDatabase()
+        let titles = ["Tacos and a long walk", "Birthday at Bar Lucia", "Late one after work", "Rooftop and ramen",
+                      "Museum, then martinis", "Karaoke until two", "Dumplings with the team", "Jazz on a Tuesday",
+                      "Pizza and a movie", "Wine flight in the Village"]
+        let buckets: [Bucket] = [.loved, .loved, .fine, .loved, .fine, .meh, .fine, .loved, .meh, .fine]
+        let places = ["Bar Pisellino", "Bar Lucia", "Bar Pisellino", "Ippudo", "Bemelmans", "Sing Sing",
+                      "Joe's Shanghai", "Smalls", "Joe's Pizza", "Bar Pisellino"]
+        for i in 0..<10 {
+            let id = "n\(i)", stopId = "st\(i)"
+            let cat: LoreCore.Category = places[i].hasPrefix("Bar") || places[i] == "Bemelmans" ? .drinks : .dinner
+            db.evenings[id] = Evening(id: id, title: titles[i], person: i % 2 == 0 ? "Sam" : "Maya",
+                                      date: String(format: "2026-11-%02d", 28 - i * 2), stopIds: [stopId])
+            db.items[stopId] = Venue(id: stopId, name: places[i], category: cat, eveningId: id, bucket: buckets[i],
+                                     subtype: cat == .drinks ? "Wine bar" : "Restaurant", area: "West Village", price: 2)
+            db.catRanks[cat, default: []].append(stopId)
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = buckets[i]
+        }
+        // Two more stops on the first night, one a highlight, for the recap.
+        db.items["st0b"] = Venue(id: "st0b", name: "Los Tacos No. 1", category: .dinner, eveningId: "n0",
+                                 bucket: .loved, subtype: "Tacos", area: "Chelsea", price: 1, timeMinutes: 19 * 60 + 30)
+        db.items["st0c"] = Venue(id: "st0c", name: "The High Line", category: .activity, eveningId: "n0",
+                                 bucket: .fine, subtype: "Walk", area: "Chelsea", timeMinutes: 21 * 60)
+        db.catRanks[.dinner, default: []].insert("st0b", at: 0)
+        db.catRanks[.activity, default: []].append("st0c")
+        db.evenings["n0"]?.stopIds = ["st0b", "st0c", "st0"]
+        db.highlights = ["st0b"]
+        let model = AppModel()
+        model.db = db
+        return model
+    }
+
+    /// #169: a spot with scores unlocked: three tiles, stacked at accessibility sizes.
+    func testSpotDetail169() throws {
+        let model = unlockedModel169()
+        XCTAssertTrue(model.stopScoresVisible)
+        let spot = try XCTUnwrap(model.db.items["st0"])
+        try snap("spot-detail", SpotDetailView(spot: spot, model: model, isPresented: .constant(true)))
+    }
+
+    /// #169: a night's recap with three stops, one a highlight.
+    func testNightRecap169() async throws {
+        let model = unlockedModel169()
+        try await offline169 {
+            try snap("night-recap", settle: 0.8,
+                     NightRecapView(eveningId: "n0", model: model, isPresented: .constant(true)))
+        }
+    }
+
+    private func mapNight169(_ id: String, owner: String?, title: String, score: Double,
+                             stops: [(String, String, String?, Bool, Double, Double)]) throws -> SBNight {
+        let stopJSON = stops.enumerated().map { (i, s) -> String in
+            let subtype = s.2.map { "\"\($0)\"" } ?? "null"
+            return """
+            {"id": "s\(id)\(i)", "name": "\(s.0)", "category": "\(s.1)", "subtype": \(subtype), "area": "West Village",
+             "highlight": \(s.3), "sort_order": \(i), "time_minutes": \(1200 + i * 60), "latitude": \(s.4), "longitude": \(s.5)}
+            """
+        }.joined(separator: ",")
+        let users = owner.map { #"{"username": "\#($0)", "avatar_url": null}"# } ?? "null"
+        let json = """
+        {"id": "\(id)", "user_id": "u-\(owner ?? "me")", "title": "\(title)", "person": "Sam", "date": "2026-12-06",
+         "score": \(score), "created_at": "2026-12-07T10:00:00Z", "stops": [\(stopJSON)], "users": \(users)}
+        """
+        return try JSONDecoder().decode(SBNight.self, from: Data(json.utf8))
+    }
+
+    private func mapPins169() throws -> [PlacePin] {
+        let a = try mapNight169("m1", owner: nil, title: "Tacos and a long walk", score: 8.7,
+                                stops: [("Bar Pisellino", "Drinks", "Wine bar", true, 40.7336, -74.0027)])
+        let b = try mapNight169("m2", owner: nil, title: "Late one after work", score: 6.4,
+                                stops: [("Joe's Pizza", "Dinner", "Pizza", false, 40.7306, -73.9890)])
+        let c = try mapNight169("m3", owner: nil, title: "Quiet Tuesday", score: 3.9,
+                                stops: [("Smalls", "Activity", "Jazz club", false, 40.7344, -74.0026)])
+        return [
+            PlacePin(id: "p1", name: "Bar Pisellino", category: .drinks,
+                     coordinate: .init(latitude: 40.7336, longitude: -74.0027), visits: 3, bestScore: 8.7, bestNight: a),
+            PlacePin(id: "p2", name: "Joe's Pizza", category: .dinner,
+                     coordinate: .init(latitude: 40.7306, longitude: -73.9890), visits: 1, bestScore: 6.4, bestNight: b),
+            PlacePin(id: "p3", name: "Smalls", category: .activity,
+                     coordinate: .init(latitude: 40.7344, longitude: -74.0026), visits: 1, bestScore: 3.9, bestNight: c),
+        ]
+    }
+
+    /// #169: Places with its header and legend, and the selected pin's callout. Map tiles may not
+    /// load on the test simulator; the header, legend and callout are what changed.
+    func testPlacesMap169() async throws {
+        let pins = try mapPins169()
+        try await offline169 {
+            try snap("places-map", settle: 1.5,
+                     PlacesMapView(model: AppModel(), isPresented: .constant(true),
+                                   previewPins: pins, previewSelected: "p1"))
+        }
+    }
+
+    /// #169: the callouts on their own, one per band colour, so the score text contrast is clear.
+    func testPlaceCallouts169() throws {
+        let pins = try mapPins169()
+        let view = VStack(spacing: Theme.spaceMD) {
+            ForEach(pins) { pin in PlaceCallout(pin: pin, showsOwner: false) {} }
+        }
+        try snap("place-callouts", fit: true, fitPage(view))
+    }
+
+    /// #169: a friend's night opened from the map.
+    func testFriendNightSheet169() async throws {
+        let night = try mapNight169("m4", owner: "riley", title: "Rooftop and ramen", score: 8.2, stops: [
+            ("Ippudo", "Dinner", "Ramen", false, 40.73, -73.99),
+            ("Westlight", "Drinks", "Cocktail bar with a long name and a view", true, 40.72, -73.95),
+            ("Brooklyn Bowl", "Activity", nil, false, 40.72, -73.96),
+        ])
+        try await offline169 {
+            try snap("map-friend-night", ServerNightSheet(night: night))
+        }
+    }
+
+    /// #169: Edit / new night timeline rows: the star, the ✕ and the time stepper.
+    func testTimeline169() throws {
+        var stops = [stop("Los Tacos No. 1", .dinner, 19 * 60 + 30, area: "Chelsea", highlight: true),
+                     stop("Bar Pisellino", .drinks, 21 * 60, area: "West Village"),
+                     stop("Smalls", .activity, 23 * 60 + 15, area: "West Village")]
+        stops[1].subtype = "Wine bar"
+        try snap("timeline-rows", fit: true, fitPage(TimelineSection(stops: .constant(stops))))
+    }
+
+    /// #169: Want to Try rows with their ⋯ (now a 44pt target).
+    func testWantToTry169() throws {
+        let rows: [(id: String, name: String, note: String?, done: String?)] = [
+            ("w1", "Bar Pisellino", "Their negroni", nil), ("w2", "Via Carota", nil, nil),
+            ("w3", "Smalls Jazz Club, the late set", nil, nil), ("w4", "Joe's Pizza", nil, "2026-12-01T10:00:00Z")]
+        var parts: [String] = []
+        for (i, r) in rows.enumerated() {
+            let note = r.note.map { "\"\($0)\"" } ?? "null"
+            let done = r.done.map { "\"\($0)\"" } ?? "null"
+            parts.append("""
+            {"id": "\(r.id)", "user_id": "u1", "place_name": "\(r.name)", "place_id": null, "lat": null, "lng": null,
+             "note": \(note), "source_night_id": null, "created_at": "2026-12-0\(i + 2)T10:00:00Z", "done_at": \(done)}
+            """)
+        }
+        let json = "[" + parts.joined(separator: ",") + "]"
+        let items = try JSONDecoder().decode([SBWantToTry].self, from: Data(json.utf8))
+        try snap("want-to-try", settle: 0.8, WantToTryView(isPresented: .constant(true), previewItems: items))
+    }
+
+    /// #169: Spots rows with the Save control (its target is 44pt now).
+    func testSpotsRows169() async throws {
+        let model = unlockedModel169()
+        try await offline169 {
+            try snap("spots-rows", settle: 0.8, pushed("Spots", SpotsView(model: model)))
+        }
+    }
+
+    /// #169: a feed card's stop line. The save menu's target grew to 44pt, so the line is about
+    /// 44pt tall instead of 22: the one visible layout shift.
+    func testFeedCardStopLine169() throws {
+        let post = FeedPost(id: "f169", who: "riley", initials: "R", when: "2h", dateLabel: "Dec 6",
+                            title: "Rooftop and ramen", person: "Sam", score: 8.2,
+                            stops: [FeedStop(name: "Ippudo", category: .dinner, subtype: "Ramen", highlight: false, repeatCount: 1),
+                                    FeedStop(name: "Westlight", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 1),
+                                    FeedStop(name: "Brooklyn Bowl", category: .activity, subtype: nil, highlight: false, repeatCount: 2)],
+                            rankContext: "", comments: 0)
+        try snap("feed-card-stop-line", fit: true, fitPage(FeedPostCard(post: .constant(post), showScore: true)))
+    }
+
+    /// #169: the photo retry banner, whose warning line is `Theme.warning` now (light mode).
+    func testPhotoRetryBanner169() throws {
+        let nightId = "preview-169-retry"
+        let uploads = StopPhotoUploads.shared
+        uploads.discard(nightId: nightId)
+        defer { uploads.discard(nightId: nightId) }
+        let jpeg = try XCTUnwrap(photo(.systemOrange, .systemPink).jpegData(compressionQuality: 0.5))
+        uploads.stage([StopPhotoGroup(localStopId: "st1", stopName: "Bar Pisellino", sortOrder: 0, jpegs: [jpeg, jpeg])],
+                      nightId: nightId)
+        let batch = uploads.claim(nightId: nightId)
+        XCTAssertEqual(batch.count, 2)
+        uploads.fail(batch, reason: "No connection. Your photos are saved on this phone.")
+        uploads.release(nightId: nightId)
+        try snap("photo-retry-banner", fit: true, fitPage(StopPhotoRetryBanner(nightId: nightId)))
+    }
+
+    /// #170: "Let Lore notice your nights out", before iOS's Always prompt.
+    func testAlwaysLocationAsk170() throws {
+        try snap("always-location-ask", AlwaysLocationAskView(onContinue: {}, onNotNow: {}))
     }
 }

@@ -4,6 +4,8 @@ import SwiftUI
 /// Open items first, done items in a second group; the sort applies inside each.
 struct WantToTryView: View {
     @Binding var isPresented: Bool
+    /// Preview only (#169 screenshots): shown instead of loading from the server.
+    var previewItems: [SBWantToTry]? = nil
     @StateObject private var model = WantToTryModel()
     @StateObject private var searcher = VenueSearcher()
     @AppStorage("wantToTrySort") private var sort: WantToTrySort = .added
@@ -26,7 +28,14 @@ struct WantToTryView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .refreshable { await model.refresh() }
-            .task { await model.refresh() }
+            .task {
+                if let previewItems {
+                    model.items = previewItems
+                    model.loaded = true
+                } else {
+                    await model.refresh()
+                }
+            }
             .navigationTitle("Want to try")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

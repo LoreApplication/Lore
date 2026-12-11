@@ -90,6 +90,9 @@ func pinColor(forScore score: Double?) -> Color {
 struct PlacesMapView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    /// Preview only (#169 screenshots): these pins instead of the server's, with one selected.
+    var previewPins: [PlacePin]? = nil
+    var previewSelected: String? = nil
 
     private enum Status { case loading, loaded, coordinatesMissing, failed }
 
@@ -234,6 +237,12 @@ struct PlacesMapView: View {
 
     @MainActor
     private func load() async {
+        if let previewPins {
+            pins = previewPins
+            status = .loaded
+            selectedPinId = previewSelected
+            return
+        }
         status = .loading
         pins = []
         selectedPinId = nil
@@ -341,7 +350,8 @@ struct PlaceCallout: View {
 
 /// Read-only summary for a night that is not in the local model (a friend's, or one of
 /// yours logged in another session). Everything shown comes from the fetched row.
-private struct ServerNightSheet: View {
+/// Internal, not private, only so the UI preview (#169) can draw it.
+struct ServerNightSheet: View {
     let night: SBNight
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize

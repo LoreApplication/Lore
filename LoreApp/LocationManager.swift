@@ -25,6 +25,7 @@ struct PendingVisit: Codable {
 /// `LocationManager.visits` so they never touch Core Location.
 protocol VisitMonitoring: AnyObject {
     var authorizationStatus: CLAuthorizationStatus { get }
+    func requestWhenInUseAuthorization()
     func startMonitoringVisits()
     func stopMonitoringVisits()
 }
@@ -75,7 +76,22 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         loadPending()
     }
 
-    func requestPermission() { manager.requestWhenInUseAuthorization() }
+    /// Asks for When In Use location, once someone is signed in and only while the phone hasn't
+    /// been asked yet. Core Location answers through `authorizationChanged`, which starts visit
+    /// detection.
+    func requestPermission() {
+        guard isSignedIn(), visits.authorizationStatus == .notDetermined else { return }
+        visits.requestWhenInUseAuthorization()
+    }
+
+    /// A session started: at launch with a stored session, or after a sign-in, sign-up or new
+    /// password. Asks for location if it hasn't been asked (BB-24: the launch-time ask ran only
+    /// for someone already signed in, so a person who signed up or signed in was never asked),
+    /// then starts visit detection if it's allowed.
+    func sessionDidStart() {
+        requestPermission()
+        startMonitoring()
+    }
 
     /// Starts visit detection when someone is signed in and location is allowed. Signing in
     /// calls it after the session is stored; log out and delete account stop it.

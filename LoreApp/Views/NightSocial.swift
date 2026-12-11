@@ -95,6 +95,13 @@ func commentModerationTarget(_ comment: SBNightComment, me: String?) -> ReportTa
     return .comment(id: comment.id, authorId: comment.userId, authorName: comment.username ?? "")
 }
 
+/// At accessibility text sizes a comment's ⋯ and ✕ go under its text, and Send goes under the
+/// field, so the byline, the comment and the placeholder get the sheet's full width. Beside them,
+/// a long username ("alexandra_montgomery") broke mid-word and "Add a comment…" was cut off.
+func commentsStackControls(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
+}
+
 /// The comments on one night: the thread, oldest first, with a field to add to it.
 /// You can delete your own comments, and any comment on your own night.
 struct NightCommentsView: View {
@@ -112,6 +119,7 @@ struct NightCommentsView: View {
     /// Comments with a delete on its way. A second delete of the same comment
     /// would come back as a failure even though the first one worked.
     @State private var deleting: Set<String> = []
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Not while the thread is loading: the answer could land after the send and
     /// replace the list with one that doesn't have the new comment in it yet.
@@ -174,35 +182,51 @@ struct NightCommentsView: View {
     // MARK: Rows
 
     private func row(_ comment: SBNightComment) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        let target = commentModerationTarget(comment, me: SupabaseAPI.shared.userId)
+        let deletable = canDelete(comment)
+        let stacked = commentsStackControls(at: typeSize)
+        return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 // The name opens their profile, as a feed card's byline does.
                 ProfileLink(ref: commentAuthorRef(comment)) { byline(comment) }
                 Text(comment.body)
                     .font(Theme.caption).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                if stacked && (target != nil || deletable) {
+                    HStack(spacing: Theme.spaceSM) {
+                        rowControls(comment, target: target, deletable: deletable)
+                    }
+                    .padding(.top, Theme.spaceXS)
+                }
             }
             Spacer(minLength: 8)
-            // Report or block someone else's comment. Shows nothing on your own.
-            if let target = commentModerationTarget(comment, me: SupabaseAPI.shared.userId) {
-                ModerationMenu(target: target, circled: false) { removeComments(by: comment.userId) }
-            }
-            if canDelete(comment) {
-                Button(action: { pendingDelete = comment }) {
-                    Image(systemName: "xmark")
-                        .font(Theme.caption.weight(.semibold))
-                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 34, height: 34)
-                        .background(Theme.surface).clipShape(Circle())
-                }
-                .accessibilityLabel("Delete comment")
-                .disabled(deleting.contains(comment.id))
+            if !stacked {
+                rowControls(comment, target: target, deletable: deletable)
             }
         }
         .padding(.vertical, 12)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    /// Report or block someone else's comment (nothing on your own), then delete when you may.
+    @ViewBuilder
+    private func rowControls(_ comment: SBNightComment, target: ReportTarget?, deletable: Bool) -> some View {
+        if let target {
+            ModerationMenu(target: target, circled: false) { removeComments(by: comment.userId) }
+        }
+        if deletable {
+            Button(action: { pendingDelete = comment }) {
+                Image(systemName: "xmark")
+                    .font(Theme.caption.weight(.semibold))
+                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 34, height: 34)
+                    .background(Theme.surface).clipShape(Circle())
+            }
+            .accessibilityLabel("Delete comment")
+            .disabled(deleting.contains(comment.id))
+        }
     }
 
     /// "priya · 2h", the same shape as the byline on a feed card.
@@ -272,22 +296,12 @@ struct NightCommentsView: View {
                     .font(Theme.caption).foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(alignment: .bottom, spacing: 10) {
-                // Multi-line, so it can't be an AppTextField; same modifiers by hand.
-                TextField("Add a comment…", text: $draft, axis: .vertical)
-                    .font(Theme.body)
-                    .foregroundColor(Theme.text)
-                    .tint(Theme.accent)
-                    .lineLimit(1...4)
-                    .padding(12)
-                    .background(Theme.surface)
-                    .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
-                    .onChange(of: draft) { _, text in
-                        if text.unicodeScalars.count > SupabaseAPI.commentMaxLength {
-                            draft = SupabaseAPI.clampedComment(text)
-                        }
-                    }
+            let stacked = commentsStackControls(at: typeSize)
+            let layout = stacked
+                ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
+            layout {
+                commentField
                 Button(action: send) {
                     Text(sending ? "Sending…" : "Send")
                         .font(Theme.caption.weight(.semibold))
@@ -297,14 +311,48 @@ struct NightCommentsView: View {
                         .clipShape(Capsule())
                 }
                 .disabled(!canSend)
-                // Sits level with the last line of the field as the field grows.
-                .padding(.bottom, 6)
+                // Beside the field it sits level with the field's last line as the field grows.
+                .padding(.bottom, stacked ? 0 : 6)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(Theme.background)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
     }
+
+    /// Multi-line, so it can't be an AppTextField; same look by hand. The placeholder is a Text
+    /// drawn behind the field, as in `SearchField`, so it follows the text size and wraps instead
+    /// of being cut off; the field's own title stays its VoiceOver label.
+    private var commentField: some View {
+        ZStack(alignment: .topLeading) {
+            if draft.isEmpty {
+                Text(Self.placeholder)
+                    .font(Theme.body)
+                    .foregroundColor(Color(uiColor: .placeholderText))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityHidden(true)
+            }
+            TextField(Self.placeholder, text: $draft, prompt: Text(""), axis: .vertical)
+                // Typed text at this view's text size: a plain `.font(Theme.body)` reaches the
+                // UIKit field at the standard size.
+                .font(Theme.fieldBody(at: typeSize))
+                .foregroundColor(Theme.text)
+                .tint(Theme.accent)
+                .lineLimit(1...4)
+                .onChange(of: draft) { _, text in
+                    if text.unicodeScalars.count > SupabaseAPI.commentMaxLength {
+                        draft = SupabaseAPI.clampedComment(text)
+                    }
+                }
+        }
+        .padding(12)
+        .background(Theme.surface)
+        .cornerRadius(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
+    }
+
+    static let placeholder = "Add a comment…"
 
     // MARK: Actions
 

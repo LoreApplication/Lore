@@ -61,9 +61,15 @@ struct SpotDetailView: View {
 
     // MARK: Header
 
+    /// At accessibility sizes the category icon (which grows with the text) sits above the name,
+    /// so the name has the whole width. Beside it, "Bar Pisellino" wrapped a word per line.
+    static func iconAboveName(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+        let nameRow = Self.iconAboveName(at: typeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 8) {
+            nameRow {
                 Image(systemName: spot.category.icon)
                     .scaledFont(size: 16)
                     .foregroundColor(Theme.accent)

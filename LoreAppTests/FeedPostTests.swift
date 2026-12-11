@@ -35,6 +35,17 @@ final class FeedPostTests: XCTestCase {
         XCTAssertNil(post.stops[0].timeMinutes)
     }
 
+    func testShareDateHasTheYearButTheFeedDateDoesNot() throws {
+        let night = try decodeNight("""
+        {"id":"\(nightId)","user_id":"\(ownerId)","title":"T","person":"P","date":"2026-12-05",
+         "score":8.0,"created_at":"not a date","stops":[]}
+        """)
+        let post = night.toFeedPost()
+        XCTAssertEqual(post.shareDateLabel, formatShareCardDate("2026-12-05"))
+        XCTAssertTrue(post.shareDateLabel?.hasSuffix("2026") ?? false)
+        XCTAssertFalse(post.dateLabel?.contains("2026") ?? true)
+    }
+
     func testPhotosSplitBetweenStopsAndTheNightStrip() throws {
         let night = try decodeNight("""
         {"id":"\(nightId)","user_id":"\(ownerId)","title":"T","person":"P","date":"2026-12-05",

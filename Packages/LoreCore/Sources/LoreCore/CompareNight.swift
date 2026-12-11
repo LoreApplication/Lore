@@ -9,16 +9,49 @@ public struct CompareSide: Equatable {
     public let position: Int?
     public let bucket: Bucket?
     public let isMe: Bool
+    /// Someone who was there and kept their own copy of the night private: compare_night
+    /// sends no id, name, place or bucket for them, only that they exist.
+    public let isAnonymous: Bool
 
-    public init(name: String, position: Int?, bucket: Bucket?, isMe: Bool) {
+    public init(name: String, position: Int?, bucket: Bucket?, isMe: Bool, isAnonymous: Bool = false) {
         self.name = name
         self.position = position
         self.bucket = bucket
         self.isMe = isMe
+        self.isAnonymous = isAnonymous
     }
 
-    /// False for someone who was there but hasn't ranked the night yet (no place, no bucket).
-    public var hasRanked: Bool { position != nil || bucket != nil }
+    /// A friend whose copy is private: no name, no place, no bucket.
+    public static let anonymous = CompareSide(name: compareAnonymousName, position: nil, bucket: nil,
+                                              isMe: false, isAnonymous: true)
+
+    /// False for someone who was there but hasn't ranked the night yet (no place, no bucket),
+    /// and for someone whose ranking is private.
+    public var hasRanked: Bool { !isAnonymous && (position != nil || bucket != nil) }
+}
+
+/// The card's line for a friend whose own copy of the night is private.
+public let compareAnonymousName = "Someone else who was there"
+/// Under that line: why there's no place.
+public let compareAnonymousCaption = "Kept theirs private"
+
+/// The friends named in the subtitle ("you and Sam were there"): named friends in order,
+/// then "someone else" or "2 others" for friends whose copies are private.
+public func compareFriendNames(_ sides: [CompareSide]) -> [String] {
+    let friends = sides.filter { !$0.isMe }
+    let named = friends.filter { !$0.isAnonymous }.map(\.name)
+    let hidden = friends.filter(\.isAnonymous).count
+    switch hidden {
+    case 0: return named
+    case 1: return named + ["someone else"]
+    default: return named + ["\(hidden) others"]
+    }
+}
+
+/// One verdict line per friend who has a name: none for friends whose copies are private.
+public func compareVerdicts(_ sides: [CompareSide]) -> [String] {
+    guard let me = sides.first(where: \.isMe) else { return [] }
+    return sides.filter { !$0.isMe && !$0.isAnonymous }.map { compareVerdict(me: me, friend: $0) }
 }
 
 /// Whether "Share the comparison" shows: your side is there and at least one friend has
@@ -55,16 +88,22 @@ public func comparePositionLabel(_ position: Int?) -> String {
 
 /// The sides to show, you first, then friends in the order the server returned them.
 /// Rows for someone other than `myId` count as friends; a row for you is used once.
-public func compareSides(rows: [(userId: String, name: String, rankIndex: Int?, bucket: String?)],
+/// A row with no user id is a friend whose copy is private: an anonymous side each time,
+/// whatever name, rank or bucket it carries.
+public func compareSides(rows: [(userId: String?, name: String, rankIndex: Int?, bucket: String?)],
                          myId: String) -> [CompareSide] {
     var me: CompareSide? = nil
     var friends: [CompareSide] = []
     var seen = Set<String>()
     for r in rows {
-        guard seen.insert(r.userId.lowercased()).inserted else { continue }
+        guard let userId = r.userId, !userId.isEmpty else {
+            friends.append(.anonymous)
+            continue
+        }
+        guard seen.insert(userId.lowercased()).inserted else { continue }
         let side = CompareSide(name: r.name, position: r.rankIndex.map { $0 + 1 },
                                bucket: r.bucket.flatMap(Bucket.init(rawValue:)),
-                               isMe: r.userId.lowercased() == myId.lowercased())
+                               isMe: userId.lowercased() == myId.lowercased())
         if side.isMe { me = side } else { friends.append(side) }
     }
     return (me.map { [$0] } ?? []) + friends

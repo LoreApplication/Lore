@@ -11,6 +11,9 @@ final class NightNameSingleLineTests: XCTestCase {
     /// Records what Edit Night's Save sends to the server.
     private final class FakeServer: EditNightServer {
         var sent: [(title: String, person: String)] = []
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { [] }
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             sent.append((title, person))
         }

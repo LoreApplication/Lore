@@ -156,11 +156,11 @@ final class AppModel: ObservableObject {
     }
 
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
-    private func rankRows(_ d: AppDatabase, excludingNight: String? = nil,
+    private func rankRows(_ d: AppDatabase, excludingNights: Set<String> = [],
                           excludingStops: Set<String> = []) -> ([NightRankRow], [StopRankRow]) {
         let scores = eveningScoresFor(d, config: .standard)
         var nights: [NightRankRow] = []
-        for (i, id) in d.eveningRank.enumerated() where id != excludingNight {
+        for (i, id) in d.eveningRank.enumerated() where !excludingNights.contains(id) {
             guard let b = d.eveningBucket[id] else { continue }
             nights.append(NightRankRow(id: id, bucket: b, rankIndex: i, score: scores[id]))
         }
@@ -174,6 +174,37 @@ final class AppModel: ObservableObject {
         return (nights, stops)
     }
 
+    /// What a new night's first save (`syncNight`) sends: the night and its stops, with their
+    /// ranks as they stand in `d`. Nil if the night isn't in `d`.
+    private struct NewNightSave {
+        let title: String
+        let person: String
+        let date: String
+        let score: Double?
+        let bucket: Bucket?
+        let rankIndex: Int?
+        let stops: [SyncStop]
+    }
+
+    private func newNightSave(_ d: AppDatabase, nightId: String) -> NewNightSave? {
+        guard let ev = d.evenings[nightId] else { return nil }
+        let stops: [SyncStop] = ev.stopIds.compactMap { sid in
+            guard let v = d.items[sid] else { return nil }
+            return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
+                            area: v.area, highlight: d.highlights.contains(sid),
+                            bucket: v.bucket,
+                            categoryRank: v.bucket == nil ? nil : d.catRanks[v.category]?.firstIndex(of: sid),
+                            timeMinutes: v.timeMinutes,
+                            latitude: v.latitude, longitude: v.longitude)
+        }
+        let bucket = d.eveningBucket[nightId]
+        return NewNightSave(title: ev.title, person: ev.person, date: ev.date,
+                            score: eveningScoresFor(d, config: .standard)[nightId],
+                            bucket: bucket,
+                            rankIndex: bucket == nil ? nil : d.eveningRank.firstIndex(of: nightId),
+                            stops: stops)
+    }
+
     @MainActor
     private func report(_ messages: [String]) {
         var seen = Set<String>()
@@ -185,6 +216,10 @@ final class AppModel: ObservableObject {
     /// "Who was there?" runs after the reveal, so its writes wait for the night to exist.
     private var syncingNights: Set<String> = []
     private var syncedNights: Set<String> = []
+    /// New nights whose insert hasn't run yet (it waits its turn in `rankWrites`). Their rows,
+    /// and their stops' rows, are left out of rank writes that run before it: they'd match
+    /// nothing on the server, and the night's own save sends them once it is there.
+    private var nightsAwaitingInsert: Set<String> = []
     private var afterSync: [String: [() async -> [String]]] = [:]
 
     /// Sets who a just-logged night was with, and tags friends on it. The local night changes
@@ -224,6 +259,12 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Saves a newly logged night. The local database changes right away; the server writes go
+    /// through `rankWrites`, behind any re-rank or Edit Night write made before, and ahead of any
+    /// made after (an Edit Night save of this night then finds it on the server). The night, its
+    /// stops' ranks and its neighbors' shifted places are read from `db` when the write runs,
+    /// not now, so a re-rank or another new night logged meanwhile isn't overwritten with older
+    /// rank rows.
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
         db = next
@@ -233,24 +274,14 @@ final class AppModel: ObservableObject {
         syncingNights.insert(addedId)
         localEditCount += 1
         justAdded = addedId
-        if let ev = next.evenings[addedId] {
-            let score = eveningScores[addedId]
-            let stops: [SyncStop] = ev.stopIds.compactMap { sid in
-                guard let v = next.items[sid] else { return nil }
-                return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
-                                area: v.area, highlight: next.highlights.contains(sid),
-                                bucket: v.bucket,
-                                categoryRank: v.bucket == nil ? nil : next.catRanks[v.category]?.firstIndex(of: sid),
-                                timeMinutes: v.timeMinutes,
-                                latitude: v.latitude, longitude: v.longitude)
-            }
-            let bucket = next.eveningBucket[addedId]
-            let rankIndex = bucket == nil ? nil : next.eveningRank.firstIndex(of: addedId)
-            let (nightRows, stopRows) = rankRows(next, excludingNight: addedId,
-                                                 excludingStops: Set(ev.stopIds))
+        if let atCommit = newNightSave(next, nightId: addedId) {
+            nightsAwaitingInsert.insert(addedId)
+            // That night is logged, so the "Out last night?" reminder has nothing to ask.
+            LastNightReminderScheduler.nightLogged(date: atCommit.date)
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
-            Task { @MainActor in
+            let server = editNightServer
+            rankWrites.enqueue { @MainActor in
                 var messages: [String] = []
                 var nightSaved = false
                 if unencodable > 0 {
@@ -258,11 +289,13 @@ final class AppModel: ObservableObject {
                         ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                         : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
                 }
+                // As the night stands now, after any re-rank queued ahead of this write.
+                let save = self.newNightSave(self.db, nightId: addedId) ?? atCommit
                 do {
-                    messages += try await SupabaseAPI.shared.syncNight(
-                        id: addedId, title: ev.title, person: ev.person, date: ev.date,
-                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops,
-                        taggedFromNightId: taggedFromNightId)
+                    messages += try await server.syncNight(
+                        id: addedId, title: save.title, person: save.person, date: save.date,
+                        score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
+                        stops: save.stops, taggedFromNightId: taggedFromNightId)
                     nightSaved = true
                 } catch let e as RankingColumnsMissingError {
                     nightSaved = true
@@ -273,32 +306,46 @@ final class AppModel: ObservableObject {
                 } catch {
                     messages.append("Your night didn't save to the server: \(error.localizedDescription)")
                 }
+                self.nightsAwaitingInsert.remove(addedId)
                 // Neighbors' scores shift too. Without the rank columns this still
-                // updates `score` (the rank fields are dropped on retry).
+                // updates `score` (the rank fields are dropped on retry). Built from `db` now,
+                // leaving out new nights still waiting for their own insert.
                 if nightSaved {
+                    let current = self.db
+                    let waiting = self.nightsAwaitingInsert
+                    let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
+                    let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
+                                                              excludingStops: waitingStops)
                     do {
-                        try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                        try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                     } catch {
                         messages.append(error.localizedDescription)
                     }
                 }
-                if nightSaved && !photoData.isEmpty {
-                    messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                // The rest doesn't touch ranks, so later rank writes needn't wait for it.
+                let saved = nightSaved
+                let soFar = messages
+                Task { @MainActor in
+                    let nightSaved = saved
+                    var messages = soFar
+                    if nightSaved && !photoData.isEmpty {
+                        messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                    }
+                    self.syncingNights.remove(addedId)
+                    // A copy that never saved can't be compared, and the night is gone after a
+                    // relaunch: without this the feed card would say "Compare your ranks" for good.
+                    if !nightSaved, let source = taggedFromNightId {
+                        RankedCopies.forget(source: source, copy: addedId)
+                    }
+                    let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
+                    if nightSaved {
+                        self.syncedNights.insert(addedId)
+                        for job in waiting { messages += await job() }
+                    } else if !waiting.isEmpty {
+                        messages.append("Who was there didn't save, because the night didn't reach the server.")
+                    }
+                    self.report(messages)
                 }
-                self.syncingNights.remove(addedId)
-                // A copy that never saved can't be compared, and the night is gone after a
-                // relaunch: without this the feed card would say "Compare your ranks" for good.
-                if !nightSaved, let source = taggedFromNightId {
-                    RankedCopies.forget(source: source, copy: addedId)
-                }
-                let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
-                if nightSaved {
-                    self.syncedNights.insert(addedId)
-                    for job in waiting { messages += await job() }
-                } else if !waiting.isEmpty {
-                    messages.append("Who was there didn't save, because the night didn't reach the server.")
-                }
-                self.report(messages)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -326,10 +373,11 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let (nightRows, stopRows) = rankRows(next)
+        let server = editNightServer
         rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
-                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
                 messages.append(error.localizedDescription)
             }
@@ -482,8 +530,16 @@ struct RootView: View {
     @ObservedObject private var rankToo = RankTooRouter.shared
     /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
     @State private var compareSource: FeedPost? = nil
+    /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
+    /// over another sheet.
+    @State private var addFlowOnScreen = false
     @State private var showDebrief = false
+    /// The detected place and night the open debrief asks about, set when it's presented
+    /// (the rule stops giving them out once the debrief has asked).
+    @State private var debriefVisit: (place: String, night: String)? = nil
     @State private var showOnboarding = false
+    /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
+    @State private var logLastNightAfterOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -509,11 +565,14 @@ struct RootView: View {
                     }
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
-                        case .nights: ScrollView { NightsView(model: model) }.navigationTitle("Nights")
-                        case .spots: ScrollView { SpotsView(model: model) }.navigationTitle("Spots")
+                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Nights")
+                        case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
                         }
                     }
                 }
+                // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
+                // Full-screen moments cover it: onboarding and the debrief are full-screen
+                // covers, and the add flow (logging, ranking, the reveal) is a sheet.
                 TabBarView(tab: $tab, onAdd: { showAddFlow = true })
             }
         }
@@ -529,6 +588,9 @@ struct RootView: View {
         }
         .sheet(isPresented: $showAddFlow, onDismiss: {
             addPrefill = nil
+            addFlowOnScreen = false
+            // A reminder's date is for that one add flow, never the next "+".
+            auth.prefillNightDate = nil
             if didLogNight {
                 didLogNight = false
                 tab = .profile
@@ -537,19 +599,22 @@ struct RootView: View {
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
                         prefill: addPrefill)
+                .onAppear { addFlowOnScreen = true }
         }
         .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
-                detectedPlace: LocationManager.shared.pendingVisit?.placeName,
+                detectedPlace: debriefVisit?.place,
                 onEditNight: { id in debriefEditId = id },
                 onStartNight: {
-                    let cal = Calendar.current
-                    if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
-                        auth.prefillNightDate = isoString(yesterday)
+                    // The night of the detected visit the debrief asked about; otherwise last night.
+                    if let night = debriefVisit?.night {
+                        auth.prefillNightDate = night
+                        showAddFlow = true
+                    } else {
+                        openAddFlowForLastNight()
                     }
-                    showAddFlow = true
                 }
             )
         }
@@ -562,8 +627,14 @@ struct RootView: View {
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
-        .fullScreenCover(isPresented: $showOnboarding) {
-            OnboardingView(isPresented: $showOnboarding)
+        .fullScreenCover(isPresented: $showOnboarding, onDismiss: {
+            if logLastNightAfterOnboarding {
+                logLastNightAfterOnboarding = false
+                openAddFlowForLastNight()
+            }
+        }) {
+            OnboardingView(isPresented: $showOnboarding,
+                           onLogLastNight: { logLastNightAfterOnboarding = true })
         }
         .onAppear {
             PerfSignpost.endLaunch()
@@ -580,21 +651,71 @@ struct RootView: View {
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
+        // The morning debrief comes up when Lore comes forward. The "Out last night?" reminder
+        // is set when Lore leaves the screen during a night out (detected visit or not), and
+        // dropped when Lore comes forward and that night is already logged or the debrief
+        // already asked about it (`lastNightPrompt`).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            switch phase {
+            case .active:
                 model.retryLoadIfNeeded()
+                LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
+            case .background:
+                LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
+            default:
+                break
             }
         }
-        // A tapped notification is about a friend's night, which lives in the feed.
-        // Go there and rebuild it so the new night is loaded.
         .onReceive(PushManager.shared.$pendingRoute) { route in
-            guard route != nil else { return }
-            profilePath = []
-            tab = .feed
-            feedReload += 1
+            guard let route else { return }
             PushManager.shared.pendingRoute = nil
+            switch route {
+            // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
+            case .feedNight:
+                profilePath = []
+                tab = .feed
+                feedReload += 1
+            // The "Out last night?" reminder: the morning debrief when a detected visit
+            // belongs to that night, otherwise start logging that night.
+            case .logLastNight(let nightDate):
+                let location = LocationManager.shared
+                let destination = LastNightReminderScheduler.destination(
+                    nightDate: nightDate, loggedNightDates: loggedNightDates,
+                    debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+                    locationAuthorized: location.hasPermission,
+                    visitNightDate: location.pendingVisitNightDate)
+                switch destination {
+                case .morningDebrief:
+                    // Not when it's already up (opening Lore brought it) or can't go over these.
+                    if !showDebrief, !showAddFlow, !showOnboarding { presentDebrief() }
+                    return
+                case .none:
+                    // Logged already, or the debrief already asked: nothing more to ask.
+                    return
+                case .logFlow:
+                    break
+                }
+                guard !showAddFlow, !showDebrief else { break }
+                auth.prefillNightDate = nightDate
+                showAddFlow = true
+                // With another sheet open (Settings, Edit night, onboarding…) the add flow
+                // can't be presented. Then drop the date, so the next "+" isn't dated to
+                // this night, and reset the flag so "+" still opens it.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !addFlowOnScreen else { return }
+                    auth.prefillNightDate = nil
+                    showAddFlow = false
+                }
+            }
         }
+    }
+
+    /// "Log last night": the add flow with yesterday's date filled in.
+    private func openAddFlowForLastNight() {
+        auth.prefillNightDate = yesterdayNightDate()
+        showAddFlow = true
     }
 
     /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
@@ -618,11 +739,27 @@ struct RootView: View {
         return UserDefaults.standard.string(forKey: key) == localDayStamp()
     }
 
-    /// At most once per user per day, never over onboarding, and only when there is
-    /// something to debrief.
+    /// At most once per user per day, never over onboarding or the add flow, and only when
+    /// there is something to debrief.
     private func presentMorningDebriefIfNeeded() {
-        guard !showDebrief, !showOnboarding, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        guard !showDebrief, !showOnboarding, !showAddFlow, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        presentDebrief()
+    }
+
+    /// Shows the debrief. When it asks about a detected visit, that night is recorded as
+    /// asked and its "Out last night?" reminder dropped (pending or delivered), so the night
+    /// gets one ask: neither the reminder nor this cover comes back for it.
+    private func presentDebrief() {
+        debriefVisit = currentDebriefVisit
+        if let night = debriefVisit?.night {
+            LastNightReminderScheduler.debriefAsked(nightDate: night)
+        }
         showDebrief = true
+    }
+
+    /// The nights (evenings) already logged, for the reminder.
+    private var loggedNightDates: Set<String> {
+        LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
     }
 
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
@@ -657,17 +794,42 @@ struct RootView: View {
         }
     }
 
+    /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
+    private func logLastNight() {
+        if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
+            auth.prefillNightDate = isoString(yesterday)
+        }
+        showAddFlow = true
+    }
+
     private func markMorningDebriefShown() {
         guard let key = morningDebriefKey else { return }
         UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
+    /// The detected visit (place and night) the debrief can ask about, or nil. One rule
+    /// (`lastNightPrompt` in LoreCore) decides, the same one that routes the "Out last night?"
+    /// reminder: location permission, a fresh visit for that night, that night not logged,
+    /// and the debrief not already asked about it (from the reminder's tap or an earlier
+    /// open). A logged night still gets the debrief's recap through `shouldShowDebrief`;
+    /// this only decides whether the visit can ask.
+    @MainActor
+    private var currentDebriefVisit: (place: String, night: String)? {
+        let location = LocationManager.shared
+        guard let visit = location.pendingVisit, let night = location.pendingVisitNightDate else { return nil }
+        let prompt = lastNightPrompt(nightDate: night, nightLogged: loggedNightDates.contains(night),
+                                     debriefShown: LastNightReminderScheduler.debriefShownNight() == night,
+                                     locationAuthorized: location.hasPermission, visitNightDate: night)
+        return prompt.opensDebrief ? (place: visit.placeName, night: night) : nil
+    }
+
     /// Only surface the morning debrief when there's something to debrief — a
-    /// night logged today or yesterday, or a location visit we detected — so it
+    /// night logged today or yesterday, or a location visit we detected (and that
+    /// the debrief hasn't already asked about; see `currentDebriefVisit`) — so it
     /// never becomes a daily full-screen nag on quiet days.
     @MainActor
     private func shouldShowDebrief() -> Bool {
-        if LocationManager.shared.pendingVisit != nil { return true }
+        if currentDebriefVisit != nil { return true }
         let cal = Calendar.current
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]

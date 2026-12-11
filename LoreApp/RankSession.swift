@@ -53,6 +53,8 @@ struct RevealResult {
     var date: String = ""
     /// The new night's id, for "Who was there?" after the reveal.
     var nightId: String = ""
+    /// Ranked nights including this one, for the reveal's "Scores unlock at N nights" card.
+    var rankedNights: Int = 0
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit
@@ -130,7 +132,8 @@ final class RankSession: ObservableObject {
             newStops.append((id, s.category))
             stopIds.append(id)
         }
-        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
+        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds,
+                                           loggedAt: Date())
         // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
         // go straight to the night, instead of a blank "Stop 1 of 0" card.
         if newStops.isEmpty {
@@ -365,7 +368,8 @@ final class RankSession: ObservableObject {
                                climb: revealClimb(eveningRank: work.eveningRank, newId: eveningId,
                                                   titles: work.evenings.mapValues(\.title)),
                                date: work.evenings[eveningId]?.date ?? "",
-                               nightId: eveningId)
+                               nightId: eveningId,
+                               rankedNights: rankedNightCount(work))
         finished = true
     }
 

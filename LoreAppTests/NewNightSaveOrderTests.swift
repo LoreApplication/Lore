@@ -290,4 +290,40 @@ final class NewNightSaveOrderTests: XCTestCase {
         XCTAssertEqual(server.nightRanks, [nightB: 0, nightA: 1, n1: 2, n2: 3])
         XCTAssertEqual(server.stopRanks, [stopB: 0, stopA: 1, s1: 2, s2: 3])
     }
+
+    // MARK: (d) the account changes while saves wait in the queue (BB-12)
+
+    /// Regression: a queued save read the signed-in account when it ran, not when the night was
+    /// logged, so after A logged out and B signed in, A's night was inserted into B's account.
+    /// Now each queued job checks the account first and sends nothing for a signed-out one.
+    @MainActor
+    func testQueuedSavesSendNothingAfterTheAccountChanges() async {
+        let accountA = "77777777-7777-4777-8777-777777777777"
+        let accountB = "88888888-8888-4888-8888-888888888888"
+        let savedUid = UserDefaults.standard.object(forKey: "sb.uid")
+        defer {
+            if let savedUid { UserDefaults.standard.set(savedUid, forKey: "sb.uid") }
+            else { UserDefaults.standard.removeObject(forKey: "sb.uid") }
+        }
+        UserDefaults.standard.set(accountA, forKey: "sb.uid")
+        let (m, server) = model()
+        let insertA = server.hold(nightA)
+        m.commit(adding(nightA, stop: stopA, at: 0, to: m.db), addedId: nightA)
+        await waitUntil { server.started(nightA) }
+        // Queued behind the first save: a second night and a re-rank.
+        m.commit(adding(nightB, stop: stopB, at: 0, to: m.db), addedId: nightB)
+        var ranked = m.db
+        ranked.eveningRank = [n2, n1, nightA, nightB]
+        m.applyRerank(ranked)
+
+        // A logs out and B signs in while A's first save is still on its way.
+        UserDefaults.standard.set(accountB, forKey: "sb.uid")
+        insertA.open()
+        await m.serverWritesDone()
+        await settle()
+
+        XCTAssertFalse(server.started(nightB), "A's queued night must not reach B's account")
+        XCTAssertEqual(server.calls, ["syncNight \(nightA)"],
+                       "only the save already under way when A signed out")
+    }
 }

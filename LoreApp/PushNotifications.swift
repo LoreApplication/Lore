@@ -89,15 +89,16 @@ final class PushManager: NSObject, ObservableObject {
     }
 
     /// At log out, before the session is cleared: the delete below needs the
-    /// user's access token.
-    func sessionWillEnd() {
+    /// user's access token. `bearer` stands in for it when the session is
+    /// already gone (a sign-in after a password reset that failed).
+    func sessionWillEnd(bearer: String? = nil) {
         uploadedKey = nil
         retryAfter = .distantPast
         // Stops delivery to this device even if the delete never reaches the
         // server. Logging in again registers again.
         UIApplication.shared.unregisterForRemoteNotifications()
         guard let token = UserDefaults.standard.string(forKey: kToken),
-              let jwt = SupabaseAPI.shared.accessToken else { return }
+              let jwt = bearer ?? SupabaseAPI.shared.accessToken else { return }
         UserDefaults.standard.removeObject(forKey: kToken)
         Task { await SupabaseAPI.shared.deleteDeviceToken(token, bearer: jwt) }
     }
@@ -434,6 +435,35 @@ enum LastNightReminderScheduler {
     /// The night the morning debrief last asked about, or nil.
     static func debriefShownNight(defaults: UserDefaults = .standard) -> String? {
         defaults.string(forKey: debriefNightKey)
+    }
+
+    /// The detected visit (place and night) the morning debrief can ask about at `now`, or nil.
+    /// The visit must be fresh, its night must be over (`nightIsOver`: a visit from earlier
+    /// today belongs to tonight, so the evening is too soon), and `lastNightPrompt` must open
+    /// the debrief for it: location allowed, that night not logged, not already asked about.
+    static func debriefVisit(_ visit: PendingVisit?, now: Date, calendar: Calendar,
+                             loggedNightDates: Set<String>, debriefShownNight: String?,
+                             locationAuthorized: Bool) -> (place: String, night: String)? {
+        guard let visit, visit.isFresh(now: now), let arrivedAt = visit.arrivedAt else { return nil }
+        let night = visitNightDate(arrivedAt: arrivedAt, calendar: calendar)
+        guard nightIsOver(night, now: now, calendar: calendar) else { return nil }
+        let prompt = lastNightPrompt(nightDate: night, nightLogged: loggedNightDates.contains(night),
+                                     debriefShown: debriefShownNight == night,
+                                     locationAuthorized: locationAuthorized, visitNightDate: night)
+        return prompt.opensDebrief ? (place: visit.placeName, night: night) : nil
+    }
+
+    /// The debrief cover is coming up at `now`: the visit it asks about (`debriefVisit`), with
+    /// that night recorded through `debriefAsked` so it gets one ask. Nil when it asks about
+    /// no visit; then nothing is recorded and that night's reminder stays.
+    static func beginDebrief(visit: PendingVisit?, now: Date, calendar: Calendar,
+                             loggedNightDates: Set<String>, locationAuthorized: Bool,
+                             defaults: UserDefaults = .standard) -> (place: String, night: String)? {
+        let asked = debriefVisit(visit, now: now, calendar: calendar, loggedNightDates: loggedNightDates,
+                                 debriefShownNight: debriefShownNight(defaults: defaults),
+                                 locationAuthorized: locationAuthorized)
+        if let night = asked?.night { debriefAsked(nightDate: night, defaults: defaults) }
+        return asked
     }
 
     /// Takes the reminder out, pending or already delivered, when it asks about one of `nights`.

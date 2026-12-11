@@ -60,6 +60,11 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     private let manager = CLLocationManager()
     /// Where visit detection is started and stopped: `manager`, or a test's fake.
     lazy var visits: VisitMonitoring = manager
+    /// True while someone is signed in. Visit detection and saving a visit need it: Core
+    /// Location reports authorization each time the manager is created, including at launch
+    /// on the login screen after a log out, and a visit saved then would greet the next
+    /// account. Tests can replace it.
+    var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
     private let geocoder = CLGeocoder()
     private let key = "lore.pendingVisit"
     private let minDwell: TimeInterval = 25 * 60
@@ -72,7 +77,10 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
 
     func requestPermission() { manager.requestWhenInUseAuthorization() }
 
+    /// Starts visit detection when someone is signed in and location is allowed. Signing in
+    /// calls it after the session is stored; log out and delete account stop it.
     func startMonitoring() {
+        guard isSignedIn() else { return }
         let status = visits.authorizationStatus
         guard status == .authorizedAlways || status == .authorizedWhenInUse else { return }
         visits.startMonitoringVisits()
@@ -104,22 +112,36 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         let coord = visit.coordinate
         let arrival = visit.arrivalDate
         Task { @MainActor in
-            guard dwell >= self.minDwell else { return }
-            await self.recordVisit(coord: coord, arrival: arrival)
+            await self.visitDetected(coord: coord, arrival: arrival, dwell: dwell)
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
         Task { @MainActor in
-            if status == .authorizedAlways || status == .authorizedWhenInUse {
-                self.startMonitoring()
-            }
+            self.authorizationChanged(status)
         }
+    }
+
+    /// Location permission changed, or the manager was just created. Starts visit detection
+    /// only for a signed-in account (`startMonitoring`).
+    func authorizationChanged(_ status: CLAuthorizationStatus) {
+        if status == .authorizedAlways || status == .authorizedWhenInUse {
+            startMonitoring()
+        }
+    }
+
+    /// Core Location reported a visit. Saved only when it was long enough and someone is
+    /// signed in; while signed out it is dropped before the place is looked up.
+    func visitDetected(coord: CLLocationCoordinate2D, arrival: Date, dwell: TimeInterval) async {
+        guard isSignedIn(), dwell >= minDwell else { return }
+        await recordVisit(coord: coord, arrival: arrival)
     }
 
     private func recordVisit(coord: CLLocationCoordinate2D, arrival: Date) async {
         let loc = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
         let placemark = try? await geocoder.reverseGeocodeLocation(loc).first
+        // Logged out while the place was being looked up: the visit isn't for whoever is next.
+        guard isSignedIn() else { return }
         let name = placemark?.name ?? placemark?.thoroughfare ?? "a spot"
         let area = [placemark?.locality, placemark?.administrativeArea]
             .compactMap { $0 }.joined(separator: ", ")

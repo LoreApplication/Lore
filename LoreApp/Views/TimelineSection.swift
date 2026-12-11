@@ -62,7 +62,7 @@ struct TimelineSection: View {
     }
 }
 
-private struct TimelineStopCard: View {
+struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
     @Binding var stop: StopDraft
@@ -77,6 +77,48 @@ private struct TimelineStopCard: View {
 
     /// How far the star / ✕ targets reach past the card's content edge, into its 12 pt padding.
     static let trailingInset: CGFloat = 12
+
+    /// At accessibility sizes the subtype and the star / ✕ go under the stop's name.
+    static func controlsBelowName(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var nameText: some View {
+        Text(stop.name)
+            .font(Theme.body).fontWeight(.semibold)
+            .foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var subtypeOrProgress: some View {
+        if stop.pending {
+            ProgressView().scaleEffect(0.5)
+        } else if let st = stop.subtype {
+            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Star and remove: 44 pt targets (Apple HIG), glyphs unchanged, with a gap so a tap meant
+    /// for the star can't remove the stop.
+    private var highlightAndRemove: some View {
+        HStack(spacing: Theme.spaceXS) {
+            Button(action: { stop.highlight.toggle() }) {
+                Image(systemName: stop.highlight ? "star.fill" : "star")
+                    .font(Theme.caption)
+                    .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
+                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Remove \(stop.name)")
+        }
+        .buttonStyle(.borderless)
+    }
 
     /// Height of one line of the stop's name (`Theme.body`) at the current text size.
     private var bodyLineHeight: CGFloat {
@@ -112,42 +154,31 @@ private struct TimelineStopCard: View {
                 // Everything above the time control; the long-press menu lives here so it
                 // never competes with dragging the time.
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text(stop.name)
-                            .font(Theme.body).fontWeight(.semibold)
-                            .foregroundColor(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if stop.pending {
-                            ProgressView().scaleEffect(0.5)
-                        } else if let st = stop.subtype {
-                            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 4)
-                        // Star and remove: 44 pt targets (Apple HIG), glyphs unchanged, with a
-                        // gap so a tap meant for the star can't remove the stop. Negative
-                        // padding keeps the row its old height and the ✕ near the card's edge:
-                        // the extra target reaches into the card's padding and the gap below.
-                        HStack(spacing: Theme.spaceXS) {
-                            Button(action: { stop.highlight.toggle() }) {
-                                Image(systemName: stop.highlight ? "star.fill" : "star")
-                                    .font(Theme.caption)
-                                    .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
-                                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                                    .contentShape(Rectangle())
+                    if Self.controlsBelowName(at: typeSize) {
+                        // Accessibility sizes: the name, then the subtype, then the star and ✕,
+                        // each with the card's whole width. Beside them the name was squeezed
+                        // to about 95 pt and broke mid-word.
+                        VStack(alignment: .leading, spacing: 4) {
+                            nameText
+                            subtypeOrProgress
+                            HStack(spacing: 0) {
+                                Spacer(minLength: 0)
+                                highlightAndRemove
+                                    .padding(.trailing, -Self.trailingInset)
                             }
-                            .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
-                            Button(action: onRemove) {
-                                Image(systemName: "xmark")
-                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel("Remove \(stop.name)")
                         }
-                        .buttonStyle(.borderless)
-                        .padding(.vertical, -Theme.targetOverflow(drawnHeight: bodyLineHeight))
-                        .padding(.trailing, -Self.trailingInset)
+                    } else {
+                        HStack(spacing: 6) {
+                            nameText
+                            subtypeOrProgress
+                            Spacer(minLength: 4)
+                            // Negative padding keeps the row its old height and the ✕ near the
+                            // card's edge: the extra target reaches into the card's padding and
+                            // the gap below.
+                            highlightAndRemove
+                                .padding(.vertical, -Theme.targetOverflow(drawnHeight: bodyLineHeight))
+                                .padding(.trailing, -Self.trailingInset)
+                        }
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {

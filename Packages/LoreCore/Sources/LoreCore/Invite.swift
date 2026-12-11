@@ -38,3 +38,23 @@ public enum Invite {
         return c.uppercased()
     }
 }
+
+/// What tapping Invite does once the invite code has been asked for.
+public enum InviteShareAction: Equatable {
+    /// Open the share sheet (or Messages) with this text.
+    case share(message: String)
+    /// Don't open anything; show this line where the tap was.
+    case failed(String)
+}
+
+/// Signup needs the code, so an invite without one would be a dead end: with no code it
+/// says so and opens nothing. Used by every Invite button (Feed and Find Friends).
+public func inviteShareAction(code: String?) -> InviteShareAction {
+    guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
+        return .failed(inviteCodeMissingMessage)
+    }
+    return .share(message: Invite.message(code: code))
+}
+
+/// Shown under an Invite button when the code couldn't be loaded.
+public let inviteCodeMissingMessage = "Couldn't load your invite code. Try again."

@@ -218,6 +218,55 @@ func followFailureMessage(_ error: Error) -> String {
     return "Couldn't save that. Try again."
 }
 
+// MARK: - Unfollowing a private account
+
+/// Unfollowing a private account can't be undone with one tap (following again sends a
+/// request they have to accept), so it asks first. `isPrivate` nil means it couldn't be
+/// checked: that asks too, rather than risk the one-tap unfollow.
+func unfollowNeedsConfirm(state: FollowState, isPrivate: Bool?) -> Bool {
+    state == .following && isPrivate != false
+}
+
+/// The line under "Unfollow @name?".
+func unfollowConfirmMessage(isPrivate: Bool?) -> String {
+    isPrivate == true
+        ? "Their account is private, so you'd have to ask to follow them again."
+        : "If their account is private, you'd have to ask to follow them again."
+}
+
+/// Whether this account is private, from `friend_profile`. Nil when it can't be read. For rows
+/// (search, suggestions) whose profile data doesn't say.
+func accountIsPrivate(_ userId: String) async -> Bool? {
+    try? await SupabaseAPI.shared.fetchFriendProfile(userId: userId).isPrivate
+}
+
+/// The unfollow being asked about.
+struct UnfollowPrompt: Identifiable, Equatable {
+    let userId: String
+    let username: String
+    let isPrivate: Bool?
+    var id: String { userId }
+}
+
+extension View {
+    /// The "Unfollow @name?" confirmation a profile page shows for a private account. Every
+    /// Following pill uses it, so the question reads the same wherever it is asked.
+    func unfollowConfirmation(_ prompt: Binding<UnfollowPrompt?>,
+                              onConfirm: @escaping (UnfollowPrompt) -> Void) -> some View {
+        let title = prompt.wrappedValue.map { $0.username.isEmpty ? "Unfollow?" : "Unfollow @\($0.username)?" }
+            ?? "Unfollow?"
+        return confirmationDialog(title,
+                                  isPresented: Binding(get: { prompt.wrappedValue != nil },
+                                                       set: { if !$0 { prompt.wrappedValue = nil } }),
+                                  titleVisibility: .visible,
+                                  presenting: prompt.wrappedValue) { shown in
+            Button("Unfollow", role: .destructive) { onConfirm(shown) }
+        } message: { shown in
+            Text(unfollowConfirmMessage(isPrivate: shown.isPrivate))
+        }
+    }
+}
+
 /// Reads a `SupabaseAPI.followStateChanged` notification.
 func followStateChange(_ note: Notification) -> (userId: String, state: FollowState)? {
     guard let userId = note.userInfo?["userId"] as? String,
@@ -263,6 +312,12 @@ final class FriendProfileModel: ObservableObject {
     }
 
     var isMe: Bool { SupabaseAPI.shared.userId?.lowercased() == userId.lowercased() }
+    /// Report and Block for this account: on anyone's page but your own. Not once blocked,
+    /// where the page offers Unblock instead.
+    var moderationTarget: ReportTarget? {
+        guard !isMe, !blocked else { return nil }
+        return .user(id: userId, name: username)
+    }
     var isPrivate: Bool { profile?.isPrivate ?? false }
     /// The server decides what comes back; this only decides whether to ask and what to say.
     var canSeeNights: Bool { isMe || state == .following }
@@ -495,7 +550,7 @@ final class FriendProfileModel: ObservableObject {
 struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
-    @State private var confirmUnfollow = false
+    @State private var confirmUnfollow: UnfollowPrompt?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(ref: FriendRef) {
@@ -542,12 +597,16 @@ struct FriendProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
         .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
-        .confirmationDialog("Unfollow @\(model.username)?", isPresented: $confirmUnfollow,
-                            titleVisibility: .visible) {
-            Button("Unfollow", role: .destructive) { Task { await model.unfollow() } }
-        } message: {
-            Text("Their account is private, so you'd have to ask to follow them again.")
+        .toolbar {
+            // Report or block from their page. A block switches the page to its blocked
+            // state through `blockListChanged`, so there is nothing to do here afterwards.
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let target = model.moderationTarget {
+                    ModerationMenu(target: target, circled: false)
+                }
+            }
         }
+        .unfollowConfirmation($confirmUnfollow) { _ in Task { await model.unfollow() } }
     }
 
     // MARK: Header
@@ -594,7 +653,12 @@ struct FriendProfileView: View {
             Task { await model.cancelRequest() }
         case .following:
             // Unfollowing a private account can't be undone with one tap, so ask first.
-            if model.isPrivate { confirmUnfollow = true } else { Task { await model.unfollow() } }
+            if unfollowNeedsConfirm(state: model.state, isPrivate: model.isPrivate) {
+                confirmUnfollow = UnfollowPrompt(userId: model.userId, username: model.username,
+                                                 isPrivate: model.isPrivate)
+            } else {
+                Task { await model.unfollow() }
+            }
         }
     }
 

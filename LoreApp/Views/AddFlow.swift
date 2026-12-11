@@ -10,7 +10,7 @@ struct AddFlowView: View {
     @Binding var didLogNight: Bool
     @State private var flow: FlowState
     /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
-    @State private var tags = TagDraft()
+    @State private var tagged: [SBFriend] = []
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
 
@@ -32,7 +32,7 @@ struct AddFlowView: View {
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" opens straight on ranking, so it needs its own way out.
-                    RankStepView(flow: $flow, session: session, tags: tags, model: model,
+                    RankStepView(flow: $flow, session: session, model: model,
                                  onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
@@ -49,7 +49,7 @@ struct AddFlowView: View {
                     })
                 }
             case "who":
-                WhoWasThereView(person: $flow.person, tagged: $tags.night,
+                WhoWasThereView(person: $flow.person, tagged: $tagged,
                                 onSave: { person, friends in
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)

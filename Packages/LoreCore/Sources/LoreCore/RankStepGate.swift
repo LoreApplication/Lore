@@ -6,7 +6,8 @@ public enum RankStepGate: Equatable {
     case rank
     /// The library is loading (or about to): wait.
     case loading
-    /// The last load failed and none is running: offer Try again.
+    /// The last load failed, or finished without applying the library (a local change kept it
+    /// out), and none is running: offer Try again.
     case failed
 }
 

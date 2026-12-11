@@ -136,6 +136,15 @@ final class CommentModerationTests: XCTestCase {
         }
     }
 
+    /// The field goes into the scroll at the same sizes `ScreenWithActions` scrolls its actions,
+    /// so the row's buttons and Send stack exactly when the composer stops being pinned.
+    func testStackingMatchesScreenWithActions() {
+        for size in DynamicTypeSize.allCases {
+            XCTAssertEqual(commentsStackControls(at: size),
+                           ScreenWithActions<EmptyView, EmptyView>.actionsScroll(at: size), "\(size)")
+        }
+    }
+
     @MainActor
     func testPlaceholderIsUnchanged() {
         XCTAssertEqual(NightCommentsView.placeholder, "Add a comment…")

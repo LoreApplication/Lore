@@ -135,7 +135,10 @@ struct NightCommentsView: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                ScrollView {
+                // The field is pinned under the thread at standard sizes. At accessibility sizes
+                // it comes after the last comment and scrolls with it: pinned, it took a fifth of
+                // the screen and covered the comments behind it.
+                ScreenWithActions {
                     VStack(alignment: .leading, spacing: 0) {
                         if loading {
                             ProgressView()
@@ -151,6 +154,8 @@ struct NightCommentsView: View {
                         }
                     }
                     .padding(.horizontal, 18)
+                } actions: {
+                    composer
                 }
                 .scrollDismissesKeyboard(.interactively)
                 // Keep the newest comment in view: on first load, and after sending one.
@@ -160,7 +165,6 @@ struct NightCommentsView: View {
                 }
             }
             .background(Theme.background.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .navigationTitle("Comments")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -315,9 +319,8 @@ struct NightCommentsView: View {
                 .padding(.bottom, stacked ? 0 : 6)
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(Theme.background)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+        // ScreenWithActions draws the bar: its background, hairline and the space above.
+        .padding(.horizontal, 18).padding(.bottom, 12)
     }
 
     /// Multi-line, so it can't be an AppTextField; same look by hand. The placeholder is a Text

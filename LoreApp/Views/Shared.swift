@@ -201,14 +201,28 @@ struct AppTextField: View {
         .modifier(WrappingPlaceholder(text: placeholder, isShown: text.isEmpty, wraps: !singleLine) {
             if hyphenFree { focusRequest += 1 } else { focused = true }
         })
-        // Typed text and placeholder follow the screen's text size (see `appFieldBody`).
-        .font(appFieldBody(at: typeSize))
-        .foregroundColor(Theme.text)
-        .tint(Theme.accent)
-        .padding(Theme.spaceMD)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusMD)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
+        .modifier(AppFieldBox())
+    }
+}
+
+/// The box every one-value field is drawn in: `AppTextField` and the password fields. Typed text
+/// and placeholder follow the screen's text size (see `appFieldBody`), on `surface`, inside a
+/// `fieldBorder` outline. Before round 11 the password fields drew their own box with the lighter
+/// `border` outline and `Theme.body`, so they didn't match the email field above them.
+struct AppFieldBox: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The outline colour.
+    static let border = Theme.fieldBorder
+
+    func body(content: Content) -> some View {
+        content
+            .font(appFieldBody(at: typeSize))
+            .foregroundColor(Theme.text)
+            .tint(Theme.accent)
+            .padding(Theme.spaceMD)
+            .background(Theme.surface)
+            .cornerRadius(Theme.radiusMD)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(AppFieldBox.border, lineWidth: 1))
     }
 }
 
@@ -274,6 +288,9 @@ private extension UITextAutocapitalizationType {
 /// is laid out with `paragraphStyle`: character wrapping (a line breaks after whatever character
 /// fills it, and hyphenation only ever happens in word wrapping), hyphenation factor 0 and
 /// no language-default hyphenation, set on the text and on what's typed next.
+/// Where each line ends is chosen by `AddressLineBreaks` (after "@" or ".", never one letter
+/// alone): character wrapping alone gave "maya.f@email.co" / "m" in round 11. The view is
+/// TextKit 1 so that `AddressLineBreakContainer` can size each line to end there (see it for why).
 /// Return never adds a line: it dismisses the keyboard. Pasted line breaks are flattened.
 struct HyphenFreeTextView: UIViewRepresentable {
     @Binding var text: String
@@ -304,7 +321,25 @@ struct HyphenFreeTextView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
 
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+        let view = Self.makeTextView()
+        view.delegate = context.coordinator
+        context.coordinator.focusRequest = focusRequest
+        configure(view, isEnabled: context.environment.isEnabled, coordinator: context.coordinator)
+        return view
+    }
+
+    /// The text view, on a TextKit 1 stack whose container is an `AddressLineBreakContainer`.
+    /// A plain `UITextView()` is TextKit 2 on iOS 16 and later, which has no per-line hook to end
+    /// a line at a chosen character. TextKit 1 is fully supported on iOS 17, and this view uses
+    /// nothing TextKit 2 adds (it holds one short line of Latin text, typically an email).
+    static func makeTextView() -> UITextView {
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = AddressLineBreakContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        layout.addTextContainer(container)
+        let view = TextKit1TextView(frame: .zero, textContainer: container, storage: storage)
         view.backgroundColor = .clear
         // Laid out like a SwiftUI TextField: no inset, text from the leading edge.
         view.textContainerInset = .zero
@@ -313,10 +348,18 @@ struct HyphenFreeTextView: UIViewRepresentable {
         view.isScrollEnabled = false
         view.adjustsFontForContentSizeCategory = false
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        view.delegate = context.coordinator
-        context.coordinator.focusRequest = focusRequest
-        configure(view, isEnabled: context.environment.isEnabled, coordinator: context.coordinator)
         return view
+    }
+
+    /// A text view that keeps its own TextKit 1 text storage alive (the layout manager and the
+    /// container only point at it weakly).
+    final class TextKit1TextView: UITextView {
+        private let storage: NSTextStorage
+        init(frame: CGRect, textContainer: NSTextContainer, storage: NSTextStorage) {
+            self.storage = storage
+            super.init(frame: frame, textContainer: textContainer)
+        }
+        required init?(coder: NSCoder) { nil }
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
@@ -399,8 +442,67 @@ struct HyphenFreeTextView: UIViewRepresentable {
                 textView.textStorage.addAttribute(.paragraphStyle, value: HyphenFreeTextView.paragraphStyle,
                                                   range: NSRange(location: 0, length: textView.textStorage.length))
             }
+            // A keystroke can move an earlier line's end (typing the "@" makes it the break), so
+            // lay every line out again. The value is one short line, so this is cheap.
+            if textView.textLayoutManager == nil, textView.textStorage.length > 0 {
+                textView.layoutManager.invalidateLayout(
+                    forCharacterRange: NSRange(location: 0, length: textView.textStorage.length),
+                    actualCharacterRange: nil)
+            }
             if text.wrappedValue != value { text.wrappedValue = value }
         }
+    }
+}
+
+/// A TextKit 1 text container that ends each line where `AddressLineBreaks` says: after "@" or
+/// "." in an email, never one letter alone. It does this by narrowing each line's rect to the
+/// width of the text that line should hold, plus half the next character, so character wrapping
+/// stops exactly there. Nothing is added to the text.
+///
+/// Why not a layout manager delegate: `layoutManager(_:shouldBreakLineByWordBeforeCharacterAt:)`
+/// can only turn down break points the system already offers, and Unicode line breaking offers
+/// none inside "maya.f@email.com" ("." before a letter never breaks), so word wrapping falls
+/// back to character breaks anyway.
+final class AddressLineBreakContainer: NSTextContainer {
+    override var isSimpleRectangularTextContainer: Bool { false }
+
+    override func lineFragmentRect(forProposedRect proposedRect: CGRect, at characterIndex: Int,
+                                   writingDirection baseWritingDirection: NSWritingDirection,
+                                   remaining remainingRect: UnsafeMutablePointer<CGRect>?) -> CGRect {
+        var rect = super.lineFragmentRect(forProposedRect: proposedRect, at: characterIndex,
+                                          writingDirection: baseWritingDirection, remaining: remainingRect)
+        guard let storage = layoutManager?.textStorage, characterIndex < storage.length else { return rect }
+        let padding = 2 * lineFragmentPadding
+        if let width = Self.lineWidth(in: storage, from: characterIndex, available: rect.width - padding) {
+            rect.size.width = min(rect.width, width + padding)
+        }
+        return rect
+    }
+
+    /// The width a line starting at UTF-16 offset `start` should get so that it ends where
+    /// `AddressLineBreaks` chooses, or nil to leave the line its full width (it's the last line,
+    /// or `start` isn't the start of a character).
+    static func lineWidth(in text: NSAttributedString, from start: Int, available: CGFloat) -> CGFloat? {
+        // The text as characters, with each one's UTF-16 range.
+        var ranges: [NSRange] = []
+        var chars: [Character] = []
+        let string = text.string as NSString
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length),
+                                   options: .byComposedCharacterSequences) { sub, range, _, _ in
+            ranges.append(range)
+            chars.append(sub.flatMap(\.first) ?? " ")
+        }
+        guard let first = ranges.firstIndex(where: { $0.location == start }) else { return nil }
+        func utf16(_ r: Range<Int>) -> NSRange {
+            NSRange(location: ranges[r.lowerBound].location,
+                    length: NSMaxRange(ranges[r.upperBound - 1]) - ranges[r.lowerBound].location)
+        }
+        func width(_ r: Range<Int>) -> CGFloat { ceil(text.attributedSubstring(from: utf16(r)).size().width) }
+        // A hair under the full width, so a line measured on its own as just fitting still fits
+        // when laid out in place.
+        let end = AddressLineBreaks.lineEnd(chars, from: first) { width($0) <= available - 1 }
+        guard end < chars.count else { return nil }
+        return width(first..<end) + width(end..<(end + 1)) / 2
     }
 }
 

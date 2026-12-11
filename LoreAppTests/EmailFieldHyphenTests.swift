@@ -109,7 +109,7 @@ final class EmailFieldHyphenTests: XCTestCase {
         let field = HyphenFreeTextView(text: binding, font: appFieldUIFont(at: .accessibility3),
                                        textColor: .label, tint: .systemPink, input: input, maxLines: 6)
         let coordinator = HyphenFreeTextView.Coordinator(text: binding)
-        let view = UITextView()
+        let view = HyphenFreeTextView.makeTextView()
         view.delegate = coordinator
         field.configure(view, isEnabled: enabled, coordinator: coordinator)
         return (view, coordinator)

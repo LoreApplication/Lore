@@ -3897,6 +3897,7 @@ func shareNudgeCounts(in rows: [SBCompareRow], me: String?) -> (othersShared: In
         .filter { $0 != me })
     return (shared.count, rows.filter(\.isAnonymous).count)
 }
+
 // MARK: - Badges
 
 /// One `my_badge_progress()` row. The server sends `tier` 0 below Bronze and

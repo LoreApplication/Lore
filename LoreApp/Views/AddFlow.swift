@@ -10,7 +10,7 @@ struct AddFlowView: View {
     @Binding var didLogNight: Bool
     @State private var flow: FlowState
     /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
-    @State private var tags = TagDraft()
+    @State private var tagged: [SBFriend] = []
 
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
@@ -29,7 +29,7 @@ struct AddFlowView: View {
                 LogNightView(flow: $flow, auth: auth, onClose: { isPresented = false })
             case "rank":
                 // "Rank it too" opens straight on ranking, so it needs its own way out.
-                RankStepView(flow: $flow, tags: tags, model: model,
+                RankStepView(flow: $flow, model: model,
                              onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
             case "reveal":
                 if let result = flow.result {
@@ -39,7 +39,7 @@ struct AddFlowView: View {
                     })
                 }
             case "who":
-                WhoWasThereView(person: $flow.person, tagged: $tags.night,
+                WhoWasThereView(person: $flow.person, tagged: $tagged,
                                 onSave: { person, friends in
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
@@ -288,12 +288,9 @@ func defaultStopTime(_ existingCount: Int) -> Int {
     return total >= 24 * 60 ? total - 24 * 60 : total
 }
 
-func isoDate(_ s: String) -> Date? {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s)
-}
-func isoString(_ d: Date) -> String {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d)
-}
+/// Stored night dates are Gregorian on every phone (see `storedDayFormatter` in LoreCore).
+func isoDate(_ s: String) -> Date? { storedDayDate(s) }
+func isoString(_ d: Date) -> String { storedDayString(d) }
 
 // MARK: - Stop search
 

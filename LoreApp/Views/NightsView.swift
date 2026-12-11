@@ -3,6 +3,8 @@ import LoreCore
 
 struct NightsView: View {
     @ObservedObject var model: AppModel
+    /// "Log last night →" on the empty state: the add flow, dated yesterday.
+    var onLogLastNight: () -> Void = {}
     @State private var editingId: String? = nil
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
@@ -48,9 +50,14 @@ struct NightsView: View {
                     WeeklyRecapView(recap: recap, streak: model.currentWeekStreak, isPresented: $showWeekRecap)
                 }
             }
-            SectionLabel(n: rows.count, unit: "nights")
-            if !showScores {
-                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+            if nightsShowsFirstRun(nightCount: rows.count) {
+                // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
+                NightsFirstRun(onLogLastNight: onLogLastNight)
+            } else {
+                SectionLabel(n: rows.count, unit: "nights")
+                if !showScores {
+                    ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+                }
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
@@ -167,7 +174,7 @@ struct NightsView: View {
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatDateLabel(ev.date),
+                dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
@@ -182,6 +189,49 @@ struct NightsView: View {
         // A newer load replaced this one; its half-finished index would blank the strips.
         guard !Task.isCancelled else { return }
         photosByNight = index.byNight
+    }
+}
+
+/// Nights with no nights: the empty state, one example night where their #1 will go,
+/// and "Log last night →".
+private struct NightsFirstRun: View {
+    let onLogLastNight: () -> Void
+
+    var body: some View {
+        VStack(spacing: Theme.spaceXL) {
+            VStack(spacing: Theme.spaceSM) {
+                Image(systemName: "heart").font(Theme.display).foregroundColor(Theme.border)
+                    .accessibilityHidden(true)
+                Text("No nights yet. Log last night and it starts your rankings.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceXL)
+
+            exampleNight
+
+            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+        }
+    }
+
+    @ViewBuilder private var exampleNight: some View {
+        let db = FirstRunExamples.nightDatabase
+        if let id = db.eveningRank.first, let ev = db.evenings[id] {
+            VStack(spacing: Theme.spaceSM) {
+                // Scores are always hidden with no nights, so the pill shows the band label.
+                // The score is only there so the pill draws that label instead of "—".
+                NightCard(ev: ev, rank: 1, score: 0, db: db, fresh: false,
+                          bucket: db.eveningBucket[id], showScore: false)
+                (Text(FirstRunExamples.label).fontWeight(.semibold) +
+                 Text(" — your #1 will sit right here."))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -205,10 +255,16 @@ struct NightCard: View {
     /// Share and edit buttons, shown above the score pill when set.
     var onShare: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
-        HStack(alignment: .top, spacing: 10) {
+        // At accessibility sizes the row stacks (rank, then the title at full width, then the
+        // pill), so the title isn't squeezed to one word per line between the rank and the pill.
+        let layout = nightCardStacks(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
             VStack {
                 if rank <= 3 {
                     Image(systemName: "trophy.fill")
@@ -216,23 +272,31 @@ struct NightCard: View {
                         .font(Theme.body)
                         .accessibilityLabel("Rank \(rank)")
                 } else {
+                    // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
                     Text("#\(rank)")
                         .font(Theme.body).fontWeight(.semibold)
+                        .monospacedDigit()
                         .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
-            .frame(width: 24)
+            .frame(minWidth: 24)
 
             VStack(alignment: .leading, spacing: 2) {
+                // Wraps instead of truncating: at accessibility sizes the stacked card offered the
+                // title one line, which cut "Tacos and a long walk" to "Tacos and a lo…".
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 (withLine(ev.person) == nil
                     ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
                     : Text("with ").foregroundColor(Theme.textSecondary) +
                       Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
                       Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)
                 }
@@ -285,6 +349,12 @@ struct NightCard: View {
     }
 }
 
+/// A night card is a row (rank | title | pill) at standard text sizes and a column at
+/// accessibility sizes, where the row left the title a few characters wide.
+func nightCardStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
+}
+
 struct FlowChips: View {
     let stopIds: [String]
     let db: AppDatabase
@@ -292,7 +362,8 @@ struct FlowChips: View {
         WrapHStack(spacing: 5) {
             ForEach(stopIds, id: \.self) { sid in
                 if let v = db.items[sid] {
-                    Chip(name: v.name, icon: v.category.icon, highlight: db.highlights.contains(sid))
+                    Chip(name: keepingNumbersWithLabels(v.name), icon: v.category.icon,
+                         highlight: db.highlights.contains(sid))
                 }
             }
         }

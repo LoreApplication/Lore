@@ -38,6 +38,13 @@ public struct BadgeProgress: Equatable {
     public let value: Int
     public let tier: BadgeTier?
     public let nextThreshold: Int?
+
+    public init(kind: BadgeKind, value: Int, tier: BadgeTier?, nextThreshold: Int?) {
+        self.kind = kind
+        self.value = value
+        self.tier = tier
+        self.nextThreshold = nextThreshold
+    }
 }
 
 public enum BadgeCatalog {

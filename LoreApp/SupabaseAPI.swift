@@ -358,9 +358,13 @@ func stagedPhotosBySavedStop(_ staged: [PendingStopPhoto], stops: [SyncStop],
     return (upload, failed)
 }
 
-/// The server writes Edit Night makes. `SupabaseAPI` in the app; tests swap in a fake
+/// The server writes Edit Night makes, and the first save of a newly logged night (`syncNight`),
+/// which runs in the same queue. `SupabaseAPI` in the app; tests swap in a fake
 /// (`AppModel.editNightServer`) so nothing goes over the network.
 protocol EditNightServer {
+    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   taggedFromNightId: String?) async throws -> [String]
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
@@ -534,7 +538,8 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
         }
 
         db.evenings[n.id] = Evening(id: n.id, title: n.title, person: n.person, date: n.date,
-                                    stopIds: stopIds, serverScore: bucket == nil ? n.score : nil)
+                                    stopIds: stopIds, serverScore: bucket == nil ? n.score : nil,
+                                    loggedAt: supabaseDate(n.createdAt))
         if let b = bucket { db.eveningBucket[n.id] = b }
     }
 
@@ -1548,6 +1553,30 @@ final class SupabaseAPI {
         return try decode([SBCompareRow].self, data)
     }
 
+    /// Whether your night is "Only me" (#132's `nights.visibility`). Nil when it can't tell:
+    /// a local-only id, no answer, or a database without the column yet (before #132).
+    func nightIsPrivate(nightId: String) async -> Bool? {
+        guard SupabaseAPI.isUUID(nightId),
+              let data = try? await call("/rest/v1/nights", params: ["id": "eq.\(nightId)", "select": "visibility"]),
+              let rows = try? decode([SBNightVisibility].self, data),
+              let row = rows.first else { return nil }
+        return row.isPrivate
+    }
+
+    /// Switches your night between "Only me" and public: `PATCH nights?id=eq.<id>` with
+    /// `{"visibility": ...}`, the switch #132 documents. Only the owner's row changes; if none
+    /// did (not yours, or gone), it throws.
+    func setNightPrivate(nightId: String, _ isPrivate: Bool) async throws {
+        let data = try await call("/rest/v1/nights", method: "PATCH",
+                                  params: ["id": "eq.\(nightId)", "select": "visibility"],
+                                  body: ["visibility": isPrivate ? "private" : "public"],
+                                  prefer: "return=representation")
+        let rows = try decode([SBNightVisibility].self, data)
+        guard rows.first?.isPrivate == isPrivate else {
+            throw Err.api("Couldn't change who can see this night. Try again.")
+        }
+    }
+
     /// Tags friends on the whole night after it's saved ("Who was there?" after the reveal).
     /// Returns a line to show when the tags didn't reach the server.
     func addNightTags(friendIds: [String], nightId: String) async -> String? {
@@ -2500,7 +2529,12 @@ final class SupabaseAPI {
             await StopPhotoUploads.shared.fail(batch, reason: Self.notOnServer)
             return
         }
-        var work = batch
+        // Photos dropped since the batch was taken (log out clears the queue) are not sent.
+        var work: [PendingStopPhoto] = []
+        for photo in batch {
+            if await StopPhotoUploads.shared.isQueued(photo.id) { work.append(photo) }
+        }
+        guard !work.isEmpty else { return }
         // Another photo of the same stop may already carry its stops.id (Edit night stages photos
         // with it). Reuse it first. Otherwise that id counts as "claimed" below and this stop's other
         // photos fail, or land on a different stop that has the same name.
@@ -2544,7 +2578,11 @@ final class SupabaseAPI {
     }
 
     /// One photo: the bucket object (unless an earlier try already put it there), then its row.
+    /// Checks the photo is still queued before each request: after log out (`StopPhotoUploads.removeAll`)
+    /// a pass that was already running sends nothing more, so the last account's photos never go out
+    /// with the next account's session.
     private func uploadStopPhoto(_ item: PendingStopPhoto, stopId: String, nightId: String, uid: String) async {
+        guard await StopPhotoUploads.shared.isQueued(item.id) else { return }
         var item = item
         item.stopId = stopId
         do {
@@ -2567,6 +2605,7 @@ final class SupabaseAPI {
                 item.url = url
                 await StopPhotoUploads.shared.update(item)
             }
+            guard await StopPhotoUploads.shared.isQueued(item.id) else { return }
             _ = try await call("/rest/v1/night_photos", method: "POST",
                                body: ["night_id": nightId, "user_id": uid, "url": url, "stop_id": stopId],
                                prefer: "return=minimal")
@@ -3427,8 +3466,10 @@ final class StopPhotoUploads: ObservableObject {
         forget(Set(pending(for: nightId).map { $0.id }))
     }
 
-    /// The account was deleted: drops every waiting photo and its file, busy or not. An upload
-    /// still in flight finds nothing left to update.
+    /// Log out or delete account: drops every waiting photo and its file, busy or not. A pass
+    /// that is still running checks `isQueued` before each request, so it stops at its next step
+    /// instead of sending this account's photos with whatever session is stored next, and its
+    /// later `update`/`fail`/`finish`/`release` calls find nothing to change.
     func removeAll() {
         items = []
         fresh = [:]
@@ -3436,6 +3477,9 @@ final class StopPhotoUploads: ObservableObject {
         again = []
         try? FileManager.default.removeItem(at: folder)
     }
+
+    /// False once the photo has left the queue: landed, discarded, or dropped by `removeAll`.
+    func isQueued(_ id: String) -> Bool { items.contains { $0.id == id } }
 
     /// JPEG bytes for a photo, from this run's memory or from disk.
     func jpeg(for id: String) -> Data? { fresh[id] ?? (try? Data(contentsOf: file(id))) }
@@ -3758,10 +3802,18 @@ extension SupabaseAPI {
     }
 }
 
+/// `nights?select=visibility`: "public" or "private" (#132).
+struct SBNightVisibility: Decodable, Equatable {
+    let visibility: String
+    var isPrivate: Bool { visibility == "private" }
+}
+
 /// One row of `compare_night(p_night_id)`.
 struct SBCompareRow: Decodable, Equatable {
-    let userId: String
-    let username: String
+    /// Nil for someone whose own copy of the night is private (`status` "private"): the server
+    /// sends no id, name, avatar, night, bucket or rank for them.
+    let userId: String?
+    let username: String?
     let displayName: String?
     let avatarUrl: String?
     /// The night this person ranked (the owner's, or their linked copy). Nil for a tagged
@@ -3770,8 +3822,11 @@ struct SBCompareRow: Decodable, Equatable {
     let bucket: String?
     let rankIndex: Int?
     let isOwner: Bool
+    /// "owner", "ranked", "not_ranked" or "private" (20261210150000). Nil from the server
+    /// before that migration.
+    let status: String?
     enum CodingKeys: String, CodingKey {
-        case username, bucket
+        case username, bucket, status
         case userId = "user_id"
         case displayName = "display_name"
         case avatarUrl = "avatar_url"
@@ -3780,28 +3835,49 @@ struct SBCompareRow: Decodable, Equatable {
         case isOwner = "is_owner"
     }
 
-    var shownName: String {
-        if let d = displayName, !d.isEmpty { return d }
-        return username
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decodeIfPresent(String.self, forKey: .userId)
+        username = try c.decodeIfPresent(String.self, forKey: .username)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        nightId = try c.decodeIfPresent(String.self, forKey: .nightId)
+        bucket = try c.decodeIfPresent(String.self, forKey: .bucket)
+        rankIndex = try c.decodeIfPresent(Int.self, forKey: .rankIndex)
+        isOwner = try c.decodeIfPresent(Bool.self, forKey: .isOwner) ?? false
+        status = try c.decodeIfPresent(String.self, forKey: .status)
     }
 
-    /// False for a tagged friend who hasn't ranked the night yet (no night id).
-    var hasRanked: Bool { nightId != nil }
+    var shownName: String {
+        if let d = displayName, !d.isEmpty { return d }
+        return username ?? ""
+    }
+
+    /// Someone who was there whose own copy is private: shown as "Someone else who was there".
+    var isAnonymous: Bool { status == "private" || (userId?.isEmpty ?? true) }
+
+    /// False for a tagged friend who hasn't ranked the night yet (no night id), and for an
+    /// anonymous row.
+    var hasRanked: Bool { nightId != nil && !isAnonymous }
 }
 
-/// One person's row as `compareSides` takes it.
-typealias CompareSideRow = (userId: String, name: String, rankIndex: Int?, bucket: String?)
+/// One person's row as `compareSides` takes it. A nil user id is an anonymous row.
+typealias CompareSideRow = (userId: String?, name: String, rankIndex: Int?, bucket: String?)
 
 /// `compare_night`'s rows for `compareSides`. A row that hasn't ranked yet has no place and no
 /// bucket, whatever else it says. If one person has both kinds of row, the ranked one is used.
+/// An anonymous row keeps nothing but its place in the list.
 func compareSideRows(_ rows: [SBCompareRow]) -> [CompareSideRow] {
-    let ranked = Set(rows.filter(\.hasRanked).map { $0.userId.lowercased() })
+    let ranked = Set(rows.filter(\.hasRanked).compactMap { $0.userId?.lowercased() })
     return rows.compactMap { r -> CompareSideRow? in
-        guard r.hasRanked else {
-            if ranked.contains(r.userId.lowercased()) { return nil }
-            return (userId: r.userId, name: r.shownName, rankIndex: nil, bucket: nil)
+        guard !r.isAnonymous, let userId = r.userId else {
+            return (userId: nil, name: "", rankIndex: nil, bucket: nil)
         }
-        return (userId: r.userId, name: r.shownName, rankIndex: r.rankIndex, bucket: r.bucket)
+        guard r.hasRanked else {
+            if ranked.contains(userId.lowercased()) { return nil }
+            return (userId: userId, name: r.shownName, rankIndex: nil, bucket: nil)
+        }
+        return (userId: userId, name: r.shownName, rankIndex: r.rankIndex, bucket: r.bucket)
     }
 }
 
@@ -3809,5 +3885,60 @@ func compareSideRows(_ rows: [SBCompareRow]) -> [CompareSideRow] {
 /// with no night id means you were tagged but haven't ranked it yet: not a copy.
 func myRankedCopyId(in rows: [SBCompareRow], me: String?) -> String? {
     guard let me = me?.lowercased() else { return nil }
-    return rows.first { !$0.isOwner && $0.userId.lowercased() == me && $0.hasRanked }?.nightId
+    return rows.first { !$0.isOwner && $0.userId?.lowercased() == me && $0.hasRanked }?.nightId
+}
+
+/// For "Make yours public?" on your own copy: other tagged friends whose copies you can see
+/// (not you, not the night's owner), and friends whose copies are private (anonymous rows).
+func shareNudgeCounts(in rows: [SBCompareRow], me: String?) -> (othersShared: Int, othersPrivate: Int) {
+    let me = me?.lowercased()
+    let shared = Set(rows.filter { !$0.isOwner && $0.hasRanked }
+        .compactMap { $0.userId?.lowercased() }
+        .filter { $0 != me })
+    return (shared.count, rows.filter(\.isAnonymous).count)
+}
+
+// MARK: - Badges
+
+/// One `my_badge_progress()` row. The server sends `tier` 0 below Bronze and
+/// `next_threshold` null at Diamond.
+struct SBBadgeProgress: Decodable, Equatable {
+    let kind: String
+    let value: Int?
+    let tier: Int?
+    let nextThreshold: Int?
+    enum CodingKeys: String, CodingKey {
+        case kind, value, tier
+        case nextThreshold = "next_threshold"
+    }
+
+    /// Nil for a kind this build doesn't know yet.
+    var progress: BadgeProgress? {
+        BadgeProgress(serverKind: kind, value: value ?? 0, tier: tier, nextThreshold: nextThreshold)
+    }
+}
+
+extension SupabaseAPI {
+    /// Recomputes the signed-in user's badges on the server. Cheap and idempotent: it catches
+    /// anything the save triggers missed. Does nothing while the server has no badges function.
+    func refreshMyBadges() async throws {
+        guard isLoggedIn else { return }
+        do {
+            _ = try await call("/rest/v1/rpc/refresh_my_badges", method: "POST", body: [String: Any]())
+        } catch let error as Err where error.isMissingFunction {
+            return
+        }
+    }
+
+    /// Live progress on every badge kind for the signed-in user. Kinds this build doesn't know
+    /// are dropped. Empty while the server has no badges function.
+    func fetchMyBadgeProgress() async throws -> [BadgeProgress] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/rpc/my_badge_progress", method: "POST", body: [String: Any]())
+            return try decode([SBBadgeProgress].self, data).compactMap { $0.progress }
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
 }

@@ -88,6 +88,13 @@ struct NightSocialRow: View {
 
 // MARK: - Comments sheet
 
+/// Report and Block for a comment: someone else's only. Nil for your own (and when logged out),
+/// so the row shows just the delete it already had.
+func commentModerationTarget(_ comment: SBNightComment, me: String?) -> ReportTarget? {
+    guard let me, !me.isEmpty, comment.userId.lowercased() != me.lowercased() else { return nil }
+    return .comment(id: comment.id, authorId: comment.userId, authorName: comment.username ?? "")
+}
+
 /// The comments on one night: the thread, oldest first, with a field to add to it.
 /// You can delete your own comments, and any comment on your own night.
 struct NightCommentsView: View {
@@ -160,6 +167,8 @@ struct NightCommentsView: View {
             }
             .task { await load() }
         }
+        // A tapped byline opens the profile from this sheet: one under it can't present.
+        .friendProfileHost()
     }
 
     // MARK: Rows
@@ -167,12 +176,17 @@ struct NightCommentsView: View {
     private func row(_ comment: SBNightComment) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                byline(comment)
+                // The name opens their profile, as a feed card's byline does.
+                ProfileLink(ref: commentAuthorRef(comment)) { byline(comment) }
                 Text(comment.body)
                     .font(Theme.caption).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
+            // Report or block someone else's comment. Shows nothing on your own.
+            if let target = commentModerationTarget(comment, me: SupabaseAPI.shared.userId) {
+                ModerationMenu(target: target, circled: false) { removeComments(by: comment.userId) }
+            }
             if canDelete(comment) {
                 Button(action: { pendingDelete = comment }) {
                     Image(systemName: "xmark")
@@ -197,6 +211,23 @@ struct NightCommentsView: View {
         return (Text(comment.username ?? "someone").fontWeight(.bold) +
                 Text(when.isEmpty ? "" : " · \(when)").foregroundColor(Theme.textSecondary))
             .font(Theme.caption).foregroundColor(Theme.text)
+    }
+
+    /// Who wrote it, for the byline's profile link. Nil when the name couldn't be read.
+    private func commentAuthorRef(_ comment: SBNightComment) -> FriendRef? {
+        guard let name = comment.username, !name.isEmpty, SupabaseAPI.isUUID(comment.userId) else { return nil }
+        return FriendRef(id: comment.userId, username: name)
+    }
+
+    /// After a block: the server hides that person's comments from now on, so they leave the
+    /// thread here too, and the count drops with them.
+    private func removeComments(by userId: String) {
+        let before = comments.count
+        comments.removeAll { $0.userId.lowercased() == userId.lowercased() }
+        post.comments = max(0, post.comments - (before - comments.count))
+        if let pending = pendingDelete, pending.userId.lowercased() == userId.lowercased() {
+            pendingDelete = nil
+        }
     }
 
     /// The server enforces this too; here it only decides whether to show the button.

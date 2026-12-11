@@ -26,8 +26,12 @@ struct FeedView: View {
     @State private var loadMoreTask: Task<Void, Never>? = nil
     /// The open Find Friends sheet, and whether it was opened to sync contacts.
     @State private var findFriends: FindFriendsEntry? = nil
-    @State private var showShare = false
+    /// The invite text the share sheet is open with. Set only once the code is in it.
+    @State private var inviteShare: InviteShareText? = nil
     @State private var inviteCode: String? = nil
+    /// "Couldn't load your invite code." under the Invite button, after a tap that had no code.
+    @State private var inviteError: String? = nil
+    @State private var preparingInvite = false
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
@@ -122,10 +126,8 @@ struct FeedView: View {
             hideBlocked()
             Task { await reloadIfFollowsChanged() }
         }
-        .sheet(isPresented: $showShare) {
-            // Read the saved code here as well: `inviteCode` isn't used in `body`, so this
-            // closure can still hold the nil from before the code loaded.
-            ShareSheet(items: [Invite.message(code: SupabaseAPI.shared.myInviteCode ?? inviteCode)])
+        .sheet(item: $inviteShare) { share in
+            ShareSheet(items: [share.text])
         }
         .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
@@ -164,6 +166,7 @@ struct FeedView: View {
             .background(Theme.accent)
             .cornerRadius(Theme.radiusLG)
         }
+        inviteErrorLine
 
         // Find friends (secondary). The hint doubles as the feed's empty state.
         HStack {
@@ -200,6 +203,17 @@ struct FeedView: View {
         ExampleFeedPostCard()
         PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
             .padding(.top, Theme.spaceSM)
+        inviteErrorLine
+    }
+
+    /// Under the Invite button it belongs to, the way Find Friends shows the same line.
+    @ViewBuilder private var inviteErrorLine: some View {
+        if let inviteError {
+            Text(inviteError)
+                .font(Theme.caption).foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func loadInviteCode() async {
@@ -208,9 +222,18 @@ struct FeedView: View {
         }
     }
 
+    /// Opens the share sheet only with a code in the text: signup needs it, so a bare link
+    /// would be a dead end. Without one it says so under the button.
     private func prepareInviteAndShare() async {
+        guard !preparingInvite else { return }
+        preparingInvite = true
+        inviteError = nil
         await loadInviteCode()
-        showShare = true
+        preparingInvite = false
+        switch inviteShareAction(code: inviteCode ?? SupabaseAPI.shared.myInviteCode) {
+        case .share(let message): inviteShare = InviteShareText(text: message)
+        case .failed(let text): inviteError = text
+        }
     }
 
     private func loadSuggested() async {
@@ -938,11 +961,23 @@ func shortTime(_ minutes: Int) -> String {
 
 // MARK: - Suggested to follow
 
+/// The invite text for the share sheet, as a sheet item.
+private struct InviteShareText: Identifiable {
+    let text: String
+    var id: String { text }
+}
+
 struct SuggestedRow: View {
     let suggested: [SBProfile]
     @Binding var following: Set<String>
     /// Private accounts asked but not answered yet.
     @State private var requested: Set<String> = []
+    /// Cards with a follow change on its way, so a second tap can't race the first.
+    @State private var busy: Set<String> = []
+    /// A follow, unfollow or cancelled request that didn't go through.
+    @State private var failure: String?
+    /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
+    @State private var confirmUnfollow: UnfollowPrompt?
 
     var body: some View {
         if suggested.isEmpty {
@@ -954,11 +989,23 @@ struct SuggestedRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(suggested) { user in
-                            SuggestedCard(user: user, state: state(for: user.id)) {
+                            SuggestedCard(user: user, state: state(for: user.id),
+                                          busy: busy.contains(user.id)) {
                                 toggle(user)
                             }
                         }
                     }
+                }
+                if let failure {
+                    Text(failure)
+                        .font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .unfollowConfirmation($confirmUnfollow) { prompt in
+                run(prompt.userId) {
+                    try await SupabaseAPI.shared.unfollow(prompt.userId)
+                    return .none
                 }
             }
             .padding(14)
@@ -991,19 +1038,48 @@ struct SuggestedRow: View {
         if state == .requested { requested.insert(userId) } else { requested.remove(userId) }
     }
 
+    /// Follow, unfollow, or take back a request, whichever the card shows. Unfollowing a
+    /// private account asks first, as it does on their profile page.
     private func toggle(_ user: SBProfile) {
-        Task {
-            do {
-                switch state(for: user.id) {
-                case .following:
-                    try await SupabaseAPI.shared.unfollow(user.id)
-                    setState(.none, for: user.id)
-                case .requested:
-                    setState(try await SupabaseAPI.shared.cancelFollowRequest(to: user.id), for: user.id)
-                case .none:
-                    setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
+        guard !busy.contains(user.id) else { return }
+        switch state(for: user.id) {
+        case .following:
+            busy.insert(user.id)
+            failure = nil
+            Task { @MainActor in
+                // These cards don't carry privacy, so ask the profile before deciding.
+                let isPrivate = await accountIsPrivate(user.id)
+                busy.remove(user.id)
+                if unfollowNeedsConfirm(state: state(for: user.id), isPrivate: isPrivate) {
+                    confirmUnfollow = UnfollowPrompt(userId: user.id, username: user.username,
+                                                     isPrivate: isPrivate)
+                } else if state(for: user.id) == .following {
+                    run(user.id) {
+                        try await SupabaseAPI.shared.unfollow(user.id)
+                        return .none
+                    }
                 }
-            } catch { /* ignore */ }
+            }
+        case .requested:
+            run(user.id) { try await SupabaseAPI.shared.cancelFollowRequest(to: user.id) }
+        case .none:
+            run(user.id) { try await SupabaseAPI.shared.follow(user.id) }
+        }
+    }
+
+    /// One follow change. A failure says why under the cards, the way Find Friends and a
+    /// profile page do; it used to be dropped without a word.
+    private func run(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+        guard !busy.contains(userId) else { return }
+        busy.insert(userId)
+        failure = nil
+        Task { @MainActor in
+            do {
+                setState(try await work(), for: userId)
+            } catch {
+                failure = followFailureMessage(error)
+            }
+            busy.remove(userId)
         }
     }
 }
@@ -1011,6 +1087,7 @@ struct SuggestedRow: View {
 struct SuggestedCard: View {
     let user: SBProfile
     let state: FollowState
+    var busy = false
     let onTap: () -> Void
     var body: some View {
         VStack(spacing: Theme.spaceSM) {
@@ -1034,6 +1111,7 @@ struct SuggestedCard: View {
                     .background(state == .none ? Theme.accent : Theme.border)
                     .cornerRadius(Theme.radiusLG)
             }
+            .disabled(busy)
         }
         .frame(width: 92)
         .padding(.vertical, Theme.spaceXS)

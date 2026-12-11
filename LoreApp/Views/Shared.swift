@@ -243,7 +243,7 @@ struct AppTextField: View {
 }
 
 /// The box every one-value field is drawn in: `AppTextField` and the password fields. Typed text
-/// and placeholder follow the screen's text size (see `appFieldBody`), on `surface`, inside a
+/// and placeholder follow the screen's text size (see `Theme.fieldBody`), on `surface`, inside a
 /// `fieldBorder` outline. Before round 11 the password fields drew their own box with the lighter
 /// `border` outline and `Theme.body`, so they didn't match the email field above them.
 struct AppFieldBox: ViewModifier {
@@ -253,7 +253,7 @@ struct AppFieldBox: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .font(appFieldBody(at: typeSize))
+            .font(Theme.fieldBody(at: typeSize))
             .foregroundColor(Theme.text)
             .tint(Theme.accent)
             .padding(Theme.spaceMD)
@@ -700,36 +700,9 @@ func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> Stri
     return trimmed.isEmpty ? placeholder : trimmed
 }
 
-/// The body font for a text field at `size`. A TextField's text is drawn by UIKit, which sizes
-/// `.body` from the window's text size rather than SwiftUI's `dynamicTypeSize`, so typed text
-/// could stay at the standard size while the screen around it grew. A UIFont built for the
-/// environment's size always matches. Same approach as `Theme.fieldBody` in #143; switch to that
-/// once it merges.
-func appFieldBody(at size: DynamicTypeSize) -> Font {
-    Font(appFieldUIFont(at: size))
-}
-
-/// `appFieldBody` as a UIFont, for the UIKit text view a `singleLine` field uses at XL.
+/// `Theme.fieldBody` as a UIFont, for the UIKit text view a `singleLine` field uses at XL.
 func appFieldUIFont(at size: DynamicTypeSize) -> UIFont {
     UIFont.preferredFont(forTextStyle: .body,
-                         compatibleWith: UITraitCollection(preferredContentSizeCategory: appContentSizeCategory(size)))
-}
-
-/// UIKit's name for a Dynamic Type size.
-func appContentSizeCategory(_ size: DynamicTypeSize) -> UIContentSizeCategory {
-    switch size {
-    case .xSmall: return .extraSmall
-    case .small: return .small
-    case .medium: return .medium
-    case .large: return .large
-    case .xLarge: return .extraLarge
-    case .xxLarge: return .extraExtraLarge
-    case .xxxLarge: return .extraExtraExtraLarge
-    case .accessibility1: return .accessibilityMedium
-    case .accessibility2: return .accessibilityLarge
-    case .accessibility3: return .accessibilityExtraLarge
-    case .accessibility4: return .accessibilityExtraExtraLarge
-    case .accessibility5: return .accessibilityExtraExtraExtraLarge
-    @unknown default: return .large
-    }
+                         compatibleWith: UITraitCollection(preferredContentSizeCategory:
+                                                               Theme.contentSizeCategory(size)))
 }

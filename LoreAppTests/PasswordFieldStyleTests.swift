@@ -5,7 +5,7 @@ import UIKit
 
 /// Regression test for preview round 11 (every login and sign-up shot): the password field was a
 /// plain SecureField with the lighter `Theme.border` outline and `Theme.body`, so it didn't match
-/// the email field above it (`Theme.fieldBorder`, `appFieldBody(at:)`). It is now drawn in the
+/// the email field above it (`Theme.fieldBorder`, `Theme.fieldBody(at:)`). It is now drawn in the
 /// same `AppFieldBox`. Before the fix `testPasswordBorderMatchesEmailBorder` fails in light and
 /// dark (E3DBD1 against 8F8882 in light), and the font check fails at accessibility sizes.
 @MainActor

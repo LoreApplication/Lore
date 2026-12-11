@@ -41,11 +41,8 @@ final class AppModel: ObservableObject {
     /// Nights whose first save failed: they exist only on this phone, so a reload must not
     /// replace `db` while there are any.
     private var unsavedNights: Set<String> = []
-    /// Where library loads come from. Tests swap in fakes so nothing goes over the network.
-    var fetchLibrary: () async throws -> MyLibrary = { try await SupabaseAPI.shared.fetchMyLibrary() }
+    /// Whether a library load may start. Tests swap in a fake so no stored session is needed.
     var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
-    /// The running (or last) library load. Tests await it.
-    private(set) var libraryLoadTask: Task<Void, Never>? = nil
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
     /// Ranking screens open now; see `rankingSessionStarted`.
@@ -138,6 +135,8 @@ final class AppModel: ObservableObject {
             var editsAtStart = editsAtCall
             if afterQueuedWrites {
                 await self.serverWritesDone()
+                // Signed out while the queued writes ran: don't fetch for the next account.
+                guard isStillSignedIn(as: userId) else { return }
                 editsAtStart = self.localEditCount
             }
             do {
@@ -173,7 +172,8 @@ final class AppModel: ObservableObject {
     /// load was kept out by a local change (`.keepLocal`), once every local change is on the
     /// server: no first save still running and none failed. The reload then applies unless
     /// another change lands while it runs. If no load can start, it says so, so the step offers
-    /// Try again instead of waiting for good.
+    /// Try again instead of waiting for good. The load is for the account signed in now: if it
+    /// signs out while the queued writes or the fetch run, the load changes nothing.
     func loadLibraryForRanking() {
         guard !serverLibraryApplied, !libraryLoadInFlight else { return }
         if isSignedIn(), syncingNights.isEmpty, unsavedNights.isEmpty {

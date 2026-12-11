@@ -268,15 +268,19 @@ struct NightCard: View {
             NightRankColumn(rank: rank)
 
             VStack(alignment: .leading, spacing: 2) {
+                // Wraps instead of truncating: at accessibility sizes the stacked card offered the
+                // title one line, which cut "Tacos and a long walk" to "Tacos and a lo…".
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 (withLine(ev.person) == nil
                     ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
                     : Text("with ").foregroundColor(Theme.textSecondary) +
                       Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
                       Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)
                 }

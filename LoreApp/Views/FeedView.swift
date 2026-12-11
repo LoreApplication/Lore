@@ -24,7 +24,8 @@ struct FeedView: View {
     /// started can tell it is stale and drop itself.
     @State private var generation = 0
     @State private var loadMoreTask: Task<Void, Never>? = nil
-    @State private var showFindFriends = false
+    /// The open Find Friends sheet, and whether it was opened to sync contacts.
+    @State private var findFriends: FindFriendsEntry? = nil
     @State private var showShare = false
     @State private var inviteCode: String? = nil
     @State private var suggested: [SBProfile] = []
@@ -39,49 +40,28 @@ struct FeedView: View {
     /// Shown instead of a feed when there is no stored session.
     static let signedOutMessage = "You're signed out. Log in again to see your friends' nights."
 
+    /// Following nobody yet: the feed explains itself and shows an example (design/v3 First5Feed).
+    private var showsFirstRun: Bool {
+        feedShowsFirstRun(isLoading: isLoading, loadFailed: loadError != nil, followingCount: followedIds.count)
+    }
+
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
-            // Big invite button
-            Button(action: { Task { await prepareInviteAndShare() } }) {
-                HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "envelope.fill").font(Theme.body)
-                    Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "square.and.arrow.up").font(Theme.body)
-                }
-                .foregroundColor(Theme.onAccent)
-                .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
-                .background(Theme.accent)
-                .cornerRadius(Theme.radiusLG)
+            if showsFirstRun {
+                firstRun
+            } else {
+                inviteAndFindFriends
+
+                // Offers push notifications; gone once iOS has an answer. Not while following
+                // nobody: Find friends offers it after the first follow.
+                NotificationPrompt()
+
+                // Suggested to follow (empty for now until contacts/graph populate)
+                SuggestedRow(suggested: suggested, following: $followingSuggested)
             }
-
-            // Find friends (secondary). The hint doubles as the feed's empty state.
-            HStack {
-                // Not after a failed load: nothing on screen then says the user follows nobody.
-                if !isLoading && posts.isEmpty && loadError == nil {
-                    Text("Follow friends to see their nights")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Spacer()
-                Button(action: { showFindFriends = true }) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.badge.plus").font(Theme.caption)
-                        Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
-                    }
-                    .foregroundColor(Theme.accent)
-                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
-                    .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
-                }
-            }
-
-            // Offers push notifications; gone once iOS has an answer.
-            NotificationPrompt()
-
-            // Suggested to follow (empty for now until contacts/graph populate)
-            SuggestedRow(suggested: suggested, following: $followingSuggested)
 
             if isLoading {
                 ProgressView().padding(.vertical, 50)
@@ -147,16 +127,16 @@ struct FeedView: View {
             // closure can still hold the nil from before the code loaded.
             ShareSheet(items: [Invite.message(code: SupabaseAPI.shared.myInviteCode ?? inviteCode)])
         }
-        .sheet(isPresented: $showFindFriends, onDismiss: {
+        .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
-        }) {
+        }) { entry in
             NavigationStack {
-                FindFriendsView()
+                FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
                     .navigationTitle("Find Friends")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") { showFindFriends = false }
+                            Button("Done") { findFriends = nil }
                                 .foregroundColor(Theme.accent)
                         }
                     }
@@ -167,6 +147,59 @@ struct FeedView: View {
         // this feed does: numbers once the signed-in user's scores unlock.
         .friendProfileHost()
         .environment(\.nightScoresVisible, showScores)
+    }
+
+    /// The invite button and Find Friends, once the user follows someone.
+    @ViewBuilder private var inviteAndFindFriends: some View {
+        // Big invite button
+        Button(action: { Task { await prepareInviteAndShare() } }) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "envelope.fill").font(Theme.body)
+                Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
+                Spacer()
+                Image(systemName: "square.and.arrow.up").font(Theme.body)
+            }
+            .foregroundColor(Theme.onAccent)
+            .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
+            .background(Theme.accent)
+            .cornerRadius(Theme.radiusLG)
+        }
+
+        // Find friends (secondary). The hint doubles as the feed's empty state.
+        HStack {
+            // Not after a failed load: nothing on screen then says the user follows nobody.
+            if !isLoading && posts.isEmpty && loadError == nil {
+                Text("Follow friends to see their nights")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Spacer()
+            Button(action: { findFriends = .browse }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "person.badge.plus").font(Theme.caption)
+                    Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.accent)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
+                .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
+        }
+    }
+
+    /// Following nobody: two ways to find friends, an example post, and "Invite friends"
+    /// as the screen's one primary button.
+    @ViewBuilder private var firstRun: some View {
+        FeedFirstRunCard(
+            onSync: { findFriends = .syncContacts },
+            onSearch: { findFriends = .browse })
+        // Contacts already matched (access granted earlier) are real people to follow.
+        SuggestedRow(suggested: suggested, following: $followingSuggested)
+        Text("WHAT YOUR FEED WILL LOOK LIKE")
+            .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Theme.spaceSM)
+        ExampleFeedPostCard()
+        PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
+            .padding(.top, Theme.spaceSM)
     }
 
     private func loadInviteCode() async {
@@ -351,6 +384,15 @@ struct FeedView: View {
         if gen == generation { await loadSocial() }
         isLoadingMore = false
     }
+}
+
+/// How Find Friends was opened from the feed.
+private enum FindFriendsEntry: String, Identifiable {
+    /// Search and suggestions; contact sync waits for "Sync contacts".
+    case browse
+    /// "Sync" on the empty feed: contact sync starts on open.
+    case syncContacts
+    var id: String { rawValue }
 }
 
 private func isCancellation(_ error: Error) -> Bool {
@@ -612,25 +654,273 @@ struct FeedTaggedRow: View {
     }
 }
 
+/// The night's route: "8 PM Los Tacos No. 1 → High Line walk → Westlight · Westlight was the
+/// highlight". It flows part by part (`RouteFlow`), so at large text it wraps between stops, never
+/// inside a stop name that fits a row, and never leaves an arrow or a dot hanging at a row's end:
+///
+///     ⤷ 8 PM Los Tacos No. 1
+///     → High Line walk
+///     → Westlight
+///     Westlight was the highlight
+///
+/// VoiceOver reads it once, as a sentence, without the arrows.
 struct ItineraryLine: View {
     let stops: [FeedStop]
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            if let start = stops.first?.timeMinutes {
-                Text(shortTime(start))
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .monospacedDigit()
+    /// One space at caption size, scaled with the text: the room between parts, and twice that on
+    /// each side of an arrow (the old line's "  →  ").
+    @ScaledMetric(relativeTo: .caption) private var gap: CGFloat = 3.5
+
+    static let iconName = "point.topleft.down.curvedto.point.bottomright.up"
+
+    enum Part: Equatable {
+        case icon
+        case time(String)
+        case stop(String)
+        case note(String)
+    }
+
+    /// The route's parts in order: the icon, the start time, each stop, the highlight note.
+    /// "Los Tacos No. 1" keeps its number with its label if the name has to wrap.
+    static func parts(_ stops: [FeedStop]) -> [Part] {
+        var parts: [Part] = [.icon]
+        if let start = stops.first?.timeMinutes { parts.append(.time(shortTime(start))) }
+        parts += stops.map { .stop(keepingNumbersWithLabels($0.name)) }
+        if let star = stops.first(where: { $0.highlight }) {
+            parts.append(.note("\(keepingNumbersWithLabels(star.name)) was the highlight"))
+        }
+        return parts
+    }
+
+    /// How each part joins the one before it (the first entry is unused): the icon is glued to
+    /// the time, the first stop follows a space, stops are joined by arrows, and the note by a dot.
+    static func joins(_ parts: [Part]) -> [RouteFlow.Join] {
+        parts.indices.map { i in
+            guard i > 0 else { return .glue }
+            switch (parts[i - 1], parts[i]) {
+            case (.icon, .time): return .glue
+            case (.stop, .stop): return .arrow
+            case (_, .note): return .dot
+            default: return .space
             }
-            Text(stops.map { $0.name }.joined(separator: "  →  "))
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).truncationMode(.tail)
-            if let star = stops.first(where: { $0.highlight }) {
-                Text("· \(star.name) was the highlight")
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .lineLimit(1).layoutPriority(-1)
+        }
+    }
+
+    /// What VoiceOver reads: "8 PM, Los Tacos No. 1, then High Line walk, then Westlight.
+    /// Westlight was the highlight."
+    static func spokenLabel(_ stops: [FeedStop]) -> String {
+        guard !stops.isEmpty else { return "" }
+        var route = stops.map(\.name).joined(separator: ", then ")
+        if let start = stops.first?.timeMinutes { route = "\(shortTime(start)), " + route }
+        var label = route + "."
+        if let star = stops.first(where: { $0.highlight }) { label += " \(star.name) was the highlight." }
+        return label
+    }
+
+    var body: some View {
+        let parts = Self.parts(stops)
+        let joins = Self.joins(parts)
+        RouteFlow(joins: joins, gap: gap) {
+            ForEach(parts.indices, id: \.self) { i in
+                if i > 0 { separator(joins[i]) }
+                text(parts[i]).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(Theme.caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spokenLabel(stops))
+    }
+
+    private func text(_ part: Part) -> Text {
+        switch part {
+        case .icon: return Text(Image(systemName: Self.iconName)).foregroundColor(Theme.textSecondary)
+        case .time(let time): return Text(time).fontWeight(.semibold).foregroundColor(Theme.accent)
+        case .stop(let name): return Text(name).foregroundColor(Theme.textSecondary)
+        case .note(let note): return Text(note).foregroundColor(Theme.accent)
+        }
+    }
+
+    /// The view before part `i`. Glue and space joins have nothing to draw, but still take a
+    /// subview slot so the flow's subviews keep alternating part, separator, part.
+    @ViewBuilder private func separator(_ join: RouteFlow.Join) -> some View {
+        switch join {
+        case .arrow: glyph(Text("→").foregroundColor(Theme.textSecondary))
+        case .dot: glyph(Text("·").foregroundColor(Theme.accent))
+        case .glue, .space: Color.clear.frame(width: 0, height: 0)
+        }
+    }
+
+    private func glyph(_ text: Text) -> some View {
+        text.fixedSize()
+            // A dot the layout leaves off (at a wrap) is given no room, and clipping makes sure
+            // none of it shows.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .clipped()
+            .accessibilityHidden(true)
+    }
+
+    /// A flow layout for the route, after `SpotRow.MetaFlow`. Its subviews alternate part,
+    /// separator, part. Parts go left to right and wrap only between parts; a part wider than a
+    /// whole row wraps inside itself. Each part's join to the one before it decides the wrap:
+    /// - `glue`: never wraps (the icon and the time).
+    /// - `space`: a gap on the same row; dropped at a wrap.
+    /// - `arrow`: drawn between two parts on one row; at a wrap it leads the next row, so no row
+    ///   ends with "→".
+    /// - `dot`: drawn only between two parts on one row; dropped at a wrap, so no row starts or
+    ///   ends with "·".
+    /// Rows align on their first baselines, and the flow reports its first and last baselines.
+    struct RouteFlow: Layout {
+        enum Join: Equatable { case glue, space, arrow, dot }
+
+        var joins: [Join]
+        var gap: CGFloat
+        var rowSpacing: CGFloat = 0
+
+        enum Item: Equatable {
+            case part(Int)
+            /// The arrow or dot before part `n`.
+            case separator(Int)
+        }
+
+        /// An item on a row: where it starts and how wide it may be (a part narrower than its
+        /// natural width wraps inside itself).
+        struct Placed: Equatable {
+            var item: Item
+            var x: CGFloat
+            var width: CGFloat
+        }
+
+        /// The room on each side of a separator.
+        static func padding(_ join: Join, gap: CGFloat) -> CGFloat { join == .arrow ? 2 * gap : gap }
+
+        /// Breaks parts of the given natural widths into rows no wider than `maxWidth`. Pure, so
+        /// it can be tested without drawing.
+        static func rows(widths: [CGFloat], joins: [Join], arrowWidth: CGFloat, dotWidth: CGFloat,
+                         gap: CGFloat, maxWidth: CGFloat) -> [[Placed]] {
+            var rows: [[Placed]] = []
+            var row: [Placed] = []
+            var x: CGFloat = 0
+            // A part that fits where it goes keeps its full width, even if it runs up to half a point
+            // past the row (rounding): narrowing it by a fraction would wrap its last word. Only a
+            // part starting a row (or glued) is narrowed to the room left, and wraps inside itself.
+            func place(_ i: Int, at start: CGFloat, fitted: Bool = false) {
+                let width = fitted ? widths[i] : min(widths[i], max(maxWidth - start, 0))
+                row.append(Placed(item: .part(i), x: start, width: width))
+                x = start + width
+            }
+            func fits(_ end: CGFloat) -> Bool { end <= maxWidth + 0.5 }
+            for i in widths.indices {
+                guard i > 0, !row.isEmpty else { place(i, at: 0); continue }
+                let join = i < joins.count ? joins[i] : .space
+                let pad = padding(join, gap: gap)
+                switch join {
+                case .glue:
+                    place(i, at: x + gap)
+                case .space:
+                    if fits(x + gap + widths[i]) {
+                        place(i, at: x + gap, fitted: true)
+                    } else {
+                        rows.append(row); row = []
+                        place(i, at: 0)
+                    }
+                case .arrow, .dot:
+                    let glyph = join == .arrow ? arrowWidth : dotWidth
+                    if fits(x + pad + glyph + pad + widths[i]) {
+                        row.append(Placed(item: .separator(i), x: x + pad, width: glyph))
+                        place(i, at: x + pad + glyph + pad, fitted: true)
+                    } else {
+                        rows.append(row); row = []
+                        if join == .arrow {
+                            row.append(Placed(item: .separator(i), x: 0, width: glyph))
+                            place(i, at: glyph + pad)
+                        } else {
+                            place(i, at: 0)
+                        }
+                    }
+                }
+            }
+            if !row.isEmpty { rows.append(row) }
+            return rows
+        }
+
+        private struct Arrangement {
+            var frames: [Int: CGRect] = [:]
+            var size: CGSize = .zero
+            /// Baselines of the first and last rows, from the top of the layout.
+            var firstBaseline: CGFloat?
+            var lastBaseline: CGFloat?
+        }
+
+        private func subviewIndex(_ item: Item) -> Int {
+            switch item {
+            case .part(let i): return 2 * i
+            case .separator(let i): return 2 * i - 1
+            }
+        }
+
+        private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> Arrangement {
+            let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+            let partCount = (subviews.count + 1) / 2
+            let widths = (0..<partCount).map { ideal[2 * $0].width }
+            func glyphWidth(_ kind: Join) -> CGFloat {
+                (1..<max(partCount, 1)).first { $0 < joins.count && joins[$0] == kind }
+                    .map { ideal[2 * $0 - 1].width } ?? 0
+            }
+            var result = Arrangement()
+            var y: CGFloat = 0
+            for row in Self.rows(widths: widths, joins: joins, arrowWidth: glyphWidth(.arrow),
+                                 dotWidth: glyphWidth(.dot), gap: gap, maxWidth: maxWidth) {
+                // Each item's size at the width it is given on the row, and its first baseline.
+                let measured: [(index: Int, x: CGFloat, size: CGSize, baseline: CGFloat)] = row.map { placed in
+                    let i = subviewIndex(placed.item)
+                    let proposal: ProposedViewSize
+                    if case .part = placed.item {
+                        proposal = ProposedViewSize(width: placed.width, height: nil)
+                    } else {
+                        proposal = ProposedViewSize(ideal[i])
+                    }
+                    let size = subviews[i].sizeThatFits(proposal)
+                    return (i, placed.x, size, subviews[i].dimensions(in: proposal)[.firstTextBaseline])
+                }
+                let ascent = measured.map { $0.baseline }.max() ?? 0
+                let descent = measured.map { $0.size.height - $0.baseline }.max() ?? 0
+                for m in measured {
+                    result.frames[m.index] = CGRect(x: m.x, y: y + ascent - m.baseline,
+                                                    width: m.size.width, height: m.size.height)
+                    result.size.width = max(result.size.width, m.x + m.size.width)
+                }
+                if result.firstBaseline == nil { result.firstBaseline = y + ascent }
+                result.lastBaseline = y + ascent
+                y += ascent + descent + rowSpacing
+            }
+            result.size.height = max(0, y - rowSpacing)
+            return result
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            arrange(subviews, maxWidth: proposal.width ?? .infinity).size
+        }
+
+        /// Reports the text baselines, so the line lines up with text beside it.
+        func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                               subviews: Subviews, cache: inout ()) -> CGFloat? {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            switch guide {
+            case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
+            case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
+            default: return nil
+            }
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            for (i, sub) in subviews.enumerated() {
+                if let frame = arrangement.frames[i] {
+                    sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                              proposal: ProposedViewSize(frame.size))
+                } else {
+                    // A dot left off at a wrap (or a glue/space slot): no room, so nothing is drawn.
+                    sub.place(at: bounds.origin, proposal: ProposedViewSize(width: 0, height: 0))
+                }
             }
         }
     }
@@ -747,5 +1037,190 @@ struct SuggestedCard: View {
         }
         .frame(width: 92)
         .padding(.vertical, Theme.spaceXS)
+    }
+}
+
+// MARK: - First run: following nobody yet
+
+/// Why the feed is empty, and the two ways in: contacts (the strongest path, so it gets the
+/// filled pill) and search by username.
+struct FeedFirstRunCard: View {
+    let onSync: () -> Void
+    let onSearch: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text("Your feed fills up with friends")
+                    .font(Theme.title).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Follow people you go out with to see their nights.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, Theme.spaceMD)
+
+            row(icon: "person.badge.plus", title: "Friends already on Lore",
+                sub: "Matched from your contacts, privately", action: onSync) {
+                Text("Sync")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.onAccent)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                    .background(Theme.accent)
+                    .clipShape(Capsule())
+            }
+            row(icon: "magnifyingglass", title: "Search by username",
+                sub: "If you know their handle", action: onSearch) {
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func row<Trailing: View>(icon: String, title: String, sub: String,
+                                     action: @escaping () -> Void,
+                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        Button(action: action) {
+            // At accessibility text sizes the icon and the button share a top row and the title
+            // and line under it get the card's full width, instead of one word per line.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        HStack(spacing: Theme.spaceMD) {
+                            rowIcon(icon)
+                            Spacer(minLength: Theme.spaceSM)
+                            trailing()
+                        }
+                        rowText(title: title, sub: sub)
+                    }
+                } else {
+                    HStack(spacing: Theme.spaceMD) {
+                        rowIcon(icon)
+                        rowText(title: title, sub: sub)
+                        Spacer(minLength: Theme.spaceSM)
+                        trailing()
+                    }
+                }
+            }
+            .padding(.vertical, Theme.spaceMD)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+    }
+
+    private func rowIcon(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(Theme.caption).fontWeight(.semibold)
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+            .accessibilityHidden(true)
+    }
+
+    private func rowText(title: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What a friend's night looks like in the feed. Static, tagged "Example", and never from
+/// the server: real New York places, no real person.
+struct ExampleFeedPostCard: View {
+    private let post = FirstRunExamples.feedPost
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var stops: [FeedStop] {
+        post.stops.enumerated().map { i, s in
+            FeedStop(name: s.name, category: s.category, subtype: s.subtype, highlight: s.highlight,
+                     repeatCount: 1, timeMinutes: i == 0 ? post.startMinutes : nil)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // At accessibility text sizes the "Example" tag and the pill get their own rows, so
+            // the name, date and title keep the card's full width.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(spacing: 9) {
+                        avatar
+                        Spacer(minLength: Theme.spaceSM)
+                        ExampleTag()
+                    }
+                    whoAndDate
+                }
+                .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    postTitle
+                    pill
+                }
+            } else {
+                HStack(alignment: .top, spacing: 9) {
+                    avatar
+                    whoAndDate
+                    Spacer(minLength: Theme.spaceSM)
+                    ExampleTag()
+                }
+                .padding(.bottom, 10)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    postTitle
+                    Spacer(minLength: 8)
+                    pill
+                }
+            }
+
+            HStack(spacing: 5) {
+                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            }
+            .padding(.top, 6)
+
+            ItineraryLine(stops: stops).padding(.top, 11)
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var avatar: some View {
+        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34, bg: Theme.accent)
+            .accessibilityHidden(true)
+    }
+
+    private var whoAndDate: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            (Text(post.who).fontWeight(.bold) +
+             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var postTitle: some View {
+        Text(post.title)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Band label only: an example never shows a made-up number.
+    private var pill: some View {
+        ScorePill(score: 0, band: band(for: post.bucket), hidden: true)
     }
 }

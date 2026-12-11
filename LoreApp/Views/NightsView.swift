@@ -167,7 +167,7 @@ struct NightsView: View {
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatDateLabel(ev.date),
+                dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )

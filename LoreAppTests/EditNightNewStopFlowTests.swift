@@ -19,6 +19,9 @@ final class EditNightNewStopFlowTests: XCTestCase {
         var syncedStopRows: [[StopRankRow]] = []
         var failSaveTogether = false
 
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { [] }
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             calls.append("updateNight")
         }

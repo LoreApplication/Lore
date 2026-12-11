@@ -67,17 +67,18 @@ struct ShareCardEditor: View {
                     // Theme picker
                     VStack(alignment: .leading, spacing: 8) {
                         FieldLabel(label: "Theme")
-                        HStack(spacing: 8) {
-                            ForEach(CardTheme.allCases) { t in
-                                chip(t.rawValue, on: theme == t) { theme = t }
-                            }
+                        // Side by side; stacked if the chips outgrow the row at large text.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { themeChips }
+                            VStack(alignment: .leading, spacing: 8) { themeChips }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
 
                     if let status = status {
-                        Text(status).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+                        Text(status).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     VStack(spacing: 10) {
@@ -88,7 +89,7 @@ struct ShareCardEditor: View {
                         if nightId != nil {
                             Button(action: { saveToNight() }) {
                                 Text(saving ? "Saving…" : "Save to this night")
-                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .font(.system(.subheadline, weight: .semibold))
                                     .foregroundColor(Theme.accent)
                             }
                             .disabled(saving || importing)
@@ -120,10 +121,18 @@ struct ShareCardEditor: View {
         }
     }
 
+    private var themeChips: some View {
+        ForEach(CardTheme.allCases) { t in
+            chip(t.rawValue, on: theme == t) { theme = t }
+        }
+    }
+
+    /// A theme chip. Its word is Theme.caption, so it grows with the text size.
     private func chip(_ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 13, weight: .semibold))
+                .font(Theme.caption).fontWeight(.semibold)
+                .fixedSize()
                 .foregroundColor(on ? Theme.onAccent : Theme.text)
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .background(on ? Theme.accent : Theme.surface)
@@ -134,6 +143,8 @@ struct ShareCardEditor: View {
 
     // MARK: Photo picker
 
+    /// Its words use Theme fonts, so they grow with the text size. (The card preview above stays
+    /// fixed-size on purpose: it is the image that gets shared.)
     private var photoPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
@@ -141,12 +152,12 @@ struct ShareCardEditor: View {
                     FieldLabel(label: "Photos")
                     Spacer()
                     Text("\(picks.count) of \(picks.cap)")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(Theme.caption).fontWeight(.semibold)
                         .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
                         .monospacedDigit()
                 }
                 Text("Pick up to \(picks.cap), one per frame. Use the arrows to change the order.")
-                    .font(.system(size: 11.5))
+                    .font(Theme.caption)
                     .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -158,7 +169,7 @@ struct ShareCardEditor: View {
 
             if let hint = pickHint {
                 Text(hint)
-                    .font(.system(size: 12))
+                    .font(Theme.caption)
                     .foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -170,7 +181,7 @@ struct ShareCardEditor: View {
 
     private func stripTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
     }
 
@@ -237,11 +248,15 @@ struct ShareCardEditor: View {
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     Text("\(i + 1)")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(Theme.caption).fontWeight(.semibold)
                         .foregroundColor(Theme.textSecondary.opacity(0.6))
                 }
-            // Same height as the arrows under a picked photo, so the row keeps its height.
-            Color.clear.frame(height: moveButtonSize)
+            // Same height as the arrows under a picked photo, so the row keeps its height. At
+            // accessibility sizes the arrows are tall, so with nothing picked there's no row to
+            // match and no space is held (it left an odd gap above "From this night").
+            if reservesArrowRow {
+                Color.clear.frame(height: moveButtonSize)
+            }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -250,6 +265,18 @@ struct ShareCardEditor: View {
 
     /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
     @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Whether an empty slot holds space for the arrows a picked photo has under it.
+    private var reservesArrowRow: Bool {
+        Self.reservesArrowRow(picked: picks.count, at: typeSize)
+    }
+
+    /// Always at standard sizes, so the row doesn't jump on the first pick. At accessibility
+    /// sizes only once something is picked: the space is tall there and looked like a gap.
+    static func reservesArrowRow(picked: Int, at size: DynamicTypeSize) -> Bool {
+        picked > 0 || !size.isAccessibilitySize
+    }
 
     private func moveButton(_ symbol: String, label: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
@@ -283,7 +310,7 @@ struct ShareCardEditor: View {
             stripTitle("From this night")
             if nightURLs.isEmpty {
                 Text("No photos on this night yet.")
-                    .font(.system(size: 12))
+                    .font(Theme.caption)
                     .foregroundColor(Theme.textSecondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -318,25 +345,29 @@ struct ShareCardEditor: View {
                 }
             }
             Text("Library photos only go on this card. They aren't added to the night.")
-                .font(.system(size: 11))
+                .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
+    /// The library's add button. Its icon and word use Theme fonts so they grow with the text
+    /// size, and the tile grows past the photo tiles' size when they need more room.
     private var addTile: some View {
         VStack(spacing: 4) {
             if importing {
                 ProgressView()
             } else {
                 Image(systemName: picks.isFull ? "checkmark" : "plus")
-                    .font(.system(size: 18))
+                    .font(Theme.body)
             }
             Text(picks.isFull ? "Full" : "Add")
-                .font(.system(size: 11, weight: .semibold))
+                .font(Theme.caption).fontWeight(.semibold)
+                .fixedSize()
         }
         .foregroundColor(Theme.accent)
-        .frame(width: Self.tileSize, height: Self.tileSize)
+        .padding(8)
+        .frame(minWidth: Self.tileSize, minHeight: Self.tileSize)
         .background(Theme.accentWash)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .opacity(picks.isFull || importing ? 0.5 : 1)

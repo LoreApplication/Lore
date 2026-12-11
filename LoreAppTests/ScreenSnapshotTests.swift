@@ -362,6 +362,7 @@ final class ScreenSnapshotTests: XCTestCase {
         "friend-profile-blocked": (0.65, "a blocked profile has no nights: the header and the blocked note, then nothing"),
         "login-error-wrong-password": (0.45, "the sign-in form is short; with the error line it ends just past 60% of the screen"),
         "login-email-trailing-space": (0.5, "the sign-in form is short; without an error line it ends a little higher than login-error-wrong-password"),
+        "friend-search-no-match": (0.55, "a search with no matches: the box, one no-results line and the invite row (no contacts on the test simulator)"),
         "rank-wait-loading": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
         "rank-wait-loading-rank-it-too": (0.8, "the rank step waiting for your nights: its header and a spinner, nothing to rank yet"),
         "rank-wait-failed": (0.8, "the rank step after a failed load: its header, one caption and Try again"),
@@ -883,16 +884,20 @@ final class ScreenSnapshotTests: XCTestCase {
         return db
     }
 
-    /// Nights list cards at ranks #1, #12 and #105 (#116: the rank column widens for two and
-    /// three digits instead of showing "#…"). Cards as NightsView draws them, scores hidden.
+    /// Nights list cards at ranks #1, #2, #3, #12 and #105 (#116: the rank column is as wide as
+    /// "#105", so every title starts at the same x, and all three trophies are rose). Cards as
+    /// NightsView draws them, scores hidden.
     func testEdgeRankColumn() throws {
         let db = edgeNights([("Tacos and a long walk", [("Los Tacos No. 1", .dinner), ("Dante", .drinks)]),
+                             ("Pizza and a movie", [("Joe's Pizza", .dinner)]),
+                             ("Late dinner in Chinatown", [("Wo Hop", .dinner)]),
                              ("Rooftop Fridays", [("Westlight", .drinks)]),
                              ("Karaoke on 2nd Ave", [("Sing Sing", .activity), ("Lucien", .dinner)])])
+        let ranks = [1, 2, 3, 12, 105]
         let view = VStack(spacing: 10) {
-            ForEach(0..<3, id: \.self) { i in
+            ForEach(0..<ranks.count, id: \.self) { i in
                 if let ev = db.evenings[db.eveningRank[i]] {
-                    NightCard(ev: ev, rank: [1, 12, 105][i], score: nil, db: db, fresh: false,
+                    NightCard(ev: ev, rank: ranks[i], score: nil, db: db, fresh: false,
                               bucket: db.eveningBucket[ev.id], showScore: false)
                 }
             }

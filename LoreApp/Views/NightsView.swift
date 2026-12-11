@@ -3,6 +3,8 @@ import LoreCore
 
 struct NightsView: View {
     @ObservedObject var model: AppModel
+    /// "Log last night →" on the empty state: the add flow, dated yesterday.
+    var onLogLastNight: () -> Void = {}
     @State private var editingId: String? = nil
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
@@ -48,9 +50,14 @@ struct NightsView: View {
                     WeeklyRecapView(recap: recap, streak: model.currentWeekStreak, isPresented: $showWeekRecap)
                 }
             }
-            SectionLabel(n: rows.count, unit: "nights")
-            if !showScores {
-                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+            if nightsShowsFirstRun(nightCount: rows.count) {
+                // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
+                NightsFirstRun(onLogLastNight: onLogLastNight)
+            } else {
+                SectionLabel(n: rows.count, unit: "nights")
+                if !showScores {
+                    ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+                }
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
@@ -167,7 +174,7 @@ struct NightsView: View {
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatDateLabel(ev.date),
+                dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
@@ -182,6 +189,49 @@ struct NightsView: View {
         // A newer load replaced this one; its half-finished index would blank the strips.
         guard !Task.isCancelled else { return }
         photosByNight = index.byNight
+    }
+}
+
+/// Nights with no nights: the empty state, one example night where their #1 will go,
+/// and "Log last night →".
+private struct NightsFirstRun: View {
+    let onLogLastNight: () -> Void
+
+    var body: some View {
+        VStack(spacing: Theme.spaceXL) {
+            VStack(spacing: Theme.spaceSM) {
+                Image(systemName: "heart").font(Theme.display).foregroundColor(Theme.border)
+                    .accessibilityHidden(true)
+                Text("No nights yet. Log last night and it starts your rankings.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceXL)
+
+            exampleNight
+
+            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+        }
+    }
+
+    @ViewBuilder private var exampleNight: some View {
+        let db = FirstRunExamples.nightDatabase
+        if let id = db.eveningRank.first, let ev = db.evenings[id] {
+            VStack(spacing: Theme.spaceSM) {
+                // Scores are always hidden with no nights, so the pill shows the band label.
+                // The score is only there so the pill draws that label instead of "—".
+                NightCard(ev: ev, rank: 1, score: 0, db: db, fresh: false,
+                          bucket: db.eveningBucket[id], showScore: false)
+                (Text(FirstRunExamples.label).fontWeight(.semibold) +
+                 Text(" — your #1 will sit right here."))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -205,76 +255,28 @@ struct NightCard: View {
     /// Share and edit buttons, shown above the score pill when set.
     var onShare: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
-        HStack(alignment: .top, spacing: 10) {
-            VStack {
-                if rank <= 3 {
-                    Image(systemName: "trophy.fill")
-                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
-                        .font(Theme.body)
-                        .accessibilityLabel("Rank \(rank)")
-                } else {
-                    Text("#\(rank)")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                }
-            }
-            .frame(width: 24)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ev.title)
-                    .font(Theme.title)
-                    .foregroundColor(Theme.text)
-                (withLine(ev.person) == nil
-                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
-                    : Text("with ").foregroundColor(Theme.textSecondary) +
-                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
-                    .font(Theme.caption)
-                if !tagged.isEmpty {
-                    TaggedFriendsRow(friends: tagged).padding(.top, 4)
-                }
-                FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
-                if !photoURLs.isEmpty {
-                    PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
-                }
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 8) {
-                // The buttons sit in their own row above the pill, so neither covers the other.
-                if onShare != nil || onEdit != nil {
-                    HStack(spacing: 6) {
-                        if let onShare {
-                            Button(action: onShare) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(Theme.caption).fontWeight(.semibold)
-                                    .foregroundColor(Theme.accent)
-                                    .frame(width: 30, height: 30)
-                                    .background(Theme.accentWash)
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Share night")
-                        }
-                        if let onEdit {
-                            Button(action: onEdit) {
-                                Image(systemName: "pencil")
-                                    .font(Theme.caption).fontWeight(.semibold)
-                                    .foregroundColor(Theme.textSecondary)
-                                    .frame(width: 30, height: 30)
-                                    .background(Theme.background)
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Edit night")
-                        }
+        // At accessibility text sizes the rank, buttons and pill share a top row and the title,
+        // date and chips get the card's full width (no one-word-per-line title, no cut chips).
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(alignment: .center, spacing: 10) {
+                        rankColumn
+                        Spacer(minLength: Theme.spaceSM)
+                        trailingColumn
                     }
+                    details
                 }
-                // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
-                ScorePill(score: (showScore || bucket != nil) ? score : nil,
-                          band: band, hidden: !showScore)
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    rankColumn
+                    details
+                    Spacer(minLength: 0)
+                    trailingColumn
+                }
             }
         }
         .padding(Theme.spaceMD)
@@ -282,6 +284,85 @@ struct NightCard: View {
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16)
             .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
+    }
+
+    private var rankColumn: some View {
+        VStack {
+            if rank <= 3 {
+                Image(systemName: "trophy.fill")
+                    .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
+                    .font(Theme.body)
+                    .accessibilityLabel("Rank \(rank)")
+            } else {
+                // Never truncated: "#10" and "#123" widen the column instead of showing "#…".
+                Text("#\(rank)")
+                    .font(Theme.body).fontWeight(.semibold)
+                    .monospacedDigit()
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .frame(minWidth: 24)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(ev.title)
+                .font(Theme.title)
+                .foregroundColor(Theme.text)
+            (withLine(ev.person) == nil
+                ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
+                : Text("with ").foregroundColor(Theme.textSecondary) +
+                  Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
+                  Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                .font(Theme.caption)
+            if !tagged.isEmpty {
+                TaggedFriendsRow(friends: tagged).padding(.top, 4)
+            }
+            FlowChips(stopIds: ev.stopIds, db: db).padding(.top, 6)
+            if !photoURLs.isEmpty {
+                PhotoStrip(urls: photoURLs, size: 56).padding(.top, 8)
+            }
+        }
+    }
+
+    private var trailingColumn: some View {
+        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
+        return VStack(alignment: .trailing, spacing: 8) {
+            // The buttons sit in their own row above the pill, so neither covers the other.
+            if onShare != nil || onEdit != nil {
+                HStack(spacing: 6) {
+                    if let onShare {
+                        Button(action: onShare) {
+                            Image(systemName: "square.and.arrow.up")
+                                .font(Theme.caption).fontWeight(.semibold)
+                                .foregroundColor(Theme.accent)
+                                .frame(width: 30, height: 30)
+                                .background(Theme.accentWash)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Share night")
+                    }
+                    if let onEdit {
+                        Button(action: onEdit) {
+                            Image(systemName: "pencil")
+                                .font(Theme.caption).fontWeight(.semibold)
+                                .foregroundColor(Theme.textSecondary)
+                                .frame(width: 30, height: 30)
+                                .background(Theme.background)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Edit night")
+                    }
+                }
+            }
+            // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
+            ScorePill(score: (showScore || bucket != nil) ? score : nil,
+                      band: band, hidden: !showScore)
+        }
     }
 }
 
@@ -292,7 +373,8 @@ struct FlowChips: View {
         WrapHStack(spacing: 5) {
             ForEach(stopIds, id: \.self) { sid in
                 if let v = db.items[sid] {
-                    Chip(name: v.name, icon: v.category.icon, highlight: db.highlights.contains(sid))
+                    Chip(name: keepingNumbersWithLabels(v.name), icon: v.category.icon,
+                         highlight: db.highlights.contains(sid))
                 }
             }
         }

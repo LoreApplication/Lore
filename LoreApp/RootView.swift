@@ -156,11 +156,11 @@ final class AppModel: ObservableObject {
     }
 
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
-    private func rankRows(_ d: AppDatabase, excludingNight: String? = nil,
+    private func rankRows(_ d: AppDatabase, excludingNights: Set<String> = [],
                           excludingStops: Set<String> = []) -> ([NightRankRow], [StopRankRow]) {
         let scores = eveningScoresFor(d, config: .standard)
         var nights: [NightRankRow] = []
-        for (i, id) in d.eveningRank.enumerated() where id != excludingNight {
+        for (i, id) in d.eveningRank.enumerated() where !excludingNights.contains(id) {
             guard let b = d.eveningBucket[id] else { continue }
             nights.append(NightRankRow(id: id, bucket: b, rankIndex: i, score: scores[id]))
         }
@@ -174,6 +174,37 @@ final class AppModel: ObservableObject {
         return (nights, stops)
     }
 
+    /// What a new night's first save (`syncNight`) sends: the night and its stops, with their
+    /// ranks as they stand in `d`. Nil if the night isn't in `d`.
+    private struct NewNightSave {
+        let title: String
+        let person: String
+        let date: String
+        let score: Double?
+        let bucket: Bucket?
+        let rankIndex: Int?
+        let stops: [SyncStop]
+    }
+
+    private func newNightSave(_ d: AppDatabase, nightId: String) -> NewNightSave? {
+        guard let ev = d.evenings[nightId] else { return nil }
+        let stops: [SyncStop] = ev.stopIds.compactMap { sid in
+            guard let v = d.items[sid] else { return nil }
+            return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
+                            area: v.area, highlight: d.highlights.contains(sid),
+                            bucket: v.bucket,
+                            categoryRank: v.bucket == nil ? nil : d.catRanks[v.category]?.firstIndex(of: sid),
+                            timeMinutes: v.timeMinutes,
+                            latitude: v.latitude, longitude: v.longitude)
+        }
+        let bucket = d.eveningBucket[nightId]
+        return NewNightSave(title: ev.title, person: ev.person, date: ev.date,
+                            score: eveningScoresFor(d, config: .standard)[nightId],
+                            bucket: bucket,
+                            rankIndex: bucket == nil ? nil : d.eveningRank.firstIndex(of: nightId),
+                            stops: stops)
+    }
+
     @MainActor
     private func report(_ messages: [String]) {
         var seen = Set<String>()
@@ -185,6 +216,10 @@ final class AppModel: ObservableObject {
     /// "Who was there?" runs after the reveal, so its writes wait for the night to exist.
     private var syncingNights: Set<String> = []
     private var syncedNights: Set<String> = []
+    /// New nights whose insert hasn't run yet (it waits its turn in `rankWrites`). Their rows,
+    /// and their stops' rows, are left out of rank writes that run before it: they'd match
+    /// nothing on the server, and the night's own save sends them once it is there.
+    private var nightsAwaitingInsert: Set<String> = []
     private var afterSync: [String: [() async -> [String]]] = [:]
 
     /// Sets who a just-logged night was with, and tags friends on it. The local night changes
@@ -224,6 +259,12 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Saves a newly logged night. The local database changes right away; the server writes go
+    /// through `rankWrites`, behind any re-rank or Edit Night write made before, and ahead of any
+    /// made after (an Edit Night save of this night then finds it on the server). The night, its
+    /// stops' ranks and its neighbors' shifted places are read from `db` when the write runs,
+    /// not now, so a re-rank or another new night logged meanwhile isn't overwritten with older
+    /// rank rows.
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
         db = next
@@ -233,24 +274,12 @@ final class AppModel: ObservableObject {
         syncingNights.insert(addedId)
         localEditCount += 1
         justAdded = addedId
-        if let ev = next.evenings[addedId] {
-            let score = eveningScores[addedId]
-            let stops: [SyncStop] = ev.stopIds.compactMap { sid in
-                guard let v = next.items[sid] else { return nil }
-                return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
-                                area: v.area, highlight: next.highlights.contains(sid),
-                                bucket: v.bucket,
-                                categoryRank: v.bucket == nil ? nil : next.catRanks[v.category]?.firstIndex(of: sid),
-                                timeMinutes: v.timeMinutes,
-                                latitude: v.latitude, longitude: v.longitude)
-            }
-            let bucket = next.eveningBucket[addedId]
-            let rankIndex = bucket == nil ? nil : next.eveningRank.firstIndex(of: addedId)
-            let (nightRows, stopRows) = rankRows(next, excludingNight: addedId,
-                                                 excludingStops: Set(ev.stopIds))
+        if let atCommit = newNightSave(next, nightId: addedId) {
+            nightsAwaitingInsert.insert(addedId)
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
-            Task { @MainActor in
+            let server = editNightServer
+            rankWrites.enqueue { @MainActor in
                 var messages: [String] = []
                 var nightSaved = false
                 if unencodable > 0 {
@@ -258,11 +287,13 @@ final class AppModel: ObservableObject {
                         ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                         : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
                 }
+                // As the night stands now, after any re-rank queued ahead of this write.
+                let save = self.newNightSave(self.db, nightId: addedId) ?? atCommit
                 do {
-                    messages += try await SupabaseAPI.shared.syncNight(
-                        id: addedId, title: ev.title, person: ev.person, date: ev.date,
-                        score: score, bucket: bucket, rankIndex: rankIndex, stops: stops,
-                        taggedFromNightId: taggedFromNightId)
+                    messages += try await server.syncNight(
+                        id: addedId, title: save.title, person: save.person, date: save.date,
+                        score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
+                        stops: save.stops, taggedFromNightId: taggedFromNightId)
                     nightSaved = true
                 } catch let e as RankingColumnsMissingError {
                     nightSaved = true
@@ -273,32 +304,46 @@ final class AppModel: ObservableObject {
                 } catch {
                     messages.append("Your night didn't save to the server: \(error.localizedDescription)")
                 }
+                self.nightsAwaitingInsert.remove(addedId)
                 // Neighbors' scores shift too. Without the rank columns this still
-                // updates `score` (the rank fields are dropped on retry).
+                // updates `score` (the rank fields are dropped on retry). Built from `db` now,
+                // leaving out new nights still waiting for their own insert.
                 if nightSaved {
+                    let current = self.db
+                    let waiting = self.nightsAwaitingInsert
+                    let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
+                    let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
+                                                              excludingStops: waitingStops)
                     do {
-                        try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                        try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                     } catch {
                         messages.append(error.localizedDescription)
                     }
                 }
-                if nightSaved && !photoData.isEmpty {
-                    messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                // The rest doesn't touch ranks, so later rank writes needn't wait for it.
+                let saved = nightSaved
+                let soFar = messages
+                Task { @MainActor in
+                    let nightSaved = saved
+                    var messages = soFar
+                    if nightSaved && !photoData.isEmpty {
+                        messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
+                    }
+                    self.syncingNights.remove(addedId)
+                    // A copy that never saved can't be compared, and the night is gone after a
+                    // relaunch: without this the feed card would say "Compare your ranks" for good.
+                    if !nightSaved, let source = taggedFromNightId {
+                        RankedCopies.forget(source: source, copy: addedId)
+                    }
+                    let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
+                    if nightSaved {
+                        self.syncedNights.insert(addedId)
+                        for job in waiting { messages += await job() }
+                    } else if !waiting.isEmpty {
+                        messages.append("Who was there didn't save, because the night didn't reach the server.")
+                    }
+                    self.report(messages)
                 }
-                self.syncingNights.remove(addedId)
-                // A copy that never saved can't be compared, and the night is gone after a
-                // relaunch: without this the feed card would say "Compare your ranks" for good.
-                if !nightSaved, let source = taggedFromNightId {
-                    RankedCopies.forget(source: source, copy: addedId)
-                }
-                let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
-                if nightSaved {
-                    self.syncedNights.insert(addedId)
-                    for job in waiting { messages += await job() }
-                } else if !waiting.isEmpty {
-                    messages.append("Who was there didn't save, because the night didn't reach the server.")
-                }
-                self.report(messages)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -326,10 +371,11 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let (nightRows, stopRows) = rankRows(next)
+        let server = editNightServer
         rankWrites.enqueue { @MainActor in
             var messages: [String] = []
             do {
-                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
                 messages.append(error.localizedDescription)
             }
@@ -509,11 +555,14 @@ struct RootView: View {
                     }
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
-                        case .nights: ScrollView { NightsView(model: model) }.navigationTitle("Nights")
-                        case .spots: ScrollView { SpotsView(model: model) }.navigationTitle("Spots")
+                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Nights")
+                        case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
                         }
                     }
                 }
+                // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
+                // Full-screen moments cover it: onboarding and the debrief are full-screen
+                // covers, and the add flow (logging, ranking, the reveal) is a sheet.
                 TabBarView(tab: $tab, onAdd: { showAddFlow = true })
             }
         }
@@ -655,6 +704,14 @@ struct RootView: View {
         case .cantCheck:
             model.syncMessage = rankTooCantCheckMessage
         }
+    }
+
+    /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
+    private func logLastNight() {
+        if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
+            auth.prefillNightDate = isoString(yesterday)
+        }
+        showAddFlow = true
     }
 
     private func markMorningDebriefShown() {

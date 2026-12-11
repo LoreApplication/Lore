@@ -684,13 +684,13 @@ struct RootView: View {
                 detectedPlace: debriefVisit?.place,
                 onEditNight: { id in debriefEditId = id },
                 onStartNight: {
-                    let cal = Calendar.current
+                    // The night of the detected visit the debrief asked about; otherwise last night.
                     if let night = debriefVisit?.night {
                         auth.prefillNightDate = night
-                    } else if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
-                        auth.prefillNightDate = isoString(yesterday)
+                        showAddFlow = true
+                    } else {
+                        openAddFlowForLastNight()
                     }
-                    showAddFlow = true
                 }
             )
         }

@@ -3896,3 +3896,48 @@ func shareNudgeCounts(in rows: [SBCompareRow], me: String?) -> (othersShared: In
         .filter { $0 != me })
     return (shared.count, rows.filter(\.isAnonymous).count)
 }
+
+// MARK: - Badges
+
+/// One `my_badge_progress()` row. The server sends `tier` 0 below Bronze and
+/// `next_threshold` null at Diamond.
+struct SBBadgeProgress: Decodable, Equatable {
+    let kind: String
+    let value: Int?
+    let tier: Int?
+    let nextThreshold: Int?
+    enum CodingKeys: String, CodingKey {
+        case kind, value, tier
+        case nextThreshold = "next_threshold"
+    }
+
+    /// Nil for a kind this build doesn't know yet.
+    var progress: BadgeProgress? {
+        BadgeProgress(serverKind: kind, value: value ?? 0, tier: tier, nextThreshold: nextThreshold)
+    }
+}
+
+extension SupabaseAPI {
+    /// Recomputes the signed-in user's badges on the server. Cheap and idempotent: it catches
+    /// anything the save triggers missed. Does nothing while the server has no badges function.
+    func refreshMyBadges() async throws {
+        guard isLoggedIn else { return }
+        do {
+            _ = try await call("/rest/v1/rpc/refresh_my_badges", method: "POST", body: [String: Any]())
+        } catch let error as Err where error.isMissingFunction {
+            return
+        }
+    }
+
+    /// Live progress on every badge kind for the signed-in user. Kinds this build doesn't know
+    /// are dropped. Empty while the server has no badges function.
+    func fetchMyBadgeProgress() async throws -> [BadgeProgress] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/rpc/my_badge_progress", method: "POST", body: [String: Any]())
+            return try decode([SBBadgeProgress].self, data).compactMap { $0.progress }
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
+}

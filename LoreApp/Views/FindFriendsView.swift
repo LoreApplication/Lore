@@ -347,13 +347,12 @@ struct FindFriendsView: View {
             suggested = matches
             // Listed only once matching is back, so a friend who's already here
             // never flashes up as someone to invite. Your own card is left out too.
-            var onLore = matches.compactMap { $0.phone }
-            if let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone { onLore.append(mine) }
-            invitable = ContactSync.contacts(contacts, notMatching: onLore)
+            let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone
+            invitable = ContactSync.invitableContacts(contacts, matches: matches, myPhone: mine)
             following = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
             requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(matches.map { $0.id })) ?? [])
         } catch let e {
-            error = e.localizedDescription
+            error = plainMessage(e, fallback: "Couldn't check your contacts. Try again.")
             invitable = contacts   // matching failed, but inviting still works
         }
         syncing = false
@@ -415,7 +414,7 @@ struct FindFriendsView: View {
                     loading = false
                 }
             } catch let e {
-                if !Task.isCancelled { error = e.localizedDescription; loading = false }
+                if !Task.isCancelled { error = plainMessage(e, fallback: "Couldn't search right now. Try again."); loading = false }
             }
         }
     }
@@ -467,8 +466,8 @@ struct FindFriendsView: View {
             do {
                 setState(try await work(), for: userId)
                 error = nil
-            } catch {
-                self.error = followFailureMessage(error)
+            } catch let e {
+                error = plainMessage(e, fallback: "Couldn't save that. Try again.")
             }
             followBusy.remove(userId)
         }

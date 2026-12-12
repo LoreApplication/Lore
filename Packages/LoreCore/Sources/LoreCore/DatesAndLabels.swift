@@ -51,16 +51,22 @@ public func formatDateLabel(_ s: String, locale: Locale = .current) -> String {
     return f.string(from: date)
 }
 
-/// The share card's date: "Dec 6, 2026", with the year (Ben's call, Dec 9). Anything
-/// that isn't yyyy-MM-dd comes back unchanged.
-public func formatShareCardDate(_ s: String) -> String {
+/// The share card's date: "Dec 6, 2026", with the year (Ben's call, Dec 9), in `locale`'s
+/// language. Anything that isn't yyyy-MM-dd comes back unchanged. Read and shown in the
+/// Gregorian calendar, like `formatDateLabel`: the phone's calendar (a Hijri locale, say) gave
+/// that calendar's month names and could move the day.
+public func formatShareCardDate(_ s: String, locale: Locale = .current) -> String {
     if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
     let parts = s.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return s }
     var comps = DateComponents()
     comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-    guard let date = Calendar.current.date(from: comps) else { return s }
+    let calendar = storedDayCalendar()
+    guard let date = calendar.date(from: comps) else { return s }
     let f = DateFormatter()
+    f.locale = locale   // set before `calendar`: a new locale resets it
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
     f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
 }
@@ -103,15 +109,23 @@ public func statDay(_ s: String) -> Date? {
 
 /// "Dec 6, 2026" for a yyyy-MM-dd date: the one format the date pill uses everywhere, whatever
 /// the device's short-date style. Anything else comes back unchanged.
-public func formatDateLabelLong(_ s: String) -> String {
+///
+/// The stored date is Gregorian, so it is built and shown in the Gregorian calendar. Building it
+/// with the phone's calendar read the year as a Buddhist or Japanese one: a Thai phone showed
+/// "Dec 11, 1483" for 2026-12-11. `phoneCalendar` is the phone's calendar; only its time zone
+/// is used. Tests pass other calendars to check the label doesn't follow them.
+public func formatDateLabelLong(_ s: String, phoneCalendar: Calendar = .current) -> String {
     if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
     let parts = s.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return s }
     var comps = DateComponents()
     comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-    guard let date = Calendar.current.date(from: comps) else { return s }
+    let calendar = storedDayCalendar(timeZone: phoneCalendar.timeZone)
+    guard let date = calendar.date(from: comps) else { return s }
     let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
+    f.locale = Locale(identifier: "en_US_POSIX")   // set before `calendar`: a new locale resets it
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
     f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
 }

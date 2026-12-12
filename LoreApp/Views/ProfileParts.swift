@@ -331,7 +331,8 @@ struct NightsListMeta: View {
 struct RouteLine: View {
     let start: Int?
     let stops: [RouteStop]
-    /// On the hero's photo: light ink, whatever the phone's mode.
+    /// On the hero's photo: white stop names. (The hero draws in dark mode's inks, so the
+    /// accent there is the light rose.)
     var onPhoto: Bool = false
     @ScaledMetric(relativeTo: .caption) private var gap: CGFloat = 3.5
 
@@ -344,7 +345,7 @@ struct RouteLine: View {
         let parts: [Part] = (start.map { [Part.time(routeStartTime($0))] } ?? []) + stops.map { Part.stop($0) }
         let joins: [ItineraryLine.RouteFlow.Join] = parts.indices.map { i in
             guard i > 0 else { return .glue }
-            if case .time = parts[i - 1] { return .space }
+            if case .time(_) = parts[i - 1] { return .space }
             return .arrow
         }
         ItineraryLine.RouteFlow(joins: joins, gap: gap) {
@@ -358,7 +359,7 @@ struct RouteLine: View {
         .accessibilityLabel(routeSpokenLabel(start: start.map(routeStartTime), stops: stops))
     }
 
-    private var timeInk: Color { onPhoto ? Theme.onScrim : Theme.accent }
+    private var timeInk: Color { Theme.accent }
     private var stopInk: Color { onPhoto ? Theme.onScrim.opacity(0.92) : Theme.text }
 
     private func text(_ part: Part) -> Text {
@@ -512,13 +513,17 @@ struct NightCardFooter<Actions: View>: View {
     let likes: Int
     let comments: Int
     @ViewBuilder var actions: () -> Actions
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
             Rectangle().fill(Theme.border).frame(height: 1)
                 .padding(.horizontal, -Theme.spaceMD)
             HStack(spacing: Theme.spaceMD) {
-                if let rank { NightRankColumn(rank: rank).hidden().accessibilityHidden(true) }
+                // Lined up with the title; a stacked card (accessibility sizes) has no indent.
+                if let rank, !nightCardStacks(at: typeSize) {
+                    NightRankColumn(rank: rank).hidden().accessibilityHidden(true)
+                }
                 HStack(spacing: Theme.spaceSM) {
                     Image(systemName: "heart")
                     Text("\(likes)").monospacedDigit()

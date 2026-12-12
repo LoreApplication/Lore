@@ -114,6 +114,15 @@ final class PendingNightTagsTests: XCTestCase {
 
     private var store: PendingClaimStore { PendingClaimStore(defaults: defaults) }
 
+    private static let tagsPath = "/rest/v1/pending_night_tags"
+    private static let claimPath = "/rest/v1/rpc/claim_pending_night_tag"
+
+    /// Requests to one path. Other code (error reports, a load left running by an earlier test)
+    /// can reach the stub too, so the tests count only the requests they are about.
+    private func seen(_ path: String, _ method: String? = nil) -> [PendingTagsStub.Seen] {
+        server.seen.filter { $0.path == path && (method == nil || $0.method == method) }
+    }
+
     private func missingFunction() -> (Int, String) {
         (404, #"{"code":"PGRST202","message":"Could not find the function public.claim_pending_night_tag(token) in the schema cache"}"#)
     }
@@ -173,7 +182,7 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(first, token)
         XCTAssertEqual(second, token)
         _ = await maker.token(for: dev)
-        XCTAssertEqual(server.seen.filter { $0.method == "POST" }.count, 1)
+        XCTAssertEqual(seen(Self.tagsPath, "POST").count, 1)
     }
 
     func testBeforeTheMigrationTheInviteFallsBackToThePlainLink() async {
@@ -187,7 +196,7 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertNil(made)
         XCTAssertTrue(maker.unavailable, "stops asking this session")
         _ = await maker.token(for: PendingPerson(name: "Dev", phone: "+15552010002"))
-        XCTAssertEqual(server.seen.count, 1)
+        XCTAssertEqual(seen(Self.tagsPath).count, 1)
 
         guard case .share(let message) = pendingInviteAction(code: "AB12CD", name: "Maya", nightTitle: "Friday",
                                                              claimToken: made) else { return XCTFail() }
@@ -199,7 +208,7 @@ final class PendingNightTagsTests: XCTestCase {
             let made = await PendingTokenMaker(nightId: id).token(for: PendingPerson(name: "Dev"))
             XCTAssertNil(made)
         }
-        XCTAssertTrue(server.seen.isEmpty)
+        XCTAssertTrue(seen(Self.tagsPath).isEmpty)
     }
 
     func testRemovingSomeoneDeletesTheirRow() async {
@@ -218,7 +227,7 @@ final class PendingNightTagsTests: XCTestCase {
 
     func testDeleteGoesToTheRowByToken() async {
         await SupabaseAPI.shared.deletePendingNightTag(token: token)
-        let del = server.seen.first { $0.method == "DELETE" }
+        let del = seen(Self.tagsPath, "DELETE").first
         XCTAssertEqual(del?.path, "/rest/v1/pending_night_tags")
         XCTAssertEqual(del?.query, "token=eq.\(token)")
     }
@@ -353,7 +362,7 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertNil(store.current())
         let call = try XCTUnwrap(server.seen.first { $0.path == "/rest/v1/rpc/claim_pending_night_tag" })
         XCTAssertEqual(call.body["token"] as? String, token)
-        XCTAssertEqual(server.seen.count, 1, "claimed once")
+        XCTAssertEqual(seen(Self.claimPath).count, 1, "claimed once")
     }
 
     func testRefusedClearsTheTokenAndShowsNothing() async {
@@ -422,7 +431,7 @@ final class PendingNightTagsTests: XCTestCase {
         let auth = AuthModel()
         XCTAssertFalse(auth.isLoggedIn)
         await auth.claimPendingNight(store: store)
-        XCTAssertTrue(server.seen.isEmpty)
+        XCTAssertTrue(seen(Self.claimPath).isEmpty)
         XCTAssertEqual(store.current(), token, "kept for after sign-up")
     }
 
@@ -444,7 +453,7 @@ final class PendingNightTagsTests: XCTestCase {
         }
         let rows = await SupabaseAPI.shared.fetchPendingNightTags(nightId: nightId)
         XCTAssertEqual(rows.map(\.displayName), ["Dev"])
-        let get = try XCTUnwrap(server.seen.first)
+        let get = try XCTUnwrap(seen(Self.tagsPath, "GET").first)
         XCTAssertTrue(get.query.contains("claimed_at=is.null"))
         XCTAssertTrue(get.query.contains("night_id=eq.\(nightId)"))
     }

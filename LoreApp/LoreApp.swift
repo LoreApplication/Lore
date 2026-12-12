@@ -14,7 +14,8 @@ struct LoreApp: App {
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
-        ErrorReporter.start()
+        // Screenshot runs (Debug builds only) stay off the network.
+        if Self.shotScreen == nil { ErrorReporter.start() }
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
         // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
         // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
@@ -25,7 +26,9 @@ struct LoreApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if auth.isLoggedIn {
+                if let screen = Self.shotScreen {
+                    shotView(screen)
+                } else if auth.isLoggedIn {
                     RootView(auth: auth)
                 } else {
                     LoginView(auth: auth)
@@ -51,7 +54,7 @@ struct LoreApp: App {
                 SetNewPasswordView(auth: auth)
             }
             .task {
-                if auth.isLoggedIn {
+                if auth.isLoggedIn, Self.shotScreen == nil {
                     location.requestPermission()
                     location.startMonitoring()
                 }
@@ -59,9 +62,29 @@ struct LoreApp: App {
             .task {
                 // A session left by a sign-up that stopped partway has no profile: sign out
                 // and send the person back to the sign-up form to finish it.
+                guard Self.shotScreen == nil else { return }
                 await auth.signOutIfSignUpUnfinished()
             }
         }
+    }
+
+    /// Debug builds only: the screenshot screen named by the launch argument
+    /// `-LoreOfflineShot <name>` (see `OfflineSyncShot`). Always nil in Release.
+    static var shotScreen: String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "LoreOfflineShot")
+        #else
+        return nil
+        #endif
+    }
+
+    @ViewBuilder
+    private func shotView(_ screen: String) -> some View {
+        #if DEBUG
+        OfflineSyncShot(screen: screen, auth: auth)
+        #else
+        EmptyView()
+        #endif
     }
 
     private func handleInvite(_ url: URL) {

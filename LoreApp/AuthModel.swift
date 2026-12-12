@@ -1,4 +1,5 @@
 import Foundation
+import LoreCore
 
 final class AuthModel: ObservableObject {
     @Published var isLoggedIn: Bool = false
@@ -163,6 +164,10 @@ final class AuthModel: ObservableObject {
         // half cleared.
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
+        // Nights still waiting to reach the server, and held nights with their photos.
+        if let uid = SupabaseAPI.shared.userId {
+            PendingWriteStore.removeAll(directory: PendingWriteStore.defaultDirectory(), ownerId: uid)
+        }
         SupabaseAPI.shared.clearSession()
         // Photos still waiting to upload, and their files on disk.
         StopPhotoUploads.shared.removeAll()

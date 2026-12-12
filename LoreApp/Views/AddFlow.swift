@@ -26,11 +26,21 @@ struct AddFlowView: View {
         VStack {
             switch flow.phase {
             case "log":
-                LogNightView(flow: $flow, auth: auth, onClose: { isPresented = false })
+                LogNightView(flow: $flow, auth: auth,
+                             note: flow.heldNightId == nil ? nil : heldDraftNote,
+                             onClose: closeLog)
             case "rank":
-                // "Rank it too" opens straight on ranking, so it needs its own way out.
-                RankStepView(flow: $flow, tags: tags, model: model,
-                             onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                if model.historyState.isLoaded {
+                    // "Rank it too" opens straight on ranking, so it needs its own way out.
+                    RankStepView(flow: $flow, tags: tags, model: model,
+                                 onClose: flow.taggedFromNightId == nil ? nil : closeRankItToo)
+                } else {
+                    // Ranking needs the user's other nights. Until they've loaded, the night is
+                    // kept on the phone, and ranking starts here the moment they arrive.
+                    HeldNightStepView(onBack: flow.taggedFromNightId == nil ? { flow.phase = "log" } : nil,
+                                      onClose: closeFlow)
+                        .onAppear { flow.heldNightId = model.holdNight(flow) }
+                }
             case "reveal":
                 if let result = flow.result {
                     // A friend's night you ranked already says who you were with.
@@ -56,12 +66,61 @@ struct AddFlowView: View {
         .interactiveDismissDisabled()
     }
 
-    /// Leaves without saving (nothing is committed before ranking finishes).
+    /// Leaves without saving (nothing is committed before ranking finishes). A night held on the
+    /// phone stays held: the waiting screen promised it is kept.
     private func closeFlow() { isPresented = false }
+
+    /// The log screen's X. A held night is this screen's draft, so closing keeps it, with any
+    /// change made just now; emptied of stops, it is thrown away.
+    private func closeLog() {
+        if let id = flow.heldNightId {
+            if flow.stops.isEmpty { model.discardHeld(id: id) } else { model.holdNight(flow) }
+        }
+        isPresented = false
+    }
+
+    /// Closing "Rank it too" at the ranking step (the history is in): nothing to keep, as before.
+    private func closeRankItToo() {
+        if let id = flow.heldNightId { model.discardHeld(id: id) }
+        isPresented = false
+    }
+
+    /// Under "New night out" when the screen holds a night kept on the phone.
+    private var heldDraftNote: String {
+        model.historyState.isLoaded
+            ? "Saved on this phone while your nights loaded."
+            : "Saved on this phone. You'll rank it as soon as your nights load."
+    }
 
     private func finish() {
         didLogNight = true
         isPresented = false
+    }
+}
+
+/// The ranking step while the user's other nights haven't loaded (offline, or a slow load).
+/// The night is already kept on the phone; closing keeps it, and Lore opens it again (as the
+/// one-screen log's draft) once the nights are in. If this screen is still up then, ranking
+/// starts right here.
+struct HeldNightStepView: View {
+    static let title = "How did it stack up?"
+    static let sub = "Your other nights are still loading."
+    static let message = "This night is saved on this phone. You'll rank it as soon as your nights load."
+
+    var onBack: (() -> Void)? = nil
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: Self.title, sub: Self.sub, onBack: onBack, onClose: onClose)
+            HStack(alignment: .top, spacing: Theme.spaceSM) {
+                ProgressView()
+                Text(Self.message)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }
     }
 }
 
@@ -70,6 +129,9 @@ struct AddFlowView: View {
 struct LogNightView: View {
     @Binding var flow: FlowState
     @ObservedObject var auth: AuthModel
+    /// A line under the title: says the night on screen is one kept on the phone (held while the
+    /// history loaded). Nil for a new night.
+    var note: String? = nil
     var onClose: () -> Void
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     @State private var photosLoading = false
@@ -85,7 +147,7 @@ struct LogNightView: View {
         // the form inside the scroll view, so the helper text is never cut by a pinned bar.
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                StepHeader(title: "New night out", onClose: onClose)
+                StepHeader(title: "New night out", sub: note, onClose: onClose)
 
                 dateRow
 

@@ -140,3 +140,4 @@ Noah wants Ben to see screenshots attached directly, with no Drive or GitHub lin
 - sheet-feed.png, sheet-people.png, sheet-prompts.png, sheet-privacy.png → #198 feed/suggestions (extras behind flags)
 - sheet-place-picker.png → place picker proposal
 Then also paste the same images in #design (C0CQ86CDH35) in the thread 1797107977.731599.
+- Also post mockups/lore/sheet-*.png (7 sheets: shared night, verdict, groups, feed/NYE, voice, auto-draft, later) plus audit/app-map.png into the same Ben DM thread and the #design thread, captioned as "proposal, for the decision session".

@@ -143,41 +143,61 @@ enum NightBackdrop {
         guard let blurred = color.outputImage,
               let blurredCG = context.createCGImage(blurred, from: cardRect) else { return nil }
 
-        // 3. Darken by the contrast rule's factor. CIColorControls' brightness adds to every
-        // channel, which would flatten the shadows; the rule (and CSS brightness()) multiplies.
-        let k = NightBackdropMath.brightnessFactor(for: pixels(of: blurredCG))
-        let matrix = CIFilter.colorMatrix()
-        matrix.inputImage = CIImage(cgImage: blurredCG)
-        matrix.rVector = CIVector(x: CGFloat(k), y: 0, z: 0, w: 0)
-        matrix.gVector = CIVector(x: 0, y: CGFloat(k), z: 0, w: 0)
-        matrix.bVector = CIVector(x: 0, y: 0, z: CGFloat(k), w: 0)
-        matrix.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
-        matrix.biasVector = CIVector(x: 0, y: 0, z: 0, w: 0)
-        let extent = CGRect(x: 0, y: 0, width: blurredCG.width, height: blurredCG.height)
-        guard let dark = matrix.outputImage,
-              let darkCG = context.createCGImage(dark, from: extent) else { return nil }
-        return UIImage(cgImage: darkCG)
+        // 3. Darken by the contrast rule's factor.
+        return darkened(blurredCG)
     }
 
-    /// Every `step`th pixel of `image` in sRGB, for the contrast rule. The image is all blur, so
-    /// every 4th pixel each way (about 2,600 of the 154x274) measures it as well as all of them.
+    /// `image` with every channel multiplied by the contrast rule's factor, in 8-bit sRGB. A
+    /// multiply, like palette.py and CSS brightness(): CIColorControls' brightness adds to every
+    /// channel instead, which would flatten the shadows. Done on the bytes already read for the
+    /// rule rather than in a second Core Image pass.
+    static func darkened(_ image: CGImage) -> UIImage? {
+        let w = image.width, h = image.height
+        guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let made: CGImage? = bytes.withUnsafeMutableBytes { buffer in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let k = NightBackdropMath.brightnessFactor(for: samples(buffer, width: w, height: h, step: 4))
+            if k < 1 {
+                for i in stride(from: 0, to: w * h * 4, by: 4) {
+                    for c in i..<(i + 3) {
+                        buffer[c] = UInt8(min(255, (Double(buffer[c]) * k).rounded()))
+                    }
+                }
+            }
+            return ctx.makeImage()
+        }
+        return made.map { UIImage(cgImage: $0) }
+    }
+
+    /// Every `step`th pixel of `image` in sRGB, for the contrast rule.
     static func pixels(of image: CGImage, step: Int = 4) -> [CardRGB] {
         let w = image.width, h = image.height
         guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
-        var out: [CardRGB] = []
-        bytes.withUnsafeMutableBytes { buffer in
+        return bytes.withUnsafeMutableBytes { buffer in
             guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
                                       bytesPerRow: w * 4, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return [] }
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            out.reserveCapacity((w / step + 1) * (h / step + 1))
-            for y in stride(from: 0, to: h, by: step) {
-                for x in stride(from: 0, to: w, by: step) {
-                    let i = (y * w + x) * 4
-                    out.append(CardRGB(r: Double(buffer[i]) / 255, g: Double(buffer[i + 1]) / 255,
-                                       b: Double(buffer[i + 2]) / 255))
-                }
+            return samples(buffer, width: w, height: h, step: step)
+        }
+    }
+
+    /// Every `step`th pixel each way of an RGBX buffer. The background is all blur, so every 4th
+    /// (about 2,600 of the 154x274) measures it as well as all of them.
+    private static func samples(_ buffer: UnsafeMutableRawBufferPointer, width w: Int, height h: Int,
+                                step: Int) -> [CardRGB] {
+        var out: [CardRGB] = []
+        out.reserveCapacity((w / step + 1) * (h / step + 1))
+        for y in stride(from: 0, to: h, by: step) {
+            for x in stride(from: 0, to: w, by: step) {
+                let i = (y * w + x) * 4
+                out.append(CardRGB(r: Double(buffer[i]) / 255, g: Double(buffer[i + 1]) / 255,
+                                   b: Double(buffer[i + 2]) / 255))
             }
         }
         return out

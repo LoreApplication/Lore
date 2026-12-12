@@ -630,6 +630,24 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("share-editor", ShareCardEditor(nightId: nil, data: shareData, isPresented: .constant(true)))
     }
 
+    /// The editor with three photos picked, so the order badge, the unpick X and the move arrows show.
+    func testShareCardEditorPhotosPicked() throws {
+        let palette: [(UIColor, UIColor)] = [(.systemOrange, .systemPink), (.systemTeal, .systemIndigo),
+                                             (.systemYellow, .systemRed)]
+        var images: [String: UIImage] = [:]
+        var keys: [String] = []
+        for (i, colors) in palette.enumerated() {
+            let key = "preview-photo-\(i)"
+            images[key] = photo(colors.0, colors.1)
+            keys.append(key)
+        }
+        let base = shareData
+        let data = ShareCardData(title: base.title, person: base.person, score: base.score,
+                                 dateLabel: base.dateLabel, venues: base.venues, photoURLs: keys)
+        try snap("share-editor-photos", settle: 1.0,
+                 ShareCardEditor(nightId: nil, data: data, isPresented: .constant(true), previewImages: images))
+    }
+
     // MARK: Onboarding (#124)
 
     func testOnboarding() throws {
@@ -872,6 +890,18 @@ final class ScreenSnapshotTests: XCTestCase {
         try snap("settings", SettingsView(auth: auth, profile: ProfileModel(), privacy: privacy,
                                           isPresented: .constant(true),
                                           previewEmail: "maya.fernandez@example.com"))
+    }
+
+    /// The whole Settings screen in one tall shot, so Delete account (below the fold at standard
+    /// size) shows in light and dark too.
+    func testSettingsFullLength() throws {
+        let auth = AuthModel()
+        auth.currentUsername = "maya_f"
+        let privacy = AccountPrivacyModel()
+        privacy.fillForPreview(isPrivate: false, incoming: 2)
+        try snap("settings-full-length", height: 1500,
+                 SettingsView(auth: auth, profile: ProfileModel(), privacy: privacy,
+                              isPresented: .constant(true), previewEmail: "maya.fernandez@example.com"))
     }
 
     func testLogin() throws {
@@ -1708,8 +1738,14 @@ extension ScreenSnapshotTests {
     /// #169: a night's recap with three stops, one a highlight.
     func testNightRecap169() async throws {
         let model = unlockedModel169()
-        try await offline169 {
-            try snap("night-recap", settle: 0.8,
+        // The photo list answers with two rows so the gallery shows its tiles; the image downloads
+        // are refused (no network), so each tile is the plain placeholder, not a spinner.
+        try await withFakeServer({ seen in
+            seen.path.hasSuffix("/night_photos")
+                ? (200, #"[{"url": "https://photos.invalid/a.jpg"}, {"url": "https://photos.invalid/b.jpg"}]"#)
+                : (404, #"{"message":"no route"}"#)
+        }) {
+            try snap("night-recap", settle: 1.5,
                      NightRecapView(eveningId: "n0", model: model, isPresented: .constant(true)))
         }
     }
@@ -1754,7 +1790,7 @@ extension ScreenSnapshotTests {
     func testPlacesMap169() async throws {
         let pins = try mapPins169()
         try await offline169 {
-            try snap("places-map", settle: 1.5,
+            try snap("places-map", settle: 3.0,
                      PlacesMapView(model: AppModel(), isPresented: .constant(true),
                                    previewPins: pins, previewSelected: "p1"))
         }

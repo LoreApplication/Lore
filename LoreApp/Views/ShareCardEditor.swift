@@ -7,6 +7,9 @@ struct ShareCardEditor: View {
     let nightId: String?           // nil for a feed post we don't own (share only)
     let data: ShareCardData
     @Binding var isPresented: Bool
+    /// Test-only: photos to show as already downloaded, keyed by the URLs in `data.photoURLs`, so
+    /// a screenshot can show the editor with photos picked without a network. Empty in the app.
+    var previewImages: [String: UIImage] = [:]
 
     @State private var theme: CardTheme = .light
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
@@ -480,6 +483,15 @@ struct ShareCardEditor: View {
     private func loadPhotos() async {
         let urls = nightURLs
         guard !urls.isEmpty else { loadingPhotos = false; return }
+        if !previewImages.isEmpty {
+            images.merge(previewImages) { _, preset in preset }
+            failedURLs = []
+            loadingPhotos = false
+            let loaded = urls.filter { previewImages[$0] != nil }
+            picks = CardPicks.starting(with: loaded.map { (id: $0, stop: data.photoStops[$0]) },
+                                       cap: ShareCardView.maxPhotos)
+            return
+        }
         var out: [String: UIImage] = [:]
         await withTaskGroup(of: (String, UIImage?).self) { group in
             for url in urls {

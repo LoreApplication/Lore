@@ -163,6 +163,8 @@ extension UIImage {
 /// up with links that no longer load.
 private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
     let id: Key
+    let interval: TimeInterval
+    let inFront: @MainActor () -> Bool
     let load: () async -> Void
     @Environment(\.scenePhase) private var scenePhase
     @State private var round = 0
@@ -178,13 +180,17 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
             .task(id: Pass(id: id, round: round)) {
                 startedAt = Date()
                 await load()
-                try? await Task.sleep(nanoseconds: UInt64(SupabaseAPI.signedURLRefreshInterval * 1_000_000_000))
-                guard !Task.isCancelled else { return }
+                // `sleep(for:)` keeps counting while the phone is asleep, as the links' hour does;
+                // `sleep(nanoseconds:)` doesn't.
+                try? await Task.sleep(for: .seconds(interval))
+                // iOS can wake the app in the background (a location visit). A reload there can be
+                // cut off, and would restart `startedAt`, so coming back to the front would skip
+                // the reload it needs. Leave it to `onChange` below instead.
+                guard !Task.isCancelled, inFront() else { return }
                 round &+= 1
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active,
-                   Date().timeIntervalSince(startedAt) >= SupabaseAPI.signedURLRefreshInterval {
+                if phase == .active, Date().timeIntervalSince(startedAt) >= interval {
                     round &+= 1
                 }
             }
@@ -193,9 +199,14 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
 
 extension View {
     /// `.task(id:)` for loading signed night photo links, which also reloads before the links
-    /// expire. See `SignedPhotoReload`.
-    func signedPhotoReload<Key: Equatable>(id: Key, _ load: @escaping () async -> Void) -> some View {
-        modifier(SignedPhotoReload(id: id, load: load))
+    /// expire. See `SignedPhotoReload`. Only tests pass `every` and `inFront`.
+    func signedPhotoReload<Key: Equatable>(
+        id: Key,
+        every interval: TimeInterval = SupabaseAPI.signedURLRefreshInterval,
+        inFront: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
+        _ load: @escaping () async -> Void
+    ) -> some View {
+        modifier(SignedPhotoReload(id: id, interval: interval, inFront: inFront, load: load))
     }
 }
 

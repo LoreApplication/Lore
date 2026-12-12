@@ -184,11 +184,13 @@ struct NightRecapView: View {
     }
 
     private func loadPhotos() async {
-        loadingPhotos = true
+        // `loadingPhotos` starts true and is only for the first load: setting it again on a reload
+        // would flash the loading tiles on a night with no photos.
+        let urls = try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)
+        // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
+        guard !Task.isCancelled else { return }
         // A failed reload (offline) keeps the photos already showing.
-        if let urls = try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId) {
-            photoURLs = urls
-        }
+        if let urls { photoURLs = urls }
         loadingPhotos = false
     }
 }

@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LoreCore
 @testable import LoreApp
 
@@ -215,6 +216,101 @@ final class SignedStorageTests: XCTestCase {
         clock = clock.addingTimeInterval(40 * 60)
         let reload = await SupabaseAPI.shared.photoIndex(for: [ev], db: db, perStop: false)
         XCTAssertEqual(reload.byNight[nightId], [publicURL("night-photos", p)])
+    }
+
+    func testARefusedPathsOldLinkDoesNotComeBackWhenALaterSignFails() async {
+        let p = "\(uid)/\(nightId)/a.jpg"
+        var refuse: Set<String> = []
+        var signWorks = true
+        StubNetwork.start { rq in
+            guard rq.url?.path == "/storage/v1/object/sign/night-photos" else { return (404, "{}") }
+            return signWorks ? (200, Self.signReply(rq, bucket: "night-photos", refuse: refuse))
+                             : (503, #"{"message":"storage down"}"#)
+        }
+        var clock = Date()
+        SupabaseAPI.shared.signedURLNow = { clock }
+        let first = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+        XCTAssertEqual(first[p], signedURL("night-photos", p))
+
+        // Storage refuses the path while its old link still has 20 minutes left...
+        refuse = [p]
+        clock = clock.addingTimeInterval(40 * 60)
+        _ = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+
+        // ...and then signing fails outright. The refusal still stands.
+        signWorks = false
+        clock = clock.addingTimeInterval(5 * 60)
+        let later = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+        XCTAssertEqual(later[p], publicURL("night-photos", p))
+    }
+
+    // MARK: Reloading links on an open screen
+
+    @MainActor private final class LoadCounter { var loads = 0 }
+
+    /// Shows a view using `signedPhotoReload` with a very short interval, and counts its loads.
+    private func loadsWhileOpen(inFront: Bool) async throws -> Int {
+        let counter = LoadCounter()
+        let view = Color.clear.signedPhotoReload(id: 0, every: 0.05, inFront: { inFront }) {
+            counter.loads += 1
+        }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        try await Task.sleep(for: .milliseconds(600))
+        return counter.loads
+    }
+
+    /// A location visit can wake the app in the background. A reload there can be cut off, and it
+    /// restarted the 20 minutes, so coming back to the app then skipped the reload it needed.
+    func testLinksReloadOnTheTimerOnlyWhileTheAppIsInFront() async throws {
+        let front = try await loadsWhileOpen(inFront: true)
+        XCTAssertGreaterThan(front, 1, "An open screen reloads on the timer.")
+        let background = try await loadsWhileOpen(inFront: false)
+        XCTAssertEqual(background, 1, "In the background only the first load runs.")
+    }
+
+    /// Feed cards hold links that are already signed. A card left on screen (the feed, a friend's
+    /// profile) gets new ones for the same photos, and everything else about it stays.
+    func testOpenFeedCardsGetNewlySignedLinks() async throws {
+        let stopPhoto = "\(uid)/\(nightId)/\(stopA)/a.jpg"
+        let loose = "\(uid)/\(nightId)/loose.jpg"
+        var token = "t1"
+        StubNetwork.start { rq in
+            guard rq.url?.path == "/storage/v1/object/sign/night-photos" else { return (404, "{}") }
+            return (200, Self.signReply(rq, bucket: "night-photos").replacingOccurrences(of: "token=t", with: "token=\(token)"))
+        }
+        var clock = Date()
+        SupabaseAPI.shared.signedURLNow = { clock }
+        func link(_ path: String, _ token: String) -> String {
+            signedURL("night-photos", path).replacingOccurrences(of: "token=t", with: "token=\(token)")
+        }
+        let first = await SupabaseAPI.shared.resolveNightPhotoURLs([stopPhoto, loose])
+        var post = FeedPost(id: nightId, who: "riley", initials: "R", when: "2h", title: "Out", person: "",
+                            score: 8,
+                            stops: [FeedStop(name: "Bar A", category: .drinks, subtype: nil, highlight: false,
+                                             repeatCount: 1, photoURLs: [try XCTUnwrap(first[stopPhoto])])],
+                            photoURLs: [try XCTUnwrap(first[loose])], rankContext: "", comments: 3)
+        post.likes = 2
+        let model = FriendProfileModel(ref: FriendRef(id: stopB, username: "riley"))
+        model.posts = [post]
+
+        token = "t2"
+        clock = clock.addingTimeInterval(40 * 60)
+        await model.resignPhotos()
+
+        let shown = try XCTUnwrap(model.posts.first)
+        XCTAssertEqual(shown.stops.first?.photoURLs, [link(stopPhoto, "t2")])
+        XCTAssertEqual(shown.photoURLs, [link(loose, "t2")])
+        XCTAssertEqual(shown.likes, 2)
+        XCTAssertEqual(shown.comments, 3)
+
+        // Signing fails once those links have run out too: the cards keep what they have.
+        StubNetwork.start { _ in (503, "{}") }
+        clock = clock.addingTimeInterval(61 * 60)
+        await model.resignPhotos()
+        XCTAssertEqual(model.posts.first?.photoURLs, [link(loose, "t2")])
     }
 
     func testNoServerNightsCountsAsFullyLoaded() async {

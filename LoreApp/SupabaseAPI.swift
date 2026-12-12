@@ -2007,7 +2007,9 @@ final class SupabaseAPI {
             signedCacheLock.withLock {
                 let cutoff = signedURLNow()
                 signedCache = signedCache.filter { $0.value.expires > cutoff }
-                for (p, url) in fresh { signedCache[cacheKey(p)] = (url, expires) }
+                // A path that came back without a link is dropped too, or its old link would
+                // return as `stillWorking` the next time signing fails.
+                for p in chunk { signedCache[cacheKey(p)] = fresh[p].map { (url: $0, expires: expires) } }
             }
         }
         var out: [String: String] = [:]

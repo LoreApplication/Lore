@@ -270,15 +270,7 @@ struct ProfileView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .lineLimit(1).fixedSize()
                     .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
-                Button(action: { withAnimation { dismissGetStarted() } }) {
-                    Text("Hide")
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-                        .lineLimit(1).fixedSize()
-                        .padding(.vertical, Theme.spaceXS)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Hide get started")
+                GetStartedHideButton { withAnimation { dismissGetStarted() } }
             }
             ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                 GetStartedRow(step: step)
@@ -458,6 +450,24 @@ private enum GetStartedStore {
     static func markDismissed() {
         guard let key else { return }
         UserDefaults.standard.set(true, forKey: key)
+    }
+}
+
+/// "Hide" on the Get started card: caption text, with a tap area at least 44 x 44pt. The word
+/// stays on the card's trailing edge; the extra width is to its left.
+struct GetStartedHideButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Hide")
+                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                .lineLimit(1).fixedSize()
+                .padding(.vertical, Theme.spaceXS)
+                .minTapTarget(alignment: .trailing)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hide get started")
     }
 }
 

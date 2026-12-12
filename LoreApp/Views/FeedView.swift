@@ -269,6 +269,15 @@ struct FeedView: View {
     /// Find Friends all come through here.
     @MainActor
     private func loadFirstPage() async {
+        #if DEBUG
+        // PR screenshots only: made-up nights, with no session and no network.
+        if let demo = ScreenshotHarness.feedPosts {
+            posts = demo
+            followedIds = demo.compactMap(\.ownerId)
+            isLoading = false
+            return
+        }
+        #endif
         let api = SupabaseAPI.shared
         guard api.isLoggedIn else {
             // No stored session. RootView only shows while signed in, so this shouldn't
@@ -612,11 +621,8 @@ struct FeedPostCard: View {
             // You were tagged: rank the night as your own, then compare ranks.
             if let source = taggedSourceId {
                 let ranked = RankedCopies.copy(of: source) != nil
-                Button {
+                TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
-                } label: {
-                    Text(ranked ? "Compare your ranks →" : "You were there. Rank it too →")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                 }
                 .padding(.top, Theme.spaceMD)
             }

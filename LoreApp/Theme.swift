@@ -29,6 +29,10 @@ enum Theme {
     // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     static let accentWash = adaptive(Palette.accentWash)
 
+    // Destructive text (the Discard button). The light value is 5.7:1 on `background` (iOS's
+    // systemRed was 3.1:1 there); the dark value is 6.8:1 on dark `background`.
+    static let destructive = adaptive(0xB3261E, 0xFF6B61)
+
     // Loved / Fine / Meh. Not used for buttons or links.
     static let loved = adaptive(Palette.loved)
     static let fine = adaptive(Palette.fine)

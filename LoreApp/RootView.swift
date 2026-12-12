@@ -698,6 +698,8 @@ struct RootView: View {
     @State private var profileScroll: ProfileScrollRequest? = nil
     /// Want to try or Settings, from the header's buttons on Profile.
     @State private var profileSheet: ProfileHeaderSheet? = nil
+    /// Follow requests waiting, as Profile last loaded them: the dot on the gear.
+    @State private var followRequests = 0
     /// "Log a night with <name> →" on a friend's empty profile.
     @ObservedObject private var logWith = LogNightWithRouter.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -713,7 +715,7 @@ struct RootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 })
+                HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests)
                 if let message = model.syncMessage {
                     SyncBanner(message: message) { model.syncMessage = nil }
                 }
@@ -730,7 +732,8 @@ struct RootView: View {
                         case .profile:
                             ProfileView(model: model, auth: auth, profileTab: $profileTab,
                                         scrollRequest: $profileScroll, headerSheet: $profileSheet,
-                                        onLogLastNight: logLastNight)
+                                        onLogLastNight: logLastNight,
+                                        onFollowRequests: { followRequests = $0 })
                         }
                     }
                 }
@@ -1126,6 +1129,8 @@ struct HeaderView: View {
     let tab: AppTab
     /// Profile's header buttons: Want to try (bookmark) and Settings (gear).
     var onProfileSheet: (ProfileHeaderSheet) -> Void = { _ in }
+    /// Follow requests waiting: a dot on the gear while there are any.
+    var followRequests: Int = 0
     var subtitle: String {
         switch tab {
         case .feed: return "What your friends are up to"
@@ -1145,7 +1150,8 @@ struct HeaderView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .profile {
                 HeaderCircleButton(symbol: "bookmark", label: "Want to try") { onProfileSheet(.wantToTry) }
-                HeaderCircleButton(symbol: "gearshape", label: "Settings") { onProfileSheet(.settings) }
+                HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
+                                   dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

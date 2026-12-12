@@ -349,12 +349,14 @@ final class AuthModel: ObservableObject {
 }
 
 /// What a password-reset link carries. Supabase adds a one-time `code` to the Universal Link's
-/// query, or an error to the query and fragment. The code is only good with the verifier this
-/// phone kept (PKCE), so it is safe in a URL.
+/// query, or an error to the query and fragment. The code is only good with the verifier of
+/// whoever asked for the reset (PKCE). For a reset asked for here, that never leaves this phone
+/// until the code is swapped.
 ///
 /// `lore://reset-password?code=…` is read too: it is the "Open Lore" button on the web page that
 /// shows when iOS didn't open the app itself (docs/password-reset.md). Another app could catch
-/// that link, but has no verifier to use the code with.
+/// that link, but can't use the code of a reset Lore asked for: it has no verifier. (A code from
+/// a reset that other app asked for itself is the risk left; see "What's still possible" there.)
 ///
 /// A link carrying tokens is never used, whatever its scheme: those are what another app could
 /// steal, or what somebody could send to get this phone into their account.

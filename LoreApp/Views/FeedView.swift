@@ -616,7 +616,9 @@ struct FeedPostCard: View {
                     }
                 }
             }
-            .padding(.top, 11)
+            // Accessibility sizes give the title's last line more room above the stop line: its
+            // frame reached about 9 pt into the stop line (#169 preview, testFeedCardStopLine169).
+            .padding(.top, actionsBelow ? 22 : 11)
 
             // You were tagged: rank the night as your own, then compare ranks.
             if let source = taggedSourceId {

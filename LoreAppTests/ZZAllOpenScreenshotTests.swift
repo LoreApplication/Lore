@@ -108,6 +108,11 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
             window.frame = CGRect(x: 0, y: 0, width: 393, height: v.height)
             window.overrideUserInterfaceStyle = v.style
+            // Sheets don't inherit the SwiftUI environment above, so set XL text on the window's
+            // traits too (AX3 is accessibilityExtraLarge): presented screens then draw at XL.
+            if v.size.isAccessibilitySize {
+                window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+            }
             window.rootViewController = host
             window.makeKeyAndVisible()
             host.view.frame = window.bounds

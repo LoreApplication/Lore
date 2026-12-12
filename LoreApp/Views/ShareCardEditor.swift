@@ -570,7 +570,7 @@ struct ShareCardEditor: View {
                     status = Self.privateNightNotSaved
                 }
             } catch {
-                status = error.localizedDescription
+                status = plainMessage(error, fallback: "Couldn't save the card to your night. Try again.")
             }
             saving = false
         }

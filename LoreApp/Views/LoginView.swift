@@ -35,10 +35,8 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if mode == .signUp {
@@ -54,25 +52,22 @@ struct LoginView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username, singleLine: true)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
+                            AppTextField(placeholder: "yourname", text: $username, singleLine: true, input: .username)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Phone (optional)")
-                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true)
-                                .keyboardType(.phonePad)
+                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true, input: .phone)
                         }.padding(.bottom, 14)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Password")
+                        // Same box, outline and text size as the email field above it.
                         SecureField("", text: $password)
-                            .font(Theme.body)
-                            .padding(Theme.spaceMD)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                            // The field has no title of its own, so VoiceOver read it with no name.
+                            .accessibilityLabel("Password")
+                            .modifier(AppFieldBox())
                     }.padding(.bottom, Theme.spaceSM)
 
                     if mode == .signIn {
@@ -204,10 +199,8 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if let error = error {
@@ -295,10 +288,9 @@ struct SetNewPasswordView: View {
             FieldLabel(label: label)
             SecureField("At least 6 characters", text: text)
                 .textContentType(.newPassword)
-                .font(Theme.body)
-                .padding(Theme.spaceMD)
-                .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                // VoiceOver names the field by its visible label, not by the placeholder.
+                .accessibilityLabel(label)
+                .modifier(AppFieldBox())
         }.padding(.bottom, 14)
     }
 

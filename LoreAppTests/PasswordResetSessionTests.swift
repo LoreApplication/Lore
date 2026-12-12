@@ -7,8 +7,10 @@ import XCTest
 @MainActor
 final class PasswordResetSessionTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
+    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username",
+                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
     private var saved: [String: Any] = [:]
+    private var realVisits: VisitMonitoring!
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let resetUid = "44444444-4444-4444-8444-444444444444"
     private let link = URL(string: "lore://reset-password#access_token=recovery-access&expires_in=3600&refresh_token=recovery-refresh&type=recovery")!
@@ -19,12 +21,20 @@ final class PasswordResetSessionTests: XCTestCase {
         UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
         UserDefaults.standard.set(uid, forKey: "sb.uid")
         UserDefaults.standard.set("tester", forKey: "sb.username")
+        UserDefaults.standard.removeObject(forKey: "push.deviceToken")
+        RankedCopies.removeAll()
+        LocationManager.shared.clearPending()
         SupabaseAPI.shared.discardPasswordRecovery()
+        // A sign-in starts visit detection: keep Core Location out of these tests.
+        realVisits = LocationManager.shared.visits
+        LocationManager.shared.visits = FakeVisitMonitor()
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
         SupabaseAPI.shared.discardPasswordRecovery()
+        LocationManager.shared.visits = realVisits
+        LocationManager.shared.clearPending()
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
             else { UserDefaults.standard.removeObject(forKey: k) }
@@ -44,6 +54,41 @@ final class PasswordResetSessionTests: XCTestCase {
 
     private func requests(_ prefix: String) -> [StubNetwork.Seen] {
         StubNetwork.requests.filter { $0.path.hasPrefix(prefix) }
+    }
+
+    /// What this phone keeps for the signed-in account: a "Rank it too" copy and a detected
+    /// visit waiting for the morning debrief.
+    private func seedThisPhonesAccountData() {
+        RankedCopies.record(source: "source-1", copy: "copy-1")
+        LocationManager.shared.savePending(PendingVisit(placeName: "Signed-in account's bar", area: nil,
+                                                        arrivalISO: "2026-12-10", arrivedAt: Date()))
+        XCTAssertFalse(RankedCopies.all.isEmpty)
+        XCTAssertNotNil(LocationManager.shared.pendingVisit)
+    }
+
+    private func assertThisPhonesAccountDataCleared(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(RankedCopies.all.isEmpty, "the last account's Rank it too copies", file: file, line: line)
+        XCTAssertNil(LocationManager.shared.pendingVisit, "the last account's pending visit", file: file, line: line)
+        XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"), file: file, line: line)
+    }
+
+    /// A stub server: the reset link's user is `resetUser`, and the username lookup after the
+    /// new password answers `usersStatus`.
+    private func stubReset(resetUser: String, usersStatus: Int = 200, username: String = "other") {
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path == "/auth/v1/user" { return (200, #"{"id":"\#(resetUser)"}"#) }
+            if path == "/rest/v1/users" {
+                return usersStatus == 200 ? (200, #"[{"username":"\#(username)"}]"#)
+                                          : (usersStatus, #"{"message":"upstream error"}"#)
+            }
+            return (201, "")
+        }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition() && Date() < deadline { try? await Task.sleep(nanoseconds: 10_000_000) }
     }
 
     /// Regression: the failed link used to clear the stored session while `isLoggedIn` stayed true.
@@ -147,6 +192,7 @@ final class PasswordResetSessionTests: XCTestCase {
             return (201, "")
         }
         let auth = AuthModel()
+        seedThisPhonesAccountData()
         await auth.handlePasswordResetLink(link)
 
         let message = await auth.setNewPassword("new-password")
@@ -155,5 +201,79 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(auth.isLoggedIn)
         XCTAssertEqual(auth.currentUsername, "")
+        // BB-11: back on the login screen, nothing of the signed-in account is left behind.
+        assertThisPhonesAccountDataCleared()
+    }
+
+    /// BB-11, the same failure when the link was for the signed-in account itself: the stored
+    /// session is gone, so the device token is removed with the old one.
+    func testSignInFailingAfterResettingTheSameAccountSignsOutFully() async {
+        stubReset(resetUser: uid, usersStatus: 500)
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        let auth = AuthModel()
+        seedThisPhonesAccountData()
+        await auth.handlePasswordResetLink(link)
+
+        let message = await auth.setNewPassword("new-password")
+
+        XCTAssertNotNil(message)
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
+        XCTAssertFalse(auth.isLoggedIn)
+        assertThisPhonesAccountDataCleared()
+        XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
+        await waitUntil { !self.requests("/rest/v1/device_tokens").isEmpty }
+        XCTAssertEqual(requests("/rest/v1/device_tokens").map(\.auth), ["Bearer old-access"],
+                       "This phone's push token is removed for the account that was signed in.")
+    }
+
+    /// BB-11: signed in as one account, a reset link for another account and a new password
+    /// switched the session to it, but kept the first account's cached data, push token and
+    /// on-screen nights (RootView wasn't rebuilt, since `isLoggedIn` never changed).
+    func testResetIntoAnotherAccountCleansUpLikeLogOut() async {
+        stubReset(resetUser: resetUid)
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        let auth = AuthModel()
+        seedThisPhonesAccountData()
+        await auth.handlePasswordResetLink(link)
+
+        let message = await auth.setNewPassword("new-password")
+
+        XCTAssertNil(message)
+        XCTAssertTrue(auth.isLoggedIn)
+        XCTAssertEqual(SupabaseAPI.shared.userId, resetUid)
+        XCTAssertEqual(auth.currentUsername, "other")
+        assertThisPhonesAccountDataCleared()
+        XCTAssertEqual(auth.accountSwitches, 1, "RootView is rebuilt for the new account")
+        // Push ended while the first account's session was still stored.
+        XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
+        await waitUntil { !self.requests("/rest/v1/device_tokens").isEmpty }
+        XCTAssertEqual(requests("/rest/v1/device_tokens").map(\.auth), ["Bearer old-access"])
+    }
+
+    /// A reset link for the account that is signed in only changes its password: nothing on
+    /// this phone is cleared and the app isn't rebuilt.
+    func testResetOfTheSignedInAccountKeepsItsData() async {
+        stubReset(resetUser: uid, username: "tester")
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        let auth = AuthModel()
+        seedThisPhonesAccountData()
+        await auth.handlePasswordResetLink(link)
+
+        let message = await auth.setNewPassword("new-password")
+
+        XCTAssertNil(message)
+        XCTAssertTrue(auth.isLoggedIn)
+        XCTAssertEqual(SupabaseAPI.shared.userId, uid)
+        XCTAssertEqual(RankedCopies.copy(of: "source-1"), "copy-1")
+        XCTAssertEqual(LocationManager.shared.pendingVisit?.placeName, "Signed-in account's bar")
+        XCTAssertEqual(auth.accountSwitches, 0)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "push.deviceToken"), "device-token")
+        XCTAssertTrue(requests("/rest/v1/device_tokens").isEmpty)
+    }
+
+    func testAccountSwitchRule() {
+        XCTAssertTrue(AuthModel.isAccountSwitch(wasSignedIn: true, previousUserId: uid, newUserId: resetUid))
+        XCTAssertFalse(AuthModel.isAccountSwitch(wasSignedIn: true, previousUserId: uid, newUserId: uid.uppercased()))
+        XCTAssertFalse(AuthModel.isAccountSwitch(wasSignedIn: false, previousUserId: nil, newUserId: resetUid))
     }
 }

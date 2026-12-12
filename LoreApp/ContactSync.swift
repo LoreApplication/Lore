@@ -117,6 +117,17 @@ struct ContactSync {
         }
     }
 
+    /// The contacts to offer an invite: everyone except people already on Lore and you.
+    /// A match's `matchedPhone` is the number we sent that found them; servers without
+    /// that column (before BB-16) fall back to `phone`, which match_contacts never
+    /// fills, so only your own number is left out there, as before.
+    static func invitableContacts(_ contacts: [DeviceContact], matches: [SBProfile],
+                                  myPhone: String? = nil) -> [DeviceContact] {
+        var onLore = matches.compactMap { $0.matchedPhone ?? $0.phone }
+        if let myPhone { onLore.append(myPhone) }
+        return ContactSync.contacts(contacts, notMatching: onLore)
+    }
+
     /// Produces match candidates: digits-only, last-10, and +1 E.164 forms.
     static func normalizeVariants(_ raw: String) -> [String] {
         let digits = raw.filter { $0.isNumber }

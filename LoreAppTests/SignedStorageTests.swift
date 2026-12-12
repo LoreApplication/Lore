@@ -388,6 +388,8 @@ final class SignedStorageTests: XCTestCase {
         XCTAssertEqual(card.photoStops, [sa: 0, sb: 1], "Keyed by the same signed URLs the card shows.")
         XCTAssertFalse(card.photoURLs.contains { $0.contains("/object/public/") },
                        "Nothing on the card loads by public URL.")
+        XCTAssertEqual(card.dateLabel, formatShareCardDate(ev.date))
+        XCTAssertTrue(card.dateLabel.contains("2026"), "A shared card says which year.")
     }
 
     func testFetchNightPhotosIsSigned() async {
@@ -602,7 +604,7 @@ final class SignedStorageTests: XCTestCase {
             _ = try await SupabaseAPI.shared.saveNightCard(Data([1]), nightId: nightId)
             XCTFail("Expected the save to fail")
         } catch {
-            XCTAssertEqual(error.localizedDescription, SupabaseAPI.cardNotLinked)
+            XCTAssertEqual(error.localizedDescription, SupabaseAPI.cardNotSavedMessage)
         }
         let uploaded = try XCTUnwrap(cardUploads.first?.path)
             .replacingOccurrences(of: "/storage/v1/object/night-cards/", with: "")
@@ -647,12 +649,15 @@ final class SignedStorageTests: XCTestCase {
             _ = try await SupabaseAPI.shared.saveNightCard(Data([1]), nightId: nightId)
             XCTFail("Expected the save to fail")
         } catch {
-            XCTAssertEqual(error.localizedDescription, SupabaseAPI.cardNightNotOnServer)
+            XCTAssertEqual(error.localizedDescription, SupabaseAPI.cardNotSavedMessage)
         }
+        // A phone-only night can't reach the server later, so it isn't told to try again.
         do {
             _ = try await SupabaseAPI.shared.saveNightCard(Data([1]), nightId: "id1001")
             XCTFail("Expected the save to fail")
-        } catch {}
+        } catch {
+            XCTAssertEqual(error.localizedDescription, SupabaseAPI.cardNightNotOnServer)
+        }
         XCTAssertTrue(cardUploads.isEmpty)
     }
 

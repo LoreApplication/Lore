@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 let TASTE_TAG_OPTIONS = [
     "Natural wine", "Dive bars", "Omakase", "Rooftops", "Live music", "Hole-in-the-wall",
@@ -19,6 +20,18 @@ final class ProfileModel: ObservableObject {
     /// bio and tags with the blank fields.
     static let notLoadedMessage =
         "Your profile hasn't loaded yet, so saving now could erase it. Check your connection, then close this and open it again."
+
+    /// What Save shows when the profile write failed. Pure, so it can be tested.
+    nonisolated static func saveErrorMessage(_ error: Error) -> String {
+        plainMessage(error, fallback: "Couldn't save your profile. Try again.")
+    }
+
+    /// What the photo picker shows when the new avatar didn't save. A Storage refusal keeps its
+    /// own plain sentence (`StorageUploadError`); anything else goes through `plainMessage`.
+    nonisolated static func avatarErrorMessage(_ error: Error) -> String {
+        if let e = error as? StorageUploadError { return e.localizedDescription }
+        return plainMessage(error, fallback: "Couldn't change your photo. Try again.")
+    }
 
     /// Tries again on the next call when it fails (offline, a timeout), instead of leaving blanks
     /// that a Save would write over the real profile.
@@ -47,7 +60,7 @@ final class ProfileModel: ObservableObject {
                 avatarUrl: avatarUrl
             )
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return Self.saveErrorMessage(error) }
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {
@@ -62,6 +75,23 @@ final class ProfileModel: ObservableObject {
             let url = try await SupabaseAPI.shared.uploadAvatar(data)
             avatarUrl = url
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return Self.avatarErrorMessage(error) }
+    }
+}
+
+/// The badges on your own Profile. Each load asks the server to recount (cheap and
+/// idempotent), then reads live progress. A failed read keeps what is already showing.
+@MainActor
+final class ProfileBadgesModel: ObservableObject {
+    /// Launch kinds with a tier, highest first. Empty hides the section.
+    @Published private(set) var earned: [BadgeProgress] = []
+
+    func load() async {
+        let api = SupabaseAPI.shared
+        guard api.isLoggedIn else { return }
+        // A failed recount still leaves progress readable: it is computed live.
+        _ = try? await api.refreshMyBadges()
+        guard let rows = try? await api.fetchMyBadgeProgress() else { return }
+        earned = BadgeShelf.earned(rows)
     }
 }

@@ -3,19 +3,19 @@ import LoreCore
 
 struct RankStepView: View {
     @Binding var flow: FlowState
-    /// Lore accounts tagged in the add flow, staged on the night as it commits.
-    let tags: TagDraft
     @ObservedObject var model: AppModel
     /// Shows a close button. Nothing is saved until ranking finishes, so closing loses nothing.
     var onClose: (() -> Void)? = nil
-    @StateObject private var session: RankSession
+    /// Made by the add flow (which keeps it) only once the library has loaded, so the night is
+    /// ranked against every night you have (`AppModel.newNightRankSession`).
+    @ObservedObject private var session: RankSession
 
-    init(flow: Binding<FlowState>, tags: TagDraft, model: AppModel, onClose: (() -> Void)? = nil) {
+    init(flow: Binding<FlowState>, session: RankSession, model: AppModel,
+         onClose: (() -> Void)? = nil) {
         _flow = flow
-        self.tags = tags
         self.model = model
         self.onClose = onClose
-        _session = StateObject(wrappedValue: RankSession(flow: flow.wrappedValue, db: model.db))
+        _session = ObservedObject(wrappedValue: session)
     }
 
     var body: some View {
@@ -59,7 +59,6 @@ struct RankStepView: View {
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
             if finished, let result = session.result {
-                stageTags()
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
                 stageStopPhotos()
                 model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
@@ -68,17 +67,6 @@ struct RankStepView: View {
                 flow.phase = "reveal"
             }
         }
-    }
-
-    /// Puts the add flow's tags on the night before it commits: on the local
-    /// night (inside `session.work`, which commit makes the app's db), and in
-    /// the queue `syncNight` inserts from once the night is on the server.
-    private func stageTags() {
-        guard !tags.isEmpty else { return }
-        let nightId = session.eveningId
-        let staged = tags.resolve(drafts: flow.stops, nightId: nightId, in: session.work)
-        session.work.nightTags[nightId] = staged.local
-        NightTagQueue.shared.stage(staged.pending, nightId: nightId)
     }
 
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
@@ -105,6 +93,46 @@ struct RankStepView: View {
             }
         }
         if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+    }
+}
+
+/// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked
+/// against all of them, so it waits here: a spinner while they load, Try again if loading failed.
+/// Same header as the rank step, so the screen settles into ranking without a jump.
+struct RankWaitView: View {
+    let gate: RankStepGate
+    let onRetry: () -> Void
+    /// Back to the night's details (kept as they were).
+    var onBack: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: "How did it stack up?",
+                       sub: gate == .loading ? "Loading your nights…" : nil,
+                       onBack: onBack, onClose: onClose)
+            ScrollView {
+                switch gate {
+                case .loading:
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                        .accessibilityLabel("Loading your nights")
+                case .failed:
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        Text("Couldn't load your nights. A new night is ranked against them, so check your connection and try again.")
+                            .font(Theme.caption).foregroundColor(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(action: onRetry) {
+                            Text("Try again")
+                                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                case .rank:
+                    // Only for the moment before the session is made: the header alone.
+                    EmptyView()
+                }
+            }
+        }
     }
 }
 
@@ -588,6 +616,10 @@ struct RevealStepView: View {
             .opacity(popped || reduceMotion ? 1 : 0)
             .accessibilityElement(children: .combine)
 
+            // First night ever, and every night until scores unlock (design/v3 First5Reveal).
+            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
+                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
+            }
             if let climb = result.climb { climbCard(climb) }
         }
         .padding(.top, Theme.spaceXL)
@@ -616,6 +648,54 @@ struct RevealStepView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+
+    /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
+    /// The title and the count share a row when the title fits on one line; otherwise (large
+    /// text) the count goes under the title, so the title keeps the card's full width.
+    private func unlockCard(_ progress: ScoreUnlockProgress) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                    unlockTitle(progress).fixedSize()
+                    Spacer(minLength: Theme.spaceSM)
+                    unlockCount(progress)
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    unlockTitle(progress)
+                    unlockCount(progress)
+                }
+            }
+            ProgressDots(done: progress.done, total: progress.threshold)
+                .accessibilityHidden(true)
+            Text(progress.explanation)
+                .font(Theme.caption).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceLG)
+        .background(Theme.accentWash)
+        .cornerRadius(Theme.radiusLG)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func unlockTitle(_ progress: ScoreUnlockProgress) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            Image(systemName: "lock").font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            Text(progress.title)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func unlockCount(_ progress: ScoreUnlockProgress) -> some View {
+        Text(progress.countLabel)
+            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+            .monospacedDigit()
+            // One line at its own width, never cut short ("4 of 10" is short at any text size).
+            .fixedSize()
     }
 
     private func climbCard(_ climb: RevealClimb) -> some View {

@@ -1664,6 +1664,24 @@ final class SupabaseAPI {
         }
     }
 
+    // MARK: Overlapping nights (behind `FeatureFlags.overlappingNights`)
+
+    /// Calls one of the overlapping-nights functions (`add_stop_to_my_night`,
+    /// `fetch_shared_night`). Throws `Err.isMissingFunction` until their migration is applied.
+    func overlapRPC(_ name: String, body: [String: Any]) async throws -> Data {
+        try await call("/rest/v1/rpc/\(name)", method: "POST", body: body)
+    }
+
+    /// Who was at which stop: `night_tags` rows with `stop_id` set, one per person per stop
+    /// (`sortOrder` is the stop's place in the night). Someone with any stop-level tag on a night
+    /// was at only those stops. Returns a line to show when they didn't reach the server.
+    func addStopTags(_ tags: [(userId: String, sortOrder: Int)], nightId: String) async -> String? {
+        guard !tags.isEmpty else { return nil }
+        guard let uid = userId else { return nightTagsFailedMessage(count: tags.count, reason: "Not signed in.") }
+        return await insertNightTags(tags.map { PendingNightTag(taggedUserId: $0.userId, stopIndex: $0.sortOrder) },
+                                     nightId: nightId, taggedBy: uid)
+    }
+
     /// Everyone who ranked a shared night: the owner's row and each tagged friend's linked copy.
     /// Pass the original night's id. Empty for local-only ids.
     func compareNight(nightId: String) async throws -> [SBCompareRow] {

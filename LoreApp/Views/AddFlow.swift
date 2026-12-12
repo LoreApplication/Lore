@@ -78,7 +78,14 @@ struct AddFlowView: View {
                                 },
                                 onSkip: finish,
                                 nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker)
+                                tokenMaker: tokenMaker,
+                                stops: StopPeopleDraft.from(flow.stops),
+                                onStopPeople: { plan, icons in
+                                    guard let id = flow.result?.nightId else { return }
+                                    let stops = StopPeopleDraft.from(flow.stops)
+                                    model.setStopPeople(nightId: id, writes: stopPeopleWrites(plan, icons: icons,
+                                                                                              sortOrders: stops.map(\.id)))
+                                })
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker, onDone: finish)
@@ -313,6 +320,16 @@ struct WhoWasThereView: View {
     var nightTitle: String = ""
     /// Makes claim tokens for the night these people are being added to.
     let tokenMaker: PendingTokenMaker
+    /// The night's stops in night order, for "Not everyone at every stop?" (overlapping nights).
+    var stops: [StopPeopleDraft] = []
+    /// `FeatureFlags.overlappingNights` unless a screenshot passes its own.
+    var overlapOn: Bool = FeatureFlags.overlappingNights
+    /// Who was at each stop, called on Save when the per-stop rows say more than the whole night.
+    var onStopPeople: (StopPeoplePlan, [WhoIcon]) -> Void = { _, _ in }
+
+    /// Who was at each stop. Starts with everyone everywhere.
+    @State private var stopPlan: StopPeoplePlan
+    @State private var perStopOpen: Bool
 
     /// People you follow, for search suggestions and Follow states.
     @State private var friends: [SBFriend] = []
@@ -352,7 +369,10 @@ struct WhoWasThereView: View {
          nightTitle: String = "",
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
-         friends: [SBFriend] = [], openSheet: AddPersonStart? = nil) {
+         friends: [SBFriend] = [], openSheet: AddPersonStart? = nil,
+         stops: [StopPeopleDraft] = [], overlapOn: Bool = FeatureFlags.overlappingNights,
+         stopPlan: StopPeoplePlan? = nil, perStopOpen: Bool = false,
+         onStopPeople: @escaping (StopPeoplePlan, [WhoIcon]) -> Void = { _, _ in }) {
         _person = person
         _tagged = tagged
         self.onSave = onSave
@@ -365,7 +385,15 @@ struct WhoWasThereView: View {
         _pendingPeople = State(initialValue: byKey)
         _friends = State(initialValue: friends)
         _addSheet = State(initialValue: openSheet)
+        self.stops = stops
+        self.overlapOn = overlapOn
+        self.onStopPeople = onStopPeople
+        _stopPlan = State(initialValue: stopPlan ?? StopPeoplePlan(everyone: [], stopCount: stops.count))
+        _perStopOpen = State(initialValue: perStopOpen)
     }
+
+    /// Every face on the night, as the icon row shows them.
+    private var icons: [WhoIcon] { people.icons(invited: state.invitedKeys) }
 
     /// Everyone on the night, read from the typed person and the tags.
     private var people: WhoPeople { WhoPeople(person: person, tagged: tagged) }
@@ -395,11 +423,16 @@ struct WhoWasThereView: View {
                     StepHeader(title: "Who was there?",
                                sub: "Add friends on Lore, or anyone else: they get this night when they join. Optional.")
 
-                    WhoIconRow(icons: people.icons(invited: state.invitedKeys), onRemove: remove) {
+                    WhoIconRow(icons: icons, onRemove: remove) {
                         Button { picking = true } label: { Label("Search friends", systemImage: "magnifyingglass") }
                         Button { pickingContacts = true } label: { Label("From contacts", systemImage: "person.crop.circle") }
                         Button { addSheet = .name } label: { Label("Add by name", systemImage: "character.cursor.ibeam") }
                         Button { addSheet = .phone } label: { Label("Add by phone number", systemImage: "phone") }
+                    }
+
+                    // Overlapping nights (flag off): one quiet link, then each stop's faces.
+                    if OverlapUI.offersPerStopPeople(stopCount: stops.count, flag: overlapOn) {
+                        StopPeopleSection(stops: stops, icons: icons, plan: $stopPlan, expanded: $perStopOpen)
                     }
 
                     followSection
@@ -439,7 +472,11 @@ struct WhoWasThereView: View {
             let next = WhoPeople.person(person, retaggedFrom: old, to: new)
             if next != person { person = next }
         }
-        .onAppear { canText = MessageComposer.canSendText }
+        .onAppear {
+            canText = MessageComposer.canSendText
+            syncStopPlan()
+        }
+        .onChange(of: icons.map(\.id)) { _, _ in syncStopPlan() }
         .task {
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
             if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
@@ -639,7 +676,18 @@ struct WhoWasThereView: View {
                 _ = await maker.token(for: person)
             }
         }
+        if OverlapUI.offersPerStopPeople(stopCount: stops.count, flag: overlapOn), perStopOpen {
+            syncStopPlan()
+            if !stopPlan.isEveryoneEverywhere { onStopPeople(stopPlan, icons) }
+        }
         onSave(resolvedPerson(typed: p.person, taggedNames: tagged.map(\.shownName)), tagged, invitees)
+    }
+
+    /// Keeps the per-stop rows' people in step with the night's: someone added is at every stop.
+    private func syncStopPlan() {
+        guard OverlapUI.offersPerStopPeople(stopCount: stops.count, flag: overlapOn) else { return }
+        let ids = icons.map(\.id)
+        if stopPlan.everyone != ids { stopPlan.setEveryone(ids) }
     }
 
     /// Nobody is saved, so any claim rows made here are taken back.

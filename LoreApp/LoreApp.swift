@@ -64,7 +64,7 @@ struct LoreApp: App {
             )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("It's in your feed. Rank it too when you're ready.")
+                Text(OverlapUI.claimedNightMessage())
             }
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
@@ -139,6 +139,8 @@ struct LoreApp: App {
 ///   ask a friend are behind `FeatureFlags`, off).
 /// - `who-qr`: the QR code of an invite link with a claim token (behind `FeatureFlags.inviteQRCode`).
 /// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev".
+/// - `overlap-…`: overlapping nights (behind `FeatureFlags.overlappingNights`, drawn as if on), on
+///   fakes: see `OverlapShots.screens`.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -269,6 +271,8 @@ struct ScreenshotHarness: View {
             case "who-invite-batch":
                 BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {})
                     .padding(18)
+            case let name where name.hasPrefix("overlap-"):
+                OverlapShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -384,6 +388,129 @@ struct ScreenshotHarness: View {
                 glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
                                        y: (size.height - glyph.size.height) / 2))
             }
+        }
+    }
+}
+
+/// Overlapping nights' screens for PR screenshots, on `FakeOverlapService` and `OverlapDemo`'s
+/// made-up nights: no network, no account. Drawn with the feature on, whatever the flag says.
+enum OverlapShots {
+    static let screens = [
+        "overlap-log", "overlap-log-open", "overlap-friend-night", "overlap-private-place",
+        "overlap-shared-simple", "overlap-shared-diverging", "overlap-night-map", "overlap-two-groups",
+        "overlap-two-groups-theirs", "overlap-card", "overlap-morning",
+    ]
+
+    static let sam = SBFriend(id: OverlapDemo.sam, username: "sam.k", displayName: "Sam", avatarUrl: nil)
+    static let ben = SBFriend(id: OverlapDemo.ben, username: "ben", displayName: "Ben", avatarUrl: nil)
+    static let maya = SBFriend(id: OverlapDemo.maya, username: "maya", displayName: "Maya", avatarUrl: nil)
+
+    /// Bar Pisellino, Le Bain, Pacha.
+    static let stops = [StopPeopleDraft(id: 0, name: "Bar Pisellino", timeMinutes: 22 * 60 + 40),
+                        StopPeopleDraft(id: 1, name: "Le Bain", timeMinutes: 23 * 60 + 30),
+                        StopPeopleDraft(id: 2, name: "Pacha", timeMinutes: 75)]
+
+    /// The mockup: Maya not at Bar Pisellino; Ben left before Le Bain; at Pacha Sam left, Maya joined.
+    static var plan: StopPeoplePlan {
+        let ids = [sam, ben, maya].map { WhoIcon(lore: $0).id }
+        var plan = StopPeoplePlan(everyone: ids, stopCount: 3)
+        plan.toggle(ids[2], at: 0)
+        plan.left(ids[1], at: 1)
+        plan.left(ids[0], at: 2)
+        plan.joined(ids[2], at: 2)
+        return plan
+    }
+
+    static func service() -> FakeOverlapService {
+        FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
+                                    OverlapDemo.diverging, OverlapDemo.together])
+    }
+}
+
+/// One overlapping-nights screen by name (`OverlapShots.screens`).
+struct OverlapShotScreen: View {
+    let name: String
+    @State private var person = ""
+    @State private var tagged = [OverlapShots.sam, OverlapShots.ben, OverlapShots.maya]
+    @StateObject private var morning = MorningSuggestionsModel(service: OverlapShots.service(),
+                                                               preloaded: [OverlapDemo.suggestion])
+
+    private var me: String { OverlapDemo.me }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "overlap-log", "overlap-log-open":
+            WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Pisellino, then Pacha", friends: tagged,
+                            stops: OverlapShots.stops, overlapOn: true,
+                            stopPlan: name.hasPrefix("overlap-log-open") ? OverlapShots.plan : nil,
+                            perStopOpen: name.hasPrefix("overlap-log-open"))
+                .padding(18)
+        case "overlap-friend-night":
+            AddToMyNightView(model: AddToMyNightModel(sourceNightId: OverlapDemo.samsNight.nightId, ownerName: "Sam",
+                                                      service: OverlapShots.service(), meId: { OverlapDemo.me }))
+        case "overlap-private-place":
+            let display = OverlapDemo.kemisNight.display(for: me)
+            AddToMyNightView(model: AddToMyNightModel(sourceNightId: OverlapDemo.kemisNight.nightId, ownerName: "Kemi",
+                                                      service: OverlapShots.service(), meId: { OverlapDemo.me },
+                                                      preloaded: display),
+                             openPrivateStop: display.stops.first)
+        case "overlap-shared-simple":
+            page(OverlapDemo.together.display(for: me))
+        case "overlap-shared-diverging":
+            page(OverlapDemo.diverging.display(for: me))
+        case "overlap-night-map":
+            NightMapView(display: OverlapDemo.diverging.display(for: me), isPresented: .constant(true))
+        case "overlap-two-groups":
+            page(OverlapDemo.twoGroups.display(for: me),
+                 note: "Mom and Dad see dinner. Sam and Ben see Pacha and Joe's Pizza. Neither group sees the other's people or places.")
+        case "overlap-two-groups-theirs":
+            AddToMyNightView(model: AddToMyNightModel(sourceNightId: OverlapDemo.twoGroups.nightId, ownerName: "Riley",
+                                                      service: OverlapShots.service(), meId: { OverlapDemo.sam }))
+        case "overlap-card":
+            GroupShareCard(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-morning":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    Text("Good morning, riley").font(Theme.display).foregroundColor(Theme.text)
+                    Text("Here's last night.").font(Theme.body).foregroundColor(Theme.textSecondary)
+                    MorningSuggestionList(model: morning)
+                }
+                .padding(24)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Your night page's new part: the shared section, then the route.
+    private func page(_ display: SharedNightDisplay, note: String? = nil) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(formatDateLabel(display.date).uppercased())
+                        .font(.system(size: 11.5, weight: .bold)).tracking(1.4).foregroundColor(Theme.accent)
+                    Text(display.title).font(.system(size: 26, weight: .bold, design: .serif))
+                        .foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+                SharedNightSection(display: display)
+                OverlapRouteList(display: display)
+                if let note {
+                    Label(note, systemImage: "lock")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(Theme.spaceLG)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+                }
+            }
+            .padding(18)
         }
     }
 }

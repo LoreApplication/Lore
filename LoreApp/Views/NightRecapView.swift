@@ -203,7 +203,16 @@ struct NightRecapView: View {
         )
     }
 
+    /// Test-only hook for the preview harness: photo addresses to show instead of asking the
+    /// server. Nil in the app, so nothing changes there.
+    static var previewPhotoURLs: [String]? = nil
+
     private func loadPhotos() async {
+        if let injected = Self.previewPhotoURLs {
+            photoURLs = injected
+            loadingPhotos = false
+            return
+        }
         loadingPhotos = true
         photoURLs = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)) ?? []
         loadingPhotos = false

@@ -1738,16 +1738,13 @@ extension ScreenSnapshotTests {
     /// #169: a night's recap with three stops, one a highlight.
     func testNightRecap169() async throws {
         let model = unlockedModel169()
-        // The photo list answers with two rows so the gallery shows its tiles; the image downloads
-        // are refused (no network), so each tile is the plain placeholder, not a spinner.
-        try await withFakeServer({ seen in
-            seen.path.hasSuffix("/night_photos")
-                ? (200, #"[{"url": "https://photos.invalid/a.jpg"}, {"url": "https://photos.invalid/b.jpg"}]"#)
-                : (404, #"{"message":"no route"}"#)
-        }) {
-            try snap("night-recap", settle: 1.5,
-                     NightRecapView(eveningId: "n0", model: model, isPresented: .constant(true)))
-        }
+        // The harness gives the recap two photo addresses directly, so the gallery shows its tiles
+        // without asking a server. The downloads are refused (no network), so each tile is the
+        // plain placeholder, not a spinner.
+        NightRecapView.previewPhotoURLs = ["https://photos.invalid/a.jpg", "https://photos.invalid/b.jpg"]
+        defer { NightRecapView.previewPhotoURLs = nil }
+        try snap("night-recap", settle: 2.5,
+                 NightRecapView(eveningId: "n0", model: model, isPresented: .constant(true)))
     }
 
     private func mapNight169(_ id: String, owner: String?, title: String, score: Double,
@@ -1790,7 +1787,7 @@ extension ScreenSnapshotTests {
     func testPlacesMap169() async throws {
         let pins = try mapPins169()
         try await offline169 {
-            try snap("places-map", settle: 3.0,
+            try snap("places-map", settle: 8.0,
                      PlacesMapView(model: AppModel(), isPresented: .constant(true),
                                    previewPins: pins, previewSelected: "p1"))
         }

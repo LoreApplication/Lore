@@ -42,7 +42,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - `code_is_valid(code)`: anyone can call it. It returns only yes or no, never a user id, and returns false on any error.
 - `username_is_available(name)`: anyone can call it. An empty name returns false.
 - `redeem_invite(code)`: logged-in users only. It runs right after signup, finds the inviter, records the invite, and makes the new user follow the inviter. The follow goes one way only.
-- `match_contacts(phones)`: logged-in users only. Exact matches, at most 300 numbers, and numbers with fewer than 7 digits are ignored. It never returns a phone number. It still answers "is this exact number registered?", so someone with an account can check whether a number they already know uses Lore. It doesn't reveal anything else about that person.
+- `match_contacts(phones)`: logged-in users only. Exact matches, at most 300 numbers, and numbers with fewer than 7 digits are ignored. It never returns anyone's stored phone number. Since 20261211180000 (BB-16) each row also has `matched_phone`, which is the caller's own input number that matched, as they sent it, so the app can leave that contact out of the invite list. It still answers "is this exact number registered?", so someone with an account can check whether a number they already know uses Lore. It doesn't reveal anything else about that person.
 - `inviter_for_code` is deleted.
 
 **Profile insert trigger**
@@ -173,7 +173,7 @@ select count(*) from public.nights where user_id = '<B_ID>';  -- B's nights
 select count(*) from public.nights where user_id = '<C_ID>';  -- 0
 select public.can_see_night('<A_NIGHT_ID>');       -- true
 select public.can_see_night('<C_NIGHT_ID>');       -- false
-select * from public.match_contacts(array['<B_PHONE>', '123']); -- B, without phone
+select * from public.match_contacts(array['<B_PHONE>', '123']); -- B, without B's stored phone (matched_phone is the '<B_PHONE>' sent)
 select * from public.invites;                      -- ERROR: permission denied
 rollback;
 

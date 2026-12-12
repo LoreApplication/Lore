@@ -141,3 +141,21 @@ Noah wants Ben to see screenshots attached directly, with no Drive or GitHub lin
 - sheet-place-picker.png → place picker proposal
 Then also paste the same images in #design (C0CQ86CDH35) in the thread 1797107977.731599.
 - Also post mockups/lore/sheet-*.png (7 sheets: shared night, verdict, groups, feed/NYE, voice, auto-draft, later) plus audit/app-map.png into the same Ben DM thread and the #design thread, captioned as "proposal, for the decision session".
+
+## State update: Dec 12, 6:30 PM ET
+- **Merged since the table above:** #195 (nights run until 7 AM) → main 772a004. Ben's bot posts merges to #changelog.
+- **New PRs:**
+  - **#198** engagement app (draft, green at bc44686). Core: relevance feed with fallback, tiered suggested follows plus "See all", one-morning-prompt arbitration. Hint cards, were-you-out, stayed-in and the trends setting sit behind LoreCore `FeatureFlags` (OFF).
+  - **#199** [DO NOT MERGE] screenshot build for #198. Real PNGs are in git branch `preview-screens/49025697598`. Fetch it with `git fetch origin refs/heads/preview-screens/<run>:refs/remotes/origin/preview-screens/<run>`. This is how to get REAL screenshots: copy #199's snapshot test plus publish job.
+  - **#200** people as icons plus invites (draft, stacked on #183). QR and ask-a-friend flags are OFF.
+  - **#201** engagement core migration (ranked_feed, suggested_follows, who_was_there_suggestions, pg_cron refresh) for Ben to apply. Green.
+  - **#197** pending_night_tags migration for Ben to apply.
+- **On hold, no PR:** branch `claude/engagement-hints-hold` (hints, trends, nights_in, were-you-out), pending the Noah+Ben decision.
+- **In flight (agents in the old session):**
+  - overlap mockups → /home/claude/overlap-mockups
+  - overlap backend → `claude/overlap-backend`
+  - overlap app → `claude/overlap-app` (stacked on #200, flag `overlappingNights` OFF)
+  - screenshots of all open UI PRs → `claude/shots-all-open` [DO NOT MERGE]
+- **Decision session:** DECISIONS.md, audit/, mockups/lore/. Noah wants every change decided WITH Ben, simplicity first, and changes over additions. The design rule is: ask "can it be better?" several times before building.
+- **Bug for the other session (#177 XL):** the feed card's Save pill breaks as "Sa / ve" at AX sizes. Logged in #bugs.
+- **Usage:** Noah's plan hit its 5-hour limit at 4:20 PM (reset 6:30 PM). Keep parallel agents modest.

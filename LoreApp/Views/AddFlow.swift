@@ -302,6 +302,8 @@ struct WhoWasThereView: View {
     @State private var contactNote: String?
     @State private var followStates: [String: FollowState] = [:]
     @State private var followBusy: Set<String> = []
+    /// Your own number, so your own card is never offered an invite. Loaded on the first pick.
+    @State private var myPhone: String?
 
     // Invites
     @State private var inviteCode: String? = SupabaseAPI.shared.myInviteCode
@@ -476,12 +478,14 @@ struct WhoWasThereView: View {
         contactNote = nil
         Task { @MainActor in
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
+            // Find Friends leaves your own card out the same way.
+            if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
             let results: [ContactPickResult]
             do {
-                results = try await ContactPickResolver.resolve(picks, followed: friends)
+                results = try await ContactPickResolver.resolve(picks, followed: friends, myPhone: myPhone)
             } catch {
                 // Still recorded by name, and an invite to someone already on Lore does no harm.
-                results = ContactPickResolver.unmatched(picks)
+                results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
                 contactNote = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
             }
             let applied = applyingContactPicks(results.map(\.outcome), person: person, tagged: tagged)

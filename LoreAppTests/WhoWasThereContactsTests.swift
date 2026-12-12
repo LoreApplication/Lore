@@ -125,6 +125,34 @@ final class WhoWasThereContactsTests: XCTestCase {
         XCTAssertEqual(results.map(\.outcome), [.invite(name: "Jo")])
     }
 
+    // MARK: Your own card
+
+    func testYourOwnCardIsNeverOfferedAnInvite() async throws {
+        serve([:])
+        let me = PickedContact(id: "c-me", givenName: "Noa", fullName: "Noa Tester",
+                               phones: ["(555) 201-0007"])
+        let results = try await ContactPickResolver.resolve([maya, me], followed: [],
+                                                            myPhone: "+15552010007")
+        XCTAssertEqual(results.map(\.id), ["c-maya"], "your own card is left out, like Find Friends")
+        XCTAssertFalse(server.sentBatches.flatMap { $0 }.contains("5552010007"),
+                       "your own number isn't sent for matching either")
+        let applied = applyingContactPicks(results.map(\.outcome), person: "", tagged: [])
+        XCTAssertEqual(applied.person, "Maya", "and your name isn't added to the night")
+    }
+
+    func testYourCardIsFoundByAnyOfItsNumbersInAnyFormat() {
+        let me = PickedContact(id: "c-me", givenName: "Noa", phones: ["555 201 0099", "1 (555) 201-0007"])
+        XCTAssertEqual(ContactPickResolver.notMine([me, maya], myPhone: "5552010007").map(\.id), ["c-maya"])
+        XCTAssertEqual(ContactPickResolver.notMine([me, maya], myPhone: nil).map(\.id), ["c-me", "c-maya"],
+                       "no number on your profile leaves every card")
+    }
+
+    func testWhenMatchingFailsYourCardIsStillLeftOut() {
+        let me = PickedContact(id: "c-me", givenName: "Noa", phones: ["555-201-0007"])
+        let results = ContactPickResolver.unmatched([me, maya], myPhone: "+1 555 201 0007")
+        XCTAssertEqual(results.map(\.outcome), [.invite(name: "Maya")])
+    }
+
     // MARK: Servers before BB-16 (no matched_phone)
 
     func testWithoutMatchedPhoneOneCardStillGetsItsAccount() async throws {

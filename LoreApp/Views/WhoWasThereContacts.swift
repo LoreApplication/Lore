@@ -85,21 +85,32 @@ enum ContactPickResolver {
         ContactSync.normalizedPhones(of: picks.map(\.deviceContact))
     }
 
+    /// The picked cards minus your own: any card with your number on it, matched the way Find
+    /// Friends leaves your card out of its invite list (`ContactSync.invitableContacts`), so
+    /// you are never offered an invite to yourself. `match_contacts` never returns you either.
+    static func notMine(_ picks: [PickedContact], myPhone: String?) -> [PickedContact] {
+        guard let myPhone, !myPhone.trimmingCharacters(in: .whitespaces).isEmpty else { return picks }
+        let keep = Set(ContactSync.contacts(picks.map(\.deviceContact), notMatching: [myPhone]).map(\.id))
+        return picks.filter { keep.contains($0.id) }
+    }
+
     /// Matches the picked cards against Lore accounts and decides what each one becomes.
-    /// `followed` is who you can tag today (`fetchTaggableFriends`). Throws when matching
-    /// fails; the caller then adds everyone by name (`unmatched`).
-    static func resolve(_ picks: [PickedContact], followed: [SBFriend],
+    /// `followed` is who you can tag today (`fetchTaggableFriends`); your own card (`myPhone`)
+    /// is left out. Throws when matching fails; the caller then adds everyone by name
+    /// (`unmatched`).
+    static func resolve(_ picks: [PickedContact], followed: [SBFriend], myPhone: String? = nil,
                         match: Matcher = { try await SupabaseAPI.shared.matchContacts(phones: $0) })
         async throws -> [ContactPickResult] {
-        let numbers = phones(of: picks)
+        let kept = notMine(picks, myPhone: myPhone)
+        let numbers = phones(of: kept)
         let matches = numbers.isEmpty ? [] : try await match(numbers)
         let followedIds = Set(followed.map(\.id))
-        return picks.map { pick in
+        return kept.map { pick in
             // Someone you follow keeps the record their chip already shows.
-            let account = self.account(for: pick, in: matches, picks: picks).map { match in
-                followed.first { $0.id == match.id }
-                    ?? SBFriend(id: match.id, username: match.username, displayName: match.displayName,
-                                avatarUrl: match.avatarUrl)
+            let account = self.account(for: pick, in: matches, picks: kept).map { found in
+                followed.first { $0.id == found.id }
+                    ?? SBFriend(id: found.id, username: found.username, displayName: found.displayName,
+                                avatarUrl: found.avatarUrl)
             }
             return ContactPickResult(contact: pick,
                                      outcome: contactPickOutcome(name: pick.name, account: account,
@@ -107,9 +118,9 @@ enum ContactPickResolver {
         }
     }
 
-    /// Everyone added by name, with an invite offered: used when matching failed.
-    static func unmatched(_ picks: [PickedContact]) -> [ContactPickResult] {
-        picks.map { ContactPickResult(contact: $0, outcome: .invite(name: $0.name)) }
+    /// Everyone but you added by name, with an invite offered: used when matching failed.
+    static func unmatched(_ picks: [PickedContact], myPhone: String? = nil) -> [ContactPickResult] {
+        notMine(picks, myPhone: myPhone).map { ContactPickResult(contact: $0, outcome: .invite(name: $0.name)) }
     }
 
     /// The account one of this card's numbers found. `matchedPhone` is the number we sent

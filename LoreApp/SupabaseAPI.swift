@@ -412,9 +412,10 @@ struct RankingColumnsMissingError: LocalizedError {
 }
 
 /// The line shown when a new night's friend tags didn't reach the server. Pure, so it can be tested.
+/// `reason` is a plain sentence (`plainMessage`); raw server text in it shows as "Try again."
 func nightTagsFailedMessage(count: Int, reason: String) -> String {
     let who = count == 1 ? "1 tagged friend" : "\(count) tagged friends"
-    return "Your night saved, but \(who) didn't: \(reason)"
+    return "Your night saved, but \(who) didn't. \(plainReason(reason))"
 }
 
 /// The night row saved, but inserting its stops failed.
@@ -433,9 +434,11 @@ struct NightSavedStopsFailedError: LocalizedError {
 }
 
 /// The banner line when a new night saved but not all of its stops did.
+/// `reason` is a plain sentence (`plainMessage`); raw server text in it shows as "Try again."
 func nightSavedStopsMessage(saved: Int, total: Int, reason: String) -> String {
-    guard saved > 0, total > saved else { return "Your night saved, but its stops didn't: \(reason)" }
-    return "Your night saved, but \(total - saved) of its \(total) stops didn't: \(reason)"
+    let why = plainReason(reason)
+    guard saved > 0, total > saved else { return "Your night saved, but its stops didn't. \(why)" }
+    return "Your night saved, but \(total - saved) of its \(total) stops didn't. \(why)"
 }
 
 /// True when a stop insert failed because a stop with that id is already saved: Postgres
@@ -447,9 +450,10 @@ func isStopAlreadySaved(_ error: Error) -> Bool {
 }
 
 /// Edit Night changed the stops, but writing those rows failed.
+/// `reason` is a plain sentence (`plainMessage`); raw server text in it shows as "Try again."
 struct EditedStopsFailedError: LocalizedError {
     let reason: String
-    var errorDescription: String? { "Your stop changes didn't save: \(reason)" }
+    var errorDescription: String? { "Your stop changes didn't save. \(plainReason(reason))" }
 }
 
 /// Why `SupabaseAPI.deleteAccount` stopped. `errorDescription` is the sentence the confirm screen
@@ -773,6 +777,10 @@ let accountAlreadyExistsMessage =
 let unfinishedSignUpNotice =
     "Your sign-up didn't finish. Enter the same email and password and tap Sign up to finish it."
 
+/// Log in (or a new password) was accepted, but reading the account's profile afterwards failed
+/// on the server. The stored session is cleared, so the person is on the login screen again.
+let signInUnfinishedMessage = "Couldn't finish logging in. Try again."
+
 /// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
 func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
     switch availability {
@@ -810,6 +818,25 @@ func plainMessage(_ error: Error, fallback: String) -> String {
         return message
     }
     return fallback
+}
+
+/// The reason shown after a save banner's first sentence: a plain sentence as it is, anything
+/// raw (an "HTTP 503", a Postgres or Storage reply) as "Try again."
+func plainReason(_ reason: String) -> String {
+    isPlainSentence(reason) ? reason : "Try again."
+}
+
+/// The banner line for a failed write in the night-save queue (`AppModel`). Pure, so it can be tested.
+/// The app's own save sentences (rank columns missing, stops that didn't save) show as they are.
+/// Anything else is `lead` followed by `plainMessage`: "No connection. Try again." offline, a plain
+/// server sentence as is, otherwise "Try again."
+func saveFailureMessage(_ error: Error, lead: String) -> String {
+    switch error {
+    case let e as RankingColumnsMissingError: return e.localizedDescription
+    case let e as NightSavedStopsFailedError: return e.localizedDescription
+    case let e as EditedStopsFailedError: return e.localizedDescription
+    default: return "\(lead) \(plainMessage(error, fallback: "Try again."))"
+    }
 }
 
 /// False for text that is plainly the server's raw reply rather than a sentence for a person:
@@ -1402,7 +1429,10 @@ final class SupabaseAPI {
             pd = try await call("/rest/v1/users", params: ["id": "eq.\(auth.user.id)", "select": "username"])
         } catch {
             clearSession()
-            throw error
+            // Offline stays a URLError ("No connection. Try again."). The users table's own reply
+            // ("HTTP 503", a PostgREST body) is not a sentence for the login screen.
+            if error is URLError { throw error }
+            throw Err.api(signInUnfinishedMessage)
         }
         struct UsernameOnly: Codable { let username: String }
         let rows = try? decode([UsernameOnly].self, pd)
@@ -1560,7 +1590,7 @@ final class SupabaseAPI {
             do {
                 stopIds = try await stopIdsBySortOrder(nightId: nightId)
             } catch {
-                return nightTagsFailedMessage(count: tags.count, reason: error.localizedDescription)
+                return nightTagsFailedMessage(count: tags.count, reason: plainMessage(error, fallback: "Try again."))
             }
         }
         var seen = Set<String>()
@@ -1584,7 +1614,7 @@ final class SupabaseAPI {
             _ = try await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
             return nil
         } catch {
-            return nightTagsFailedMessage(count: rows.count, reason: error.localizedDescription)
+            return nightTagsFailedMessage(count: rows.count, reason: plainMessage(error, fallback: "Try again."))
         }
     }
 
@@ -1729,7 +1759,7 @@ final class SupabaseAPI {
                     } catch let error where isStopAlreadySaved(error) {
                         // Re-sending a half-saved night: this stop made it last time.
                     } catch {
-                        throw NightSavedStopsFailedError(reason: error.localizedDescription, alsoFailed: warnings,
+                        throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
                                                          saved: savedStops, total: stops.count)
                     }
                     savedStops += 1
@@ -1750,7 +1780,7 @@ final class SupabaseAPI {
                                                prefer: "return=minimal")
                         }
                     } catch {
-                        throw NightSavedStopsFailedError(reason: error.localizedDescription, alsoFailed: warnings,
+                        throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
                                                          saved: savedStops, total: stops.count)
                     }
                     savedStops += rows.count
@@ -2235,7 +2265,7 @@ final class SupabaseAPI {
                                            prefer: "return=minimal")
                     }
                 } catch {
-                    throw EditedStopsFailedError(reason: error.localizedDescription)
+                    throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
                 }
             }
             let logged = plan.insert.map { (name: $0.stop.name, placeId: nil as String?) }
@@ -2249,7 +2279,7 @@ final class SupabaseAPI {
                                    params: ["id": "eq.\(write.stop.id)", "night_id": "eq.\(nightId)"],
                                    body: body, prefer: "return=minimal")
             } catch {
-                throw EditedStopsFailedError(reason: error.localizedDescription)
+                throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
             }
         }
 
@@ -2260,7 +2290,7 @@ final class SupabaseAPI {
                     "id": "in.(\(plan.deleteIds.joined(separator: ",")))"
                 ])
             } catch {
-                throw EditedStopsFailedError(reason: error.localizedDescription)
+                throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
             }
         }
     }

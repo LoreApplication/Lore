@@ -1,39 +1,47 @@
 import Foundation
 
-// The "Out last night?" reminder: one local notification at 11:00 the morning after
-// the app goes to the background during a night out. The app schedules and cancels it
-// (PushNotifications.swift); these functions decide when, so they can be tested without
-// UserNotifications.
+// The "Out last night?" reminder: one local notification the morning after the app goes to
+// the background during a night out (11:00, or 13:00 after a late one). The app schedules
+// and cancels it (PushNotifications.swift); these functions decide when, so they can be
+// tested without UserNotifications.
 
 /// The night window starts at this hour (6 PM)...
 public let lastNightReminderNightStartHour = 18
-/// ...and ends at this hour (4 AM).
-public let lastNightReminderNightEndHour = 4
+/// ...and ends when the night does (7 AM): the shared after-midnight rule,
+/// `nightAfterMidnightEndHour`, not a separate hour.
+public let lastNightReminderNightEndHour = nightAfterMidnightEndHour
 /// The reminder fires at this hour, on the morning after the night.
 public let lastNightReminderHour = 11
+/// Leaving the app at or after this hour (4 AM), before the night ends, is a late one...
+public let lastNightReminderLateNightHour = 4
+/// ...so the reminder waits until this hour (1 PM) instead of pinging someone who just got to bed.
+public let lastNightReminderLateHour = 13
 
 /// When to remind someone who leaves the app at `now` to log last night, or nil when
 /// `now` isn't during a night out.
 ///
 /// - 6 PM to midnight: 11:00 the next morning.
 /// - Midnight to 4 AM: 11:00 that same morning.
-/// - 4 AM to 6 PM: nil.
+/// - 4 AM to 7 AM (a late one): 13:00 that same day.
+/// - 7 AM to 6 PM: nil.
 ///
 /// Built from the start of the target day in `calendar`, so a daylight-saving change
-/// overnight still gives 11:00 on the clock.
+/// overnight still gives 11:00 (or 13:00) on the clock.
 public func lastNightReminderDate(now: Date, calendar: Calendar) -> Date? {
     let hour = calendar.component(.hour, from: now)
     let today = calendar.startOfDay(for: now)
     let day: Date
+    var fireHour = lastNightReminderHour
     if hour >= lastNightReminderNightStartHour {
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return nil }
         day = tomorrow
     } else if hour < lastNightReminderNightEndHour {
         day = today
+        if hour >= lastNightReminderLateNightHour { fireHour = lastNightReminderLateHour }
     } else {
         return nil
     }
-    return calendar.date(bySettingHour: lastNightReminderHour, minute: 0, second: 0, of: day)
+    return calendar.date(bySettingHour: fireHour, minute: 0, second: 0, of: day)
 }
 
 /// The night (yyyy-MM-dd, the evening) a reminder firing at `fireDate` asks about: the
@@ -46,7 +54,7 @@ public func lastNightReminderNightDate(fireDate: Date, calendar: Calendar) -> St
 
 /// The night (yyyy-MM-dd, the evening) a logged night is about, to match against a
 /// reminder's night. The add flow dates a night logged after midnight to that day, so a
-/// night logged before 5 AM on its own date is the night before: the same after-midnight
+/// night logged before 7 AM on its own date is the night before: the same after-midnight
 /// rule as timelines (`nightAfterMidnightEndHour`). Otherwise, and when `loggedAt` is
 /// unknown, it's `date`.
 public func nightOfDate(_ date: String, loggedAt: Date?, calendar: Calendar) -> String {
@@ -117,19 +125,24 @@ public func lastNightPrompt(nightDate: String, nightLogged: Bool, debriefShown: 
     return .logFlow
 }
 
-/// The night (yyyy-MM-dd, the evening) a detected visit belongs to. A visit that began
-/// before 5 AM is part of the night before (`nightAfterMidnightEndHour`, the timeline rule);
-/// otherwise it's the day it began.
-public func visitNightDate(arrivedAt: Date, calendar: Calendar) -> String {
-    let day = calendar.startOfDay(for: arrivedAt)
-    if calendar.component(.hour, from: arrivedAt) < nightAfterMidnightEndHour,
-       let dayBefore = calendar.date(byAdding: .day, value: -1, to: day) {
-        return lastNightReminderDayString(dayBefore, calendar: calendar)
-    }
-    return lastNightReminderDayString(day, calendar: calendar)
+/// The start of the day whose night `date` is part of, in `calendar`: that day, or the day
+/// before until 7 AM (`nightAfterMidnightEndHour`). For week and year math on "now" (week
+/// streaks, Year in Review), so 3 AM on a Monday or on January 1 is still the night before.
+public func nightDay(of date: Date, calendar: Calendar) -> Date {
+    let day = calendar.startOfDay(for: date)
+    guard calendar.component(.hour, from: date) < nightAfterMidnightEndHour,
+          let dayBefore = calendar.date(byAdding: .day, value: -1, to: day) else { return day }
+    return dayBefore
 }
 
-/// The night (yyyy-MM-dd, the evening) it is at `now`: today, or the day before until 5 AM
+/// The night (yyyy-MM-dd, the evening) a detected visit belongs to. A visit that began
+/// before 7 AM is part of the night before (`nightAfterMidnightEndHour`, the timeline rule);
+/// otherwise it's the day it began.
+public func visitNightDate(arrivedAt: Date, calendar: Calendar) -> String {
+    lastNightReminderDayString(nightDay(of: arrivedAt, calendar: calendar), calendar: calendar)
+}
+
+/// The night (yyyy-MM-dd, the evening) it is at `now`: today, or the day before until 7 AM
 /// (`nightAfterMidnightEndHour`). The same rule as `visitNightDate` and `nightOfDate`, so at
 /// 1 AM it's still last night.
 public func currentNightDate(now: Date, calendar: Calendar) -> String {

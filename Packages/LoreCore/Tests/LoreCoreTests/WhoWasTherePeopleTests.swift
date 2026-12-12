@@ -306,4 +306,19 @@ final class WhoWasTherePeopleTests: XCTestCase {
             XCTAssertNil(nightClaimNotice(nightClaimStatus(status: s, nightTitle: "x")))
         }
     }
+
+    // MARK: Feature flags
+
+    func testQRCodeAndAskAFriendAreOffByDefault() {
+        XCTAssertFalse(FeatureFlags.inviteQRCode)
+        XCTAssertFalse(FeatureFlags.askFriendToInvite)
+        XCTAssertEqual(addPersonOptions(friendsOnNight: true), [.typeNumber, .shareLink, .nameOnly])
+    }
+
+    func testTheFlagsTurnTheExtraOptionsOn() {
+        XCTAssertEqual(addPersonOptions(friendsOnNight: true, qrCode: true, askFriend: true),
+                       [.typeNumber, .shareLink, .qrCode, .askFriend, .nameOnly])
+        XCTAssertEqual(addPersonOptions(friendsOnNight: false, qrCode: false, askFriend: true),
+                       [.typeNumber, .shareLink, .nameOnly], "no Lore user on the night to ask")
+    }
 }

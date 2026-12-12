@@ -440,6 +440,7 @@ struct AddPersonSheet: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        let options = addPersonOptions(friendsOnNight: !tagged.isEmpty)
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             optionRow("phone", "Type their number", "Text them an invite at the end.") {
                 problem = nil
@@ -454,22 +455,26 @@ struct AddPersonSheet: View {
                     }
                 }
             }
-            optionRow("qrcode", "Show a QR code", "For when you're together: they scan it with their camera.") {
-                prepare { invite in
-                    guard let code = invite.code, !code.isEmpty else {
-                        problem = inviteCodeMissingMessage
-                        return
+            if options.contains(.qrCode) {
+                optionRow("qrcode", "Show a QR code", "For when you're together: they scan it with their camera.") {
+                    prepare { invite in
+                        guard let code = invite.code, !code.isEmpty else {
+                            problem = inviteCodeMissingMessage
+                            return
+                        }
+                        stage = .qr(link: Invite.link(code: code, claimToken: invite.token))
                     }
-                    stage = .qr(link: Invite.link(code: code, claimToken: invite.token))
                 }
             }
-            ForEach(Array(tagged.prefix(3))) { friend in
-                optionRow("person.2", "Ask \(friend.shownName) to invite them",
-                          "Send \(friend.shownName) the link to pass on.") {
-                    prepare { invite in
-                        switch askFriendToInviteMessage(name: trimmedName, code: invite.code, claimToken: invite.token) {
-                        case .failed(let line): problem = line
-                        case .share(let message): share = ShareDraft(text: message)
+            if options.contains(.askFriend) {
+                ForEach(Array(tagged.prefix(3))) { friend in
+                    optionRow("person.2", "Ask \(friend.shownName) to invite them",
+                              "Send \(friend.shownName) the link to pass on.") {
+                        prepare { invite in
+                            switch askFriendToInviteMessage(name: trimmedName, code: invite.code, claimToken: invite.token) {
+                            case .failed(let line): problem = line
+                            case .share(let message): share = ShareDraft(text: message)
+                            }
                         }
                     }
                 }

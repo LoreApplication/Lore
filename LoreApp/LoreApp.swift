@@ -135,8 +135,9 @@ struct LoreApp: App {
 ///   people not on Lore yet (Priya, invited; Dev, not yet).
 /// - `who-phone`: the "Add by phone number" sheet, filled in.
 /// - `who-contact-confirm`: "Add by name" found one card: "Jordan Lee · (555) 123-4567 — use this?"
-/// - `who-no-contact`: "Add by name" found nobody: number, share link, QR code, ask Sam, name only.
-/// - `who-qr`: the QR code of an invite link with a claim token.
+/// - `who-no-contact`: "Add by name" found nobody: number, share link, name only (QR code and
+///   ask a friend are behind `FeatureFlags`, off).
+/// - `who-qr`: the QR code of an invite link with a claim token (behind `FeatureFlags.inviteQRCode`).
 /// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev".
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only

@@ -458,3 +458,21 @@ public struct BatchInviteQueue: Equatable {
     /// "Sent 1 of 2", shown while the texts go out.
     public var progressLine: String { "Sent \(sentCount) of \(names.count)" }
 }
+
+// MARK: - Ways to add someone who isn't in your contacts
+
+public enum AddPersonOption: Equatable {
+    case typeNumber, shareLink, qrCode, askFriend, nameOnly
+}
+
+/// What "Add by name" offers when the person isn't in your contacts. The QR code and asking a
+/// friend are behind `FeatureFlags` (off); asking a friend also needs a Lore user on the night.
+public func addPersonOptions(friendsOnNight: Bool,
+                             qrCode: Bool = FeatureFlags.inviteQRCode,
+                             askFriend: Bool = FeatureFlags.askFriendToInvite) -> [AddPersonOption] {
+    var out: [AddPersonOption] = [.typeNumber, .shareLink]
+    if qrCode { out.append(.qrCode) }
+    if askFriend && friendsOnNight { out.append(.askFriend) }
+    out.append(.nameOnly)
+    return out
+}

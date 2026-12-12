@@ -140,27 +140,6 @@ struct LogNightView: View {
                 StepHeader(title: "New night out",
                            sub: draft.restored ? LogDraftSession.restoredNote : nil,
                            onClose: closeTapped)
-                    // iOS 26 shows the dialog as a popover from the view it's attached to, so
-                    // it hangs off a clear square over the X (StepHeader's top-trailing 44pt).
-                    .overlay(alignment: .topTrailing) {
-                        Color.clear.frame(width: 44, height: 44)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                            .confirmationDialog(DiscardNightDialog.title, isPresented: systemDialog,
-                                                titleVisibility: .visible) {
-                                Button("Discard", role: .destructive, action: discardAndClose)
-                                // iOS 26's popover hides cancel buttons, and this one has to
-                                // show (tapping outside also keeps editing). iOS 17-18 draw an
-                                // action sheet, which adds its own Cancel unless one is given.
-                                if #available(iOS 26, *) {
-                                    Button("Keep editing") {}
-                                } else {
-                                    Button("Keep editing", role: .cancel) {}
-                                }
-                            } message: {
-                                Text(DiscardNightDialog.message)
-                            }
-                    }
 
                 dateRow
 
@@ -196,10 +175,10 @@ struct LogNightView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        // Accessibility text: iOS 26's popover is see-through glass, and at these sizes it covers
-        // most of the screen, so the title behind it showed through the text. This one is solid.
+        // Not the system dialog: iOS 26 draws that as a see-through glass popover, and the form's
+        // title and date showed through its text. This card is solid, at every text size.
         .overlay {
-            if confirmDiscard && typeSize.isAccessibilitySize {
+            if confirmDiscard {
                 DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: { confirmDiscard = false })
                     .transition(.opacity)
             }
@@ -227,13 +206,6 @@ struct LogNightView: View {
         #endif
     }
 
-    /// The system "Discard this night?" (a popover on iOS 26), used below accessibility text
-    /// sizes. At accessibility sizes `DiscardNightDialog` shows instead.
-    private var systemDialog: Binding<Bool> {
-        Binding(get: { confirmDiscard && !typeSize.isAccessibilitySize },
-                set: { confirmDiscard = $0 })
-    }
-
     private func discardAndClose() {
         confirmDiscard = false
         draft.discard()
@@ -248,11 +220,9 @@ struct LogNightView: View {
             onClose()
         case .confirmDiscard:
             // `DiscardNightDialog` is part of this screen, so a keyboard left up would cover its
-            // buttons and keep typing into the form behind it. The system dialog handles its own.
-            if typeSize.isAccessibilitySize {
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                                to: nil, from: nil, for: nil)
-            }
+            // buttons and keep typing into the form behind it.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                            to: nil, from: nil, for: nil)
             confirmDiscard = true
         }
     }
@@ -550,11 +520,11 @@ struct StopSearchField: View {
     }
 }
 
-// MARK: - "Discard this night?" at accessibility text sizes
+// MARK: - "Discard this night?"
 
-/// "Discard this night?" as a solid card over a dimmed screen. Used at accessibility text sizes,
-/// where iOS 26's glass popover covers most of the screen and the text behind it shows through.
-/// Tapping the dimmed area keeps editing, as tapping outside the popover does.
+/// "Discard this night?" as a solid card over a dimmed screen, at every text size. iOS 26's own
+/// dialog is see-through glass, so the form behind it showed through the text.
+/// Tapping the dimmed area keeps editing.
 struct DiscardNightDialog: View {
     static let title = "Discard this night?"
     static let message = "What you've entered for this night will be deleted."
@@ -602,8 +572,9 @@ struct DiscardNightDialog: View {
                         .font(Theme.body).fontWeight(.semibold)
                         .foregroundColor(Color(uiColor: .systemRed))
                         .multilineTextAlignment(.center)
+                        // The same height as Keep editing (`PrimaryButton`), and at least 44pt.
+                        .padding(.vertical, 15)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .padding(.vertical, Theme.spaceMD)
                         .background(Theme.background)
                         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.fieldBorder))
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))

@@ -102,12 +102,15 @@ struct LoreApp: App {
 /// - `log-discard`: the same, then the X is tapped, so "Discard this night?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
 /// - `log-empty`: no draft on the phone, New night out opened empty.
-/// - `log-empty-close`: the same, then the X is tapped: the sheet closes with no dialog, showing
-///   the screen behind it (which reports whether a draft is on the phone).
+/// - `log-empty-close`: the app's real tabs (`RootView`, on the feed, with made-up nights), New
+///   night out opened empty from there, then the X tapped: it closes with no dialog, back to the
+///   feed.
 /// - `log-keep-editing`: `log-discard`, then Keep editing: still on the filled form.
-/// - `log-discard-close`: `log-discard`, then Discard: the screen behind it, no draft left.
-/// - `log-discard-reopen`: `log-discard-close`, then New night out opened again, empty.
-/// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its height.
+/// - `log-discard-close`: the real tabs again, New night out opened on a saved draft, then the X
+///   and Discard: back to the feed.
+/// - `log-discard-reopen`: `log-discard`, then Discard, then New night out opened again, empty.
+/// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
+/// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
@@ -120,6 +123,15 @@ struct ScreenshotHarness: View {
     static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
     /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
+    /// `RootView` treats it as a tap on "+".
+    static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+
+    /// The screens that show what New night out closes to: the real tabs.
+    private static func showsRealTabs(_ screen: String) -> Bool {
+        screen == "log-empty-close" || screen == "log-discard-close"
+    }
+    /// The feed's made-up nights on those screens; nil everywhere else (tests and normal runs).
+    static var feedPosts: [FeedPost]? { screen.map(showsRealTabs) == true ? demoFeed : nil }
 
     let screen: String
     @ObservedObject var auth: AuthModel
@@ -137,8 +149,20 @@ struct ScreenshotHarness: View {
         let prefilled: Bool
     }
 
+    init(screen: String, auth: AuthModel) {
+        self.screen = screen
+        self.auth = auth
+        if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+    }
+
+    /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
+    /// so it runs once, not on every redraw: writing a default can itself cause a redraw.
+    private static let usedBefore: Void = {
+        Onboarding.markDone()
+        UserDefaults.standard.register(defaults: ["push.promptDismissed": true])
+    }()
+
     private var startsEmpty: Bool { screen == "log-reopen" || screen.hasPrefix("log-empty") }
-    private var showAdd: Bool { sheet != nil }
     private var isPresented: Binding<Bool> {
         Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })
     }
@@ -147,12 +171,13 @@ struct ScreenshotHarness: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             switch screen {
-            case "tap-targets": ShotTapTargets()
+            case "tap-targets", "tap-targets-plain": ShotTapTargets()
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
                     .padding(18)
-            case "log-empty-close", "log-discard-close", "log-discard-reopen":
-                if !showAdd { ShotBehindSheet(hasDraft: LogDraftStore.shared.hasDraft) }
+            case "log-empty-close", "log-discard-close":
+                // Signed out only: signed in, it would load that account's nights.
+                if !auth.isLoggedIn { RootView(auth: auth) }
             default: EmptyView()
             }
         }
@@ -162,24 +187,34 @@ struct ScreenshotHarness: View {
         }
         .onAppear {
             guard screen.hasPrefix("log-") else { return }
+            // The real tabs don't show while signed in (see `body`), so nothing would open to
+            // discard the made-up night: it would replace that account's own draft for good.
+            if Self.showsRealTabs(screen), auth.isLoggedIn { return }
             // Empty-form and discard screens start with no draft on the phone.
             if screen != "log-reopen" { LogDraftStore.shared.clear() }
-            open(prefilled: !startsEmpty)
+            if Self.showsRealTabs(screen) {
+                // The filled one is the draft on the phone, which New night out puts back.
+                if !startsEmpty { LogDraftStore.shared.save(Self.demoNight) }
+                post(Self.openNewNightNotification, after: 0.5)
+            } else {
+                open(prefilled: !startsEmpty)
+            }
             switch screen {
             case "log-discard":
                 post(Self.tapCloseNotification, after: 1.5)
             case "log-empty-close":
-                post(Self.tapCloseNotification, after: 1.5)
+                post(Self.tapCloseNotification, after: 2.5)
             case "log-keep-editing":
                 post(Self.tapCloseNotification, after: 1.5)
                 post(Self.tapKeepEditingNotification, after: 3.0)
-            case "log-discard-close", "log-discard-reopen":
+            case "log-discard-close":
+                post(Self.tapCloseNotification, after: 2.5)
+                post(Self.tapDiscardNotification, after: 4.5)
+            case "log-discard-reopen":
                 post(Self.tapCloseNotification, after: 1.5)
                 post(Self.tapDiscardNotification, after: 3.0)
-                if screen == "log-discard-reopen" {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
-                        open(prefilled: false)
-                    }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+                    open(prefilled: false)
                 }
             default: break
             }
@@ -195,6 +230,36 @@ struct ScreenshotHarness: View {
             NotificationCenter.default.post(name: name, object: nil)
         }
     }
+
+    /// Two made-up friends' nights from last night: made-up names and places, no photos.
+    private static let demoFeed: [FeedPost] = [
+        FeedPost(id: "0de00000-0000-4000-8000-000000000001", who: "maya", initials: "M",
+                 when: "9h", dateLabel: "Dec 11", title: "Dumplings, then dancing", person: "Leo",
+                 score: 9.2,
+                 stops: [
+                    FeedStop(name: "Dumpling House", category: .dinner, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 19 * 60),
+                    FeedStop(name: "Corner Bar", category: .drinks, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 21 * 60),
+                    FeedStop(name: "Disco Basement", category: .activity, subtype: nil, highlight: true,
+                             repeatCount: 1, timeMinutes: 23 * 60),
+                 ],
+                 rankContext: "a standout night", comments: 2,
+                 ownerId: "0de00000-0000-4000-8000-0000000000a1",
+                 nightId: "0de00000-0000-4000-8000-000000000001", likes: 5, likedByMe: true),
+        FeedPost(id: "0de00000-0000-4000-8000-000000000002", who: "priya", initials: "P",
+                 when: "11h", dateLabel: "Dec 11", title: "Museum late, pizza later", person: "",
+                 score: 7.6,
+                 stops: [
+                    FeedStop(name: "City Museum", category: .activity, subtype: nil, highlight: true,
+                             repeatCount: 1, timeMinutes: 18 * 60),
+                    FeedStop(name: "Slice Shop", category: .dinner, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 20 * 60 + 30),
+                 ],
+                 rankContext: "a great night", comments: 0,
+                 ownerId: "0de00000-0000-4000-8000-0000000000a2",
+                 nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
+    ]
 
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {
@@ -229,34 +294,13 @@ struct ScreenshotHarness: View {
     }
 }
 
-/// What's behind New night out once it has closed: says so, and whether a draft is on the phone
-/// (read from the real draft store when this appears).
-private struct ShotBehindSheet: View {
-    let hasDraft: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            Text("Behind New night out").font(Theme.display).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("New night out has closed. No dialog is showing.")
-                .font(Theme.body).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Draft saved on this phone: \(hasDraft ? "yes" : "none")")
-                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Debug screenshot screen. In the app this is the tab New night out was opened from.")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// The four text buttons from the Dec 10 review (L5), as the screens use them, each outlined
-/// with its tap area and labelled with its height.
+/// just outside its tap area and labelled with its size.
 private struct ShotTapTargets: View {
+    /// The space between a tap area and its outline, so the line never runs through a letter (the
+    /// text reaches both edges of its tap area).
+    static let outlineGap: CGFloat = 4
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -264,7 +308,7 @@ private struct ShotTapTargets: View {
                 // sizes, every button (drawn at the device's text size) fits on one screen.
                 Group {
                     Text("Tap targets").font(Theme.title).foregroundColor(Theme.text)
-                    Text("Dashed outline: the tap area. Every one is at least 44 pt tall. Labels are at standard size; buttons are at the phone's text size.")
+                    Text("Dashed outline: drawn \(Int(Self.outlineGap)) pt outside the tap area. Every tap area is at least 44 pt tall. Labels are at standard size; buttons are at the phone's text size.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -285,20 +329,25 @@ private struct ShotTapTargets: View {
     }
 }
 
-/// One control, outlined, under a label giving its measured tap area.
+/// One control, outlined, under a label giving its measured tap area (not the outline's size).
 private struct ShotTapRow<Control: View>: View {
     let label: String
     @ViewBuilder let control: () -> Control
     @State private var size: CGSize = .zero
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Text("\(label) · \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .dynamicTypeSize(.large)
             control()
-                .overlay(Rectangle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                .overlay {
+                    if ScreenshotHarness.screen != "tap-targets-plain" {
+                        Rectangle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .padding(-ShotTapTargets.outlineGap)
+                    }
+                }
                 .background(GeometryReader { geo in
                     Color.clear
                         .onAppear { size = geo.size }

@@ -269,6 +269,15 @@ struct FeedView: View {
     /// Find Friends all come through here.
     @MainActor
     private func loadFirstPage() async {
+        #if DEBUG
+        // PR screenshots only: made-up nights, with no session and no network.
+        if let demo = ScreenshotHarness.feedPosts {
+            posts = demo
+            followedIds = demo.compactMap(\.ownerId)
+            isLoading = false
+            return
+        }
+        #endif
         let api = SupabaseAPI.shared
         guard api.isLoggedIn else {
             // No stored session. RootView only shows while signed in, so this shouldn't

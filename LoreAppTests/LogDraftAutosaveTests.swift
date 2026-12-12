@@ -331,18 +331,21 @@ final class LogDraftAutosaveTests: XCTestCase {
     }
 
     /// Shows New night out for real, in a window, on `store`'s draft, and lets it settle.
-    private func show(_ store: LogDraftStore, prefill: FlowState? = nil, size: DynamicTypeSize = .large) -> UIWindow {
+    private func show(_ store: LogDraftStore, prefill: FlowState? = nil, size: DynamicTypeSize = .large,
+                      style: UIUserInterfaceStyle = .light,
+                      isPresented: Binding<Bool> = .constant(true)) -> UIWindow {
         // The add flow loads your nights as it opens. Signed out, it never tries the network, even
         // on a simulator where someone is signed in.
         let model = AppModel()
         model.isSignedIn = { false }
-        let view = AddFlowView(model: model, auth: AuthModel(), isPresented: .constant(true),
+        let view = AddFlowView(model: model, auth: AuthModel(), isPresented: isPresented,
                                didLogNight: .constant(false), prefill: prefill, draftStore: store)
             .environment(\.dynamicTypeSize, size)
         let frame = CGRect(origin: .zero, size: XLLayoutProbe.phone)
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: frame)
         window.frame = frame
+        window.overrideUserInterfaceStyle = style
         window.rootViewController = UIHostingController(rootView: view)
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
@@ -414,26 +417,159 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(s.savedDraft()?.title, "Tacos")
     }
 
-    /// At accessibility text sizes "Discard this night?" is the app's own card, which (unlike the
-    /// system dialog) leaves the keyboard up unless told to, covering its buttons.
-    func testAskingToDiscardAtAccessibilitySizesPutsTheKeyboardAway() throws {
+    /// "Discard this night?" is the app's own card at every text size, which (unlike a system
+    /// dialog) leaves the keyboard up unless told to, covering its buttons.
+    func testAskingToDiscardPutsTheKeyboardAway() throws {
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            var flow = FlowState()
+            flow.title = "Tacos"
+            let window = show(store(), prefill: flow, size: size)
+            defer { close(window) }
+            func field(in view: UIView) -> UIView? {
+                if view is UITextField || view is UITextView { return view }
+                return view.subviews.lazy.compactMap(field).first
+            }
+            let name = try XCTUnwrap(field(in: window), "\(size): no text field on New night out")
+            XCTAssertTrue(name.becomeFirstResponder(), "\(size)")
+            settle(0.2)
+            XCTAssertTrue(name.isFirstResponder, "\(size)")
+
+            tap(ScreenshotHarness.tapCloseNotification)
+            XCTAssertFalse(name.isFirstResponder, "\(size): the keyboard is still up over the dialog")
+            XCTAssertTrue(store().hasDraft, "\(size): asking must not delete the draft")
+        }
+    }
+
+    /// Runs what one of New night out's buttons runs (see `ScreenshotHarness`), and lets it settle.
+    private func tap(_ button: Notification.Name) {
+        NotificationCenter.default.post(name: button, object: nil)
+        settle()
+    }
+
+    /// The RGB of every point down `window` at `x`, as drawn.
+    private func column(_ window: UIWindow, x: Int) throws -> [[Int]] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let cg = try XCTUnwrap(image.cgImage)
+        var data = [UInt8](repeating: 0, count: 4 * cg.height)
+        data.withUnsafeMutableBytes { bytes in
+            let ctx = CGContext(data: bytes.baseAddress, width: 1, height: cg.height, bitsPerComponent: 8,
+                                bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            ctx?.draw(cg, in: CGRect(x: -x, y: 0, width: cg.width, height: cg.height))
+        }
+        return (0..<cg.height).map { y in (0..<3).map { Int(data[4 * y + $0]) } }
+    }
+
+    /// iOS 26's own dialog is see-through glass, and the form's title and date showed through it.
+    /// At standard and accessibility text, light and dark, the app's card shows instead: nothing
+    /// is presented, the form behind is dimmed, and the card is one solid colour, centered.
+    func testTheDiscardDialogIsASolidCenteredCardAtEveryTextSize() throws {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                let what = "\(style == .dark ? "dark" : "light") \(size)"
+                var flow = FlowState()
+                flow.title = "Tacos and a long walk"
+                flow.stops = [stop("Taco Spot"), stop("Wine Bar", .drinks, minutes: 22 * 60)]
+                let window = show(store(), prefill: flow, size: size, style: style)
+                defer { close(window) }
+                let formEdge = try column(window, x: 6)
+
+                tap(ScreenshotHarness.tapCloseNotification)
+                XCTAssertNil(window.rootViewController?.presentedViewController, "\(what): a system dialog is up")
+                let middle = Int(window.bounds.midY)
+                let dimmedEdge = try column(window, x: 6)
+                XCTAssertLessThan(dimmedEdge[middle].reduce(0, +), formEdge[middle].reduce(0, +),
+                                  "\(what): the form isn't dimmed")
+
+                // Down the card's own left padding (between its edge and its text).
+                let x = Int(AddFlowView.edgePadding + Theme.spaceLG + Theme.spaceXL / 2)
+                let rows = try column(window, x: x)
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                UIColor(Theme.surface).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+                    .getRed(&r, green: &g, blue: &b, alpha: &a)
+                let surface = [r, g, b].map { Int(($0 * 255).rounded()) }
+                func isCard(_ y: Int) -> Bool { zip(rows[y], surface).allSatisfy { abs($0 - $1) <= 3 } }
+                XCTAssertTrue(isCard(middle), "\(what): \(rows[middle]) mid-card, not the surface \(surface)")
+                var top = middle, bottom = middle
+                while top > 0, isCard(top - 1) { top -= 1 }
+                while bottom < rows.count - 1, isCard(bottom + 1) { bottom += 1 }
+                XCTAssertGreaterThan(bottom - top, 180, "\(what): the form shows through the card")
+                let safe = window.bounds.inset(by: window.safeAreaInsets)
+                XCTAssertGreaterThanOrEqual(CGFloat(top), safe.minY, "\(what): card cut off at the top")
+                XCTAssertLessThanOrEqual(CGFloat(bottom), safe.maxY, "\(what): card cut off at the bottom")
+                XCTAssertEqual(CGFloat(top + bottom) / 2, safe.midY, accuracy: 4, "\(what): card not centered")
+            }
+        }
+    }
+
+    /// The X on the real screen, with an empty form: it closes without asking and leaves no draft.
+    func testTheXOnAnEmptyFormClosesTheScreenAndLeavesNoDraft() {
+        var shown = true
+        let window = show(store(), isPresented: Binding(get: { shown }, set: { shown = $0 }))
+        defer { close(window) }
+        tap(ScreenshotHarness.tapCloseNotification)
+        XCTAssertFalse(shown, "the X on an empty form didn't close it")
+        XCTAssertFalse(store().hasDraft)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// The buttons on the real screen, with a filled form: the X asks, Keep editing keeps the
+    /// draft, and Discard closes the screen and deletes it. Its own test, with one screen: every
+    /// New night out still in memory answers these notifications, even one just closed.
+    func testDiscardClosesTheScreenAndLeavesNoDraft() {
+        var shown = true
+        let isPresented = Binding(get: { shown }, set: { shown = $0 })
         var flow = FlowState()
         flow.title = "Tacos"
-        let window = show(store(), prefill: flow, size: .accessibility3)
-        defer { close(window) }
-        func field(in view: UIView) -> UIView? {
-            if view is UITextField || view is UITextView { return view }
-            return view.subviews.lazy.compactMap(field).first
-        }
-        let name = try XCTUnwrap(field(in: window), "no text field on New night out")
-        XCTAssertTrue(name.becomeFirstResponder())
-        settle(0.2)
-        XCTAssertTrue(name.isFirstResponder)
+        flow.stops = [stop("Taco Spot")]
+        flow.stops[0].photos = [photo()]
+        let filled = show(store(), prefill: flow, isPresented: isPresented)
+        defer { close(filled) }
+        XCTAssertTrue(store().hasDraft)
 
-        NotificationCenter.default.post(name: ScreenshotHarness.tapCloseNotification, object: nil)
-        settle()
-        XCTAssertFalse(name.isFirstResponder, "the keyboard is still up over the dialog")
-        XCTAssertTrue(store().hasDraft, "asking must not delete the draft")
+        tap(ScreenshotHarness.tapCloseNotification)
+        XCTAssertTrue(shown, "the X on a filled form closed it without asking")
+        tap(ScreenshotHarness.tapKeepEditingNotification)
+        XCTAssertTrue(shown)
+        XCTAssertTrue(store().hasDraft, "Keep editing deleted the draft")
+
+        tap(ScreenshotHarness.tapCloseNotification)
+        tap(ScreenshotHarness.tapDiscardNotification)
+        XCTAssertFalse(shown, "Discard didn't close the screen")
+        XCTAssertFalse(store().hasDraft)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "photo files left behind")
+    }
+
+    /// The made-up feed is for screenshots: without `-LoreShotScreen` there is none.
+    func testTheScreenshotFeedIsOffInNormalRuns() {
+        XCTAssertNil(ScreenshotHarness.screen)
+        XCTAssertNil(ScreenshotHarness.feedPosts)
+    }
+
+    /// The screenshot screens on the real tabs show nothing while someone is signed in. They must
+    /// not delete that person's draft either, or leave the made-up night in its place.
+    func testTheRealTabsScreenshotsLeaveASignedInDraftAlone() {
+        LogDraftStore.shared.clear()
+        addTeardownBlock { @MainActor in LogDraftStore.shared.clear() }
+        var mine = FlowState()
+        mine.title = "My half-logged night"
+        XCTAssertTrue(LogDraftStore.shared.save(mine))
+        let auth = AuthModel()
+        auth.isLoggedIn = true
+
+        for screen in ["log-empty-close", "log-discard-close"] {
+            let window = UIWindow(frame: CGRect(origin: .zero, size: XLLayoutProbe.phone))
+            window.rootViewController = UIHostingController(rootView: ScreenshotHarness(screen: screen, auth: auth))
+            window.makeKeyAndVisible()
+            defer { close(window) }
+            settle(0.2)
+            XCTAssertEqual(LogDraftStore.shared.savedDraft()?.title, "My half-logged night", screen)
+        }
     }
 
     /// The age counts from the last edit, not from when the draft was started.

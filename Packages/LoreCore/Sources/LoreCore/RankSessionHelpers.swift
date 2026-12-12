@@ -10,15 +10,19 @@ public struct RevealStopInfo {
     public let score: Double?
     public let highlight: Bool
     public let bucket: Bucket?
+    /// Minutes since midnight on the night's timeline, when the stop has a time (the share card's
+    /// route and captions).
+    public let timeMinutes: Int?
 
     public init(name: String, category: Category, subtype: String?, score: Double?,
-                highlight: Bool, bucket: Bucket?) {
+                highlight: Bool, bucket: Bucket?, timeMinutes: Int? = nil) {
         self.name = name
         self.category = category
         self.subtype = subtype
         self.score = score
         self.highlight = highlight
         self.bucket = bucket
+        self.timeMinutes = timeMinutes
     }
 }
 
@@ -30,7 +34,7 @@ public func revealStops(stopIds: [String], items: [String: Venue], highlights: S
         guard let v = items[sid] else { return nil }
         return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
                                score: scores[sid], highlight: highlights.contains(sid),
-                               bucket: v.bucket)
+                               bucket: v.bucket, timeMinutes: v.timeMinutes)
     }
 }
 

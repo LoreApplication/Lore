@@ -236,48 +236,103 @@ struct LogNightView: View {
         return layout {
             FieldLabel(label: "When")
             if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
-            // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
-            DatePillLabel(text: formatDateLabelLong(flow.date), fullWidth: typeSize.isAccessibilitySize)
-                // VoiceOver reads the picker ("When, Dec 6, 2026"), not the date twice.
-                .accessibilityHidden(true)
-                .overlay(
-                    DatePicker("When", selection: Binding(
-                        get: { isoDate(flow.date) ?? Date() },
-                        set: { flow.date = isoString($0) }
-                    ), in: ...Date(), displayedComponents: .date)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .modifier(InvisibleButTappable())
-                )
+            // One fixed format ("Dec 6, 2026"). A real button: the invisible compact picker that
+            // used to sit on top of the pill took no taps on iOS 26 devices.
+            DatePillButton(date: $flow.date, fullWidth: typeSize.isAccessibilitySize)
         }
     }
 }
 
-/// Hides a control that sits on top of its own visible label (the date pill's picker) while it
-/// still takes taps and VoiceOver focus. A low opacity alone left a faint second copy of the date
-/// showing (at XL text the picker's text is bigger and sits off the pill's label), so its colors
-/// are multiplied to clear. The opacity stays above UIKit's 0.01 hit-test cutoff.
-struct InvisibleButTappable: ViewModifier {
-    func body(content: Content) -> some View {
-        content.colorMultiply(.clear).opacity(0.011)
+/// The night's date as the pickers see it: the stored day ("2026-12-06") as a `Date`, and the
+/// days you can pick (today or earlier; a night out can't be in the future).
+enum NightDate {
+    static let accessibilityLabel = "When"
+    static let accessibilityHint = "Changes the night's date"
+
+    /// A picker's selection over a stored day string. An empty or unreadable day shows today.
+    static func selection(_ stored: Binding<String>) -> Binding<Date> {
+        Binding(get: { isoDate(stored.wrappedValue) ?? Date() },
+                set: { stored.wrappedValue = isoString($0) })
+    }
+
+    /// Today and every day before it.
+    static func pickable(now: Date = Date()) -> PartialRangeThrough<Date> { ...now }
+}
+
+/// The "When" pill: the date with a calendar icon. Tapping it opens a calendar in a sheet.
+struct DatePillButton: View {
+    @Binding var date: String
+    var fullWidth: Bool = false
+    @State private var picking = false
+
+    var body: some View {
+        let shown = formatDateLabelLong(date)
+        Button { picking = true } label: {
+            DatePillLabel(text: shown, fullWidth: fullWidth)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        // VoiceOver: "When, Dec 6, 2026, button. Changes the night's date."
+        .accessibilityLabel(NightDate.accessibilityLabel)
+        .accessibilityValue(shown)
+        .accessibilityHint(NightDate.accessibilityHint)
+        .sheet(isPresented: $picking) {
+            NightDateSheet(date: $date)
+        }
     }
 }
 
-/// The date pill's label ("Dec 6, 2026"): one line at any text size, scaling down a little
-/// before it would wrap. `fullWidth` stretches it across its row.
+/// The calendar the date pill opens. Picking a day sets the night's date right away; Done closes it.
+struct NightDateSheet: View {
+    @Binding var date: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                DatePicker(NightDate.accessibilityLabel, selection: NightDate.selection($date),
+                           in: NightDate.pickable(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .tint(Theme.accent)
+                    .padding(.horizontal, Theme.spaceMD)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(NightDate.accessibilityLabel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+        // The calendar needs the full height at accessibility text sizes.
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// The date pill's label: a calendar icon and the date ("Dec 6, 2026"), one line at any text
+/// size, scaling down a little before it would wrap. `fullWidth` stretches it across its row.
 struct DatePillLabel: View {
     let text: String
     var fullWidth: Bool = false
 
     var body: some View {
-        Text(text)
-            .font(Theme.body).foregroundColor(Theme.text)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
-            .background(Theme.surface)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+        HStack(spacing: Theme.spaceXS) {
+            Image(systemName: "calendar")
+                .font(Theme.body)
+                .foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(Theme.body).foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+        .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+        .background(Theme.surface)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
     }
 }
 
@@ -293,6 +348,40 @@ struct WhoWasThereView: View {
     @State private var picking = false
     /// Quick picks shown as chips; everyone else is one tap away in the picker.
     private let quickCount = 8
+
+    // From contacts: people you aren't connected with on Lore yet.
+    @State private var pickingContacts = false
+    /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
+    @State private var contactResults: [ContactPickResult]
+    @State private var matching = false
+    @State private var contactNote: String?
+    @State private var followStates: [String: FollowState] = [:]
+    @State private var followBusy: Set<String> = []
+    /// Your own number, so your own card is never offered an invite. Loaded on the first pick.
+    @State private var myPhone: String?
+
+    // Invites
+    @State private var inviteCode: String? = SupabaseAPI.shared.myInviteCode
+    @State private var inviteDraft: WhoInviteDraft?
+    @State private var inviteBusy: String?
+    @State private var inviteNote: WhoRowNote?
+    @State private var invited: Set<String> = []
+    /// Whether this device can text. Checked on appear; false means the share sheet stands in.
+    @State private var canText = true
+
+    /// Row id for "Invite someone to Lore", which isn't tied to a contact.
+    static let anyoneRow = "anyone"
+
+    /// `contactResults` starts the screen with contacts already picked (screenshots).
+    init(person: Binding<String>, tagged: Binding<[SBFriend]>,
+         onSave: @escaping (String, [SBFriend]) -> Void, onSkip: @escaping () -> Void,
+         contactResults: [ContactPickResult] = []) {
+        _person = person
+        _tagged = tagged
+        self.onSave = onSave
+        self.onSkip = onSkip
+        _contactResults = State(initialValue: contactResults)
+    }
 
     private var resolved: String {
         resolvedPerson(typed: person, taggedNames: tagged.map(\.shownName))
@@ -327,12 +416,24 @@ struct WhoWasThereView: View {
                             }
                         }
                     }
-                    TextLinkButton(title: friends.count > quickCount ? "Search everyone you follow"
-                                                                     : "Find a friend") { picking = true }
+                    VStack(alignment: .leading, spacing: 0) {
+                        TextLinkButton(title: friends.count > quickCount ? "Search everyone you follow"
+                                                                         : "Find a friend") { picking = true }
+                        // The system picker: no Contacts permission, and Lore sees only the cards picked.
+                        TextLinkButton(title: "From contacts") { pickingContacts = true }
+                    }
+
+                    contactsSection
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Or type a name")
                         AppTextField(placeholder: "A name or nickname", text: $person)
+                    }
+
+                    // For someone who isn't in your contacts: the share sheet with your invite link.
+                    VStack(alignment: .leading, spacing: 2) {
+                        TextLinkButton(title: "Invite someone to Lore") { invite(nil) }
+                        noteLine(for: Self.anyoneRow)
                     }
                 }
             }
@@ -345,11 +446,25 @@ struct WhoWasThereView: View {
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
         }
+        .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
         .sheet(isPresented: $picking) {
             FriendPicker(title: "Who was there?", selection: $tagged)
         }
+        .sheet(item: $inviteDraft) { draft in
+            if draft.viaMessages {
+                MessageComposer(recipients: draft.recipients, message: draft.message) { outcome in
+                    inviteDraft = nil
+                    finishInvite(draft, outcome)
+                }
+                .ignoresSafeArea()
+            } else {
+                ShareSheet(items: [draft.message])
+            }
+        }
+        .onAppear { canText = MessageComposer.canSendText }
         .task {
             friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? []
+            if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
         }
     }
 
@@ -362,6 +477,156 @@ struct WhoWasThereView: View {
     private func toggle(_ friend: SBFriend) {
         if let i = tagged.firstIndex(where: { $0.id == friend.id }) { tagged.remove(at: i) }
         else { tagged.append(friend) }
+    }
+
+    // MARK: From contacts
+
+    /// Picked contacts who need a row: anyone to follow or invite. Someone you already follow
+    /// is just a chip. One row per Lore account, even when two picked cards found it.
+    private var contactRows: [ContactPickResult] {
+        var seen = Set<String>()
+        return contactResults.filter { result in
+            if case .tag(_, following: true) = result.outcome { return false }
+            guard let id = result.account?.id else { return true }
+            return seen.insert(id).inserted
+        }
+    }
+
+    @ViewBuilder
+    private var contactsSection: some View {
+        if matching || contactNote != nil || !contactRows.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FieldLabel(label: "From your contacts")
+                if matching {
+                    HStack(spacing: Theme.spaceSM) {
+                        ProgressView()
+                        Text("Checking who's on Lore…").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let contactNote {
+                    Text(contactNote).font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(contactRows) { result in
+                    let accountId = result.account?.id ?? ""
+                    let note = inviteNote?.rowId == result.id ? inviteNote : nil
+                    ContactPickRow(result: result,
+                                   followState: followStates[accountId] ?? FollowState.none,
+                                   followBusy: followBusy.contains(accountId),
+                                   inviteBusy: inviteBusy == result.id,
+                                   invited: invited.contains(result.id),
+                                   note: note?.text,
+                                   noteBlocking: note?.blocking ?? true,
+                                   onFollow: { follow(result) },
+                                   onInvite: { invite(result) })
+                }
+            }
+        }
+    }
+
+    /// Matches the picked cards' numbers (`match_contacts`, as Find Friends does), then tags
+    /// whoever is on Lore and puts everyone else's name in the typed person.
+    private func addPicked(_ picks: [PickedContact]) {
+        guard !picks.isEmpty else { return }
+        matching = true
+        contactNote = nil
+        Task { @MainActor in
+            if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
+            // Find Friends leaves your own card out the same way.
+            if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
+            let results: [ContactPickResult]
+            do {
+                results = try await ContactPickResolver.resolve(picks, followed: friends, myPhone: myPhone)
+            } catch {
+                // Still recorded by name, and an invite to someone already on Lore does no harm.
+                results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
+                contactNote = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
+            }
+            let applied = applyingContactPicks(results.map(\.outcome), person: person, tagged: tagged)
+            person = applied.person
+            tagged = applied.tagged
+            let picked = Set(results.map(\.id))
+            contactResults = contactResults.filter { !picked.contains($0.id) } + results
+            matching = false
+
+            // A private account you've already asked shows "Requested", not Follow.
+            let notFollowed = results.compactMap { r -> String? in
+                switch r.outcome {
+                case .tag(let friend, following: false), .follow(let friend, _): return friend.id
+                default: return nil
+                }
+            }
+            if let asked = try? await SupabaseAPI.shared.requestedAmong(notFollowed) {
+                for id in asked where followStates[id] == nil { followStates[id] = .requested }
+            }
+        }
+    }
+
+    /// The existing follow call. A private account answers with a request.
+    private func follow(_ result: ContactPickResult) {
+        guard let friend = result.account, !followBusy.contains(friend.id) else { return }
+        followBusy.insert(friend.id)
+        Task { @MainActor in
+            do {
+                let state = try await SupabaseAPI.shared.follow(friend.id)
+                followStates[friend.id] = state
+                contactNote = nil
+                // Followed now, so they can be tagged too.
+                if state == .following, case .follow = result.outcome,
+                   !tagged.contains(where: { $0.id == friend.id }) {
+                    tagged.append(friend)
+                }
+            } catch {
+                contactNote = plainMessage(error, fallback: "Couldn't follow. Try again.")
+            }
+            followBusy.remove(friend.id)
+        }
+    }
+
+    // MARK: Invites
+
+    @ViewBuilder
+    private func noteLine(for rowId: String) -> some View {
+        if let note = inviteNote, note.rowId == rowId {
+            Text(note.text).font(Theme.caption)
+                .foregroundColor(note.blocking ? Theme.accent : Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Invite Maya to Lore" (Messages, to her number) or "Invite someone to Lore" (the share
+    /// sheet) when `result` is nil. Both go through `inviteShareAction`: no code, no invite.
+    /// Nothing is sent from here: the person sends it themselves.
+    private func invite(_ result: ContactPickResult?) {
+        guard inviteBusy == nil, inviteDraft == nil else { return }
+        let rowId = result?.id ?? Self.anyoneRow
+        inviteNote = nil
+        Task { @MainActor in
+            if inviteCode == nil {
+                inviteBusy = rowId
+                inviteCode = await SupabaseAPI.shared.fetchMyInviteCode()
+                inviteBusy = nil
+            }
+            let action = result.map { contactInviteAction(code: inviteCode, name: $0.contact.name) }
+                ?? inviteShareAction(code: inviteCode)
+            switch action {
+            case .failed(let text):
+                inviteNote = WhoRowNote(rowId: rowId, text: text)
+            case .share(let message):
+                let phone = result?.contact.textPhone
+                inviteDraft = WhoInviteDraft(rowId: rowId, recipients: phone.map { [$0] } ?? [],
+                                             message: message, viaMessages: result != nil && canText)
+            }
+        }
+    }
+
+    private func finishInvite(_ draft: WhoInviteDraft, _ outcome: MessageComposer.Outcome) {
+        switch outcome {
+        case .sent: invited.insert(draft.rowId)
+        case .failed: inviteNote = WhoRowNote(rowId: draft.rowId, text: "Couldn't send the text. Try again.")
+        case .cancelled: break
+        }
     }
 }
 

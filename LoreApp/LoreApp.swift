@@ -92,20 +92,47 @@ struct LoreApp: App {
 /// - `log-draft`: New night out with a night entered (which saves it as the draft).
 /// - `log-discard`: the same, then the X is tapped, so "Discard this night?" shows.
 /// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
+/// - `log-empty`: no draft on the phone, New night out opened empty.
+/// - `log-empty-close`: the same, then the X is tapped: the sheet closes with no dialog, showing
+///   the screen behind it (which reports whether a draft is on the phone).
+/// - `log-keep-editing`: `log-discard`, then Keep editing: still on the filled form.
+/// - `log-discard-close`: `log-discard`, then Discard: the screen behind it, no draft left.
+/// - `log-discard-reopen`: `log-discard-close`, then New night out opened again, empty.
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its height.
 /// - `who`: "Who was there?" with "Find a friend".
+///
+/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
+/// notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
     static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
-    /// Posted by `log-discard`; New night out treats it as a tap on its X.
+    /// New night out treats it as a tap on its X.
     static let tapCloseNotification = Notification.Name("LoreShotTapClose")
+    /// New night out treats it as a tap on "Keep editing".
+    static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
+    /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
+    static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
 
     let screen: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
-    @State private var showAdd = false
+    /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
+    /// with a stale one.
+    @State private var sheet: ShotSheet?
     @State private var didLog = false
     @State private var person = ""
     @State private var tagged: [SBFriend] = []
+
+    private struct ShotSheet: Identifiable {
+        let id = UUID()
+        /// Opens on the made-up night (else empty).
+        let prefilled: Bool
+    }
+
+    private var startsEmpty: Bool { screen == "log-reopen" || screen.hasPrefix("log-empty") }
+    private var showAdd: Bool { sheet != nil }
+    private var isPresented: Binding<Bool> {
+        Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })
+    }
 
     var body: some View {
         ZStack {
@@ -115,21 +142,48 @@ struct ScreenshotHarness: View {
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
                     .padding(18)
+            case "log-empty-close", "log-discard-close", "log-discard-reopen":
+                if !showAdd { ShotBehindSheet(hasDraft: LogDraftStore.shared.hasDraft) }
             default: EmptyView()
             }
         }
-        .sheet(isPresented: $showAdd) {
-            AddFlowView(model: model, auth: auth, isPresented: $showAdd, didLogNight: $didLog,
-                        prefill: screen == "log-reopen" ? nil : Self.demoNight)
+        .sheet(item: $sheet) { shown in
+            AddFlowView(model: model, auth: auth, isPresented: isPresented, didLogNight: $didLog,
+                        prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
             guard screen.hasPrefix("log-") else { return }
-            showAdd = true
-            if screen == "log-discard" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    NotificationCenter.default.post(name: Self.tapCloseNotification, object: nil)
+            // Empty-form and discard screens start with no draft on the phone.
+            if screen != "log-reopen" { LogDraftStore.shared.clear() }
+            open(prefilled: !startsEmpty)
+            switch screen {
+            case "log-discard":
+                post(Self.tapCloseNotification, after: 1.5)
+            case "log-empty-close":
+                post(Self.tapCloseNotification, after: 1.5)
+            case "log-keep-editing":
+                post(Self.tapCloseNotification, after: 1.5)
+                post(Self.tapKeepEditingNotification, after: 3.0)
+            case "log-discard-close", "log-discard-reopen":
+                post(Self.tapCloseNotification, after: 1.5)
+                post(Self.tapDiscardNotification, after: 3.0)
+                if screen == "log-discard-reopen" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+                        open(prefilled: false)
+                    }
                 }
+            default: break
             }
+        }
+    }
+
+    private func open(prefilled: Bool) {
+        sheet = ShotSheet(prefilled: prefilled)
+    }
+
+    private func post(_ name: Notification.Name, after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            NotificationCenter.default.post(name: name, object: nil)
         }
     }
 
@@ -166,16 +220,46 @@ struct ScreenshotHarness: View {
     }
 }
 
+/// What's behind New night out once it has closed: says so, and whether a draft is on the phone
+/// (read from the real draft store when this appears).
+private struct ShotBehindSheet: View {
+    let hasDraft: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Text("Behind New night out").font(Theme.display).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("New night out has closed. No dialog is showing.")
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Draft saved on this phone: \(hasDraft ? "yes" : "none")")
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Debug screenshot screen. In the app this is the tab New night out was opened from.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// The four text buttons from the Dec 10 review (L5), as the screens use them, each outlined
 /// with its tap area and labelled with its height.
 private struct ShotTapTargets: View {
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                Text("Tap targets").font(Theme.display).foregroundColor(Theme.text)
-                Text("Dashed outline: the tap area. Every one is at least 44 pt tall.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                // The headings and labels stay at the standard text size so that, at accessibility
+                // sizes, every button (drawn at the device's text size) fits on one screen.
+                Group {
+                    Text("Tap targets").font(Theme.title).foregroundColor(Theme.text)
+                    Text("Dashed outline: the tap area. Every one is at least 44 pt tall. Labels are at standard size; buttons are at the phone's text size.")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .dynamicTypeSize(.large)
                 ShotTapRow(label: "Profile · Get started card") { GetStartedHideButton {} }
                 ShotTapRow(label: "Who was there?") { TextLinkButton(title: "Find a friend") {} }
                 ShotTapRow(label: "Who was there? (many friends)") {
@@ -203,6 +287,7 @@ private struct ShotTapRow<Control: View>: View {
             Text("\(label) · \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(.large)
             control()
                 .overlay(Rectangle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 .background(GeometryReader { geo in

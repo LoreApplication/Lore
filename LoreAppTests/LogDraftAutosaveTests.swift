@@ -275,6 +275,77 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(empty.closeAction(for: fresh), .closeNow)
     }
 
+    // MARK: Drafts expire after 7 days (Ben, Dec 10)
+
+    /// Saves a draft with two photos at `saved`, then reopens New night out at `reopenedAt`.
+    private func reopenDraft(savedAt saved: Date, reopenedAt: Date) -> (LogDraftSession, FlowState, LogDraftStore) {
+        let first = LogDraftSession(store: LogDraftStore(folder: folder, ownerId: { "user-a" }, now: { saved }))
+        var flow = open(first)
+        flow.title = "Last week"
+        flow.stops = [stop("Taco Spot")]
+        flow.stops[0].photos = [photo(), photo(.blue)]
+        first.flowChanged(flow)
+        XCTAssertEqual(store().photoFiles().count, 2)
+        XCTAssertEqual(store().savedDraft()?.savedAt, saved)
+
+        let later = LogDraftStore(folder: folder, ownerId: { "user-a" }, now: { reopenedAt })
+        let second = LogDraftSession(store: later)
+        return (second, open(second), later)
+    }
+
+    func testASixDayOldDraftIsRestored() {
+        let saved = Date(timeIntervalSince1970: 1_800_000_000)
+        let (session, reopened, s) = reopenDraft(savedAt: saved, reopenedAt: saved.addingTimeInterval(6 * 86_400))
+        XCTAssertTrue(session.restored)
+        XCTAssertEqual(reopened.title, "Last week")
+        XCTAssertEqual(reopened.stops.first?.photos.count, 2)
+        XCTAssertTrue(s.hasDraft)
+        XCTAssertEqual(s.photoFiles().count, 2)
+    }
+
+    /// An 8-day-old draft isn't put back: it is deleted, photo files included.
+    func testAnEightDayOldDraftIsDiscardedWithItsPhotos() {
+        let saved = Date(timeIntervalSince1970: 1_800_000_000)
+        let (session, reopened, s) = reopenDraft(savedAt: saved, reopenedAt: saved.addingTimeInterval(8 * 86_400))
+        XCTAssertFalse(session.restored)
+        XCTAssertEqual(reopened.title, "")
+        XCTAssertTrue(reopened.stops.isEmpty)
+        XCTAssertFalse(s.hasDraft)
+        XCTAssertEqual(s.photoFiles(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertEqual(session.closeAction(for: reopened), .closeNow)
+    }
+
+    /// Opening a draft without editing it doesn't restart its 7 days.
+    func testReopeningWithoutAnEditKeepsItsAge() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let (session, _, _) = reopenDraft(savedAt: start, reopenedAt: start.addingTimeInterval(6 * 86_400))
+        XCTAssertTrue(session.restored)
+        XCTAssertEqual(store().savedDraft()?.savedAt, start)
+
+        let later = LogDraftSession(store: LogDraftStore(folder: folder, ownerId: { "user-a" },
+                                                         now: { start.addingTimeInterval(8 * 86_400) }))
+        let again = open(later)
+        XCTAssertFalse(later.restored)
+        XCTAssertEqual(again.title, "")
+    }
+
+    /// The age counts from the last edit, not from when the draft was started.
+    func testEditingADraftResetsItsAge() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let (session, reopened, _) = reopenDraft(savedAt: start, reopenedAt: start.addingTimeInterval(6 * 86_400))
+        var edited = reopened
+        edited.title = "Last week, still"
+        session.flowChanged(edited)
+        XCTAssertEqual(store().savedDraft()?.savedAt, start.addingTimeInterval(6 * 86_400))
+
+        let later = LogDraftSession(store: LogDraftStore(folder: folder, ownerId: { "user-a" },
+                                                         now: { start.addingTimeInterval(12 * 86_400) }))
+        let again = open(later)
+        XCTAssertTrue(later.restored)
+        XCTAssertEqual(again.title, "Last week, still")
+    }
+
     func testAnotherAccountsDraftIsNotRestoredAndIsDeleted() {
         let first = LogDraftSession(store: store(owner: "user-a"))
         var flow = open(first)

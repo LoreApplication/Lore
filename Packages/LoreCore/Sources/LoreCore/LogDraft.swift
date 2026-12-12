@@ -85,9 +85,18 @@ public enum LogDraftRules {
         hasContent ? .confirmDiscard : .closeNow
     }
 
+    /// A draft last saved longer ago than this is deleted instead of restored (Ben, Dec 10: 7 days).
+    public static let maxAge: TimeInterval = 7 * 24 * 60 * 60
+
+    /// Whether the draft was last saved more than `maxAge` before `now`.
+    public static func isExpired(_ draft: LogDraft, now: Date) -> Bool {
+        now.timeIntervalSince(draft.savedAt) > maxAge
+    }
+
     /// Whether a saved draft may be put back on the screen for `ownerId`: only a draft this
-    /// version of the app can read, typed by the same account.
-    public static func canRestore(_ draft: LogDraft, ownerId: String?) -> Bool {
+    /// version of the app can read, typed by the same account, and saved within the last 7 days.
+    public static func canRestore(_ draft: LogDraft, ownerId: String?, now: Date = Date()) -> Bool {
         draft.version == LogDraft.currentVersion && draft.ownerId == ownerId
+            && !isExpired(draft, now: now)
     }
 }

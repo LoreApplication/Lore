@@ -14,6 +14,9 @@ struct AddFlowView: View {
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
     @StateObject private var draft: LogDraftSession
 
+    /// The space around every step of the flow.
+    static let edgePadding: CGFloat = 18
+
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
          prefill: FlowState? = nil, draftStore: LogDraftStore = .shared) {
@@ -56,7 +59,7 @@ struct AddFlowView: View {
                 EmptyView()
             }
         }
-        .padding(18)
+        .padding(Self.edgePadding)
         .background(Theme.background)
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
@@ -108,12 +111,9 @@ struct LogNightView: View {
                         Color.clear.frame(width: 44, height: 44)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
-                            .confirmationDialog("Discard this night?", isPresented: $confirmDiscard,
+                            .confirmationDialog(DiscardNightDialog.title, isPresented: systemDialog,
                                                 titleVisibility: .visible) {
-                                Button("Discard", role: .destructive) {
-                                    draft.discard()
-                                    onClose()
-                                }
+                                Button("Discard", role: .destructive, action: discardAndClose)
                                 // iOS 26's popover hides cancel buttons, and this one has to
                                 // show (tapping outside also keeps editing). iOS 17-18 draw an
                                 // action sheet, which adds its own Cancel unless one is given.
@@ -123,7 +123,7 @@ struct LogNightView: View {
                                     Button("Keep editing", role: .cancel) {}
                                 }
                             } message: {
-                                Text("What you've entered for this night will be deleted.")
+                                Text(DiscardNightDialog.message)
                             }
                     }
 
@@ -161,6 +161,15 @@ struct LogNightView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        // Accessibility text: iOS 26's popover is see-through glass, and at these sizes it covers
+        // most of the screen, so the title behind it showed through the text. This one is solid.
+        .overlay {
+            if confirmDiscard && typeSize.isAccessibilitySize {
+                DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: { confirmDiscard = false })
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: confirmDiscard)
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .onAppear {
             // Morning debrief's date, then a saved draft (which wins) on an empty new night.
@@ -174,7 +183,26 @@ struct LogNightView: View {
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapCloseNotification)) { _ in
             closeTapped()
         }
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapKeepEditingNotification)) { _ in
+            confirmDiscard = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapDiscardNotification)) { _ in
+            if confirmDiscard { discardAndClose() }
+        }
         #endif
+    }
+
+    /// The system "Discard this night?" (a popover on iOS 26), used below accessibility text
+    /// sizes. At accessibility sizes `DiscardNightDialog` shows instead.
+    private var systemDialog: Binding<Bool> {
+        Binding(get: { confirmDiscard && !typeSize.isAccessibilitySize },
+                set: { confirmDiscard = $0 })
+    }
+
+    private func discardAndClose() {
+        confirmDiscard = false
+        draft.discard()
+        onClose()
     }
 
     /// The X: an empty form closes straight away; anything entered asks first.
@@ -484,6 +512,73 @@ struct StopSearchField: View {
     }
 }
 
+// MARK: - "Discard this night?" at accessibility text sizes
+
+/// "Discard this night?" as a solid card over a dimmed screen. Used at accessibility text sizes,
+/// where iOS 26's glass popover covers most of the screen and the text behind it shows through.
+/// Tapping the dimmed area keeps editing, as tapping outside the popover does.
+struct DiscardNightDialog: View {
+    static let title = "Discard this night?"
+    static let message = "What you've entered for this night will be deleted."
+
+    let onDiscard: () -> Void
+    let onKeepEditing: () -> Void
+
+    var body: some View {
+        ZStack {
+            // Well out past the flow's padding and the home indicator's strip, so the whole sheet
+            // dims, not just its content. The sheet clips whatever reaches past its edges.
+            Color.black.opacity(0.45)
+                .padding(-AddFlowView.edgePadding - 80)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onKeepEditing)
+                .accessibilityHidden(true)
+            // At the largest sizes the card is taller than the screen, so it scrolls.
+            ViewThatFits(in: .vertical) {
+                card
+                ScrollView { card }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .padding(Theme.spaceLG)
+        }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Text(Self.title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(Self.message)
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Theme.spaceSM) {
+                Button(action: onDiscard) {
+                    Text("Discard")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Color(uiColor: .systemRed))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .padding(.vertical, Theme.spaceMD)
+                        .background(Theme.background)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.fieldBorder))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                PrimaryButton(title: "Keep editing", action: onKeepEditing)
+            }
+        }
+        .padding(Theme.spaceXL)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border))
+    }
+}
+
 // MARK: - Draft of a new night
 
 /// New night out's draft on this phone: `draft.json` (a `LogDraft`) plus one JPEG per stop photo,
@@ -500,12 +595,15 @@ final class LogDraftStore {
     let folder: URL
     /// The signed-in account. A draft is saved with it and only restored for the same one.
     private let ownerId: () -> String?
+    /// The clock: stamps each save and decides whether a draft is too old to restore (tests set it).
+    private let now: () -> Date
     /// Photos already on disk, by identity: each is written once, not on every keystroke.
     private var written: [(image: UIImage, file: String)] = []
 
-    init(folder: URL, ownerId: @escaping () -> String?) {
+    init(folder: URL, ownerId: @escaping () -> String?, now: @escaping () -> Date = Date.init) {
         self.folder = folder
         self.ownerId = ownerId
+        self.now = now
     }
 
     private var draftURL: URL { folder.appendingPathComponent("draft.json") }
@@ -540,7 +638,8 @@ final class LogDraftStore {
                          latitude: s.latitude, longitude: s.longitude,
                          photoFiles: s.photos.compactMap { file(for: $0, keep: &keep) })
         }
-        let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops)
+        let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
+                             savedAt: now())
         do {
             try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
         } catch {
@@ -559,8 +658,9 @@ final class LogDraftStore {
     }
 
     /// The saved draft as a new night's flow on New night out, or nil when there is none. A draft
-    /// that can't be used (another account's, unreadable, another version) is deleted. A stop that
-    /// was still looking up its place comes back as typed; a photo whose file is gone is left out.
+    /// that can't be used (another account's, unreadable, another version, or last saved more than
+    /// 7 days ago) is deleted with its photos. A stop that was still looking up its place comes
+    /// back as typed; a photo whose file is gone is left out.
     func load() -> FlowState? {
         guard let data = try? Data(contentsOf: draftURL) else {
             // Photos left by a save that never got to its JSON.
@@ -568,7 +668,7 @@ final class LogDraftStore {
             return nil
         }
         guard let draft = try? JSONDecoder().decode(LogDraft.self, from: data),
-              LogDraftRules.canRestore(draft, ownerId: ownerId()) else {
+              LogDraftRules.canRestore(draft, ownerId: ownerId(), now: now()) else {
             clear()
             return nil
         }
@@ -662,6 +762,8 @@ final class LogDraftSession: ObservableObject {
             flow.date = saved.date
             flow.stops = saved.stops
             restored = hasContent(flow)
+            // Already on disk as it is: saving it again would restart its 7 days without an edit.
+            if restored { return }
         }
         flowChanged(flow)
     }

@@ -63,6 +63,30 @@ final class LogDraftTests: XCTestCase {
         XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: "user-a"))
     }
 
+    // MARK: Expiry (7 days)
+
+    private let day: TimeInterval = 24 * 60 * 60
+    private let saved = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testASixDayOldDraftIsRestored() {
+        let draft = LogDraft(ownerId: "user-a", title: "Night", date: "2026-12-04", stops: [], savedAt: saved)
+        XCTAssertFalse(LogDraftRules.isExpired(draft, now: saved.addingTimeInterval(6 * day)))
+        XCTAssertTrue(LogDraftRules.canRestore(draft, ownerId: "user-a", now: saved.addingTimeInterval(6 * day)))
+    }
+
+    func testAnEightDayOldDraftIsNotRestored() {
+        let draft = LogDraft(ownerId: "user-a", title: "Night", date: "2026-12-02", stops: [], savedAt: saved)
+        XCTAssertTrue(LogDraftRules.isExpired(draft, now: saved.addingTimeInterval(8 * day)))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: "user-a", now: saved.addingTimeInterval(8 * day)))
+    }
+
+    /// Exactly 7 days still restores; a second later it has expired.
+    func testTheLimitIsSevenDays() {
+        let draft = LogDraft(ownerId: "user-a", title: "Night", date: "2026-12-03", stops: [], savedAt: saved)
+        XCTAssertFalse(LogDraftRules.isExpired(draft, now: saved.addingTimeInterval(7 * day)))
+        XCTAssertTrue(LogDraftRules.isExpired(draft, now: saved.addingTimeInterval(7 * day + 1)))
+    }
+
     /// Every field the screen sets survives the trip to disk and back.
     func testDraftRoundTripsThroughJSON() throws {
         let draft = LogDraft(

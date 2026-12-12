@@ -60,6 +60,9 @@ final class AppModel: ObservableObject {
     private let rankWrites = SerialTaskQueue()
     /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
     var editNightServer: EditNightServer = SupabaseAPI.shared
+    /// The first sentence of the banner when a night's or stop's new place in your rankings
+    /// didn't reach the server (`saveFailureMessage` adds the reason).
+    static let rankSaveLead = "Couldn't save your rankings."
 
     /// Waits until every server write queued so far has run. Used by tests.
     func serverWritesDone() async {
@@ -340,7 +343,7 @@ final class AppModel: ObservableObject {
                 do {
                     try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
                 } catch {
-                    out.append("Who you were with didn't save: \(error.localizedDescription)")
+                    out.append(saveFailureMessage(error, lead: "Who you were with didn't save."))
                 }
             }
             if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
@@ -402,7 +405,7 @@ final class AppModel: ObservableObject {
                     nightSaved = true
                     messages.append(e.localizedDescription)
                 } catch {
-                    messages.append("Your night didn't save to the server: \(error.localizedDescription)")
+                    messages.append(saveFailureMessage(error, lead: "Your night didn't save to the server."))
                 }
                 self.nightsAwaitingInsert.remove(addedId)
                 // Neighbors' scores shift too. Without the rank columns this still
@@ -417,7 +420,7 @@ final class AppModel: ObservableObject {
                     do {
                         try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                     } catch {
-                        messages.append(error.localizedDescription)
+                        messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
                     }
                 }
                 // The rest doesn't touch ranks, so later rank writes needn't wait for it.
@@ -481,7 +484,7 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -566,19 +569,19 @@ final class AppModel: ObservableObject {
             do {
                 try await server.updateNight(id: eveningId, title: title, person: person, date: date)
             } catch {
-                messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+                messages.append(saveFailureMessage(error, lead: "Your changes didn't save to the server."))
             }
             if isServerUUID(eveningId) {
                 do {
                     try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
                 } catch {
-                    messages.append(error.localizedDescription)
+                    messages.append(saveFailureMessage(error, lead: "Your stop changes didn't save."))
                 }
             }
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -606,7 +609,7 @@ final class AppModel: ObservableObject {
                 do {
                     try await server.saveRankedNewStop(params)
                 } catch {
-                    self.report([EditedStopsFailedError(reason: error.localizedDescription).localizedDescription])
+                    self.report([saveFailureMessage(error, lead: "Your stop changes didn't save.")])
                     return
                 }
                 // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
@@ -617,7 +620,7 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }

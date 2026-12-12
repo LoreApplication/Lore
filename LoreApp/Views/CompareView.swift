@@ -142,7 +142,7 @@ struct CompareView: View {
         if loading && sides.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if let loadError, sides.isEmpty {
-            Text("Couldn't load the comparison. \(loadError)")
+            Text(loadError)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
         } else if friends.isEmpty {
             Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
@@ -159,7 +159,7 @@ struct CompareView: View {
             sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
             loadError = nil
         } catch {
-            loadError = error.localizedDescription
+            loadError = compareLoadFailedMessage(error)
         }
         loading = false
     }
@@ -290,4 +290,9 @@ struct CompareCards: View {
             .stroke(side.isMe ? Theme.accent : Theme.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
+}
+
+/// What Compare shows when `compare_night` failed and nothing is on screen yet. Pure, so it can be tested.
+func compareLoadFailedMessage(_ error: Error) -> String {
+    "Couldn't load the comparison. \(plainMessage(error, fallback: "Try again."))"
 }

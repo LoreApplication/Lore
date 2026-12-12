@@ -71,7 +71,6 @@ struct EditNightView: View {
                         DatePicker(NightDate.accessibilityLabel, selection: NightDate.selection($date),
                                    in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
-                        .accessibilityLabel(NightDate.accessibilityLabel)
                     }
 
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {

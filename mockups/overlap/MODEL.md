@@ -2,14 +2,35 @@
 
 Mockups: `sheet-overlap.png`, plus one PNG per screen in this folder. Generator: `/home/claude/overlapwork/` (`run.py`, `s_overlap.py`, `nightmap.py`, `cards_overlap.py`, `sheet_overlap.py`). No app code was changed.
 
-**In one line:** your night is always yours. People are attached to stops, and stops link across friends. When two people's paths differ, the night map draws one line per person.
+**In one line:** your night is always yours. People are attached to stops, and stops link across friends. When two people's paths differ, the route shows who was at each stop (see Visualization: A replaces the subway map).
 
 ## UX rules that keep it simple
 1. **Logging looks like today.** There is one "Who was there?" row for the whole night. Per-stop people sit behind one quiet link, "Not everyone at every stop?". Each stop starts with the people from the stop before.
 2. **"+ Add to my night" is the only new verb.** It appears on a friend's stop, on the friend's whole night (all the stops you were tagged at), on a private place, and on a morning-draft suggestion.
 3. **Nothing links without a tap or an exact match.** A link needs the same place key and start times within 90 minutes, or someone's tap. Users never see the word "link". To undo one, you remove a person in "Who was here" or use "Remove from my night".
-4. **Lanes only when paths differ.** If everyone was at every stop, the page is today's route. Otherwise the night page shows one "Night map" row. The map shows at most 5 lanes and puts the rest under "+3 more".
+4. **No new view.** If everyone was at every stop, the page is today's route. When paths differ, the same route gains face stacks and one-line story notes (Visualization, option A).
 5. **Two groups in one night is not a new concept.** It comes from per-stop people plus the visibility rule below.
+
+## Visualization: who was where
+Three options were drawn for the same night (`sheet-whowaswhere.png`):
+- **A. Route with faces.** Today's route list with a face stack on each stop and one grey line of story between stops ("You got here · 10:50 PM", "Ben headed home · 11:05 PM", "Maya joined"). Stops you weren't at are indented and grey ("Sam kept going").
+- **B. Presence strip.** One row per person and one dot per stop.
+- **C. Subway map.** One colored line per person.
+
+**Recommendation: A.**
+- **Zero learning.** It's the route people already read. There are no lines, no per-person colors and no legend.
+- **Matches today's route.** It's the same component, so there's no "Night map" page, row or mode to find. The group share card (`card-group-A.png`) uses the same layout.
+- **Scales.** A stack shows 4 faces and then "+3", so a 12-person night stays one row per stop. C breaks past 4–5 lines, and B breaks past about 6 stops.
+- **Screen-reader friendly.** Each row reads as a sentence: "Le Bain, 11:20 PM, with Sam and you. Ben headed home at 11:05 PM." C has no natural reading order.
+
+Rounds on A:
+- **A1:** Story notes appear only when someone arrives or leaves. A night where nothing changes looks exactly like today.
+- **A2:** Stops you weren't at are indented, grey and marked with a dashed dot. Your own path still reads straight down.
+- **A3:** Notes start with the person's face instead of a + or → icon, so the note ties to the stacks without any color coding.
+- **A4:** Faces keep a fixed order (you first, then by arrival), so a face that disappears from the stack is easy to notice.
+- **A5:** A replaces the separate night map page and the "Night map" row (`night-map.png`, `card-group.png` and `your-night-added.png` show the superseded C design).
+
+The `nightMapLayout` client step simplifies to a story builder in LoreCore. It merges everyone's stops by link group in time order, marks each stop as yours or an aside, and emits a note wherever the set of people changes. The cost is O(stops × people).
 
 ## Data model
 - **`stops.linked_group_id uuid null`** (indexed). Stops that share an id are the same stop seen by different people. I chose a column over a `stop_links` table because there's one row per stop, no join table, and the cascade is trivial. Deleting a stop removes it from its group.
@@ -26,7 +47,7 @@ Mockups: `sheet-overlap.png`, plus one PNG per screen in this folder. Generator:
 
 ## Cheap computation (per night, on read, small N)
 - **Server.** One SECURITY DEFINER read, `night_map(p_night_id)`, shaped like `compare_night`. It walks link groups out from the caller's night, limited to the same night date. It returns people (user, `bucket`, `rank_index`, and whether they're anonymous) and stops (`user_id`, `linked_group_id`, `time_minutes`, plus name and area masked by the private-place rule). It drops blocked users and returns private nights as "Someone else who was there" with no stops. Expect N ≤ about 10 people and about 40 stops: one indexed query.
-- **Client.** A pure LoreCore function, `nightMapLayout`, unit-testable:
+- **Client (superseded by A's story builder; kept for reference).** A pure LoreCore function, `nightMapLayout`, unit-testable:
   1. Rows are link groups sorted by their earliest time.
   2. Each person's path is their own stops in time order.
   3. If every visible person has the same set of groups, the result is a plain route.
@@ -48,12 +69,12 @@ Mockups: `sheet-overlap.png`, plus one PNG per screen in this folder. Generator:
 | Two groups (dinner with Mom and Dad, then Pacha with Sam and Ben) | 4 tags. Sam and Ben see your parents and Lucien. The only real fix is two separate nights (a second full add flow) | 4 tags + 5: link (1), Sam and Ben off at Lucien (2), "Sam and Ben joined" (1), "Mom and Dad left" (1). Joe's Pizza carries over (0) |
 
 ## Hallway test (before building)
-Show 5 friends who use Lore three screens: `log-who-default` → `log-who-perstop`, `friend-night-add`, and `night-map`. Explain nothing. Give each friend three tasks:
+Show 5 friends who use Lore three screens: `log-who-default` → `log-who-perstop`, `friend-night-add`, and `www-A-route-faces`. Explain nothing. Give each friend three tasks:
 1. "You got there late and Ben left early. Log it." Watch whether they find "Not everyone at every stop?", and count their taps.
 2. "Sam posted last night and you were at two of his stops. Get them onto your night." Watch whether they reach for the big button or the per-stop ones, and whether they hesitate.
-3. "Who went home first? Where did Sam end up? How did Ben rank it?" This tests reading the map with no legend help.
+3. "Who went home first? Where did Sam end up? How did Ben rank it?" This tests reading the route with faces with no help. Optionally, run B and C as a quick A/B/C preference check.
 
-Note every pause over 3 seconds, every wrong tap, and the words they use. The pass bar is 4 of 5 people finishing each task unaided. If task 1 fails, change the link copy. If task 3 fails, label the line ends.
+Note every pause over 3 seconds, every wrong tap, and the words they use. The pass bar is 4 of 5 people finishing each task unaided. If task 1 fails, change the link copy. If task 3 fails, make the story notes more prominent.
 
 ## Open questions for Noah and Ben
 1. Auto-link scope: mutual follows only, or also anyone tagged either way? I recommend both, never strangers.
@@ -74,3 +95,4 @@ Note every pause over 3 seconds, every wrong tap, and the words they use. The pa
 - **Round 6:** Each line starts with the person's face, so the map reads without a legend. The legend card doubles as the verdict, giving one card instead of two.
 - **Round 7:** Chips merge people who move together ("Mom and Dad left", "Sam and Ben joined"). This cuts two groups in one night from +7 to +5 taps.
 - **Round 8:** Partial viewers get a title built from their stops, so your title can't leak the other group. Unlinking lives in "Who was here" and "Remove from my night", so the word "link" never appears.
+- **Round 9:** Noah found the subway map too complicated. Who was where became the existing route with face stacks and grey story notes (option A); see Visualization.

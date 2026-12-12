@@ -88,7 +88,7 @@ final class WhoWasThereContactsTests: XCTestCase {
         guard case .tag(let friend, let following)? = results.first?.outcome else {
             return XCTFail("expected a tag, got \(String(describing: results.first?.outcome))")
         }
-        XCTAssertEqual(friend.id, "sam-id")
+        XCTAssertEqual(friend, samFriend, "the followed record, display name and all, not the bare match row")
         XCTAssertTrue(following)
     }
 

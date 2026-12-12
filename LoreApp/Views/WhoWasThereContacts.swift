@@ -95,8 +95,11 @@ enum ContactPickResolver {
         let matches = numbers.isEmpty ? [] : try await match(numbers)
         let followedIds = Set(followed.map(\.id))
         return picks.map { pick in
-            let account = self.account(for: pick, in: matches, picks: picks).map {
-                SBFriend(id: $0.id, username: $0.username, displayName: $0.displayName, avatarUrl: $0.avatarUrl)
+            // Someone you follow keeps the record their chip already shows.
+            let account = self.account(for: pick, in: matches, picks: picks).map { match in
+                followed.first { $0.id == match.id }
+                    ?? SBFriend(id: match.id, username: match.username, displayName: match.displayName,
+                                avatarUrl: match.avatarUrl)
             }
             return ContactPickResult(contact: pick,
                                      outcome: contactPickOutcome(name: pick.name, account: account,

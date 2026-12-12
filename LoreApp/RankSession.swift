@@ -55,6 +55,16 @@ struct RevealResult {
     var nightId: String = ""
     /// Ranked nights including this one, for the reveal's "Scores unlock at N nights" card.
     var rankedNights: Int = 0
+    /// The photos picked while logging, still on the phone, for the reveal's share card (BB-40).
+    /// Set by the rank step when the night is saved.
+    var photos: [RevealPhoto] = []
+}
+
+/// A photo picked while logging the night, kept for the reveal's share card.
+struct RevealPhoto {
+    let image: UIImage
+    /// The stop it was picked for, as an index into `RevealResult.stops`; nil for a night photo.
+    let stop: Int?
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit

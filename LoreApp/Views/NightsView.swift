@@ -155,28 +155,22 @@ struct NightsView: View {
             guard let v = model.db.items[sid] else { return nil }
             return (sid, v)
         }
-        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category) }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
+                                  timeMinutes: $0.venue.timeMinutes) }
         Task {
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
             // Each stop's photos in stop order, then the night's other photos.
-            var urls: [String] = []
-            var photoStops: [String: Int] = [:]
-            for (i, stop) in stops.enumerated() {
-                for url in index.byStop[stop.id] ?? [] where photoStops[url] == nil {
-                    urls.append(url)
-                    photoStops[url] = i
-                }
-            }
-            urls += (index.unattached[ev.id] ?? []).filter { photoStops[$0] == nil }
+            let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
-                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
+                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label },
+                nightDate: ev.date
             )
             preparingShare = false
             showShareCard = true

@@ -10,6 +10,10 @@ struct NightRecapView: View {
     @Binding var isPresented: Bool
 
     @State private var photoURLs: [String] = []
+    /// The share card's photos: each stop's in timeline order, then the night's others.
+    @State private var sharePhotoURLs: [String] = []
+    /// The stop each share-card photo was taken at, as an index into `orderedStops`.
+    @State private var sharePhotoStops: [String: Int] = [:]
     @State private var loadingPhotos = true
     @State private var showShareCard = false
     @State private var showEdit = false
@@ -194,17 +198,31 @@ struct NightRecapView: View {
     private var shareData: ShareCardData {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
-            score: model.eveningScores[eveningId],
+            // Hidden until night scores unlock, like the Nights tab's card: the band label instead.
+            score: model.nightScoresVisible ? model.eveningScores[eveningId] : nil,
             dateLabel: formatShareCardDate(ev?.date ?? ""),
-            venues: orderedStops.map { (name: $0.name, category: $0.category) },
-            photoURLs: photoURLs
+            venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: sharePhotoURLs, photoStops: sharePhotoStops,
+            bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
+            nightDate: ev?.date ?? ""
         )
     }
 
+    /// The night's photos for the gallery (oldest first) and for the share card, which spreads
+    /// them across the stops like the Nights tab's card does.
     private func loadPhotos() async {
         loadingPhotos = true
-        photoURLs = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)) ?? []
-        loadingPhotos = false
+        defer { loadingPhotos = false }
+        guard let ev else { return }
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+        let stored = index.byNight[ev.id] ?? []
+        var signed: [String: String] = [:]
+        if !stored.isEmpty { signed = await SupabaseAPI.shared.resolveNightPhotoURLs(stored) }
+        let card = index.shareCardPhotos(nightId: ev.id, stopIds: orderedStops.map(\.id))
+        photoURLs = stored.map { signed[$0] ?? $0 }
+        sharePhotoURLs = card.urls.map { signed[$0] ?? $0 }
+        sharePhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
+                                     uniquingKeysWith: { first, _ in first })
     }
 }
 

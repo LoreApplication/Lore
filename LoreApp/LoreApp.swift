@@ -143,7 +143,9 @@ struct LoreApp: App {
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
-    static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
+    /// A `var` only so the screenshot test (`ZZAllOpenScreenshotTests`, [DO NOT MERGE]) can draw the
+    /// `log-empty-close` feed in a test window; the app sets it once from the launch arguments.
+    static var screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
     /// New night out treats it as a tap on its X.
     static let tapCloseNotification = Notification.Name("LoreShotTapClose")
     /// New night out treats it as a tap on "Keep editing".

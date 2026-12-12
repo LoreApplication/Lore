@@ -147,7 +147,7 @@ final class AppModel: ObservableObject {
                 self.didStartLoad = false
                 self.libraryLoadInFlight = false
                 self.libraryLoadFailed = true
-                self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
+                self.syncMessage = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
             }
         }
     }

@@ -81,7 +81,7 @@ struct ModerationMenu: View {
                 try await BlockList.shared.block(target.userId)
                 onBlocked?()
             } catch {
-                errorText = error.localizedDescription
+                errorText = plainMessage(error, fallback: "Couldn't block that account. Try again.")
             }
             blocking = false
         }
@@ -224,7 +224,7 @@ struct ReportSheet: View {
                 try await SupabaseAPI.shared.submitReport(target, reason: reason, note: note)
                 sent = true
             } catch {
-                failure = error.localizedDescription
+                failure = plainMessage(error, fallback: "Couldn't send your report. Try again.")
             }
             sending = false
         }
@@ -240,7 +240,7 @@ struct ReportSheet: View {
                 isPresented = false
                 onBlocked?()
             } catch {
-                failure = error.localizedDescription
+                failure = plainMessage(error, fallback: "Couldn't block that account. Try again.")
             }
             blocking = false
         }
@@ -374,7 +374,7 @@ struct BlockedUsersView: View {
                 try await BlockList.shared.unblock(user.id)
                 users.removeAll { $0.id == user.id }
             } catch {
-                rowFailure = (user.id, error.localizedDescription)
+                rowFailure = (user.id, plainMessage(error, fallback: "Couldn't unblock that account. Try again."))
             }
             busy.remove(user.id)
         }

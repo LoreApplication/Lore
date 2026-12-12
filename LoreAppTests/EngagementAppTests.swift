@@ -267,12 +267,24 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertEqual(MorningPromptLog.shownToday(today: today, userId: "u1", defaults: defaults), .debrief)
     }
 
+    // MARK: Feature flags
+
+    /// Outside screenshots, the app runs with every engagement addition off.
+    func testAppRunsWithTheAdditionsOff() {
+        XCTAssertNil(ScreenshotHarness.screen)
+        XCTAssertNil(FeatureFlags.debugOverride)
+        XCTAssertEqual(FeatureFlags.current, .shipped)
+        FeatureFlags.debugOverride = .allOn
+        XCTAssertEqual(FeatureFlags.current, .allOn)
+        FeatureFlags.debugOverride = nil
+    }
+
     // MARK: Screenshot screens stay offline
 
     func testScreenshotScreensUseTheFakeService() {
         let demo = FakeEngagementService.demo
         XCTAssertNil(demo.writeError)
-        XCTAssertEqual(EngagementShots.screens.count, 9)
+        XCTAssertEqual(EngagementShots.screens.count, 10)
         XCTAssertTrue(EngagementShots.screens.allSatisfy { $0.hasPrefix("engage-") })
         let suggestions = EngagementShots.suggestions
         // Maya is a contact with no mutual friends: last.

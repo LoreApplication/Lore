@@ -219,6 +219,25 @@ extension EnvironmentValues {
     }
 }
 
+// MARK: - Feature flags
+
+extension FeatureFlags {
+    /// The flags the app runs with: `shipped` (every addition off). DEBUG builds can override
+    /// them; the `engage-…` screenshot screens turn everything on.
+    static var current: FeatureFlags {
+        #if DEBUG
+        if let debugOverride { return debugOverride }
+        if ScreenshotHarness.screen?.hasPrefix("engage-") == true { return .allOn }
+        #endif
+        return .shipped
+    }
+
+    #if DEBUG
+    /// Tests and screenshots only.
+    static var debugOverride: FeatureFlags? = nil
+    #endif
+}
+
 // MARK: - Feed loading
 
 /// Which feed the loaded pages come from.

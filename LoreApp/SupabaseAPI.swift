@@ -905,24 +905,43 @@ final class SupabaseAPI {
     private let base = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
     private let anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1dm1rbnR6cmlpd25ycWJqZHRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjY4NDksImV4cCI6MjA5ODI0Mjg0OX0.cQlz33AjVf8l7aCg7lvb01L2c6QjxFGbi_SJQxzkCyA"
 
-    private let kAccess = "sb.access", kRefresh = "sb.refresh"
-    private let kUID = "sb.uid", kUsername = "sb.username"
+    private let kUsername = "sb.username"
 
-    var accessToken: String? { UserDefaults.standard.string(forKey: kAccess) }
-    var userId: String? { UserDefaults.standard.string(forKey: kUID) }
+    /// The tokens (in the Keychain) and the signed-in account's id.
+    private(set) var vault = SessionVault(store: KeychainStore())
+    /// The password reset asked for on this phone, if its link hasn't been opened yet.
+    private(set) var resetVerifiers = ResetVerifierStore(store: KeychainStore())
+
+    /// Tests swap the Keychain for an in-memory fake. The app never calls this.
+    func useSecretStore(_ store: SecretStore) {
+        vault = SessionVault(store: store)
+        resetVerifiers = ResetVerifierStore(store: store)
+    }
+
+    var accessToken: String? { vault.tokens?.access }
+    var userId: String? { vault.userId }
     var storedUsername: String? { UserDefaults.standard.string(forKey: kUsername) }
-    var isLoggedIn: Bool { accessToken != nil && userId != nil }
+    var isLoggedIn: Bool { accessToken != nil }
 
     private func save(_ auth: SBAuthResponse, username: String) {
         let ud = UserDefaults.standard
-        ud.set(auth.accessToken, forKey: kAccess)
-        ud.set(auth.refreshToken, forKey: kRefresh)
-        ud.set(auth.user.id, forKey: kUID)
+        // Another account's invite code and block list, when it wasn't logged out first (a reset
+        // link for another account, or a phone restored from a backup without its tokens).
+        if let last = userId, last.caseInsensitiveCompare(auth.user.id) != .orderedSame {
+            ud.removeObject(forKey: kInviteCode)
+            ud.removeObject(forKey: SupabaseAPI.kBlocked)
+        }
         ud.set(username, forKey: kUsername)
+        vault.save(Self.tokens(auth))
+    }
+
+    private static func tokens(_ auth: SBAuthResponse) -> SessionVault.Tokens {
+        SessionVault.Tokens(access: auth.accessToken, refresh: auth.refreshToken, userId: auth.user.id)
     }
 
     func clearSession() {
-        [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked]
+        vault.clear()
+        [kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }
 
@@ -1116,10 +1135,9 @@ final class SupabaseAPI {
         let task: Task<Bool, Never> = refreshLock.withLock {
             if let running = refreshTask { return running }
             let started = Task { [weak self] () -> Bool in
-                guard let self else { return false }
-                let before = self.accessToken
-                await self.refreshSession()
-                return self.accessToken != nil && self.accessToken != before
+                // Not "is there a different token now": that could be another account's, signed in
+                // while the refresh was out, and `send` would repeat this account's request as them.
+                await self?.refreshSession() ?? false
             }
             refreshTask = started
             return started
@@ -1399,17 +1417,46 @@ final class SupabaseAPI {
 
     // MARK: Password reset
 
-    /// Where the reset email's link sends people: back into the app. Must be listed under
-    /// Supabase → Authentication → URL Configuration → Redirect URLs (see docs/password-reset.md).
-    static let passwordResetRedirect = "lore://reset-password"
+    /// Where the reset email's link sends people: a Universal Link, which iOS opens in the app.
+    /// Must be listed under Supabase → Authentication → URL Configuration → Redirect URLs, and
+    /// needs the site file and page described in docs/password-reset.md.
+    static let passwordResetRedirect = PasswordResetLink.webLink
 
     /// Emails a password-reset link. Supabase answers the same way whether or not the address
     /// has an account, so this never reveals who is signed up.
+    ///
+    /// PKCE: only the verifier's hash goes to the server, so the link only works in this app on
+    /// this phone. The verifier is kept before the request is sent: if the reply gets lost, the
+    /// email may still arrive, and its link has to work.
     func sendPasswordResetEmail(email: String) async throws {
         let email = Self.cleanEmail(email)
-        _ = try await call("/auth/v1/recover", method: "POST",
-                           params: ["redirect_to": Self.passwordResetRedirect],
-                           body: ["email": email], authd: false)
+        let previous = resetVerifiers.pending
+        let request = resetVerifiers.begin()
+        do {
+            _ = try await call("/auth/v1/recover", method: "POST",
+                               params: ["redirect_to": Self.passwordResetRedirect],
+                               body: ["email": email,
+                                      "code_challenge": PKCE.challenge(for: request.verifier),
+                                      "code_challenge_method": "s256"],
+                               authd: false)
+        } catch {
+            // Refused ("wait a minute") or never sent: no new email, so the last one's link is
+            // still the one.
+            if Self.sentNoResetEmail(error) { resetVerifiers.undo(request, restoring: previous) }
+            throw error
+        }
+    }
+
+    /// True when a failed reset request certainly sent no email: the server said no, or the phone
+    /// never reached it. A timeout, a dropped connection or server trouble can come after the
+    /// email went out, so those are false.
+    private static func sentNoResetEmail(_ error: Error) -> Bool {
+        if case .http(let status, _, _)? = error as? Err { return (400..<500).contains(status) }
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive,
+             .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost: return true
+        default: return false
+        }
     }
 
     /// The session a reset link carried, held in memory only until the new password is set.
@@ -1423,14 +1470,36 @@ final class SupabaseAPI {
         set { recoveryLock.withLock { recoverySession = newValue } }
     }
 
-    /// The reset link opened the app with a short-lived session in its fragment. Checks it and
-    /// holds it so `setNewPassword` can use it. The stored session is not touched: nothing in the
-    /// app treats the reset session as signed in until the new password is set.
-    func beginPasswordRecovery(accessToken: String, refreshToken: String) async throws {
-        recovery = nil
-        let data = try await call("/auth/v1/user", bearer: accessToken)
-        let user = try decode(SBUser.self, data)
-        recovery = RecoverySession(access: accessToken, refresh: refreshToken, uid: user.id)
+    /// Why a reset link's code couldn't be turned into a session.
+    enum PasswordRecoveryError: Error {
+        /// No reset is waiting on this phone: asked for elsewhere, too long ago, or already used.
+        case notRequestedHere
+        /// The server said no to the code.
+        case refused
+        /// No answer about the code (offline, server trouble). Sending the same code again can work.
+        case offline, serverTrouble
+    }
+
+    /// The reset link opened the app with a one-time code. Swaps it, with the verifier this phone
+    /// kept, for a short-lived session and holds that so `setNewPassword` can use it. The stored
+    /// session is not touched: nothing in the app treats the reset session as signed in until the
+    /// new password is set. Throws `PasswordRecoveryError`, leaving any reset already under way.
+    func beginPasswordRecovery(code: String) async throws {
+        guard let request = resetVerifiers.take() else { throw PasswordRecoveryError.notRequestedHere }
+        let data: Data
+        do {
+            data = try await call("/auth/v1/token?grant_type=pkce", method: "POST",
+                                  body: ["auth_code": code, "code_verifier": request.verifier], authd: false)
+        } catch {
+            if case .http(let status, _, _)? = error as? Err, status < 500, status != 429 {
+                throw PasswordRecoveryError.refused
+            }
+            // The code was never judged, so it may still be good.
+            resetVerifiers.putBack(request)
+            throw error is URLError ? PasswordRecoveryError.offline : .serverTrouble
+        }
+        guard let auth = try? decode(SBAuthResponse.self, data) else { throw PasswordRecoveryError.refused }
+        recovery = RecoverySession(access: auth.accessToken, refresh: auth.refreshToken, uid: auth.user.id)
     }
 
     /// Drops the reset session (Cancel, or a link that didn't work). The stored session, if any,
@@ -1610,15 +1679,15 @@ final class SupabaseAPI {
     /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through
     /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
     /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
-    /// the original expired-session error.
-    private func refreshSession() async {
-        guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
-              let uid = userId, let username = storedUsername else { return }
+    /// the original expired-session error. Returns whether the stored session was renewed.
+    private func refreshSession() async -> Bool {
+        guard let token = vault.tokens?.refresh, !token.isEmpty else { return false }
         guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
                                          body: ["refresh_token": token], authd: false),
-              let auth = try? decode(SBAuthResponse.self, data),
-              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return }
-        save(auth, username: username)
+              let auth = try? decode(SBAuthResponse.self, data) else { return false }
+        // Stored only while the same session is still signed in: the person may have logged out,
+        // or someone else logged in, while the request was out.
+        return vault.replace(refreshToken: token, with: Self.tokens(auth))
     }
 
     // MARK: Nights + Stops

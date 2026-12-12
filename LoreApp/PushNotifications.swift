@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = PushManager.shared
+        // The Keychain outlives deleting the app. Only while the phone is unlocked: before its
+        // first unlock the saved user id can't be read, and would look like a new install.
+        if application.isProtectedDataAvailable { SupabaseAPI.shared.vault.discardLeftovers() }
         return true
     }
 

@@ -7,24 +7,17 @@ import XCTest
 /// "Something went wrong." These check both body shapes end to end with stubbed replies.
 final class AuthErrorMessageTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
 
     override func setUp() {
         super.setUp()
-        for k in keys {
-            saved[k] = UserDefaults.standard.object(forKey: k)
-            UserDefaults.standard.removeObject(forKey: k)
-        }
+        session = .begin()
     }
 
     override func tearDown() {
         StubNetwork.stop()
         Self.bodies.withLock { $0 = [:] }
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
         super.tearDown()
     }
 

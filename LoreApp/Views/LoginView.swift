@@ -11,7 +11,8 @@ struct LoginView: View {
     @State private var inviteCode = ""
     @State private var error: String?
     @State private var loading = false
-    @State private var showReset = false
+    /// The "Reset password" sheet. Not private so tests can start with it open.
+    @State var showReset = false
 
     enum Mode { case signIn, signUp }
 
@@ -125,6 +126,12 @@ struct LoginView: View {
             .sheet(isPresented: $showReset) {
                 ForgotPasswordView(auth: auth, email: email, isPresented: $showReset)
             }
+            // The reset link usually opens Lore with this sheet still up ("Open the email on this
+            // phone"). iOS shows one sheet at a time, so the new-password sheet (LoreApp) never
+            // came up until this one went.
+            .onChange(of: auth.passwordRecoveryPending) { _, pending in
+                if pending { showReset = false }
+            }
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
@@ -165,8 +172,8 @@ struct LoginView: View {
     }
 }
 
-/// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app at
-/// `lore://reset-password`, which shows `SetNewPasswordView`.
+/// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app
+/// (`PasswordResetLink`), which shows `SetNewPasswordView`.
 struct ForgotPasswordView: View {
     @ObservedObject var auth: AuthModel
     @State var email: String
@@ -261,6 +268,11 @@ struct SetNewPasswordView: View {
                         Text(linkError)
                             .font(Theme.body).foregroundColor(Theme.accent)
                             .fixedSize(horizontal: false, vertical: true)
+                        if auth.resetCodeToRetry != nil {
+                            PrimaryButton(title: loading ? "Checking…" : "Try again",
+                                          disabled: loading) { retryLink() }
+                                .padding(.top, 24)
+                        }
                     } else {
                         passwordField("New password", text: $password)
                         passwordField("Confirm new password", text: $confirm)
@@ -292,6 +304,15 @@ struct SetNewPasswordView: View {
                 .accessibilityLabel(label)
                 .modifier(AppFieldBox())
         }.padding(.bottom, 14)
+    }
+
+    /// The link's code got no answer (offline, server trouble): sends it again.
+    private func retryLink() {
+        loading = true
+        Task {
+            await auth.retryPasswordResetLink()
+            loading = false
+        }
     }
 
     private func save() {

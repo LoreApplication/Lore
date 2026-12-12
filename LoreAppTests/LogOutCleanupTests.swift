@@ -23,9 +23,7 @@ final class FakeVisitMonitor: VisitMonitoring {
 @MainActor
 final class LogOutCleanupTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var realVisits: VisitMonitoring!
     private var fake: FakeVisitMonitor!
     private let uid = "11111111-1111-4111-8111-111111111111"
@@ -33,13 +31,9 @@ final class LogOutCleanupTests: XCTestCase {
     private let stopId = "66666666-6666-4666-8666-666666666666"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        // No push token: log out then has nothing to delete on the server.
-        UserDefaults.standard.removeObject(forKey: "push.deviceToken")
+        // No push token (cleared here): log out then has nothing to delete on the server.
+        session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
+                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
         // Anything that still tried the network gets a stub, never a real server.
         StubNetwork.start { _ in (500, "") }
         realVisits = LocationManager.shared.visits
@@ -51,10 +45,7 @@ final class LogOutCleanupTests: XCTestCase {
         StubNetwork.stop()
         LocationManager.shared.visits = realVisits
         StopPhotoUploads.shared.discard(nightId: nightId)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func stagePhotos(_ count: Int = 2) -> [PendingStopPhoto] {

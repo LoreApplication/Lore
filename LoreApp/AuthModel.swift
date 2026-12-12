@@ -22,18 +22,50 @@ final class AuthModel: ObservableObject {
     /// partway). LoginView shows it on the sign-up form, once.
     @Published var signUpNotice: String? = nil
 
+    /// The app started before the phone's first unlock after a restart (iOS can launch it in the
+    /// background then), so the session couldn't be read. "Not signed in" is then a guess, and
+    /// `recheckStoredSession` asks again.
+    private var sessionUnreadAtLaunch = false
+
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+        sessionUnreadAtLaunch = !isLoggedIn && !SupabaseAPI.shared.vault.isReadable
+    }
+
+    /// When the app comes forward or the phone is unlocked: opens the signed-in app if the session
+    /// couldn't be read at launch and can be now. Otherwise does nothing.
+    @MainActor
+    func recheckStoredSession() {
+        guard sessionUnreadAtLaunch, SupabaseAPI.shared.vault.isReadable else { return }
+        sessionUnreadAtLaunch = false
+        guard !isLoggedIn, SupabaseAPI.shared.isLoggedIn else { return }
+        currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+        isLoggedIn = true
+        PushManager.shared.sessionDidStart()
+        LocationManager.shared.sessionDidStart()
+    }
+
+    /// A phone restored from a backup still has the last account's id and data, but not its
+    /// tokens (they never leave a phone), so nobody is signed in and nobody logged out. When the
+    /// next sign-in is someone else, that data goes, as it does at log out.
+    @MainActor
+    private func clearDataLeftBy(_ lastUserId: String?) {
+        guard Self.isAccountSwitch(wasSignedIn: lastUserId != nil, previousUserId: lastUserId,
+                                   newUserId: SupabaseAPI.shared.userId) else { return }
+        clearThisPhonesAccountData()
     }
 
     @MainActor
     func signUp(email: String, password: String, username: String, phone: String?,
                 inviteCode: String) async -> String? {
+        sessionUnreadAtLaunch = false
+        let lastUserId = SupabaseAPI.shared.userId
         do {
             try await SupabaseAPI.shared.signUp(email: email, password: password,
                                                 username: username, phone: phone,
                                                 inviteCode: inviteCode)
+            clearDataLeftBy(lastUserId)
             // A sign-up that found an already complete account signs in to it, under its own name.
             currentUsername = SupabaseAPI.shared.storedUsername ?? username
             isLoggedIn = true
@@ -48,8 +80,11 @@ final class AuthModel: ObservableObject {
 
     @MainActor
     func signIn(email: String, password: String) async -> String? {
+        sessionUnreadAtLaunch = false
+        let lastUserId = SupabaseAPI.shared.userId
         do {
             try await SupabaseAPI.shared.signIn(email: email, password: password)
+            clearDataLeftBy(lastUserId)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
             ErrorReporter.shared.flush()
@@ -58,7 +93,11 @@ final class AuthModel: ObservableObject {
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
+        } catch {
+            // A sign-in that fails after its session was stored also takes the last id with it.
+            clearDataLeftBy(lastUserId)
+            return authFailureMessage(error, fallback: "Couldn't log in. Try again.")
+        }
     }
 
     /// True while a password-reset link has opened the app and the new password isn't set yet.
@@ -73,27 +112,78 @@ final class AuthModel: ObservableObject {
         } catch { return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.") }
     }
 
-    /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
+    static let resetLinkExpired = "That reset link has expired or was already used. Ask for a new one."
+    static let resetLinkFailed = "That reset link didn't work. Ask for a new one."
+    static let resetLinkNotFromHere = "Reset links only work once, on the phone that asked for them. Ask for a new one."
+    static let resetLinkOffline = "No connection. Try again when you're back online."
+    static let resetLinkServerTrouble = "Couldn't check that reset link. Try again in a minute."
+
+    /// The code of the reset link being checked, or behind the open new-password sheet. The same
+    /// link arriving again (a double tap) is then not a new link.
+    private var resetCodeInHand: String?
+    /// The code of a link that got no answer (offline, server trouble), for the sheet's Try again.
+    /// The email's link can't be opened a second time: Supabase uses it up on the first tap, when
+    /// it makes this code.
+    @Published private(set) var resetCodeToRetry: String?
+    /// Counts Cancels, so a check still out when the sheet was cancelled doesn't bring it back.
+    private var recoveryCancels = 0
+
+    /// Handles the Universal Link in a reset email, `https://…/reset-password.html?code=…`.
+    /// A link that fails leaves the stored session, and so `isLoggedIn`, as they were.
     @MainActor
     func handlePasswordResetLink(_ url: URL) async {
-        let access: String, refresh: String
         switch PasswordResetLink.parse(url) {
-        case .ignore:
-            return
-        case .error(let message):
-            passwordRecoveryError = message
-            passwordRecoveryPending = true
-            return
-        case .tokens(let a, let r):
-            access = a; refresh = r
+        case .ignore: return
+        case .expired:
+            // Tapping the email's link again after a check that got no answer ends up here. The
+            // code from the first tap is the one that can still work.
+            if resetCodeToRetry != nil { await retryPasswordResetLink() }
+            else { showResetLinkProblem(Self.resetLinkExpired) }
+        case .rejected: showResetLinkProblem(Self.resetLinkFailed)
+        case .code(let code): await openPasswordRecovery(code: code)
         }
-        // A link that fails leaves the stored session, and so `isLoggedIn`, as they were.
+    }
+
+    /// Try again on the new-password sheet, after a link that couldn't be checked.
+    @MainActor
+    func retryPasswordResetLink() async {
+        guard let code = resetCodeToRetry else { return }
+        await openPasswordRecovery(code: code)
+    }
+
+    @MainActor
+    private func openPasswordRecovery(code: String) async {
+        guard code != resetCodeInHand else { return }
+        resetCodeInHand = code
+        let cancels = recoveryCancels
         do {
-            try await SupabaseAPI.shared.beginPasswordRecovery(accessToken: access, refreshToken: refresh)
+            try await SupabaseAPI.shared.beginPasswordRecovery(code: code)
+            guard cancels == recoveryCancels else {
+                SupabaseAPI.shared.discardPasswordRecovery()
+                return
+            }
+            resetCodeToRetry = nil
             passwordRecoveryError = nil
+            passwordRecoveryPending = true
         } catch {
-            passwordRecoveryError = "That reset link didn't work. Ask for a new one."
+            guard cancels == recoveryCancels else { return }
+            if resetCodeInHand == code { resetCodeInHand = nil }
+            switch error as? SupabaseAPI.PasswordRecoveryError {
+            case .notRequestedHere: showResetLinkProblem(Self.resetLinkNotFromHere)
+            case .offline: showResetLinkProblem(Self.resetLinkOffline, retry: code)
+            case .serverTrouble: showResetLinkProblem(Self.resetLinkServerTrouble, retry: code)
+            case .refused, nil: showResetLinkProblem(Self.resetLinkExpired)
+            }
         }
+    }
+
+    /// Says why a link didn't work, unless a working one already has the new-password sheet up:
+    /// a stray link mustn't take that away. `retry` is the code to offer Try again for.
+    @MainActor
+    private func showResetLinkProblem(_ message: String, retry code: String? = nil) {
+        if passwordRecoveryPending, passwordRecoveryError == nil { return }
+        resetCodeToRetry = code
+        passwordRecoveryError = message
         passwordRecoveryPending = true
     }
 
@@ -102,6 +192,9 @@ final class AuthModel: ObservableObject {
     @MainActor
     func cancelPasswordRecovery() {
         SupabaseAPI.shared.discardPasswordRecovery()
+        recoveryCancels += 1
+        resetCodeInHand = nil
+        resetCodeToRetry = nil
         passwordRecoveryError = nil
         passwordRecoveryPending = false
     }
@@ -134,6 +227,9 @@ final class AuthModel: ObservableObject {
                 self.clearThisPhonesAccountData()
             }
             passwordRecoveryPending = false
+            resetCodeInHand = nil
+            sessionUnreadAtLaunch = false
+            if !wasSignedIn { clearDataLeftBy(previousUserId) }
             currentUsername = api.storedUsername ?? ""
             isLoggedIn = true
             if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
@@ -145,10 +241,14 @@ final class AuthModel: ObservableObject {
             LocationManager.shared.sessionDidStart()
             return nil
         } catch {
-            // If the password was set but the sign-in after it failed, the stored session is
-            // gone. Clean up as log out does and go back to the login screen rather than stay
-            // half signed in. Push gets the old token, since the stored one is gone.
-            if !api.isLoggedIn {
+            if !wasSignedIn {
+                // Nobody to sign out. As in `signIn`: a refused password changes nothing here, and
+                // only a sign-in that failed after its session was stored takes the last id along.
+                clearDataLeftBy(previousUserId)
+            } else if !api.isLoggedIn {
+                // If the password was set but the sign-in after it failed, the stored session is
+                // gone. Clean up as log out does and go back to the login screen rather than stay
+                // half signed in. Push gets the old token, since the stored one is gone.
                 PushManager.shared.sessionWillEnd(bearer: previousToken)
                 clearThisPhonesAccountData()
                 isLoggedIn = false
@@ -180,6 +280,7 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
+        SupabaseAPI.shared.resetVerifiers.clear()
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
@@ -230,6 +331,7 @@ final class AuthModel: ObservableObject {
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
+        SupabaseAPI.shared.resetVerifiers.clear()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
         // cache, the last-night reminder, the image cache.
         clearThisPhonesAccountData()
@@ -248,30 +350,57 @@ final class AuthModel: ObservableObject {
     }
 }
 
-/// What a `lore://reset-password` link carries. Supabase puts the recovery session in the
-/// fragment (`#access_token=…&refresh_token=…&type=recovery`), or an error in the query or fragment.
+/// What a password-reset link carries. Supabase adds a one-time `code` to the Universal Link's
+/// query, or an error to the query and fragment. The code is only good with the verifier of
+/// whoever asked for the reset (PKCE). For a reset asked for here, that never leaves this phone
+/// until the code is swapped.
+///
+/// `lore://reset-password?code=…` is read too: it is the "Open Lore" button on the web page that
+/// shows when iOS didn't open the app itself (docs/password-reset.md). Another app could catch
+/// that link, but can't use the code of a reset Lore asked for: it has no verifier. (A code from
+/// a reset that other app asked for itself is the risk left; see "What's still possible" there.)
+///
+/// A link carrying tokens is never used, whatever its scheme: those are what another app could
+/// steal, or what somebody could send to get this phone into their account.
 enum PasswordResetLink: Equatable {
-    case tokens(access: String, refresh: String)
-    case error(String)
-    /// Not a usable reset link (no tokens, no error). The app does nothing.
+    case code(String)
+    /// The server says the link is too old or was already opened.
+    case expired
+    /// Another error, or a link of the old kind with tokens in it.
+    case rejected
+    /// Nothing to act on (the page opened without a code). The app does nothing.
     case ignore
 
+    static let webLink = "https://loreapplication.github.io/Lore/reset-password.html"
+
     static func isResetLink(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "lore" && url.host?.lowercased() == "reset-password"
+        let host = url.host?.lowercased()
+        switch url.scheme?.lowercased() {
+        case "lore": return host == "reset-password"
+        case "https": return host == "loreapplication.github.io" && url.path == "/Lore/reset-password.html"
+        default: return false
+        }
     }
 
     static func parse(_ url: URL) -> PasswordResetLink {
-        var items: [String: String] = [:]
-        for part in [url.fragment, url.query].compactMap({ $0 }) {
-            for pair in part.split(separator: "&") {
-                let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
-                if kv.count == 2 { items[kv[0]] = kv[1].removingPercentEncoding ?? kv[1] }
-            }
+        guard isResetLink(url) else { return .ignore }
+        let query = items(url.query), fragment = items(url.fragment)
+        func has(_ name: String) -> Bool { query[name] != nil || fragment[name] != nil }
+        if has("access_token") || has("refresh_token") { return .rejected }
+        if has("error") || has("error_code") || has("error_description") {
+            // Never the link's own sentence: anyone can write one.
+            return (query["error_code"] ?? fragment["error_code"]) == "otp_expired" ? .expired : .rejected
         }
-        if let message = items["error_description"] {
-            return .error(message.replacingOccurrences(of: "+", with: " "))
+        guard let code = query["code"], !code.isEmpty else { return .ignore }
+        return .code(code)
+    }
+
+    private static func items(_ part: String?) -> [String: String] {
+        var out: [String: String] = [:]
+        for pair in (part ?? "").split(separator: "&") {
+            let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            out[kv[0]] = kv.count == 2 ? (kv[1].removingPercentEncoding ?? kv[1]) : ""
         }
-        guard let access = items["access_token"], let refresh = items["refresh_token"] else { return .ignore }
-        return .tokens(access: access, refresh: refresh)
+        return out
     }
 }

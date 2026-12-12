@@ -55,6 +55,13 @@ struct LoreApp: App {
                     handleInvite(url)
                 }
             }
+            // The phone was unlocked, or the app came forward. Both matter only when the Keychain
+            // couldn't be read or written earlier.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
+                .merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in
+                SupabaseAPI.shared.vault.retryFailedWrite()
+                auth.recheckStoredSession()
+            }
             .sheet(isPresented: $auth.passwordRecoveryPending) {
                 SetNewPasswordView(auth: auth)
             }

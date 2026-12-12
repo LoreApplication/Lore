@@ -65,7 +65,7 @@ final class FriendSearchEscapeTests: XCTestCase {
             ("/auth/v1/token?grant_type=password", [:], "grant_type=password"),
             ("/auth/v1/token?grant_type=refresh_token", [:], "grant_type=refresh_token"),
             ("/auth/v1/recover", ["redirect_to": SupabaseAPI.passwordResetRedirect],
-             "redirect_to=lore://reset-password"),
+             "redirect_to=https://loreapplication.github.io/Lore/reset-password.html"),
             // A timestamp with an offset: a bare + would reach the server as a space.
             ("/rest/v1/nights", ["created_at": "gte.2026-12-10T21:00:00+00:00"],
              "created_at=gte.2026-12-10T21:00:00%2B00:00"),
@@ -94,19 +94,11 @@ final class FriendSearchEscapeTests: XCTestCase {
 
     /// End to end: the request the app sends for a search with wildcards and delimiters in it.
     func testSearchRequestCarriesTheEscapedPattern() async throws {
-        let keys = ["sb.access", "sb.uid", "sb.blocked"]
-        var saved: [String: Any] = [:]
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
+        let session = TestSession.signedIn("11111111-1111-4111-8111-111111111111")
         defer {
             StubNetwork.stop()
-            for k in keys {
-                if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-                else { UserDefaults.standard.removeObject(forKey: k) }
-            }
+            session.end()
         }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("11111111-1111-4111-8111-111111111111", forKey: "sb.uid")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
 
         let seen = SeenURLs()
         StubNetwork.start { rq in
@@ -142,17 +134,11 @@ final class FriendProfileBlockedTests: XCTestCase {
 
     private let me = "11111111-1111-4111-8111-111111111111"
     private let riley = "55555555-5555-4555-8555-555555555555"
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var server = BlockServer()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(me, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        session = .signedIn(me)
         server = BlockServer()
         let s = server
         StubNetwork.start { rq in s.handle(rq) }
@@ -161,10 +147,7 @@ final class FriendProfileBlockedTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
         // Publish the restored list (the stub answers the server check with an error, so the
         // saved list stays), then take the stub down.
         server.blocksStatus = 500

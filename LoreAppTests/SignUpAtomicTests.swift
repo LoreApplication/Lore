@@ -103,7 +103,7 @@ final class FakeSignUpServer: @unchecked Sendable {
             guard let name = profileUsername else { return (200, "[]") }
             return (200, #"[{"id":"\#(Self.uid)","username":"\#(name)"}]"#)
         case ("POST", "/rest/v1/users"):
-            storedTokenAtInsert = .some(UserDefaults.standard.string(forKey: "sb.access"))
+            storedTokenAtInsert = .some(SupabaseAPI.shared.accessToken)
             if let reply = insertReply { return reply }
             profileUsername = "dana"
             return (201, #"[{"invite_code":"SRVCODE1234"}]"#)
@@ -122,17 +122,13 @@ final class FakeSignUpServer: @unchecked Sendable {
 @MainActor
 final class SignUpAtomicTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var server = FakeSignUpServer()
     private let api = SupabaseAPI.shared
     private var realVisits: VisitMonitoring!
 
     override func setUp() async throws {
-        for k in keys {
-            saved[k] = UserDefaults.standard.object(forKey: k)
-            UserDefaults.standard.removeObject(forKey: k)
-        }
+        session = .begin()
         server = FakeSignUpServer()
         let s = server
         SignUpStub.start { s.handle($0) }
@@ -145,10 +141,7 @@ final class SignUpAtomicTests: XCTestCase {
     override func tearDown() async throws {
         SignUpStub.stop()
         LocationManager.shared.visits = realVisits
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     // MARK: Helpers
@@ -175,6 +168,7 @@ final class SignUpAtomicTests: XCTestCase {
         for k in ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite"] {
             XCTAssertNil(UserDefaults.standard.object(forKey: k), "\(k) must not be stored", file: file, line: line)
         }
+        XCTAssertTrue(session.keychain.isEmpty, "no token in the Keychain", file: file, line: line)
         XCTAssertFalse(api.isLoggedIn, file: file, line: line)
         XCTAssertFalse(AuthModel().isLoggedIn, "A relaunch must not open signed in", file: file, line: line)
     }
@@ -188,7 +182,7 @@ final class SignUpAtomicTests: XCTestCase {
     private func assertSignedInAsNewAccount(username: String = "dana",
                                             file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(api.accessToken, "new-access", file: file, line: line)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "new-refresh", file: file, line: line)
+        XCTAssertEqual(session.refreshToken, "new-refresh", file: file, line: line)
         XCTAssertEqual(api.userId, FakeSignUpServer.uid, file: file, line: line)
         XCTAssertEqual(api.storedUsername, username, file: file, line: line)
         XCTAssertTrue(api.isLoggedIn, file: file, line: line)
@@ -386,10 +380,7 @@ final class SignUpAtomicTests: XCTestCase {
     // MARK: A stored session with no profile (left by the old bug)
 
     private func storeOldSession() {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("old-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(FakeSignUpServer.uid, forKey: "sb.uid")
-        UserDefaults.standard.set("dana", forKey: "sb.username")
+        session.signIn(FakeSignUpServer.uid, access: "old-access", refresh: "old-refresh", username: "dana")
     }
 
     func testLaunchWithAProfilelessSessionSignsOutToTheSignUpForm() async {

@@ -64,7 +64,7 @@ struct NightRecapView: View {
                     .padding(.bottom, 24)
                 } else {
                     Text("This night is no longer available.")
-                        .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
+                        .scaledFont(size: 14).foregroundColor(Theme.textSecondary)
                         .padding(40)
                 }
             }
@@ -108,16 +108,18 @@ struct NightRecapView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(formatDateLabel(ev.date).uppercased())
-                    .font(.system(size: 11.5, weight: .bold)).tracking(1.4)
+                    .scaledFont(size: 11.5, weight: .bold).tracking(1.4)
                     .foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(ev.title)
-                    .font(.system(size: 26, weight: .bold, design: .serif))
+                    .scaledFont(size: 26, weight: .bold, design: .serif)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if withLine(ev.person) != nil {
                     (Text("with ").foregroundColor(Theme.textSecondary) +
                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold))
                         .font(Theme.caption)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 8)
@@ -158,7 +160,7 @@ struct NightRecapView: View {
                 .padding(.bottom, 8)
             if orderedStops.isEmpty {
                 Text("No stops on this night.")
-                    .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                    .scaledFont(size: 13).foregroundColor(Theme.textSecondary)
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { pos, v in
                     RecapStopRow(
@@ -182,7 +184,7 @@ struct NightRecapView: View {
             }
             Button(action: { showEdit = true }) {
                 Text("Edit night")
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .scaledFont(size: 14.5, weight: .semibold)
                     .foregroundColor(Theme.accent)
             }
         }
@@ -210,11 +212,18 @@ struct NightRecapView: View {
 
 // MARK: - One read-only timeline row
 
-private struct RecapStopRow: View {
+struct RecapStopRow: View {
     let venue: Venue
     let isFirst: Bool
     let isLast: Bool
     let highlight: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The rail's node grows with the row's text.
+    @ScaledMetric(relativeTo: .subheadline) private var node: CGFloat = 30
+
+    /// At accessibility sizes the name gets its own lines and the time goes under it; side by
+    /// side, the name was cut to a few letters.
+    static func stacksTime(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -225,10 +234,10 @@ private struct RecapStopRow: View {
                     .frame(width: 2, height: 14)
                 Circle()
                     .fill(highlight ? Theme.fine.opacity(0.28) : Theme.accentWash)
-                    .frame(width: 30, height: 30)
+                    .frame(width: node, height: node)
                     .overlay(
                         Image(systemName: venue.category.icon)
-                            .font(.system(size: 12))
+                            .scaledFont(size: 12)
                             .foregroundColor(highlight ? Theme.fine : Theme.accent)
                     )
                 Rectangle()
@@ -236,33 +245,23 @@ private struct RecapStopRow: View {
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
-            .frame(width: 30)
+            .frame(width: node)
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Link(destination: mapsURL(venue.name)) {
-                        HStack(spacing: 4) {
-                            Text(venue.name)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(Theme.text)
-                                .lineLimit(1)
-                            Image(systemName: "mappin.and.ellipse")
-                                .font(.system(size: 10.5))
-                                .foregroundColor(Theme.accent)
+                if Self.stacksTime(at: typeSize) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        nameLink
+                        if venue.subtype != nil || highlight {
+                            HStack(spacing: 6) { extras }
                         }
+                        time
                     }
-                    if let st = venue.subtype {
-                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
-                    }
-                    if highlight {
-                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundColor(Theme.fine)
-                    }
-                    Spacer(minLength: 4)
-                    if let t = venue.timeMinutes {
-                        Text(timeLabel(t))
-                            .font(.system(size: 12.5, weight: .semibold, design: .serif))
-                            .foregroundColor(Theme.accent)
-                            .monospacedDigit()
+                } else {
+                    HStack(spacing: 6) {
+                        nameLink
+                        extras
+                        Spacer(minLength: 4)
+                        time
                     }
                 }
                 if venue.area != nil || venue.price != nil {
@@ -277,13 +276,44 @@ private struct RecapStopRow: View {
         }
     }
 
-    private func timeLabel(_ minutes: Int) -> String {
-        let h24 = (minutes / 60) % 24
-        let m = minutes % 60
-        let ampm = h24 < 12 ? "AM" : "PM"
-        var h12 = h24 % 12
-        if h12 == 0 { h12 = 12 }
-        return String(format: "%d:%02d %@", h12, m, ampm)
+    /// One line at standard sizes, as before; wraps at accessibility sizes.
+    private var lineLimit: Int? { Self.stacksTime(at: typeSize) ? nil : 1 }
+
+    /// The name, a Maps link.
+    private var nameLink: some View {
+        let limit = lineLimit
+        return Link(destination: mapsURL(venue.name)) {
+            HStack(spacing: 4) {
+                Text(venue.name)
+                    .scaledFont(size: 15, weight: .semibold)
+                    .foregroundColor(Theme.text)
+                    .lineLimit(limit)
+                    .fixedSize(horizontal: false, vertical: limit == nil)
+                Image(systemName: "mappin.and.ellipse")
+                    .scaledFont(size: 10.5)
+                    .foregroundColor(Theme.accent)
+            }
+        }
+    }
+
+    /// Subtype and the highlight star.
+    @ViewBuilder private var extras: some View {
+        if let st = venue.subtype {
+            Text("· \(st)").scaledFont(size: 12).foregroundColor(Theme.textSecondary).lineLimit(lineLimit)
+        }
+        if highlight {
+            Image(systemName: "star.fill").scaledFont(size: 11).foregroundColor(Theme.fine)
+        }
+    }
+
+    @ViewBuilder private var time: some View {
+        if let t = venue.timeMinutes {
+            Text(clockLabel(t))
+                .scaledFont(size: 12.5, weight: .semibold, design: .serif)
+                .foregroundColor(Theme.accent)
+                .monospacedDigit()
+                .fixedSize()
+        }
     }
 }
 

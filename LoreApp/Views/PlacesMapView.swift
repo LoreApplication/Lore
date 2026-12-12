@@ -68,13 +68,14 @@ func placePins(from nights: [SBNight]) -> [PlacePin] {
     }
 }
 
-/// Pin colors for the three score bands. Plain system colors on purpose: the theme branch
-/// restyles these, and nothing here adds to Theme.swift.
+/// Pin colors for the three score bands: red, orange and gray. In dark mode they are the
+/// system colors; in light mode deeper versions, so the callout's score text in them is
+/// at least 4.5:1 on its card (the system orange was 2.1:1). Values: `Palette.pin*`.
 func pinColor(for bucket: Bucket) -> Color {
     switch bucket {
-    case .loved: return .red
-    case .fine: return .orange
-    case .meh: return .gray
+    case .loved: return Theme.pinLoved
+    case .fine: return Theme.pinFine
+    case .meh: return Theme.pinMeh
     }
 }
 
@@ -113,6 +114,7 @@ struct PlacesMapView: View {
     @State private var attempt = 0
     /// Blocking someone from a night's sheet closes it and reloads the pins without them.
     @ObservedObject private var blocks = BlockList.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var selectedPin: PlacePin? { pins.first { $0.id == selectedPinId } }
 
@@ -187,7 +189,7 @@ struct PlacesMapView: View {
             HStack(spacing: 8) {
                 note("Couldn't load places.")
                 Button("Try again") { attempt += 1 }
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .scaledFont(size: 12.5, weight: .semibold)
                     .foregroundColor(Theme.accent)
             }
         case .loaded:
@@ -203,19 +205,25 @@ struct PlacesMapView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12.5))
+            .scaledFont(size: 12.5)
             .foregroundColor(Theme.text)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// The three bands in a row, or one under the other at accessibility sizes, where the
+    /// row is wider than the screen.
+    static func legendStacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     private var legend: some View {
-        HStack(spacing: 14) {
+        let layout = Self.legendStacks(at: typeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
             ForEach([Bucket.loved, .fine, .meh], id: \.self) { bucket in
                 HStack(spacing: 5) {
                     Circle().fill(pinColor(for: bucket)).frame(width: 8, height: 8)
                     Text(band(for: bucket).label)
-                        .font(.system(size: 11.5))
+                        .scaledFont(size: 11.5)
                         .foregroundColor(Theme.textSecondary)
                 }
             }
@@ -262,10 +270,16 @@ struct PlacesMapView: View {
 
 /// The pin callout. SwiftUI's iOS 17 `Marker` has no callout view of its own, so the
 /// selected pin's details sit in a card at the bottom of the map.
-private struct PlaceCallout: View {
+struct PlaceCallout: View {
     let pin: PlacePin
     let showsOwner: Bool
     let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var iconCircle: CGFloat = 34
+
+    /// Name and night line stay on one line up to the largest standard size, as before; at
+    /// accessibility sizes one line is a word or two, so they wrap.
+    static func lineLimit(at size: DynamicTypeSize) -> Int? { size.isAccessibilitySize ? nil : 1 }
 
     private var nightLine: String {
         let night = pin.bestNight
@@ -273,41 +287,78 @@ private struct PlaceCallout: View {
         return "\(owner)\(night.title) · \(formatDateLabel(night.date))"
     }
 
+    /// At accessibility sizes the pin icon, the score and the chevron leave the name a sliver of
+    /// the card, so a long name broke mid-word (Bar / Pisellin / o). There the icon and score go
+    /// on a row of their own and the text gets the full width, so it wraps between words.
+    static func stacksText(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var icon: some View {
+        Image(systemName: pin.category.icon)
+            .scaledFont(size: 15)
+            .foregroundColor(Theme.onPin)
+            .frame(width: iconCircle, height: iconCircle)
+            .background(pinColor(forScore: pin.bestScore))
+            .clipShape(Circle())
+    }
+
+    private var scoreBlock: some View {
+        VStack(spacing: 0) {
+            Text(scoreText(pin.bestScore))
+                .scaledFont(size: 20, weight: .semibold, design: .serif)
+                .foregroundColor(pinColor(forScore: pin.bestScore))
+            Text(pin.bestScore == nil ? "no score" : "best")
+                .scaledFont(size: 10.5)
+                .foregroundColor(Theme.textSecondary)
+        }
+        .fixedSize()
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .scaledFont(size: 12, weight: .semibold)
+            .foregroundColor(Theme.textSecondary)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(pin.name)
+                .scaledFont(size: 17, weight: .semibold, design: .serif)
+                .foregroundColor(Theme.text)
+                .lineLimit(Self.lineLimit(at: typeSize))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(pin.visits == 1 ? "1 visit" : "\(pin.visits) visits")
+                .scaledFont(size: 12.5, weight: .semibold)
+                .foregroundColor(Theme.text)
+            Text(nightLine)
+                .scaledFont(size: 11.5)
+                .foregroundColor(Theme.textSecondary)
+                .lineLimit(Self.lineLimit(at: typeSize))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     var body: some View {
-        let color = pinColor(forScore: pin.bestScore)
         Button(action: onOpen) {
-            HStack(spacing: 12) {
-                Image(systemName: pin.category.icon)
-                    .font(.system(size: 15))
-                    .foregroundColor(.white)
-                    .frame(width: 34, height: 34)
-                    .background(color)
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(pin.name)
-                        .font(.system(size: 17, weight: .semibold, design: .serif))
-                        .foregroundColor(Theme.text)
-                        .lineLimit(1)
-                    Text(pin.visits == 1 ? "1 visit" : "\(pin.visits) visits")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(Theme.text)
-                    Text(nightLine)
-                        .font(.system(size: 11.5))
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
+            Group {
+                if Self.stacksText(at: typeSize) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            icon
+                            Spacer(minLength: 0)
+                            scoreBlock
+                            chevron
+                        }
+                        details.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        icon
+                        details
+                        Spacer(minLength: 0)
+                        scoreBlock
+                        chevron
+                    }
                 }
-                Spacer(minLength: 0)
-                VStack(spacing: 0) {
-                    Text(scoreText(pin.bestScore))
-                        .font(.system(size: 20, weight: .semibold, design: .serif))
-                        .foregroundColor(color)
-                    Text(pin.bestScore == nil ? "no score" : "best")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(Theme.textSecondary)
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Theme.textSecondary)
             }
             .padding(14)
             .background(Theme.surface)
@@ -327,6 +378,8 @@ private struct PlaceCallout: View {
 private struct ServerNightSheet: View {
     let night: SBNight
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var stopIconWidth: CGFloat = 22
 
     private var stops: [SBStopRow] {
         (night.stops ?? []).sorted { ($0.sortOrder ?? 0) < ($1.sortOrder ?? 0) }
@@ -337,6 +390,25 @@ private struct ServerNightSheet: View {
         return owner + revealSubtitle(dateLabel: formatDateLabel(night.date), person: night.person)
     }
 
+    /// Name, subtype and star as one run of text, so at large sizes they wrap as words
+    /// instead of squeezing each other into columns.
+    private func stopLine(_ stop: SBStopRow) -> Text {
+        var line = Text(verbatim: stop.name)
+            .font(.system(size: Theme.scaledSize(14.5, at: typeSize), weight: .medium))
+            .foregroundColor(Theme.text)
+        if let subtype = stop.subtype {
+            line = line + Text(verbatim: " · \(subtype)")
+                .font(.system(size: Theme.scaledSize(12.5, at: typeSize)))
+                .foregroundColor(Theme.textSecondary)
+        }
+        if stop.highlight {
+            line = line + Text(verbatim: " ") + Text(Image(systemName: "star.fill"))
+                .font(.system(size: Theme.scaledSize(10, at: typeSize)))
+                .foregroundColor(Theme.fine)
+        }
+        return line
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -344,11 +416,13 @@ private struct ServerNightSheet: View {
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(night.title)
-                                .font(.system(size: 22, weight: .semibold, design: .serif))
+                                .scaledFont(size: 22, weight: .semibold, design: .serif)
                                 .foregroundColor(Theme.text)
+                                .fixedSize(horizontal: false, vertical: true)
                             Text(byline)
-                                .font(.system(size: 12.5))
+                                .scaledFont(size: 12.5)
                                 .foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                         ScorePill(score: night.score, band: bandForScore(night.score))
@@ -359,13 +433,13 @@ private struct ServerNightSheet: View {
                     }
 
                     Text("THE STOPS")
-                        .font(.system(size: 11.5, weight: .bold))
+                        .scaledFont(size: 11.5, weight: .bold)
                         .foregroundColor(Theme.textSecondary)
                         .padding(.top, 20).padding(.bottom, 4)
 
                     if stops.isEmpty {
                         Text("No stops on this night.")
-                            .font(.system(size: 13))
+                            .scaledFont(size: 13)
                             .foregroundColor(Theme.textSecondary)
                             .padding(.vertical, 10)
                     }
@@ -374,23 +448,10 @@ private struct ServerNightSheet: View {
                         HStack(spacing: 10) {
                             Image(systemName: category.icon)
                                 .foregroundColor(stop.highlight ? Theme.fine : Theme.accent)
-                                .frame(width: 22)
+                                .frame(width: stopIconWidth)
                             VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 4) {
-                                    Text(stop.name)
-                                        .font(.system(size: 14.5, weight: .medium))
-                                        .foregroundColor(Theme.text)
-                                    if let subtype = stop.subtype {
-                                        Text("· \(subtype)")
-                                            .font(.system(size: 12.5))
-                                            .foregroundColor(Theme.textSecondary)
-                                    }
-                                    if stop.highlight {
-                                        Image(systemName: "star.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundColor(Theme.fine)
-                                    }
-                                }
+                                stopLine(stop)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 PlaceMeta(area: stop.area, price: nil, compact: true)
                             }
                             Spacer(minLength: 0)

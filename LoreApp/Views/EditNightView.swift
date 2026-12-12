@@ -1,6 +1,48 @@
 import SwiftUI
 import LoreCore
 
+/// The night's place in the list, with "Re-rank night" beside it. At accessibility text sizes the
+/// button gets its own full-width row: beside the text it wrapped to three lines inside a capsule,
+/// which clipped the words into a circle.
+struct NightRankingCard: View {
+    let rankLine: String
+    let bandLine: String
+    let onRerank: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rankLine)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                Text(bandLine)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            if !large { Spacer(minLength: 8) }
+            Button(action: onRerank) {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
+                    Text("Re-rank night").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.onAccent)
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .frame(maxWidth: large ? .infinity : nil, minHeight: large ? 44 : nil)
+                .background(Theme.accent)
+                .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusLG)) : AnyShape(Capsule()))
+            }
+        }
+        .padding(12)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+    }
+}
+
 struct EditNightView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
@@ -77,29 +119,9 @@ struct EditNightView: View {
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Ranking")
-                            HStack(spacing: 10) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(nightRankLine)
-                                        .font(Theme.title)
-                                        .foregroundColor(Theme.text)
-                                    Text(nightBandLine)
-                                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                }
-                                Spacer(minLength: 8)
-                                Button(action: { rerank = .night(eveningId) }) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
-                                        Text("Re-rank night").font(Theme.caption).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(Theme.onAccent)
-                                    .padding(.horizontal, 13).padding(.vertical, 8)
-                                    .background(Theme.accent)
-                                    .clipShape(Capsule())
-                                }
+                            NightRankingCard(rankLine: nightRankLine, bandLine: nightBandLine) {
+                                rerank = .night(eveningId)
                             }
-                            .padding(12)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                         }
                     }
 

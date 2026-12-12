@@ -653,33 +653,64 @@ struct RankedStatRow: View {
 }
 
 /// One labelled bar: a leading glyph, a name, a track filled in proportion, and the count.
+///
+/// One line at normal text sizes, with the names in a fixed column so the bars line up. At
+/// accessibility sizes that column broke the names ("Din-" / "ner"), so the name and count go on
+/// their own line with the bar full width under them.
 struct StatBarRow<Lead: View>: View {
     let label: String
     let count: Int
     let maxCount: Int
     let fill: Color
+    /// The name column's width at normal text sizes.
     var labelWidth: CGFloat = 64
     @ViewBuilder var lead: () -> Lead
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        HStack(spacing: 10) {
-            lead()
-            Text(label).font(Theme.caption).foregroundColor(Theme.text)
-                .frame(width: labelWidth, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.border)
-                    if count > 0 {
-                        Capsule().fill(fill)
-                            .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    HStack(spacing: 10) {
+                        lead()
+                        name.fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        number
                     }
+                    bar
+                }
+            } else {
+                HStack(spacing: 10) {
+                    lead()
+                    name.frame(width: labelWidth, alignment: .leading)
+                    bar
+                    number
                 }
             }
-            .frame(height: 8)
-            Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .frame(minWidth: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label), \(count)")
+    }
+
+    private var name: some View {
+        Text(label).font(Theme.caption).foregroundColor(Theme.text)
+    }
+
+    private var number: some View {
+        Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .frame(minWidth: 24, alignment: .trailing)
+    }
+
+    private var bar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.border)
+                if count > 0 {
+                    Capsule().fill(fill)
+                        .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+                }
+            }
+        }
+        .frame(height: 8)
     }
 }
 
@@ -703,6 +734,9 @@ struct ScoreBandBars: View {
 /// Stops per category, skipping the categories with none.
 struct CategoryBars: View {
     let counts: [Category: Int]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The icon column at accessibility sizes, wide enough for the widest icon (the cup).
+    @ScaledMetric(relativeTo: .body) private var largeIconWidth: CGFloat = 23
     var body: some View {
         let maxCount = max(1, counts.values.max() ?? 1)
         VStack(spacing: 10) {
@@ -711,7 +745,7 @@ struct CategoryBars: View {
                 if n > 0 {
                     StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
                         Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
-                            .frame(width: 20)
+                            .frame(width: typeSize.isAccessibilitySize ? largeIconWidth : 20)
                     }
                 }
             }

@@ -54,7 +54,7 @@ struct NightsView: View {
                 // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
                 NightsFirstRun(onLogLastNight: onLogLastNight)
             } else {
-                SectionLabel(n: rows.count, unit: "nights")
+                SectionLabel(n: rows.count, unit: "nights", singular: "night")
                 if !showScores {
                     ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
                 }

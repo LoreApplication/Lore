@@ -65,29 +65,29 @@ final class LogOutCleanupTests: XCTestCase {
         return StopPhotoUploads.shared.pending(for: nightId)
     }
 
-    func testLogOutClearsThePendingVisit() {
+    func testLogOutClearsThePendingVisit() async {
         LocationManager.shared.savePending(PendingVisit(placeName: "Last account's bar", area: nil,
                                                         arrivalISO: "2026-12-09", arrivedAt: Date()))
         XCTAssertNotNil(LocationManager.shared.pendingVisit)
 
-        AuthModel().logOut()
+        await AuthModel().logOut()
 
         XCTAssertNil(LocationManager.shared.pendingVisit)
         XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"),
                      "The saved visit must not come back on the next launch either.")
     }
 
-    func testLogOutStopsVisitMonitoring() {
+    func testLogOutStopsVisitMonitoring() async {
         LocationManager.shared.startMonitoring()
         XCTAssertTrue(fake.monitoring)
 
-        AuthModel().logOut()
+        await AuthModel().logOut()
 
         XCTAssertFalse(fake.monitoring)
         XCTAssertEqual(fake.stops, 1)
     }
 
-    func testLogOutDropsUnsentPhotosEvenWhileUploading() {
+    func testLogOutDropsUnsentPhotosEvenWhileUploading() async {
         let staged = stagePhotos()
         XCTAssertEqual(staged.count, 2)
         // A pass has these photos: log out doesn't wait for it, unlike delete account.
@@ -95,7 +95,7 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertTrue(StopPhotoUploads.shared.isBusy(nightId))
 
         let auth = AuthModel()
-        auth.logOut()
+        await auth.logOut()
 
         XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
         XCTAssertTrue(StopPhotoUploads.shared.busyNights.isEmpty)
@@ -103,25 +103,25 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertFalse(auth.isLoggedIn)
     }
 
-    func testLogOutClearsRankedCopies() {
+    func testLogOutClearsRankedCopies() async {
         RankedCopies.record(source: "source-1", copy: "copy-1")
         XCTAssertFalse(RankedCopies.all.isEmpty)
 
-        AuthModel().logOut()
+        await AuthModel().logOut()
 
         XCTAssertTrue(RankedCopies.all.isEmpty)
         XCTAssertNil(RankedCopies.copy(of: "source-1"))
     }
 
     /// New night out's draft (a half-logged night, with its photos) is this account's too.
-    func testLogOutDeletesTheNewNightDraft() {
+    func testLogOutDeletesTheNewNightDraft() async {
         var flow = FlowState()
         flow.title = "Last account's half-logged night"
         XCTAssertTrue(LogDraftStore.shared.save(flow))
         addTeardownBlock { @MainActor in LogDraftStore.shared.clear() }
         XCTAssertTrue(LogDraftStore.shared.hasDraft)
 
-        AuthModel().logOut()
+        await AuthModel().logOut()
 
         XCTAssertFalse(LogDraftStore.shared.hasDraft)
     }

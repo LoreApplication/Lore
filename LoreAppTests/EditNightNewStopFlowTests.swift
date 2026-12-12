@@ -19,6 +19,9 @@ final class EditNightNewStopFlowTests: XCTestCase {
         var syncedStopRows: [[StopRankRow]] = []
         var failSaveTogether = false
 
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { [] }
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             calls.append("updateNight")
         }
@@ -327,6 +330,6 @@ final class EditNightNewStopFlowTests: XCTestCase {
                                       "saveRankedNewStop"])
         XCTAssertTrue(server.savedTogether.isEmpty)
         XCTAssertTrue(server.wantToTryDone.isEmpty, "nothing was logged, so nothing is ticked off")
-        XCTAssertEqual(m.syncMessage?.hasPrefix("Your stop changes didn't save:"), true)
+        XCTAssertEqual(m.syncMessage, "Your stop changes didn't save. No connection. Try again.")
     }
 }

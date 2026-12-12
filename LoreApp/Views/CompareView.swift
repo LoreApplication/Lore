@@ -33,6 +33,12 @@ enum RankedCopies {
         map[source.lowercased()] = copy.lowercased()
         all = map
     }
+    /// Forgets every record. Log out and delete account call this: the next account to sign in
+    /// on this phone has its own rankings.
+    static func removeAll() {
+        UserDefaults.standard.removeObject(forKey: key)
+        RankedCopiesObserver.shared.changed()
+    }
     /// Drops the record, but only if it still points at `copy` (a later copy may have replaced it).
     static func forget(source: String, copy: String) {
         var map = all
@@ -127,7 +133,7 @@ struct CompareView: View {
     }
 
     private var subtitle: String {
-        let names = friends.map(\.name)
+        let names = compareFriendNames(sides)
         let who = names.isEmpty ? "" : "you and \(personFromNames(names)) were there"
         return [dateLabel, who].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -136,7 +142,7 @@ struct CompareView: View {
         if loading && sides.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if let loadError, sides.isEmpty {
-            Text("Couldn't load the comparison. \(loadError)")
+            Text(loadError)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
         } else if friends.isEmpty {
             Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
@@ -153,7 +159,7 @@ struct CompareView: View {
             sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
             loadError = nil
         } catch {
-            loadError = error.localizedDescription
+            loadError = compareLoadFailedMessage(error)
         }
         loading = false
     }
@@ -239,12 +245,11 @@ struct CompareCards: View {
                     }
                 }
             }
-            if let me = sides.first(where: \.isMe) {
-                ForEach(Array(sides.filter { !$0.isMe }.enumerated()), id: \.offset) { _, friend in
-                    Text(compareVerdict(me: me, friend: friend))
-                        .font(Theme.body).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            // One line per named friend; none for someone whose copy is private.
+            ForEach(Array(compareVerdicts(sides).enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -256,7 +261,13 @@ struct CompareCards: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if side.hasRanked {
+            if side.isAnonymous {
+                // Their copy is private: no name, no avatar, no place, no band.
+                Text(compareAnonymousCaption)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if side.hasRanked {
                 Text(comparePositionLabel(side.position))
                     .font(side.position == nil ? Theme.body : Theme.display)
                     .foregroundColor(side.isMe ? Theme.accent : Theme.text)
@@ -279,4 +290,9 @@ struct CompareCards: View {
             .stroke(side.isMe ? Theme.accent : Theme.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
+}
+
+/// What Compare shows when `compare_night` failed and nothing is on screen yet. Pure, so it can be tested.
+func compareLoadFailedMessage(_ error: Error) -> String {
+    "Couldn't load the comparison. \(plainMessage(error, fallback: "Try again."))"
 }

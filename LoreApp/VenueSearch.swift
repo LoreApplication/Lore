@@ -139,6 +139,14 @@ private func firstMapItem(_ request: MKLocalSearch.Request) async -> MKMapItem? 
     }
 }
 
+/// The part of `MKLocalSearchCompleter` that `VenueSearcher` drives, so tests can hand it a fake.
+@MainActor
+protocol PlaceCompleting: AnyObject {
+    var queryFragment: String { get set }
+}
+
+extension MKLocalSearchCompleter: PlaceCompleting {}
+
 /// Drives the live autocomplete dropdown as the person types.
 @MainActor
 final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
@@ -146,15 +154,22 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     @Published var isSearching = false
     @Published var hasError = false
 
-    private let completer = MKLocalSearchCompleter()
+    private let completer: PlaceCompleting
     /// The text suggestions are wanted for. Empty once the field is cleared, so a late
     /// answer from MapKit can't reopen the list under an empty field.
     private var activeQuery = ""
 
-    override init() {
+    /// Tests pass a fake; the app uses `init()`, which makes the real MapKit completer.
+    init(completer: PlaceCompleting) {
+        self.completer = completer
         super.init()
-        completer.resultTypes = .pointOfInterest
-        completer.delegate = self
+    }
+
+    override convenience init() {
+        let mapKit = MKLocalSearchCompleter()
+        mapKit.resultTypes = .pointOfInterest
+        self.init(completer: mapKit)
+        mapKit.delegate = self
     }
 
     func update(query: String) {
@@ -167,6 +182,10 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
             hasError = false
             return
         }
+        // Same text as the search already asked for (e.g. a trailing space was typed): MapKit
+        // sends no new callback for an unchanged fragment, so turning the spinner on here would
+        // leave it spinning for good.
+        guard q != activeQuery else { return }
         activeQuery = q
         isSearching = true
         hasError = false
@@ -176,13 +195,18 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         let items = completer.results
         Task { @MainActor in
-            guard !self.activeQuery.isEmpty else { return }
-            self.results = items.prefix(6).map { c in
+            self.showSuggestions(items.prefix(6).map { c in
                 PlaceResult(name: c.title, category: .other, tag: c.subtitle.isEmpty ? nil : c.subtitle,
                             area: nil, price: nil, completion: c)
-            }
-            self.isSearching = false
+            })
         }
+    }
+
+    /// The completer answered. Internal, not private, so tests can play a MapKit answer.
+    func showSuggestions(_ places: [PlaceResult]) {
+        guard !activeQuery.isEmpty else { return }
+        results = places
+        isSearching = false
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {

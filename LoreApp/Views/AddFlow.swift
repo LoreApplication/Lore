@@ -10,7 +10,9 @@ struct AddFlowView: View {
     @Binding var didLogNight: Bool
     @State private var flow: FlowState
     /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
-    @State private var tags = TagDraft()
+    @State private var tagged: [SBFriend] = []
+    /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
+    @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
     @StateObject private var draft: LogDraftSession
 
@@ -18,8 +20,9 @@ struct AddFlowView: View {
     static let edgePadding: CGFloat = 18
 
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
+    /// `draftStore` is the phone's own store unless a test passes one.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
-         prefill: FlowState? = nil, draftStore: LogDraftStore = .shared) {
+         prefill: FlowState? = nil, draftStore: LogDraftStore? = nil) {
         self.model = model
         self.auth = auth
         _isPresented = isPresented
@@ -27,7 +30,7 @@ struct AddFlowView: View {
         let start = prefill ?? FlowState()
         _flow = State(initialValue: start)
         let keepsDraft = LogDraftSession.keepsDraft(start)
-        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore : nil))
+        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil))
     }
 
     var body: some View {
@@ -36,9 +39,17 @@ struct AddFlowView: View {
             case "log":
                 LogNightView(flow: $flow, auth: auth, draft: draft, onClose: { isPresented = false })
             case "rank":
-                // "Rank it too" opens straight on ranking, so it needs its own way out.
-                RankStepView(flow: $flow, tags: tags, model: model,
-                             onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                if let session = rankSession {
+                    // "Rank it too" opens straight on ranking, so it needs its own way out.
+                    RankStepView(flow: $flow, session: session, model: model,
+                                 onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                } else {
+                    // Your nights haven't loaded yet: ranking now would rank against an empty list.
+                    RankWaitView(gate: model.rankGate,
+                                 onRetry: { model.loadLibraryForRanking() },
+                                 onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
+                                 onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                }
             case "reveal":
                 if let result = flow.result {
                     // A friend's night you ranked already says who you were with.
@@ -47,7 +58,7 @@ struct AddFlowView: View {
                     })
                 }
             case "who":
-                WhoWasThereView(person: $flow.person, tagged: $tags.night,
+                WhoWasThereView(person: $flow.person, tagged: $tagged,
                                 onSave: { person, friends in
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
@@ -66,7 +77,31 @@ struct AddFlowView: View {
         .onChange(of: flow.phase) { _, phase in
             if phase == "reveal" { draft.nightSaved() }
         }
+        // Starts loading your nights now if the launch load failed, so they are usually in by
+        // the time the details are done. Logging the details doesn't need them; ranking does.
+        .onAppear {
+            model.loadLibraryForRanking()
+            startRankingIfReady()
+        }
+        .onChange(of: flow.phase) { _, _ in
+            startRankingIfReady()
+            // Arriving at ranking without your nights: try loading them once more. Only here and
+            // from Try again, never on a failed load itself, so an offline phone doesn't loop.
+            if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
+        }
+        .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
     }
+
+    /// Makes the rank step's session once the flow is on ranking and your nights have loaded.
+    /// Until then the rank step waits (`RankWaitView`); a session is never made from the empty
+    /// list, which would put the night at "#1 of 1".
+    private func startRankingIfReady() {
+        guard flow.phase == "rank", rankSession == nil else { return }
+        rankSession = model.newNightRankSession(flow)
+    }
+
+    /// From the rank step's wait, back to the night's details, kept as they were.
+    private func backToDetails() { flow.phase = "log" }
 
     /// Leaves without saving (nothing is committed before ranking finishes).
     private func closeFlow() { isPresented = false }
@@ -378,12 +413,9 @@ func defaultStopTime(_ existingCount: Int) -> Int {
     return total >= 24 * 60 ? total - 24 * 60 : total
 }
 
-func isoDate(_ s: String) -> Date? {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.date(from: s)
-}
-func isoString(_ d: Date) -> String {
-    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d)
-}
+/// Stored night dates are Gregorian on every phone (see `storedDayFormatter` in LoreCore).
+func isoDate(_ s: String) -> Date? { storedDayDate(s) }
+func isoString(_ d: Date) -> String { storedDayString(d) }
 
 // MARK: - Stop search
 

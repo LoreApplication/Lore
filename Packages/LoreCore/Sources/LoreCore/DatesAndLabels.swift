@@ -1,14 +1,73 @@
 import Foundation
 
-public func formatDateLabel(_ s: String) -> String {
+// MARK: Stored night dates
+
+/// The calendar stored night dates are in: Gregorian, whatever calendar the phone is set to
+/// (Buddhist in Thailand, Japanese, Hijri). Use it to build or split a stored date.
+public func storedDayCalendar(timeZone: TimeZone = .current) -> Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = timeZone
+    return c
+}
+
+/// The one formatter for the stored night date ("yyyy-MM-dd"), for reading and writing it.
+/// Pinned to the Gregorian calendar and en_US_POSIX: a plain `DateFormatter` follows the phone's
+/// calendar, so a Thai phone wrote "2569-12-09" and a Japanese-calendar phone wrote "0008-12-09".
+public func storedDayFormatter(timeZone: TimeZone = .current) -> DateFormatter {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")   // set before `calendar`: a new locale resets it
+    f.calendar = storedDayCalendar(timeZone: timeZone)
+    f.timeZone = timeZone
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+}
+
+/// `date`'s day as stored ("yyyy-MM-dd", Gregorian) in `timeZone`.
+public func storedDayString(_ date: Date, timeZone: TimeZone = .current) -> String {
+    storedDayFormatter(timeZone: timeZone).string(from: date)
+}
+
+/// A stored "yyyy-MM-dd" as the start of that day in `timeZone`, or nil if it isn't one.
+public func storedDayDate(_ s: String, timeZone: TimeZone = .current) -> Date? {
+    storedDayFormatter(timeZone: timeZone).date(from: s)
+}
+
+/// A stored "yyyy-MM-dd" for display ("Dec 9"), in `locale`'s language. Anything else is
+/// returned unchanged. The day is read and shown in the Gregorian calendar, so it matches
+/// the stored date on any phone.
+public func formatDateLabel(_ s: String, locale: Locale = .current) -> String {
     if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
     let parts = s.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return s }
     var comps = DateComponents()
     comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-    guard let date = Calendar.current.date(from: comps) else { return s }
+    let calendar = storedDayCalendar()
+    guard let date = calendar.date(from: comps) else { return s }
     let f = DateFormatter()
+    f.locale = locale
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
     f.dateFormat = "MMM d"
+    return f.string(from: date)
+}
+
+/// The share card's date: "Dec 6, 2026", with the year (Ben's call, Dec 9), in `locale`'s
+/// language. Anything that isn't yyyy-MM-dd comes back unchanged. Read and shown in the
+/// Gregorian calendar, like `formatDateLabel`: the phone's calendar (a Hijri locale, say) gave
+/// that calendar's month names and could move the day.
+public func formatShareCardDate(_ s: String, locale: Locale = .current) -> String {
+    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
+    let parts = s.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return s }
+    var comps = DateComponents()
+    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
+    let calendar = storedDayCalendar()
+    guard let date = calendar.date(from: comps) else { return s }
+    let f = DateFormatter()
+    f.locale = locale   // set before `calendar`: a new locale resets it
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
+    f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
 }
 
@@ -17,25 +76,22 @@ public func priceStr(_ p: Int?) -> String {
     return String(repeating: "$", count: max(1, min(4, p)))
 }
 
-public func todayLabel() -> String {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"
-    return f.string(from: Date())
+/// Today as a stored night date ("yyyy-MM-dd", Gregorian).
+public func todayLabel(now: Date = Date(), timeZone: TimeZone = .current) -> String {
+    storedDayString(now, timeZone: timeZone)
 }
+
+/// Hours before this (5 AM) belong to the night before: the after-midnight rule.
+public let nightAfterMidnightEndHour = 5
 
 /// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
 /// the rest of the night, so 1:00 AM comes after 11:00 PM. Every timeline sort uses this.
 public func nightTimelineKey(_ minutes: Int) -> Int {
-    minutes < 5 * 60 ? minutes + 24 * 60 : minutes
+    minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }
 
-private let statDayFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"   // same format `isoString(_:)` writes
-    // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
-    f.timeZone = TimeZone.gmt
-    return f
-}()
+// Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
+private let statDayFormatter = storedDayFormatter(timeZone: .gmt)
 
 /// Parses the leading yyyy-MM-dd of a stored night date. Anything else ("May 3") is nil.
 ///
@@ -45,24 +101,42 @@ private let statDayFormatter: DateFormatter = {
 public func statDay(_ s: String) -> Date? {
     let head = s.prefix(10)
     guard head.count == 10, let gmtDay = statDayFormatter.date(from: String(head)) else { return nil }
-    let local = Calendar.current
-    var gmt = local
-    gmt.timeZone = TimeZone.gmt
+    let local = storedDayCalendar()
+    let gmt = storedDayCalendar(timeZone: .gmt)
     let parts = gmt.dateComponents([.era, .year, .month, .day], from: gmtDay)
     return local.date(from: DateComponents(era: parts.era, year: parts.year, month: parts.month, day: parts.day))
 }
 
 /// "Dec 6, 2026" for a yyyy-MM-dd date: the one format the date pill uses everywhere, whatever
 /// the device's short-date style. Anything else comes back unchanged.
-public func formatDateLabelLong(_ s: String) -> String {
+///
+/// The stored date is Gregorian, so it is built and shown in the Gregorian calendar. Building it
+/// with the phone's calendar read the year as a Buddhist or Japanese one: a Thai phone showed
+/// "Dec 11, 1483" for 2026-12-11. `phoneCalendar` is the phone's calendar; only its time zone
+/// is used. Tests pass other calendars to check the label doesn't follow them.
+public func formatDateLabelLong(_ s: String, phoneCalendar: Calendar = .current) -> String {
     if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
     let parts = s.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return s }
     var comps = DateComponents()
     comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-    guard let date = Calendar.current.date(from: comps) else { return s }
+    let calendar = storedDayCalendar(timeZone: phoneCalendar.timeZone)
+    guard let date = calendar.date(from: comps) else { return s }
     let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
+    f.locale = Locale(identifier: "en_US_POSIX")   // set before `calendar`: a new locale resets it
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
     f.dateFormat = "MMM d, yyyy"
     return f.string(from: date)
+}
+
+/// The day before `now` as a stored night date (yyyy-MM-dd), in `calendar`'s time zone.
+/// "Log last night" (onboarding, the morning debrief) prefills the add flow with it.
+/// The string is always Gregorian with ASCII digits, whatever calendar the phone uses.
+public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current) -> String {
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: now) ?? now.addingTimeInterval(-86_400)
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = calendar.timeZone
+    let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }

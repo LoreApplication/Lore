@@ -332,7 +332,11 @@ final class LogDraftAutosaveTests: XCTestCase {
 
     /// Shows New night out for real, in a window, on `store`'s draft, and lets it settle.
     private func show(_ store: LogDraftStore, prefill: FlowState? = nil, size: DynamicTypeSize = .large) -> UIWindow {
-        let view = AddFlowView(model: AppModel(), auth: AuthModel(), isPresented: .constant(true),
+        // The add flow loads your nights as it opens. Signed out, it never tries the network, even
+        // on a simulator where someone is signed in.
+        let model = AppModel()
+        model.isSignedIn = { false }
+        let view = AddFlowView(model: model, auth: AuthModel(), isPresented: .constant(true),
                                didLogNight: .constant(false), prefill: prefill, draftStore: store)
             .environment(\.dynamicTypeSize, size)
         let frame = CGRect(origin: .zero, size: XLLayoutProbe.phone)
@@ -578,6 +582,31 @@ final class LogDraftAutosaveTests: XCTestCase {
         first.flowChanged(ranking)
         XCTAssertEqual(s.savedDraft()?.title, "My half-logged night")
         XCTAssertTrue(LogDraftSession.keepsDraft(FlowState()))
+    }
+
+    /// "Rank this night" can wait for your nights to load, with a way back to the details. The
+    /// draft stays on the phone through the wait, and edits made after going back are saved.
+    func testGoingBackFromTheRankWaitKeepsTheDraftAndKeepsSaving() {
+        let s = store()
+        let session = LogDraftSession(store: s)
+        var flow = open(session)
+        flow.title = "Tacos"
+        flow.stops = [stop("Taco Spot")]
+        session.flowChanged(flow)
+
+        flow.phase = "rank"
+        session.flowChanged(flow)
+        XCTAssertEqual(s.savedDraft()?.title, "Tacos", "waiting to rank dropped the draft")
+
+        // Back: the log screen appears again and asks the session to begin again.
+        flow.phase = "log"
+        session.begin(&flow, prefillDate: nil)
+        XCTAssertEqual(flow.stops.map(\.name), ["Taco Spot"])
+        XCTAssertFalse(session.restored, "going back isn't picking up a saved draft")
+        flow.title = "Tacos and a long walk"
+        session.flowChanged(flow)
+        XCTAssertEqual(s.savedDraft()?.title, "Tacos and a long walk")
+        XCTAssertEqual(session.closeAction(for: flow), .confirmDiscard)
     }
 
     /// The change signature notices every kind of entry, photos by identity.

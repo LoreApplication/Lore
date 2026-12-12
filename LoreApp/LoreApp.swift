@@ -59,10 +59,16 @@ struct LoreApp: App {
                 SetNewPasswordView(auth: auth)
             }
             .task {
+                // Signed in at launch. Sign-in, sign-up and a new password call the same thing
+                // themselves (AuthModel), so someone who signs in later is asked too.
                 if auth.isLoggedIn {
-                    location.requestPermission()
-                    location.startMonitoring()
+                    location.sessionDidStart()
                 }
+            }
+            .task {
+                // A session left by a sign-up that stopped partway has no profile: sign out
+                // and send the person back to the sign-up form to finish it.
+                await auth.signOutIfSignUpUnfinished()
             }
         }
     }
@@ -70,7 +76,10 @@ struct LoreApp: App {
     @ViewBuilder
     private var signedInOrOut: some View {
         if auth.isLoggedIn {
+            // A reset link for another account switches accounts without a log out:
+            // a new identity gives the new account its own RootView and AppModel.
             RootView(auth: auth)
+                .id(auth.accountSwitches)
         } else {
             LoginView(auth: auth)
                 .onAppear { PerfSignpost.endLaunch() }

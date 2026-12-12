@@ -35,10 +35,8 @@ struct LoginView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if mode == .signUp {
@@ -54,25 +52,22 @@ struct LoginView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username, singleLine: true)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
+                            AppTextField(placeholder: "yourname", text: $username, singleLine: true, input: .username)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Phone (optional)")
-                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true)
-                                .keyboardType(.phonePad)
+                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true, input: .phone)
                         }.padding(.bottom, 14)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Password")
+                        // Same box, outline and text size as the email field above it.
                         SecureField("", text: $password)
-                            .font(Theme.body)
-                            .padding(Theme.spaceMD)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                            // The field has no title of its own, so VoiceOver read it with no name.
+                            .accessibilityLabel("Password")
+                            .modifier(AppFieldBox())
                     }.padding(.bottom, Theme.spaceSM)
 
                     if mode == .signIn {
@@ -130,9 +125,18 @@ struct LoginView: View {
             .sheet(isPresented: $showReset) {
                 ForgotPasswordView(auth: auth, email: email, isPresented: $showReset)
             }
-            .onAppear { applyPendingInvite() }
+            .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
+            .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
         }
+    }
+
+    /// A sign-up that stopped partway was found at launch: show why on the sign-up form.
+    private func applySignUpNotice() {
+        guard let notice = auth.signUpNotice else { return }
+        auth.signUpNotice = nil
+        mode = .signUp
+        error = notice
     }
 
     private func applyPendingInvite() {
@@ -195,10 +199,8 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if let error = error {
@@ -220,7 +222,7 @@ struct ForgotPasswordView: View {
     }
 
     private func send() {
-        let e = email.trimmingCharacters(in: .whitespaces)
+        let e = SupabaseAPI.cleanEmail(email)
         guard e.contains("@") else { error = "Enter the email you signed up with."; return }
         error = nil; loading = true
         Task {
@@ -286,10 +288,9 @@ struct SetNewPasswordView: View {
             FieldLabel(label: label)
             SecureField("At least 6 characters", text: text)
                 .textContentType(.newPassword)
-                .font(Theme.body)
-                .padding(Theme.spaceMD)
-                .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                // VoiceOver names the field by its visible label, not by the placeholder.
+                .accessibilityLabel(label)
+                .modifier(AppFieldBox())
         }.padding(.bottom, 14)
     }
 

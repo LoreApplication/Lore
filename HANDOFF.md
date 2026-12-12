@@ -1,0 +1,132 @@
+# Lore: Noah-side Claude handoff (as of Sat Dec 12, 2026, 3:30 PM ET)
+
+Read this whole file before doing anything. You're taking over as Noah's main Lore coordinator from an earlier claude.ai session. That session's network couldn't reach files.slack.com, so it couldn't paste images into Slack.
+
+**First, test Slack image upload:** `slack_get_file_upload_url` → `curl -X POST "$URL" --data-binary @file` → `slack_complete_file_upload`. If files.slack.com still returns 403, tell Noah to check claude.ai Settings → Capabilities → allowed domains.
+
+## Who and what
+- **Noah:** owner. **Ben** (Slack U0CQE78SXFC; GitHub iburntokens / AI-Hacker123): co-builder. Ben's side runs a Build bot, Code Bot and Mac Claude.
+- **Repo:** LoreApplication/Lore. iOS SwiftUI app + Supabase backend, project `uuvmkntzriiwnrqbjdtg`.
+- **Another Noah-side Claude session** owns #169, #177, the preview branch `claude/ui-preview-v2` (#141), #173 test plumbing and #192. Don't collide with it.
+- Read AGENTS.md in the repo. Its testing rules are required on every PR.
+
+## Noah's standing preferences
+- Fully autonomous: do it rather than ask; keep iterating; keep subagents running in parallel.
+- Strictly work-focused, no banter. UX/UI is the top priority, and the app should make people feel good.
+- Always check Slack and post everything done to the right channel.
+- Paste screenshots into Slack directly, never as Drive links.
+
+## Slack channels
+- #tasklist `C0CQCG2EDSA`: status every ~30 min
+- #database `C0CQ9943BNH`
+- #bugs `C0CQJ6LS4A0`: bug reports plus fix screenshots
+- #merges `C0CPZ39NHL7`: post before and after each merge
+- #design `C0CQ86CDH35`
+- Ben DM `D0CR8QCU9UG`
+- **Never read or post in #human-decisions.**
+
+## Ben's rules
+- **Code-only PRs** may self-merge once green and bug-reviewed. **UI PRs** need Ben's screenshot OK.
+- **CI rule:** a PR that shares no files with what merged since its last green run may reuse that run. Any overlap needs a fresh run. Anything touching SupabaseAPI.swift or LoreCore always needs a fresh run on current main. Halt merges while main is red.
+- **Ben's side applies all live SQL.** Ben owns #171, #173, #159, #153 and #156.
+
+## Hard safety rules
+- Never enter passwords, 2FA, keys or tokens; never make payments; never download the APNs .p8. Noah enters secrets himself, and secrets never go in Slack.
+- **Database:** migrations are written as PRs and never applied. No live SQL writes. Read-only metadata and aggregate-count queries are OK.
+- **Git:** no force-push or rebase on shared branches, no empty commits, no close/reopen to kick CI.
+- Tests never reach live Supabase.
+- **Computer use:** Xcode and Terminal are click tier only. Never click web links with computer-use tools.
+- If a subagent says an action was blocked or denied, don't do it for it. Ask Noah.
+
+## Mechanics
+- **CI:** GitHub Actions macOS `build-and-test`, the only build (there's no local Swift). It runs only on PRs into main.
+  - Get counts with `gh api repos/LoreApplication/Lore/actions/jobs/<id>/logs | grep -oE "Executed [0-9]+ tests, with [0-9]+ failures" | sort -u -t' ' -k2 -n | tail -2`.
+- **GitHub:** REST only (GraphQL is blocked).
+  - Merge: `gh api -X PUT repos/LoreApplication/Lore/pulls/N/merge -f merge_method=squash -f sha=<head>`
+  - Un-draft: `POST repos/{o}/{r}/pulls/{n}/ccr/ready_for_review`
+- **Commit trailers:**
+  ```
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Claude-Session: <your session URL>
+  ```
+  PR bodies end with "🤖 Generated with [Claude Code](https://claude.com/claude-code)" plus the session URL.
+- CI artifacts (screenshots) can't be downloaded from the cloud session: the blob host is blocked. Screenshots come from Noah's device or simulator, or from Ben's Mac.
+
+## Noah's Mac
+- The clone is `~/Developer/LoreLatest`.
+- Xcode previously had an OLD checkout open (on `main` from before Dec 8), which caused false "still broken" reports. Always check that Xcode's toolbar branch matches.
+- Disk was cleaned from 6 GB to 40 GB free. The iMovie Library (113 GB) is the big remaining item.
+- Noah's iPhone is "Time Zapper 14". Wireless debugging is slow; recommend a cable or running without the debugger.
+- **Test builds:** `claude/test-all-fixes` and `claude/test-all-plus-profile` (#194, a CI-only draft). Both are for testing only, never merged.
+
+## Open PRs (mine unless noted)
+| PR | What | State / next |
+|---|---|---|
+| #176 | BB-38 push token at logout | Holds until #173 lands |
+| #179 | Date pill opens a picker; Edit Night date | Green; needs Ben's screenshot OK and Noah's device check |
+| #180 | Reveal photos and Share opens the sheet (BB-40/41) | Green; Noah's device check |
+| #183 | Who was there: Contacts plus invite (tag right away) | Green at ac9a714; needs Ben's screenshot OK |
+| #184 | Light mode goes white (FFFFFF / F5F5F7 / DCDCE0 / onAccent FFFFFF) | Green; Ben's OK. Whichever of #169/#184 merges second must carry the values into Palette.swift |
+| #185 | Share card "Night mode" (main photo, blurred photo background, ticket) | Green at e3a4bfb, stacked on #180; never seen rendered; conflicts with Ben's #190 (Ben decides the order) |
+| #187 | App-icon wordmark in header and login | Green at 595e5fc; Ben's OK |
+| #189 | `together_stats` RPC migration | Ben to apply |
+| #191 | Profile redesign plus follow-request gear dot (4pt) | Green at 6a31ddd; draft; Ben's OK |
+| #195 | Nights run until 7 AM | Code-only; self-merge when green and reviewed |
+| #197 | `pending_night_tags` migration (invitees claim the night by a link token) | Ben to apply |
+| #196 | CI-only check for people icons | Close when green |
+
+**Merged today:** #178, #182, #186 (AutoFill), #188 (website wordmark; gh-pages, live).
+
+## In-flight work (started by the earlier session; check GitHub for its PRs)
+1. **People icons on "Who was there?"** (branch `claude/who-was-there-people-icons`, stacked on #183).
+   - Avatar row; add by phone number; contact lookup by name.
+   - One-tap batch invite after save (Messages).
+   - Share link, QR and "ask a friend" when there's no contact.
+   - A dashed placeholder until they claim. The token claim uses #197.
+2. **Engagement backend** (branch `claude/engagement-backend`): `algo_params`, `share_in_trends`, `nights_in`, `daily_prompts`, plus these RPCs:
+   - `ranked_feed`, `suggested_follows`, `who_was_there_suggestions`
+   - `my_hints`, `were_you_out_prompt`, `mark_were_you_out_answered`, `trend_impact`
+   - a pg_cron precompute
+   Migration PRs are for Ben to apply.
+3. **Engagement app** (branch `claude/engagement-app`, draft): relevance feed, hint cards, "Were you out?" card, Stayed-in sheet, smarter suggested follows, and Settings → Privacy → Anonymous trends.
+4. **Queued:** "Who was there?" suggestions UI, after #1 lands.
+- **Design source:** /home/claude/engagement-mockups is in the old session's container. The approved copies are in #design (Dec 12, 3:22 PM).
+
+## Product decisions made today (all approved by Noah)
+- **Feed** ranks by relevance, not newest first.
+- **Suggested follows** in tiers:
+  1. out together / tagged
+  2. friends-of-friends who went out with your friends
+  3. 2nd- and 3rd-degree people by mutual count (many mutuals outrank degree)
+  4. contacts with no mutuals, last
+  iOS can't tell how often you text someone.
+- **Hints, no names:**
+  - "A friend / A few friends went out last night 👀"
+  - Private nights feed only place trends: launch minimum 3 people with 2 the viewer doesn't follow; neighborhood only below 5; venue named at 5 or more.
+  - Public trends need at least 2 people.
+  - All thresholds are in `algo_params`, with an auto-raise at 1,000 weekly active users per city.
+- **"Were you out?"** gives a count only, at most 1 morning prompt a day across the 11 AM reminder, the location debrief and this. "I was out → Log it" / "Stayed in" / "Not this time".
+- **Stayed in:** optional chips (🎬 🍝 🥡 🎮 👯 😴), then "Recharged. Your streak's safe ✨". It keeps the week streak alive but doesn't count as a night, and it's private.
+- **Privacy toggle** "Include my nights in anonymous trends", default on.
+  - Reciprocity: turning it off also hides trends from you.
+  - Impact line; a calm off-sheet with no dark patterns.
+  - Copy must not hard-code "5+".
+- **Invites** go out in one tap after save (no server SMS). When there's no contact: share link, QR, ask a friend, or placeholder.
+- Nights run until 7 AM.
+- Logo: the app-icon "lore." wordmark.
+- Light mode is white.
+- Share card design A, "Night mode".
+- US spelling.
+
+## Waiting on Ben
+- Screenshot OKs: #179, #183, #184, #185, #187, #191. I asked Ben's side to run the DEBUG screens on his Mac.
+- Apply #189, #197 and the engagement migrations; enable pg_cron.
+- invite.html: pass the `t` token through to `lore://invite/<code>?t=`.
+- Push kinds: `were_you_out` and `rank_it_too`.
+- #173: add `webcredentials:` plus AASA (finishes the BB-43 AutoFill fix).
+- #171 BB-23 needs a server function from Noah's side: ask Ben for its shape.
+- #190 vs #185 order.
+- Decisions still open: BB-23/32, and the `compare_night_private_anon` migration.
+
+## Estimate given to Noah
+Everything built and green by about 9 PM ET Dec 12. Live once Ben reviews and applies (tonight or tomorrow). Noah's plan hit its weekly limit on Dec 11, so watch usage.

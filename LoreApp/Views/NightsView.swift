@@ -346,7 +346,7 @@ struct NightRankColumn: View {
     /// Rose for every trophy. It was accent, secondary ink, then `border` for third place,
     /// which is a hairline color (about 1.3:1 on a card) and left the #3 trophy nearly
     /// invisible. The three were a fade, not gold, silver and bronze, so they now match the
-    /// #1 trophy (4.9:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
+    /// #1 trophy (4.8:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
     /// the order of the list says which.
     static func trophyColor(rank: Int) -> Color? {
         (1...3).contains(rank) ? Theme.accent : nil

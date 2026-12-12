@@ -31,13 +31,14 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 |---|---|---|---|---|
 | `text` | `#1A1614` | `#F3EEE6` | Primary text | Titles, body, field input. Also the app-wide default foreground (set in `LoreApp.swift`). As a fill it is the square add-stop button beside a place-search field, with a `background` glyph. |
 | `textSecondary` | `#6F675F` | `#A69C92` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tabs, neutral icons, "Cancel", help under a field. |
-| `border` | `#E3DBD1` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
+| `border` | `#DCDCE0` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
 | `fieldBorder` | `#8F8882` | `#6A645F` | Field outline | The 1 pt outline of text fields. Darker than `border` so a field's edge is at least 3:1 against `surface` and `background` (WCAG 1.4.11). Cards and dividers keep `border`. |
 | `accent` | `#C23B56` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
-| `onAccent` | `#FFF8F6` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
+| `onAccent` | `#FFFFFF` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
 | `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
-| `surface` | `#FBF8F4` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
-| `background` | `#F3EEE6` | `#12100E` | Page | Root shell, sheets, flows, login, and the morning debrief. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
+| `surface` | `#F5F5F7` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
+| `background` | `#FFFFFF` | `#12100E` | Page | Root shell, sheets, flows, login, and the morning debrief. Also the inset fill inside a `surface` card (unselected chips, reaction pills when off). |
+| `destructive` | `#B3261E` | `#FF6B61` | Destructive text | The Discard button on the discard dialog. 4.5:1 or more on `background` and `surface` in both modes, unlike iOS's systemRed in light. |
 | `loved` | `#1F6B45` | `#8FCBAA` | Loved scores | The "Loved it" band only. Never a button, link, or icon that is not a score. |
 | `fine` | `#6E5220` | `#E2C48A` | Fine scores | The "It was fine" band only. A missing score uses this band. |
 | `meh` | `#6E5A54` | `#CDB5AC` | Meh scores | The "Not great" band only. |
@@ -50,7 +51,8 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color is `
 
 - The tab shell, sheets, flows, login, and the morning debrief set `Theme.background`. Cards and fields on top are `Theme.surface`.
 - `RootView` paints `Theme.background` once behind everything. Tab content does not need a second page color unless it is a pushed screen building its own stack.
-- Inside a `surface` card, a recessed element goes back to `Theme.background` (an off reaction pill, an unselected `Chip`).
+- Light mode is a white page (`#FFFFFF`) with light grey cards (`#F5F5F7`), so a card sits slightly darker than the page. Dark mode keeps a lighter card on a darker page.
+- Inside a `surface` card, an inset element goes back to `Theme.background` (an off reaction pill, an unselected `Chip`). In light mode that is white on the grey card; in dark mode it is darker than the card.
 - Depth comes from `border`, not shadows. The shadows that remain are on the exported share card, which is an image, not app chrome. The add button has no shadow.
 
 ### Score colors
@@ -90,16 +92,20 @@ Ratios calculated from the light and dark hex values, not measured on a device. 
 
 | Pair | Light | Dark |
 |---|---|---|
-| `text` on `background` | about 15.6:1 | about 16.4:1 |
-| `text` on `surface` | about 17.0:1 | about 15.2:1 |
-| `textSecondary` on `background` | about 4.8:1 | about 7.0:1 |
-| `textSecondary` on `surface` | about 5.3:1 | about 6.5:1 |
-| `accent` on `background` | about 4.5:1 | about 10.0:1 |
-| `accent` on `surface` | about 4.9:1 | about 9.2:1 |
-| `onAccent` on `accent` | about 4.9:1 | about 9.4:1 |
-| `loved` / `fine` / `meh` on `surface` | about 6.1 / 6.9 / 6.1:1 | about 9.4 / 10.4 / 9.0:1 |
+| `text` on `background` | about 18.0:1 | about 16.4:1 |
+| `text` on `surface` | about 16.5:1 | about 15.2:1 |
+| `textSecondary` on `background` | about 5.5:1 | about 7.0:1 |
+| `textSecondary` on `surface` | about 5.1:1 | about 6.5:1 |
+| `accent` on `background` | about 5.2:1 | about 10.0:1 |
+| `accent` on `surface` | about 4.8:1 | about 9.2:1 |
+| `accent` on `accentWash` | about 4.6:1 | about 7.5:1 |
+| `destructive` on `background` | about 6.5:1 | about 6.8:1 |
+| `destructive` on `surface` | about 6.0:1 | about 6.3:1 |
+| `onAccent` on `accent` | about 5.2:1 | about 9.4:1 |
+| `loved` / `fine` / `meh` on `surface` | about 5.9 / 6.7 / 5.9:1 | about 9.4 / 10.4 / 9.0:1 |
+| `fieldBorder` on `background` / `surface` (non-text, 3:1) | about 3.5 / 3.2:1 | about 3.3 / 3.0:1 |
 
-`textSecondary` clears 4.5:1 on both page colors in both modes. Light `accent` on `background` sits on the 4.5:1 text threshold (the calculated ratio is 4.49:1). Use `accent` freely for controls, icons, and short labels. Do not set a long paragraph in `accent`. Score colors clear AA for text on `surface` in both modes, and they still stay on scores.
+`textSecondary` clears 4.5:1 on both page colors in both modes. Light `accent` is 4.8:1 on `surface` and 5.2:1 on the white page (it was 4.49:1 on the old cream page). Use `accent` freely for controls, icons, and short labels. Do not set a long paragraph in `accent`. Score colors clear AA for text on `surface` in both modes, and they still stay on scores. `LoreAppTests/LightModePaletteTests.swift` checks these pairs.
 
 ### Literals that exist outside `Theme`
 
@@ -114,6 +120,8 @@ These are in the app today. They are listed so you can recognize them, not so yo
 ### App-level settings
 
 `LoreApp.swift` sets `.tint(Theme.accent)` and the default `.foregroundColor(Theme.text)`. It does not force a color scheme. Light and dark follow the system, because every adaptive token resolves from the interface style.
+
+The launch screen is generated by iOS (`INFOPLIST_KEY_UILaunchScreen_Generation`, no color set), so it is the system background: white in light mode, which matches the white page.
 
 ---
 

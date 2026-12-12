@@ -80,27 +80,19 @@ final class StubNetwork: URLProtocol {
 @MainActor
 final class StopPhotoExpiryTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let nightId = "22222222-2222-4222-8222-222222222222"
     private let stopId = "33333333-3333-4333-8333-333333333333"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid, access: "old-access", refresh: "refresh-1")
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
         StopPhotoUploads.shared.discard(nightId: nightId)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     /// Storage's expired-token reply, as in `testStorageExpClaimFailureIsExpired`.

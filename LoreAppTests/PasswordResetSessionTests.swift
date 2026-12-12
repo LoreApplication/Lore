@@ -7,21 +7,17 @@ import XCTest
 @MainActor
 final class PasswordResetSessionTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var realVisits: VisitMonitoring!
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let resetUid = "44444444-4444-4444-8444-444444444444"
-    private let link = URL(string: "lore://reset-password#access_token=recovery-access&expires_in=3600&refresh_token=recovery-refresh&type=recovery")!
+    private let link = URL(string: PasswordResetLink.webLink + "?code=reset-code")!
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "push.deviceToken")
+        session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
+                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
+        // A reset was asked for on this phone.
+        _ = SupabaseAPI.shared.resetVerifiers.begin()
         RankedCopies.removeAll()
         LocationManager.shared.clearPending()
         SupabaseAPI.shared.discardPasswordRecovery()
@@ -35,16 +31,18 @@ final class PasswordResetSessionTests: XCTestCase {
         SupabaseAPI.shared.discardPasswordRecovery()
         LocationManager.shared.visits = realVisits
         LocationManager.shared.clearPending()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
+    }
+
+    /// The server's reply to the code: a session for `user`.
+    private func resetSession(_ user: String) -> String {
+        #"{"access_token":"recovery-access","refresh_token":"recovery-refresh","user":{"id":"\#(user)"}}"#
     }
 
     private func assertOriginalSessionIntact(_ auth: AuthModel, file: StaticString = #filePath, line: UInt = #line) {
         let api = SupabaseAPI.shared
         XCTAssertEqual(api.accessToken, "old-access", file: file, line: line)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", file: file, line: line)
+        XCTAssertEqual(session.refreshToken, "refresh-1", file: file, line: line)
         XCTAssertEqual(api.userId, uid, file: file, line: line)
         XCTAssertEqual(api.storedUsername, "tester", file: file, line: line)
         XCTAssertTrue(api.isLoggedIn, file: file, line: line)
@@ -75,8 +73,10 @@ final class PasswordResetSessionTests: XCTestCase {
     /// A stub server: the reset link's user is `resetUser`, and the username lookup after the
     /// new password answers `usersStatus`.
     private func stubReset(resetUser: String, usersStatus: Int = 200, username: String = "other") {
+        let exchanged = resetSession(resetUser)
         StubNetwork.start { rq in
             let path = rq.url?.path ?? ""
+            if path == "/auth/v1/token" { return (200, exchanged) }
             if path == "/auth/v1/user" { return (200, #"{"id":"\#(resetUser)"}"#) }
             if path == "/rest/v1/users" {
                 return usersStatus == 200 ? (200, #"[{"username":"\#(username)"}]"#)
@@ -94,10 +94,8 @@ final class PasswordResetSessionTests: XCTestCase {
     /// Regression: the failed link used to clear the stored session while `isLoggedIn` stayed true.
     func testFailedResetLinkKeepsTheSignedInSession() async {
         StubNetwork.start { rq in
-            let path = rq.url?.path ?? ""
-            if path == "/auth/v1/user" { return (401, #"{"message":"invalid JWT"}"#) }
-            if path.hasPrefix("/auth/v1/token") { return (400, #"{"error":"invalid_grant"}"#) }
-            return (201, "")
+            (rq.url?.path ?? "") == "/auth/v1/token"
+                ? (400, #"{"code":400,"error_code":"bad_code_verifier","msg":"nope"}"#) : (201, "")
         }
         let auth = AuthModel()
         XCTAssertTrue(auth.isLoggedIn)
@@ -105,25 +103,24 @@ final class PasswordResetSessionTests: XCTestCase {
         await auth.handlePasswordResetLink(link)
 
         XCTAssertTrue(auth.passwordRecoveryPending)
-        XCTAssertNotNil(auth.passwordRecoveryError)
+        XCTAssertEqual(auth.passwordRecoveryError, AuthModel.resetLinkExpired)
         assertOriginalSessionIntact(auth)
-        XCTAssertTrue(requests("/auth/v1/token").isEmpty,
-                      "The signed-in session's refresh token must not be spent on a reset token.")
+        XCTAssertEqual(requests("/auth/v1/token").count, 1,
+                       "Only the code's exchange: the signed-in session's refresh token isn't spent on it.")
     }
 
     /// Regression: a working link used to overwrite the stored session, and Cancel then cleared it.
     func testCancelAfterAWorkingResetLinkKeepsTheSignedInSession() async {
-        let resetUser = #"{"id":"\#(resetUid)"}"#
-        StubNetwork.start { rq in
-            (rq.url?.path ?? "") == "/auth/v1/user" ? (200, resetUser) : (201, "")
-        }
+        stubReset(resetUser: resetUid)
         let auth = AuthModel()
 
         await auth.handlePasswordResetLink(link)
 
         XCTAssertTrue(auth.passwordRecoveryPending)
         XCTAssertNil(auth.passwordRecoveryError)
-        XCTAssertEqual(requests("/auth/v1/user").map(\.auth), ["Bearer recovery-access"])
+        XCTAssertEqual(requests("/auth/v1/token").count, 1)
+        XCTAssertNotEqual(requests("/auth/v1/token").first?.auth, "Bearer old-access",
+                          "The exchange doesn't go out as the signed-in account.")
         assertOriginalSessionIntact(auth)
 
         auth.cancelPasswordRecovery()
@@ -133,14 +130,14 @@ final class PasswordResetSessionTests: XCTestCase {
     }
 
     func testCancelWhenSignedOutStaysSignedOut() async {
-        for k in keys { UserDefaults.standard.removeObject(forKey: k) }
-        let resetUser = #"{"id":"\#(resetUid)"}"#
-        StubNetwork.start { rq in
-            (rq.url?.path ?? "") == "/auth/v1/user" ? (200, resetUser) : (201, "")
-        }
+        SupabaseAPI.shared.clearSession()
+        stubReset(resetUser: resetUid)
         let auth = AuthModel()
 
         await auth.handlePasswordResetLink(link)
+        XCTAssertTrue(auth.passwordRecoveryPending)
+        XCTAssertNil(auth.passwordRecoveryError)
+        XCTAssertTrue(session.keychain.isEmpty, "The reset session is held in memory only.")
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, "The reset session is not a sign-in.")
         auth.cancelPasswordRecovery()
 
@@ -150,22 +147,15 @@ final class PasswordResetSessionTests: XCTestCase {
     }
 
     func testNewPasswordSignsInWithTheResetSession() async throws {
-        let resetUser = #"{"id":"\#(resetUid)"}"#
-        StubNetwork.start { rq in
-            let path = rq.url?.path ?? ""
-            if path == "/auth/v1/user" { return (200, resetUser) }
-            if path == "/rest/v1/users" { return (200, #"[{"username":"newname"}]"#) }
-            return (201, "")
-        }
+        stubReset(resetUser: resetUid, username: "newname")
         let api = SupabaseAPI.shared
-        try await api.beginPasswordRecovery(accessToken: "recovery-access", refreshToken: "recovery-refresh")
+        try await api.beginPasswordRecovery(code: "reset-code")
         try await api.setNewPassword("new-password")
 
-        XCTAssertEqual(requests("/auth/v1/user").map(\.auth),
-                       ["Bearer recovery-access", "Bearer recovery-access"],
+        XCTAssertEqual(requests("/auth/v1/user").map(\.auth), ["Bearer recovery-access"],
                        "The new password is set with the reset session, not the stored one.")
         XCTAssertEqual(api.accessToken, "recovery-access")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "recovery-refresh")
+        XCTAssertEqual(session.refreshToken, "recovery-refresh")
         XCTAssertEqual(api.userId, resetUid)
         XCTAssertEqual(api.storedUsername, "newname")
     }
@@ -184,13 +174,7 @@ final class PasswordResetSessionTests: XCTestCase {
     /// The password is set, but looking up the username after it fails, which clears the stored
     /// session. The app must then show the login screen, not stay half signed in.
     func testSignInFailingAfterTheNewPasswordSignsOutFully() async {
-        let resetUser = #"{"id":"\#(resetUid)"}"#
-        StubNetwork.start { rq in
-            let path = rq.url?.path ?? ""
-            if path == "/auth/v1/user" { return (200, resetUser) }
-            if path == "/rest/v1/users" { return (500, #"{"message":"upstream error"}"#) }
-            return (201, "")
-        }
+        stubReset(resetUser: resetUid, usersStatus: 500)
         let auth = AuthModel()
         seedThisPhonesAccountData()
         await auth.handlePasswordResetLink(link)

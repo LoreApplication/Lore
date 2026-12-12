@@ -262,32 +262,20 @@ final class SaveBannerPlainTests: XCTestCase {
 @MainActor
 final class ProfileAndLoginPlainTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "55555555-5555-4555-8555-555555555555"
 
     override func setUp() async throws {
-        for k in keys {
-            saved[k] = UserDefaults.standard.object(forKey: k)
-            UserDefaults.standard.removeObject(forKey: k)
-        }
+        session = .begin()
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
         SignUpStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
-    private func signInLocally() {
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-    }
+    private func signInLocally() { session.signIn(uid) }
 
     /// The profile loads, then the PATCH fails with the server's raw reply.
     private func loadedProfile(patchReply: (Int, String)) async -> ProfileModel {

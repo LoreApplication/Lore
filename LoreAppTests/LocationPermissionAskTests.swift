@@ -9,18 +9,13 @@ import CoreLocation
 @MainActor
 final class LocationPermissionAskTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var realVisits: VisitMonitoring!
     private var realIsSignedIn: (() -> Bool)!
     private var fake: FakeVisitMonitor!
 
     override func setUp() async throws {
-        for k in keys {
-            saved[k] = UserDefaults.standard.object(forKey: k)
-            UserDefaults.standard.removeObject(forKey: k)
-        }
+        session = .begin(also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
         realVisits = LocationManager.shared.visits
         realIsSignedIn = LocationManager.shared.isSignedIn
         fake = FakeVisitMonitor()
@@ -35,10 +30,7 @@ final class LocationPermissionAskTests: XCTestCase {
         LocationManager.shared.visits = realVisits
         LocationManager.shared.isSignedIn = realIsSignedIn
         LocationManager.shared.clearPending()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func startServer(loginExists: Bool) -> FakeSignUpServer {

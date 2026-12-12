@@ -35,5 +35,6 @@ Work through `docs/app-store.md` → Review-readiness checklist. The open items 
 | Privacy manifest | `LoreApp/PrivacyInfo.xcprivacy` (no tracking, UserDefaults CA92.1) |
 | Permission strings | Contacts, Location (when in use + always), Photos (read + add) |
 | Background modes | none (visit detection doesn't need one) |
-| URL scheme | `lore://` (invites, password reset) |
+| URL scheme | `lore://` (invites, password reset fallback) |
+| Associated Domains | `applinks:loreapplication.github.io` (password reset). Needs the one-time setup in `docs/password-reset.md` before a build ships |
 | Dev-only code | `LOREDEV` invite bypass and debug logging compile only in Debug |

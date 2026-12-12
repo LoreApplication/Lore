@@ -189,16 +189,8 @@ final class RankBeforeLoadTests: XCTestCase {
 
     /// Signs in as `uid` (stored session only, no network) and returns what puts the phone back.
     private func signIn(as uid: String) -> () -> Void {
-        let keys = ["sb.access", "sb.uid"]
-        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
-        UserDefaults.standard.set("access-a", forKey: "sb.access")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        return {
-            for (k, v) in zip(keys, saved) {
-                if let v { UserDefaults.standard.set(v, forKey: k) }
-                else { UserDefaults.standard.removeObject(forKey: k) }
-            }
-        }
+        let session = TestSession.signedIn(uid)
+        return { session.end() }
     }
 
     /// Regression: Try again's reload is account A's. A logs out and B signs in while the fetch

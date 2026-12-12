@@ -122,8 +122,7 @@ final class EditNightStopRankTests: XCTestCase {
 @MainActor
 final class EditNightSaveStopRankTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "55555555-5555-4555-8555-555555555555"
     private let nightId = "66666666-6666-4666-8666-666666666666"
     private let added = "77777777-7777-4777-8777-777777777777"
@@ -137,19 +136,12 @@ final class EditNightSaveStopRankTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     /// A URLProtocol usually sees the body as a stream, not `httpBody`.

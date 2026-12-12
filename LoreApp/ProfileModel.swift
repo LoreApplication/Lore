@@ -21,6 +21,18 @@ final class ProfileModel: ObservableObject {
     static let notLoadedMessage =
         "Your profile hasn't loaded yet, so saving now could erase it. Check your connection, then close this and open it again."
 
+    /// What Save shows when the profile write failed. Pure, so it can be tested.
+    nonisolated static func saveErrorMessage(_ error: Error) -> String {
+        plainMessage(error, fallback: "Couldn't save your profile. Try again.")
+    }
+
+    /// What the photo picker shows when the new avatar didn't save. A Storage refusal keeps its
+    /// own plain sentence (`StorageUploadError`); anything else goes through `plainMessage`.
+    nonisolated static func avatarErrorMessage(_ error: Error) -> String {
+        if let e = error as? StorageUploadError { return e.localizedDescription }
+        return plainMessage(error, fallback: "Couldn't change your photo. Try again.")
+    }
+
     /// Tries again on the next call when it fails (offline, a timeout), instead of leaving blanks
     /// that a Save would write over the real profile.
     func load() async {
@@ -48,7 +60,7 @@ final class ProfileModel: ObservableObject {
                 avatarUrl: avatarUrl
             )
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return Self.saveErrorMessage(error) }
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {
@@ -63,7 +75,7 @@ final class ProfileModel: ObservableObject {
             let url = try await SupabaseAPI.shared.uploadAvatar(data)
             avatarUrl = url
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return Self.avatarErrorMessage(error) }
     }
 }
 

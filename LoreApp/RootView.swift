@@ -27,6 +27,22 @@ final class AppModel: ObservableObject {
     /// True once the signed-in user's nights have come back from the server. Until then (and
     /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
     @Published private(set) var libraryLoaded = false
+    /// True after a library load failed, or finished without being applied (`.keepLocal`), until
+    /// the next one starts. Drives the rank step's Try again.
+    @Published private(set) var libraryLoadFailed = false
+    /// True from the moment a library load starts until it finishes: applied, kept out or failed.
+    /// A load held for an open ranking screen (`deferredLoad`) is still in flight. Not
+    /// `didStartLoad`, which stays set after a kept-out load and would read as loading for good.
+    @Published private(set) var libraryLoadInFlight = false
+    /// True once a load has put the server's library into `db`. A new night is ranked only then.
+    /// Not `libraryLoaded`, which (before #154) is also set when a load is kept out (`.keepLocal`),
+    /// and then `db` holds only this session's edits, not the library.
+    @Published private(set) var serverLibraryApplied = false
+    /// Nights whose first save failed: they exist only on this phone, so a reload must not
+    /// replace `db` while there are any.
+    private var unsavedNights: Set<String> = []
+    /// Whether a library load may start. Tests swap in a fake so no stored session is needed.
+    var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
     private var localEditCount = 0
     /// Ranking screens open now; see `rankingSessionStarted`.
@@ -44,6 +60,9 @@ final class AppModel: ObservableObject {
     private let rankWrites = SerialTaskQueue()
     /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
     var editNightServer: EditNightServer = SupabaseAPI.shared
+    /// The first sentence of the banner when a night's or stop's new place in your rankings
+    /// didn't reach the server (`saveFailureMessage` adds the reason).
+    static let rankSaveLead = "Couldn't save your rankings."
 
     /// Waits until every server write queued so far has run. Used by tests.
     func serverWritesDone() async {
@@ -101,20 +120,69 @@ final class AppModel: ObservableObject {
 
     /// Replaces the local database with the signed-in user's nights from Supabase.
     func loadFromServer() {
-        guard !didStartLoad, SupabaseAPI.shared.isLoggedIn else { return }
+        guard !didStartLoad, isSignedIn() else { return }
+        startLibraryLoad(afterQueuedWrites: false)
+    }
+
+    /// Starts a library load. `afterQueuedWrites` waits for queued server writes (Edit Night,
+    /// re-rank) first, so a reload after local changes fetches them back instead of older rows.
+    /// The edit count is read when the fetch starts: a change made after it keeps the result out.
+    private func startLibraryLoad(afterQueuedWrites: Bool) {
         didStartLoad = true
-        let editsAtStart = localEditCount
+        libraryLoadInFlight = true
+        libraryLoadFailed = false
+        let editsAtCall = localEditCount
         // The account this load is for. Log out (or a switch) while it runs ends it: see `finishLoad`.
         let userId = SupabaseAPI.shared.userId
         libraryLoadTask = Task { @MainActor in
+            var editsAtStart = editsAtCall
+            if afterQueuedWrites {
+                await self.serverWritesDone()
+                // Signed out while the queued writes ran: don't fetch for the next account.
+                guard isStillSignedIn(as: userId) else { return }
+                editsAtStart = self.localEditCount
+            }
             do {
                 let lib = try await self.fetchLibrary()
                 self.finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
             } catch {
                 guard isStillSignedIn(as: userId) else { return }
                 self.didStartLoad = false
-                self.syncMessage = "Couldn't load your nights: \(error.localizedDescription)"
+                self.libraryLoadInFlight = false
+                self.libraryLoadFailed = true
+                self.syncMessage = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
             }
+        }
+    }
+
+    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`). It ranks
+    /// only once the server's library is in `db`; a load that finished without applying it
+    /// (failed, or kept out by a local change) offers Try again, never "Loading" for good.
+    var rankGate: RankStepGate {
+        rankStepGate(libraryLoaded: serverLibraryApplied, loadInFlight: libraryLoadInFlight,
+                     lastLoadFailed: libraryLoadFailed)
+    }
+
+    /// A ranking session for a new night, against the whole library. Nil until the library has
+    /// loaded: ranked against the empty list, the night was saved at rank 0, on top of the real #1.
+    func newNightRankSession(_ flow: FlowState) -> RankSession? {
+        guard rankGate == .rank else { return nil }
+        return RankSession(flow: flow, db: db)
+    }
+
+    /// The rank step calls this while it waits, and from Try again: starts a load unless the
+    /// library is in or a load is running. Unlike `retryLoadIfNeeded` it also reloads after a
+    /// load was kept out by a local change (`.keepLocal`), once every local change is on the
+    /// server: no first save still running and none failed. The reload then applies unless
+    /// another change lands while it runs. If no load can start, it says so, so the step offers
+    /// Try again instead of waiting for good. The load is for the account signed in now: if it
+    /// signs out while the queued writes or the fetch run, the load changes nothing.
+    func loadLibraryForRanking() {
+        guard !serverLibraryApplied, !libraryLoadInFlight else { return }
+        if isSignedIn(), syncingNights.isEmpty, unsavedNights.isEmpty {
+            startLibraryLoad(afterQueuedWrites: true)
+        } else {
+            libraryLoadFailed = true
         }
     }
 
@@ -128,8 +196,13 @@ final class AppModel: ObservableObject {
     func finishLoad(_ lib: MyLibrary, editsAtStart: Int,
                     startedFor userId: String? = SupabaseAPI.shared.userId) {
         guard isStillSignedIn(as: userId) else { return }
-        switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
-                                  rankingInProgress: rankingSessions > 0) {
+        let outcome = libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
+                                         rankingInProgress: rankingSessions > 0)
+        // For the rank step: a held load is still in flight; kept out offers Try again.
+        if outcome != .waitForRanking { libraryLoadInFlight = false }
+        if outcome == .apply { serverLibraryApplied = true }
+        if outcome == .keepLocal { libraryLoadFailed = true }
+        switch outcome {
         case .waitForRanking:
             deferredLoad = (lib, editsAtStart, userId)
             return
@@ -270,7 +343,7 @@ final class AppModel: ObservableObject {
                 do {
                     try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
                 } catch {
-                    out.append("Who you were with didn't save: \(error.localizedDescription)")
+                    out.append(saveFailureMessage(error, lead: "Who you were with didn't save."))
                 }
             }
             if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
@@ -332,7 +405,7 @@ final class AppModel: ObservableObject {
                     nightSaved = true
                     messages.append(e.localizedDescription)
                 } catch {
-                    messages.append("Your night didn't save to the server: \(error.localizedDescription)")
+                    messages.append(saveFailureMessage(error, lead: "Your night didn't save to the server."))
                 }
                 self.nightsAwaitingInsert.remove(addedId)
                 // Neighbors' scores shift too. Without the rank columns this still
@@ -347,7 +420,7 @@ final class AppModel: ObservableObject {
                     do {
                         try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                     } catch {
-                        messages.append(error.localizedDescription)
+                        messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
                     }
                 }
                 // The rest doesn't touch ranks, so later rank writes needn't wait for it.
@@ -361,6 +434,7 @@ final class AppModel: ObservableObject {
                         messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
                     }
                     self.syncingNights.remove(addedId)
+                    if !nightSaved { self.unsavedNights.insert(addedId) }
                     // A copy that never saved can't be compared, and the night is gone after a
                     // relaunch: without this the feed card would say "Compare your ranks" for good.
                     if !nightSaved, let source = taggedFromNightId {
@@ -410,7 +484,7 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -495,19 +569,19 @@ final class AppModel: ObservableObject {
             do {
                 try await server.updateNight(id: eveningId, title: title, person: person, date: date)
             } catch {
-                messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+                messages.append(saveFailureMessage(error, lead: "Your changes didn't save to the server."))
             }
             if isServerUUID(eveningId) {
                 do {
                     try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
                 } catch {
-                    messages.append(error.localizedDescription)
+                    messages.append(saveFailureMessage(error, lead: "Your stop changes didn't save."))
                 }
             }
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -535,7 +609,7 @@ final class AppModel: ObservableObject {
                 do {
                     try await server.saveRankedNewStop(params)
                 } catch {
-                    self.report([EditedStopsFailedError(reason: error.localizedDescription).localizedDescription])
+                    self.report([saveFailureMessage(error, lead: "Your stop changes didn't save.")])
                     return
                 }
                 // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
@@ -546,7 +620,7 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -579,6 +653,13 @@ struct RootView: View {
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
     @Environment(\.scenePhase) private var scenePhase
+    /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
+    @ObservedObject private var location = LocationManager.shared
+    @State private var showAlwaysAsk = false
+    /// True while that sheet is on screen (not just asked for), like `addFlowOnScreen`.
+    @State private var alwaysAskOnScreen = false
+    /// "Continue" was tapped: iOS's prompt comes up once the sheet has gone.
+    @State private var alwaysAskContinued = false
 
     var body: some View {
         ZStack {
@@ -616,7 +697,7 @@ struct RootView: View {
             rankToo.request = nil
             Task { @MainActor in await openRankToo(post) }
         }
-        .sheet(item: $compareSource) { post in
+        .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "",
                         isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
@@ -624,6 +705,7 @@ struct RootView: View {
         .sheet(isPresented: $showAddFlow, onDismiss: {
             addPrefill = nil
             addFlowOnScreen = false
+            scheduleAlwaysAsk()
             // A reminder's date is for that one add flow, never the next "+".
             auth.prefillNightDate = nil
             if didLogNight {
@@ -636,7 +718,10 @@ struct RootView: View {
                         prefill: addPrefill)
                 .onAppear { addFlowOnScreen = true }
         }
-        .fullScreenCover(isPresented: $showDebrief, onDismiss: markMorningDebriefShown) {
+        .fullScreenCover(isPresented: $showDebrief, onDismiss: {
+            markMorningDebriefShown()
+            scheduleAlwaysAsk()
+        }) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
@@ -656,7 +741,7 @@ struct RootView: View {
         .sheet(item: Binding(
             get: { debriefEditId.map { IdentifiableStr(value: $0) } },
             set: { debriefEditId = $0?.value }
-        )) { item in
+        ), onDismiss: scheduleAlwaysAsk) { item in
             EditNightView(eveningId: item.value, model: model,
                           isPresented: Binding(
                             get: { debriefEditId != nil },
@@ -666,10 +751,33 @@ struct RootView: View {
             if logLastNightAfterOnboarding {
                 logLastNightAfterOnboarding = false
                 openAddFlowForLastNight()
+            } else {
+                scheduleAlwaysAsk()
             }
         }) {
             OnboardingView(isPresented: $showOnboarding,
                            onLogLastNight: { logLastNightAfterOnboarding = true })
+        }
+        .sheet(isPresented: $showAlwaysAsk, onDismiss: {
+            let wasOnScreen = alwaysAskOnScreen
+            alwaysAskOnScreen = false
+            guard wasOnScreen else { return }
+            if alwaysAskContinued {
+                // iOS's prompt goes over the main screen, not over the closing sheet.
+                alwaysAskContinued = false
+                location.alwaysAskContinue()
+            } else {
+                // "Not now", or swiped away.
+                location.alwaysAskNotNow()
+            }
+        }) {
+            AlwaysLocationAskView(
+                onContinue: {
+                    alwaysAskContinued = true
+                    showAlwaysAsk = false
+                },
+                onNotNow: { showAlwaysAsk = false })
+                .onAppear { alwaysAskOnScreen = true }
         }
         .onAppear {
             PerfSignpost.endLaunch()
@@ -681,6 +789,16 @@ struct RootView: View {
             } else {
                 presentMorningDebriefIfNeeded()
             }
+            scheduleAlwaysAsk()
+        }
+        // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
+        // grant, or a session start), and again on coming back to a tab.
+        .onChange(of: location.alwaysAskDue) { _, due in
+            if due { scheduleAlwaysAsk() }
+        }
+        .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
+        .onChange(of: profilePath.isEmpty) { _, atRoot in
+            if atRoot { scheduleAlwaysAsk() }
         }
         // A friend's profile shows their nights the way the feed does: numbers once your own
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
@@ -696,6 +814,7 @@ struct RootView: View {
                 model.retryLoadIfNeeded()
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
+                scheduleAlwaysAsk()
             case .background:
                 LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
             default:
@@ -745,6 +864,48 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    /// BB-25: puts the Always ask up when it's due, after a second's wait so a closing sheet has
+    /// gone and anything that opens next (the add flow after onboarding, the morning debrief)
+    /// goes first. Then only at a calm moment (`AlwaysLocationAsk.isCalmMoment`); otherwise the
+    /// next trigger (a tab, coming back to Lore, a sheet closing) tries again.
+    private func scheduleAlwaysAsk() {
+        guard location.alwaysAskDue else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            presentAlwaysAskIfCalm()
+        }
+    }
+
+    private func presentAlwaysAskIfCalm() {
+        // Re-checked now: permission or the account may have changed during the wait.
+        location.refreshAlwaysAsk()
+        guard location.alwaysAskDue, !showAlwaysAsk,
+              AlwaysLocationAsk.isCalmMoment(
+                appActive: scenePhase == .active,
+                onboardingDone: Onboarding.isDone,
+                somethingPresented: showOnboarding || showDebrief || showAddFlow || addFlowOnScreen
+                    || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
+                atTabRoot: profilePath.isEmpty)
+        else { return }
+        alwaysAskContinued = false
+        showAlwaysAsk = true
+        // If SwiftUI couldn't present it (a sheet opened from deeper in the app), let go of it
+        // so a later calm moment can try again.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if !alwaysAskOnScreen { showAlwaysAsk = false }
+        }
+    }
+
+    /// True when any sheet or cover is up, including ones opened from deeper in the app
+    /// (Settings, Edit night, Find friends) that RootView has no flag for.
+    private static func windowIsPresenting() -> Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 
     /// "Log last night": the add flow with yesterday's date filled in.

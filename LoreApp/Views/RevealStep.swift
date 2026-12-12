@@ -6,13 +6,16 @@ struct RankStepView: View {
     @ObservedObject var model: AppModel
     /// Shows a close button. Nothing is saved until ranking finishes, so closing loses nothing.
     var onClose: (() -> Void)? = nil
-    @StateObject private var session: RankSession
+    /// Made by the add flow (which keeps it) only once the library has loaded, so the night is
+    /// ranked against every night you have (`AppModel.newNightRankSession`).
+    @ObservedObject private var session: RankSession
 
-    init(flow: Binding<FlowState>, model: AppModel, onClose: (() -> Void)? = nil) {
+    init(flow: Binding<FlowState>, session: RankSession, model: AppModel,
+         onClose: (() -> Void)? = nil) {
         _flow = flow
         self.model = model
         self.onClose = onClose
-        _session = StateObject(wrappedValue: RankSession(flow: flow.wrappedValue, db: model.db))
+        _session = ObservedObject(wrappedValue: session)
     }
 
     var body: some View {
@@ -90,6 +93,46 @@ struct RankStepView: View {
             }
         }
         if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+    }
+}
+
+/// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked
+/// against all of them, so it waits here: a spinner while they load, Try again if loading failed.
+/// Same header as the rank step, so the screen settles into ranking without a jump.
+struct RankWaitView: View {
+    let gate: RankStepGate
+    let onRetry: () -> Void
+    /// Back to the night's details (kept as they were).
+    var onBack: (() -> Void)? = nil
+    var onClose: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: "How did it stack up?",
+                       sub: gate == .loading ? "Loading your nights…" : nil,
+                       onBack: onBack, onClose: onClose)
+            ScrollView {
+                switch gate {
+                case .loading:
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                        .accessibilityLabel("Loading your nights")
+                case .failed:
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        Text("Couldn't load your nights. A new night is ranked against them, so check your connection and try again.")
+                            .font(Theme.caption).foregroundColor(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(action: onRetry) {
+                            Text("Try again")
+                                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                case .rank:
+                    // Only for the moment before the session is made: the header alone.
+                    EmptyView()
+                }
+            }
+        }
     }
 }
 

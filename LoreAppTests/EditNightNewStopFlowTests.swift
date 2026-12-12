@@ -330,6 +330,6 @@ final class EditNightNewStopFlowTests: XCTestCase {
                                       "saveRankedNewStop"])
         XCTAssertTrue(server.savedTogether.isEmpty)
         XCTAssertTrue(server.wantToTryDone.isEmpty, "nothing was logged, so nothing is ticked off")
-        XCTAssertEqual(m.syncMessage?.hasPrefix("Your stop changes didn't save:"), true)
+        XCTAssertEqual(m.syncMessage, "Your stop changes didn't save. No connection. Try again.")
     }
 }

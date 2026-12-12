@@ -7,6 +7,12 @@ final class FakeVisitMonitor: VisitMonitoring {
     var authorizationStatus: CLAuthorizationStatus = .authorizedAlways
     private(set) var monitoring = false
     private(set) var stops = 0
+    /// Times the app asked for When In Use location.
+    private(set) var permissionRequests = 0
+    func requestWhenInUseAuthorization() { permissionRequests += 1 }
+    /// Times the app asked iOS to upgrade to Always (BB-25).
+    private(set) var alwaysRequests = 0
+    func requestAlwaysAuthorization() { alwaysRequests += 1 }
     func startMonitoringVisits() { monitoring = true }
     func stopMonitoringVisits() { monitoring = false; stops += 1 }
 }

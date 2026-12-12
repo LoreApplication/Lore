@@ -1,5 +1,6 @@
 import XCTest
 import CoreLocation
+import LoreCore
 @testable import LoreApp
 
 /// Stands in for CLLocationManager, so these tests never touch Core Location.
@@ -96,6 +97,8 @@ final class LogOutCleanupTests: XCTestCase {
 
         let auth = AuthModel()
         auth.logOut()
+        // The pass finds its photos gone and ends.
+        addTeardownBlock { @MainActor [nightId] in StopPhotoUploads.shared.release(nightId: nightId) }
 
         XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
         XCTAssertTrue(StopPhotoUploads.shared.busyNights.isEmpty)
@@ -124,6 +127,44 @@ final class LogOutCleanupTests: XCTestCase {
         AuthModel().logOut()
 
         XCTAssertFalse(LogDraftStore.shared.hasDraft)
+    }
+
+    /// Ranked nights still waiting for the server, and nights held until the history loads (with
+    /// their photos), stay on the phone for this account. What was open on them when it logged out
+    /// is shut, and another account's file isn't touched. `KeptNightsLogOutTests` has the rest.
+    func testLogOutKeepsPendingAndHeldNightsForThisAccount() throws {
+        let dir = PendingWriteStore.defaultDirectory()
+        let other = "22222222-2222-4222-8222-222222222222"
+        addTeardownBlock { [uid] in
+            for id in [uid, other] { PendingWriteStore.removeAll(directory: dir, ownerId: id) }
+        }
+        func night(_ id: String, _ owner: String) -> PendingNight {
+            PendingNight(id: id, ownerId: owner, title: "T", person: "", date: "2026-12-09", createdAt: Date())
+        }
+        PendingWriteStore(directory: dir, ownerId: other).save(night("theirs", other))
+        let open = PendingWriteStore(directory: dir, ownerId: uid)
+        open.save(night("waiting", uid))
+        open.hold(HeldNight(id: "held", ownerId: uid, title: "H", person: "", date: "2026-12-09",
+                            stops: [HeldStop(tmpId: "t1", name: "Bar", category: .drinks, timeMinutes: 1200)],
+                            createdAt: Date()),
+                  photos: ["t1": [Data([1])]])
+        let photos = dir.appendingPathComponent("held-photos/held")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: photos.path))
+        XCTAssertEqual(AuthModel().nightsOnlyOnThisPhone, 2, "what the Log out dialog warns about")
+
+        AuthModel().logOut()
+
+        XCTAssertEqual(AuthModel().nightsOnlyOnThisPhone, 0, "nobody is signed in")
+        XCTAssertNil(open.pendingNight(id: "waiting"), "a send still running finds nothing to send")
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: other).nights.map(\.id), ["theirs"])
+
+        let next = PendingWriteStore(directory: dir, ownerId: uid)
+        XCTAssertEqual(next.nights.map(\.id), ["waiting"])
+        XCTAssertEqual(next.held.map(\.id), ["held"])
+        XCTAssertEqual(next.heldPhotos(nightId: "held", tmpId: "t1"), [Data([1])])
+
+        next.save(night("after", uid))
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: uid).nights.map(\.id), ["waiting", "after"])
     }
 
     /// An upload pass that was already past its sign-in check when the queue was cleared sends

@@ -1,4 +1,5 @@
 import Foundation
+import LoreCore
 
 /// The sentence a login, sign-up, password or delete-account screen shows for a failure. Pure, so
 /// it can be tested. Auth's own sentences (`SupabaseAPI.errorMessage`, BB-2) and the app's
@@ -131,7 +132,7 @@ final class AuthModel: ObservableObject {
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
                 PushManager.shared.sessionWillEnd()
-                self.clearThisPhonesAccountData()
+                self.clearThisPhonesAccountData(of: previousUserId, keepingUnsentNights: true)
             }
             passwordRecoveryPending = false
             currentUsername = api.storedUsername ?? ""
@@ -150,7 +151,7 @@ final class AuthModel: ObservableObject {
             // half signed in. Push gets the old token, since the stored one is gone.
             if !api.isLoggedIn {
                 PushManager.shared.sessionWillEnd(bearer: previousToken)
-                clearThisPhonesAccountData()
+                clearThisPhonesAccountData(of: previousUserId, keepingUnsentNights: true)
                 isLoggedIn = false
                 currentUsername = ""
             }
@@ -175,23 +176,47 @@ final class AuthModel: ObservableObject {
         await SupabaseAPI.shared.revokeSession(token)
     }
 
+    /// Nights this account has only on this phone: waiting for the server, or held to be ranked.
+    /// Log out keeps them here for this account, and its dialog says so (`logOutNightsWarning`).
+    var nightsOnlyOnThisPhone: Int {
+        guard let userId = SupabaseAPI.shared.userId else { return 0 }
+        let store = PendingWriteStore(directory: PendingWriteStore.defaultDirectory(), ownerId: userId)
+        return store.nights.count + store.held.count
+    }
+
     @MainActor
     func logOut() {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
+        let userId = SupabaseAPI.shared.userId
         SupabaseAPI.shared.clearSession()
-        // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
-        // dropped with the rest of this account's data, and a pass still running stops.
-        clearThisPhonesAccountData()
+        // Unlike delete account, log out doesn't wait for photo uploads or for nights still being
+        // sent. A pass still running stops; unsent nights and their photos stay on the phone until
+        // this account logs back in.
+        clearThisPhonesAccountData(of: userId, keepingUnsentNights: true)
         isLoggedIn = false
         currentUsername = ""
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
-    /// can't drift apart again.
+    /// can't drift apart again. `userId` is that account, read before its session was cleared.
+    ///
+    /// The one difference: log out leaves the account's unsent nights on disk
+    /// (`keepingUnsentNights`), in files named by account that only the same account's next
+    /// session reads. Delete account deletes those too. Everything else goes either way.
     @MainActor
-    private func clearThisPhonesAccountData() {
+    private func clearThisPhonesAccountData(of userId: String?, keepingUnsentNights: Bool) {
+        // Ranked nights still waiting to reach the server, and nights held until the history
+        // loads, with their photos. Either way a send still running finds its night gone and stops.
+        // First, because keeping them reads the photos waiting in `StopPhotoUploads`.
+        if let userId {
+            if keepingUnsentNights {
+                keepUnsentNights(of: userId)
+            } else {
+                PendingWriteStore.removeAll(directory: PendingWriteStore.defaultDirectory(), ownerId: userId)
+            }
+        }
         // Photos still waiting to upload, and their files on disk. An upload pass that is still
         // running checks the queue before each request, so it sends nothing more.
         StopPhotoUploads.shared.removeAll()
@@ -208,6 +233,20 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+    }
+
+    /// Puts the photos waiting for `userId`'s unsent nights with those nights, in that account's own
+    /// folder (the upload queue is shared by whoever is signed in), then closes the account's
+    /// store: nothing open on it reads, sends or writes any more until the account logs back in.
+    @MainActor
+    private func keepUnsentNights(of userId: String) {
+        let directory = PendingWriteStore.defaultDirectory()
+        let store = PendingWriteStore(directory: directory, ownerId: userId)
+        store.onWriteError = { error in
+            ErrorReporter.shared.report(error, source: "PendingWriteStore log out")
+        }
+        store.addPhotos(StopPhotoUploads.shared.photosToKeep(forNights: Set(store.nights.map(\.id))))
+        PendingWriteStore.close(directory: directory, ownerId: userId)
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -229,10 +268,11 @@ final class AuthModel: ObservableObject {
         // half cleared.
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
+        let userId = SupabaseAPI.shared.userId
         SupabaseAPI.shared.clearSession()
-        // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
-        // cache, the last-night reminder, the image cache.
-        clearThisPhonesAccountData()
+        // Unsent photos, the half-logged night, pending and held nights, the pending visit, visit
+        // detection, the compare cache, the last-night reminder, the image cache.
+        clearThisPhonesAccountData(of: userId, keepingUnsentNights: false)
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
         if let domain = Bundle.main.bundleIdentifier {

@@ -13,9 +13,26 @@ import LoreCore
 /// Now the save waits its turn in the queue and builds its rows from the database when it runs.
 ///
 /// The server is a fake that keeps a small model of the `nights` and `stops` rank columns, so
-/// nothing goes over the network. Its `syncNight` can be held until a test releases it, like a
-/// save waiting on photo uploads.
+/// nothing goes over the network. Its new-night save can be held until a test releases it, like a
+/// save waiting on photo uploads. A new night goes through the pending queue (`NightSyncServer`),
+/// each send taking its turn in the same `rankWrites` queue as Edit Night and re-ranks; it is
+/// recorded as "syncNight", the call `SupabaseAPI.savePendingNight` makes.
 final class NewNightSaveOrderTests: XCTestCase {
+
+    private var savedUid: Any?
+
+    override func setUp() {
+        super.setUp()
+        // A night is only sent for the account that logged it, so someone is signed in.
+        savedUid = UserDefaults.standard.object(forKey: "sb.uid")
+        UserDefaults.standard.set("77777777-7777-4777-8777-777777777777", forKey: "sb.uid")
+    }
+
+    override func tearDown() {
+        if let savedUid { UserDefaults.standard.set(savedUid, forKey: "sb.uid") }
+        else { UserDefaults.standard.removeObject(forKey: "sb.uid") }
+        super.tearDown()
+    }
 
     /// Opens once; every wait before or after that returns.
     private final class Gate: @unchecked Sendable {
@@ -48,7 +65,9 @@ final class NewNightSaveOrderTests: XCTestCase {
 
     /// Records the server writes in the order they land, and applies them to a model of the
     /// rank columns: an insert adds a row, a PATCH changes only rows that are already there.
-    private final class FakeServer: EditNightServer, @unchecked Sendable {
+    private final class FakeServer: EditNightServer, NightSyncServer, @unchecked Sendable {
+        /// Whoever is signed in now, as in the app.
+        var userId: String? { SupabaseAPI.shared.userId }
         private let lock = NSLock()
         private var _calls: [String] = []
         private var _started: Set<String> = []
@@ -79,29 +98,40 @@ final class NewNightSaveOrderTests: XCTestCase {
             }
         }
 
-        /// `syncNight` for `id` waits until the returned gate opens.
+        /// The save of new night `id` waits until the returned gate opens.
         func hold(_ id: String) -> Gate {
             let g = Gate()
             lock.withLock { gates[id] = g }
             return g
         }
 
-        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
-                       taggedFromNightId: String?) async throws -> [String] {
+        func fetchMyLibrary() async throws -> MyLibrary {
+            MyLibrary(db: emptyDatabase(), rankingColumnsAvailable: true)
+        }
+
+        func savePendingNight(_ night: PendingNight) async throws -> [String] {
             let gate: Gate? = lock.withLock {
-                _started.insert(id)
-                return gates[id]
+                _started.insert(night.id)
+                return gates[night.id]
             }
             if let gate { await gate.wait() }
             lock.withLock {
-                _calls.append("syncNight \(id)")
-                _titles[id] = title
-                if let r = rankIndex { _nightRanks[id] = r }
-                for s in stops { if let r = s.categoryRank { _stopRanks[s.id] = r } }
+                _calls.append("syncNight \(night.id)")
+                _titles[night.id] = night.title
+                if let r = night.rankIndex { _nightRanks[night.id] = r }
+                for s in night.stops { if let r = s.categoryRank { _stopRanks[s.id] = r } }
             }
             return []
         }
+
+        /// An edit made while the save was out. The real one PATCHes the night, as Edit Night does.
+        func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String] {
+            try await updateNight(id: night.id, title: night.title, person: night.person, date: night.date)
+            return []
+        }
+
+        func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String { "" }
+        func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {}
 
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             lock.withLock {
@@ -158,10 +188,12 @@ final class NewNightSaveOrderTests: XCTestCase {
         return db
     }
 
+    /// The history is loaded (new nights are only sent then), and waiting nights stay in memory.
+    @MainActor
     private func model() -> (AppModel, FakeServer) {
-        let m = AppModel()
-        m.db = database()
         let server = FakeServer()
+        let m = AppModel(server: server, store: PendingWriteStore(directory: nil, ownerId: server.userId ?? ""))
+        m.finishLoad(MyLibrary(db: database(), rankingColumnsAvailable: true), editsAtStart: 0)
         server.seed(nights: [n1: 0, n2: 1], stops: [s1: 0, s2: 1],
                     titles: [n1: "Tacos night", n2: "Ramen night"])
         m.editNightServer = server
@@ -274,7 +306,8 @@ final class NewNightSaveOrderTests: XCTestCase {
         insertB.open()
         await settle()
         insertA.open()
-        await m.serverWritesDone()
+        // The second night joins the queue once the first is done, so wait for both.
+        await m.syncIdle()
 
         XCTAssertEqual(server.calls, ["syncNight \(nightA)", "syncRankPositions",
                                       "syncNight \(nightB)", "syncRankPositions"])

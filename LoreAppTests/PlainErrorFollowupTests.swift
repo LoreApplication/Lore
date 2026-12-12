@@ -146,17 +146,23 @@ final class SaveBannerPlainTests: XCTestCase {
 
     private typealias Err = SupabaseAPI.Err
 
-    private final class FailingServer: EditNightServer, @unchecked Sendable {
-        var syncNightError: Error?
+    /// Both of `AppModel`'s servers: Edit Night's writes, and a new night's first save.
+    private final class FailingServer: EditNightServer, NightSyncServer, @unchecked Sendable {
+        let userId: String? = "99999999-9999-4999-8999-999999999999"
+        var saveNightError: Error?
         var updateNightError: Error?
         var editedStopsError: Error?
         var rankError: Error?
-        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
-                       taggedFromNightId: String?) async throws -> [String] {
-            if let e = syncNightError { throw e }
+        func fetchMyLibrary() async throws -> MyLibrary {
+            MyLibrary(db: emptyDatabase(), rankingColumnsAvailable: true)
+        }
+        func savePendingNight(_ night: PendingNight) async throws -> [String] {
+            if let e = saveNightError { throw e }
             return []
         }
+        func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String] { [] }
+        func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String { "" }
+        func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {}
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             if let e = updateNightError { throw e }
         }
@@ -176,13 +182,15 @@ final class SaveBannerPlainTests: XCTestCase {
     private let newStop = "44444444-4444-4444-8444-444444444444"
 
     private func model(_ server: FailingServer) -> AppModel {
-        let m = AppModel()
+        // Nights kept in memory only, and no second try: each test is about the first failure.
+        let m = AppModel(server: server, store: PendingWriteStore(directory: nil, ownerId: server.userId ?? ""),
+                         sleep: { _ in try await Task.sleep(nanoseconds: 3_600_000_000_000) })
         var db = emptyDatabase()
         db.evenings[n1] = Evening(id: n1, title: "Tacos night", person: "Sam", date: "2026-12-01", stopIds: [])
         db.evenings[n2] = Evening(id: n2, title: "Ramen night", person: "Jo", date: "2026-11-01", stopIds: [])
         db.eveningRank = [n1, n2]
         db.eveningBucket = [n1: .loved, n2: .loved]
-        m.db = db
+        m.finishLoad(MyLibrary(db: db, rankingColumnsAvailable: true), editsAtStart: 0)
         m.editNightServer = server
         return m
     }
@@ -233,11 +241,21 @@ final class SaveBannerPlainTests: XCTestCase {
         XCTAssertEqual(m.syncMessage, "Couldn't save your rankings. No connection. Try again.")
     }
 
-    /// A new night whose first save failed.
+    /// A new night whose first save failed. It isn't lost: it waits on the phone and is sent again,
+    /// so the line says that instead of "Try again."
     func testNewNightBannerIsPlain() async {
+        let raw = await newNightBanner(Err.http(
+            status: 403, code: "42501", message: "new row violates row-level security policy for table \"nights\""))
+        XCTAssertEqual(raw, "Couldn't save your night to the server yet. It's kept on this phone and Lore will keep trying.")
+        let offline = await newNightBanner(URLError(.notConnectedToInternet))
+        XCTAssertEqual(offline, "Couldn't save your night to the server yet. No connection. It's kept on this phone and Lore will keep trying.")
+        let stops = await newNightBanner(NightSavedStopsFailedError(reason: "No connection. Try again.", saved: 1, total: 3))
+        XCTAssertEqual(stops, "Your night saved, but 2 of its 3 stops didn't. No connection. They're kept on this phone and Lore will keep trying.")
+    }
+
+    private func newNightBanner(_ error: Error) async -> String? {
         let server = FailingServer()
-        server.syncNightError = Err.http(status: 403, code: "42501",
-                                         message: "new row violates row-level security policy for table \"nights\"")
+        server.saveNightError = error
         let m = model(server)
         var next = m.db
         next.items[newStop] = Venue(id: newStop, name: "Stop", category: .dinner, eveningId: newNight,
@@ -254,7 +272,7 @@ final class SaveBannerPlainTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 5_000_000)
         }
 
-        XCTAssertEqual(m.syncMessage, "Your night didn't save to the server. Try again.")
+        return m.syncMessage
     }
 }
 

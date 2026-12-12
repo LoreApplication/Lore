@@ -14,12 +14,8 @@ struct LoreApp: App {
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
-        #if DEBUG
-        // Screenshot runs stay off the network.
-        if ScreenshotHarness.screen == nil { ErrorReporter.start() }
-        #else
-        ErrorReporter.start()
-        #endif
+        // Screenshot runs (Debug builds only) stay off the network.
+        if !Self.isScreenshotRun { ErrorReporter.start() }
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
         // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
         // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
@@ -33,6 +29,8 @@ struct LoreApp: App {
                 #if DEBUG
                 if let screen = ScreenshotHarness.screen {
                     ScreenshotHarness(screen: screen, auth: auth)
+                } else if let screen = OfflineSyncShot.screen {
+                    OfflineSyncShot(screen: screen, auth: auth)
                 } else {
                     signedInOrOut
                 }
@@ -61,16 +59,27 @@ struct LoreApp: App {
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
                 // themselves (AuthModel), so someone who signs in later is asked too.
-                if auth.isLoggedIn {
+                if auth.isLoggedIn, !Self.isScreenshotRun {
                     location.sessionDidStart()
                 }
             }
             .task {
                 // A session left by a sign-up that stopped partway has no profile: sign out
                 // and send the person back to the sign-up form to finish it.
+                guard !Self.isScreenshotRun else { return }
                 await auth.signOutIfSignUpUnfinished()
             }
         }
+    }
+
+    /// True when a launch argument opened one of the PR screenshot screens (`ScreenshotHarness`,
+    /// `OfflineSyncShot`). Always false in Release.
+    private static var isScreenshotRun: Bool {
+        #if DEBUG
+        return ScreenshotHarness.screen != nil || OfflineSyncShot.screen != nil
+        #else
+        return false
+        #endif
     }
 
     @ViewBuilder
@@ -112,6 +121,8 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `logout-warning`: Settings for a made-up account, then Log out tapped with 2 nights only on
+///   this phone.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -123,8 +134,14 @@ struct ScreenshotHarness: View {
     static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
     /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
+    /// New night out treats it as a tap on "Keep for later" (only while the dialog offers it).
+    static let tapKeepForLaterNotification = Notification.Name("LoreShotTapKeepForLater")
+    /// New night out treats it as a tap on "Rank this night →" (only while that's enabled).
+    static let tapRankNotification = Notification.Name("LoreShotTapRank")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// Settings treats it as a tap on "Log out", with 2 nights only on this phone.
+    static let tapLogOutNotification = Notification.Name("LoreShotTapLogOut")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {
@@ -136,6 +153,9 @@ struct ScreenshotHarness: View {
     let screen: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
+    /// For `logout-warning`. Signed out, so neither loads anything.
+    @StateObject private var profile = ProfileModel()
+    @StateObject private var privacy = AccountPrivacyModel()
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -178,6 +198,11 @@ struct ScreenshotHarness: View {
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            case "logout-warning":
+                // Signed out only: signed in, it would show that account's email.
+                if !auth.isLoggedIn {
+                    SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: .constant(true))
+                }
             default: EmptyView()
             }
         }
@@ -186,6 +211,10 @@ struct ScreenshotHarness: View {
                         prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
+            if screen == "logout-warning", !auth.isLoggedIn {
+                auth.currentUsername = "maya"   // made up, in memory only
+                post(Self.tapLogOutNotification, after: 1.5)
+            }
             guard screen.hasPrefix("log-") else { return }
             // The real tabs don't show while signed in (see `body`), so nothing would open to
             // discard the made-up night: it would replace that account's own draft for good.

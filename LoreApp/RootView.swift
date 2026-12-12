@@ -1,17 +1,11 @@
 import SwiftUI
 import UIKit
+import Network
 import LoreCore
 
 enum ProfileDestination: Hashable { case nights, spots }
 
 enum AppTab: String { case feed, profile }
-
-/// True while `userId`, the account signed in when some work started, is still the signed-in
-/// account. Work started for an account that has since signed out must not write anything: a
-/// save would land under the next account, and a library load would refill its caches.
-func isStillSignedIn(as userId: String?) -> Bool {
-    SupabaseAPI.shared.userId?.lowercased() == userId?.lowercased()
-}
 
 final class AppModel: ObservableObject {
     /// Starts empty. A signed-in account's nights come from `loadFromServer()`.
@@ -23,36 +17,101 @@ final class AppModel: ObservableObject {
     /// Short message for the sync banner. Nil hides the banner.
     @Published var syncMessage: String? = nil
 
-    private var didStartLoad = false
+    /// Whether the user's nights have come back from the server: not loaded, loading, loaded or
+    /// failed. Kept apart from an empty list. Until this is `loaded`, nothing is ranked (a new
+    /// night would be placed against a list missing the user's history: it is held instead) and
+    /// no rank positions or pending nights are sent. The one load state; `historyLoop` is the one
+    /// retry, and `deferredLoad` the one hold while a ranking screen is open.
+    @Published private(set) var historyState: HistoryLoadState = .notLoaded
     /// True once the signed-in user's nights have come back from the server. Until then (and
     /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
-    @Published private(set) var libraryLoaded = false
-    /// True after a library load failed, or finished without being applied (`.keepLocal`), until
-    /// the next one starts. Drives the rank step's Try again.
-    @Published private(set) var libraryLoadFailed = false
-    /// True from the moment a library load starts until it finishes: applied, kept out or failed.
-    /// A load held for an open ranking screen (`deferredLoad`) is still in flight. Not
-    /// `didStartLoad`, which stays set after a kept-out load and would read as loading for good.
-    @Published private(set) var libraryLoadInFlight = false
-    /// True once a load has put the server's library into `db`. A new night is ranked only then.
-    /// Not `libraryLoaded`, which (before #154) is also set when a load is kept out (`.keepLocal`),
-    /// and then `db` holds only this session's edits, not the library.
-    @Published private(set) var serverLibraryApplied = false
-    /// Nights whose first save failed: they exist only on this phone, so a reload must not
-    /// replace `db` while there are any.
-    private var unsavedNights: Set<String> = []
+    var libraryLoaded: Bool { historyState.isLoaded }
+    /// The same as `libraryLoaded`: `loaded` is only ever set by putting the server's history into
+    /// `db` (a load that ran across a local change is loaded again, never counted as loaded).
+    var serverLibraryApplied: Bool { historyState.isLoaded }
+    /// Nights logged before the history loaded, waiting to be ranked. Oldest first. Each opens
+    /// as the one-screen log's draft once the history is in.
+    @Published private(set) var heldNights: [HeldNight] = []
+
+    /// Where loads and new-night saves go. Tests pass a fake.
+    let server: NightSyncServer
     /// Whether a library load may start. Tests swap in a fake so no stored session is needed.
-    var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
-    /// Bumped on every local change, so a slow server load can't overwrite a new night.
+    var isSignedIn: () -> Bool
+    /// Where library loads come from. Tests swap in fakes so nothing goes over the network.
+    var fetchLibrary: () async throws -> MyLibrary
+    /// Finishes when the try asked for by the last `loadFromServer()` has (it worked, failed, or
+    /// is held for a ranking screen). Tests await it.
+    private(set) var libraryLoadTask: Task<Void, Never>? = nil
+    /// New nights that haven't been confirmed on the server, and held nights, on disk.
+    let pendingStore: PendingWriteStore
+    private let backoff: RetryBackoff
+    private let sleep: RetryLoop.Sleep
+    private let now: () -> Date
+    private var connectivity = ConnectivityTracker()
+    private var pathMonitor: NWPathMonitor? = nil
+    /// The account the history load was asked for, noted as it's asked for. A try can start later
+    /// (it waits its turn, or for the backoff), when someone else may be signed in.
+    private var historyLoadUser: String? = nil
+    /// Failed history loads in a row.
+    private var historyFailures = 0
+    /// The banner line a failed history load showed, so a later success can clear it.
+    private var historyFailureMessage: String? = nil
+    /// True once what an earlier session left in `pendingStore` was picked up (`pickUpKeptNights`).
+    private var pickedUpKeptNights = false
+    /// The photos a held night has on disk, by stop, so an edit that leaves them alone doesn't
+    /// encode and write them again. Only the night last held or opened.
+    private var heldPhotos: (nightId: String, byStop: [String: [UIImage]])? = nil
+    /// Nights the server confirmed in this run ("Rank it too" copies the server may not list yet).
+    private var syncedNights: Set<String> = []
+
+    /// Bumped on every local change, so a load that ran across one is loaded again instead of
+    /// merged over it (see `libraryLoadOutcome`).
     private var localEditCount = 0
     /// Ranking screens open now; see `rankingSessionStarted`.
     private var rankingSessions = 0
     /// A load that finished while a ranking screen was open, applied (or not) when it closes.
     private var deferredLoad: (lib: MyLibrary, editsAtStart: Int, userId: String?)? = nil
-    /// Where library loads come from. Tests swap in fakes so nothing goes over the network.
-    var fetchLibrary: () async throws -> MyLibrary = { try await SupabaseAPI.shared.fetchMyLibrary() }
-    /// The running (or last) library load. Tests await it.
-    private(set) var libraryLoadTask: Task<Void, Never>? = nil
+
+    /// Loads the history until it works: backoff between tries, and at once on reconnect.
+    private lazy var historyLoop = RetryLoop(backoff: backoff, sleep: sleep) { [weak self] in
+        await self?.attemptHistoryLoad() ?? true
+    }
+    /// Sends pending nights until the server has them all, the same way.
+    private lazy var pendingLoop = RetryLoop(backoff: backoff, sleep: sleep) { [weak self] in
+        await self?.attemptPendingSync() ?? true
+    }
+
+    /// `store` defaults to this account's file in Application Support (memory only when no one
+    /// is signed in). Tests pass a fake `server`, their own `store`, and a `sleep` that doesn't wait.
+    init(server: NightSyncServer = SupabaseAPI.shared, store: PendingWriteStore? = nil,
+         backoff: RetryBackoff = RetryBackoff(), sleep: @escaping RetryLoop.Sleep = RetryLoop.taskSleep,
+         now: @escaping () -> Date = Date.init) {
+        self.server = server
+        isSignedIn = { server.userId != nil }
+        fetchLibrary = { try await server.fetchMyLibrary() }
+        let owner = server.userId ?? ""
+        pendingStore = store ?? PendingWriteStore(
+            directory: owner.isEmpty ? nil : PendingWriteStore.defaultDirectory(), ownerId: owner)
+        self.backoff = backoff
+        self.sleep = sleep
+        self.now = now
+        pendingStore.onWriteError = { error in
+            ErrorReporter.shared.report(error, source: "PendingWriteStore write")
+        }
+        heldNights = pendingStore.held
+    }
+
+    deinit { pathMonitor?.cancel() }
+
+    /// True while `userId`, the account signed in when some work started, is still the signed-in
+    /// account. Work started for an account that has since signed out must not write anything: a
+    /// save would land under the next account, and a library load would refill its caches. False
+    /// too once this session's store is closed: the same account may have logged back in, but
+    /// what it kept is its new session's to send.
+    private func isStillSignedIn(as userId: String?) -> Bool {
+        server.userId?.lowercased() == userId?.lowercased() && !pendingStore.isClosed
+    }
+
     /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
     /// another in order. A new stop is saved after the Save that came before it, and
     /// back-to-back rank writes land in the order they were made, so older rank rows can't
@@ -118,49 +177,74 @@ final class AppModel: ObservableObject {
         return out
     }
 
-    /// Replaces the local database with the signed-in user's nights from Supabase.
+    // MARK: History load
+
+    /// Loads the signed-in user's nights from Supabase, once. A failed load is tried again with
+    /// backoff (2 s, 4 s, 8 s… up to 5 minutes) and right away when the phone reconnects or the
+    /// app comes back to the front, until it works. Calling this again before then makes it try
+    /// now. The result is merged with what the phone has, never put in its place.
+    @MainActor
     func loadFromServer() {
-        guard !didStartLoad, isSignedIn() else { return }
-        startLibraryLoad(afterQueuedWrites: false)
+        pickUpKeptNights()
+        guard shouldRetryLibraryLoad(signedIn: isSignedIn(), libraryLoaded: historyState.isLoaded)
+        else { return }
+        // Set now, not when the try starts, so a tapped Try again shows loading right away. The
+        // tries after a backoff leave `failed` up, so the waiting screen doesn't flicker.
+        historyState = .loading
+        historyLoadUser = server.userId
+        historyLoop.kick()
+        libraryLoadTask = Task { await self.historyLoop.untilTried() }
     }
 
-    /// Starts a library load. `afterQueuedWrites` waits for queued server writes (Edit Night,
-    /// re-rank) first, so a reload after local changes fetches them back instead of older rows.
-    /// The edit count is read when the fetch starts: a change made after it keeps the result out.
-    private func startLibraryLoad(afterQueuedWrites: Bool) {
-        didStartLoad = true
-        libraryLoadInFlight = true
-        libraryLoadFailed = false
-        let editsAtCall = localEditCount
-        // The account this load is for. Log out (or a switch) while it runs ends it: see `finishLoad`.
-        let userId = SupabaseAPI.shared.userId
-        libraryLoadTask = Task { @MainActor in
-            var editsAtStart = editsAtCall
-            if afterQueuedWrites {
-                await self.serverWritesDone()
-                // Signed out while the queued writes ran: don't fetch for the next account.
-                guard isStillSignedIn(as: userId) else { return }
-                editsAtStart = self.localEditCount
+    /// One try at loading the history. True when there is nothing left to do (loaded, signed
+    /// out, or a result waiting for a ranking screen to close).
+    @MainActor
+    private func attemptHistoryLoad() async -> Bool {
+        guard shouldRetryLibraryLoad(signedIn: isSignedIn(), libraryLoaded: historyState.isLoaded),
+              deferredLoad == nil else { return true }
+        // The account this load is for. Log out (or a switch) before or while it runs ends it.
+        let userId = historyLoadUser
+        // Server writes already queued (an edit, a re-rank) go first, so the load reads them back.
+        await serverWritesDone()
+        // Signed out while the queued writes ran: don't fetch for the next account.
+        guard isStillSignedIn(as: userId) else {
+            historyState = .notLoaded
+            return true
+        }
+        // Read when the fetch starts: a change made after it means loading again.
+        let editsAtStart = localEditCount
+        do {
+            let lib = try await fetchLibrary()
+            guard isStillSignedIn(as: userId) else {
+                historyState = .notLoaded
+                return true
             }
-            do {
-                let lib = try await self.fetchLibrary()
-                self.finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
-            } catch {
-                guard isStillSignedIn(as: userId) else { return }
-                self.didStartLoad = false
-                self.libraryLoadInFlight = false
-                self.libraryLoadFailed = true
-                self.syncMessage = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
+            finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
+            return true
+        } catch {
+            guard isStillSignedIn(as: userId) else {
+                historyState = .notLoaded
+                return true
             }
+            historyFailures += 1
+            historyState = .failed(attempts: historyFailures)
+            // Shown once, not again on every retry.
+            if historyFailures == 1 {
+                let message = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
+                historyFailureMessage = message
+                syncMessage = message
+            }
+            return false
         }
     }
 
-    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`). It ranks
-    /// only once the server's library is in `db`; a load that finished without applying it
-    /// (failed, or kept out by a local change) offers Try again, never "Loading" for good.
+    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`): only once
+    /// the server's library is in `db`. After a failed load it offers Try again.
     var rankGate: RankStepGate {
-        rankStepGate(libraryLoaded: serverLibraryApplied, loadInFlight: libraryLoadInFlight,
-                     lastLoadFailed: libraryLoadFailed)
+        var failed = false
+        if case .failed = historyState { failed = true }
+        return rankStepGate(libraryLoaded: historyState.isLoaded, loadInFlight: historyState == .loading,
+                            lastLoadFailed: failed)
     }
 
     /// A ranking session for a new night, against the whole library. Nil until the library has
@@ -170,60 +254,71 @@ final class AppModel: ObservableObject {
         return RankSession(flow: flow, db: db)
     }
 
-    /// The rank step calls this while it waits, and from Try again: starts a load unless the
-    /// library is in or a load is running. Unlike `retryLoadIfNeeded` it also reloads after a
-    /// load was kept out by a local change (`.keepLocal`), once every local change is on the
-    /// server: no first save still running and none failed. The reload then applies unless
-    /// another change lands while it runs. If no load can start, it says so, so the step offers
-    /// Try again instead of waiting for good. The load is for the account signed in now: if it
-    /// signs out while the queued writes or the fetch run, the load changes nothing.
+    /// The rank step calls this while it waits, and from Try again: loads now unless the library
+    /// is in or a load is running. If no load can start (signed out), it says so, so the step
+    /// offers Try again instead of waiting for good.
+    @MainActor
     func loadLibraryForRanking() {
-        guard !serverLibraryApplied, !libraryLoadInFlight else { return }
-        if isSignedIn(), syncingNights.isEmpty, unsavedNights.isEmpty {
-            startLibraryLoad(afterQueuedWrites: true)
+        guard !historyState.isLoaded, historyState != .loading else { return }
+        if isSignedIn() {
+            loadFromServer()
         } else {
-            libraryLoadFailed = true
+            historyState = .failed(attempts: max(1, historyFailures))
         }
     }
 
-    /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
-    /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
+    /// `finishLoad` for a load started by the account signed in now.
+    @MainActor
+    func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
+        finishLoad(lib, editsAtStart: editsAtStart, startedFor: server.userId)
+    }
+
+    /// Applies a finished load (see `libraryLoadOutcome`). Merged, not replaced: nights this
+    /// phone still has to send stay in, at the places they were ranked, and nothing the server
+    /// has is added twice. While a ranking screen is open the result waits in `deferredLoad`
+    /// (and no second load starts); a load that ran across a local change is loaded again.
     /// Internal, not private, so tests can hand it a library without the network.
     /// `startedFor` is the account signed in when the load started. If that account has since
     /// signed out, the load is the old account's: it changes nothing, not even `RankedCopies`,
     /// which log out cleared.
     @MainActor
-    func finishLoad(_ lib: MyLibrary, editsAtStart: Int,
-                    startedFor userId: String? = SupabaseAPI.shared.userId) {
+    func finishLoad(_ lib: MyLibrary, editsAtStart: Int, startedFor userId: String?) {
         guard isStillSignedIn(as: userId) else { return }
         let outcome = libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
                                          rankingInProgress: rankingSessions > 0)
-        // For the rank step: a held load is still in flight; kept out offers Try again.
-        if outcome != .waitForRanking { libraryLoadInFlight = false }
-        if outcome == .apply { serverLibraryApplied = true }
-        if outcome == .keepLocal { libraryLoadFailed = true }
         switch outcome {
         case .waitForRanking:
             deferredLoad = (lib, editsAtStart, userId)
             return
-        case .apply:
-            db = lib.db
-            // Only now does `db` hold the server's library, so counts read from it are real.
-            libraryLoaded = true
-        case .keepLocal:
-            // A local change landed during the load, so `db` holds only this session's edits,
-            // not the library. Get started would count from it ("Rank 10 nights: 1 of 10" for
-            // someone with dozens), so the library stays not loaded until the next launch.
-            break
+        case .loadAgain:
+            // Still not loaded: `db` holds only this phone's changes, so counts read from it aren't
+            // real. Never left at `loading` with nothing running, or the rank step would wait for good.
+            if isSignedIn() {
+                historyState = .loading
+                historyLoadUser = userId
+                historyLoop.kick()
+            } else {
+                historyState = .failed(attempts: max(1, historyFailures))
+            }
+            return
+        case .merge:
+            db = mergeLibrary(server: lib.db, local: db, pending: pendingStore.nights)
         }
         // "Rank it too" links come from the server; the phone's map is only a cache.
         if let links = lib.copyLinks {
             RankedCopies.refresh(serverNights: links,
-                                 keepCopies: syncingNights.union(syncedNights))
+                                 keepCopies: Set(pendingStore.nights.map(\.id)).union(syncedNights))
         }
+        historyFailures = 0
+        historyState = .loaded
         if !lib.rankingColumnsAvailable {
             syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
+        } else if let shown = historyFailureMessage, syncMessage == shown {
+            syncMessage = nil
         }
+        historyFailureMessage = nil
+        // Waiting nights are only sent against the full history.
+        if pendingStore.hasUnsent { pendingLoop.kick() }
     }
 
     /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
@@ -239,17 +334,373 @@ final class AppModel: ObservableObject {
         finishLoad(held.lib, editsAtStart: held.editsAtStart, startedFor: held.userId)
     }
 
-    /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
-    /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
-    /// true while a load runs (and after one succeeds), so this never starts a second load.
-    /// Not after any local change: the load replaces `db`, which would drop a night logged
-    /// offline since launch (its save failed, so the phone has the only copy).
-    func retryLoadIfNeeded() {
-        guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
-                                     libraryLoaded: libraryLoaded,
-                                     loadInFlight: didStartLoad,
-                                     hasLocalEdits: localEditCount > 0) else { return }
+    /// Network on/off reports. Coming back online retries the history and waiting nights at once.
+    @MainActor
+    func connectivityChanged(online: Bool) {
+        if connectivity.update(online: online) { retryNow() }
+    }
+
+    /// Back online or back in the front: try the history and the waiting nights now instead of
+    /// at the end of their backoff.
+    @MainActor
+    func retryNow() {
         loadFromServer()
+        if historyState.isLoaded, pendingStore.hasUnsent { pendingLoop.kick() }
+    }
+
+    @MainActor
+    func startConnectivityMonitoring() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in self?.connectivityChanged(online: online) }
+        }
+        monitor.start(queue: DispatchQueue(label: "Lore.connectivity"))
+        pathMonitor = monitor
+    }
+
+    /// Waits until no history load or pending save is running. For tests.
+    @MainActor
+    func syncIdle() async {
+        await historyLoop.untilIdle()
+        await pendingLoop.untilIdle()
+        await historyLoop.untilIdle()
+        await rankWrites.enqueue {}.value
+    }
+
+    // MARK: Pending nights
+
+    /// The line shown the first time a night doesn't reach the server. Later retries stay quiet.
+    /// Plain words like every other save banner, without "Try again.": Lore does that by itself.
+    static func notSavedYetMessage(_ error: Error) -> String {
+        let what = saveFailureMessage(error, lead: "Couldn't save your night to the server yet.")
+            .replacingOccurrences(of: " Try again.", with: "")
+        let kept = error is NightSavedStopsFailedError ? "They're kept" : "It's kept"
+        return "\(what) \(kept) on this phone and Lore will keep trying."
+    }
+
+    /// The line shown the first time photos of a whole night don't upload, like `notSavedYetMessage`.
+    static func photosNotUploadedYetMessage(_ error: Error, count: Int) -> String {
+        let lead = count == 1 ? "A photo of your night didn't upload yet."
+            : "\(count) photos of your night didn't upload yet."
+        let what = saveFailureMessage(error, lead: lead).replacingOccurrences(of: " Try again.", with: "")
+        return "\(what) \(count == 1 ? "It's" : "They're") kept on this phone and Lore will keep trying."
+    }
+
+    /// Once per session, before anything loads: gets what this account left on the phone (the app
+    /// closed, or it logged out) ready to be sent. Photo files left by a write that was cut short
+    /// go, stop photos kept at log out go back on their upload queue, and waiting "Rank it too"
+    /// copies are noted again (log out clears `RankedCopies`), so the friend's night still opens
+    /// the comparison instead of offering a second ranking. Sends no night itself.
+    @MainActor
+    private func pickUpKeptNights() {
+        guard !pickedUpKeptNights, isStillSignedIn(as: pendingStore.ownerId) else { return }
+        pickedUpKeptNights = true
+        pendingStore.removeOrphanPhotos()
+        for night in pendingStore.nights {
+            if let source = night.taggedFromNightId, RankedCopies.copy(of: source) == nil {
+                RankedCopies.record(source: source, copy: night.id)
+            }
+        }
+        restoreKeptStopPhotos()
+    }
+
+    /// Hands stop photos kept at log out back to their upload queue; each then leaves
+    /// `pendingStore`. The night's next send uploads them, or they go now if it was sent already.
+    /// True when none are left here (one waits while an upload from before the log out still runs).
+    @MainActor
+    @discardableResult
+    private func restoreKeptStopPhotos() -> Bool {
+        let kept = pendingStore.photos.filter { $0.stopId != nil }
+        guard !kept.isEmpty else { return true }
+        let queued = StopPhotoUploads.shared.restore(kept.compactMap { photo in
+            pendingStore.photoData(id: photo.id).map { (photo, $0) }
+        })
+        pendingStore.removePhotos(ids: queued)
+        for nightId in Set(kept.filter { queued.contains($0.id) }.map(\.nightId))
+        where pendingStore.pendingNight(id: nightId) == nil {
+            StopPhotoUploads.shared.retry(nightId: nightId)
+        }
+        return !pendingStore.photos.contains { $0.stopId != nil }
+    }
+
+    /// Uploads the waiting whole-night photos of nights the server has. Each leaves the phone only
+    /// once its row is in. The photo's URL is noted on disk before the row is added, so a try cut
+    /// short never shows it twice. True when none of them are left.
+    @MainActor
+    private func uploadNightPhotos(owner: String) async -> Bool {
+        var allUploaded = true
+        var newFailures = 0
+        var firstError: Error? = nil
+        for waiting in pendingStore.photos where waiting.stopId == nil && !isPending(waiting.nightId) {
+            guard isStillSignedIn(as: owner) else { return true }
+            var photo = waiting
+            do {
+                let url: String
+                if let uploaded = waiting.url {
+                    url = uploaded
+                } else {
+                    guard let jpeg = pendingStore.photoData(id: photo.id) else {
+                        pendingStore.removePhotos(ids: [photo.id])   // its file is gone: nothing to send
+                        continue
+                    }
+                    url = try await server.putNightPhoto(jpeg, id: photo.id, nightId: photo.nightId)
+                    guard isStillSignedIn(as: owner) else { return true }
+                    photo.url = url
+                    pendingStore.updatePhoto(photo)
+                }
+                try await server.attachNightPhoto(url: url, nightId: photo.nightId, mayBeThere: waiting.url != nil)
+                guard isStillSignedIn(as: owner) else { return true }
+                pendingStore.removePhotos(ids: [photo.id])
+            } catch {
+                guard isStillSignedIn(as: owner) else { return true }
+                allUploaded = false
+                if photo.attempts == 0 {
+                    newFailures += 1
+                    firstError = firstError ?? error
+                }
+                photo.attempts += 1
+                pendingStore.updatePhoto(photo)
+            }
+        }
+        if let firstError { report([Self.photosNotUploadedYetMessage(firstError, count: newFailures)]) }
+        return allUploaded
+    }
+
+    /// One pass over the nights waiting on this phone, oldest first, then over the photos of nights
+    /// the server has. Each is removed only once the server confirms it. True when none are left.
+    @MainActor
+    private func attemptPendingSync() async -> Bool {
+        // Never against a history that hasn't loaded: the ranks and the neighbours' new places
+        // come from the full list. The history load starts this again once it's in.
+        guard historyState.isLoaded, let owner = server.userId, isStillSignedIn(as: pendingStore.ownerId)
+        else { return true }
+        var allSaved = restoreKeptStopPhotos()
+        for id in pendingStore.nights.filter({ $0.ownerId == owner }).map(\.id) {
+            // One job in `rankWrites` per night: behind any re-rank or Edit Night write made
+            // before it, ahead of any made after, so older rank rows never land over newer ones.
+            var result = PendingSend.stopped
+            await rankWrites.enqueue { @MainActor in
+                result = await self.sendPendingNight(id, owner: owner)
+            }.value
+            switch result {
+            case .stopped:
+                return true
+            case .notNeeded:
+                continue
+            case .failed:
+                allSaved = false
+            case .changedMeanwhile(let messages):
+                report(messages)
+                pendingLoop.kick()
+            case .saved(let messages):
+                guard isStillSignedIn(as: owner) else { return true }
+                report(messages)
+            }
+        }
+        // Outside `rankWrites`: photos don't touch ranks, so later rank writes needn't wait for them.
+        let allUploaded = await uploadNightPhotos(owner: owner)
+        return allSaved && allUploaded
+    }
+
+    /// How one pending night's send went, with the lines to show.
+    private enum PendingSend {
+        /// The account that logged it isn't the one signed in any more. Nothing (more) is sent.
+        case stopped
+        /// Gone from the queue since the pass began.
+        case notNeeded
+        case saved([String])
+        /// Still on the phone. Its lines are already up: shown as the failure is noted on disk, so
+        /// the night never counts as failed before the user has been told.
+        case failed
+        /// Saved, but the night changed while that ran: send it once more straight away.
+        case changedMeanwhile([String])
+    }
+
+    /// Sends one pending night: the night, then its changes since, then everyone's places. Runs as
+    /// one job in `rankWrites`.
+    @MainActor
+    private func sendPendingNight(_ id: String, owner: String) async -> PendingSend {
+        // The send waited its turn. Signed out (or into another account) by now: it would go
+        // under the next account.
+        guard isStillSignedIn(as: owner) else { return .stopped }
+        guard let stored = pendingStore.pendingNight(id: id) else { return .notNeeded }
+        // Noted on disk before any request, so a send cut short by the app closing still
+        // counts as a repeat next time.
+        pendingStore.markSendStarted(id: id)
+        // Sent as it stands now, so an edit, a re-rank or "Who was there?" made meanwhile goes
+        // too. Its `sendStarted` says whether an earlier send had started, not this one.
+        let night = stored.refreshed(from: db)
+        var messages: [String] = []
+        func failed(_ error: Error) -> PendingSend {
+            guard isStillSignedIn(as: owner) else { return .stopped }
+            pendingStore.recordFailure(id: id, reason: plainMessage(error, fallback: "Try again."))
+            if night.attempts == 0 { messages.append(Self.notSavedYetMessage(error)) }
+            report(messages)
+            return .failed
+        }
+        do {
+            messages += try await server.savePendingNight(night)
+        } catch let e as RankingColumnsMissingError {
+            messages.append(e.localizedDescription)
+        } catch {
+            return failed(error)
+        }
+        guard isStillSignedIn(as: owner) else { return .stopped }
+
+        // Inserts never change a row that is already there. If an earlier send landed (a
+        // repeat), or the night changed while this send was out (an edit, "Who was there?"),
+        // bring the server's copy up to what the phone has now.
+        let current = pendingStore.pendingNight(id: id)?.refreshed(from: db) ?? night
+        let newTags = current.tagsNotIn(night)
+        if stored.sendStarted || !current.sameDetails(as: night) || !newTags.isEmpty {
+            do {
+                messages += try await server.updateSavedNight(current, newTags: newTags)
+            } catch {
+                return failed(error)
+            }
+            guard isStillSignedIn(as: owner) else { return .stopped }
+        }
+        // Changed again during that follow-up: keep it on the phone for another send.
+        if let latest = pendingStore.pendingNight(id: id)?.refreshed(from: db),
+           !latest.sameDetails(as: current) || !latest.tagsNotIn(current).isEmpty {
+            return .changedMeanwhile(messages)
+        }
+        pendingStore.removeNight(id: id)
+        syncedNights.insert(id)
+
+        // Every night's and stop's place, this one's included: a send that landed earlier without
+        // its reply may hold an older rank, and the neighbors shifted when it was ranked. Built
+        // from `db` now, leaving out nights still waiting for their own save: their rows aren't
+        // there yet, and that save sends them.
+        let waiting = Set(pendingStore.nights.map(\.id))
+        let waitingStops = Set(waiting.flatMap { db.evenings[$0]?.stopIds ?? [] })
+        let (nightRows, stopRows) = rankRows(db, excludingNights: waiting, excludingStops: waitingStops)
+        do {
+            try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+        } catch {
+            messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+        }
+        return .saved(messages)
+    }
+
+    /// Re-reads every pending night from the database after a local change (Edit night, a
+    /// re-rank, "Who was there?"), so what's on disk matches what the user sees.
+    private func refreshPendingNights() {
+        guard !pendingStore.nights.isEmpty else { return }
+        pendingStore.update(pendingStore.nights.map { $0.refreshed(from: db) })
+    }
+
+    /// Starts (or hurries) the pending queue from Edit night's saves, which aren't marked
+    /// `@MainActor` but run on the main thread in the app.
+    private func kickPendingQueue() {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { pendingLoop.kick() }
+        } else {
+            Task { @MainActor in self.pendingLoop.kick() }
+        }
+    }
+
+    /// True while the night is waiting on this phone for the server to confirm it.
+    func isPending(_ nightId: String) -> Bool { pendingStore.pendingNight(id: nightId) != nil }
+
+    // MARK: Held nights
+
+    /// Keeps a night the user is logging while their history hasn't loaded, so it can be ranked
+    /// once it has, in this run or the next. Its stops, photos and "Rank it too" link go to disk.
+    /// Holding the same flow again (after going back to edit it) replaces it. Returns its id,
+    /// which becomes the night's id. Also tries the history load again now.
+    @MainActor
+    @discardableResult
+    func holdNight(_ flow: FlowState) -> String {
+        let id = flow.heldNightId ?? UUID().uuidString.lowercased()
+        writeHeld(flow, id: id)
+        // The night is kept, so the "Out last night?" reminder has nothing to ask about it.
+        LastNightReminderScheduler.nightLogged(date: flow.date)
+        loadFromServer()
+        return id
+    }
+
+    /// Keeps the held copy in step with the log screen, so closing the app there never loses an
+    /// edit. Does nothing once the night isn't held any more (ranked, or thrown away).
+    @MainActor
+    func saveHeldEdits(_ flow: FlowState) {
+        guard let id = flow.heldNightId, pendingStore.heldNight(id: id) != nil else { return }
+        writeHeld(flow, id: id)
+    }
+
+    /// Photos are encoded and written only when they changed; typing rewrites just the details.
+    private func writeHeld(_ flow: FlowState, id: String) {
+        let stops: [HeldStop] = flow.stops.map { s in
+            HeldStop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
+                     subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
+                     latitude: s.latitude, longitude: s.longitude)
+        }
+        let before = pendingStore.heldNight(id: id)
+        let held = HeldNight(id: id, ownerId: server.userId ?? "", title: flow.title, person: flow.person,
+                             date: flow.date, stops: stops, taggedFromNightId: flow.taggedFromNightId,
+                             createdAt: before?.createdAt ?? now())
+        let images = Self.photosByStop(flow)
+        func identities(_ photos: [String: [UIImage]]) -> [String: [ObjectIdentifier]] {
+            photos.mapValues { $0.map(ObjectIdentifier.init) }
+        }
+        if before != nil, let kept = heldPhotos, kept.nightId == id, identities(kept.byStop) == identities(images) {
+            pendingStore.updateHeld(held)
+        } else {
+            pendingStore.hold(held, photos: images.mapValues { $0.compactMap { $0.uploadJPEG() } })
+            heldPhotos = (id, images)
+        }
+        heldNights = pendingStore.held
+    }
+
+    private static func photosByStop(_ flow: FlowState) -> [String: [UIImage]] {
+        var out: [String: [UIImage]] = [:]
+        for s in flow.stops where !s.photos.isEmpty { out[s.tmpId] = s.photos }
+        return out
+    }
+
+    /// The add flow for a held night, with everything it had: the user's own night opens on the
+    /// one-screen log as its draft (`heldNightId` set, so ranking it keeps its id and removes the
+    /// held copy); a "Rank it too" copy opens on ranking, as it did the first time.
+    func flowForHeld(_ held: HeldNight) -> FlowState {
+        var flow = FlowState()
+        flow.phase = held.taggedFromNightId == nil ? "log" : "rank"
+        flow.title = held.title
+        flow.person = held.person
+        flow.date = held.date
+        flow.heldNightId = held.id
+        flow.taggedFromNightId = held.taggedFromNightId
+        flow.stops = held.stops.map { s in
+            StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
+                      subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
+                      latitude: s.latitude, longitude: s.longitude,
+                      photos: pendingStore.heldPhotos(nightId: held.id, tmpId: s.tmpId).compactMap { UIImage(data: $0) })
+        }
+        heldPhotos = (held.id, Self.photosByStop(flow))
+        return flow
+    }
+
+    /// The held night is ranked, or thrown away (Discard on the log screen, or a "Rank it too" copy
+    /// closed).
+    @MainActor
+    func discardHeld(id: String) {
+        pendingStore.removeHeld(id: id)
+        if heldPhotos?.nightId == id { heldPhotos = nil }
+        heldNights = pendingStore.held
+    }
+
+    /// Every night this phone knows of: the history, nights waiting for the server (in `db` only
+    /// once the history is in), and held ones. For the "Out last night?" reminder and the morning
+    /// debrief, which mustn't ask about a night that is already logged.
+    var loggedEvenings: [Evening] {
+        let held = heldNights.map {
+            Evening(id: $0.id, title: $0.title, person: $0.person, date: $0.date, stopIds: [], loggedAt: $0.createdAt)
+        }
+        let waiting = pendingStore.nights.filter { db.evenings[$0.id] == nil }.map {
+            Evening(id: $0.id, title: $0.title, person: $0.person, date: $0.date, stopIds: [], loggedAt: $0.createdAt)
+        }
+        return Array(db.evenings.values) + waiting + held
     }
 
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
@@ -271,37 +722,6 @@ final class AppModel: ObservableObject {
         return (nights, stops)
     }
 
-    /// What a new night's first save (`syncNight`) sends: the night and its stops, with their
-    /// ranks as they stand in `d`. Nil if the night isn't in `d`.
-    private struct NewNightSave {
-        let title: String
-        let person: String
-        let date: String
-        let score: Double?
-        let bucket: Bucket?
-        let rankIndex: Int?
-        let stops: [SyncStop]
-    }
-
-    private func newNightSave(_ d: AppDatabase, nightId: String) -> NewNightSave? {
-        guard let ev = d.evenings[nightId] else { return nil }
-        let stops: [SyncStop] = ev.stopIds.compactMap { sid in
-            guard let v = d.items[sid] else { return nil }
-            return SyncStop(id: sid, name: v.name, category: v.category, subtype: v.subtype,
-                            area: v.area, highlight: d.highlights.contains(sid),
-                            bucket: v.bucket,
-                            categoryRank: v.bucket == nil ? nil : d.catRanks[v.category]?.firstIndex(of: sid),
-                            timeMinutes: v.timeMinutes,
-                            latitude: v.latitude, longitude: v.longitude)
-        }
-        let bucket = d.eveningBucket[nightId]
-        return NewNightSave(title: ev.title, person: ev.person, date: ev.date,
-                            score: eveningScoresFor(d, config: .standard)[nightId],
-                            bucket: bucket,
-                            rankIndex: bucket == nil ? nil : d.eveningRank.firstIndex(of: nightId),
-                            stops: stops)
-    }
-
     @MainActor
     private func report(_ messages: [String]) {
         var seen = Set<String>()
@@ -309,18 +729,12 @@ final class AppModel: ObservableObject {
         if !unique.isEmpty { syncMessage = unique.joined(separator: "\n") }
     }
 
-    /// Nights whose first save is still on its way, and nights that have reached the server.
-    /// "Who was there?" runs after the reveal, so its writes wait for the night to exist.
-    private var syncingNights: Set<String> = []
-    private var syncedNights: Set<String> = []
-    /// New nights whose insert hasn't run yet (it waits its turn in `rankWrites`). Their rows,
-    /// and their stops' rows, are left out of rank writes that run before it: they'd match
-    /// nothing on the server, and the night's own save sends them once it is there.
-    private var nightsAwaitingInsert: Set<String> = []
-    private var afterSync: [String: [() async -> [String]]] = [:]
-
-    /// Sets who a just-logged night was with, and tags friends on it. The local night changes
-    /// right away; the server writes run once the night's first save lands (or now, if it has).
+    /// Sets who a just-logged night was with, and tags friends on it ("Who was there?", after
+    /// the reveal). The local night changes right away. While the night waits on this phone for
+    /// the server (offline, or a held night just ranked), the person and the tags go on its
+    /// `PendingNight` on disk and are sent with it, so they survive a relaunch too. Once the
+    /// server has the night, they are written straight away.
+    @MainActor
     func addPeople(nightId: String, person: String, friends: [SBFriend]) {
         let who = singleLineText(person)
         guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
@@ -332,6 +746,18 @@ final class AppModel: ObservableObject {
         next.nightTags[nightId] = tags
         db = next
         localEditCount += 1
+
+        if var pending = pendingStore.pendingNight(id: nightId) {
+            // The person is read back from `db`; the tags are added by account, night-wide.
+            pending = pending.refreshed(from: db)
+            for f in fresh {
+                let tag = PendingTag(taggedUserId: f.id, stopId: nil)
+                if !pending.tags.contains(tag) { pending.tags.append(tag) }
+            }
+            pendingStore.save(pending)
+            pendingLoop.kick()
+            return
+        }
 
         let ids = fresh.map(\.id)
         let job: () async -> [String] = {
@@ -349,107 +775,62 @@ final class AppModel: ObservableObject {
             if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
             return out
         }
-        if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
-            afterSync[nightId, default: []].append(job)
-        } else {
-            Task { @MainActor in self.report(await job()) }
+        // The account the night belongs to: if it has signed out by the time this runs, nothing is
+        // sent (it would go under the next one).
+        let userId = server.userId
+        Task { @MainActor in
+            guard self.isStillSignedIn(as: userId) else { return }
+            self.report(await job())
         }
     }
 
-    /// Saves a newly logged night. The local database changes right away; the server writes go
-    /// through `rankWrites`, behind any re-rank or Edit Night write made before, and ahead of any
-    /// made after (an Edit Night save of this night then finds it on the server). The night, its
-    /// stops' ranks and its neighbors' shifted places are read from `db` when the write runs,
-    /// not now, so a re-rank or another new night logged meanwhile isn't overwritten with older
-    /// rank rows.
+    /// Adds a newly ranked night. It goes to disk as a pending night (with its stops and ranks,
+    /// any staged tags, and its "Rank it too" link) before anything is sent, then to the server
+    /// through the pending queue, which keeps trying until the server confirms it, across
+    /// launches. Each send takes its turn in `rankWrites` and reads the night, its stops' ranks and
+    /// its neighbors' shifted places from `db` when it runs, so a re-rank or another new night
+    /// logged meanwhile isn't overwritten with older rank rows. A held night that was just ranked
+    /// stops being held.
+    @MainActor
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
         db = next
-        // Recorded now so a second "Rank it too" tap during the save opens the comparison;
-        // taken back below if the night doesn't reach the server.
+        // Recorded now so a second "Rank it too" tap during the save opens the comparison. The
+        // copy is kept on the phone until the server has it, so it isn't taken back on a failure.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
-        syncingNights.insert(addedId)
         localEditCount += 1
         justAdded = addedId
-        if let atCommit = newNightSave(next, nightId: addedId) {
-            nightsAwaitingInsert.insert(addedId)
+        if let ev = next.evenings[addedId] {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
-            LastNightReminderScheduler.nightLogged(date: atCommit.date)
-            let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
-            let unencodable = pendingPhotos.count - photoData.count
-            let server = editNightServer
-            // The account that logged the night. The save waits its turn in the queue; if that
-            // account has signed out by then, nothing is sent (it would go under the next one).
-            let userId = SupabaseAPI.shared.userId
-            rankWrites.enqueue { @MainActor in
-                guard isStillSignedIn(as: userId) else { return }
-                var messages: [String] = []
-                var nightSaved = false
-                if unencodable > 0 {
-                    messages.append(unencodable == 1
-                        ? "1 photo couldn't be prepared for upload, so it wasn't saved."
-                        : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
-                }
-                // As the night stands now, after any re-rank queued ahead of this write.
-                let save = self.newNightSave(self.db, nightId: addedId) ?? atCommit
-                do {
-                    messages += try await server.syncNight(
-                        id: addedId, title: save.title, person: save.person, date: save.date,
-                        score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
-                        stops: save.stops, taggedFromNightId: taggedFromNightId)
-                    nightSaved = true
-                } catch let e as RankingColumnsMissingError {
-                    nightSaved = true
-                    messages.append(e.localizedDescription)
-                } catch let e as NightSavedStopsFailedError {
-                    nightSaved = true
-                    messages.append(e.localizedDescription)
-                } catch {
-                    messages.append(saveFailureMessage(error, lead: "Your night didn't save to the server."))
-                }
-                self.nightsAwaitingInsert.remove(addedId)
-                // Neighbors' scores shift too. Without the rank columns this still
-                // updates `score` (the rank fields are dropped on retry). Built from `db` now,
-                // leaving out new nights still waiting for their own insert.
-                if nightSaved, isStillSignedIn(as: userId) {
-                    let current = self.db
-                    let waiting = self.nightsAwaitingInsert
-                    let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
-                    let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
-                                                              excludingStops: waitingStops)
-                    do {
-                        try await server.syncRankPositions(nights: nightRows, stops: stopRows)
-                    } catch {
-                        messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
-                    }
-                }
-                // The rest doesn't touch ranks, so later rank writes needn't wait for it.
-                let saved = nightSaved
-                let soFar = messages
-                Task { @MainActor in
-                    guard isStillSignedIn(as: userId) else { return }
-                    let nightSaved = saved
-                    var messages = soFar
-                    if nightSaved && !photoData.isEmpty {
-                        messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
-                    }
-                    self.syncingNights.remove(addedId)
-                    if !nightSaved { self.unsavedNights.insert(addedId) }
-                    // A copy that never saved can't be compared, and the night is gone after a
-                    // relaunch: without this the feed card would say "Compare your ranks" for good.
-                    if !nightSaved, let source = taggedFromNightId {
-                        RankedCopies.forget(source: source, copy: addedId)
-                    }
-                    let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
-                    if nightSaved {
-                        self.syncedNights.insert(addedId)
-                        for job in waiting { messages += await job() }
-                    } else if !waiting.isEmpty {
-                        messages.append("Who was there didn't save, because the night didn't reach the server.")
-                    }
-                    self.report(messages)
-                }
+            LastNightReminderScheduler.nightLogged(date: ev.date)
+            // The queue gives a stop tag as the stop's place in the night; kept by stop id from
+            // here, so an edit before the night reaches the server can't move it.
+            let stopIds = ev.stopIds.filter { next.items[$0] != nil }
+            let tags = NightTagQueue.shared.take(nightId: addedId).compactMap { t -> PendingTag? in
+                guard let i = t.stopIndex else { return PendingTag(taggedUserId: t.taggedUserId, stopId: nil) }
+                return stopIds.indices.contains(i) ? PendingTag(taggedUserId: t.taggedUserId, stopId: stopIds[i]) : nil
             }
+            let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
+            if let owner = server.userId,
+               let night = PendingNight(nightId: addedId, in: next, ownerId: owner, tags: tags,
+                                        taggedFromNightId: taggedFromNightId, createdAt: now()) {
+                // Its photos go to disk with it, so they're still there if the app closes first.
+                pendingStore.save(night, photos: photoData.map {
+                    (PendingPhoto(id: UUID().uuidString.lowercased(), nightId: addedId), $0)
+                })
+            } else {
+                syncMessage = "Not signed in, so this night was not saved to the server."
+            }
+            // It was held while the history loaded; now it's ranked.
+            if pendingStore.heldNight(id: addedId) != nil { discardHeld(id: addedId) }
+
+            let unencodable = pendingPhotos.count - photoData.count
+            if unencodable > 0 {
+                syncMessage = unencodable == 1
+                    ? "1 photo couldn't be prepared for upload, so it wasn't saved."
+                    : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved."
+            }
+            pendingLoop.kick()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
@@ -474,12 +855,14 @@ final class AppModel: ObservableObject {
 
         db = next
         localEditCount += 1
+        // A night still waiting for the server keeps its new place on disk and sends it with itself.
+        refreshPendingNights()
 
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
-        let userId = SupabaseAPI.shared.userId
+        let userId = self.server.userId
         rankWrites.enqueue { @MainActor in
-            guard isStillSignedIn(as: userId) else { return }
+            guard self.isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
@@ -544,6 +927,15 @@ final class AppModel: ObservableObject {
 
         db = next
         localEditCount += 1
+        refreshPendingNights()
+
+        // Not confirmed on the server yet: the edit goes with the night's own save, which sends
+        // it as it is now (and brings the server's copy up to date if an earlier send already
+        // landed). Writing it here too could land before the night itself and be lost.
+        if isPending(eveningId) {
+            kickPendingQueue()
+            return ordered.map { $0.tmpId }
+        }
 
         // Every stop stays in this list, including ones that only exist on this phone and the
         // held-back new ones, so a real stop keeps the sort_order of its place on the timeline.
@@ -562,9 +954,9 @@ final class AppModel: ObservableObject {
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
-        let userId = SupabaseAPI.shared.userId
+        let userId = self.server.userId
         rankWrites.enqueue { @MainActor in
-            guard isStillSignedIn(as: userId) else { return }
+            guard self.isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             do {
                 try await server.updateNight(id: eveningId, title: title, person: person, date: date)
@@ -599,11 +991,18 @@ final class AppModel: ObservableObject {
     func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
         db = next
         localEditCount += 1
+        refreshPendingNights()
+        // The night itself isn't on the server yet: `add_stop_with_rank` needs it there. The
+        // stop (ranked, in `db` now) goes with the night's own save, through the same call.
+        if isPending(params.nightId) {
+            kickPendingQueue()
+            return Task {}
+        }
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
-        let userId = SupabaseAPI.shared.userId
+        let userId = self.server.userId
         return rankWrites.enqueue { @MainActor in
-            guard isStillSignedIn(as: userId) else { return }
+            guard self.isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             if isServerUUID(params.nightId) {
                 do {
@@ -627,15 +1026,30 @@ final class AppModel: ObservableObject {
     }
 }
 
+/// Holds the night the add flow opens with (see `RootView.addPrefill`).
+final class AddFlowPrefill {
+    var flow: FlowState? = nil
+}
+
 struct RootView: View {
     @ObservedObject var auth: AuthModel
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
+
+    /// `model` is the app's own unless a test passes one.
+    init(auth: AuthModel, model: @escaping @autoclosure () -> AppModel = AppModel()) {
+        self.auth = auth
+        _model = StateObject(wrappedValue: model())
+    }
+
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
     @State private var showAddFlow = false
-    /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
-    @State private var addPrefill: FlowState? = nil
+    /// What the add flow opens with when it isn't empty: the friend's night ("Rank it too" starts at
+    /// ranking) or a held night. In a box, because the sheet's content can be built with the
+    /// values `@State` had before the change that opened it: a plain value read there came out
+    /// nil, and the flow opened empty.
+    @State private var addPrefill = AddFlowPrefill()
     @ObservedObject private var rankToo = RankTooRouter.shared
     /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
     @State private var compareSource: FeedPost? = nil
@@ -652,6 +1066,12 @@ struct RootView: View {
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
+    /// Held nights already opened by themselves this run, so closing one doesn't reopen it at
+    /// once. The "+" button still opens it.
+    @State private var autoOpenedHeld: Set<String> = []
+    /// Held nights there were when the add flow opened. One that appears while it is open was
+    /// held by that flow, so closing it once the history is in mustn't open it again at once.
+    @State private var heldWhenAddFlowOpened: Set<String> = []
     @Environment(\.scenePhase) private var scenePhase
     /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
     @ObservedObject private var location = LocationManager.shared
@@ -689,7 +1109,7 @@ struct RootView: View {
                 // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
                 // Full-screen moments cover it: onboarding and the debrief are full-screen
                 // covers, and the add flow (logging, ranking, the reveal) is a sheet.
-                TabBarView(tab: $tab, onAdd: { showAddFlow = true })
+                TabBarView(tab: $tab, onAdd: openAddFlow)
             }
         }
         .onChange(of: rankToo.request?.id) { _, id in
@@ -702,8 +1122,11 @@ struct RootView: View {
                         dateLabel: post.dateLabel ?? "",
                         isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
         }
+        .onChange(of: showAddFlow) { _, showing in
+            if showing { heldWhenAddFlowOpened = Set(model.heldNights.map(\.id)) }
+        }
         .sheet(isPresented: $showAddFlow, onDismiss: {
-            addPrefill = nil
+            addPrefill.flow = nil
             addFlowOnScreen = false
             scheduleAlwaysAsk()
             // A reminder's date is for that one add flow, never the next "+".
@@ -713,19 +1136,27 @@ struct RootView: View {
                 tab = .profile
                 profilePath = [.nights]
             }
+            // A night this flow held (offline, then back to the log screen) and the user just
+            // closed with the history in: that was its chance. Still offline, it opens once the
+            // history arrives, as the waiting screen promised; "+" opens it either way.
+            if model.historyState.isLoaded {
+                autoOpenedHeld.formUnion(Set(model.heldNights.map(\.id)).subtracting(heldWhenAddFlowOpened))
+            }
+            presentHeldNightIfNeeded()
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
-                        prefill: addPrefill)
+                        prefill: addPrefill.flow)
                 .onAppear { addFlowOnScreen = true }
         }
         #if DEBUG
         // PR screenshots only: opens New night out as "+" does.
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.openNewNightNotification)) { _ in
-            showAddFlow = true
+            openAddFlow()
         }
         #endif
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
+            presentHeldNightIfNeeded()
             scheduleAlwaysAsk()
         }) {
             MorningDebriefView(
@@ -758,6 +1189,7 @@ struct RootView: View {
                 logLastNightAfterOnboarding = false
                 openAddFlowForLastNight()
             } else {
+                presentHeldNightIfNeeded()
                 scheduleAlwaysAsk()
             }
         }) {
@@ -788,6 +1220,7 @@ struct RootView: View {
         .onAppear {
             PerfSignpost.endLaunch()
             model.loadFromServer()
+            model.startConnectivityMonitoring()
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                 markMorningDebriefShown()
@@ -817,9 +1250,10 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                model.retryLoadIfNeeded()
+                model.retryNow()
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
+                presentHeldNightIfNeeded()
                 scheduleAlwaysAsk()
             case .background:
                 LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
@@ -827,6 +1261,8 @@ struct RootView: View {
                 break
             }
         }
+        // A night logged before the history loaded is ranked as soon as the history is in.
+        .onChange(of: model.historyState) { _, _ in presentHeldNightIfNeeded() }
         .onReceive(PushManager.shared.$pendingRoute) { route in
             guard let route else { return }
             PushManager.shared.pendingRoute = nil
@@ -870,6 +1306,37 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    /// "+": a night held while the history loaded is finished first. It opens as the one-screen
+    /// log's draft. Otherwise an empty New night out (or its own draft, see `LogDraftSession`).
+    private func openAddFlow() {
+        if model.historyState.isLoaded, let held = model.heldNights.first {
+            // Counts as its one automatic opening, so closing it doesn't reopen it.
+            autoOpenedHeld.insert(held.id)
+            openAddFlow(with: model.flowForHeld(held))
+        } else {
+            showAddFlow = true
+        }
+    }
+
+    /// Opens the add flow on a night that is already filled in ("Rank it too", a held night).
+    private func openAddFlow(with flow: FlowState) {
+        addPrefill.flow = flow
+        showAddFlow = true
+    }
+
+    /// Opens the oldest held night as the one-screen log's draft, once the history has loaded
+    /// and nothing else is on screen. Once per held night per run, so closing it doesn't bring it
+    /// straight back; the "+" button opens it after that. If a sheet is up (Settings, Edit
+    /// night…), it waits for the next chance (a sheet closing, or coming back to the app).
+    private func presentHeldNightIfNeeded() {
+        guard model.historyState.isLoaded, !showAddFlow, !addFlowOnScreen, !showDebrief, !showOnboarding,
+              !showAlwaysAsk, !alwaysAskOnScreen,
+              debriefEditId == nil, compareSource == nil, !Self.windowIsPresenting(),
+              let held = model.heldNights.first(where: { !autoOpenedHeld.contains($0.id) }) else { return }
+        autoOpenedHeld.insert(held.id)
+        openAddFlow(with: model.flowForHeld(held))
     }
 
     /// BB-25: puts the Always ask up when it's due, after a second's wait so a closing sheet has
@@ -961,7 +1428,7 @@ struct RootView: View {
 
     /// The nights (evenings) already logged, for the reminder.
     private var loggedNightDates: Set<String> {
-        LastNightReminderScheduler.loggedNightDates(model.db.evenings.values, calendar: .current)
+        LastNightReminderScheduler.loggedNightDates(model.loggedEvenings, calendar: .current)
     }
 
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
@@ -989,8 +1456,15 @@ struct RootView: View {
         case .compare:
             compareSource = post
         case .rank:
-            addPrefill = FlowState(rankingTaggedNight: post)
-            showAddFlow = true
+            // Tapped before while your nights were still loading: finish that copy, not a second one.
+            if let held = model.heldNights.first(where: {
+                $0.taggedFromNightId?.caseInsensitiveCompare(source) == .orderedSame
+            }) {
+                autoOpenedHeld.insert(held.id)
+                openAddFlow(with: model.flowForHeld(held))
+            } else {
+                openAddFlow(with: FlowState(rankingTaggedNight: post))
+            }
         case .cantCheck:
             model.syncMessage = rankTooCantCheckMessage
         }
@@ -1142,3 +1616,162 @@ struct IdentifiableStr: Identifiable {
     let value: String
     var id: String { value }
 }
+
+#if DEBUG
+/// Debug builds only: the offline-sync screens for PR screenshots, opened with the launch
+/// argument `-LoreOfflineShot <name>`. Never signs in and makes no network calls: the model talks
+/// to `ShotNightServer`, which answers from memory, and its pending store is memory only.
+///
+/// - `waiting`: the ranking step while the nights are still loading (a load that never returns).
+/// - `waiting-failed`: the same step after the load failed (offline), with Try again.
+/// - `load-failed`: the banner after the history load failed (offline).
+/// - `save-failed`: the banner after a night's save failed (offline); the night stays on the phone.
+/// - `held-log`: a night kept on the phone, opened on New night out once the nights are in.
+/// - `held-discard`: the same, then the X is tapped: "Discard this night?" with Keep for later.
+struct OfflineSyncShot: View {
+    static let screen = UserDefaults.standard.string(forKey: "LoreOfflineShot")
+
+    let screen: String
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model: AppModel
+    @State private var showAdd = false
+    @State private var prefill = AddFlowPrefill()
+    @State private var didLog = false
+
+    init(screen: String, auth: AuthModel) {
+        self.screen = screen
+        self.auth = auth
+        let mode: ShotNightServer.Mode = screen == "waiting" ? .hang : screen.hasSuffix("-failed") && screen != "save-failed" ? .offline : .loads
+        let store = PendingWriteStore(directory: nil, ownerId: ShotNightServer.owner)
+        if screen == "save-failed" { store.save(ShotNightServer.pendingNight) }
+        _model = StateObject(wrappedValue: AppModel(
+            server: ShotNightServer(mode: mode), store: store,
+            sleep: { _ in try await Task.sleep(nanoseconds: 3_600_000_000_000) }))
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HeaderView(tab: .profile)
+                if let message = model.syncMessage {
+                    SyncBanner(message: message) { model.syncMessage = nil }
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        Text(model.db.eveningRank.isEmpty ? "No nights on this phone yet." : "Your nights")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        ForEach(Array(model.db.eveningRank.enumerated()), id: \.element) { i, id in
+                            HStack(spacing: Theme.spaceMD) {
+                                Text("#\(i + 1)").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                                Text(model.db.evenings[id]?.title ?? "").font(Theme.body).foregroundColor(Theme.text)
+                                Spacer()
+                            }
+                            .padding(Theme.spaceMD)
+                            .background(Theme.surface)
+                            .cornerRadius(Theme.radiusMD)
+                        }
+                    }
+                    .padding(18)
+                }
+                TabBarView(tab: .constant(.profile), onAdd: {})
+            }
+        }
+        .sheet(isPresented: $showAdd) {
+            AddFlowView(model: model, auth: auth, isPresented: $showAdd, didLogNight: $didLog,
+                        prefill: prefill.flow)
+        }
+        .onAppear {
+            model.loadFromServer()
+            prefill.flow = screen.hasPrefix("held-") ? heldFlow() : Self.demoNight
+            if screen.hasPrefix("waiting") || screen.hasPrefix("held-") { showAdd = true }
+            if screen == "held-discard" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    NotificationCenter.default.post(name: ScreenshotHarness.tapCloseNotification, object: nil)
+                }
+            }
+        }
+    }
+
+    /// The made-up night as one kept on this phone (in memory only here), opened again.
+    private func heldFlow() -> FlowState {
+        let id = model.holdNight(Self.demoNight)
+        return model.heldNights.first { $0.id == id }.map(model.flowForHeld) ?? Self.demoNight
+    }
+
+    /// A made-up night, ranked next (so the add flow opens on ranking).
+    static let demoNight: FlowState = {
+        var flow = FlowState()
+        flow.phase = "rank"
+        flow.title = "Tacos and a long walk"
+        flow.date = "2026-12-06"
+        flow.stops = [
+            StopDraft(tmpId: IDGen.next(), name: "Taco Spot", category: .dinner, area: "Chelsea",
+                      timeMinutes: 19 * 60 + 30),
+            StopDraft(tmpId: IDGen.next(), name: "Wine Bar", category: .drinks, highlight: true,
+                      area: "West Village", timeMinutes: 22 * 60 + 30),
+        ]
+        return flow
+    }()
+}
+
+/// Answers `AppModel` from memory for `OfflineSyncShot`. Debug builds only.
+final class ShotNightServer: NightSyncServer {
+    enum Mode { case hang, offline, loads }
+    static let owner = "00000000-0000-4000-8000-000000000001"
+    let mode: Mode
+    init(mode: Mode) { self.mode = mode }
+
+    var userId: String? { Self.owner }
+
+    /// What URLSession throws with no connection, message included (a bare `URLError` has none).
+    static let offline = URLError(.notConnectedToInternet,
+                                  userInfo: [NSLocalizedDescriptionKey: "The Internet connection appears to be offline."])
+
+    func fetchMyLibrary() async throws -> MyLibrary {
+        switch mode {
+        case .hang:
+            try await Task.sleep(nanoseconds: 3_600_000_000_000)
+            throw URLError(.timedOut)
+        case .offline:
+            throw Self.offline
+        case .loads:
+            return MyLibrary(db: Self.history, rankingColumnsAvailable: true)
+        }
+    }
+
+    func savePendingNight(_ night: PendingNight) async throws -> [String] {
+        throw Self.offline
+    }
+
+    func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String] {
+        throw Self.offline
+    }
+
+    func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {}
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String { throw Self.offline }
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws { throw Self.offline }
+
+    /// Two made-up nights already on the "server".
+    static let history: AppDatabase = {
+        var db = emptyDatabase()
+        db.evenings["a"] = Evening(id: "a", title: "Ramen and karaoke", person: "", date: "2026-11-21", stopIds: ["s-a"])
+        db.evenings["b"] = Evening(id: "b", title: "Rooftop birthday", person: "", date: "2026-11-28", stopIds: ["s-b"])
+        db.items["s-a"] = Venue(id: "s-a", name: "Noodle Bar", category: .dinner, eveningId: "a", bucket: .loved)
+        db.items["s-b"] = Venue(id: "s-b", name: "Sky Lounge", category: .drinks, eveningId: "b", bucket: .fine)
+        db.catRanks[.dinner] = ["s-a"]
+        db.catRanks[.drinks] = ["s-b"]
+        db.eveningRank = ["a", "b"]
+        db.eveningBucket = ["a": .loved, "b": .fine]
+        return db
+    }()
+
+    /// A night ranked between them on the phone that hasn't reached the server.
+    static let pendingNight = PendingNight(
+        id: "11111111-2222-4333-8444-555555555555", ownerId: owner, title: "Tacos and a long walk",
+        person: "", date: "2026-12-06", bucket: .loved, rankIndex: 1,
+        stops: [PendingStop(id: "66666666-7777-4888-8999-000000000000", name: "Taco Spot", category: .dinner,
+                            area: "Chelsea", timeMinutes: 19 * 60 + 30, bucket: .loved, categoryRank: 1)],
+        createdAt: Date(timeIntervalSince1970: 1_796_000_000))
+}
+#endif

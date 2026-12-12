@@ -363,13 +363,10 @@ func stagedPhotosBySavedStop(_ staged: [PendingStopPhoto], stops: [SyncStop],
     return (upload, failed)
 }
 
-/// The server writes Edit Night makes, and the first save of a newly logged night (`syncNight`),
-/// which runs in the same queue. `SupabaseAPI` in the app; tests swap in a fake
-/// (`AppModel.editNightServer`) so nothing goes over the network.
+/// The server writes Edit Night and re-rank make. A newly logged night's first save runs in the
+/// same queue, through `NightSyncServer.savePendingNight`. `SupabaseAPI` in the app; tests swap in
+/// a fake (`AppModel.editNightServer`) so nothing goes over the network.
 protocol EditNightServer {
-    func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
-                   taggedFromNightId: String?) async throws -> [String]
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
@@ -379,6 +376,51 @@ protocol EditNightServer {
 }
 
 extension SupabaseAPI: EditNightServer {}
+
+/// The server calls `AppModel` makes to load the user's history and to save new nights that
+/// wait on the phone until the server confirms them (`PendingWriteStore`). `SupabaseAPI` in the
+/// app; tests swap in a fake (`AppModel(server:)`) so nothing goes over the network.
+protocol NightSyncServer: AnyObject {
+    /// The signed-in account, nil when signed out.
+    var userId: String? { get }
+    func fetchMyLibrary() async throws -> MyLibrary
+    /// Saves a new night with its stops (each through `add_stop_with_rank`, with its rank), its
+    /// friend tags and its "Rank it too" link. Safe to send again for the same night: a row the
+    /// server already has (Postgres 23505) counts as saved, so nothing is added twice. Throws
+    /// `RankingColumnsMissingError` after saving when the server has no rank columns, and
+    /// `NightSavedStopsFailedError` when not every stop saved. Returns lines for things that
+    /// didn't save even though the night did (tagged friends).
+    func savePendingNight(_ night: PendingNight) async throws -> [String]
+    /// Brings a night the server already has up to the phone's copy: title, person, date, its
+    /// stops (a stop the server is missing goes through `add_stop_with_rank`) and `newTags`.
+    /// Used after a repeat send, or when the night changed while its send was out.
+    func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String]
+    func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
+    /// Puts one photo of a whole night (not of a stop) in Storage and returns its URL. `id` names
+    /// the object, so sending the same photo again lands on the same one.
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String
+    /// Adds that photo to its night. `mayBeThere` after a try that was cut short: the row is
+    /// looked for first, so the photo never shows twice.
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws
+}
+
+extension SupabaseAPI: NightSyncServer {}
+
+extension PendingNight {
+    /// The stops in timeline order, as `syncNight` and `saveEditedStops` take them.
+    var syncStops: [SyncStop] {
+        stops.map { s in
+            SyncStop(id: s.id, name: s.name, category: s.category, subtype: s.subtype, area: s.area,
+                     highlight: s.highlight, bucket: s.bucket, categoryRank: s.categoryRank,
+                     timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude)
+        }
+    }
+
+    /// The friend tags as `syncNight` takes them: each stop tag by its place in the night now.
+    var syncTags: [PendingNightTag] {
+        tagsBySortOrder.map { PendingNightTag(taggedUserId: $0.taggedUserId, stopIndex: $0.stopIndex) }
+    }
+}
 
 /// Rank fields for a night that already exists on the server.
 struct NightRankRow {
@@ -449,7 +491,15 @@ func nightSavedStopsMessage(saved: Int, total: Int, reason: String) -> String {
 /// True when a stop insert failed because a stop with that id is already saved: Postgres
 /// 23505. On `stops` the primary key is the only unique constraint, so it can only mean that.
 /// Re-sending a half-saved night hits it for the stops that made it the first time.
-func isStopAlreadySaved(_ error: Error) -> Bool {
+func isStopAlreadySaved(_ error: Error) -> Bool { isAlreadySaved(error) }
+
+/// True when an insert failed because the row is already there: Postgres 23505. A new night's
+/// id and its stops' ids are made on the phone, and on `nights` and `stops` the primary key is
+/// the only unique constraint, so there it can only mean an earlier send of this same night
+/// landed and its reply was lost. On `night_tags` the unique key is (night, tagged account,
+/// stop): that tag is already on the night. Either way the row is saved, so a re-send counts it
+/// as saved instead of failing, and nothing is added twice.
+func isAlreadySaved(_ error: Error) -> Bool {
     if case .http(_, let code, _)? = error as? SupabaseAPI.Err { return code == "23505" }
     return false
 }
@@ -596,8 +646,8 @@ struct PendingNightTag {
     let stopIndex: Int?
 }
 
-/// Tags the add flow stages for a night just before `AppModel.commit`.
-/// `syncNight` takes them once it has inserted that night.
+/// Tags the add flow stages for a night just before `AppModel.commit`, which takes them into
+/// the night's `PendingNight` (kept by stop id); `syncNight` sends them from there.
 final class NightTagQueue {
     static let shared = NightTagQueue()
     private init() {}
@@ -1626,13 +1676,19 @@ final class SupabaseAPI {
     /// Inserts the tags staged for a new night. Returns a line to show when they didn't
     /// reach the server (nil when they did, or there was nothing to send). Doesn't throw:
     /// the night itself already saved, so a tag failure mustn't read as a failed night.
-    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async -> String? {
+    /// `knownStopIds` maps each stop tag's index to its `stops.id` when the caller has it (a new
+    /// night's stop ids are made on the phone). Without it, the server's `sort_order` is read,
+    /// which is stale when an earlier send landed and the night was reordered since.
+    /// A tag that is already there (23505, a re-send after a lost reply) counts as saved: the
+    /// batch is then sent one row at a time, so the other tags still land.
+    private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String,
+                                 knownStopIds: [Int: String]? = nil) async -> String? {
         guard !tags.isEmpty else { return nil }
         // `night_tags.night_id` is a uuid. IDGen's "id1001" nights can't be
         // referenced, so their tags stay on the local night only.
         guard SupabaseAPI.isUUID(nightId) else { return nil }
-        var stopIds: [Int: String] = [:]
-        if tags.contains(where: { $0.stopIndex != nil }) {
+        var stopIds: [Int: String] = knownStopIds ?? [:]
+        if knownStopIds == nil, tags.contains(where: { $0.stopIndex != nil }) {
             do {
                 stopIds = try await stopIdsBySortOrder(nightId: nightId)
             } catch {
@@ -1658,6 +1714,24 @@ final class SupabaseAPI {
         guard !rows.isEmpty else { return nil }
         do {
             _ = try await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
+            return nil
+        } catch let error where isAlreadySaved(error) && rows.count > 1 {
+            // One of them landed on an earlier send: the whole batch was refused. Send each on
+            // its own so the rest still land; one that is already there counts as saved.
+            var failed = 0
+            var reason = ""
+            for row in rows {
+                do {
+                    _ = try await call("/rest/v1/night_tags", method: "POST", body: [row], prefer: "return=minimal")
+                } catch let each where isAlreadySaved(each) {
+                    continue
+                } catch let each {
+                    failed += 1
+                    reason = plainMessage(each, fallback: "Try again.")
+                }
+            }
+            return failed == 0 ? nil : nightTagsFailedMessage(count: failed, reason: reason)
+        } catch let error where isAlreadySaved(error) {
             return nil
         } catch {
             return nightTagsFailedMessage(count: rows.count, reason: plainMessage(error, fallback: "Try again."))
@@ -1752,12 +1826,13 @@ final class SupabaseAPI {
     /// which says how many of the night's stops did save. The staged photos of the stops that did
     /// save still upload; only those of stops that didn't are marked failed (`stagedPhotosBySavedStop`).
     /// Returns lines for things that didn't save even though the night did (tagged friends).
+    /// Safe to send again (the pending-night queue does, after a lost reply or a failure part
+    /// way): the night row, a stop or a tag the server already has (23505) counts as saved.
     @discardableResult
     func syncNight(id: String, title: String, person: String, date: String, score: Double?,
-                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                   bucket: Bucket?, rankIndex: Int?, stops: [SyncStop], tags: [PendingNightTag] = [],
                    taggedFromNightId: String? = nil) async throws -> [String] {
         let staged = await StopPhotoUploads.shared.claim(nightId: id)
-        let tags = NightTagQueue.shared.take(nightId: id)
         let ownsPass = !staged.isEmpty
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
@@ -1780,7 +1855,12 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
             if let source = taggedFromNightId, SupabaseAPI.isUUID(source) { nb["tagged_from_night_id"] = source }
-            missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            do {
+                missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            } catch let error where isAlreadySaved(error) {
+                // An earlier send of this night landed and its reply was lost: the row is there.
+                // `AppModel` brings that copy up to date afterwards (`updateSavedNight`).
+            }
             nightSaved = true
             if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
                 warnings.append(w)
@@ -1817,14 +1897,23 @@ final class SupabaseAPI {
                 for key in groups.keys.sorted() {
                     let rows = groups[key] ?? []
                     do {
-                        do {
-                            _ = try await call("/rest/v1/stops", method: "POST", body: rows,
-                                               prefer: "return=minimal")
-                        } catch let err where retriesSyncStopsWithoutCoordinates(err, rows: rows) {
-                            _ = try await call("/rest/v1/stops", method: "POST",
-                                               body: stopRowsWithoutCoordinates(rows),
-                                               prefer: "return=minimal")
+                        try await insertStopRows(rows)
+                    } catch let error where isAlreadySaved(error) {
+                        // A re-send: some of these landed last time, so the batch was refused.
+                        // One at a time, counting a row that is already there as saved.
+                        for row in rows {
+                            do {
+                                try await insertStopRows([row])
+                            } catch let each where isAlreadySaved(each) {
+                                continue
+                            } catch let each {
+                                throw NightSavedStopsFailedError(reason: plainMessage(each, fallback: "Try again."), alsoFailed: warnings,
+                                                                 saved: savedStops, total: stops.count)
+                            }
+                            savedStops += 1
+                            if let sid = row["id"] as? String { savedStopIds.insert(sid) }
                         }
+                        continue
                     } catch {
                         throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
                                                          saved: savedStops, total: stops.count)
@@ -1833,7 +1922,10 @@ final class SupabaseAPI {
                     savedStopIds.formUnion(rows.compactMap { $0["id"] as? String })
                 }
             }
-            if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid) {
+            // Stop ids are made on the phone, so a stop tag goes to its own stop. The server's
+            // sort_order can't be trusted on a re-send: a row that was already there kept its old order.
+            if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid,
+                                             knownStopIds: stopIdBySort) {
                 warnings.append(w)
             }
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
@@ -1841,9 +1933,10 @@ final class SupabaseAPI {
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
+            // The night is kept on the phone and sent again (`PendingWriteStore`), its photos after it.
             let reason = !isServerUUID(id) ? Self.notOnServer
-                : nightSaved ? "This stop didn't save, so its photos have nothing to attach to."
-                : "This night didn't save to the server, so its photos can't attach."
+                : nightSaved ? "This stop hasn't reached the server yet. Its photos upload after it does."
+                : Self.nightNotThereYet
             let split = stagedPhotosBySavedStop(staged, stops: stops, savedStopIds: savedStopIds)
             await uploadStagedStopPhotos(split.saved, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
                                          stopNames: stops.map { $0.name })
@@ -1854,6 +1947,79 @@ final class SupabaseAPI {
         if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
         if missing { throw RankingColumnsMissingError(alsoFailed: warnings) }
         return warnings
+    }
+
+    /// Posts `stops` rows; before the stop_coordinates migration, once more without coordinates.
+    private func insertStopRows(_ rows: [[String: Any]]) async throws {
+        do {
+            _ = try await call("/rest/v1/stops", method: "POST", body: rows, prefer: "return=minimal")
+        } catch let err where retriesSyncStopsWithoutCoordinates(err, rows: rows) {
+            _ = try await call("/rest/v1/stops", method: "POST", body: stopRowsWithoutCoordinates(rows),
+                               prefer: "return=minimal")
+        }
+    }
+
+    /// Saves a night that was waiting on the phone (`PendingNight`): the night, each ranked stop
+    /// with its rank through `add_stop_with_rank`, its friend tags and its "Rank it too" link.
+    /// Sending it again after a lost reply or a half-finished save adds nothing twice: whatever
+    /// the server already has comes back 23505 and counts as saved. `syncNight` only takes photos
+    /// that haven't been tried, so once the night is there any still waiting get another pass: ones
+    /// that failed while it wasn't, or that the app closed on before the night's first send.
+    /// Refuses a night logged by another account than the one signed in now.
+    func savePendingNight(_ night: PendingNight) async throws -> [String] {
+        guard let uid = userId, uid.lowercased() == night.ownerId.lowercased() else {
+            throw Err.api("This night belongs to another account, so it wasn't sent.")
+        }
+        do {
+            let warnings = try await syncNight(id: night.id, title: night.title, person: night.person,
+                                               date: night.date, score: night.score, bucket: night.bucket,
+                                               rankIndex: night.rankIndex, stops: night.syncStops,
+                                               tags: night.syncTags, taggedFromNightId: night.taggedFromNightId)
+            await StopPhotoUploads.shared.retry(nightId: night.id)
+            return warnings
+        } catch let e as RankingColumnsMissingError {
+            await StopPhotoUploads.shared.retry(nightId: night.id)
+            throw e
+        }
+    }
+
+    /// Brings a night the server already has up to the phone's copy (see `NightSyncServer`).
+    /// A ranked stop the server is missing (added in Edit night while the night waited) is saved
+    /// with its rank through `add_stop_with_rank` first, so `saveEditedStops` only patches,
+    /// reorders and deletes. Then the details, then `newTags`.
+    func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String] {
+        guard let uid = userId, uid.lowercased() == night.ownerId.lowercased() else {
+            throw Err.api("This night belongs to another account, so it wasn't sent.")
+        }
+        let onServer = Set(try await fetchStopRefs(nightIds: [night.id]).map { $0.id.lowercased() })
+        let writes = newNightStopWrites(night.syncStops, nightId: night.id)
+        var added: [(name: String, placeId: String?)] = []
+        for p in writes.ranked where !onServer.contains((p.stopId ?? "").lowercased()) {
+            do {
+                try await saveRankedNewStop(p)
+            } catch let error where isAlreadySaved(error) {
+                continue
+            }
+            added.append((name: p.name, placeId: nil))
+        }
+        try await updateNight(id: night.id, title: night.title, person: night.person, date: night.date)
+        try await saveEditedStops(nightId: night.id, ordered: night.syncStops)
+        // Logging a place ticks it off the want-to-do list, as every other stop insert does.
+        if !added.isEmpty {
+            do { try await markWantToTryDone(matching: added) } catch { /* best effort */ }
+        }
+        var stopIdBySort: [Int: String] = [:]
+        for (i, s) in night.stops.enumerated() { stopIdBySort[i] = s.id }
+        // Each stop tag by its stop's place now; a tag whose stop is gone is left out.
+        let tags: [PendingNightTag] = newTags.compactMap { tag in
+            guard let sid = tag.stopId else { return PendingNightTag(taggedUserId: tag.taggedUserId, stopIndex: nil) }
+            guard let i = night.stops.firstIndex(where: { $0.id == sid }) else { return nil }
+            return PendingNightTag(taggedUserId: tag.taggedUserId, stopIndex: i)
+        }
+        if let w = await insertNightTags(tags, nightId: night.id, taggedBy: uid, knownStopIds: stopIdBySort) {
+            return [w]
+        }
+        return []
     }
 
     /// PATCHes rank fields on nights and stops that already exist, so an insert
@@ -2643,25 +2809,21 @@ final class SupabaseAPI {
         return "\(base)/storage/v1/object/public/avatars/\(path)"
     }
 
-    /// Uploads a night photo to the public `night-photos` bucket, returns its public URL.
-    func uploadNightPhoto(_ jpeg: Data, nightId: String) async throws -> String {
+    /// Uploads a whole-night photo to the public `night-photos` bucket, returns its public URL (see
+    /// `NightSyncServer`). The photo's own id is its name there, so a repeat after a lost reply
+    /// finds it already there instead of adding a second copy.
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String {
         guard let uid = userId else { throw Err.api("Not signed in.") }
-        let path = "\(uid)/\(nightId)/\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 1000...9999)).jpg"
-        var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-photos/\(path)")!)
-        rq.httpMethod = "POST"
-        rq.setValue(anon, forHTTPHeaderField: "apikey")
-        rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
-        rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
-        rq.httpBody = jpeg
-        let (_, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            throw StorageUploadError(status: h.statusCode)
-        }
-        let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
+        return try await putPhotoObject(jpeg, path: "\(uid)/\(nightId.lowercased())/\(id).jpg")
+    }
+
+    /// Adds an uploaded whole-night photo to its night (see `NightSyncServer`).
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        if mayBeThere, try await photoRowExists(url: url) { return }
         _ = try await call("/rest/v1/night_photos", method: "POST",
                            body: ["night_id": nightId, "user_id": uid, "url": url],
                            prefer: "return=minimal")
-        return url
     }
 
     /// Fetch photo URLs for a night: signed when possible, otherwise the public URL.
@@ -2676,23 +2838,10 @@ final class SupabaseAPI {
         return stored.map { resolved[$0] ?? $0 }
     }
 
-    /// Uploads several photos for a night. Returns one message per failed photo.
-    @discardableResult
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] {
-        var errors: [String] = []
-        for (i, data) in images.enumerated() {
-            do {
-                _ = try await uploadNightPhoto(data, nightId: nightId)
-            } catch {
-                errors.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
-            }
-        }
-        return errors
-    }
-
     // MARK: Stop photos
 
     static let notOnServer = "This night only exists on this phone, so its photos can't attach."
+    static let nightNotThereYet = "This night hasn't reached the server yet. Its photos upload after it does."
 
     /// Set once a select naming `night_photos.stop_id` comes back 42703, so later loads in this run
     /// go straight to the select that works. A fresh launch tries again.
@@ -2774,7 +2923,7 @@ final class SupabaseAPI {
                     if refs.isEmpty { nightThere = try await nightExists(nightId) }
                     await StopPhotoUploads.shared.fail(lost, reason: nightThere
                         ? "This stop isn't on the server, so its photos can't attach."
-                        : "This night never reached the server, so its photos can't attach.")
+                        : Self.nightNotThereYet)
                 }
             } catch {
                 await StopPhotoUploads.shared.fail(work.filter { $0.stopId == nil },
@@ -2811,7 +2960,7 @@ final class SupabaseAPI {
                     return
                 }
                 let path = "\(uid)/\(nightId.lowercased())/\(stopId.lowercased())/\(item.id).jpg"
-                url = try await putStopPhotoObject(jpeg, path: path)
+                url = try await putPhotoObject(jpeg, path: path)
                 item.url = url
                 await StopPhotoUploads.shared.update(item)
             }
@@ -2828,7 +2977,7 @@ final class SupabaseAPI {
 
     /// Puts JPEG bytes in the public `night-photos` bucket and returns the public URL. Object names
     /// are one uuid per photo, so "already exists" means an earlier try of this same photo landed.
-    private func putStopPhotoObject(_ jpeg: Data, path: String) async throws -> String {
+    private func putPhotoObject(_ jpeg: Data, path: String) async throws -> String {
         var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-photos/\(path)")!)
         rq.httpMethod = "POST"
         rq.setValue(anon, forHTTPHeaderField: "apikey")
@@ -3585,6 +3734,9 @@ final class StopPhotoUploads: ObservableObject {
     private var fresh: [String: Data] = [:]
     /// Nights that asked for another pass while one was running.
     private var again: Set<String> = []
+    /// Nights whose pass was still running when the queue was cleared (log out). Until it ends,
+    /// their photos can't come back (`restore`): it would take them for its own and go on.
+    private var stopping: Set<String> = []
 
     private init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -3639,6 +3791,8 @@ final class StopPhotoUploads: ObservableObject {
     }
 
     func release(nightId: String) {
+        // A pass from before the queue was cleared: it has nothing here to let go of.
+        if stopping.remove(nightId) != nil { return }
         busyNights.remove(nightId)
         if again.remove(nightId) != nil { retry(nightId: nightId) }
     }
@@ -3687,11 +3841,54 @@ final class StopPhotoUploads: ObservableObject {
         forget(Set(pending(for: nightId).map { $0.id }))
     }
 
+    /// These nights' waiting photos, for `PendingWriteStore` to keep while their account is logged
+    /// out. This queue is shared by whoever is signed in, so they can't wait here.
+    func photosToKeep(forNights nightIds: Set<String>) -> [(photo: PendingPhoto, jpeg: Data)] {
+        items.filter { nightIds.contains($0.nightId) }.compactMap { item in
+            guard let jpeg = jpeg(for: item.id) else { return nil }
+            return (PendingPhoto(id: item.id, nightId: item.nightId, stopId: item.localStopId,
+                                 stopName: item.stopName, sortOrder: item.sortOrder,
+                                 serverStopId: item.stopId, url: item.url), jpeg)
+        }
+    }
+
+    /// The account logged back in: puts the photos `photosToKeep` gave back on the queue, for their
+    /// night's next send. Returns the ids now safely queued on disk. A photo already here isn't
+    /// added twice, and one whose night still has a pass running from before the log out waits.
+    func restore(_ kept: [(photo: PendingPhoto, jpeg: Data)]) -> Set<String> {
+        var safe: Set<String> = []
+        var added: [PendingStopPhoto] = []
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (photo, jpeg) in kept {
+            guard let localStopId = photo.stopId, !stopping.contains(photo.nightId) else { continue }
+            if !isQueued(photo.id) {
+                do { try jpeg.write(to: file(photo.id), options: .atomic) } catch {
+                    ErrorReporter.shared.report(error, source: "StopPhotoUploads.restore write")
+                    continue
+                }
+                added.append(PendingStopPhoto(id: photo.id, nightId: photo.nightId, localStopId: localStopId,
+                                              stopName: photo.stopName ?? "", sortOrder: photo.sortOrder ?? 0,
+                                              stopId: photo.serverStopId, url: photo.url,
+                                              problem: SupabaseAPI.nightNotThereYet))
+            }
+            safe.insert(photo.id)
+        }
+        guard !added.isEmpty else { return safe }
+        items += added
+        if save() { return safe }
+        // Not on disk, so the caller keeps its copies. These come off the queue again: uploaded from
+        // here, they would later be put back from those copies and added to the night twice.
+        let undone = Set(added.map { $0.id })
+        items.removeAll { undone.contains($0.id) }
+        return safe.subtracting(undone)
+    }
+
     /// Log out or delete account: drops every waiting photo and its file, busy or not. A pass
     /// that is still running checks `isQueued` before each request, so it stops at its next step
     /// instead of sending this account's photos with whatever session is stored next, and its
     /// later `update`/`fail`/`finish`/`release` calls find nothing to change.
     func removeAll() {
+        stopping.formUnion(busyNights)
         items = []
         fresh = [:]
         busyNights = []
@@ -3717,13 +3914,17 @@ final class StopPhotoUploads: ObservableObject {
 
     private func file(_ id: String) -> URL { folder.appendingPathComponent("\(id).jpg") }
 
-    private func save() {
+    /// False when the queue couldn't be written; it's still kept in memory for this run.
+    @discardableResult
+    private func save() -> Bool {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let data = try JSONEncoder().encode(items)
             try data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+            return true
         } catch {
             ErrorReporter.shared.report(error, source: "StopPhotoUploads.save queue")
+            return false
         }
     }
 }

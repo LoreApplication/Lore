@@ -96,46 +96,6 @@ struct RankStepView: View {
     }
 }
 
-/// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked
-/// against all of them, so it waits here: a spinner while they load, Try again if loading failed.
-/// Same header as the rank step, so the screen settles into ranking without a jump.
-struct RankWaitView: View {
-    let gate: RankStepGate
-    let onRetry: () -> Void
-    /// Back to the night's details (kept as they were).
-    var onBack: (() -> Void)? = nil
-    var onClose: (() -> Void)? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: "How did it stack up?",
-                       sub: gate == .loading ? "Loading your nights…" : nil,
-                       onBack: onBack, onClose: onClose)
-            ScrollView {
-                switch gate {
-                case .loading:
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
-                        .accessibilityLabel("Loading your nights")
-                case .failed:
-                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                        Text("Couldn't load your nights. A new night is ranked against them, so check your connection and try again.")
-                            .font(Theme.caption).foregroundColor(Theme.accent)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button(action: onRetry) {
-                            Text("Try again")
-                                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                case .rank:
-                    // Only for the moment before the session is made: the header alone.
-                    EmptyView()
-                }
-            }
-        }
-    }
-}
-
 struct TriageCardView: View {
     let name: String
     let isEvening: Bool

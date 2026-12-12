@@ -37,18 +37,20 @@ struct AddFlowView: View {
         VStack {
             switch flow.phase {
             case "log":
-                LogNightView(flow: $flow, auth: auth, draft: draft, onClose: { isPresented = false })
+                LogNightView(flow: $flow, auth: auth, draft: draft, held: heldDraft, onClose: closeFlow)
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" opens straight on ranking, so it needs its own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                                 onClose: flow.taggedFromNightId == nil ? nil : closeRankItToo)
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
-                    RankWaitView(gate: model.rankGate,
-                                 onRetry: { model.loadLibraryForRanking() },
-                                 onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
-                                 onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                    // The night is kept on the phone (`arriveAtRanking`), and ranking starts here
+                    // the moment they arrive.
+                    HeldNightStepView(gate: model.rankGate,
+                                      onRetry: { model.loadLibraryForRanking() },
+                                      onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
+                                      onClose: closeFlow)
                 }
             case "reveal":
                 if let result = flow.result {
@@ -81,19 +83,30 @@ struct AddFlowView: View {
         // the time the details are done. Logging the details doesn't need them; ranking does.
         .onAppear {
             model.loadLibraryForRanking()
-            startRankingIfReady()
+            arriveAtRanking()
         }
-        .onChange(of: flow.phase) { _, _ in
-            startRankingIfReady()
-            // Arriving at ranking without your nights: try loading them once more. Only here and
-            // from Try again, never on a failed load itself, so an offline phone doesn't loop.
-            if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
-        }
+        .onChange(of: flow.phase) { _, _ in arriveAtRanking() }
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
+        // A held night's copy on the phone follows every edit, as a new night's draft does.
+        .onChange(of: LogDraftSignature(flow)) { _, _ in model.saveHeldEdits(flow) }
+    }
+
+    /// On the rank step: starts ranking, or, while your nights haven't loaded, keeps this night on
+    /// the phone and tries loading them once more. Only on arriving here and from Try again, never
+    /// on a failed load itself (`AppModel` retries those with growing waits).
+    private func arriveAtRanking() {
+        guard flow.phase == "rank" else { return }
+        startRankingIfReady()
+        guard rankSession == nil else { return }
+        flow.heldNightId = model.holdNight(flow)
+        // The held copy is this night's only copy from here: a draft left behind too would come
+        // back as a second night.
+        draft.nightHeld()
+        model.loadLibraryForRanking()
     }
 
     /// Makes the rank step's session once the flow is on ranking and your nights have loaded.
-    /// Until then the rank step waits (`RankWaitView`); a session is never made from the empty
+    /// Until then the rank step waits (`HeldNightStepView`); a session is never made from the empty
     /// list, which would put the night at "#1 of 1".
     private func startRankingIfReady() {
         guard flow.phase == "rank", rankSession == nil else { return }
@@ -103,13 +116,98 @@ struct AddFlowView: View {
     /// From the rank step's wait, back to the night's details, kept as they were.
     private func backToDetails() { flow.phase = "log" }
 
-    /// Leaves without saving (nothing is committed before ranking finishes).
+    /// Leaves without saving (nothing is committed before ranking finishes). A night held on the
+    /// phone stays held: the waiting screen promised it is kept.
     private func closeFlow() { isPresented = false }
+
+    /// Closing "Rank it too" at the ranking step (your nights are in): nothing to keep, as before.
+    private func closeRankItToo() {
+        discardHeldNight()
+        isPresented = false
+    }
+
+    private func discardHeldNight() {
+        if let id = flow.heldNightId { model.discardHeld(id: id) }
+    }
+
+    /// What the log screen needs to know when the night on it is one kept on the phone.
+    private var heldDraft: HeldDraft? {
+        guard flow.heldNightId != nil else { return nil }
+        return HeldDraft(note: model.historyState.isLoaded
+                            ? "Saved on this phone while your nights loaded."
+                            : "Saved on this phone. You'll rank it as soon as your nights load.",
+                         onDiscard: discardHeldNight)
+    }
 
     private func finish() {
         didLogNight = true
         isPresented = false
     }
+}
+
+/// The ranking step while the user's other nights haven't loaded (offline, or a slow load).
+/// The night is already kept on the phone; closing keeps it, and Lore opens it again (as the
+/// one-screen log's draft) once the nights are in. If this screen is still up then, ranking
+/// starts right here.
+/// After a failed load it says so and offers Try again; Lore also keeps trying by itself.
+/// Same header as the rank step, so the screen settles into ranking without a jump.
+struct HeldNightStepView: View {
+    static let title = "How did it stack up?"
+    static let sub = "Your other nights are still loading."
+    static let message = "This night is saved on this phone. You'll rank it as soon as your nights load."
+    static let failedMessage = "Couldn't load your nights. A new night is ranked against them, so check your connection and try again."
+
+    let gate: RankStepGate
+    let onRetry: () -> Void
+    /// Back to the night's details (kept as they were).
+    var onBack: (() -> Void)? = nil
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepHeader(title: Self.title, sub: gate == .loading ? Self.sub : nil, onBack: onBack, onClose: onClose)
+            // Scrolls, so the largest text sizes never cut the message off.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    switch gate {
+                    case .loading:
+                        HStack(alignment: .top, spacing: Theme.spaceSM) {
+                            ProgressView().accessibilityLabel("Loading your nights")
+                            kept
+                        }
+                    case .failed:
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(Self.failedMessage)
+                                .font(Theme.caption).foregroundColor(Theme.accent)
+                                .fixedSize(horizontal: false, vertical: true)
+                            TextLinkButton(title: "Try again", action: onRetry)
+                        }
+                        kept
+                    case .rank:
+                        // Only for the moment before the session is made: the header alone.
+                        EmptyView()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var kept: some View {
+        Text(Self.message)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A night kept on the phone (`AppModel.holdNight`) while it is open on the log screen. The screen
+/// is its draft then, not `LogDraftSession`'s.
+struct HeldDraft {
+    /// Under "New night out".
+    let note: String
+    /// Deletes the copy on the phone.
+    let onDiscard: () -> Void
 }
 
 // MARK: - One screen: name and stops
@@ -120,6 +218,9 @@ struct LogNightView: View {
     /// Saves what's entered as a draft on this phone and decides what the X does. The default
     /// keeps no draft (layout tests).
     @ObservedObject var draft = LogDraftSession(store: nil)
+    /// Set when the night on screen is one kept on the phone until your nights load. Nil for a
+    /// new night.
+    var held: HeldDraft? = nil
     var onClose: () -> Void
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     @State private var photosLoading = false
@@ -138,7 +239,7 @@ struct LogNightView: View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
                 StepHeader(title: "New night out",
-                           sub: draft.restored ? LogDraftSession.restoredNote : nil,
+                           sub: held?.note ?? (draft.restored ? LogDraftSession.restoredNote : nil),
                            onClose: closeTapped)
 
                 dateRow
@@ -165,21 +266,17 @@ struct LogNightView: View {
             }
             .padding(.bottom, Theme.spaceLG)
         } actions: {
-            PrimaryButton(title: "Rank this night →", disabled: !ready) {
-                // A night name is one line: no newline is ever saved (see `singleLineText`).
-                flow.title = singleLineText(flow.title)
-                if flow.title.isEmpty {
-                    flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
-                }
-                flow.phase = "rank"
-            }
+            PrimaryButton(title: "Rank this night →", disabled: !ready, action: rankTapped)
         }
         .scrollDismissesKeyboard(.interactively)
         // Not the system dialog: iOS 26 draws that as a see-through glass popover, and the form's
         // title and date showed through its text. This card is solid, at every text size.
         .overlay {
             if confirmDiscard {
-                DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: { confirmDiscard = false })
+                DiscardNightDialog(onDiscard: discardAndClose,
+                                   // Nothing to save here: every edit is already on the phone.
+                                   onKeepForLater: held == nil ? nil : onClose,
+                                   onKeepEditing: { confirmDiscard = false })
                     .transition(.opacity)
             }
         }
@@ -203,21 +300,38 @@ struct LogNightView: View {
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapDiscardNotification)) { _ in
             if confirmDiscard { discardAndClose() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapKeepForLaterNotification)) { _ in
+            if confirmDiscard, held != nil { onClose() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapRankNotification)) { _ in
+            if ready { rankTapped() }
+        }
         #endif
+    }
+
+    private func rankTapped() {
+        // A night name is one line: no newline is ever saved (see `singleLineText`).
+        flow.title = singleLineText(flow.title)
+        if flow.title.isEmpty {
+            flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
+        }
+        flow.phase = "rank"
     }
 
     private func discardAndClose() {
         confirmDiscard = false
         draft.discard()
+        held?.onDiscard()
         onClose()
     }
 
-    /// The X: an empty form closes straight away; anything entered asks first.
+    /// The X: an empty form closes straight away; anything entered asks first. A held night with
+    /// its stops taken out has nothing left to rank, so it counts as empty.
     private func closeTapped() {
-        switch draft.closeAction(for: flow) {
+        let action = held != nil && flow.stops.isEmpty ? .closeNow : draft.closeAction(for: flow)
+        switch action {
         case .closeNow:
-            draft.discard()
-            onClose()
+            discardAndClose()
         case .confirmDiscard:
             // `DiscardNightDialog` is part of this screen, so a keyboard left up would cover its
             // buttons and keep typing into the form behind it.
@@ -528,8 +642,11 @@ struct StopSearchField: View {
 struct DiscardNightDialog: View {
     static let title = "Discard this night?"
     static let message = "What you've entered for this night will be deleted."
+    static let keepForLaterMessage = "It's saved on this phone. Discard deletes it. Keep for later lets you rank it another time."
 
     let onDiscard: () -> Void
+    /// Only for a night already kept on the phone until your nights load: closes and keeps it.
+    var onKeepForLater: (() -> Void)? = nil
     let onKeepEditing: () -> Void
 
     var body: some View {
@@ -563,24 +680,12 @@ struct DiscardNightDialog: View {
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(Self.message)
+            Text(onKeepForLater == nil ? Self.message : Self.keepForLaterMessage)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: Theme.spaceSM) {
-                Button(action: onDiscard) {
-                    Text("Discard")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.destructive)
-                        .multilineTextAlignment(.center)
-                        // The same height as Keep editing (`PrimaryButton`), and at least 44pt.
-                        .padding(.vertical, 15)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Theme.background)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.fieldBorder))
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                outlined("Discard", Theme.destructive, action: onDiscard)
+                if let onKeepForLater { outlined("Keep for later", Theme.text, action: onKeepForLater) }
                 PrimaryButton(title: "Keep editing", action: onKeepEditing)
             }
         }
@@ -589,6 +694,23 @@ struct DiscardNightDialog: View {
         .background(Theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border))
+    }
+
+    private func outlined(_ title: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(color)
+                .multilineTextAlignment(.center)
+                // The same height as Keep editing (`PrimaryButton`), and at least 44pt.
+                .padding(.vertical, 15)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Theme.background)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.fieldBorder))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -763,17 +885,18 @@ final class LogDraftSession: ObservableObject {
         self.store = store
     }
 
-    /// Only a new night keeps a draft: not "Rank it too", and nothing that starts past logging.
+    /// Only a new night keeps a draft: not "Rank it too", nothing that starts past logging, and not
+    /// a held night, which has its own copy on the phone (`AppModel.holdNight`).
     static func keepsDraft(_ flow: FlowState) -> Bool {
-        flow.taggedFromNightId == nil && flow.phase == "log"
+        flow.taggedFromNightId == nil && flow.phase == "log" && flow.heldNightId == nil
     }
 
     /// Called once, when New night out first appears. Applies Morning debrief's date, then puts
     /// back a saved draft if the form is empty (the draft's own date wins). A form that opens
-    /// already filled in is saved as the draft straight away.
+    /// already filled in is saved as the draft straight away. A held night keeps its own date.
     func begin(_ flow: inout FlowState, prefillDate: String?) {
         guard startDate == nil else { return }
-        if let prefillDate { flow.date = prefillDate }
+        if let prefillDate, flow.heldNightId == nil { flow.date = prefillDate }
         startDate = flow.date
         guard let store, Self.keepsDraft(flow) else { return }
         if !hasContent(flow), let saved = store.load() {
@@ -826,6 +949,14 @@ final class LogDraftSession: ObservableObject {
     func nightSaved() {
         ended = true
         store?.clear()
+    }
+
+    /// The night is now kept as a held night, until your nights load and it can be ranked. From
+    /// here that copy follows the edits, and the draft would only bring the same night back twice.
+    func nightHeld() {
+        ended = true
+        store?.clear()
+        if restored { restored = false }
     }
 }
 

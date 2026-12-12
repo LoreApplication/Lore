@@ -137,10 +137,10 @@ final class WhoWasTherePeopleTests: XCTestCase {
         let people = WhoPeople(person: "", tagged: [])
         XCTAssertEqual(phoneAddCheck(name: "Me", phone: "(555) 201-0007", myPhone: "+15552010007",
                                      people: people, addedPhones: []),
-                       .problem("That's your own number. Add someone else."))
+                       .problem("That's your own number. Add someone else's."))
         XCTAssertEqual(phoneAddCheck(name: "Me", phone: "555 201 0007", myPhone: "5552010007",
                                      people: people, addedPhones: []),
-                       .problem("That's your own number. Add someone else."),
+                       .problem("That's your own number. Add someone else's."),
                        "an unverified profile number stored without +1 still matches")
     }
 

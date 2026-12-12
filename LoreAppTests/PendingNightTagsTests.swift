@@ -276,7 +276,7 @@ final class PendingNightTagsTests: XCTestCase {
         let state = WhoNightState(people: WhoPeople(person: "", tagged: []))
         XCTAssertEqual(phoneAddCheck(name: "Me", phone: "(555) 201-0007", myPhone: "5552010007",
                                      people: state.people, addedPhones: state.addedPhones),
-                       .problem("That's your own number. Add someone else."))
+                       .problem("That's your own number. Add someone else's."))
     }
 
     func testPendingPersonStateNameOnlyInvitedAndRemoved() {

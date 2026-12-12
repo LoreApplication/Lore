@@ -1,0 +1,346 @@
+#if DEBUG
+import SwiftUI
+import UIKit
+import LoreCore
+
+// Debug builds only: the profile redesign's screens for PR screenshots, one per mockup, opened
+// with `-LoreShotScreen <name>` like the rest of `ScreenshotHarness`. Made-up people and places,
+// drawn placeholder photos (written to a temporary folder), and no network calls.
+//
+// - `profile-own-top`: Riley Park's Profile: header, stats strip, #1 hero, badges, Nights.
+// - `profile-own-top-dark`: the same in dark mode.
+// - `profile-own-scrolled`: scrolled down Nights to #5, the tab bar pinned under the header.
+// - `profile-own-spots`: the Spots tab.
+// - `profile-own-stats`: the Stats tab.
+// - `profile-empty-own`: Dana Kim, a new account: the empty #1 frame and Get started.
+// - `profile-friend`: Sam Okafor's profile: Together card, their #1, Nights with a tagged night.
+// - `profile-friend-private`: Jordan Reyes-Castillo, private and not followed.
+// - `profile-empty-friend`: Lee Tran, followed, with no nights yet.
+
+enum ProfileShots {
+    static let screens = ["profile-own-top", "profile-own-top-dark", "profile-own-scrolled", "profile-own-spots",
+                          "profile-own-stats", "profile-empty-own", "profile-friend", "profile-friend-private",
+                          "profile-empty-friend"]
+
+    static let rileyId = "0de00000-0000-4000-8000-0000000000c1"
+    static let samId = "0de00000-0000-4000-8000-0000000000c2"
+    static let jordanId = "0de00000-0000-4000-8000-0000000000c3"
+    static let leeId = "0de00000-0000-4000-8000-0000000000c4"
+
+    // MARK: Photos
+
+    /// Placeholder night photos: warm bokeh on a dark ground, written once as JPEGs so the app
+    /// loads them through its usual image path (file URLs, no network).
+    static let photos: [String: String] = {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lore-profile-shots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let looks: [(String, CGFloat, CGFloat)] = [
+            ("dante", 0.08, 0.10), ("tacos", 0.07, 0.30), ("lucien", 0.95, 0.55), ("karaoke", 0.83, 0.20),
+            ("neon", 0.88, 0.75), ("roof", 0.02, 0.45), ("lucia", 0.06, 0.62), ("pisellino", 0.12, 0.85),
+        ]
+        var out: [String: String] = [:]
+        for (i, look) in looks.enumerated() {
+            let url = dir.appendingPathComponent("\(look.0).jpg")
+            if !FileManager.default.fileExists(atPath: url.path),
+               let data = bokeh(hue: look.1, seed: look.2, index: i).jpegData(compressionQuality: 0.85) {
+                try? data.write(to: url)
+            }
+            out[look.0] = url.absoluteString
+        }
+        return out
+    }()
+
+    private static func bokeh(hue: CGFloat, seed: CGFloat, index: Int) -> UIImage {
+        let size = CGSize(width: 600, height: 600)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            let colors = [UIColor(hue: hue, saturation: 0.7, brightness: 0.35, alpha: 1).cgColor,
+                          UIColor(hue: hue, saturation: 0.8, brightness: 0.08, alpha: 1).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                cg.drawRadialGradient(gradient, startCenter: CGPoint(x: 300, y: 260), startRadius: 0,
+                                      endCenter: CGPoint(x: 300, y: 300), endRadius: 460, options: [])
+            }
+            var state = UInt64(index + 1) &* 0x9E37_79B9_7F4A_7C15
+            func next() -> CGFloat {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return CGFloat(state >> 40) / CGFloat(1 << 24)
+            }
+            for _ in 0..<70 {
+                let r = 10 + next() * 46
+                let rect = CGRect(x: next() * 600 - r, y: next() * 600 - r, width: r * 2, height: r * 2)
+                let h = (hue + (next() - 0.5) * 0.12 + seed * 0.05).truncatingRemainder(dividingBy: 1)
+                cg.setFillColor(UIColor(hue: h < 0 ? h + 1 : h, saturation: 0.55, brightness: 0.95,
+                                        alpha: 0.10 + next() * 0.35).cgColor)
+                cg.fillEllipse(in: rect)
+            }
+        }
+    }
+
+    // MARK: Riley's library
+
+    private struct ShotNight {
+        let id: String
+        let title: String
+        let person: String
+        let date: String
+        let bucket: Bucket
+        let stops: [(name: String, cat: Category, area: String, time: Int?, star: Bool)]
+        var photos: [String] = []
+        var likes = 0
+        var comments = 0
+        var tagsSam = false
+        var tagsJordan = false
+    }
+
+    private static let rileyNights: [ShotNight] = {
+        var nights: [ShotNight] = [
+            ShotNight(id: "n1", title: "Tacos and a long walk", person: "Sam", date: "2026-12-06", bucket: .loved,
+                      stops: [("Los Tacos No. 1", .dinner, "Chelsea Market", 20 * 60, false),
+                              ("High Line", .activity, "Chelsea", nil, false),
+                              ("Dante", .drinks, "West Village", nil, true),
+                              ("Lucien", .dinner, "East Village", nil, false)],
+                      photos: ["dante", "tacos", "lucien"], likes: 21, comments: 4, tagsSam: true),
+            ShotNight(id: "n2", title: "Birthday at Bar Lucia", person: "Jess, Theo +3", date: "2026-11-21", bucket: .loved,
+                      stops: [("Bar Lucia", .drinks, "East Village", 19 * 60 + 30, false),
+                              ("Bar Pisellino", .drinks, "West Village", nil, true)],
+                      photos: ["lucia", "pisellino", "karaoke", "neon", "roof", "dante"], likes: 6, comments: 0),
+            ShotNight(id: "n3", title: "Wildair and a nightcap", person: "Priya", date: "2026-11-07", bucket: .loved,
+                      stops: [("Wildair", .dinner, "Lower East Side", 19 * 60, true),
+                              ("Attaboy", .drinks, "Lower East Side", nil, false)],
+                      photos: ["roof", "lucien"], likes: 9, comments: 2),
+            ShotNight(id: "n4", title: "Jazz at Smalls", person: "Sam", date: "2026-10-17", bucket: .loved,
+                      stops: [("Smalls", .activity, "West Village", 21 * 60, true)],
+                      photos: ["neon"], likes: 6, comments: 0),
+            ShotNight(id: "n5", title: "Karaoke till close", person: "Sam, Jess", date: "2026-09-25", bucket: .loved,
+                      stops: [("Dante", .drinks, "West Village", 22 * 60, false),
+                              ("Insa", .club, "Gowanus", nil, true)],
+                      photos: ["karaoke", "neon", "lucien"], likes: 14, comments: 6, tagsSam: true, tagsJordan: true),
+            ShotNight(id: "n6", title: "Pizza on the stoop", person: "", date: "2026-09-13", bucket: .fine,
+                      stops: [("Joe's Pizza", .dinner, "Greenwich Village", 20 * 60, false)], likes: 2),
+            ShotNight(id: "n7", title: "Late one after work", person: "Priya", date: "2026-12-10", bucket: .fine,
+                      stops: [("Dante", .drinks, "West Village", 21 * 60 + 40, false),
+                              ("Los Tacos No. 1", .dinner, "Chelsea Market", nil, false)],
+                      photos: ["neon"], likes: 3, comments: 1),
+        ]
+        let fillerPlaces: [(String, Category, String)] = [
+            ("Bar Pisellino", .drinks, "West Village"), ("Via Carota", .dinner, "West Village"),
+            ("Death & Co", .drinks, "East Village"), ("Nowon", .dinner, "East Village"),
+            ("Le Bain", .club, "Meatpacking"), ("Comedy Cellar", .activity, "Greenwich Village"),
+        ]
+        for i in 8...24 {
+            let place = fillerPlaces[i % fillerPlaces.count]
+            let month = 3 + (i % 6)
+            nights.append(ShotNight(id: "n\(i)", title: "Night out \(i)", person: i % 3 == 0 ? "Sam" : "",
+                                    date: String(format: "2026-%02d-%02d", month, 1 + (i * 3) % 27),
+                                    bucket: i < 16 ? .loved : (i < 23 ? .fine : .meh),
+                                    stops: [(place.0, place.1, place.2, 20 * 60, false)], likes: i % 5))
+        }
+        return nights
+    }()
+
+    static var rileyDatabase: AppDatabase {
+        var db = emptyDatabase()
+        let sam = SBFriend(id: samId, username: "samokafor", displayName: "Sam Okafor", avatarUrl: nil)
+        let jordan = SBFriend(id: jordanId, username: "jordan_r", displayName: "Jordan Reyes-Castillo", avatarUrl: nil)
+        // Ranked best first in this order, so the #1 is "Tacos and a long walk".
+        let order = ["n1", "n2", "n3", "n4", "n5"] + (8...15).map { "n\($0)" } + ["n6", "n7"]
+            + (16...24).map { "n\($0)" }
+        for night in rileyNights {
+            var stopIds: [String] = []
+            for (i, stop) in night.stops.enumerated() {
+                let vid = "\(night.id)-v\(i)"
+                db.items[vid] = Venue(id: vid, name: stop.name, category: stop.cat, eveningId: night.id,
+                                      bucket: night.bucket, area: stop.area, timeMinutes: stop.time)
+                db.catRanks[stop.cat, default: []].append(vid)
+                if stop.star { db.highlights.insert(vid) }
+                stopIds.append(vid)
+            }
+            db.evenings[night.id] = Evening(id: night.id, title: night.title, person: night.person,
+                                            date: night.date, stopIds: stopIds)
+            db.eveningBucket[night.id] = night.bucket
+            var tags: [NightTag] = []
+            if night.tagsSam { tags.append(NightTag(friend: sam, stopId: nil)) }
+            if night.tagsJordan { tags.append(NightTag(friend: jordan, stopId: nil)) }
+            if !tags.isEmpty { db.nightTags[night.id] = tags }
+        }
+        db.eveningRank = order.filter { db.evenings[$0] != nil }
+        return db
+    }
+
+    static var rileyFixture: ProfileFixture {
+        var photos: [String: [String]] = [:]
+        var social: [String: NightSocialCounts] = [:]
+        for night in rileyNights {
+            photos[night.id] = night.photos.compactMap { ProfileShots.photos[$0] }
+            social[night.id] = NightSocialCounts(likes: night.likes, comments: night.comments)
+        }
+        return ProfileFixture(
+            displayName: "Riley Park", username: "rileypark", bio: "Tacos, jazz, and one more stop.",
+            badges: [
+                BadgeProgress(kind: .explorer, value: 22, tier: .gold, nextThreshold: 40),
+                BadgeProgress(kind: .regular, value: 18, tier: .silver, nextThreshold: 40),
+                BadgeProgress(kind: .critic, value: 61, tier: .silver, nextThreshold: 75),
+                BadgeProgress(kind: .bigNight, value: 5, tier: .silver, nextThreshold: 10),
+                BadgeProgress(kind: .onARoll, value: 5, tier: .silver, nextThreshold: 10),
+            ],
+            followingCount: 6, photosByNight: photos, social: social,
+            nightCount: 24, spotCount: 61, currentStreak: 5)
+    }
+
+    static let danaFixture = ProfileFixture(displayName: "Dana Kim", username: "danakim",
+                                            followingCount: 0, showsGetStarted: true)
+
+    // MARK: Friends
+
+    private static func profile(_ id: String, _ username: String, _ name: String, bio: String? = nil,
+                                tags: [String] = [], isPrivate: Bool = false, following: Bool) -> SBFriendProfile {
+        let json: [String: Any] = [
+            "id": id, "username": username, "display_name": name, "bio": bio.map { $0 as Any } ?? NSNull(),
+            "taste_tags": tags, "is_private": isPrivate, "i_follow": following,
+            "i_requested": false, "requested_me": false,
+        ]
+        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
+        return try! JSONDecoder().decode(SBFriendProfile.self, from: data)
+    }
+
+    private static func serverNight(_ id: String, owner: String, title: String, person: String, date: String,
+                                    score: Double, stops: [(String, String, String, Int?, Bool, String?)],
+                                    photos: [String] = [], tagsRiley: Bool = false) -> SBNight {
+        var json: [String: Any] = [
+            "id": id, "user_id": owner, "title": title, "person": person, "date": date, "score": score,
+            "created_at": "\(date)T23:00:00Z",
+            "users": ["username": "samokafor", "avatar_url": NSNull()],
+            "stops": stops.enumerated().map { (i, s) -> [String: Any] in
+                var row: [String: Any] = ["id": "\(id)-s\(i)", "name": s.0, "category": s.1, "area": s.2,
+                                          "highlight": s.4, "sort_order": i]
+                if let time = s.3 { row["time_minutes"] = time }
+                if let bucket = s.5 { row["bucket"] = bucket }
+                return row
+            },
+            "night_photos": photos.compactMap { ProfileShots.photos[$0] }.map { ["url": $0] },
+        ]
+        if tagsRiley {
+            json["night_tags"] = [["tagged_user_id": rileyId, "tagged": ["username": "rileypark", "avatar_url": NSNull()]]]
+        }
+        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
+        return try! JSONDecoder().decode(SBNight.self, from: data)
+    }
+
+    static var samFixture: FriendProfileFixture {
+        var nights: [SBNight] = [
+            serverNight("0de00000-0000-4000-8000-00000000d001", owner: samId, title: "Ade's 30th on the roof",
+                        person: "Ade, Kemi +4", date: "2026-11-14", score: 9.6,
+                        stops: [("Westlight", "Drinks", "Williamsburg", 19 * 60, true, "loved"),
+                                ("Lilia", "Dinner", "Williamsburg", nil, false, "loved"),
+                                ("Black Flamingo", "Club", "Williamsburg", nil, false, "loved")],
+                        photos: ["roof", "neon", "karaoke"]),
+            serverNight("0de00000-0000-4000-8000-00000000d002", owner: samId, title: "Karaoke for Kemi",
+                        person: "you, Kemi", date: "2026-12-05", score: 9.2,
+                        stops: [("Nom Wah", "Dinner", "Chinatown", 20 * 60, false, "loved"),
+                                ("Insa", "Club", "Gowanus", nil, true, "loved")],
+                        photos: ["karaoke", "neon"], tagsRiley: true),
+            serverNight("0de00000-0000-4000-8000-00000000d003", owner: samId, title: "Tacos and a long walk",
+                        person: "Riley", date: "2026-12-06", score: 9.0,
+                        stops: [("Los Tacos No. 1", "Dinner", "Chelsea Market", 20 * 60, false, "loved"),
+                                ("Dante", "Drinks", "West Village", nil, true, "loved"),
+                                ("Lucien", "Dinner", "East Village", nil, false, "fine")],
+                        photos: ["tacos", "dante"]),
+            serverNight("0de00000-0000-4000-8000-00000000d004", owner: samId, title: "Smalls, then pizza",
+                        person: "", date: "2026-10-17", score: 8.4,
+                        stops: [("Smalls", "Activity", "West Village", 21 * 60, true, "loved"),
+                                ("Joe's Pizza", "Dinner", "Greenwich Village", nil, false, "fine")],
+                        photos: ["neon"]),
+        ]
+        for i in 5...12 {
+            nights.append(serverNight(String(format: "0de00000-0000-4000-8000-00000000d%03d", i), owner: samId,
+                                      title: "Night out \(i)", person: "", date: String(format: "2026-0%d-1%d", 1 + i % 8, i % 9),
+                                      score: 8.2 - Double(i) * 0.3,
+                                      stops: [("Spot \(i)", "Drinks", "Brooklyn", 21 * 60, false, nil)]))
+        }
+        return FriendProfileFixture(profile: profile(samId, "samokafor", "Sam Okafor", following: true), nights: nights)
+    }
+
+    static let jordanFixture = FriendProfileFixture(profile: profile(
+        jordanId, "jordan_r", "Jordan Reyes-Castillo",
+        bio: "Natural wine, late dinners, and any karaoke bar that stays open past two.",
+        tags: ["Wine bars", "Karaoke", "Late dinners"], isPrivate: true, following: false))
+
+    static let leeFixture = FriendProfileFixture(profile: profile(leeId, "leetran", "Lee Tran", following: true))
+}
+
+/// One profile screenshot screen. `ScreenshotHarness` opens it for any `profile-` name.
+struct ProfileShotScreen: View {
+    let name: String
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model = AppModel()
+    @State private var tab: ProfileTab = .nights
+    @State private var scroll: ProfileScrollRequest? = nil
+    @State private var headerSheet: ProfileHeaderSheet? = nil
+    @State private var showFriend = false
+
+    private var isFriend: Bool { name.contains("friend") }
+    private var isDana: Bool { name == "profile-empty-own" }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HeaderView(tab: .profile)
+                ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
+                            headerSheet: $headerSheet,
+                            fixture: isDana ? ProfileShots.danaFixture : ProfileShots.rileyFixture)
+                    .id(isDana)
+                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+            }
+        }
+        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
+        .sheet(isPresented: $showFriend) {
+            NavigationStack {
+                FriendProfileView(ref: friendRef, fixture: friendFixture)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { showFriend = false }.foregroundColor(Theme.accent)
+                        }
+                    }
+            }
+        }
+        .onAppear {
+            let db = isDana ? emptyDatabase() : ProfileShots.rileyDatabase
+            model.db = db
+            MyNightsSnapshot.shared.db = db
+            MyNightsSnapshot.shared.userId = ProfileShots.rileyId
+            MyNightsSnapshot.shared.initial = "R"
+            switch name {
+            case "profile-own-spots": tab = .spots
+            case "profile-own-stats": tab = .stats
+            case "profile-own-scrolled":
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    scroll = ProfileScrollRequest(id: 1, target: .night("n5"))
+                }
+            default: break
+            }
+            if isFriend {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
+            }
+        }
+    }
+
+    private var friendRef: FriendRef {
+        switch name {
+        case "profile-friend-private": return FriendRef(id: ProfileShots.jordanId, username: "jordan_r")
+        case "profile-empty-friend": return FriendRef(id: ProfileShots.leeId, username: "leetran")
+        default: return FriendRef(id: ProfileShots.samId, username: "samokafor")
+        }
+    }
+
+    private var friendFixture: FriendProfileFixture {
+        switch name {
+        case "profile-friend-private": return ProfileShots.jordanFixture
+        case "profile-empty-friend": return ProfileShots.leeFixture
+        default: return ProfileShots.samFixture
+        }
+    }
+}
+#endif

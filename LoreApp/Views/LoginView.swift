@@ -20,6 +20,17 @@ struct LoginView: View {
     /// "you@example." / "com").
     static let emailPlaceholder = "you@email.com"
 
+    /// Password AutoFill (BB-43). The email is the account's user name, so iOS fills it with the
+    /// saved password, and saves the email (not the Lore username) with a new account's password.
+    static let emailInput = AppFieldInput.email.withContentType(.username)
+    /// Sign-up's Lore username is a public handle, not what you log in with. Tagged `.nickname`
+    /// so AutoFill never takes it for the login's user name and saves it with the password.
+    static let usernameInput = AppFieldInput.username.withContentType(.nickname)
+    /// Log in fills the saved password; sign up gets a new one (and iOS's strong password offer).
+    static func passwordContentType(_ mode: Mode) -> UITextContentType {
+        mode == .signIn ? .password : .newPassword
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -36,7 +47,7 @@ struct LoginView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
                         AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
-                                     input: .email)
+                                     input: LoginView.emailInput)
                     }.padding(.bottom, 14)
 
                     if mode == .signUp {
@@ -52,7 +63,8 @@ struct LoginView: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username, singleLine: true, input: .username)
+                            AppTextField(placeholder: "yourname", text: $username, singleLine: true,
+                                         input: LoginView.usernameInput)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -65,6 +77,7 @@ struct LoginView: View {
                         FieldLabel(label: "Password")
                         // Same box, outline and text size as the email field above it.
                         SecureField("", text: $password)
+                            .textContentType(LoginView.passwordContentType(mode))
                             // The field has no title of its own, so VoiceOver read it with no name.
                             .accessibilityLabel("Password")
                             .modifier(AppFieldBox())

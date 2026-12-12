@@ -191,20 +191,40 @@ struct ShareCardEditor: View {
     /// Space between the card's photo slots.
     static let slotGap: CGFloat = 8
 
+    /// How many frames sit side by side. Each picked photo has two arrow buttons under it that
+    /// grow with the text size, so at accessibility sizes four across would be wider than the
+    /// screen and the whole picker ran off both edges. There they sit two across instead.
+    static func slotColumns(at size: DynamicTypeSize) -> Int {
+        size.isAccessibilitySize ? 2 : 4
+    }
+
+    /// The frame numbers (0-based) in each row, in collage order.
+    static func slotRows(cap: Int, at size: DynamicTypeSize) -> [[Int]] {
+        let columns = max(1, slotColumns(at: size))
+        return stride(from: 0, to: cap, by: columns).map { start in
+            Array(start..<min(start + columns, cap))
+        }
+    }
+
     /// The card's frames in collage order. The arrows move a photo one frame; x takes it off.
     private var cardSlots: some View {
-        HStack(alignment: .top, spacing: Self.slotGap) {
-            ForEach(0..<picks.cap, id: \.self) { i in
-                if i < picks.ids.count {
-                    pickedSlot(picks.ids[i], at: i)
-                } else {
-                    emptySlot(i)
+        VStack(alignment: .leading, spacing: Self.slotGap) {
+            ForEach(Self.slotRows(cap: picks.cap, at: typeSize), id: \.self) { row in
+                HStack(alignment: .top, spacing: Self.slotGap) {
+                    ForEach(row, id: \.self) { i in
+                        if i < picks.ids.count {
+                            pickedSlot(picks.ids[i], at: i)
+                        } else {
+                            emptySlot(i)
+                        }
+                    }
                 }
+                // Take the height the slots need (photo, arrows, spacing) at any text size, so
+                // their bottoms are never cut by the container.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        // Take the height the slots need (photo, arrows, spacing) at any text size, so their
-        // bottoms are never cut by the container.
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
         .padding(.bottom, 4)
     }
 

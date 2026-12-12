@@ -248,22 +248,45 @@ struct UnfollowPrompt: Identifiable, Equatable {
     var id: String { userId }
 }
 
+/// The confirmation's words. The system dialog cuts a long title to "Ale…" at accessibility
+/// sizes, so there the title is just "Unfollow?" and the message, which wraps, carries the name.
+func unfollowDialogText(username: String, isPrivate: Bool?, accessibility: Bool)
+    -> (title: String, message: String) {
+    let question = username.isEmpty ? "Unfollow?" : "Unfollow @\(username)?"
+    let detail = unfollowConfirmMessage(isPrivate: isPrivate)
+    guard accessibility, !username.isEmpty else { return (question, detail) }
+    return ("Unfollow?", "\(question) \(detail)")
+}
+
+private struct UnfollowConfirmation: ViewModifier {
+    @Binding var prompt: UnfollowPrompt?
+    let onConfirm: (UnfollowPrompt) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        let big = typeSize.isAccessibilitySize
+        let title = prompt.map {
+            unfollowDialogText(username: $0.username, isPrivate: $0.isPrivate, accessibility: big).title
+        } ?? "Unfollow?"
+        return content.confirmationDialog(title,
+                                          isPresented: Binding(get: { prompt != nil },
+                                                               set: { if !$0 { prompt = nil } }),
+                                          titleVisibility: .visible,
+                                          presenting: prompt) { shown in
+            Button("Unfollow", role: .destructive) { onConfirm(shown) }
+        } message: { shown in
+            Text(unfollowDialogText(username: shown.username, isPrivate: shown.isPrivate,
+                                    accessibility: big).message)
+        }
+    }
+}
+
 extension View {
     /// The "Unfollow @name?" confirmation a profile page shows for a private account. Every
     /// Following pill uses it, so the question reads the same wherever it is asked.
     func unfollowConfirmation(_ prompt: Binding<UnfollowPrompt?>,
                               onConfirm: @escaping (UnfollowPrompt) -> Void) -> some View {
-        let title = prompt.wrappedValue.map { $0.username.isEmpty ? "Unfollow?" : "Unfollow @\($0.username)?" }
-            ?? "Unfollow?"
-        return confirmationDialog(title,
-                                  isPresented: Binding(get: { prompt.wrappedValue != nil },
-                                                       set: { if !$0 { prompt.wrappedValue = nil } }),
-                                  titleVisibility: .visible,
-                                  presenting: prompt.wrappedValue) { shown in
-            Button("Unfollow", role: .destructive) { onConfirm(shown) }
-        } message: { shown in
-            Text(unfollowConfirmMessage(isPrivate: shown.isPrivate))
-        }
+        modifier(UnfollowConfirmation(prompt: prompt, onConfirm: onConfirm))
     }
 }
 

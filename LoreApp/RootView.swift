@@ -718,6 +718,12 @@ struct RootView: View {
                         prefill: addPrefill)
                 .onAppear { addFlowOnScreen = true }
         }
+        #if DEBUG
+        // PR screenshots only: opens New night out as "+" does.
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.openNewNightNotification)) { _ in
+            showAddFlow = true
+        }
+        #endif
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
             scheduleAlwaysAsk()

@@ -401,7 +401,11 @@ struct FollowRequestRow<Actions: View>: View {
                         Text(name)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
-                        WrappingText("@\(user.username) · \(timeAgo(request.createdAt))")
+                        // The handle wraps on its own; the time sits on its own line, so "· 2h"
+                        // never trails a broken handle.
+                        WrappingText("@\(user.username)")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        Text(timeAgo(request.createdAt))
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     } else {
                         Text(name)

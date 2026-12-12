@@ -113,6 +113,19 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertNil(RankedCopies.copy(of: "source-1"))
     }
 
+    /// New night out's draft (a half-logged night, with its photos) is this account's too.
+    func testLogOutDeletesTheNewNightDraft() {
+        var flow = FlowState()
+        flow.title = "Last account's half-logged night"
+        XCTAssertTrue(LogDraftStore.shared.save(flow))
+        addTeardownBlock { @MainActor in LogDraftStore.shared.clear() }
+        XCTAssertTrue(LogDraftStore.shared.hasDraft)
+
+        AuthModel().logOut()
+
+        XCTAssertFalse(LogDraftStore.shared.hasDraft)
+    }
+
     /// An upload pass that was already past its sign-in check when the queue was cleared sends
     /// nothing more: no photo row for the last account, possibly with the next account's session.
     func testRunningPassSendsNothingAfterTheQueueIsCleared() async {

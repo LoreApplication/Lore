@@ -647,6 +647,30 @@ struct StepHeader: View {
     }
 }
 
+extension View {
+    /// At least 44 x 44pt (Apple's minimum tap target) at every text size, with the whole frame
+    /// taking the tap, not just the glyphs. For text-only buttons. `alignment` places a short
+    /// label inside the wider frame (`.trailing` keeps it on a card's trailing edge).
+    func minTapTarget(alignment: Alignment = .center) -> some View {
+        frame(minWidth: 44, minHeight: 44, alignment: alignment).contentShape(Rectangle())
+    }
+}
+
+/// An accent text link: "Find a friend", "You were there. Rank it too →", "Compare with friends".
+/// Its tap area is at least 44pt tall (`minTapTarget`); the text wraps at large sizes.
+struct TextLinkButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .minTapTarget()
+        }
+    }
+}
+
 /// Minimal flow-layout wrapper for chip rows. Each chip is offered at most the row's width,
 /// so a long name truncates inside the row instead of running off-screen. The row-breaking
 /// math is `chipRowLayout` in LoreCore (tested there).

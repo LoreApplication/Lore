@@ -180,11 +180,7 @@ struct NightRecapView: View {
         VStack(spacing: 10) {
             PrimaryButton(title: "Share this night") { showShareCard = true }
             if compareSourceId != nil {
-                Button(action: { showCompare = true }) {
-                    Text("Compare with friends")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.accent)
-                }
+                TextLinkButton(title: "Compare with friends") { showCompare = true }
             }
             Button(action: { showEdit = true }) {
                 Text("Edit night")

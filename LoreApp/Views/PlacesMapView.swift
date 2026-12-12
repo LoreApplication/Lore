@@ -296,44 +296,78 @@ struct PlaceCallout: View {
         return "\(owner)\(night.title) · \(formatDateLabel(night.date))"
     }
 
+    /// At accessibility sizes the pin icon, the score and the chevron leave the name a sliver of
+    /// the card, so a long name broke mid-word (Bar / Pisellin / o). There the icon and score go
+    /// on a row of their own and the text gets the full width, so it wraps between words.
+    static func stacksText(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private var icon: some View {
+        Image(systemName: pin.category.icon)
+            .scaledFont(size: 15)
+            .foregroundColor(Theme.onPin)
+            .frame(width: iconCircle, height: iconCircle)
+            .background(pinColor(forScore: pin.bestScore))
+            .clipShape(Circle())
+    }
+
+    private var scoreBlock: some View {
+        VStack(spacing: 0) {
+            Text(scoreText(pin.bestScore))
+                .scaledFont(size: 20, weight: .semibold, design: .serif)
+                .foregroundColor(pinColor(forScore: pin.bestScore))
+            Text(pin.bestScore == nil ? "no score" : "best")
+                .scaledFont(size: 10.5)
+                .foregroundColor(Theme.textSecondary)
+        }
+        .fixedSize()
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .scaledFont(size: 12, weight: .semibold)
+            .foregroundColor(Theme.textSecondary)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(pin.name)
+                .scaledFont(size: 17, weight: .semibold, design: .serif)
+                .foregroundColor(Theme.text)
+                .lineLimit(Self.lineLimit(at: typeSize))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(pin.visits == 1 ? "1 visit" : "\(pin.visits) visits")
+                .scaledFont(size: 12.5, weight: .semibold)
+                .foregroundColor(Theme.text)
+            Text(nightLine)
+                .scaledFont(size: 11.5)
+                .foregroundColor(Theme.textSecondary)
+                .lineLimit(Self.lineLimit(at: typeSize))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     var body: some View {
-        let color = pinColor(forScore: pin.bestScore)
         Button(action: onOpen) {
-            HStack(spacing: 12) {
-                Image(systemName: pin.category.icon)
-                    .scaledFont(size: 15)
-                    .foregroundColor(Theme.onPin)
-                    .frame(width: iconCircle, height: iconCircle)
-                    .background(color)
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(pin.name)
-                        .scaledFont(size: 17, weight: .semibold, design: .serif)
-                        .foregroundColor(Theme.text)
-                        .lineLimit(Self.lineLimit(at: typeSize))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(pin.visits == 1 ? "1 visit" : "\(pin.visits) visits")
-                        .scaledFont(size: 12.5, weight: .semibold)
-                        .foregroundColor(Theme.text)
-                    Text(nightLine)
-                        .scaledFont(size: 11.5)
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(Self.lineLimit(at: typeSize))
-                        .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if Self.stacksText(at: typeSize) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            icon
+                            Spacer(minLength: 0)
+                            scoreBlock
+                            chevron
+                        }
+                        details.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        icon
+                        details
+                        Spacer(minLength: 0)
+                        scoreBlock
+                        chevron
+                    }
                 }
-                Spacer(minLength: 0)
-                VStack(spacing: 0) {
-                    Text(scoreText(pin.bestScore))
-                        .scaledFont(size: 20, weight: .semibold, design: .serif)
-                        .foregroundColor(color)
-                    Text(pin.bestScore == nil ? "no score" : "best")
-                        .scaledFont(size: 10.5)
-                        .foregroundColor(Theme.textSecondary)
-                }
-                .fixedSize()
-                Image(systemName: "chevron.right")
-                    .scaledFont(size: 12, weight: .semibold)
-                    .foregroundColor(Theme.textSecondary)
             }
             .padding(14)
             .background(Theme.surface)

@@ -394,9 +394,13 @@ public func contactNameLookup(matches: Int) -> ContactNameLookup {
     matches == 0 ? .noMatch : (matches == 1 ? .one : .several)
 }
 
-/// A number as the app shows it: formatted when it is a US or E.164 number, else as written.
+/// A number as the app shows it: formatted when it is only digits and phone punctuation, else
+/// as written ("ext 12").
 public func displayPhone(_ raw: String) -> String {
-    PhoneNumber.e164(raw) == nil ? whoSpaced(raw) : PhoneNumber.formatted(raw)
+    let phoneChars = CharacterSet(charactersIn: "0123456789+()-. \u{00A0}\u{2011}\u{2012}\u{2013}\u{200E}\u{200F}\u{202A}\u{202C}\u{2060}")
+    let digits = raw.filter { $0.isASCII && $0.isNumber }
+    guard !digits.isEmpty, raw.unicodeScalars.allSatisfy({ phoneChars.contains($0) }) else { return whoSpaced(raw) }
+    return PhoneNumber.formatted(raw)
 }
 
 /// The confirm line for one address-book match: "Jordan Lee · (555) 123-4567 — use this?".

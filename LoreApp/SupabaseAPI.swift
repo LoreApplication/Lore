@@ -2496,6 +2496,10 @@ final class SupabaseAPI {
         }
 
         if !plan.deleteIds.isEmpty {
+            // BB-36: read the removed stops' photos while their rows still name the stop. Once
+            // the stop is deleted, stop_id is cleared (ON DELETE SET NULL) or the row is gone
+            // (ON DELETE CASCADE, 20261212170000_night_photos_stop_delete.sql).
+            let removedPhotos = await photoURLs(ofStops: plan.deleteIds, nightId: nightId)
             do {
                 _ = try await call("/rest/v1/stops", method: "DELETE", params: [
                     "night_id": "eq.\(nightId)",
@@ -2503,6 +2507,92 @@ final class SupabaseAPI {
                 ])
             } catch {
                 throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
+            }
+            await deleteFiles(ofRemovedStops: plan.deleteIds, urls: removedPhotos, nightId: nightId)
+        }
+    }
+
+    // MARK: Removed stops' photos (BB-36)
+
+    /// The `night_photos` urls tied to these stops of this night. Best effort: an error (no
+    /// connection, or 42703 before the stop_id column exists) is logged and gives no urls, so the
+    /// save goes on and no file is touched.
+    private func photoURLs(ofStops stopIds: [String], nightId: String) async -> [String] {
+        var urls: [String] = []
+        for chunk in chunked(stopIds) {
+            do {
+                let data = try await call("/rest/v1/night_photos", params: [
+                    "night_id": "eq.\(nightId)",
+                    "stop_id": "in.(\(chunk.joined(separator: ",")))",
+                    "select": "url"
+                ])
+                urls += try decode([SBPhotoRow].self, data).map { $0.url }
+            } catch {
+                ErrorReporter.shared.report(error, source: "editNight.removedStopPhotos.read")
+                return []
+            }
+        }
+        return urls
+    }
+
+    /// The Storage objects a save may delete for stops it removed: only
+    /// `<uid>/<nightId>/<stopId>/<file>` for one of `stopIds`, in the signed-in user's own folder.
+    /// That is where `uploadStopPhoto` puts stop photos, and the first folder is the one the
+    /// night-photos Storage delete policies check against `auth.uid()`. Night-level photos
+    /// (`<uid>/<nightId>/<file>`), other people's folders and urls outside the bucket are never
+    /// returned.
+    func removedStopPhotoPaths(urls: [String], uid: String, nightId: String, stopIds: [String]) -> [String] {
+        let owner = uid.lowercased()
+        let night = nightId.lowercased()
+        let stops = Set(stopIds.map { $0.lowercased() })
+        var seen = Set<String>()
+        var out: [String] = []
+        for url in urls {
+            guard let path = nightPhotoPath(url) else { continue }
+            let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 4,
+                  parts[0] == owner,
+                  parts[1].lowercased() == night,
+                  stops.contains(parts[2].lowercased()),
+                  !parts[3].isEmpty, parts[3] != ".", parts[3] != "..",
+                  seen.insert(path).inserted else { continue }
+            out.append(path)
+        }
+        return out
+    }
+
+    /// After the stops are deleted: removes their photo files from Storage, but only files whose
+    /// `night_photos` row is gone too. Before the cascade migration the rows stay (their stop_id
+    /// is set to null and the app has no delete on that table); deleting their files then would
+    /// leave broken photos on the night, so those are kept and the case is logged. Never throws:
+    /// the stops are already saved, and a failure here is logged and doesn't fail the save.
+    private func deleteFiles(ofRemovedStops stopIds: [String], urls: [String], nightId: String) async {
+        guard !urls.isEmpty, let uid = userId else { return }
+        let left: Set<String>
+        do {
+            let data = try await call("/rest/v1/night_photos", params: [
+                "night_id": "eq.\(nightId)",
+                "select": "url"
+            ])
+            left = Set(try decode([SBPhotoRow].self, data).map { $0.url })
+        } catch {
+            ErrorReporter.shared.report(error, source: "editNight.removedStopPhotos.check")
+            return
+        }
+        let gone = urls.filter { !left.contains($0) }
+        if gone.count < urls.count {
+            ErrorReporter.shared.report(
+                message: "Removed stops' photo rows are still on the night (night_photos stop_id cascade not applied); their files were kept.",
+                source: "editNight.removedStopPhotos.rowsKept")
+        }
+        let paths = removedStopPhotoPaths(urls: gone, uid: uid, nightId: nightId, stopIds: stopIds)
+        for names in chunked(paths, size: 100) {
+            do {
+                // "prefixes" are whole object names here, as in deleteAccount.
+                _ = try await call("/storage/v1/object/\(nightPhotoBucket)", method: "DELETE",
+                                   body: ["prefixes": names])
+            } catch {
+                ErrorReporter.shared.report(error, source: "editNight.removedStopPhotos.files")
             }
         }
     }

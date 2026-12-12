@@ -40,7 +40,8 @@ struct WantToTryDraft {
 /// What happened when a draft was saved.
 enum WantToTrySaveResult {
     case added(SBWantToTry)
-    /// An open row with the same normalized name was already there; nothing was inserted.
+    /// An open row for the same thing was already there (the same night, or a place
+    /// with the same normalized name); nothing was inserted.
     case alreadyOpen(SBWantToTry)
     case failed(String)
 }

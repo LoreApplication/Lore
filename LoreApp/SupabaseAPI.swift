@@ -744,6 +744,47 @@ func normalizedPlaceName(_ name: String) -> String {
     name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
+/// A save's night id as it is sent: trimmed, and nil when empty, so a blank id
+/// saves a place rather than a night.
+func wantToTryNightId(_ id: String?) -> String? {
+    guard let t = id?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+    return t
+}
+
+/// The open row that a new save duplicates, if any (BB-31). A saved night matches
+/// only a row for the same night (`sourceNightId`), whatever either title says. A
+/// place matches only a place row (no `sourceNightId`) with the same normalized
+/// name. So two different nights both titled "Date night", or a place and a night
+/// that share a name, are separate rows. This mirrors the database's two unique
+/// indexes from 20261211210000_want_to_do_dedupe.sql.
+func wantToTryDuplicate(placeName: String, sourceNightId: String?,
+                        in open: [SBWantToTry]) -> SBWantToTry? {
+    if let night = wantToTryNightId(sourceNightId) {
+        return open.first { $0.sourceNightId == night }
+    }
+    let key = normalizedPlaceName(placeName)
+    return open.first { $0.sourceNightId == nil && normalizedPlaceName($0.placeName) == key }
+}
+
+/// The open rows that logged stops tick off: place rows only (a saved night is
+/// never done because a stop shares its title), with the same normalized name and,
+/// when both sides carry a place id, the same id.
+func wantToTryRowsDone(by stops: [(name: String, placeId: String?)],
+                       in open: [SBWantToTry]) -> [SBWantToTry] {
+    let logged = stops.map { (key: normalizedPlaceName($0.name), placeId: $0.placeId) }
+        .filter { !$0.key.isEmpty }
+    guard !logged.isEmpty else { return [] }
+    return open.filter { row in
+        guard row.sourceNightId == nil, row.doneAt == nil else { return false }
+        let key = normalizedPlaceName(row.placeName)
+        return logged.contains { stop in
+            guard stop.key == key else { return false }
+            if let a = row.placeId, let b = stop.placeId { return a == b }
+            return true
+        }
+    }
+}
+
 /// How to read the JSON body of `username_is_available`.
 /// Only a JSON boolean is an answer. A missing function or any other body must not
 /// be reported as "already taken", or every name looks taken and sign-up never proceeds.
@@ -2345,16 +2386,18 @@ final class SupabaseAPI {
     }
 
     /// Adds a row for the signed-in user. `user_id` always comes from this session,
-    /// never from a feed post's author. If an open row already has the same
-    /// normalized name, nothing is inserted and that row comes back with
-    /// `created == false`. A name that only matches done rows gets a new open row.
+    /// never from a feed post's author. If an open row is already the same thing
+    /// (`wantToTryDuplicate`: the same night for a night, the same normalized name
+    /// for a place), nothing is inserted and that row comes back with
+    /// `created == false`. Something that only matches done rows gets a new open row.
     func addWantToTry(placeName: String, placeId: String? = nil, lat: Double? = nil, lng: Double? = nil,
                      note: String? = nil, sourceNightId: String? = nil) async throws -> (row: SBWantToTry, created: Bool) {
         guard let uid = userId else { throw Err.api("Sign in to save places.") }
         let name = placeName.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard !name.isEmpty else { throw Err.api("Add a place name first.") }
-        let key = normalizedPlaceName(name)
-        if let existing = try await openWantToTry(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
+        let nightId = wantToTryNightId(sourceNightId)
+        let openBefore = try await openWantToTry(uid: uid)
+        if let existing = wantToTryDuplicate(placeName: name, sourceNightId: nightId, in: openBefore) {
             return (existing, false)
         }
         var body: [String: Any] = ["user_id": uid, "place_name": name]
@@ -2362,17 +2405,24 @@ final class SupabaseAPI {
         if let la = lat { body["lat"] = la }
         if let ln = lng { body["lng"] = ln }
         if let n = note?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty { body["note"] = n }
-        if let s = sourceNightId { body["source_night_id"] = s }
+        if let s = nightId { body["source_night_id"] = s }
         let data: Data
         do {
             data = try await call("/rest/v1/want_to_do", method: "POST", body: body,
                                   prefer: "return=representation")
         } catch {
-            // Two saves of the same name can both pass the check above. The
-            // migration's unique index on open names rejects the second insert,
-            // so hand back the row that won. Any other failure is still thrown.
-            if let existing = try? await openWantToTry(uid: uid).first(where: { normalizedPlaceName($0.placeName) == key }) {
+            // Two saves of the same thing can both pass the check above. A unique
+            // index rejects the second insert, so hand back the row that won.
+            guard let open = try? await openWantToTry(uid: uid) else { throw error }
+            if let existing = wantToTryDuplicate(placeName: name, sourceNightId: nightId, in: open) {
                 return (existing, false)
+            }
+            // Until 20261211210000_want_to_do_dedupe.sql is applied, the old index
+            // allows one open row per name, night or place. Say so rather than
+            // handing back a different night or place as if it were this one.
+            if (error as? Err)?.isUniqueViolation == true,
+               open.contains(where: { normalizedPlaceName($0.placeName) == normalizedPlaceName(name) }) {
+                throw Err.api("Something called \u{201C}\(name)\u{201D} is already on your list. Tick it off or remove it, then save this one.")
             }
             throw error
         }
@@ -2403,25 +2453,19 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"])
     }
 
-    /// Marks the signed-in user's open rows done when a logged stop matches:
-    /// same normalized name and, when both sides carry a place id, the same id.
+    /// Marks the signed-in user's open place rows done when a logged stop matches
+    /// (`wantToTryRowsDone`). Saved nights (rows with `source_night_id`) are never
+    /// ticked off by a stop that shares their title.
     func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {
         guard let uid = userId else { return }
-        let logged = stops.map { (key: normalizedPlaceName($0.name), placeId: $0.placeId) }
-            .filter { !$0.key.isEmpty }
-        guard !logged.isEmpty else { return }
-        let hits = try await openWantToTry(uid: uid).filter { row in
-            let key = normalizedPlaceName(row.placeName)
-            return logged.contains { stop in
-                guard stop.key == key else { return false }
-                if let a = row.placeId, let b = stop.placeId { return a == b }
-                return true
-            }
-        }
+        guard stops.contains(where: { !normalizedPlaceName($0.name).isEmpty }) else { return }
+        let open = try await openWantToTry(uid: uid)
+        let hits = wantToTryRowsDone(by: stops, in: open)
         guard !hits.isEmpty else { return }
         let ids = hits.map { $0.id }.joined(separator: ",")
         _ = try await call("/rest/v1/want_to_do", method: "PATCH",
-                           params: ["id": "in.(\(ids))", "user_id": "eq.\(uid)", "done_at": "is.null"],
+                           params: ["id": "in.(\(ids))", "user_id": "eq.\(uid)", "done_at": "is.null",
+                                    "source_night_id": "is.null"],
                            body: ["done_at": ISO8601DateFormatter().string(from: Date())],
                            prefer: "return=minimal")
     }

@@ -58,6 +58,8 @@ final class FakeEngagementService: EngagementService {
 /// The engagement screens for PR screenshots, opened with `-LoreShotScreen <name>` (add `-dark` for
 /// dark mode). Made-up people and places, fake services, no session and no network.
 ///
+/// - `engage-feed-core`: what ships with every addition off: the feed in relevance order with
+///   People you might know (reasons, See all) above the nights, as today.
 /// - `engage-feed`: the feed with the friends-went-out card, a trend card after the first night,
 ///   People you might know after the second, and a second place card further down.
 /// - `engage-were-you-out`: "Were you out?" at the top of the feed.
@@ -66,7 +68,7 @@ final class FakeEngagementService: EngagementService {
 /// - `engage-trends`, `engage-trends-off`: Settings → Anonymous trends, and its off sheet.
 /// - `engage-last-night`: what the friends-went-out card opens.
 enum EngagementShots {
-    static let screens = ["engage-feed", "engage-were-you-out", "engage-stayed-in", "engage-stayed-in-done",
+    static let screens = ["engage-feed-core", "engage-feed", "engage-were-you-out", "engage-stayed-in", "engage-stayed-in-done",
                           "engage-suggested", "engage-suggested-all", "engage-trends", "engage-trends-off",
                           "engage-last-night"]
 
@@ -144,6 +146,7 @@ struct EngagementShotScreen: View {
 
     @ViewBuilder private var content: some View {
         switch base {
+        case "engage-feed-core": coreFeed
         case "engage-feed": feed(wereYouOut: false)
         case "engage-were-you-out": feed(wereYouOut: true)
         case "engage-stayed-in":
@@ -176,6 +179,23 @@ struct EngagementShotScreen: View {
         default:
             EmptyView()
         }
+    }
+
+    /// The feed with every addition off (`FeatureFlags.shipped`): suggestions above the nights.
+    private var coreFeed: some View {
+        let suggestions = EngagementShots.suggestions
+        return ScrollView {
+            VStack(spacing: Theme.spaceMD) {
+                SuggestedRow(suggested: suggestions.people, following: $following,
+                             reasons: suggestions.reasons, onSeeAll: {})
+                ForEach(EngagementShots.posts) { p in
+                    FeedPostCard(post: .constant(p), showScore: true)
+                }
+            }
+            .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .friendProfileHost()
     }
 
     /// The feed as FeedView lays it out (`feedLayout`), with the cards it uses.

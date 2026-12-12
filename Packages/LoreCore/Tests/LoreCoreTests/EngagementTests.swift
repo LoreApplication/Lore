@@ -374,3 +374,15 @@ final class EngagementTests: XCTestCase {
         XCTAssertEqual(SuggestionTier(server: "out_together", mutualCount: 0), .outTogether)
     }
 }
+
+/// The engagement additions ship off.
+final class FeatureFlagsTests: XCTestCase {
+    func testAdditionsShipOff() {
+        let f = FeatureFlags.shipped
+        XCTAssertFalse(f.hintCards)
+        XCTAssertFalse(f.wereYouOut)
+        XCTAssertFalse(f.stayedIn)
+        XCTAssertFalse(f.anonymousTrends)
+        XCTAssertNotEqual(FeatureFlags.allOn, .shipped)
+    }
+}

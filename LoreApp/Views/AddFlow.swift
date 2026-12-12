@@ -164,7 +164,8 @@ struct LogNightView: View {
                 }
 
                 // Nothing entered yet: a quiet way to say you stayed in instead.
-                if flow.stops.isEmpty && flow.title.isEmpty && flow.taggedFromNightId == nil {
+                if FeatureFlags.current.stayedIn, flow.stops.isEmpty, flow.title.isEmpty,
+                   flow.taggedFromNightId == nil {
                     StayedInLastNightLink()
                 }
             }

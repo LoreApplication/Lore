@@ -66,8 +66,12 @@ struct FeedView: View {
 
     var body: some View {
         // Where the hint cards and People you might know go among the nights (`feedLayout`).
-        let inline = showsFirstRun ? [] : inlineHints
-        let layout = feedLayout(nightCount: posts.count, inlineHints: inline.count, hasLead: hasLead)
+        let flags = FeatureFlags.current
+        let inline = showsFirstRun || !flags.hintCards ? [] : inlineHints
+        // With the hint cards off, People you might know stays above the nights, as before.
+        let layout = flags.hintCards
+            ? feedLayout(nightCount: posts.count, inlineHints: inline.count, hasLead: hasLead)
+            : FeedLayout()
         VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
@@ -505,13 +509,15 @@ extension FeedView {
     }
 
     @ViewBuilder fileprivate var leadCard: some View {
-        if let info = wereYouOut {
+        if !FeatureFlags.current.hintCards && !FeatureFlags.current.wereYouOut {
+            EmptyView()
+        } else if let info = wereYouOut {
             WereYouOutCard(friendCount: info.friendCount,
                            onOut: { answerWereYouOut(.out) },
                            onStayedIn: { answerWereYouOut(.stayedIn) },
                            onNotThisTime: { answerWereYouOut(.notThisTime) })
                 .transition(.opacity)
-        } else if let hint = leadHint {
+        } else if FeatureFlags.current.hintCards, let hint = leadHint {
             let nights = lastNightPosts
             FriendsOutHintCard(
                 friendCount: hint.count ?? Set(nights.compactMap(\.ownerId)).count,
@@ -535,10 +541,13 @@ extension FeedView {
     /// nothing when its function is missing.
     @MainActor
     fileprivate func loadEngagement() async {
+        // Gated additions (`FeatureFlags`): with them off nothing is asked for.
+        let flags = FeatureFlags.current
+        if flags.wereYouOut { await loadWereYouOut() }
+        guard flags.hintCards else { return }
         dismissedHints = HintDismissalStore.dismissedIds()
         trendsOn = TrendsPreference.isOn()
         hints = (try? await engagement.fetchMyHints()) ?? []
-        await loadWereYouOut()
         if let on = try? await engagement.fetchShareInTrends() {
             trendsOn = on
             TrendsPreference.set(on)

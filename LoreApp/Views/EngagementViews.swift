@@ -358,16 +358,19 @@ struct WereYouOutCard: View {
                 ? AnyLayout(VStackLayout(spacing: Theme.spaceSM))
                 : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                Button(action: onStayedIn) {
-                    Text("Stayed in")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .padding(.vertical, 4)
-                        .background(Theme.surface)
-                        .cornerRadius(Theme.radiusLG)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+                // "Stayed in" only with the Stayed-in sheet on (`FeatureFlags.stayedIn`).
+                if FeatureFlags.current.stayedIn {
+                    Button(action: onStayedIn) {
+                        Text("Stayed in")
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .padding(.vertical, 4)
+                            .background(Theme.surface)
+                            .cornerRadius(Theme.radiusLG)
+                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
                 Button(action: onNotThisTime) {
                     Text("Not this time")
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)

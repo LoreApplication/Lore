@@ -528,3 +528,32 @@ public func suggestionReason(_ input: SuggestionInput?, tier: SuggestionTier, in
     }
     return line
 }
+
+// MARK: - Feature flags
+
+/// The engagement additions, off until Noah and Ben decide (Dec 12). With every flag off the feed
+/// is the current feed, in relevance order, with the better suggestions. The app reads
+/// `FeatureFlags.current`, which is `shipped` except for DEBUG screenshots.
+public struct FeatureFlags: Equatable, Sendable {
+    /// Friends-went-out and place cards in the feed.
+    public var hintCards: Bool
+    /// The "Were you out?" card.
+    public var wereYouOut: Bool
+    /// The Stayed-in sheet (from "Were you out?" and the add flow).
+    public var stayedIn: Bool
+    /// Settings → Privacy → Anonymous trends.
+    public var anonymousTrends: Bool
+
+    public init(hintCards: Bool, wereYouOut: Bool, stayedIn: Bool, anonymousTrends: Bool) {
+        self.hintCards = hintCards
+        self.wereYouOut = wereYouOut
+        self.stayedIn = stayedIn
+        self.anonymousTrends = anonymousTrends
+    }
+
+    /// What ships: every addition off.
+    public static let shipped = FeatureFlags(hintCards: false, wereYouOut: false, stayedIn: false,
+                                             anonymousTrends: false)
+    /// Every addition on (DEBUG screenshots).
+    public static let allOn = FeatureFlags(hintCards: true, wereYouOut: true, stayedIn: true, anonymousTrends: true)
+}

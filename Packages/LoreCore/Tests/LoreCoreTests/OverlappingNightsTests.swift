@@ -132,11 +132,39 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(plan.quickActions(at: 0), [], "the first stop has no stop before it")
     }
 
+    /// People who move together share a chip: "Mom and Dad left", "Sam and Ben joined".
+    func testPeopleWhoMoveTogetherShareAChip() {
+        var plan = StopPeoplePlan(everyone: ["mom", "dad", "sam", "ben"], stopCount: 3)
+        plan.toggle("sam", at: 0)
+        plan.toggle("ben", at: 0)               // Lucien: Mom and Dad only (carried forward)
+        let chips = plan.quickActions(at: 1)
+        XCTAssertEqual(chips, [
+            StopPeopleQuickAction(people: ["mom", "dad"], kind: .left, isOn: false),
+            StopPeopleQuickAction(people: ["sam", "ben"], kind: .joined, isOn: false),
+        ])
+        XCTAssertEqual(chips[0].title(names: ["Mom", "Dad"]), "Mom and Dad left")
+        XCTAssertEqual(chips[1].title(names: ["Sam", "Ben"]), "Sam and Ben joined")
+        plan.apply(chips[0], at: 1)
+        plan.apply(chips[1], at: 1)
+        XCTAssertEqual(plan.people(at: 1), ["sam", "ben"])
+        XCTAssertEqual(plan.people(at: 2), ["sam", "ben"], "Joe's Pizza carries over")
+        XCTAssertEqual(plan.quickActions(at: 1), [
+            StopPeopleQuickAction(people: ["mom", "dad"], kind: .left, isOn: true),
+            StopPeopleQuickAction(people: ["sam", "ben"], kind: .joined, isOn: true),
+        ])
+        // Once one of them is different, they get their own chips.
+        plan.toggle("ben", at: 2)
+        XCTAssertEqual(plan.quickActions(at: 2), [
+            StopPeopleQuickAction(people: ["sam"], kind: .left, isOn: false),
+            StopPeopleQuickAction(people: ["ben"], kind: .left, isOn: true),
+        ])
+    }
+
     func testTappingAnOnChipTakesItBack() {
         var plan = StopPeoplePlan(everyone: ["sam", "ben"], stopCount: 3)
         plan.apply(StopPeopleQuickAction(person: "ben", kind: .left, isOn: false), at: 1)
         XCTAssertFalse(plan.isThere("ben", at: 2))
-        let on = plan.quickActions(at: 1).first { $0.person == "ben" }!
+        let on = plan.quickActions(at: 1).first { $0.people == ["ben"] }!
         XCTAssertTrue(on.isOn)
         plan.apply(on, at: 1)
         XCTAssertTrue(plan.isThere("ben", at: 1))
@@ -145,8 +173,8 @@ final class OverlappingNightsTests: XCTestCase {
     }
 
     func testChipTitles() {
-        XCTAssertEqual(StopPeopleQuickAction(person: "b", kind: .left, isOn: false).title(name: "Ben"), "Ben left")
-        XCTAssertEqual(StopPeopleQuickAction(person: "m", kind: .joined, isOn: true).title(name: "Maya"), "Maya joined")
+        XCTAssertEqual(StopPeopleQuickAction(person: "b", kind: .left, isOn: false).title(names: ["Ben"]), "Ben left")
+        XCTAssertEqual(StopPeopleQuickAction(person: "m", kind: .joined, isOn: true).title(names: ["Maya"]), "Maya joined")
     }
 
     // MARK: Top-5 rank rule
@@ -206,6 +234,11 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertNil(lanes.point(lane: 2, row: 2))
         XCTAssertNil(lanes.point(lane: 3, row: 3))
         XCTAssertEqual(lanes.points[4].filter(\.present).map(\.lane), [0, 3])
+        XCTAssertEqual(lanes.notes(row: 0), [])
+        XCTAssertEqual(lanes.notes(row: 1), ["You joined"])
+        XCTAssertEqual(lanes.notes(row: 2), ["Ben went home"])
+        XCTAssertEqual(lanes.notes(row: 4), ["Sam went home", "Maya joined"])
+        XCTAssertEqual(lanes.maxReach, 1.5)
     }
 
     func testAtMostFiveLanesThenMore() {
@@ -257,6 +290,7 @@ final class OverlappingNightsTests: XCTestCase {
 
     func testEachGroupOnlySeesWhatItShared() {
         let samView = twoGroups.display(for: sam)
+        XCTAssertEqual(samView.title, "Pacha, then Joe's Pizza", "the title could name the other group")
         XCTAssertEqual(samView.stops.map(\.name), ["Pacha", "Joe's Pizza"])
         XCTAssertEqual(Set(samView.people.map(\.firstName)), ["Sam", "Riley", "Ben"])
         XCTAssertFalse(samView.pathsAccessibilityText.contains("Mom"))
@@ -264,6 +298,8 @@ final class OverlappingNightsTests: XCTestCase {
 
         let momView = twoGroups.display(for: "u-mom")
         XCTAssertEqual(momView.stops.map(\.name), ["Lucien"])
+        XCTAssertEqual(momView.title, "Lucien")
+        XCTAssertEqual(twoGroups.display(for: me).title, "Dad's birthday, then Pacha", "the owner keeps the title")
         XCTAssertEqual(Set(momView.people.map(\.firstName)), ["Mom", "Riley", "Dad"])
         XCTAssertFalse(momView.peopleLine.contains("Sam"))
     }

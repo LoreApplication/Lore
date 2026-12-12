@@ -94,52 +94,79 @@ public struct StopPeoplePlan: Equatable {
         return explicit.indices.allSatisfy { people(at: $0) == all }
     }
 
-    /// The chips under a stop (never the first): "Ben left" for each person at the stop before,
-    /// "Maya joined" for each person not seen at any stop yet. `isOn` when the stop already
-    /// says so. Someone who left earlier gets no chip (a tap on their face brings them back).
+    /// The chips under a stop (never the first): "Ben left" for people at the stop before,
+    /// "Maya joined" for people not seen at any stop yet. `isOn` when the stop already says so.
+    /// People who moved together share one chip ("Mom and Dad left", "Sam and Ben joined"):
+    /// same chip, same state, and at the same stops so far. Someone who left earlier gets no
+    /// chip (a tap on their face brings them back).
     public func quickActions(at stop: Int) -> [StopPeopleQuickAction] {
         guard stop >= 1, explicit.indices.contains(stop) else { return [] }
-        let before = people(at: stop - 1)
-        let here = people(at: stop)
+        let sets = (0...stop).map { people(at: $0) }
+        let before = sets[stop - 1]
+        let here = sets[stop]
         var seen = Set<String>()
-        for i in 0..<stop { seen.formUnion(people(at: i)) }
+        for i in 0..<stop { seen.formUnion(sets[i]) }
         var out: [StopPeopleQuickAction] = []
+        var keys: [String] = []
         for p in everyone {
+            let kind: StopPeopleQuickAction.Kind
+            let isOn: Bool
             if before.contains(p) {
-                out.append(StopPeopleQuickAction(person: p, kind: .left, isOn: !here.contains(p)))
+                kind = .left
+                isOn = !here.contains(p)
             } else if !seen.contains(p) {
-                out.append(StopPeopleQuickAction(person: p, kind: .joined, isOn: here.contains(p)))
+                kind = .joined
+                isOn = here.contains(p)
+            } else {
+                continue
+            }
+            let path = sets.map { $0.contains(p) ? "1" : "0" }.joined()
+            let key = "\(kind == .left ? "L" : "J")\(isOn ? 1 : 0)\(path)"
+            if let i = keys.firstIndex(of: key) {
+                out[i] = StopPeopleQuickAction(people: out[i].people + [p], kind: kind, isOn: isOn)
+            } else {
+                keys.append(key)
+                out.append(StopPeopleQuickAction(people: [p], kind: kind, isOn: isOn))
             }
         }
         return out
     }
 
-    /// A tap on a chip. An "on" chip is taken back for this stop and the ones after it.
+    /// A tap on a chip, for everyone on it. An "on" chip is taken back for this stop and the
+    /// ones after it.
     public mutating func apply(_ action: StopPeopleQuickAction, at stop: Int) {
-        switch (action.kind, action.isOn) {
-        case (.left, false), (.joined, true): left(action.person, at: stop)
-        case (.left, true), (.joined, false): joined(action.person, at: stop)
+        for person in action.people {
+            switch (action.kind, action.isOn) {
+            case (.left, false), (.joined, true): left(person, at: stop)
+            case (.left, true), (.joined, false): joined(person, at: stop)
+            }
         }
     }
 }
 
-/// A chip under a stop: "Ben left" or "Maya joined".
+/// A chip under a stop: "Ben left", "Mom and Dad left", "Maya joined".
 public struct StopPeopleQuickAction: Equatable, Hashable {
     public enum Kind: Equatable, Hashable { case left, joined }
-    public let person: String
+    /// Everyone the chip is for, in the night's order.
+    public let people: [String]
     public let kind: Kind
     /// The stop already says this (the chip shows a check).
     public let isOn: Bool
 
-    public init(person: String, kind: Kind, isOn: Bool) {
-        self.person = person
+    public init(people: [String], kind: Kind, isOn: Bool) {
+        self.people = people
         self.kind = kind
         self.isOn = isOn
     }
 
-    /// "Ben left", "Maya joined".
-    public func title(name: String) -> String {
-        kind == .left ? "\(name) left" : "\(name) joined"
+    public init(person: String, kind: Kind, isOn: Bool) {
+        self.init(people: [person], kind: kind, isOn: isOn)
+    }
+
+    /// "Ben left", "Mom and Dad left", "Sam, Ben and Maya joined".
+    public func title(names: [String]) -> String {
+        let who = sharedNightNameList(names)
+        return kind == .left ? "\(who) left" : "\(who) joined"
     }
 }
 
@@ -314,7 +341,11 @@ public struct SharedNight: Equatable {
                                          rankPosition: p.rankPosition, rankedNightCount: p.rankedNightCount)
             }
         shownPeople.append(contentsOf: others)
-        return SharedNightDisplay(meId: me, title: title, date: date, people: shownPeople,
+        // A viewer who sees only part of the night gets a title built from their stops: the
+        // night's own title could name the other group ("Dad's 60th").
+        let partial = shownStops.count < stops.count && me != ownerId.lowercased()
+        let shownTitle = partial ? sharedNightAutoTitle(shownStops.map(\.name)) : title
+        return SharedNightDisplay(meId: me, title: shownTitle, date: date, people: shownPeople,
                                   anonymousCount: privateIds.count, stops: shownStops)
     }
 }
@@ -408,6 +439,13 @@ public func sharedNightPathsDiffer(people: [SharedNightPerson], stops: [SharedNi
     return stops.contains { Set($0.peopleIds.map { $0.lowercased() }) != everyone }
 }
 
+/// A title from stop names: "Pacha", "Pacha, then Joe's Pizza" (first and last stop).
+public func sharedNightAutoTitle(_ names: [String]) -> String {
+    guard let first = names.first else { return "" }
+    guard names.count > 1, let last = names.last else { return first }
+    return "\(first), then \(last)"
+}
+
 /// "Sam", "Sam and Ben", "Sam, Ben and Maya".
 public func sharedNightNameList(_ names: [String]) -> String {
     switch names.count {
@@ -477,8 +515,10 @@ public struct NightLanes: Equatable {
         // Lanes keep the order people show in, so lines sit beside the same neighbours.
         let order = display.people.map(\.id)
         laned.sort { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
+        // Colours follow each person's place on the night (you are 0), so a face, a chip and a
+        // line of the same person always match.
         let laneList: [Lane] = laned.enumerated().map { i, p in
-            Lane(id: p.id, name: p.shownName, colorIndex: i, rows: rows(of: p.id))
+            Lane(id: p.id, name: p.shownName, colorIndex: order.firstIndex(of: p.id) ?? i, rows: rows(of: p.id))
         }
 
         var all: [[Point]] = []
@@ -520,6 +560,17 @@ public struct NightLanes: Equatable {
     /// The widest any lane reaches from the centre, for sizing the map's column.
     public var maxReach: Double {
         points.flatMap { $0 }.map { abs($0.x) }.max() ?? 0
+    }
+
+    /// What changed at a row: "Ben went home", "Maya joined", for the stop's caption.
+    public func notes(row: Int) -> [String] {
+        guard row > 0, row < rowCount else { return [] }
+        var out: [String] = []
+        let home = lanes.filter { $0.lastRow == row - 1 }.map(\.name)
+        let joined = lanes.filter { $0.firstRow == row }.map(\.name)
+        if !home.isEmpty { out.append("\(sharedNightNameList(home)) went home") }
+        if !joined.isEmpty { out.append("\(sharedNightNameList(joined)) joined") }
+        return out
     }
 
     /// "+3 more", or nil.

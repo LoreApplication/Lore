@@ -186,6 +186,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Stops added from a friend's night ("+ Add to my night", overlapping nights) are written by
+    /// the server, so your nights load again once every local change has reached it.
+    func reloadAfterServerAdd() {
+        guard isSignedIn(), !libraryLoadInFlight, syncingNights.isEmpty, unsavedNights.isEmpty else { return }
+        startLibraryLoad(afterQueuedWrites: true)
+    }
+
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
     /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
     /// Internal, not private, so tests can hand it a library without the network.
@@ -348,6 +355,25 @@ final class AppModel: ObservableObject {
             }
             if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
             return out
+        }
+        if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
+            afterSync[nightId, default: []].append(job)
+        } else {
+            Task { @MainActor in self.report(await job()) }
+        }
+    }
+
+    /// Who was at each stop of a just-logged night (overlapping nights, behind the flag):
+    /// `night_tags` rows with `stop_id`, written once the night's first save lands, like `addPeople`.
+    func setStopPeople(nightId: String, writes: [StopPeopleWrite], service: OverlapService = OverlapServices.live) {
+        guard !writes.isEmpty else { return }
+        let job: () async -> [String] = {
+            do {
+                try await service.setStopPeople(nightId: nightId, stops: writes)
+                return []
+            } catch {
+                return ["Your night saved, but who was at each stop didn't."]
+            }
         }
         if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
             afterSync[nightId, default: []].append(job)
@@ -717,6 +743,10 @@ struct RootView: View {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
                         prefill: addPrefill)
                 .onAppear { addFlowOnScreen = true }
+        }
+        // Overlapping nights (flag off): a stop added from a friend's night lands on yours.
+        .onReceive(NotificationCenter.default.publisher(for: .overlapAddedToNight)) { _ in
+            model.reloadAfterServerAdd()
         }
         #if DEBUG
         // PR screenshots only: opens New night out as "+" does.

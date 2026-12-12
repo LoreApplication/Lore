@@ -159,8 +159,9 @@ enum NightBackdrop {
         return UIImage(cgImage: darkCG)
     }
 
-    /// Every `step`th pixel of `image` in sRGB, for the contrast rule.
-    static func pixels(of image: CGImage, step: Int = 2) -> [CardRGB] {
+    /// Every `step`th pixel of `image` in sRGB, for the contrast rule. The image is all blur, so
+    /// every 4th pixel each way (about 2,600 of the 154x274) measures it as well as all of them.
+    static func pixels(of image: CGImage, step: Int = 4) -> [CardRGB] {
         let w = image.width, h = image.height
         guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
         var bytes = [UInt8](repeating: 0, count: w * h * 4)

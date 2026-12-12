@@ -249,11 +249,6 @@ final class ShareCardNightModeTests: XCTestCase {
             let cg = try XCTUnwrap(image.cgImage, name)
             XCTAssertEqual(cg.width, 1080, name)
             XCTAssertEqual(cg.height, 1920, name)
-            // Kept in the test results (the CI artifact), for checking the cards by eye.
-            let attachment = XCTAttachment(image: image)
-            attachment.name = "share-card-\(name.replacingOccurrences(of: " ", with: "-"))"
-            attachment.lifetime = .keepAlways
-            add(attachment)
         }
     }
 

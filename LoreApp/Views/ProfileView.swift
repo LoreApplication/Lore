@@ -1,20 +1,40 @@
 import SwiftUI
 import LoreCore
 
+/// Your Profile (approved redesign, Dec 12): one scrolling page, nights first. The header, a
+/// one-line stats strip, your #1 night as the hero, your badges, then Nights | Spots | Map |
+/// Stats, pinned under the app header as the page scrolls. A new account sees an empty #1
+/// frame and "Get started" instead.
+///
+/// Want to try and Settings are the header's bookmark and gear (RootView), presented here
+/// because Settings shares this page's profile and privacy models.
 struct ProfileView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
+    /// Nights, Spots, Map or Stats. RootView keeps it, so it survives a trip to Feed.
+    @Binding var profileTab: ProfileTab
+    /// A scroll asked for by RootView (a second tap on Profile, a night just logged). Cleared
+    /// once done, so coming back to Profile later doesn't scroll again.
+    @Binding var scrollRequest: ProfileScrollRequest?
+    @Binding var headerSheet: ProfileHeaderSheet?
+    /// "Log last night →" on the empty #1 frame.
+    var onLogLastNight: () -> Void = {}
+    /// Follow requests waiting (the Settings row's count), for the dot on the header's gear.
+    var onFollowRequests: (Int) -> Void = { _ in }
+    /// Screenshot screens only: everything the page would load, given up front. Nothing loads.
+    var fixture: ProfileFixture? = nil
+
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
     @StateObject private var privacy = AccountPrivacyModel()
     @StateObject private var badges = ProfileBadgesModel()
+    @ObservedObject private var uploads = StopPhotoUploads.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showEdit = false
-    @State private var showSettings = false
     @State private var showYear = false
-    @State private var showMap = false
-    @State private var showWantToTry = false
     @State private var showLeaderboard = false
+    /// The #1 night's recap, opened from the hero.
+    @State private var heroRecapId: String? = nil
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
@@ -24,236 +44,312 @@ struct ProfileView: View {
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
+    /// Every saved photo of each night, by night id: the hero's and the Nights cards'.
+    @State private var photosByNight: [String: [String]] = [:]
+    /// Likes and comments by night id (lowercased).
+    @State private var social: [String: NightSocialCounts] = [:]
+
+    /// Ranked nights, best first.
+    private var ranked: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
+    /// Only nights with uuid ids are on the server.
+    private var serverNightIds: [String] { ranked.map(\.id).filter(SupabaseAPI.isUUID) }
+    /// Reload photos when a night is added or removed, or an upload lands.
+    private var photoReloadKey: String {
+        "\(uploads.landed)|" + ranked.map(\.id).joined(separator: ",")
+    }
 
     var body: some View {
         let nights = history.nights(with: model)
         let st = NightStats(nights: nights)
+        let following = fixture?.followingCount ?? followingCount
         // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
-        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: followingCount)
+        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: following)
         let steps = getStartedSteps(nights: max(st.nightCount, model.db.evenings.count),
                                     rankedNights: rankedNightCount(model.db),
-                                    following: followingCount,
+                                    following: following,
                                     unlockAt: RankingConfig.standard.minRankedBeforeScores)
         let stepsDone = getStartedAllDone(steps)
         // Wait for the first history load and the library load so an existing user doesn't see
         // the card flash in, and an offline one doesn't see it with the wrong counts.
-        let showGetStarted = !history.isFirstLoad
-            && getStartedCardVisible(steps, following: followingCount, libraryLoaded: model.libraryLoaded,
-                                     dismissed: getStartedDismissed)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 13) {
-                AvatarView(url: profile.avatarUrl,
-                           initial: String(auth.currentUsername.prefix(1)).uppercased(),
-                           size: 64)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(profile.displayName.isEmpty ? auth.currentUsername : profile.displayName)
-                        .font(Theme.score).foregroundColor(Theme.text)
-                    Text("@\(auth.currentUsername)")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    // With no nights the empty stat tiles say it; "0 nights · 0 spots" adds nothing.
-                    if st.nightCount > 0 {
-                        Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        let showGetStarted = fixture?.showsGetStarted ?? (!history.isFirstLoad
+            && getStartedCardVisible(steps, following: following, libraryLoaded: model.libraryLoaded,
+                                     dismissed: getStartedDismissed))
+        let photos = fixture?.photosByNight ?? photosByNight
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    header
+                        .padding(.horizontal, Theme.spaceLG).padding(.top, 14)
+                        .id(ProfileScrollID.top)
+                    if let first = ranked.first {
+                        nightsPage(first: first, st: st, nights: nights, unlocks: unlocks,
+                                   steps: steps, showGetStarted: showGetStarted, photos: photos)
+                    } else {
+                        newAccountPage(steps: steps, showGetStarted: showGetStarted)
                     }
                 }
-                Spacer()
-                Button(action: { showEdit = true }) {
-                    Image(systemName: "pencil")
-                        .font(Theme.body.weight(.semibold))
-                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                        .foregroundColor(Theme.accent)
-                        .frame(width: 36, height: 36)
-                        .background(Theme.accentWash).clipShape(Circle())
-                }
-                .accessibilityLabel("Edit profile")
-                // Blocked users, Log out, Delete account and the rest live in Settings.
-                Button(action: { showSettings = true }) {
-                    Image(systemName: "gearshape")
-                        .font(Theme.body.weight(.semibold))
-                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                        .foregroundColor(Theme.accent)
-                        .frame(width: 36, height: 36)
-                        .background(Theme.accentWash).clipShape(Circle())
-                }
-                .accessibilityLabel("Settings")
             }
-            .padding(.bottom, profile.bio.isEmpty && profile.tasteTags.isEmpty ? 20 : 12)
-
-            if !profile.bio.isEmpty {
-                Text(profile.bio)
-                    .font(Theme.caption).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, profile.tasteTags.isEmpty ? 20 : 10)
-            }
-
-            if !profile.tasteTags.isEmpty {
-                WrapHStack(spacing: 6) {
-                    ForEach(profile.tasteTags, id: \.self) { tag in
-                        Text(tag)
-                            .font(Theme.caption).foregroundColor(Theme.accent)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.accentWash).clipShape(Capsule())
+            .task(id: scrollRequest?.id) {
+                guard let request = scrollRequest else { return }
+                // Let a night that was just logged reach the list first.
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation {
+                    switch request.target {
+                    case .top: proxy.scrollTo(ProfileScrollID.top, anchor: .top)
+                    case .night(let id): proxy.scrollTo(ProfileScrollID.night(id), anchor: .center)
                     }
                 }
-                .padding(.bottom, 20)
-            }
-
-            if showGetStarted {
-                getStartedCard(steps)
-            }
-
-            if st.nightCount == 0 {
-                emptyStatTiles
-            } else {
-                statTiles(st)
-            }
-            if unlocks.yearInReview {
-                yearCard(nights)
-            }
-            badgesSection
-
-            Button(action: { showWantToTry = true }) {
-                HStack(spacing: 9) {
-                    Image(systemName: "bookmark").foregroundColor(Theme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Want to try").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        Text("Places and nights you've saved to try")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                }
-                .padding(12)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 10)
-
-            Button(action: { showMap = true }) {
-                HStack(spacing: 9) {
-                    Image(systemName: "map").foregroundColor(Theme.accent)
-                    Text("Map of places")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                }
-                .padding(12)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 10)
-
-            if unlocks.leaderboard {
-                leaderboardCard
-            }
-            // Follow requests and the Private account switch.
-            AccountPrivacySection(privacy: privacy)
-                .padding(.top, 10)
-
-            if history.phase == .failed {
-                HistoryStatusLine(history: history).padding(.top, 12)
-            }
-
-            // With no nights, the empty tiles and their caption above stand in for these sections.
-            if st.nightCount > 0 {
-                peopleSection(st)
-                placesSection(st)
-                bandsSection(st)
-                categoriesSection(st)
+                scrollRequest = nil
             }
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 90)
         // Once every step is done the card is gone for good, even if a count drops later.
         .onChange(of: stepsDone, initial: true) { _, done in
-            if done { dismissGetStarted() }
+            if done && fixture == nil { dismissGetStarted() }
         }
-        .task { await profile.load() }
-        .task { await history.load() }
-        .task { await privacy.load() }
-        .task(id: followChanges) { await loadFollowingCount() }
+        .task { if fixture == nil { await profile.load() } }
+        .task { if fixture == nil { await history.load() } }
+        .task { if fixture == nil { await privacy.load() } }
+        // The gear's dot: the same count the Settings row shows, loaded with the privacy model
+        // (here and again when Settings' follow requests close). Gone as soon as it's 0.
+        .onChange(of: fixture?.followRequests ?? privacy.incomingCount, initial: true) { _, count in
+            onFollowRequests(count)
+        }
+        .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
+        .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
+        .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
-        .task { await badges.load() }
+        .task { if fixture == nil { await badges.load() } }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
+        .sheet(item: $headerSheet) { sheet in
+            let shown = Binding(get: { headerSheet != nil }, set: { if !$0 { headerSheet = nil } })
+            switch sheet {
+            case .wantToTry: WantToTryView(isPresented: shown)
+            // Blocked users, follow requests, the Private account switch, Log out, Delete
+            // account and the rest live in Settings.
+            case .settings: SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: shown)
+            }
         }
-        // The year card above is the only way in, and it shows only once unlocked.
+        .sheet(item: Binding(
+            get: { heroRecapId.map { HeroNightID(value: $0) } },
+            set: { heroRecapId = $0?.value }
+        )) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(get: { heroRecapId != nil },
+                                                set: { if !$0 { heroRecapId = nil } }))
+        }
+        // The Stats tab's year card is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {
             YearInReviewView(model: model, history: history, isPresented: $showYear)
-        }
-        .sheet(isPresented: $showMap) {
-            PlacesMapView(model: model, isPresented: $showMap)
-        }
-        .sheet(isPresented: $showWantToTry) {
-            WantToTryView(isPresented: $showWantToTry)
         }
         .sheet(isPresented: $showLeaderboard) {
             FriendLeaderboardView(isPresented: $showLeaderboard,
                                   scoresVisible: model.nightScoresVisible,
                                   nightsToUnlock: model.nightsToUnlockScores)
         }
+        // A tagged friend's profile, opened from a night here, shows their nights with numbers
+        // once your own scores unlock, like the feed does.
+        .environment(\.nightScoresVisible, model.nightScoresVisible)
     }
 
-    // MARK: Tiles
+    // MARK: Page
+
+    /// Get started (while unfinished), the stats strip, the #1 hero, badges, then the tabs.
+    @ViewBuilder
+    private func nightsPage(first: Evening, st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks,
+                            steps: [GetStartedStep], showGetStarted: Bool,
+                            photos: [String: [String]]) -> some View {
+        // Get started stays at the top while it's unfinished.
+        if showGetStarted {
+            getStartedCard(steps).padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD)
+        }
+        ProfileStatsStrip(cells: statCells(st))
+            .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD)
+        if history.phase == .failed {
+            HistoryStatusLine(history: history)
+                .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM)
+        }
+        NightHero(content: heroContent(first, photos: photos),
+                  fresh: model.justAdded == first.id,
+                  onOpen: { heroRecapId = first.id })
+            .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
+            .id(ProfileScrollID.night(first.id))
+        if !earnedBadges.isEmpty {
+            ProfileBadgesRow(badges: earnedBadges).padding(.top, Theme.spaceLG)
+        }
+        Section {
+            tabContent(st: st, nights: nights, unlocks: unlocks, photos: photos)
+        } header: {
+            ProfileTabBar(tabs: ProfileTab.own, selection: $profileTab, counts: tabCounts)
+                .padding(.top, Theme.spaceMD)
+        }
+    }
+
+    /// A new account: the empty #1 frame, then Get started.
+    @ViewBuilder
+    private func newAccountPage(steps: [GetStartedStep], showGetStarted: Bool) -> some View {
+        HeroPlaceholder(kind: .own, onAction: onLogLastNight)
+            .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
+        if showGetStarted {
+            getStartedCard(steps).padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
+        }
+        if history.phase == .failed {
+            HistoryStatusLine(history: history)
+                .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD)
+        }
+        Color.clear.frame(height: 90)
+    }
+
+    private func heroContent(_ first: Evening, photos: [String: [String]]) -> NightHeroContent {
+        NightHeroContent.own(first, db: model.db, score: model.eveningScores[first.id],
+                             scoresVisible: model.nightScoresVisible,
+                             total: fixture?.nightCount ?? ranked.count,
+                             photoURLs: photos[first.id] ?? [])
+    }
+
+    private var earnedBadges: [BadgeProgress] { fixture?.badges ?? badges.earned }
+
+    private var tabCounts: [ProfileTab: Int] {
+        [.nights: fixture?.nightCount ?? ranked.count,
+         .spots: fixture?.spotCount ?? rankedStopCount(model.db)]
+    }
+
+    // MARK: Header
+
+    private var shownName: String {
+        if let fixture { return fixture.displayName }
+        return profile.displayName.isEmpty ? auth.currentUsername : profile.displayName
+    }
+
+    private var handle: String { fixture?.username ?? auth.currentUsername }
+    private var bio: String { fixture?.bio ?? profile.bio }
+    private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
+
+    /// Avatar, name, @handle, bio and Edit. At accessibility sizes the avatar goes above the name.
+    private var header: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 13))
+        return VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            layout {
+                AvatarView(url: fixture == nil ? profile.avatarUrl : nil,
+                           initial: String(handle.prefix(1)).uppercased(), size: 64)
+                    .padding(3)
+                    .overlay(Circle().stroke(Theme.accent, lineWidth: 2))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shownName)
+                        .font(Theme.display).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    WrappingText("@\(handle)")
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    if !bio.isEmpty {
+                        Text(bio)
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if !large {
+                    Spacer(minLength: 0)
+                    editButton
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if large { editButton }
+            }
+            if !tasteTags.isEmpty {
+                WrapHStack(spacing: 6) {
+                    ForEach(tasteTags, id: \.self) { tag in
+                        Text(tag)
+                            .font(Theme.caption).foregroundColor(Theme.accent)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Theme.accentWash).clipShape(Capsule())
+                    }
+                }
+            }
+        }
+    }
+
+    private var editButton: some View {
+        HeaderCircleButton(symbol: "pencil", label: "Edit profile") { showEdit = true }
+    }
+
+    private func statCells(_ st: NightStats) -> [ProfileStatCell] {
+        profileStatsStrip(nightCount: fixture?.nightCount ?? st.nightCount,
+                          spotCount: fixture?.spotCount ?? st.spotCount,
+                          best: st.best?.score, scoresVisible: model.nightScoresVisible,
+                          currentStreak: fixture?.currentStreak ?? st.currentStreak)
+    }
+
+    // MARK: Tabs
 
     @ViewBuilder
-    private func statTiles(_ st: NightStats) -> some View {
-        StatRow {
-            NavigationLink(value: ProfileDestination.nights) {
-                StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
-            }
-            .buttonStyle(.plain)
-            NavigationLink(value: ProfileDestination.spots) {
-                StatCard(icon: "mappin", label: "Spots ranked", value: "\(st.spotCount)")
-            }
-            .buttonStyle(.plain)
+    private func tabContent(st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks,
+                            photos: [String: [String]]) -> some View {
+        switch profileTab {
+        case .nights:
+            NightsView(model: model, photosByNight: photos, social: fixture?.social ?? social,
+                       showsWeekRecap: fixture == nil)
+        case .spots:
+            SpotsView(model: model, onLogLastNight: onLogLastNight)
+        case .map:
+            PlacesMapView(model: model, isPresented: .constant(true), embedded: true)
+                .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD).padding(.bottom, 90)
+        case .stats:
+            statsTab(st: st, nights: nights, unlocks: unlocks)
         }
-        StatRow {
-            StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
-                     value: model.nightScoresVisible ? scoreText(st.avg) : "—", accent: true)
-            StatCard(icon: "trophy", label: "Top night",
-                     value: model.nightScoresVisible ? scoreText(st.best?.score) : (st.best == nil ? "—" : "#1"),
-                     sub: st.best?.title)
-        }
-        .padding(.top, 10)
-        StatRow {
-            StatCard(icon: "flame", label: "Weeks in a row", value: st.currentStreak.map { "\($0)" } ?? "—")
-            StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
-        }
-        .padding(.top, 10)
     }
 
-    /// Zero nights: three tiles with an em dash and one line on what fills them in,
-    /// instead of six tiles of zeros.
-    private var emptyStatTiles: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            StatRow {
-                NavigationLink(value: ProfileDestination.nights) {
-                    StatCard(icon: "heart", label: "Nights logged", value: "—")
-                }
-                .buttonStyle(.plain)
-                NavigationLink(value: ProfileDestination.spots) {
-                    StatCard(icon: "mappin", label: "Spots ranked", value: "—")
-                }
-                .buttonStyle(.plain)
-                StatCard(icon: "trophy", label: "Top night", value: "—")
+    /// Year in review, the friend leaderboard, who you go out with, how your nights land and
+    /// where you go.
+    private func statsTab(st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if unlocks.yearInReview {
+                yearCard(nights)
             }
-            Text("Your stats, top spots and streaks fill in as you log.")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if unlocks.leaderboard {
+                leaderboardCard
+            }
+            peopleSection(st)
+            bandsSection(st)
+            categoriesSection(st)
+            if !unlocks.yearInReview && !unlocks.leaderboard && st.people.isEmpty
+                && st.scoredCount == 0 && st.catCounts.isEmpty {
+                Text("Your stats fill in as you log.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .padding(.top, Theme.spaceLG)
+            }
         }
+        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceXS).padding(.bottom, 90)
+    }
+
+    // MARK: Loading
+
+    @MainActor
+    private func loadPhotos() async {
+        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false)
+        // A newer load replaced this one; its half-finished index would blank the strips.
+        guard !Task.isCancelled else { return }
+        photosByNight = index.byNight
+    }
+
+    /// Like and comment counts for your nights' footers. A failure leaves them at zero.
+    @MainActor
+    private func loadSocial() async {
+        let ids = serverNightIds
+        guard !ids.isEmpty,
+              let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids),
+              !Task.isCancelled else { return }
+        var out: [String: NightSocialCounts] = [:]
+        for row in rows {
+            out[row.nightId.lowercased()] = NightSocialCounts(likes: row.likeCount, comments: row.commentCount)
+        }
+        social = out
     }
 
     // MARK: Get started
@@ -337,33 +433,6 @@ struct ProfileView: View {
         .padding(.top, Theme.spaceMD)
     }
 
-    // MARK: Badges
-
-    /// Earned launch badges, two to a row (one at accessibility text sizes). The whole section
-    /// is hidden until the first tier, so a new account sees nothing here.
-    @ViewBuilder
-    private var badgesSection: some View {
-        let earned = badges.earned
-        if !earned.isEmpty {
-            let perRow = typeSize.isAccessibilitySize ? 1 : 2
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                Text("BADGES")
-                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
-                Grid(horizontalSpacing: Theme.spaceSM, verticalSpacing: Theme.spaceSM) {
-                    ForEach(Array(stride(from: 0, to: earned.count, by: perRow)), id: \.self) { start in
-                        GridRow {
-                            ForEach(earned[start..<min(start + perRow, earned.count)], id: \.kind) { badge in
-                                BadgeTile(badge: badge)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(.top, Theme.spaceXL)
-        }
-    }
-
     // MARK: Year in review entry
 
     private func yearCard(_ nights: [StatNight]) -> some View {
@@ -406,17 +475,6 @@ struct ProfileView: View {
     }
 
     @ViewBuilder
-    private func placesSection(_ st: NightStats) -> some View {
-        if !st.places.isEmpty {
-            sectionTitle("YOUR TOP SPOTS", bottom: 2)
-            ForEach(Array(st.places.prefix(5).enumerated()), id: \.element.id) { i, p in
-                RankedStatRow(index: i + 1, title: p.name, detail: p.subtype, sub: p.area,
-                              starred: p.highlights > 0, count: p.visits)
-            }
-        }
-    }
-
-    @ViewBuilder
     private func bandsSection(_ st: NightStats) -> some View {
         if st.scoredCount > 0 {
             sectionTitle("HOW YOUR NIGHTS LAND")
@@ -431,6 +489,29 @@ struct ProfileView: View {
             CategoryBars(counts: st.catCounts)
         }
     }
+}
+
+/// Everything Profile would load, given up front. For the DEBUG screenshot screens, which
+/// never load anything; the counts stand in for a full history.
+struct ProfileFixture {
+    var displayName: String
+    var username: String
+    var bio: String = ""
+    var badges: [BadgeProgress] = []
+    var followingCount: Int = 0
+    var showsGetStarted: Bool = false
+    var photosByNight: [String: [String]] = [:]
+    var social: [String: NightSocialCounts] = [:]
+    var nightCount: Int? = nil
+    var spotCount: Int? = nil
+    var currentStreak: Int? = nil
+    /// Follow requests waiting (the dot on the header's gear).
+    var followRequests: Int = 0
+}
+
+private struct HeroNightID: Identifiable {
+    let value: String
+    var id: String { value }
 }
 
 // MARK: - Get started

@@ -1665,13 +1665,19 @@ extension ScreenSnapshotTests {
                 SuggestedRow(suggested: people, following: .constant([Self.jordan165]),
                              previewFailure: followFailureMessage(URLError(.notConnectedToInternet)))
                 Text("PILL STATES").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                HStack(spacing: 10) {
-                    SuggestedCard(user: people[0], state: .none) {}
-                    SuggestedCard(user: people[1], state: .requested) {}
+                // Scrolls sideways like the real row: at accessibility sizes the cards grow with
+                // the text, so two of them are wider than the screen.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        SuggestedCard(user: people[0], state: .none) {}
+                        SuggestedCard(user: people[1], state: .requested) {}
+                    }
                 }
-                HStack(spacing: 10) {
-                    SuggestedCard(user: people[2], state: .following) {}
-                    SuggestedCard(user: people[2], state: .following, busy: true) {}
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        SuggestedCard(user: people[2], state: .following) {}
+                        SuggestedCard(user: people[2], state: .following, busy: true) {}
+                    }
                 }
                 Text("Left: Following. Right: Following while privacy is checked (disabled).")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)

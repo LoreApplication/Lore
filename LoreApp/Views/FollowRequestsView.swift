@@ -156,6 +156,11 @@ struct AccountPrivacySection: View {
 
 // MARK: - Requests sheet
 
+/// Report and Block for the person behind a request.
+func requestModerationTarget(_ request: FollowRequest) -> ReportTarget {
+    .user(id: request.id, name: request.profile.username)
+}
+
 /// Requests sent to you (accept or decline) and requests you've sent (cancel).
 struct FollowRequestsView: View {
     @Binding var isPresented: Bool
@@ -192,6 +197,11 @@ struct FollowRequestsView: View {
                                                 disabled: busy.contains(request.id)) { accept(request) }
                                     RequestPill(title: "Decline",
                                                 disabled: busy.contains(request.id)) { decline(request) }
+                                    // Report or block whoever is asking. A block drops the
+                                    // request on the server too, so the row goes.
+                                    ModerationMenu(target: requestModerationTarget(request), circled: false) {
+                                        removeRequests(from: request.id)
+                                    }
                                 }
                             }
                         }
@@ -256,6 +266,13 @@ struct FollowRequestsView: View {
     }
 
     // MARK: Actions
+
+    /// After a block: the server deletes requests either way between the two of you.
+    private func removeRequests(from userId: String) {
+        let key = userId.lowercased()
+        requests.incoming.removeAll { $0.id.lowercased() == key }
+        requests.sent.removeAll { $0.id.lowercased() == key }
+    }
 
     @MainActor
     private func load() async {

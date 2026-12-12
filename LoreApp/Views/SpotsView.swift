@@ -367,8 +367,7 @@ struct SpotRow: View {
     }
 
     private var pill: some View {
-        ScorePill(score: score,
-                  band: displayBand(bucket: v.bucket, score: score, scoresVisible: showScore),
-                  small: true, hidden: !showScore)
+        ScorePill(ScorePillContent.stop(score: score, bucket: v.bucket, scoresVisible: showScore),
+                  small: true)
     }
 }

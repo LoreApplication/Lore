@@ -248,22 +248,45 @@ struct UnfollowPrompt: Identifiable, Equatable {
     var id: String { userId }
 }
 
+/// The confirmation's words. The system dialog cuts a long title to "Ale…" at accessibility
+/// sizes, so there the title is just "Unfollow?" and the message, which wraps, carries the name.
+func unfollowDialogText(username: String, isPrivate: Bool?, accessibility: Bool)
+    -> (title: String, message: String) {
+    let question = username.isEmpty ? "Unfollow?" : "Unfollow @\(username)?"
+    let detail = unfollowConfirmMessage(isPrivate: isPrivate)
+    guard accessibility, !username.isEmpty else { return (question, detail) }
+    return ("Unfollow?", "\(question) \(detail)")
+}
+
+private struct UnfollowConfirmation: ViewModifier {
+    @Binding var prompt: UnfollowPrompt?
+    let onConfirm: (UnfollowPrompt) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        let big = typeSize.isAccessibilitySize
+        let title = prompt.map {
+            unfollowDialogText(username: $0.username, isPrivate: $0.isPrivate, accessibility: big).title
+        } ?? "Unfollow?"
+        return content.confirmationDialog(title,
+                                          isPresented: Binding(get: { prompt != nil },
+                                                               set: { if !$0 { prompt = nil } }),
+                                          titleVisibility: .visible,
+                                          presenting: prompt) { shown in
+            Button("Unfollow", role: .destructive) { onConfirm(shown) }
+        } message: { shown in
+            Text(unfollowDialogText(username: shown.username, isPrivate: shown.isPrivate,
+                                    accessibility: big).message)
+        }
+    }
+}
+
 extension View {
     /// The "Unfollow @name?" confirmation a profile page shows for a private account. Every
     /// Following pill uses it, so the question reads the same wherever it is asked.
     func unfollowConfirmation(_ prompt: Binding<UnfollowPrompt?>,
                               onConfirm: @escaping (UnfollowPrompt) -> Void) -> some View {
-        let title = prompt.wrappedValue.map { $0.username.isEmpty ? "Unfollow?" : "Unfollow @\($0.username)?" }
-            ?? "Unfollow?"
-        return confirmationDialog(title,
-                                  isPresented: Binding(get: { prompt.wrappedValue != nil },
-                                                       set: { if !$0 { prompt.wrappedValue = nil } }),
-                                  titleVisibility: .visible,
-                                  presenting: prompt.wrappedValue) { shown in
-            Button("Unfollow", role: .destructive) { onConfirm(shown) }
-        } message: { shown in
-            Text(unfollowConfirmMessage(isPrivate: shown.isPrivate))
-        }
+        modifier(UnfollowConfirmation(prompt: prompt, onConfirm: onConfirm))
     }
 }
 
@@ -309,6 +332,29 @@ final class FriendProfileModel: ObservableObject {
         username = ref.username
         displayName = ref.displayName
         avatarURL = ref.avatarURL
+    }
+
+    /// Preview only (#134 screenshots): a loaded profile that never asks the server.
+    /// Preview only (#141 screenshots): the page as it shows an account you've blocked, kept that
+    /// way (no server, and the block list can't switch it back).
+    private var previewFixed = false
+    func fillBlockedForPreview(username: String) {
+        didLoad = true
+        previewFixed = true
+        self.username = username
+        showBlocked()
+    }
+
+    func fillForPreview(_ loaded: SBFriendProfile) {
+        didLoad = true
+        profile = loaded
+        username = loaded.username
+        displayName = loaded.displayName
+        avatarURL = loaded.avatarUrl
+        state = loaded.state
+        requestedMe = loaded.requestedMe
+        loading = false
+        loadFailed = false
     }
 
     var isMe: Bool { SupabaseAPI.shared.userId?.lowercased() == userId.lowercased() }
@@ -393,7 +439,7 @@ final class FriendProfileModel: ObservableObject {
     /// The block list changed while this page is open: blocked from a night's menu here, or
     /// unblocked somewhere else. `ids` is the new list (lowercased ids).
     func blockListChanged(_ ids: Set<String>) async {
-        guard !busy else { return }   // `unblock` reloads by itself
+        guard !busy, !previewFixed else { return }   // `unblock` reloads by itself
         let nowBlocked = ids.contains(userId.lowercased())
         if nowBlocked && !blocked {
             showBlocked()
@@ -555,6 +601,11 @@ struct FriendProfileView: View {
 
     init(ref: FriendRef) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref))
+    }
+
+    /// For the #134 preview's screenshots, with a model filled from fixtures.
+    init(model: FriendProfileModel) {
+        _model = StateObject(wrappedValue: model)
     }
 
     var body: some View {

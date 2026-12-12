@@ -15,6 +15,8 @@ enum SearchCopy {
 struct SearchView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    /// Preview only (#165 screenshots): opens with this typed.
+    var previewQuery: String? = nil
 
     @State private var query = ""
     @State private var recapId: String? = nil
@@ -88,6 +90,7 @@ struct SearchView: View {
                 }
             }
             .background(Theme.background.ignoresSafeArea())
+            .onAppear { if let previewQuery { query = previewQuery } }
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

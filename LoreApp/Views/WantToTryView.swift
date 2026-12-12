@@ -4,6 +4,8 @@ import SwiftUI
 /// Open items first, done items in a second group; the sort applies inside each.
 struct WantToTryView: View {
     @Binding var isPresented: Bool
+    /// Preview only (#169 screenshots): shown instead of loading from the server.
+    var previewItems: [SBWantToTry]? = nil
     @StateObject private var model = WantToTryModel()
     @StateObject private var searcher = VenueSearcher()
     @AppStorage("wantToTrySort") private var sort: WantToTrySort = .added
@@ -26,7 +28,14 @@ struct WantToTryView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .refreshable { await model.refresh() }
-            .task { await model.refresh() }
+            .task {
+                if let previewItems {
+                    model.items = previewItems
+                    model.loaded = true
+                } else {
+                    await model.refresh()
+                }
+            }
             .navigationTitle("Want to try")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -249,7 +258,7 @@ private struct WantToTryRow: View {
                 }
                 Spacer(minLength: 4)
                 if busy {
-                    ProgressView().scaleEffect(0.7).frame(width: 30, height: 28)
+                    ProgressView().scaleEffect(0.7).frame(width: Theme.minTarget, height: Theme.minTarget)
                 } else {
                     Menu {
                         Button(action: startEditing) {
@@ -262,7 +271,7 @@ private struct WantToTryRow: View {
                         Image(systemName: "ellipsis")
                             .font(Theme.body.weight(.semibold))
                             .foregroundColor(Theme.textSecondary)
-                            .frame(width: 30, height: 28)
+                            .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
                             .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Options for \(item.placeName)")
@@ -420,6 +429,8 @@ struct SaveToListButton: View {
             .background(capsuleFill)
             .clipShape(Capsule())
             .overlay(Capsule().stroke(capsuleStroke, lineWidth: 1))
+            // The capsule is drawn as before; the target around it is 44 × 44 pt.
+            .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -512,7 +523,7 @@ struct SaveStopsMenu: View {
                 }
             }
             .foregroundColor(foreground)
-            .frame(width: 28, height: 22)
+            .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Save a stop to Want to try")

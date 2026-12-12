@@ -570,7 +570,7 @@ struct DiscardNightDialog: View {
                 Button(action: onDiscard) {
                     Text("Discard")
                         .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Color(uiColor: .systemRed))
+                        .foregroundColor(Theme.destructive)
                         .multilineTextAlignment(.center)
                         // The same height as Keep editing (`PrimaryButton`), and at least 44pt.
                         .padding(.vertical, 15)

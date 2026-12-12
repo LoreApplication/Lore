@@ -1080,9 +1080,10 @@ struct HeaderView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("Lore")
-                .font(Theme.display)
-                .foregroundColor(Theme.text)
+            // The app icon's wordmark. The padding gives it about the line height the "Lore"
+            // title had, so the header keeps its height.
+            LoreWordmark(isHeader: true)
+                .padding(.vertical, 7)
             Text(subtitle)
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)

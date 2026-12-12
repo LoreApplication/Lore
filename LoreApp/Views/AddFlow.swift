@@ -77,7 +77,6 @@ struct AddFlowView: View {
                                     }
                                 },
                                 onSkip: finish,
-                                nightId: flow.result?.nightId,
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker)
             case "invite":
@@ -310,10 +309,9 @@ struct WhoWasThereView: View {
     /// (the invite step after saving).
     let onSave: (String, [SBFriend], [PendingPerson]) -> Void
     let onSkip: () -> Void
-    /// The night these people are being added to: its id (for claim tokens) and title (for
-    /// the invite text).
-    var nightId: String? = nil
+    /// The night's title, for the invite text.
     var nightTitle: String = ""
+    /// Makes claim tokens for the night these people are being added to.
     let tokenMaker: PendingTokenMaker
 
     /// People you follow, for search suggestions and Follow states.
@@ -351,7 +349,7 @@ struct WhoWasThereView: View {
     /// (screenshots); `openSheet` opens the add sheet on appear (screenshots).
     init(person: Binding<String>, tagged: Binding<[SBFriend]>,
          onSave: @escaping (String, [SBFriend], [PendingPerson]) -> Void, onSkip: @escaping () -> Void,
-         nightId: String? = nil, nightTitle: String = "",
+         nightTitle: String = "",
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
          friends: [SBFriend] = [], openSheet: AddPersonStart? = nil) {
@@ -359,7 +357,6 @@ struct WhoWasThereView: View {
         _tagged = tagged
         self.onSave = onSave
         self.onSkip = onSkip
-        self.nightId = nightId
         self.nightTitle = nightTitle
         self.tokenMaker = tokenMaker
         _contactResults = State(initialValue: contactResults)
@@ -504,8 +501,9 @@ struct WhoWasThereView: View {
     /// One card from "Add by name".
     private func addContact(_ contact: PickedContact) async -> String? {
         await loadForMatching()
-        if let mine = myPhone, contact.phones.contains(where: { PhoneNumber.same($0, mine) }) {
-            return "That's your own card. Add someone else."
+        // Left out the way Find Friends and "From contacts" leave your own card out.
+        if ContactPickResolver.notMine([contact], myPhone: myPhone).isEmpty {
+            return "That's your own card. Add someone else's."
         }
         let added = state.addedPhones
         if contact.phones.contains(where: { n in added.contains { PhoneNumber.same($0, n) } }) {

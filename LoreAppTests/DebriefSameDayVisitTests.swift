@@ -72,11 +72,19 @@ final class DebriefSameDayVisitTests: XCTestCase {
         XCTAssertNil(LastNightReminderScheduler.debriefShownNight(defaults: defaults))
     }
 
-    /// Still out after midnight: the night isn't over until 5 AM.
+    /// Still out after midnight: the night isn't over until 7 AM.
     func testAfterMidnightTheNightIsNotOverYet() {
         let v = visit(arrivedAt: local(2026, 12, 4, 23))
         XCTAssertNil(begin(v, now: local(2026, 12, 5, 1, 30)))
+        XCTAssertNil(begin(v, now: local(2026, 12, 5, 6, 30)))
         XCTAssertNil(LastNightReminderScheduler.debriefShownNight(defaults: defaults))
+    }
+
+    /// From 7 AM the night is over, and the debrief asks about it.
+    func testTheNightIsOverAtSevenAM() throws {
+        let v = visit(arrivedAt: local(2026, 12, 4, 23))
+        let asked = try XCTUnwrap(begin(v, now: local(2026, 12, 5, 7)))
+        XCTAssertEqual(asked.night, "2026-12-04")
     }
 
     /// The same visit the next morning does open the debrief, once.

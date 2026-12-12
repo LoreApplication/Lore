@@ -3375,6 +3375,23 @@ extension SupabaseAPI {
         try await fetchFeed(followedIds: [userId], offset: offset)
     }
 
+    /// The friend profile's "Together" numbers with this person, from `together_stats`
+    /// (supabase/migrations/20261212180000_together_stats.sql). The server applies the privacy
+    /// rules: a private account you don't follow only counts your own nights that tag them, and
+    /// a block either way gives zeros. An id that isn't a server account id (a sample profile)
+    /// is `.empty` without a request. Throws `Err.isMissingFunction` until that migration is
+    /// applied.
+    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStats {
+        guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
+        guard UUID(uuidString: id) != nil else { return .empty }
+        let data = try await call("/rest/v1/rpc/together_stats", method: "POST",
+                                  body: ["other_user": id])
+        guard let stats = togetherStats(fromRPCBody: data) else {
+            throw Err.api("Couldn't load what you've done together. Try again.")
+        }
+        return stats
+    }
+
     /// Which of these accounts the signed-in user has asked to follow and is still waiting
     /// on. Empty while `follow_requests` doesn't exist.
     func requestedAmong(_ ids: [String]) async throws -> Set<String> {

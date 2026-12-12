@@ -212,6 +212,12 @@ struct LogNightView: View {
             draft.discard()
             onClose()
         case .confirmDiscard:
+            // `DiscardNightDialog` is part of this screen, so a keyboard left up would cover its
+            // buttons and keep typing into the form behind it. The system dialog handles its own.
+            if typeSize.isAccessibilitySize {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                to: nil, from: nil, for: nil)
+            }
             confirmDiscard = true
         }
     }
@@ -542,7 +548,11 @@ struct DiscardNightDialog: View {
             }
             .padding(Theme.spaceLG)
         }
+        // One container, so VoiceOver stays inside the whole dialog: on its own `.isModal` would go
+        // to each text and button separately. The two-finger scrub keeps editing.
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, onKeepEditing)
     }
 
     private var card: some View {
@@ -623,13 +633,14 @@ final class LogDraftStore {
 
     /// Writes the flow as the draft. New photos are written first, then the JSON, and only then
     /// are photos that left the draft deleted, so a crash part way never leaves the JSON naming a
-    /// missing file.
-    func save(_ flow: FlowState) {
+    /// missing file. False when the draft couldn't be written.
+    @discardableResult
+    func save(_ flow: FlowState) -> Bool {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
             ErrorReporter.shared.report(error, source: "LogDraftStore.save folder")
-            return
+            return false
         }
         var keep: [(image: UIImage, file: String)] = []
         let stops = flow.stops.map { s in
@@ -648,13 +659,14 @@ final class LogDraftStore {
             // draft: keep those files, and remember the new ones so a later save can tidy up.
             let known = Set(written.map(\.file))
             written += keep.filter { !known.contains($0.file) }
-            return
+            return false
         }
         let kept = Set(keep.map(\.file))
         for old in written where !kept.contains(old.file) {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(old.file))
         }
         written = keep
+        return true
     }
 
     /// The saved draft as a new night's flow on New night out, or nil when there is none. A draft
@@ -739,6 +751,10 @@ final class LogDraftSession: ObservableObject {
     /// Discarded, closed or saved: nothing after this writes the draft again (a photo that
     /// finishes loading as the sheet slides away, say).
     private(set) var ended = false
+    /// The form as it is in the draft on disk, or nil when there is none. Putting a draft back
+    /// changes the form, so the screen reports a change nobody made; this is how it's told apart
+    /// from an edit.
+    private var onDisk: LogDraftSignature? = nil
 
     init(store: LogDraftStore?) {
         self.store = store
@@ -763,7 +779,10 @@ final class LogDraftSession: ObservableObject {
             flow.stops = saved.stops
             restored = hasContent(flow)
             // Already on disk as it is: saving it again would restart its 7 days without an edit.
-            if restored { return }
+            if restored {
+                onDisk = LogDraftSignature(flow)
+                return
+            }
         }
         flowChanged(flow)
     }
@@ -774,14 +793,18 @@ final class LogDraftSession: ObservableObject {
                                  startDate: startDate ?? flow.date)
     }
 
-    /// Saves the draft, or deletes it once the form is empty again (and drops the "picked up"
-    /// note, which no longer describes anything on screen).
+    /// Saves the draft if it differs from the one on disk, or deletes it once the form is empty
+    /// again (and drops the "picked up" note, which no longer describes anything on screen).
     func flowChanged(_ flow: FlowState) {
         guard let store, startDate != nil, !ended, Self.keepsDraft(flow) else { return }
         if hasContent(flow) {
-            store.save(flow)
+            let signature = LogDraftSignature(flow)
+            guard signature != onDisk else { return }
+            // After a failed save, the next change is written whatever it is.
+            onDisk = store.save(flow) ? signature : nil
         } else {
             store.clear()
+            onDisk = nil
             if restored { restored = false }
         }
     }

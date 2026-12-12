@@ -330,6 +330,108 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(again.title, "")
     }
 
+    /// Shows New night out for real, in a window, on `store`'s draft, and lets it settle.
+    private func show(_ store: LogDraftStore, prefill: FlowState? = nil, size: DynamicTypeSize = .large) -> UIWindow {
+        let view = AddFlowView(model: AppModel(), auth: AuthModel(), isPresented: .constant(true),
+                               didLogNight: .constant(false), prefill: prefill, draftStore: store)
+            .environment(\.dynamicTypeSize, size)
+        let frame = CGRect(origin: .zero, size: XLLayoutProbe.phone)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: frame)
+        window.frame = frame
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        settle()
+        return window
+    }
+
+    private func settle(_ seconds: TimeInterval = 0.5) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func close(_ window: UIWindow) {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+
+    /// The same on the real screen: putting the draft back changes the form, which the screen's
+    /// own change watcher sees. That isn't an edit, so it must not restart the 7 days either.
+    func testTheScreenReopeningADraftKeepsItsAge() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = LogDraftSession(store: LogDraftStore(folder: folder, ownerId: { "user-a" }, now: { start }))
+        var flow = open(first)
+        flow.title = "Last week"
+        flow.stops = [stop("Taco Spot")]
+        flow.stops[0].photos = [photo()]
+        first.flowChanged(flow)
+
+        let window = show(LogDraftStore(folder: folder, ownerId: { "user-a" },
+                                        now: { start.addingTimeInterval(6 * 86_400) }))
+        defer { close(window) }
+        XCTAssertEqual(store().savedDraft()?.title, "Last week")
+        XCTAssertEqual(store().savedDraft()?.savedAt, start, "opening the screen restarted the draft's 7 days")
+    }
+
+    /// Only a real change is written, but a form emptied and filled in the same way again is.
+    func testAnUnchangedFormIsNotSavedAgainButARetypedOneIs() {
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        let start = clock
+        let s = LogDraftStore(folder: folder, ownerId: { "user-a" }, now: { clock })
+        let session = LogDraftSession(store: s)
+        let empty = open(session)
+        var flow = empty
+        flow.title = "Tacos"
+        session.flowChanged(flow)
+        clock = start.addingTimeInterval(60)
+        session.flowChanged(flow)
+        XCTAssertEqual(s.savedDraft()?.savedAt, start)
+
+        session.flowChanged(empty)
+        XCTAssertFalse(s.hasDraft)
+        session.flowChanged(flow)
+        XCTAssertEqual(s.savedDraft()?.title, "Tacos")
+        XCTAssertEqual(s.savedDraft()?.savedAt, clock)
+    }
+
+    /// A save that failed isn't taken for one that worked: the same form is written next time.
+    func testAFailedSaveIsTriedAgainForTheSameForm() throws {
+        let s = store()
+        let session = LogDraftSession(store: s)
+        var flow = open(session)
+        flow.title = "Tacos"
+        // A file where the draft's folder goes, so the folder can't be made.
+        try Data("x".utf8).write(to: folder)
+        session.flowChanged(flow)
+        XCTAssertFalse(s.hasDraft)
+
+        try FileManager.default.removeItem(at: folder)
+        session.flowChanged(flow)
+        XCTAssertEqual(s.savedDraft()?.title, "Tacos")
+    }
+
+    /// At accessibility text sizes "Discard this night?" is the app's own card, which (unlike the
+    /// system dialog) leaves the keyboard up unless told to, covering its buttons.
+    func testAskingToDiscardAtAccessibilitySizesPutsTheKeyboardAway() throws {
+        var flow = FlowState()
+        flow.title = "Tacos"
+        let window = show(store(), prefill: flow, size: .accessibility3)
+        defer { close(window) }
+        func field(in view: UIView) -> UIView? {
+            if view is UITextField || view is UITextView { return view }
+            return view.subviews.lazy.compactMap(field).first
+        }
+        let name = try XCTUnwrap(field(in: window), "no text field on New night out")
+        XCTAssertTrue(name.becomeFirstResponder())
+        settle(0.2)
+        XCTAssertTrue(name.isFirstResponder)
+
+        NotificationCenter.default.post(name: ScreenshotHarness.tapCloseNotification, object: nil)
+        settle()
+        XCTAssertFalse(name.isFirstResponder, "the keyboard is still up over the dialog")
+        XCTAssertTrue(store().hasDraft, "asking must not delete the draft")
+    }
+
     /// The age counts from the last edit, not from when the draft was started.
     func testEditingADraftResetsItsAge() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)

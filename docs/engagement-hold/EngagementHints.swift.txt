@@ -1,0 +1,273 @@
+import Foundation
+
+// Models and pure helpers for the engagement hints, trends, "Were you out?" and Stayed in
+// (supabase/migrations/20261212200100_engagement_hints_stay_in.sql, held for a product
+// decision). The server applies every privacy rule; these types only read what it sends.
+
+// MARK: - Hints (`my_hints`)
+
+/// What kind of card a hint row is. Unknown kinds from a newer server decode as `.unknown`
+/// so an older build can skip them.
+public enum FeedHintKind: String, Decodable, Equatable, CaseIterable {
+    case friendsOut = "friends_out"
+    case trend
+    case newNeighborhood = "new_neighborhood"
+    case friendsFavorite = "friends_favorite"
+    case popular
+    case unknown
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = FeedHintKind(rawValue: raw) ?? .unknown
+    }
+
+    /// Trend-type hints: built from anonymous or public nights, hidden when the user turns
+    /// "Include my nights in anonymous trends" off.
+    public var isAnonymousTrend: Bool { self == .trend || self == .newNeighborhood || self == .popular }
+}
+
+/// The place fields a hint may carry, and the night ids behind `friends_out`.
+public struct FeedHintPayload: Decodable, Equatable {
+    /// "venue" or "area" (neighborhood only).
+    public let level: String?
+    /// "anonymous", "public" or "friends".
+    public let source: String?
+    /// "lately" or "this_month": a coarse window, never a time.
+    public let window: String?
+    /// LoreCore `placeKey` of the venue, when one is named.
+    public let placeKey: String?
+    /// The venue's own coordinates (rounded to its place key), for the mini map and Want to try.
+    public let latitude: Double?
+    public let longitude: Double?
+    /// `friends_out` only: exactly the nights the count was built from, newest first.
+    public let nightIds: [String]
+
+    public init(level: String? = nil, source: String? = nil, window: String? = nil, placeKey: String? = nil,
+                latitude: Double? = nil, longitude: Double? = nil, nightIds: [String] = []) {
+        self.level = level
+        self.source = source
+        self.window = window
+        self.placeKey = placeKey
+        self.latitude = latitude
+        self.longitude = longitude
+        self.nightIds = nightIds
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case level, source, window, latitude, longitude
+        case placeKey = "place_key"
+        case nightIds = "night_ids"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        level = try c.decodeIfPresent(String.self, forKey: .level)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+        window = try c.decodeIfPresent(String.self, forKey: .window)
+        placeKey = try c.decodeIfPresent(String.self, forKey: .placeKey)
+        latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try c.decodeIfPresent(Double.self, forKey: .longitude)
+        nightIds = try c.decodeIfPresent([String].self, forKey: .nightIds) ?? []
+    }
+
+    /// True when the hint names a venue (not just a neighborhood).
+    public var namesVenue: Bool { level == "venue" }
+}
+
+/// One `my_hints(p_tz)` row.
+public struct FeedHint: Decodable, Equatable {
+    public let kind: FeedHintKind
+    public let title: String
+    public let subtitle: String?
+    public let placeName: String?
+    public let neighborhood: String?
+    /// Exact count, or nil when the server only says "a few" (privacy minimums).
+    public let count: Int?
+    /// `friends_out` only: the night (yyyy-MM-dd) it is about.
+    public let nightDate: String?
+    public let payload: FeedHintPayload
+
+    public init(kind: FeedHintKind, title: String, subtitle: String? = nil, placeName: String? = nil,
+                neighborhood: String? = nil, count: Int? = nil, nightDate: String? = nil,
+                payload: FeedHintPayload = FeedHintPayload()) {
+        self.kind = kind
+        self.title = title
+        self.subtitle = subtitle
+        self.placeName = placeName
+        self.neighborhood = neighborhood
+        self.count = count
+        self.nightDate = nightDate
+        self.payload = payload
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, title, subtitle, neighborhood, count, payload
+        case placeName = "place_name"
+        case nightDate = "night_date"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(FeedHintKind.self, forKey: .kind)
+        title = try c.decode(String.self, forKey: .title)
+        subtitle = try c.decodeIfPresent(String.self, forKey: .subtitle)
+        placeName = try c.decodeIfPresent(String.self, forKey: .placeName)
+        neighborhood = try c.decodeIfPresent(String.self, forKey: .neighborhood)
+        count = try c.decodeIfPresent(Int.self, forKey: .count)
+        nightDate = try c.decodeIfPresent(String.self, forKey: .nightDate)
+        payload = try c.decodeIfPresent(FeedHintPayload.self, forKey: .payload) ?? FeedHintPayload()
+    }
+}
+
+/// Hint rows from `my_hints`, unknown kinds dropped, `friends_out` first. Nil for a reply
+/// that isn't an array of hints.
+public func feedHints(fromRPCBody data: Data) -> [FeedHint]? {
+    guard let rows = try? JSONDecoder().decode([FeedHint].self, from: data) else { return nil }
+    let known = rows.filter { $0.kind != .unknown }
+    return known.filter { $0.kind == .friendsOut } + known.filter { $0.kind != .friendsOut }
+}
+
+/// The feed hint card's line for `count` friends who went out last night: "1 friend went out
+/// last night" / "3 friends went out last night". Nil below 1. Count only, never names.
+public func friendsWentOutTitle(count: Int) -> String? {
+    guard count >= 1 else { return nil }
+    return count == 1 ? "1 friend went out last night" : "\(count) friends went out last night"
+}
+
+/// The "Were you out?" headline: "A friend went out last night." for 1, "A few friends went
+/// out last night." for 2 or more. Nil below 1. Never a name or an exact number.
+public func wereYouOutHeadline(friendCount: Int) -> String? {
+    switch friendCount {
+    case ..<1: return nil
+    case 1: return "A friend went out last night."
+    default: return "A few friends went out last night."
+    }
+}
+
+// MARK: - Were you out? (`were_you_out_prompt`, `mark_were_you_out_answered`)
+
+/// The one `were_you_out_prompt(p_tz, p_channel)` row.
+public struct WereYouOutPrompt: Decodable, Equatable {
+    public let show: Bool
+    public let friendCount: Int
+    /// The night (yyyy-MM-dd) the prompt is about: last night, 7 AM cutoff, in the phone's zone.
+    public let nightDate: String?
+
+    public static let hidden = WereYouOutPrompt(show: false, friendCount: 0, nightDate: nil)
+
+    public init(show: Bool, friendCount: Int, nightDate: String?) {
+        self.show = show
+        self.friendCount = friendCount
+        self.nightDate = nightDate
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case show
+        case friendCount = "friend_count"
+        case nightDate = "night_date"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        show = try c.decode(Bool.self, forKey: .show)
+        friendCount = try c.decodeIfPresent(Int.self, forKey: .friendCount) ?? 0
+        nightDate = try c.decodeIfPresent(String.self, forKey: .nightDate)
+    }
+
+    /// The headline for the card and the push, or nil when it shouldn't show.
+    public var headline: String? { show ? wereYouOutHeadline(friendCount: friendCount) : nil }
+}
+
+/// Reads the one-row reply (array or object). `[]` is `.hidden`; anything else unreadable is nil.
+public func wereYouOutPrompt(fromRPCBody data: Data) -> WereYouOutPrompt? {
+    let decoder = JSONDecoder()
+    if let rows = try? decoder.decode([WereYouOutPrompt].self, from: data) {
+        return rows.count <= 1 ? (rows.first ?? .hidden) : nil
+    }
+    return try? decoder.decode(WereYouOutPrompt.self, from: data)
+}
+
+/// Where the prompt is shown. One prompt per night across all of them (`daily_prompts`).
+public enum WereYouOutChannel: String, CaseIterable {
+    case feed, push, debrief
+}
+
+/// The three answers `mark_were_you_out_answered` takes.
+public enum WereYouOutAnswer: String, CaseIterable {
+    case out
+    case stayedIn = "stayed_in"
+    case notThisTime = "not_this_time"
+}
+
+// MARK: - Stayed in (`nights_in`)
+
+/// The optional chips on the Stayed in sheet, as stored in `nights_in.kinds`.
+public enum NightInKind: String, CaseIterable, Codable {
+    case movieTV = "movie_tv"
+    case cooked
+    case takeout
+    case games
+    case friendsOver = "friends_over"
+    case earlyNight = "early_night"
+
+    public var label: String {
+        switch self {
+        case .movieTV: return "Movie/TV"
+        case .cooked: return "Cooked"
+        case .takeout: return "Takeout"
+        case .games: return "Games"
+        case .friendsOver: return "Friends over"
+        case .earlyNight: return "Early night"
+        }
+    }
+}
+
+/// One `nights_in` row (owner-only on the server).
+public struct NightIn: Decodable, Equatable {
+    public let nightDate: String
+    public let kinds: [NightInKind]
+
+    public init(nightDate: String, kinds: [NightInKind]) {
+        self.nightDate = nightDate
+        self.kinds = kinds
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kinds
+        case nightDate = "night_date"
+    }
+
+    /// Unknown kinds from a newer server are dropped.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        nightDate = try c.decode(String.self, forKey: .nightDate)
+        kinds = (try c.decodeIfPresent([String].self, forKey: .kinds) ?? []).compactMap(NightInKind.init(rawValue:))
+    }
+}
+
+/// `kinds` as the server stores them: known raw values, each once, in the chip order.
+public func nightInKindsForServer(_ kinds: [NightInKind]) -> [String] {
+    let set = Set(kinds)
+    return NightInKind.allCases.filter { set.contains($0) }.map(\.rawValue)
+}
+
+/// True for a yyyy-MM-dd the server's nights_in / daily_prompts checks accept.
+public func isServerNightDate(_ s: String) -> Bool {
+    s.range(of: #"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$"#, options: .regularExpression) != nil
+}
+
+// MARK: - Trend impact (`trend_impact`)
+
+/// "Your nights helped 14 people find a new spot this month." Nil at 0 (the line is hidden).
+public func trendImpactLine(_ people: Int) -> String? {
+    guard people >= 1 else { return nil }
+    return people == 1 ? "Your nights helped 1 person find a new spot this month."
+                       : "Your nights helped \(people) people find a new spot this month."
+}
+
+/// Reads `trend_impact()`'s integer reply (bare, or wrapped in a one-element array). Nil otherwise.
+public func trendImpact(fromRPCBody data: Data) -> Int? {
+    if let n = try? JSONDecoder().decode(Int.self, from: data) { return max(n, 0) }
+    if let rows = try? JSONDecoder().decode([Int].self, from: data), rows.count == 1 { return max(rows[0], 0) }
+    return nil
+}

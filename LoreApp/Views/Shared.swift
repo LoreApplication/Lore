@@ -29,9 +29,15 @@ struct ScorePill: View {
         return hidden ? band.label : "Score \(String(format: "%.1f", score)), \(band.label)"
     }
 
+    /// The words or number on the pill: the band label while hidden, else the score.
+    static func text(score: Double?, band: Band, hidden: Bool) -> String {
+        guard let score else { return "—" }
+        return hidden ? band.label : String(format: "%.1f", score)
+    }
+
     @ViewBuilder private var pill: some View {
         if hidden {
-            Text(score != nil ? band.label : "—")
+            Text(Self.text(score: score, band: band, hidden: true))
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(band.color)
                 .fixedSize()
@@ -40,7 +46,7 @@ struct ScorePill: View {
                 .background(band.color.opacity(0.08))
                 .cornerRadius(Theme.radiusMD)
         } else {
-            Text(score != nil ? String(format: "%.1f", score!) : "—")
+            Text(Self.text(score: score, band: band, hidden: false))
                 .font(Theme.score)
                 .foregroundColor(band.color)
                 .frame(minWidth: small ? 40 : 50)
@@ -48,6 +54,37 @@ struct ScorePill: View {
                 .background(band.color.opacity(0.08))
                 .cornerRadius(Theme.radiusMD)
         }
+    }
+}
+
+/// What a `ScorePill` is given, worked out apart from the view so tests can read it.
+struct ScorePillContent {
+    let score: Double?
+    let band: Band
+    let hidden: Bool
+
+    /// The words or number the pill shows.
+    var text: String { ScorePill.text(score: score, band: band, hidden: hidden) }
+
+    /// A night card's pill. While hidden, a night with no bucket (old, unranked) shows "—",
+    /// not a label.
+    static func night(score: Double?, bucket: Bucket?, scoresVisible: Bool) -> ScorePillContent {
+        ScorePillContent(score: (scoresVisible || bucket != nil) ? score : nil,
+                         band: displayBand(bucket: bucket, score: score, scoresVisible: scoresVisible),
+                         hidden: !scoresVisible)
+    }
+
+    /// A stop's pill (Spots rows, a spot's visits).
+    static func stop(score: Double?, bucket: Bucket?, scoresVisible: Bool) -> ScorePillContent {
+        ScorePillContent(score: score,
+                         band: displayBand(bucket: bucket, score: score, scoresVisible: scoresVisible),
+                         hidden: !scoresVisible)
+    }
+}
+
+extension ScorePill {
+    init(_ content: ScorePillContent, small: Bool = false) {
+        self.init(score: content.score, band: content.band, small: small, hidden: content.hidden)
     }
 }
 

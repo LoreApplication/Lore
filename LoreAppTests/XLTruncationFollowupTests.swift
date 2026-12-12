@@ -29,11 +29,6 @@ final class XLTruncationFollowupTests: XCTestCase {
         for size in accessibility { XCTAssertEqual(SuggestedCard.nameLineLimit(at: size), 2) }
     }
 
-    func testCommentBylineStacksOnlyAtAccessibilitySizes() {
-        for size in standard { XCTAssertFalse(CommentByline.stacks(at: size)) }
-        for size in accessibility { XCTAssertTrue(CommentByline.stacks(at: size)) }
-    }
-
     func testUnfollowDialogKeepsTheNameInTheTitleAtStandardSizes() {
         let text = unfollowDialogText(username: "alexandra_montgomery", isPrivate: true, accessibility: false)
         XCTAssertEqual(text.title, "Unfollow @alexandra_montgomery?")

@@ -294,6 +294,38 @@ struct WhoWasThereView: View {
     /// Quick picks shown as chips; everyone else is one tap away in the picker.
     private let quickCount = 8
 
+    // From contacts: people you aren't connected with on Lore yet.
+    @State private var pickingContacts = false
+    /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
+    @State private var contactResults: [ContactPickResult]
+    @State private var matching = false
+    @State private var contactNote: String?
+    @State private var followStates: [String: FollowState] = [:]
+    @State private var followBusy: Set<String> = []
+
+    // Invites
+    @State private var inviteCode: String? = SupabaseAPI.shared.myInviteCode
+    @State private var inviteDraft: WhoInviteDraft?
+    @State private var inviteBusy: String?
+    @State private var inviteNote: WhoRowNote?
+    @State private var invited: Set<String> = []
+    /// Whether this device can text. Checked on appear; false means the share sheet stands in.
+    @State private var canText = true
+
+    /// Row id for "Invite someone to Lore", which isn't tied to a contact.
+    static let anyoneRow = "anyone"
+
+    /// `contactResults` starts the screen with contacts already picked (screenshots).
+    init(person: Binding<String>, tagged: Binding<[SBFriend]>,
+         onSave: @escaping (String, [SBFriend]) -> Void, onSkip: @escaping () -> Void,
+         contactResults: [ContactPickResult] = []) {
+        _person = person
+        _tagged = tagged
+        self.onSave = onSave
+        self.onSkip = onSkip
+        _contactResults = State(initialValue: contactResults)
+    }
+
     private var resolved: String {
         resolvedPerson(typed: person, taggedNames: tagged.map(\.shownName))
     }
@@ -327,12 +359,24 @@ struct WhoWasThereView: View {
                             }
                         }
                     }
-                    TextLinkButton(title: friends.count > quickCount ? "Search everyone you follow"
-                                                                     : "Find a friend") { picking = true }
+                    VStack(alignment: .leading, spacing: 0) {
+                        TextLinkButton(title: friends.count > quickCount ? "Search everyone you follow"
+                                                                         : "Find a friend") { picking = true }
+                        // The system picker: no Contacts permission, and Lore sees only the cards picked.
+                        TextLinkButton(title: "From contacts") { pickingContacts = true }
+                    }
+
+                    contactsSection
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Or type a name")
                         AppTextField(placeholder: "A name or nickname", text: $person)
+                    }
+
+                    // For someone who isn't in your contacts: the share sheet with your invite link.
+                    VStack(alignment: .leading, spacing: 2) {
+                        TextLinkButton(title: "Invite someone to Lore") { invite(nil) }
+                        noteLine(for: Self.anyoneRow)
                     }
                 }
             }
@@ -345,11 +389,25 @@ struct WhoWasThereView: View {
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
         }
+        .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
         .sheet(isPresented: $picking) {
             FriendPicker(title: "Who was there?", selection: $tagged)
         }
+        .sheet(item: $inviteDraft) { draft in
+            if draft.viaMessages {
+                MessageComposer(recipients: draft.recipients, message: draft.message) { outcome in
+                    inviteDraft = nil
+                    finishInvite(draft, outcome)
+                }
+                .ignoresSafeArea()
+            } else {
+                ShareSheet(items: [draft.message])
+            }
+        }
+        .onAppear { canText = MessageComposer.canSendText }
         .task {
             friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? []
+            if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
         }
     }
 
@@ -362,6 +420,154 @@ struct WhoWasThereView: View {
     private func toggle(_ friend: SBFriend) {
         if let i = tagged.firstIndex(where: { $0.id == friend.id }) { tagged.remove(at: i) }
         else { tagged.append(friend) }
+    }
+
+    // MARK: From contacts
+
+    /// Picked contacts who need a row: anyone to follow or invite. Someone you already follow
+    /// is just a chip. One row per Lore account, even when two picked cards found it.
+    private var contactRows: [ContactPickResult] {
+        var seen = Set<String>()
+        return contactResults.filter { result in
+            if case .tag(_, following: true) = result.outcome { return false }
+            guard let id = result.account?.id else { return true }
+            return seen.insert(id).inserted
+        }
+    }
+
+    @ViewBuilder
+    private var contactsSection: some View {
+        if matching || contactNote != nil || !contactRows.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FieldLabel(label: "From your contacts")
+                if matching {
+                    HStack(spacing: Theme.spaceSM) {
+                        ProgressView()
+                        Text("Checking who's on Lore…").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                if let contactNote {
+                    Text(contactNote).font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(contactRows) { result in
+                    let accountId = result.account?.id ?? ""
+                    let note = inviteNote?.rowId == result.id ? inviteNote : nil
+                    ContactPickRow(result: result,
+                                   followState: followStates[accountId] ?? FollowState.none,
+                                   followBusy: followBusy.contains(accountId),
+                                   inviteBusy: inviteBusy == result.id,
+                                   invited: invited.contains(result.id),
+                                   note: note?.text,
+                                   noteBlocking: note?.blocking ?? true,
+                                   onFollow: { follow(result) },
+                                   onInvite: { invite(result) })
+                }
+            }
+        }
+    }
+
+    /// Matches the picked cards' numbers (`match_contacts`, as Find Friends does), then tags
+    /// whoever is on Lore and puts everyone else's name in the typed person.
+    private func addPicked(_ picks: [PickedContact]) {
+        guard !picks.isEmpty else { return }
+        matching = true
+        contactNote = nil
+        Task { @MainActor in
+            if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
+            let results: [ContactPickResult]
+            do {
+                results = try await ContactPickResolver.resolve(picks, followed: friends)
+            } catch {
+                // Still recorded by name, and an invite to someone already on Lore does no harm.
+                results = ContactPickResolver.unmatched(picks)
+                contactNote = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
+            }
+            let applied = applyingContactPicks(results.map(\.outcome), person: person, tagged: tagged)
+            person = applied.person
+            tagged = applied.tagged
+            let picked = Set(results.map(\.id))
+            contactResults = contactResults.filter { !picked.contains($0.id) } + results
+            matching = false
+
+            // A private account you've already asked shows "Requested", not Follow.
+            let notFollowed = results.compactMap { r -> String? in
+                switch r.outcome {
+                case .tag(let friend, following: false), .follow(let friend, _): return friend.id
+                default: return nil
+                }
+            }
+            if let asked = try? await SupabaseAPI.shared.requestedAmong(notFollowed) {
+                for id in asked where followStates[id] == nil { followStates[id] = .requested }
+            }
+        }
+    }
+
+    /// The existing follow call. A private account answers with a request.
+    private func follow(_ result: ContactPickResult) {
+        guard let friend = result.account, !followBusy.contains(friend.id) else { return }
+        followBusy.insert(friend.id)
+        Task { @MainActor in
+            do {
+                let state = try await SupabaseAPI.shared.follow(friend.id)
+                followStates[friend.id] = state
+                contactNote = nil
+                // Followed now, so they can be tagged too.
+                if state == .following, case .follow = result.outcome,
+                   !tagged.contains(where: { $0.id == friend.id }) {
+                    tagged.append(friend)
+                }
+            } catch {
+                contactNote = plainMessage(error, fallback: "Couldn't follow. Try again.")
+            }
+            followBusy.remove(friend.id)
+        }
+    }
+
+    // MARK: Invites
+
+    @ViewBuilder
+    private func noteLine(for rowId: String) -> some View {
+        if let note = inviteNote, note.rowId == rowId {
+            Text(note.text).font(Theme.caption)
+                .foregroundColor(note.blocking ? Theme.accent : Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// "Invite Maya to Lore" (Messages, to her number) or "Invite someone to Lore" (the share
+    /// sheet) when `result` is nil. Both go through `inviteShareAction`: no code, no invite.
+    /// Nothing is sent from here: the person sends it themselves.
+    private func invite(_ result: ContactPickResult?) {
+        guard inviteBusy == nil, inviteDraft == nil else { return }
+        let rowId = result?.id ?? Self.anyoneRow
+        inviteNote = nil
+        Task { @MainActor in
+            if inviteCode == nil {
+                inviteBusy = rowId
+                inviteCode = await SupabaseAPI.shared.fetchMyInviteCode()
+                inviteBusy = nil
+            }
+            let action = result.map { contactInviteAction(code: inviteCode, name: $0.contact.name) }
+                ?? inviteShareAction(code: inviteCode)
+            switch action {
+            case .failed(let text):
+                inviteNote = WhoRowNote(rowId: rowId, text: text)
+            case .share(let message):
+                let phone = result?.contact.textPhone
+                inviteDraft = WhoInviteDraft(rowId: rowId, recipients: phone.map { [$0] } ?? [],
+                                             message: message, viaMessages: result != nil && canText)
+            }
+        }
+    }
+
+    private func finishInvite(_ draft: WhoInviteDraft, _ outcome: MessageComposer.Outcome) {
+        switch outcome {
+        case .sent: invited.insert(draft.rowId)
+        case .failed: inviteNote = WhoRowNote(rowId: draft.rowId, text: "Couldn't send the text. Try again.")
+        case .cancelled: break
+        }
     }
 }
 

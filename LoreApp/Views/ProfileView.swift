@@ -19,6 +19,8 @@ struct ProfileView: View {
     @Binding var headerSheet: ProfileHeaderSheet?
     /// "Log last night →" on the empty #1 frame.
     var onLogLastNight: () -> Void = {}
+    /// Follow requests waiting (the Settings row's count), for the dot on the header's gear.
+    var onFollowRequests: (Int) -> Void = { _ in }
     /// Screenshot screens only: everything the page would load, given up front. Nothing loads.
     var fixture: ProfileFixture? = nil
 
@@ -108,6 +110,11 @@ struct ProfileView: View {
         .task { if fixture == nil { await profile.load() } }
         .task { if fixture == nil { await history.load() } }
         .task { if fixture == nil { await privacy.load() } }
+        // The gear's dot: the same count the Settings row shows, loaded with the privacy model
+        // (here and again when Settings' follow requests close). Gone as soon as it's 0.
+        .onChange(of: fixture?.followRequests ?? privacy.incomingCount, initial: true) { _, count in
+            onFollowRequests(count)
+        }
         .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
         .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
@@ -498,6 +505,8 @@ struct ProfileFixture {
     var nightCount: Int? = nil
     var spotCount: Int? = nil
     var currentStreak: Int? = nil
+    /// Follow requests waiting (the dot on the header's gear).
+    var followRequests: Int = 0
 }
 
 private struct HeroNightID: Identifiable {

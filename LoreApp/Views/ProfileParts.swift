@@ -29,11 +29,17 @@ struct NightSocialCounts: Equatable {
 // MARK: - Header button
 
 /// A round icon button in the app header: an accent glyph on the accent wash, with a 44 pt
-/// tap area.
+/// tap area. `dot` adds a small accent dot up and to the right of the glyph (the gear's
+/// "follow requests waiting").
 struct HeaderCircleButton: View {
     let symbol: String
     let label: String
+    var dot: Bool = false
     let action: () -> Void
+
+    /// The dot: 4 pt across at every text size, its centre this far from the button's centre.
+    static let dotSize: CGFloat = 4
+    static let dotOffset = CGSize(width: 7.2, height: -7.6)
 
     var body: some View {
         Button(action: action) {
@@ -44,12 +50,30 @@ struct HeaderCircleButton: View {
                 .foregroundColor(Theme.accent)
                 .frame(width: 36, height: 36)
                 .background(Theme.accentWash).clipShape(Circle())
+                .overlay {
+                    if dot {
+                        Circle().fill(Theme.accent)
+                            .frame(width: Self.dotSize, height: Self.dotSize)
+                            .offset(Self.dotOffset)
+                    }
+                }
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
+}
+
+/// The follow-request dot on the Settings gear shows while any request is waiting.
+func showsFollowRequestDot(_ count: Int) -> Bool {
+    count > 0
+}
+
+/// The gear's VoiceOver label: "Settings", or "Settings, 2 follow requests" while the dot shows.
+func settingsButtonLabel(followRequests count: Int) -> String {
+    guard showsFollowRequestDot(count) else { return "Settings" }
+    return "Settings, \(count) follow \(count == 1 ? "request" : "requests")"
 }
 
 // MARK: - Stats strip

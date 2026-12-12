@@ -191,6 +191,36 @@ final class ProfileRedesignTests: XCTestCase {
                              XLLayoutProbe.fittingSize(short, width: pageWidth, size: .accessibility5).height)
     }
 
+    // MARK: Follow-request dot on the gear
+
+    /// No requests waiting: no dot, and the gear reads just "Settings".
+    func testNoDotWithNoRequests() {
+        XCTAssertFalse(showsFollowRequestDot(0))
+        XCTAssertEqual(settingsButtonLabel(followRequests: 0), "Settings")
+    }
+
+    func testDotAndLabelWithRequests() {
+        XCTAssertTrue(showsFollowRequestDot(1))
+        XCTAssertTrue(showsFollowRequestDot(2))
+        XCTAssertEqual(settingsButtonLabel(followRequests: 1), "Settings, 1 follow request")
+        XCTAssertEqual(settingsButtonLabel(followRequests: 2), "Settings, 2 follow requests")
+    }
+
+    /// The dot is 4 pt at every text size, up and to the right of the glyph inside the 36 pt circle.
+    func testDotIsAFixedFourPointsInsideTheCircle() {
+        XCTAssertEqual(HeaderCircleButton.dotSize, 4)
+        XCTAssertEqual(HeaderCircleButton.dotOffset.width, 7.2, accuracy: 0.01)
+        XCTAssertEqual(HeaderCircleButton.dotOffset.height, -7.6, accuracy: 0.01)
+        let reach = hypot(HeaderCircleButton.dotOffset.width, HeaderCircleButton.dotOffset.height)
+            + HeaderCircleButton.dotSize / 2
+        XCTAssertLessThan(reach, 18, "the dot stays inside the 36 pt circle")
+        let small = XLLayoutProbe.fittingSize(HeaderCircleButton(symbol: "gearshape", label: "Settings", dot: true) {},
+                                              width: 100, size: .large)
+        let large = XLLayoutProbe.fittingSize(HeaderCircleButton(symbol: "gearshape", label: "Settings", dot: true) {},
+                                              width: 100, size: .accessibility5)
+        XCTAssertEqual(small, large, "the button and its dot don't grow with the text")
+    }
+
     // MARK: Header sheets
 
     func testHeaderSheetsHaveDistinctIds() {

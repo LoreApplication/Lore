@@ -7,7 +7,8 @@ import LoreCore
 // with `-LoreShotScreen <name>` like the rest of `ScreenshotHarness`. Made-up people and places,
 // drawn placeholder photos (written to a temporary folder), and no network calls.
 //
-// - `profile-own-top`: Riley Park's Profile: header, stats strip, #1 hero, badges, Nights.
+// - `profile-own-top`: Riley Park's Profile: header (two follow requests: the gear's dot),
+//   stats strip, #1 hero, badges, Nights.
 // - `profile-own-top-dark`: the same in dark mode.
 // - `profile-own-scrolled`: scrolled down Nights to #5, the tab bar pinned under the header.
 // - `profile-own-spots`: the Spots tab.
@@ -279,6 +280,7 @@ struct ProfileShotScreen: View {
     @State private var scroll: ProfileScrollRequest? = nil
     @State private var headerSheet: ProfileHeaderSheet? = nil
     @State private var showFriend = false
+    @State private var followRequests = 0
 
     private var isFriend: Bool { name.contains("friend") }
     private var isDana: Bool { name == "profile-empty-own" }
@@ -287,10 +289,11 @@ struct ProfileShotScreen: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                HeaderView(tab: .profile)
+                HeaderView(tab: .profile, followRequests: followRequests)
                 ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
                             headerSheet: $headerSheet,
-                            fixture: isDana ? ProfileShots.danaFixture : ProfileShots.rileyFixture)
+                            onFollowRequests: { followRequests = $0 },
+                            fixture: fixture)
                     .id(isDana)
                 TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
             }
@@ -325,6 +328,14 @@ struct ProfileShotScreen: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
             }
         }
+    }
+
+    /// `profile-own-top` has two follow requests waiting, so the gear shows its dot.
+    private var fixture: ProfileFixture {
+        if isDana { return ProfileShots.danaFixture }
+        var riley = ProfileShots.rileyFixture
+        if name == "profile-own-top" { riley.followRequests = 2 }
+        return riley
     }
 
     private var friendRef: FriendRef {

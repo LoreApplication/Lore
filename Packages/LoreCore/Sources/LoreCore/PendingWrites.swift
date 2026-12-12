@@ -9,9 +9,14 @@ import Foundation
 //   as the one-screen log's draft once the history is in, and only once it is ranked does it
 //   become a `PendingNight`.
 //
-// `PendingWriteStore` keeps both in one small JSON file per account in Application Support,
+// - `PendingPhoto`: a photo of a pending night. Its bytes sit in a file beside the record, so it
+//   survives the app closing too, and goes once the server has it.
+//
+// `PendingWriteStore` keeps them in one small JSON file per account in Application Support,
 // written atomically, so they survive the app closing. Something is removed only after the
-// server confirms it (or, for a held night, once it is ranked).
+// server confirms it (or, for a held night, once it is ranked). Logging out leaves the account's
+// file and photos where they are, for when that account logs back in; only deleting the account
+// deletes them.
 
 /// One stop of a pending night, with its rank. The fields match what `add_stop_with_rank`
 /// (PR #112) takes, so each stop is sent through that call with its rank.
@@ -243,9 +248,45 @@ public struct HeldNight: Codable, Equatable, Identifiable {
     }
 }
 
+/// One photo of a pending night, still to be uploaded. The bytes are in a file named by `id`.
+/// It can outlive its `PendingNight`: the night is forgotten once the server has it, the photo
+/// once it has been uploaded too.
+public struct PendingPhoto: Codable, Equatable, Identifiable {
+    /// Made on the phone. Also names the object on the server, so uploading the same photo twice
+    /// lands on the same one.
+    public let id: String
+    public let nightId: String
+    /// The stop it belongs to (`PendingStop.id`). Nil for a photo of the whole night.
+    public let stopId: String?
+    /// The stop's name and place in the night when the photo was added; they match the photo to
+    /// its stop on the server.
+    public var stopName: String?
+    public var sortOrder: Int?
+    /// `stops.id`, once known.
+    public var serverStopId: String?
+    /// Where the bytes landed, once they have. Noted before the photo's row is added, so a try
+    /// cut short in between looks for that row instead of adding a second one.
+    public var url: String?
+    /// Tries that failed so far.
+    public var attempts: Int
+
+    public init(id: String, nightId: String, stopId: String? = nil, stopName: String? = nil,
+                sortOrder: Int? = nil, serverStopId: String? = nil, url: String? = nil, attempts: Int = 0) {
+        self.id = id
+        self.nightId = nightId
+        self.stopId = stopId
+        self.stopName = stopName
+        self.sortOrder = sortOrder
+        self.serverStopId = serverStopId
+        self.url = url
+        self.attempts = attempts
+    }
+}
+
 /// Pending and held nights for one account, on disk.
 ///
-/// The file is `pending-<ownerId>.json` in `directory`; a held night's photos sit in
+/// The file is `pending-<ownerId>.json` in `directory`. A pending night's photos sit in
+/// `pending-photos/<ownerId>/<night id>/<stop id, or "night">/`, a held night's in
 /// `held-photos/<night id>/`. Each change rewrites the file atomically, so a crash mid-write
 /// leaves the previous version, never half a file. With no directory (tests, or no account)
 /// everything stays in memory. Use it from one thread (the app uses the main thread).
@@ -254,15 +295,26 @@ public final class PendingWriteStore {
         var version: Int = 1
         var nights: [PendingNight]
         var held: [HeldNight]
+        /// Nil in a file written before photos were kept here.
+        var photos: [PendingPhoto]?
     }
 
     public let ownerId: String
     public let fileURL: URL?
     private let photoFolder: URL?
+    /// This account's pending nights' photos. Never another account's.
+    private let pendingPhotoFolder: URL?
     private var memoryPhotos: [String: [Data]] = [:]
+    /// Pending photos with no file: there is no directory, or the write failed. Kept for this run.
+    private var memoryPendingPhotos: [String: Data] = [:]
+    /// False when the account's file is there but couldn't be read (or was set aside as
+    /// unreadable), so no photo may be taken for an orphan.
+    private var knowsItsPhotos = true
 
     /// Ready to send, oldest first.
     public private(set) var nights: [PendingNight] = []
+    /// Photos still to upload, in the order they were added.
+    public private(set) var photos: [PendingPhoto] = []
     /// Waiting to be ranked, oldest first.
     public private(set) var held: [HeldNight] = []
     /// Called when the file couldn't be written. What's in memory is still kept for this run.
@@ -286,35 +338,48 @@ public final class PendingWriteStore {
         guard let directory = directory else {
             fileURL = nil
             photoFolder = nil
-            removalsAtOpen = 0
+            pendingPhotoFolder = nil
+            closingsAtOpen = 0
             return
         }
         let url = Self.fileURL(directory: directory, ownerId: ownerId)
         fileURL = url
-        removalsAtOpen = Self.removalCount(url)
+        closingsAtOpen = Self.closingCount(url)
         photoFolder = directory.appendingPathComponent("held-photos", isDirectory: true)
-        guard let data = try? Data(contentsOf: url) else { return }
+        pendingPhotoFolder = Self.pendingPhotoFolder(directory: directory, ownerId: ownerId)
+        let aside = url.appendingPathExtension("unreadable")
+        knowsItsPhotos = !FileManager.default.fileExists(atPath: aside.path)
+        guard let data = try? Data(contentsOf: url) else {
+            if FileManager.default.fileExists(atPath: url.path) { knowsItsPhotos = false }
+            return
+        }
         if let body = try? JSONDecoder().decode(FileBody.self, from: data) {
             nights = body.nights.filter { $0.ownerId == ownerId }
             held = body.held.filter { $0.ownerId == ownerId }
+            photos = body.photos ?? []
         } else {
-            let aside = url.appendingPathExtension("unreadable")
+            knowsItsPhotos = false
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: url, to: aside)
         }
     }
 
+    /// Anything the server doesn't have yet: a night to send, or a photo to upload.
+    public var hasUnsent: Bool { !nights.isEmpty || !photos.isEmpty }
+
     // MARK: Pending nights
 
-    /// Nil once the account's file was cleared (`removeAll`), so a send in flight stops there.
+    /// Nil once this store was closed (`close`, `removeAll`), so a send in flight stops there.
     public func pendingNight(id: String) -> PendingNight? {
         closedForGood()
         return nights.first { $0.id == id }
     }
 
-    /// Adds the night, or replaces the one with the same id (keeping its place in line).
-    public func save(_ night: PendingNight) {
+    /// Adds the night, or replaces the one with the same id (keeping its place in line), with any
+    /// photos of it (see `addPhotos`). The night and its photos are recorded in one write.
+    public func save(_ night: PendingNight, photos added: [(photo: PendingPhoto, jpeg: Data)] = []) {
         guard !closedForGood() else { return }
+        writePendingPhotos(added)
         if let i = nights.firstIndex(where: { $0.id == night.id }) {
             nights[i] = night
         } else {
@@ -349,16 +414,84 @@ public final class PendingWriteStore {
         persist()
     }
 
-    /// The server confirmed it: forget it.
+    /// The server confirmed it: forget it. Its photos stay until they are uploaded too.
     public func removeNight(id: String) {
         guard nights.contains(where: { $0.id == id }) else { return }
         nights.removeAll { $0.id == id }
         persist()
     }
 
+    // MARK: Pending nights' photos
+
+    /// Keeps these photos until `removePhotos`. Each file is written before the record that names
+    /// it, so a crash in between leaves a file nothing points to (`removeOrphanPhotos` deletes
+    /// it), never a record without its photo. A photo already here (same id) is replaced, so
+    /// keeping the same one twice never makes two.
+    public func addPhotos(_ added: [(photo: PendingPhoto, jpeg: Data)]) {
+        guard !added.isEmpty, !closedForGood() else { return }
+        writePendingPhotos(added)
+        persist()
+    }
+
+    /// A pending photo's bytes. Nil if it isn't kept here, or its file is gone.
+    public func photoData(id: String) -> Data? {
+        guard !closedForGood() else { return nil }
+        if let data = memoryPendingPhotos[id] { return data }
+        guard let photo = photos.first(where: { $0.id == id }), let folder = pendingPhotoFolder else { return nil }
+        return try? Data(contentsOf: folder.appendingPathComponent(Self.pendingPhotoPath(photo)))
+    }
+
+    /// Replaces a photo's details (its `url` or `attempts`). Ignored if it isn't here any more.
+    public func updatePhoto(_ photo: PendingPhoto) {
+        guard let i = photos.firstIndex(where: { $0.id == photo.id }), photos[i] != photo else { return }
+        photos[i] = photo
+        persist()
+    }
+
+    /// Uploaded (or handed on to the upload queue): forgets these photos, then deletes their files.
+    public func removePhotos(ids: Set<String>) {
+        guard !closedForGood() else { return }
+        let gone = photos.filter { ids.contains($0.id) }
+        guard !gone.isEmpty else { return }
+        photos.removeAll { ids.contains($0.id) }
+        persist()
+        for photo in gone {
+            memoryPendingPhotos[photo.id] = nil
+            if let folder = pendingPhotoFolder {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.pendingPhotoPath(photo)))
+            }
+        }
+        removeOrphanPhotos()
+    }
+
+    /// Deletes photo files no record names (a write cut short) and empty folders, and forgets
+    /// records whose file is gone. Only in this account's folder, and only when its file could be
+    /// read: an account whose records can't be read keeps every photo.
+    public func removeOrphanPhotos() {
+        guard let folder = pendingPhotoFolder, knowsItsPhotos, !closedForGood() else { return }
+        let files = FileManager.default
+        let kept = photos.filter {
+            memoryPendingPhotos[$0.id] != nil
+                || files.fileExists(atPath: folder.appendingPathComponent(Self.pendingPhotoPath($0)).path)
+        }
+        if kept.count != photos.count {
+            photos = kept
+            persist()
+        }
+        let wanted = photos.map { Self.pendingPhotoPath($0) }
+        for path in (try? files.subpathsOfDirectory(atPath: folder.path)) ?? []
+        where !wanted.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) {
+            try? files.removeItem(at: folder.appendingPathComponent(path))
+        }
+    }
+
     // MARK: Held nights
 
-    public func heldNight(id: String) -> HeldNight? { held.first { $0.id == id } }
+    /// Nil once this store was closed, like `pendingNight`.
+    public func heldNight(id: String) -> HeldNight? {
+        closedForGood()
+        return held.first { $0.id == id }
+    }
 
     /// Keeps a night that can't be ranked yet, with its photos (JPEG bytes by `HeldStop.tmpId`).
     /// Holding the same id again replaces it and its photos.
@@ -401,8 +534,10 @@ public final class PendingWriteStore {
         }
     }
 
-    /// The night was ranked (or thrown away): forget it and its photos.
+    /// The night was ranked (or thrown away): forget it and its photos. Does nothing once this
+    /// store was closed: the photos on disk are then the account's next session's.
     public func removeHeld(id: String) {
+        guard !closedForGood() else { return }
         removeHeldPhotos(nightId: id)
         guard held.contains(where: { $0.id == id }) else { return }
         held.removeAll { $0.id == id }
@@ -411,35 +546,50 @@ public final class PendingWriteStore {
 
     // MARK: Account
 
-    /// How many times each file was cleared in this run (logged out, or the account was deleted).
-    /// A store opened before the last clear (a send was in flight) empties itself and never writes
-    /// the file back; one opened after it, by logging back in, works as usual.
-    private static let removalsLock = NSLock()
-    private static var removals: [String: Int] = [:]
-    private static func removalCount(_ url: URL) -> Int {
-        removalsLock.withLock { removals[url.standardizedFileURL.path] ?? 0 }
+    /// How many times each file's stores were closed in this run (logged out, or the account was
+    /// deleted). A store opened before the last time (a send was in flight) empties itself and
+    /// never writes the file again; one opened after it, by logging back in, works as usual. So
+    /// two stores never write one account's file, each undoing the other's changes.
+    private static let closingsLock = NSLock()
+    private static var closings: [String: Int] = [:]
+    private static func closingCount(_ url: URL) -> Int {
+        closingsLock.withLock { closings[url.standardizedFileURL.path] ?? 0 }
     }
-    /// `removalCount` of this store's file when it was opened.
-    private let removalsAtOpen: Int
+    /// `closingCount` of this store's file when it was opened.
+    private let closingsAtOpen: Int
 
-    /// True once `removeAll` ran for this store's file. Empties what's in memory too.
+    /// True once the account logged out or was deleted: this store reads and writes nothing more,
+    /// even if the same account has logged back in (that session opened its own).
+    public var isClosed: Bool { closedForGood() }
+
+    /// `isClosed`. Empties what's in memory too; the files are left as they are.
     @discardableResult
     private func closedForGood() -> Bool {
         guard let url = fileURL else { return false }
-        let closed = Self.removalCount(url) != removalsAtOpen
+        let closed = Self.closingCount(url) != closingsAtOpen
         if closed {
             nights = []
+            photos = []
             held = []
             memoryPhotos = [:]
+            memoryPendingPhotos = [:]
         }
         return closed
     }
 
-    /// Deletes everything kept for `ownerId` in `directory` (logged out, or the account was
-    /// deleted). Stores still open on that file stop writing it.
-    public static func removeAll(directory: URL, ownerId: String) {
+    /// Logged out: every store open on `ownerId`'s file closes. The file and its photos stay on
+    /// the phone, for a store opened when that account logs back in.
+    public static func close(directory: URL, ownerId: String) {
         let url = fileURL(directory: directory, ownerId: ownerId)
-        removalsLock.withLock { removals[url.standardizedFileURL.path, default: 0] += 1 }
+        closingsLock.withLock { closings[url.standardizedFileURL.path, default: 0] += 1 }
+    }
+
+    /// The account was deleted: closes its stores and deletes everything kept for it in
+    /// `directory`. Other accounts' files stay.
+    public static func removeAll(directory: URL, ownerId: String) {
+        close(directory: directory, ownerId: ownerId)
+        let url = fileURL(directory: directory, ownerId: ownerId)
+        try? FileManager.default.removeItem(at: pendingPhotoFolder(directory: directory, ownerId: ownerId))
         let held = (try? Data(contentsOf: url))
             .flatMap { try? JSONDecoder().decode(FileBody.self, from: $0) }?.held ?? []
         let photos = directory.appendingPathComponent("held-photos", isDirectory: true)
@@ -457,10 +607,46 @@ public final class PendingWriteStore {
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(FileBody(nights: nights, held: held))
+            let data = try JSONEncoder().encode(FileBody(nights: nights, held: held, photos: photos))
             try data.write(to: url, options: .atomic)
         } catch {
             onWriteError?(error)
+        }
+    }
+
+    private static func pendingPhotoFolder(directory: URL, ownerId: String) -> URL {
+        directory.appendingPathComponent("pending-photos", isDirectory: true)
+            .appendingPathComponent(safeName(ownerId), isDirectory: true)
+    }
+
+    /// Where a pending photo sits in its account's folder: by night, then stop.
+    private static func pendingPhotoPath(_ photo: PendingPhoto) -> String {
+        "\(safeName(photo.nightId))/\(photo.stopId.map(safeName) ?? "night")/\(safeName(photo.id)).jpg"
+    }
+
+    /// Writes each photo's file and adds (or replaces) its record in memory. One whose file can't
+    /// be written is kept in memory for this run.
+    private func writePendingPhotos(_ added: [(photo: PendingPhoto, jpeg: Data)]) {
+        for (photo, jpeg) in added {
+            if let folder = pendingPhotoFolder {
+                let url = folder.appendingPathComponent(Self.pendingPhotoPath(photo))
+                do {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)
+                    try jpeg.write(to: url, options: .atomic)
+                    memoryPendingPhotos[photo.id] = nil
+                } catch {
+                    onWriteError?(error)
+                    memoryPendingPhotos[photo.id] = jpeg
+                }
+            } else {
+                memoryPendingPhotos[photo.id] = jpeg
+            }
+            if let i = photos.firstIndex(where: { $0.id == photo.id }) {
+                photos[i] = photo
+            } else {
+                photos.append(photo)
+            }
         }
     }
 
@@ -505,12 +691,12 @@ public final class PendingWriteStore {
 }
 
 /// The line under "Log out of Lore?" when some nights are only on this phone (waiting for the
-/// server, or held to be ranked): log out deletes them. Nil when there are none.
+/// server, or held to be ranked). Log out keeps them for this account. Nil when there are none.
 public func logOutNightsWarning(count: Int) -> String? {
     guard count > 0 else { return nil }
     return count == 1
-        ? "1 night is saved only on this phone. Logging out deletes it."
-        : "\(count) nights are saved only on this phone. Logging out deletes them."
+        ? "1 night is saved only on this phone. It'll stay here and sync when you log back in to this account."
+        : "\(count) nights are saved only on this phone. They'll stay here and sync when you log back in to this account."
 }
 
 /// The user's history from the server, with the nights this phone still has to send put back in.

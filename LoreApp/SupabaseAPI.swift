@@ -396,7 +396,12 @@ protocol NightSyncServer: AnyObject {
     /// Used after a repeat send, or when the night changed while its send was out.
     func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String]
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String]
+    /// Puts one photo of a whole night (not of a stop) in Storage and returns its URL. `id` names
+    /// the object, so sending the same photo again lands on the same one.
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String
+    /// Adds that photo to its night. `mayBeThere` after a try that was cut short: the row is
+    /// looked for first, so the photo never shows twice.
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws
 }
 
 extension SupabaseAPI: NightSyncServer {}
@@ -2714,25 +2719,21 @@ final class SupabaseAPI {
         return "\(base)/storage/v1/object/public/avatars/\(path)"
     }
 
-    /// Uploads a night photo to the public `night-photos` bucket, returns its public URL.
-    func uploadNightPhoto(_ jpeg: Data, nightId: String) async throws -> String {
+    /// Uploads a whole-night photo to the public `night-photos` bucket, returns its public URL (see
+    /// `NightSyncServer`). The photo's own id is its name there, so a repeat after a lost reply
+    /// finds it already there instead of adding a second copy.
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String {
         guard let uid = userId else { throw Err.api("Not signed in.") }
-        let path = "\(uid)/\(nightId)/\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 1000...9999)).jpg"
-        var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-photos/\(path)")!)
-        rq.httpMethod = "POST"
-        rq.setValue(anon, forHTTPHeaderField: "apikey")
-        rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
-        rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
-        rq.httpBody = jpeg
-        let (_, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            throw StorageUploadError(status: h.statusCode)
-        }
-        let url = "\(base)/storage/v1/object/public/night-photos/\(path)"
+        return try await putPhotoObject(jpeg, path: "\(uid)/\(nightId.lowercased())/\(id).jpg")
+    }
+
+    /// Adds an uploaded whole-night photo to its night (see `NightSyncServer`).
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        if mayBeThere, try await photoRowExists(url: url) { return }
         _ = try await call("/rest/v1/night_photos", method: "POST",
                            body: ["night_id": nightId, "user_id": uid, "url": url],
                            prefer: "return=minimal")
-        return url
     }
 
     /// Fetch photo URLs for a night: signed when possible, otherwise the public URL.
@@ -2745,20 +2746,6 @@ final class SupabaseAPI {
         guard !stored.isEmpty else { return [] }
         let resolved = await resolveNightPhotoURLs(stored)
         return stored.map { resolved[$0] ?? $0 }
-    }
-
-    /// Uploads several photos for a night. Returns one message per failed photo.
-    @discardableResult
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] {
-        var errors: [String] = []
-        for (i, data) in images.enumerated() {
-            do {
-                _ = try await uploadNightPhoto(data, nightId: nightId)
-            } catch {
-                errors.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
-            }
-        }
-        return errors
     }
 
     // MARK: Stop photos
@@ -2883,7 +2870,7 @@ final class SupabaseAPI {
                     return
                 }
                 let path = "\(uid)/\(nightId.lowercased())/\(stopId.lowercased())/\(item.id).jpg"
-                url = try await putStopPhotoObject(jpeg, path: path)
+                url = try await putPhotoObject(jpeg, path: path)
                 item.url = url
                 await StopPhotoUploads.shared.update(item)
             }
@@ -2900,7 +2887,7 @@ final class SupabaseAPI {
 
     /// Puts JPEG bytes in the public `night-photos` bucket and returns the public URL. Object names
     /// are one uuid per photo, so "already exists" means an earlier try of this same photo landed.
-    private func putStopPhotoObject(_ jpeg: Data, path: String) async throws -> String {
+    private func putPhotoObject(_ jpeg: Data, path: String) async throws -> String {
         var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/night-photos/\(path)")!)
         rq.httpMethod = "POST"
         rq.setValue(anon, forHTTPHeaderField: "apikey")
@@ -3657,6 +3644,9 @@ final class StopPhotoUploads: ObservableObject {
     private var fresh: [String: Data] = [:]
     /// Nights that asked for another pass while one was running.
     private var again: Set<String> = []
+    /// Nights whose pass was still running when the queue was cleared (log out). Until it ends,
+    /// their photos can't come back (`restore`): it would take them for its own and go on.
+    private var stopping: Set<String> = []
 
     private init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -3711,6 +3701,8 @@ final class StopPhotoUploads: ObservableObject {
     }
 
     func release(nightId: String) {
+        // A pass from before the queue was cleared: it has nothing here to let go of.
+        if stopping.remove(nightId) != nil { return }
         busyNights.remove(nightId)
         if again.remove(nightId) != nil { retry(nightId: nightId) }
     }
@@ -3759,11 +3751,54 @@ final class StopPhotoUploads: ObservableObject {
         forget(Set(pending(for: nightId).map { $0.id }))
     }
 
+    /// These nights' waiting photos, for `PendingWriteStore` to keep while their account is logged
+    /// out. This queue is shared by whoever is signed in, so they can't wait here.
+    func photosToKeep(forNights nightIds: Set<String>) -> [(photo: PendingPhoto, jpeg: Data)] {
+        items.filter { nightIds.contains($0.nightId) }.compactMap { item in
+            guard let jpeg = jpeg(for: item.id) else { return nil }
+            return (PendingPhoto(id: item.id, nightId: item.nightId, stopId: item.localStopId,
+                                 stopName: item.stopName, sortOrder: item.sortOrder,
+                                 serverStopId: item.stopId, url: item.url), jpeg)
+        }
+    }
+
+    /// The account logged back in: puts the photos `photosToKeep` gave back on the queue, for their
+    /// night's next send. Returns the ids now safely queued on disk. A photo already here isn't
+    /// added twice, and one whose night still has a pass running from before the log out waits.
+    func restore(_ kept: [(photo: PendingPhoto, jpeg: Data)]) -> Set<String> {
+        var safe: Set<String> = []
+        var added: [PendingStopPhoto] = []
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (photo, jpeg) in kept {
+            guard let localStopId = photo.stopId, !stopping.contains(photo.nightId) else { continue }
+            if !isQueued(photo.id) {
+                do { try jpeg.write(to: file(photo.id), options: .atomic) } catch {
+                    ErrorReporter.shared.report(error, source: "StopPhotoUploads.restore write")
+                    continue
+                }
+                added.append(PendingStopPhoto(id: photo.id, nightId: photo.nightId, localStopId: localStopId,
+                                              stopName: photo.stopName ?? "", sortOrder: photo.sortOrder ?? 0,
+                                              stopId: photo.serverStopId, url: photo.url,
+                                              problem: SupabaseAPI.nightNotThereYet))
+            }
+            safe.insert(photo.id)
+        }
+        guard !added.isEmpty else { return safe }
+        items += added
+        if save() { return safe }
+        // Not on disk, so the caller keeps its copies. These come off the queue again: uploaded from
+        // here, they would later be put back from those copies and added to the night twice.
+        let undone = Set(added.map { $0.id })
+        items.removeAll { undone.contains($0.id) }
+        return safe.subtracting(undone)
+    }
+
     /// Log out or delete account: drops every waiting photo and its file, busy or not. A pass
     /// that is still running checks `isQueued` before each request, so it stops at its next step
     /// instead of sending this account's photos with whatever session is stored next, and its
     /// later `update`/`fail`/`finish`/`release` calls find nothing to change.
     func removeAll() {
+        stopping.formUnion(busyNights)
         items = []
         fresh = [:]
         busyNights = []
@@ -3789,13 +3824,17 @@ final class StopPhotoUploads: ObservableObject {
 
     private func file(_ id: String) -> URL { folder.appendingPathComponent("\(id).jpg") }
 
-    private func save() {
+    /// False when the queue couldn't be written; it's still kept in memory for this run.
+    @discardableResult
+    private func save() -> Bool {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let data = try JSONEncoder().encode(items)
             try data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+            return true
         } catch {
             ErrorReporter.shared.report(error, source: "StopPhotoUploads.save queue")
+            return false
         }
     }
 }

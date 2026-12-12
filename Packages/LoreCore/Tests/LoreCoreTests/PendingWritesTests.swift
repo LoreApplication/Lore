@@ -166,6 +166,7 @@ final class PendingWritesTests: XCTestCase {
         let store = PendingWriteStore(directory: dir, ownerId: owner)
         XCTAssertEqual(store.nights.map { $0.id }, ["old"])
         XCTAssertNil(store.nights.first?.taggedFromNightId)
+        XCTAssertTrue(store.photos.isEmpty, "nor the `photos` key")
     }
 
     // MARK: Held nights
@@ -465,10 +466,206 @@ final class PendingWritesTests: XCTestCase {
 
     // MARK: Log out
 
-    func testLogOutWarnsOnlyWhenNightsWouldBeLost() {
+    func testLogOutSaysNightsOnlyOnThisPhoneAreKept() {
         XCTAssertNil(logOutNightsWarning(count: 0))
-        XCTAssertEqual(logOutNightsWarning(count: 1), "1 night is saved only on this phone. Logging out deletes it.")
-        XCTAssertEqual(logOutNightsWarning(count: 3), "3 nights are saved only on this phone. Logging out deletes them.")
+        XCTAssertEqual(logOutNightsWarning(count: 1),
+                       "1 night is saved only on this phone. It'll stay here and sync when you log back in to this account.")
+        XCTAssertEqual(logOutNightsWarning(count: 2),
+                       "2 nights are saved only on this phone. They'll stay here and sync when you log back in to this account.")
+    }
+
+    /// Log out: what's kept stays on disk, the stores still open on it (a send in flight) see and
+    /// write nothing more, and the next log in to the same account finds it all again.
+    func testClosingKeepsTheFilesButShutsStoresAlreadyOpen() {
+        let before = PendingWriteStore(directory: dir, ownerId: owner)
+        before.save(sampleNight(id: "a"), photos: [(photo("p1", night: "a"), Data([1]))])
+        before.hold(sampleHeld(id: "h"), photos: ["t1": [Data([2])]])
+        XCTAssertFalse(before.isClosed)
+
+        PendingWriteStore.close(directory: dir, ownerId: owner)
+        XCTAssertTrue(before.isClosed)
+        XCTAssertNil(before.pendingNight(id: "a"), "a send in flight stops here")
+        XCTAssertNil(before.photoData(id: "p1"))
+        before.recordFailure(id: "a", reason: "late")
+        before.removeNight(id: "a")
+        before.removePhotos(ids: ["p1"])
+        before.removeOrphanPhotos()
+        before.save(sampleNight(id: "late"))
+        before.hold(sampleHeld(id: "late-held"))
+        XCTAssertFalse(before.hasUnsent)
+
+        let back = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertFalse(back.isClosed)
+        XCTAssertEqual(back.nights, [sampleNight(id: "a")])
+        XCTAssertEqual(back.held.map { $0.id }, ["h"])
+        XCTAssertEqual(back.heldPhotos(nightId: "h", tmpId: "t1"), [Data([2])])
+        XCTAssertEqual(back.photoData(id: "p1"), Data([1]))
+
+        back.save(sampleNight(id: "b"))
+        before.save(sampleNight(id: "later"))
+        XCTAssertTrue(before.isClosed, "logging back in doesn't reopen the old session's store")
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).nights.map { $0.id }, ["a", "b"])
+    }
+
+    /// Discarding a held night from the old session's screen (a reset link switched accounts under
+    /// it) must not delete the photos kept for that account.
+    func testDiscardingAHeldNightOnAClosedStoreLeavesItsPhotos() {
+        let before = PendingWriteStore(directory: dir, ownerId: owner)
+        before.hold(sampleHeld(id: "h"), photos: ["t1": [Data([2])]])
+        PendingWriteStore.close(directory: dir, ownerId: owner)
+
+        XCTAssertNil(before.heldNight(id: "h"))
+        before.removeHeld(id: "h")
+
+        let back = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(back.held.map { $0.id }, ["h"])
+        XCTAssertEqual(back.heldPhotos(nightId: "h", tmpId: "t1"), [Data([2])])
+    }
+
+    // MARK: Pending nights' photos (BB-32)
+
+    /// The app closes before the night's photos went up: a new store on the same folder has them,
+    /// each with its night and stop.
+    func testPhotosOfAPendingNightSurviveARelaunch() {
+        let ofStop = photo("p1", night: "a", stop: "a-s")
+        let ofNight = photo("p2", night: "a")
+        PendingWriteStore(directory: dir, ownerId: owner)
+            .save(sampleNight(id: "a"), photos: [(ofStop, Data([1])), (ofNight, Data([2, 2]))])
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        relaunched.removeOrphanPhotos()
+        XCTAssertEqual(relaunched.nights.map { $0.id }, ["a"])
+        XCTAssertEqual(relaunched.photos, [ofStop, ofNight])
+        XCTAssertEqual(relaunched.photoData(id: "p1"), Data([1]))
+        XCTAssertEqual(relaunched.photoData(id: "p2"), Data([2, 2]))
+        XCTAssertEqual(photoFiles(), ["a/a-s/p1.jpg", "a/night/p2.jpg"], "kept by night, then stop")
+    }
+
+    /// The night saves before its photos do: they wait on their own until each is uploaded.
+    func testPhotosStayAfterTheirNightIsSavedUntilTheyAreRemoved() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"), photos: [(photo("p1", night: "a"), Data([1])), (photo("p2", night: "a"), Data([2]))])
+        store.removeNight(id: "a")
+        XCTAssertTrue(store.hasUnsent, "its photos still have to go up")
+        store.removePhotos(ids: ["p1"])
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(relaunched.photos.map { $0.id }, ["p2"])
+        XCTAssertNil(relaunched.photoData(id: "p1"))
+        XCTAssertEqual(photoFiles(), ["a/night/p2.jpg"])
+
+        relaunched.removePhotos(ids: ["p2"])
+        XCTAssertFalse(relaunched.hasUnsent)
+        XCTAssertEqual(photoFiles(), [])
+        XCTAssertFalse(PendingWriteStore(directory: dir, ownerId: owner).hasUnsent)
+    }
+
+    func testKeepingTheSamePhotoTwiceKeepsOne() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.addPhotos([(photo("p1", night: "a"), Data([1]))])
+        store.addPhotos([(photo("p1", night: "a"), Data([9]))])
+        XCTAssertEqual(store.photos.count, 1)
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).photoData(id: "p1"), Data([9]))
+        XCTAssertEqual(photoFiles(), ["a/night/p1.jpg"])
+    }
+
+    func testAPhotosUploadProgressIsKeptOnDisk() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.addPhotos([(photo("p1", night: "a"), Data([1]))])
+        var sent = photo("p1", night: "a")
+        sent.url = "https://example.test/p1.jpg"
+        sent.attempts = 2
+        store.updatePhoto(sent)
+        store.updatePhoto(photo("unknown", night: "a"))
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).photos, [sent])
+    }
+
+    /// A crash between writing a photo and recording it leaves a file nothing points to; a lost
+    /// file leaves a record with no photo. Both go. Photos with a record, and another account's, stay.
+    func testOrphanedPhotosAreCleanedUp() throws {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.addPhotos([(photo("keep", night: "a"), Data([1])), (photo("lost", night: "a"), Data([2]))])
+        let other = PendingWriteStore(directory: dir, ownerId: otherOwner)
+        other.addPhotos([(photo("theirs", night: "x"), Data([3]))])
+        try FileManager.default.removeItem(at: photoFolder(owner).appendingPathComponent("a/night/lost.jpg"))
+        for stray in ["a/night/stray.jpg", "gone/s1/stray.jpg"] {
+            let url = photoFolder(owner).appendingPathComponent(stray)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([0]).write(to: url)
+        }
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        relaunched.removeOrphanPhotos()
+        XCTAssertEqual(relaunched.photos.map { $0.id }, ["keep"])
+        XCTAssertEqual(photoFiles(), ["a/night/keep.jpg"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: photoFolder(owner).appendingPathComponent("gone").path))
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).photos.map { $0.id }, ["keep"])
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: otherOwner).photoData(id: "theirs"), Data([3]))
+    }
+
+    /// With the record set aside as unreadable, every photo looks like an orphan. None is deleted,
+    /// on that launch or a later one.
+    func testNoPhotoIsDeletedWhenTheRecordsCantBeRead() throws {
+        PendingWriteStore(directory: dir, ownerId: owner).addPhotos([(photo("p1", night: "a"), Data([1]))])
+        try Data("not json".utf8).write(to: PendingWriteStore.fileURL(directory: dir, ownerId: owner))
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        relaunched.removeOrphanPhotos()
+        XCTAssertEqual(photoFiles(), ["a/night/p1.jpg"])
+        relaunched.save(sampleNight(id: "b"))
+        PendingWriteStore(directory: dir, ownerId: owner).removeOrphanPhotos()
+        XCTAssertEqual(photoFiles(), ["a/night/p1.jpg"])
+    }
+
+    func testAnotherAccountSeesNoPhotosAndDeletingItLeavesThem() {
+        PendingWriteStore(directory: dir, ownerId: owner)
+            .save(sampleNight(id: "a"), photos: [(photo("p1", night: "a"), Data([1]))])
+        let other = PendingWriteStore(directory: dir, ownerId: otherOwner)
+        other.removeOrphanPhotos()
+        XCTAssertFalse(other.hasUnsent)
+        XCTAssertNil(other.photoData(id: "p1"))
+        other.addPhotos([(photo("p9", night: "x"), Data([9]))])
+        PendingWriteStore.close(directory: dir, ownerId: otherOwner)
+        PendingWriteStore.removeAll(directory: dir, ownerId: otherOwner)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: photoFolder(otherOwner).path))
+
+        let mine = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(mine.nights.map { $0.id }, ["a"])
+        XCTAssertEqual(mine.photoData(id: "p1"), Data([1]))
+    }
+
+    func testDeletingTheAccountDeletesItsPendingPhotos() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(sampleNight(id: "a"), photos: [(photo("p1", night: "a"), Data([1]))])
+        PendingWriteStore.removeAll(directory: dir, ownerId: owner)
+        store.addPhotos([(photo("late", night: "a"), Data([2]))])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: photoFolder(owner).path))
+        XCTAssertFalse(PendingWriteStore(directory: dir, ownerId: owner).hasUnsent)
+    }
+
+    func testMemoryOnlyStoreKeepsPhotosForThisRun() {
+        let store = PendingWriteStore(directory: nil, ownerId: owner)
+        store.save(sampleNight(id: "a"), photos: [(photo("p1", night: "a"), Data([1]))])
+        XCTAssertEqual(store.photoData(id: "p1"), Data([1]))
+        store.removePhotos(ids: ["p1"])
+        XCTAssertNil(store.photoData(id: "p1"))
+    }
+
+    private let otherOwner = "22222222-2222-2222-2222-222222222222"
+
+    private func photo(_ id: String, night: String, stop: String? = nil) -> PendingPhoto {
+        PendingPhoto(id: id, nightId: night, stopId: stop, stopName: stop == nil ? nil : "Spot",
+                     sortOrder: stop == nil ? nil : 0)
+    }
+
+    private func photoFolder(_ ownerId: String) -> URL {
+        dir.appendingPathComponent("pending-photos/\(ownerId)", isDirectory: true)
+    }
+
+    /// Every photo file kept for `owner`, as paths inside its folder.
+    private func photoFiles() -> [String] {
+        ((try? FileManager.default.subpathsOfDirectory(atPath: photoFolder(owner).path)) ?? [])
+            .filter { $0.hasSuffix(".jpg") }.sorted()
     }
 
     private func sampleNight(id: String) -> PendingNight {

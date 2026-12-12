@@ -33,7 +33,8 @@ final class HeldNightFlowTests: XCTestCase {
         func savePendingNight(_ night: PendingNight) async throws -> [String] { saves.append(night); return [] }
         func updateSavedNight(_ night: PendingNight, newTags: [PendingTag]) async throws -> [String] { [] }
         func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {}
-        func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] { [] }
+        func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String { "" }
+        func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {}
     }
 
     private var folder: URL!

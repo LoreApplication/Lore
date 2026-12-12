@@ -56,8 +56,8 @@ final class AppModel: ObservableObject {
     private var historyFailures = 0
     /// The banner line a failed history load showed, so a later success can clear it.
     private var historyFailureMessage: String? = nil
-    /// Whole-night photos for nights logged this run, uploaded once the night is on the server.
-    private var nightPhotos: [String: [Data]] = [:]
+    /// True once what an earlier session left in `pendingStore` was picked up (`pickUpKeptNights`).
+    private var pickedUpKeptNights = false
     /// The photos a held night has on disk, by stop, so an edit that leaves them alone doesn't
     /// encode and write them again. Only the night last held or opened.
     private var heldPhotos: (nightId: String, byStop: [String: [UIImage]])? = nil
@@ -105,9 +105,11 @@ final class AppModel: ObservableObject {
 
     /// True while `userId`, the account signed in when some work started, is still the signed-in
     /// account. Work started for an account that has since signed out must not write anything: a
-    /// save would land under the next account, and a library load would refill its caches.
+    /// save would land under the next account, and a library load would refill its caches. False
+    /// too once this session's store is closed: the same account may have logged back in, but
+    /// what it kept is its new session's to send.
     private func isStillSignedIn(as userId: String?) -> Bool {
-        server.userId?.lowercased() == userId?.lowercased()
+        server.userId?.lowercased() == userId?.lowercased() && !pendingStore.isClosed
     }
 
     /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
@@ -183,6 +185,7 @@ final class AppModel: ObservableObject {
     /// now. The result is merged with what the phone has, never put in its place.
     @MainActor
     func loadFromServer() {
+        pickUpKeptNights()
         guard shouldRetryLibraryLoad(signedIn: isSignedIn(), libraryLoaded: historyState.isLoaded)
         else { return }
         // Set now, not when the try starts, so a tapped Try again shows loading right away. The
@@ -315,7 +318,7 @@ final class AppModel: ObservableObject {
         }
         historyFailureMessage = nil
         // Waiting nights are only sent against the full history.
-        if !pendingStore.nights.isEmpty { pendingLoop.kick() }
+        if pendingStore.hasUnsent { pendingLoop.kick() }
     }
 
     /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
@@ -342,7 +345,7 @@ final class AppModel: ObservableObject {
     @MainActor
     func retryNow() {
         loadFromServer()
-        if historyState.isLoaded, !pendingStore.nights.isEmpty { pendingLoop.kick() }
+        if historyState.isLoaded, pendingStore.hasUnsent { pendingLoop.kick() }
     }
 
     @MainActor
@@ -377,14 +380,103 @@ final class AppModel: ObservableObject {
         return "\(what) \(kept) on this phone and Lore will keep trying."
     }
 
-    /// One pass over the nights waiting on this phone, oldest first. Each is removed only once
-    /// the server confirms it. True when none are left.
+    /// The line shown the first time photos of a whole night don't upload, like `notSavedYetMessage`.
+    static func photosNotUploadedYetMessage(_ error: Error, count: Int) -> String {
+        let lead = count == 1 ? "A photo of your night didn't upload yet."
+            : "\(count) photos of your night didn't upload yet."
+        let what = saveFailureMessage(error, lead: lead).replacingOccurrences(of: " Try again.", with: "")
+        return "\(what) \(count == 1 ? "It's" : "They're") kept on this phone and Lore will keep trying."
+    }
+
+    /// Once per session, before anything loads: gets what this account left on the phone (the app
+    /// closed, or it logged out) ready to be sent. Photo files left by a write that was cut short
+    /// go, stop photos kept at log out go back on their upload queue, and waiting "Rank it too"
+    /// copies are noted again (log out clears `RankedCopies`), so the friend's night still opens
+    /// the comparison instead of offering a second ranking. Sends no night itself.
+    @MainActor
+    private func pickUpKeptNights() {
+        guard !pickedUpKeptNights, isStillSignedIn(as: pendingStore.ownerId) else { return }
+        pickedUpKeptNights = true
+        pendingStore.removeOrphanPhotos()
+        for night in pendingStore.nights {
+            if let source = night.taggedFromNightId, RankedCopies.copy(of: source) == nil {
+                RankedCopies.record(source: source, copy: night.id)
+            }
+        }
+        restoreKeptStopPhotos()
+    }
+
+    /// Hands stop photos kept at log out back to their upload queue; each then leaves
+    /// `pendingStore`. The night's next send uploads them, or they go now if it was sent already.
+    /// True when none are left here (one waits while an upload from before the log out still runs).
+    @MainActor
+    @discardableResult
+    private func restoreKeptStopPhotos() -> Bool {
+        let kept = pendingStore.photos.filter { $0.stopId != nil }
+        guard !kept.isEmpty else { return true }
+        let queued = StopPhotoUploads.shared.restore(kept.compactMap { photo in
+            pendingStore.photoData(id: photo.id).map { (photo, $0) }
+        })
+        pendingStore.removePhotos(ids: queued)
+        for nightId in Set(kept.filter { queued.contains($0.id) }.map(\.nightId))
+        where pendingStore.pendingNight(id: nightId) == nil {
+            StopPhotoUploads.shared.retry(nightId: nightId)
+        }
+        return !pendingStore.photos.contains { $0.stopId != nil }
+    }
+
+    /// Uploads the waiting whole-night photos of nights the server has. Each leaves the phone only
+    /// once its row is in. The photo's URL is noted on disk before the row is added, so a try cut
+    /// short never shows it twice. True when none of them are left.
+    @MainActor
+    private func uploadNightPhotos(owner: String) async -> Bool {
+        var allUploaded = true
+        var newFailures = 0
+        var firstError: Error? = nil
+        for waiting in pendingStore.photos where waiting.stopId == nil && !isPending(waiting.nightId) {
+            guard isStillSignedIn(as: owner) else { return true }
+            var photo = waiting
+            do {
+                let url: String
+                if let uploaded = waiting.url {
+                    url = uploaded
+                } else {
+                    guard let jpeg = pendingStore.photoData(id: photo.id) else {
+                        pendingStore.removePhotos(ids: [photo.id])   // its file is gone: nothing to send
+                        continue
+                    }
+                    url = try await server.putNightPhoto(jpeg, id: photo.id, nightId: photo.nightId)
+                    guard isStillSignedIn(as: owner) else { return true }
+                    photo.url = url
+                    pendingStore.updatePhoto(photo)
+                }
+                try await server.attachNightPhoto(url: url, nightId: photo.nightId, mayBeThere: waiting.url != nil)
+                guard isStillSignedIn(as: owner) else { return true }
+                pendingStore.removePhotos(ids: [photo.id])
+            } catch {
+                guard isStillSignedIn(as: owner) else { return true }
+                allUploaded = false
+                if photo.attempts == 0 {
+                    newFailures += 1
+                    firstError = firstError ?? error
+                }
+                photo.attempts += 1
+                pendingStore.updatePhoto(photo)
+            }
+        }
+        if let firstError { report([Self.photosNotUploadedYetMessage(firstError, count: newFailures)]) }
+        return allUploaded
+    }
+
+    /// One pass over the nights waiting on this phone, oldest first, then over the photos of nights
+    /// the server has. Each is removed only once the server confirms it. True when none are left.
     @MainActor
     private func attemptPendingSync() async -> Bool {
         // Never against a history that hasn't loaded: the ranks and the neighbours' new places
         // come from the full list. The history load starts this again once it's in.
-        guard historyState.isLoaded, let owner = server.userId else { return true }
-        var allSaved = true
+        guard historyState.isLoaded, let owner = server.userId, isStillSignedIn(as: pendingStore.ownerId)
+        else { return true }
+        var allSaved = restoreKeptStopPhotos()
         for id in pendingStore.nights.filter({ $0.ownerId == owner }).map(\.id) {
             // One job in `rankWrites` per night: behind any re-rank or Edit Night write made
             // before it, ahead of any made after, so older rank rows never land over newer ones.
@@ -402,16 +494,14 @@ final class AppModel: ObservableObject {
             case .changedMeanwhile(let messages):
                 report(messages)
                 pendingLoop.kick()
-            case .saved(var messages):
-                // Photos don't touch ranks, so later rank writes needn't wait for them.
-                if let photos = nightPhotos.removeValue(forKey: id) {
-                    messages += await server.uploadNightPhotos(photos, nightId: id)
-                }
+            case .saved(let messages):
                 guard isStillSignedIn(as: owner) else { return true }
                 report(messages)
             }
         }
-        return allSaved
+        // Outside `rankWrites`: photos don't touch ranks, so later rank writes needn't wait for them.
+        let allUploaded = await uploadNightPhotos(owner: owner)
+        return allSaved && allUploaded
     }
 
     /// How one pending night's send went, with the lines to show.
@@ -720,24 +810,26 @@ final class AppModel: ObservableObject {
                 guard let i = t.stopIndex else { return PendingTag(taggedUserId: t.taggedUserId, stopId: nil) }
                 return stopIds.indices.contains(i) ? PendingTag(taggedUserId: t.taggedUserId, stopId: stopIds[i]) : nil
             }
+            let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             if let owner = server.userId,
                let night = PendingNight(nightId: addedId, in: next, ownerId: owner, tags: tags,
                                         taggedFromNightId: taggedFromNightId, createdAt: now()) {
-                pendingStore.save(night)
+                // Its photos go to disk with it, so they're still there if the app closes first.
+                pendingStore.save(night, photos: photoData.map {
+                    (PendingPhoto(id: UUID().uuidString.lowercased(), nightId: addedId), $0)
+                })
             } else {
                 syncMessage = "Not signed in, so this night was not saved to the server."
             }
             // It was held while the history loaded; now it's ranked.
             if pendingStore.heldNight(id: addedId) != nil { discardHeld(id: addedId) }
 
-            let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
             if unencodable > 0 {
                 syncMessage = unencodable == 1
                     ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                     : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved."
             }
-            if !photoData.isEmpty { nightPhotos[addedId] = photoData }
             pendingLoop.kick()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -1657,7 +1749,8 @@ final class ShotNightServer: NightSyncServer {
     }
 
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {}
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] { [] }
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String { throw Self.offline }
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws { throw Self.offline }
 
     /// Two made-up nights already on the "server".
     static let history: AppDatabase = {

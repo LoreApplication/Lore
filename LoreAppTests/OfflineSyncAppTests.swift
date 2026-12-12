@@ -682,6 +682,122 @@ final class OfflineSyncAppTests: XCTestCase {
         RankedCopies.forget(source: friendsNight, copy: id)
     }
 
+    // MARK: A pending night's photos (BB-32)
+
+    /// The photos used to wait in memory only: closing the app before the night saved lost them.
+    /// A new store on the same folder has them, and they go up once the night has.
+    func testAPendingNightsPhotosSurviveARelaunchAndUploadAfterTheNight() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        server.saveOutcomes = [.fail(offline)]
+        let first = makeModel(server, sleep: SleepLog().untilKicked)
+        first.loadFromServer()
+        await waitUntil { first.historyState.isLoaded }
+        let id = commitNewNight(first, photos: [photo(), photo()])
+        await waitUntil { first.pendingStore.pendingNight(id: id)?.attempts == 1 }
+        XCTAssertTrue(server.puts.isEmpty, "never before the night itself")
+
+        // Relaunch.
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(store.photos.map(\.nightId), [id, id])
+        let kept = store.photos.compactMap { store.photoData(id: $0.id) }
+        XCTAssertEqual(kept.count, 2)
+        XCTAssertNotNil(UIImage(data: kept[0]))
+
+        let second = makeModel(server, store: store, sleep: SleepLog().untilKicked)
+        second.loadFromServer()
+        await second.syncIdle()
+        XCTAssertEqual(server.nightsOnServer, [id])
+        XCTAssertEqual(server.puts.map(\.jpeg), kept)
+        XCTAssertEqual(server.photoRows.map(\.nightId), [id, id])
+        XCTAssertFalse(store.hasUnsent)
+        XCTAssertFalse(PendingWriteStore(directory: dir, ownerId: owner).hasUnsent, "gone from disk once uploaded")
+        let left = (try? FileManager.default.subpathsOfDirectory(atPath: dir.appendingPathComponent("pending-photos").path)) ?? []
+        XCTAssertFalse(left.contains { $0.hasSuffix(".jpg") }, "photo files left behind")
+    }
+
+    /// The photo's row landed but the reply was lost, then the app closed. The next run looks for
+    /// the row instead of uploading again or adding a second one.
+    func testAPhotoWhoseReplyWasLostIsNotAddedTwice() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        server.attachRepliesLost = [URLError(.networkConnectionLost)]
+        let first = makeModel(server, sleep: SleepLog().untilKicked)
+        first.loadFromServer()
+        await waitUntil { first.historyState.isLoaded }
+        let id = commitNewNight(first, photos: [photo()])
+        await waitUntil { first.pendingStore.photos.first?.attempts == 1 }
+        XCTAssertNil(first.pendingStore.pendingNight(id: id), "the night itself saved")
+
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertNotNil(store.photos.first?.url)
+        let second = makeModel(server, store: store, sleep: SleepLog().untilKicked)
+        second.loadFromServer()
+        await second.syncIdle()
+        XCTAssertEqual(server.puts.count, 1)
+        XCTAssertEqual(server.attachCalls.map(\.mayBeThere), [false, true])
+        XCTAssertEqual(server.photoRows.count, 1)
+        XCTAssertEqual(server.saveCalls.count, 1, "the night isn't sent again for its photo")
+        XCTAssertFalse(store.hasUnsent)
+    }
+
+    /// Like an unsaved night's: said once, in plain words, then retried quietly until it works.
+    func testPhotoUploadFailureShowsOnceAndKeepsTrying() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        server.putErrors = [offline, offline]
+        let sleeps = SleepLog()
+        let model = makeModel(server, sleep: sleeps.untilKicked)
+        model.loadFromServer()
+        await waitUntil { model.historyState.isLoaded }
+        commitNewNight(model, photos: [photo()])
+        await waitUntil { sleeps.delays.count == 1 }
+        XCTAssertEqual(model.syncMessage,
+                       "A photo of your night didn't upload yet. No connection. It's kept on this phone and Lore will keep trying.")
+        model.syncMessage = nil
+        model.retryNow()
+        await waitUntil { sleeps.delays.count == 2 }
+        XCTAssertNil(model.syncMessage, "not shown again on a retry")
+        model.retryNow()
+        await model.syncIdle()
+        XCTAssertEqual(server.photoRows.count, 1)
+        XCTAssertFalse(model.pendingStore.hasUnsent)
+    }
+
+    func testPhotoFailureWordsForSeveralPhotos() {
+        XCTAssertEqual(AppModel.photosNotUploadedYetMessage(offline, count: 3),
+                       "3 photos of your night didn't upload yet. No connection. They're kept on this phone and Lore will keep trying.")
+    }
+
+    // MARK: Log out while a send is out
+
+    /// The same account logs straight back in while a send from before the log out is still
+    /// waiting for its reply. That old send writes nothing more; the new session sends the night.
+    func testASendFromBeforeALogOutLeavesTheNightToTheNextSession() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        let before = makeModel(server, sleep: SleepLog().untilKicked)
+        before.loadFromServer()
+        await waitUntil { before.historyState.isLoaded }
+        server.holdNextSave = true
+        let id = commitNewNight(before, photos: [photo()])
+        await waitUntil { server.saveIsHeld }
+
+        PendingWriteStore.close(directory: dir, ownerId: owner)   // what log out does
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        let after = makeModel(server, store: store, sleep: SleepLog().untilKicked)
+        server.releaseSave()
+        await before.syncIdle()
+        before.retryNow()
+        await before.syncIdle()
+        XCTAssertTrue(server.rankSyncs.isEmpty, "the old session sends nothing more")
+        XCTAssertTrue(server.puts.isEmpty)
+        XCTAssertNotNil(store.pendingNight(id: id))
+        XCTAssertNotNil(PendingWriteStore(directory: dir, ownerId: owner).pendingNight(id: id), "still on disk")
+
+        after.loadFromServer()
+        await after.syncIdle()
+        XCTAssertEqual(server.nightsOnServer, [id], "one copy, though it was sent by both")
+        XCTAssertEqual(server.photoRows.map(\.nightId), [id])
+        XCTAssertFalse(store.hasUnsent)
+    }
+
     // MARK: Helpers
 
     private func makeModel(_ server: FakeNightSyncServer, store: PendingWriteStore? = nil,
@@ -734,12 +850,12 @@ final class OfflineSyncAppTests: XCTestCase {
     }
 
     @discardableResult
-    private func commitNewNight(_ model: AppModel) -> String {
+    private func commitNewNight(_ model: AppModel, photos: [UIImage] = []) -> String {
         var flow = newNightFlow()
         flow.phase = "rank"
         let session = RankSession(flow: flow, db: model.db)
         rankAll(session)
-        model.commit(session.work, addedId: session.eveningId)
+        model.commit(session.work, addedId: session.eveningId, pendingPhotos: photos)
         return session.eveningId
     }
 
@@ -904,7 +1020,25 @@ private final class FakeNightSyncServer: NightSyncServer {
         rankSyncs.append((nights, stops))
     }
 
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] { [] }
+    /// What the next photo row does: thrown, in order, after the row landed (its reply was lost).
+    var attachRepliesLost: [Error] = []
+    /// Thrown by the next photo uploads, in order.
+    var putErrors: [Error] = []
+    private(set) var puts: [(id: String, nightId: String, jpeg: Data)] = []
+    private(set) var photoRows: [(url: String, nightId: String)] = []
+    private(set) var attachCalls: [(url: String, mayBeThere: Bool)] = []
+
+    func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String {
+        if !putErrors.isEmpty { throw putErrors.removeFirst() }
+        puts.append((id, nightId, jpeg))
+        return "https://example.test/\(id).jpg"
+    }
+
+    func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {
+        attachCalls.append((url, mayBeThere))
+        if !(mayBeThere && photoRows.contains { $0.url == url }) { photoRows.append((url, nightId)) }
+        if !attachRepliesLost.isEmpty { throw attachRepliesLost.removeFirst() }
+    }
 
     private func insertOnce(_ id: String) {
         if !nightsOnServer.contains(id) { nightsOnServer.append(id) }
@@ -1089,6 +1223,32 @@ final class PendingNightRequestTests: XCTestCase {
         let row = try XCTUnwrap(RecordingNetwork.jsonRows(path: "/rest/v1/night_photos").first)
         XCTAssertEqual(row["night_id"] as? String, nightId)
         XCTAssertEqual(row["stop_id"] as? String, stopId)
+    }
+
+    /// A whole-night photo's object is named by its own id, so a repeat finds the first copy
+    /// ("already exists" counts as uploaded), and its row is looked for before a second is added.
+    func testAWholeNightPhotoSentAgainAddsNothingTwice() async throws {
+        let api = SupabaseAPI.shared
+        let photoId = "88888888-8888-4888-8888-888888888888"
+        startServer()
+        let url = try await api.putNightPhoto(Data([1]), id: photoId, nightId: nightId)
+        try await api.attachNightPhoto(url: url, nightId: nightId, mayBeThere: false)
+        XCTAssertTrue(url.hasSuffix("/night-photos/\(uid)/\(nightId)/\(photoId).jpg"), url)
+        let row = try XCTUnwrap(RecordingNetwork.jsonRows(path: "/rest/v1/night_photos").first)
+        XCTAssertEqual(row["url"] as? String, url)
+        XCTAssertEqual(row["night_id"] as? String, nightId)
+        XCTAssertNil(row["stop_id"], "a photo of the whole night")
+
+        RecordingNetwork.start { rq in
+            if rq.url?.path.hasPrefix("/storage/") == true {
+                return (400, #"{"statusCode":"409","error":"Duplicate","message":"The resource already exists"}"#)
+            }
+            return rq.httpMethod == "GET" ? (200, #"[{"url":"\#(url)"}]"#) : (201, "")
+        }
+        let again = try await api.putNightPhoto(Data([1]), id: photoId, nightId: nightId)
+        XCTAssertEqual(again, url)
+        try await api.attachNightPhoto(url: url, nightId: nightId, mayBeThere: true)
+        XCTAssertTrue(RecordingNetwork.jsonRows(path: "/rest/v1/night_photos").isEmpty, "its row is already there")
     }
 
     func testAnotherAccountsNightIsNotSent() async {

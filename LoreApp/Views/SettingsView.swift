@@ -26,7 +26,7 @@ struct SettingsView: View {
     @State private var showBlocked = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
-    /// Set as "Log out" is tapped: the nights that would be deleted with it, if any.
+    /// Set as "Log out" is tapped: what happens to the nights only on this phone, if any.
     @State private var logOutWarning: String?
     @State private var showFeedbackFallback = false
 
@@ -83,6 +83,11 @@ struct SettingsView: View {
         } message: {
             if let logOutWarning { Text(logOutWarning) }
         }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapLogOutNotification)) { _ in
+            logOutTapped(nightsOnlyOnThisPhone: 2)
+        }
+        #endif
         .alert("Send feedback", isPresented: $showFeedbackFallback) {
             Button("Copy address") { UIPasteboard.general.string = SettingsInfo.feedbackAddress }
             Button("OK", role: .cancel) {}
@@ -203,10 +208,7 @@ struct SettingsView: View {
 
     private var logOutSection: some View {
         Section {
-            Button(action: {
-                logOutWarning = logOutNightsWarning(count: auth.nightsOnlyOnThisPhone)
-                confirmLogOut = true
-            }) {
+            Button(action: { logOutTapped(nightsOnlyOnThisPhone: auth.nightsOnlyOnThisPhone) }) {
                 Text("Log out")
                     .foregroundColor(Theme.accent)
                     .frame(maxWidth: .infinity)
@@ -331,6 +333,11 @@ struct SettingsView: View {
     }
 
     // MARK: Actions
+
+    private func logOutTapped(nightsOnlyOnThisPhone count: Int) {
+        logOutWarning = logOutNightsWarning(count: count)
+        confirmLogOut = true
+    }
 
     @MainActor
     private func loadEmail() async {

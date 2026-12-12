@@ -130,7 +130,8 @@ final class NewNightSaveOrderTests: XCTestCase {
             return []
         }
 
-        func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] { [] }
+        func putNightPhoto(_ jpeg: Data, id: String, nightId: String) async throws -> String { "" }
+        func attachNightPhoto(url: String, nightId: String, mayBeThere: Bool) async throws {}
 
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             lock.withLock {

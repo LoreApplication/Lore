@@ -97,6 +97,8 @@ final class LogOutCleanupTests: XCTestCase {
 
         let auth = AuthModel()
         auth.logOut()
+        // The pass finds its photos gone and ends.
+        addTeardownBlock { @MainActor [nightId] in StopPhotoUploads.shared.release(nightId: nightId) }
 
         XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
         XCTAssertTrue(StopPhotoUploads.shared.busyNights.isEmpty)
@@ -128,9 +130,9 @@ final class LogOutCleanupTests: XCTestCase {
     }
 
     /// Ranked nights still waiting for the server, and nights held until the history loads (with
-    /// their photos), are this account's too. Only its own: another account's file stays. Logging
-    /// back in without closing the app keeps nights on the phone as before.
-    func testLogOutDeletesPendingAndHeldNights() throws {
+    /// their photos), stay on the phone for this account. What was open on them when it logged out
+    /// is shut, and another account's file isn't touched. `KeptNightsLogOutTests` has the rest.
+    func testLogOutKeepsPendingAndHeldNightsForThisAccount() throws {
         let dir = PendingWriteStore.defaultDirectory()
         let other = "22222222-2222-4222-8222-222222222222"
         addTeardownBlock { [uid] in
@@ -152,16 +154,17 @@ final class LogOutCleanupTests: XCTestCase {
 
         AuthModel().logOut()
 
-        XCTAssertEqual(AuthModel().nightsOnlyOnThisPhone, 0)
+        XCTAssertEqual(AuthModel().nightsOnlyOnThisPhone, 0, "nobody is signed in")
         XCTAssertNil(open.pendingNight(id: "waiting"), "a send still running finds nothing to send")
-        let next = PendingWriteStore(directory: dir, ownerId: uid)
-        XCTAssertTrue(next.nights.isEmpty)
-        XCTAssertTrue(next.held.isEmpty)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: photos.path), "photo files left behind")
         XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: other).nights.map(\.id), ["theirs"])
 
+        let next = PendingWriteStore(directory: dir, ownerId: uid)
+        XCTAssertEqual(next.nights.map(\.id), ["waiting"])
+        XCTAssertEqual(next.held.map(\.id), ["held"])
+        XCTAssertEqual(next.heldPhotos(nightId: "held", tmpId: "t1"), [Data([1])])
+
         next.save(night("after", uid))
-        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: uid).nights.map(\.id), ["after"])
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: uid).nights.map(\.id), ["waiting", "after"])
     }
 
     /// An upload pass that was already past its sign-in check when the queue was cleared sends

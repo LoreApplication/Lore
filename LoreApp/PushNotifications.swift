@@ -48,6 +48,20 @@ final class PushManager: NSObject, ObservableObject {
     /// Set after a failed upload (offline, or the migration isn't applied yet)
     /// so coming back to the app doesn't retry every time.
     private var retryAfter = Date.distantPast
+    /// The token upload in flight, if any. Log out waits for it (or cancels it) before deleting
+    /// the token, so it can't land after the delete and put the row back (BB-38).
+    private var uploadTask: Task<Void, Never>?
+    /// Bumped when an upload starts and when a session ends, so an upload that finishes late
+    /// knows it no longer counts.
+    private var generation = 0
+    /// True from the start of log out until the next sign-in: no new uploads in between.
+    private var sessionEnding = false
+
+    /// How long log out waits for an upload already in flight before cancelling it, and then
+    /// for the delete. Log out never waits longer than the two together, plus half a second
+    /// for a cancelled upload to stop. Tests shorten them.
+    static var uploadGrace: TimeInterval = 1.5
+    static var deleteTimeout: TimeInterval = 3
 
     private override init() {
         super.init()
@@ -85,22 +99,40 @@ final class PushManager: NSObject, ObservableObject {
 
     /// After log in or sign up: store this device's token under the new user.
     func sessionDidStart() {
+        sessionEnding = false
         Task { await refresh() }
     }
 
-    /// At log out, before the session is cleared: the delete below needs the
-    /// user's access token. `bearer` stands in for it when the session is
-    /// already gone (a sign-in after a password reset that failed).
-    func sessionWillEnd(bearer: String? = nil) {
+    /// At log out, before the session is cleared: the delete below needs the user's session,
+    /// and refreshes it if it has expired. `bearer` stands in for it when the session is already
+    /// gone (a sign-in after a password reset that failed). Callers await this, then clear the
+    /// session. It never takes longer than `uploadGrace + deleteTimeout`, plus half a second.
+    ///
+    /// An upload still in flight is waited for first (and cancelled if it's slow), so the
+    /// delete is the last word: the upload can't land after it and leave the row (BB-38).
+    func sessionWillEnd(bearer: String? = nil) async {
+        sessionEnding = true
+        generation += 1
         uploadedKey = nil
         retryAfter = .distantPast
         // Stops delivery to this device even if the delete never reaches the
         // server. Logging in again registers again.
         UIApplication.shared.unregisterForRemoteNotifications()
+
+        if let inFlight = uploadTask {
+            let finished = await awaitTask(inFlight, within: Self.uploadGrace)
+            if !finished {
+                // Cancelled: give it a moment to stop before the delete goes out.
+                _ = await awaitTask(inFlight, within: 0.5)
+            }
+            uploadTask = nil
+        }
+
         guard let token = UserDefaults.standard.string(forKey: kToken),
-              let jwt = bearer ?? SupabaseAPI.shared.accessToken else { return }
+              bearer != nil || SupabaseAPI.shared.isLoggedIn else { return }
         UserDefaults.standard.removeObject(forKey: kToken)
-        Task { await SupabaseAPI.shared.deleteDeviceToken(token, bearer: jwt) }
+        let delete = Task { await SupabaseAPI.shared.deleteDeviceToken(token, bearer: bearer) }
+        _ = await awaitTask(delete, within: Self.deleteTimeout)
     }
 
     // MARK: Token
@@ -120,16 +152,22 @@ final class PushManager: NSObject, ObservableObject {
     }
 
     private func upload(_ token: String) {
-        guard SupabaseAPI.shared.isLoggedIn, let uid = SupabaseAPI.shared.userId else { return }
+        guard !sessionEnding, uploadTask == nil,
+              SupabaseAPI.shared.isLoggedIn, let uid = SupabaseAPI.shared.userId else { return }
         let key = "\(uid)|\(token)"
         guard key != uploadedKey, Date() >= retryAfter else { return }
-        Task {
+        generation += 1
+        let started = generation
+        uploadTask = Task {
+            defer { if generation == started { uploadTask = nil } }
+            // Log out may have begun before this task ran.
+            guard !Task.isCancelled, !sessionEnding else { return }
             do {
                 try await SupabaseAPI.shared.registerDeviceToken(token, environment: Self.apnsEnvironment)
-                // Only if the same person is still logged in.
-                if SupabaseAPI.shared.userId == uid { uploadedKey = key }
+                // Only if the same person is still logged in, with no log out since.
+                if generation == started, SupabaseAPI.shared.userId == uid { uploadedKey = key }
             } catch {
-                retryAfter = Date().addingTimeInterval(10 * 60)
+                if generation == started { retryAfter = Date().addingTimeInterval(10 * 60) }
             }
         }
     }

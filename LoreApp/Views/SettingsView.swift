@@ -74,7 +74,7 @@ struct SettingsView: View {
         .confirmationDialog("Log out of Lore?", isPresented: $confirmLogOut, titleVisibility: .visible) {
             Button("Log out", role: .destructive) {
                 isPresented = false
-                auth.logOut()
+                Task { await auth.logOut() }
             }
             Button("Cancel", role: .cancel) {}
         }

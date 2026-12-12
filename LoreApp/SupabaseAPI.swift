@@ -1089,6 +1089,9 @@ final class SupabaseAPI {
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
         guard await refreshSessionShared(), let fresh = accessToken, fresh != sentToken else { return first }
+        // A request cancelled while it waited for the refresh (log out gave up on it) isn't sent
+        // again: a push-token upload retried after log out's delete would put the row back (BB-38).
+        try Task.checkCancellation()
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)
@@ -1455,7 +1458,7 @@ final class SupabaseAPI {
     /// session is still the old one: AuthModel ends the old account there when the link was for
     /// another account (removing this phone's push token needs the old session).
     func setNewPassword(_ password: String,
-                        willSignIn: @MainActor (_ userId: String) -> Void = { _ in }) async throws {
+                        willSignIn: @MainActor (_ userId: String) async -> Void = { _ in }) async throws {
         guard let r = recovery else {
             throw Err.api("That reset link has expired. Ask for a new one.")
         }
@@ -1617,7 +1620,12 @@ final class SupabaseAPI {
         guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
                                          body: ["refresh_token": token], authd: false),
               let auth = try? decode(SBAuthResponse.self, data),
-              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return }
+              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame,
+              // Still the session this refresh started from. Log out may have cleared it while the
+              // request was out (it stops waiting after a few seconds); storing the new tokens then
+              // would sign the person back in on the next launch (BB-38).
+              UserDefaults.standard.string(forKey: kRefresh) == token,
+              userId == uid else { return }
         save(auth, username: username)
     }
 
@@ -2382,24 +2390,17 @@ final class SupabaseAPI {
                            body: ["p_token": token, "p_environment": environment])
     }
 
-    /// Removes this device's token at log out. Takes the access token as an
-    /// argument because the session is cleared before this request runs.
-    func deleteDeviceToken(_ token: String, bearer: String) async {
-        var rq = URLRequest(url: makeURL("/rest/v1/device_tokens", params: ["token": "eq.\(token)"]))
-        rq.httpMethod = "DELETE"
-        rq.setValue(anon, forHTTPHeaderField: "apikey")
-        rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-        // Best effort: the person is logging out either way. A token left behind means this
-        // phone may still get pushes for the old account, so make the failure visible to us.
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: rq)
-            if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-                ErrorReporter.shared.reportHTTP(status: h.statusCode, body: data,
-                                                request: "DELETE /rest/v1/device_tokens")
-            }
-        } catch {
-            ErrorReporter.shared.reportTransport(error, request: "DELETE /rest/v1/device_tokens")
-        }
+    /// Removes this device's token at log out. Log out awaits it before clearing the session
+    /// (BB-38), so it goes through `call` with the stored session: an expired access token is
+    /// refreshed and the delete retried once, as for any other request. `bearer` is only for
+    /// when the stored session is already gone (a sign-in after a password reset that failed);
+    /// that token is sent as it is, with no refresh.
+    func deleteDeviceToken(_ token: String, bearer: String? = nil) async {
+        // Best effort: the person is logging out either way. `send` reports a failure to
+        // ErrorReporter, since a token left behind means this phone may still get pushes for
+        // the old account.
+        _ = try? await call("/rest/v1/device_tokens", method: "DELETE", params: ["token": "eq.\(token)"],
+                            prefer: "return=minimal", bearer: bearer)
     }
 
     // MARK: Want to try

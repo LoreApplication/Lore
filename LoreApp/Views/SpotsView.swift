@@ -45,7 +45,7 @@ struct SpotsView: View {
             }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
-        .task(id: "\(uploads.landed)|\(model.db.items.count)") { await loadPhotos() }
+        .signedPhotoReload(id: "\(uploads.landed)|\(model.db.items.count)") { await loadPhotos() }
         .sheet(item: $detailSpot) { v in
             SpotDetailView(spot: v, model: model,
                            isPresented: Binding(
@@ -59,8 +59,10 @@ struct SpotsView: View {
     private func loadPhotos() async {
         let nights = Array(model.db.evenings.values)
         let index = await SupabaseAPI.shared.photoIndex(for: nights, db: model.db, perStop: true)
-        // A newer load replaced this one; its half-finished index would blank the strips.
-        guard !Task.isCancelled else { return }
+        // A newer load replaced this one; its half-finished index would blank the strips. A failed
+        // reload (offline, or only the stops fetch failed, which empties `byStop`) keeps the
+        // strips already showing.
+        guard !Task.isCancelled, index.photosLoaded, index.stopsLoaded else { return }
         photosByStop = index.byStop
     }
 }

@@ -111,6 +111,7 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .signedPhotoReload(id: 0) { await resignPhotos() }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -322,6 +323,17 @@ struct FeedView: View {
             isLoading = false
             await loadSocial()
         }
+    }
+
+    /// Signs the loaded cards' photo links again before they run out. The pages, the scroll
+    /// position and the likes stay as they are. Nothing to do before the first page is in.
+    @MainActor
+    private func resignPhotos() async {
+        let urls = posts.allPhotoURLs
+        guard !urls.isEmpty else { return }
+        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        guard !Task.isCancelled else { return }
+        posts.replacePhotoURLs(fresh)
     }
 
     /// Like and comment counts arrive after the cards, in their own request, so a

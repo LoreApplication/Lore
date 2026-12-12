@@ -38,7 +38,7 @@ struct FeedPost: Identifiable {
     let title: String
     let person: String
     let score: Double
-    let stops: [FeedStop]
+    var stops: [FeedStop]
     var photoURLs: [String] = []
     var tagged: [FeedTaggedFriend] = []
     let rankContext: String
@@ -61,6 +61,22 @@ struct FeedPost: Identifiable {
     /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
     var dateLine: String {
         [dateLabel ?? "", when].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+extension Array where Element == FeedPost {
+    /// Every photo link on these cards, stop photos included.
+    var allPhotoURLs: [String] { flatMap { $0.stops.flatMap(\.photoURLs) + $0.photoURLs } }
+
+    /// Swaps photo links for newly signed ones (old link -> new link). Links not in `fresh` stay,
+    /// so cards that arrived while the links were being signed are left alone.
+    mutating func replacePhotoURLs(_ fresh: [String: String]) {
+        for i in indices {
+            self[i].photoURLs = self[i].photoURLs.map { fresh[$0] ?? $0 }
+            for s in self[i].stops.indices {
+                self[i].stops[s].photoURLs = self[i].stops[s].photoURLs.map { fresh[$0] ?? $0 }
+            }
+        }
     }
 }
 

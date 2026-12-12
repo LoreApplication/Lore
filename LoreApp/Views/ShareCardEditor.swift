@@ -5,8 +5,21 @@ import ImageIO
 /// Preview + customize + export the share card for a night.
 struct ShareCardEditor: View {
     let nightId: String?           // nil for a feed post we don't own (share only)
-    let data: ShareCardData
+    /// Kept as it was when the editor opened. Photos are keyed by their signed URL, and the
+    /// screen behind may re-sign its photos while this is open (`signedPhotoReload`); new URLs
+    /// here would no longer match the downloaded photos or the picks.
+    @State private var data: ShareCardData
     @Binding var isPresented: Bool
+
+    init(nightId: String?, data: ShareCardData, isPresented: Binding<Bool>) {
+        self.nightId = nightId
+        _data = State(initialValue: data)
+        _isPresented = isPresented
+    }
+
+    /// Shown instead of "Saved to your night." for a private night: nothing is uploaded.
+    static let privateNightNotSaved =
+        "This night is private, so the card stays on your phone. You can still share it."
 
     @State private var theme: CardTheme = .light
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
@@ -550,8 +563,12 @@ struct ShareCardEditor: View {
         saving = true; status = nil
         Task {
             do {
-                _ = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
-                status = "Saved to your night."
+                switch try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId) {
+                case .saved:
+                    status = "Saved to your night."
+                case .skippedPrivate:
+                    status = Self.privateNightNotSaved
+                }
             } catch {
                 status = plainMessage(error, fallback: "Couldn't save the card to your night. Try again.")
             }

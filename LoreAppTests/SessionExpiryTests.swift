@@ -39,7 +39,40 @@ final class SessionExpiryTests: XCTestCase {
 
 /// Offline stand-in for the network: answers every request from `handler` and records them.
 final class StubNetwork: URLProtocol {
-    struct Seen { let path: String; let auth: String? }
+    struct Seen {
+        let path: String
+        let auth: String?
+        var method: String = "GET"
+        var query: [String: String] = [:]
+        var body: Data? = nil
+        /// The JSON body, when there is one.
+        var json: Any? { body.flatMap { try? JSONSerialization.jsonObject(with: $0) } }
+    }
+
+    /// A request's body. URLSession hands it to a URLProtocol as a stream more often than not.
+    static func bodyData(_ request: URLRequest) -> Data? {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let n = stream.read(&buffer, maxLength: buffer.count)
+            if n <= 0 { break }
+            data.append(buffer, count: n)
+        }
+        return data
+    }
+
+    /// A request's query items by name.
+    static func query(_ request: URLRequest) -> [String: String] {
+        guard let url = request.url,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return [:] }
+        var out: [String: String] = [:]
+        for item in items { out[item.name] = item.value ?? "" }
+        return out
+    }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: ((URLRequest) -> (Int, String))?
@@ -61,10 +94,17 @@ final class StubNetwork: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        // Read the body once, so the handler gets it too even when it came as a stream.
+        var rq = request
+        let body = Self.bodyData(request)
+        if rq.httpBody == nil, let body { rq.httpBody = body }
         let reply = Self.lock.withLock { () -> (Int, String) in
             Self.seen.append(Seen(path: request.url?.path ?? "",
-                                  auth: request.value(forHTTPHeaderField: "Authorization")))
-            return Self.handler?(request) ?? (500, "")
+                                  auth: request.value(forHTTPHeaderField: "Authorization"),
+                                  method: request.httpMethod ?? "GET",
+                                  query: Self.query(request),
+                                  body: body))
+            return Self.handler?(rq) ?? (500, "")
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!

@@ -156,6 +156,60 @@ extension UIImage {
 
 // MARK: - Showing photos
 
+/// Runs a screen's photo load when `id` changes, and again every
+/// `SupabaseAPI.signedURLRefreshInterval` while the screen stays open, and when the app comes
+/// back to the front after at least that long. Night photos are shown through signed links that
+/// stop working after an hour, so a screen left open (or in the background) would otherwise end
+/// up with links that no longer load.
+private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
+    let id: Key
+    let interval: TimeInterval
+    let inFront: @MainActor () -> Bool
+    let load: () async -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var round = 0
+    @State private var startedAt = Date.distantPast
+
+    private struct Pass: Equatable {
+        let id: Key
+        let round: Int
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: Pass(id: id, round: round)) {
+                startedAt = Date()
+                await load()
+                // `sleep(for:)` keeps counting while the phone is asleep, as the links' hour does;
+                // `sleep(nanoseconds:)` doesn't.
+                try? await Task.sleep(for: .seconds(interval))
+                // iOS can wake the app in the background (a location visit). A reload there can be
+                // cut off, and would restart `startedAt`, so coming back to the front would skip
+                // the reload it needs. Leave it to `onChange` below instead.
+                guard !Task.isCancelled, inFront() else { return }
+                round &+= 1
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, Date().timeIntervalSince(startedAt) >= interval {
+                    round &+= 1
+                }
+            }
+    }
+}
+
+extension View {
+    /// `.task(id:)` for loading signed night photo links, which also reloads before the links
+    /// expire. See `SignedPhotoReload`. Only tests pass `every` and `inFront`.
+    func signedPhotoReload<Key: Equatable>(
+        id: Key,
+        every interval: TimeInterval = SupabaseAPI.signedURLRefreshInterval,
+        inFront: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
+        _ load: @escaping () async -> Void
+    ) -> some View {
+        modifier(SignedPhotoReload(id: id, interval: interval, inFront: inFront, load: load))
+    }
+}
+
 /// Horizontal strip of uploaded photos. Tapping one opens the full-screen pager on it.
 struct PhotoStrip: View {
     let urls: [String]

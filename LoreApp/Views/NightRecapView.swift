@@ -76,7 +76,7 @@ struct NightRecapView: View {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
-            .task { await loadPhotos() }
+            .signedPhotoReload(id: eveningId) { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
                 await nudge.load(sourceId: RankedCopies.source(of: eveningId), userId: SupabaseAPI.shared.userId,
@@ -206,8 +206,13 @@ struct NightRecapView: View {
     }
 
     private func loadPhotos() async {
-        loadingPhotos = true
-        photoURLs = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)) ?? []
+        // `loadingPhotos` starts true and is only for the first load: setting it again on a reload
+        // would flash the loading tiles on a night with no photos.
+        let urls = try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)
+        // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
+        guard !Task.isCancelled else { return }
+        // A failed reload (offline) keeps the photos already showing.
+        if let urls { photoURLs = urls }
         loadingPhotos = false
     }
 }

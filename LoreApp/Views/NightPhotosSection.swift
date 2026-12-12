@@ -66,9 +66,13 @@ struct NightPhotosSection: View {
                                     .font(Theme.body)
                                     .foregroundColor(Theme.onScrim)
                                     .background(Circle().fill(Theme.scrim))
+                                    .padding(Theme.spaceXS)
+                                    // Same glyph in the same corner; the target is the 44 pt
+                                    // square around it (Apple HIG).
+                                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .topTrailing)
+                                    .contentShape(Rectangle())
                             }
                             .accessibilityLabel("Remove photo \(i + 1)")
-                            .padding(Theme.spaceXS)
                         }
                     }
                 }
@@ -284,7 +288,8 @@ struct StopPhotoRetryBanner: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("\(photoCountLabel(failed.count)) didn't upload", systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    // Not `.orange`: 2.0:1 on this light card. `warning` is 4.9:1 (dark is unchanged).
+                    .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                 if let reason = failed.first?.problem {
                     Text(reason)

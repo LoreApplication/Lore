@@ -185,9 +185,12 @@ struct ShareCardEditor: View {
             .foregroundColor(Theme.textSecondary)
     }
 
+    /// Space between the card's photo slots.
+    static let slotGap: CGFloat = 8
+
     /// The card's frames in collage order. The arrows move a photo one frame; x takes it off.
     private var cardSlots: some View {
-        HStack(alignment: .top, spacing: 8) {
+        HStack(alignment: .top, spacing: Self.slotGap) {
             ForEach(0..<picks.cap, id: \.self) { i in
                 if i < picks.ids.count {
                     pickedSlot(picks.ids[i], at: i)
@@ -223,17 +226,23 @@ struct ShareCardEditor: View {
                             .font(.system(size: 17))
                             .foregroundColor(.white)
                             .background(Circle().fill(Color.black.opacity(0.4)))
+                            .padding(3)
+                            // Same glyph in the same corner; the target is the 44 pt square
+                            // around it (Apple HIG).
+                            .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .topTrailing)
+                            .contentShape(Rectangle())
                     }
-                    .padding(3)
                     .accessibilityLabel("Take photo \(i + 1) off the card")
                 }
+            // Each arrow's target is half the slot wide plus half the gap to the next slot
+            // (four slots leave about 39 pt each, so 43-45 pt in all), and 44 pt tall.
             HStack(spacing: 0) {
-                moveButton("chevron.left", label: "Move photo \(i + 1) earlier", enabled: i > 0) {
+                moveButton("chevron.left", label: "Move photo \(i + 1) earlier", enabled: i > 0,
+                           alignment: .leading) {
                     movePick(from: i, to: i - 1)
                 }
-                Spacer(minLength: 0)
                 moveButton("chevron.right", label: "Move photo \(i + 1) later",
-                           enabled: i < picks.count - 1) {
+                           enabled: i < picks.count - 1, alignment: .trailing) {
                     movePick(from: i, to: i + 1)
                 }
             }
@@ -279,7 +288,7 @@ struct ShareCardEditor: View {
     }
 
     private func moveButton(_ symbol: String, label: String, enabled: Bool,
-                            action: @escaping () -> Void) -> some View {
+                            alignment: Alignment, action: @escaping () -> Void) -> some View {
         Button {
             action()
         } label: {
@@ -289,6 +298,14 @@ struct ShareCardEditor: View {
                 .frame(width: moveButtonSize, height: moveButtonSize)
                 .background(Theme.accentWash)
                 .clipShape(Circle())
+                // The circle is drawn as before, at the slot's edge; the target is 44 pt tall
+                // and reaches into the gap beside the slot. Negative padding keeps the row the
+                // circle's height and the slot its width, so nothing moves.
+                .padding(alignment == .leading ? .leading : .trailing, Self.slotGap / 2)
+                .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: alignment)
+                .contentShape(Rectangle())
+                .padding(alignment == .leading ? .leading : .trailing, -Self.slotGap / 2)
+                .padding(.vertical, -Theme.targetOverflow(drawnHeight: moveButtonSize))
         }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0)
@@ -299,7 +316,8 @@ struct ShareCardEditor: View {
     private func orderBadge(_ n: Int) -> some View {
         Text("\(n)")
             .font(.system(size: 11, weight: .bold))
-            .foregroundColor(.white)
+            // `onAccent`, not white: white on the dark-mode accent is 1.9:1.
+            .foregroundColor(Theme.onAccent)
             .frame(width: 20, height: 20)
             .background(Circle().fill(Theme.accent))
     }

@@ -500,43 +500,71 @@ struct FeedPostCard: View {
     @State private var showCompare = false
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 9) {
-                // The avatar and the byline open the author's profile.
-                ProfileLink(ref: authorRef) {
-                    AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
-                }
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes Save, Share and ⋯ go on their own line under the byline, and the
+    /// stop line's bookmark under the stop line. Beside them, "riley · with Sam" went a word per
+    /// line and "Save" broke in two.
+    static func actionsBelow(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    /// Save, Share and Report / block.
+    @ViewBuilder private var headerActions: some View {
+        SaveToListButton(draft: .night(post), title: "Save")
+        Button(action: { showShareCard = true }) {
+            Image(systemName: "square.and.arrow.up")
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.textSecondary)
+                .frame(width: 30, height: 30)
+                .background(Theme.background)
+                .clipShape(Circle())
+        }
+        .accessibilityLabel("Share night")
+        // Report or block. Shows nothing on your own nights.
+        if let nightId = post.nightId, let ownerId = post.ownerId {
+            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+        }
+    }
+
+    /// Who posted it, with whom and when, and who was tagged.
+    private var byline: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ProfileLink(ref: authorRef) {
                 VStack(alignment: .leading, spacing: 1) {
+                    (Text(post.who).fontWeight(.bold) +
+                     Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                        .font(Theme.body).foregroundColor(Theme.text)
+                        .multilineTextAlignment(.leading)
+                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+            }
+            if !post.tagged.isEmpty {
+                FeedTaggedRow(friends: post.tagged)
+                    .foregroundColor(Theme.textSecondary)
+                    .padding(.top, 3)
+            }
+        }
+    }
+
+    var body: some View {
+        let actionsBelow = Self.actionsBelow(at: typeSize)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                HStack(alignment: .top, spacing: 9) {
+                    // The avatar and the byline open the author's profile.
                     ProfileLink(ref: authorRef) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            (Text(post.who).fontWeight(.bold) +
-                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                                .font(Theme.body).foregroundColor(Theme.text)
-                                .multilineTextAlignment(.leading)
-                            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
+                        AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
                     }
-                    if !post.tagged.isEmpty {
-                        FeedTaggedRow(friends: post.tagged)
-                            .foregroundColor(Theme.textSecondary)
-                            .padding(.top, 3)
+                    byline
+                    if !actionsBelow {
+                        Spacer()
+                        headerActions
                     }
                 }
-                Spacer()
-                SaveToListButton(draft: .night(post), title: "Save")
-                Button(action: { showShareCard = true }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.background)
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights.
-                if let nightId = post.nightId, let ownerId = post.ownerId {
-                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+                if actionsBelow {
+                    HStack(spacing: 9) {
+                        headerActions
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             .padding(.bottom, 10)
@@ -556,10 +584,19 @@ struct FeedPostCard: View {
             }
             .padding(.top, 6)
 
-            HStack(spacing: 6) {
-                ItineraryLine(stops: post.stops)
-                Spacer(minLength: 4)
-                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
+            Group {
+                if actionsBelow {
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        ItineraryLine(stops: post.stops)
+                        if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        ItineraryLine(stops: post.stops)
+                        Spacer(minLength: 4)
+                        if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
+                    }
+                }
             }
             .padding(.top, 11)
 

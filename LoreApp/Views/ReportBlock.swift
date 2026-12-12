@@ -26,8 +26,16 @@ struct ModerationMenu: View {
     @State private var blocking = false
     @State private var errorText: String? = nil
 
+    private var isShown: Bool {
+        #if DEBUG
+        // The Find Friends screenshot is signed out but draws the row a signed-in person sees.
+        if ScreenshotHarness.suggestedPeople != nil { return true }
+        #endif
+        return target.isActionable
+    }
+
     var body: some View {
-        if target.isActionable {
+        if isShown {
             Menu {
                 Button(action: { showReport = true }) {
                     Label(target.reportLabel, systemImage: "flag")

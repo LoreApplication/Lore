@@ -112,6 +112,9 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `find-friends`: Find friends with made-up people suggested, so it never asks for contacts.
+/// - `profile-bars`: Profile on made-up nights, scrolled to the score and category bars.
+/// - `edit-night`: Edit night on a made-up night, with the Ranking card.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -132,10 +135,13 @@ struct ScreenshotHarness: View {
     }
     /// The feed's made-up nights on those screens; nil everywhere else (tests and normal runs).
     static var feedPosts: [FeedPost]? { screen.map(showsRealTabs) == true ? demoFeed : nil }
+    /// The made-up people on `find-friends`; nil everywhere else (tests and normal runs).
+    static var suggestedPeople: [SBProfile]? { screen == "find-friends" ? demoPeople : nil }
 
     let screen: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -153,6 +159,11 @@ struct ScreenshotHarness: View {
         self.screen = screen
         self.auth = auth
         if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+        if screen == "profile-bars" || screen == "edit-night" {
+            let nights = AppModel()
+            nights.db = Self.demoNights
+            _model = StateObject(wrappedValue: nights)
+        }
     }
 
     /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
@@ -178,6 +189,32 @@ struct ScreenshotHarness: View {
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            // Signed out only, so none of these can load or change a real account.
+            case "find-friends":
+                if !auth.isLoggedIn {
+                    NavigationStack {
+                        FindFriendsView()
+                            .navigationTitle("Find Friends")
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
+            case "profile-bars":
+                if !auth.isLoggedIn {
+                    ScrollView {
+                        ProfileView(model: model, auth: auth)
+                            // Less of the space left for the tab bar at XL, so both sets of bars
+                            // and their headings fit in one shot.
+                            .padding(.bottom, typeSize.isAccessibilitySize ? -72 : 0)
+                    }
+                        .defaultScrollAnchor(.bottom)
+                        // Keeps the scrolled content out from under the status bar.
+                        .clipped()
+                        .padding(.top, 1)
+                }
+            case "edit-night":
+                if !auth.isLoggedIn {
+                    EditNightView(eveningId: "demo-1", model: model, isPresented: .constant(true))
+                }
             default: EmptyView()
             }
         }
@@ -260,6 +297,47 @@ struct ScreenshotHarness: View {
                  ownerId: "0de00000-0000-4000-8000-0000000000a2",
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
     ]
+
+    /// Made-up people, most with long names.
+    private static let demoPeople: [SBProfile] = [
+        demoPerson("0de00000-0000-4000-8000-0000000000b1", "alexandra_montgomery", "Alexandra Montgomery-Whitfield"),
+        demoPerson("0de00000-0000-4000-8000-0000000000b2", "christopher.vandermeer", "Christopher Vandermeer"),
+        demoPerson("0de00000-0000-4000-8000-0000000000b3", "maya", "Maya"),
+        demoPerson("0de00000-0000-4000-8000-0000000000b4", "sam_o", "Samantha Okonkwo"),
+    ]
+
+    private static func demoPerson(_ id: String, _ username: String, _ name: String) -> SBProfile {
+        SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil,
+                  avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+    }
+
+    /// A dozen made-up ranked nights covering every score band and category. The ids aren't
+    /// server ids, so nothing is fetched for them.
+    private static let demoNights: AppDatabase = {
+        var db = emptyDatabase()
+        let places: [(name: String, category: Category)] = [
+            ("Taco Spot", .dinner), ("Wine Bar", .drinks), ("City Museum", .activity),
+            ("Corner Cafe", .coffee), ("Disco Basement", .club), ("Night Market", .other),
+        ]
+        for n in 1...12 {
+            let id = "demo-\(n)"
+            let bucket: Bucket = n <= 7 ? .loved : (n <= 10 ? .fine : .meh)
+            var stops: [String] = []
+            // Later nights visit fewer kinds of place, so every bar has its own length.
+            for (i, place) in places.enumerated() where n <= 12 - 2 * i {
+                let sid = "\(id)-\(i)"
+                db.items[sid] = Venue(id: sid, name: place.name, category: place.category, eveningId: id,
+                                      bucket: bucket, timeMinutes: 18 * 60 + i * 60)
+                db.catRanks[place.category, default: []].append(sid)
+                stops.append(sid)
+            }
+            db.evenings[id] = Evening(id: id, title: n == 1 ? "Tacos and a long walk" : "Night \(n)",
+                                      person: n == 1 ? "Leo" : "", date: "2026-11-\(n + 10)", stopIds: stops)
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = bucket
+        }
+        return db
+    }()
 
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {

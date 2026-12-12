@@ -67,6 +67,9 @@
 		RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */ = {isa = PBXBuildFile; fileRef = RRANK0012FF7600100395BE1 /* RerankView.swift */; };
 		5E7700010000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7700020000000000000001 /* SettingsView.swift */; };
 		5E7700010000000000000002 /* SettingsLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7700020000000000000002 /* SettingsLogic.swift */; };
+		E1A6E0010000000000000001 /* EngagementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000001 /* EngagementService.swift */; };
+		E1A6E0010000000000000002 /* EngagementViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000002 /* EngagementViews.swift */; };
+		E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000003 /* EngagementScreenshots.swift */; };
 		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
 		4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */; };
 /* End PBXBuildFile section */
@@ -146,6 +149,9 @@
 		RRANK0012FF7600100395BE1 /* RerankView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RerankView.swift; sourceTree = "<group>"; };
 		5E7700020000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5E7700020000000000000002 /* SettingsLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsLogic.swift; sourceTree = "<group>"; };
+		E1A6E0020000000000000001 /* EngagementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementService.swift; sourceTree = "<group>"; };
+		E1A6E0020000000000000002 /* EngagementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementViews.swift; sourceTree = "<group>"; };
+		E1A6E0020000000000000003 /* EngagementScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementScreenshots.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -226,6 +232,9 @@
 				E2A6C08F3B154D7E96D4F1A9 /* WantToTryView.swift */,
 				CB3700020000000000000002 /* FriendLeaderboardView.swift */,
 				5E7700020000000000000001 /* SettingsView.swift */,
+				E1A6E0020000000000000001 /* EngagementService.swift */,
+				E1A6E0020000000000000002 /* EngagementViews.swift */,
+				E1A6E0020000000000000003 /* EngagementScreenshots.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -441,6 +450,9 @@
 				CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */,
 				5E7700010000000000000001 /* SettingsView.swift in Sources */,
 				5E7700010000000000000002 /* SettingsLogic.swift in Sources */,
+				E1A6E0010000000000000001 /* EngagementService.swift in Sources */,
+				E1A6E0010000000000000002 /* EngagementViews.swift in Sources */,
+				E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

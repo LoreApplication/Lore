@@ -162,6 +162,11 @@ struct LogNightView: View {
                         TimelineSection(stops: $flow.stops)
                     }
                 }
+
+                // Nothing entered yet: a quiet way to say you stayed in instead.
+                if flow.stops.isEmpty && flow.title.isEmpty && flow.taggedFromNightId == nil {
+                    StayedInLastNightLink()
+                }
             }
             .padding(.bottom, Theme.spaceLG)
         } actions: {

@@ -1,0 +1,282 @@
+import XCTest
+import LoreCore
+@testable import LoreApp
+
+/// The engagement features' app side: the feed falls back when the relevance feed is missing,
+/// suggestions fall back to contacts, decoding of the contract's rows, the phone's stores (nights
+/// in, hint dismissals, the trends setting) and the streak a night in keeps. Offline: a fake
+/// service and a throwaway UserDefaults suite.
+@MainActor
+final class EngagementAppTests: XCTestCase {
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() async throws {
+        suite = "EngagementAppTests.\(UUID().uuidString)"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    nonisolated private func night(_ id: String, by user: String) -> SBNight {
+        SBNight(id: id, userId: user, title: "Night \(id)", person: "", date: "2026-12-11",
+                score: 8, createdAt: "2026-12-12T01:00:00Z", stops: [])
+    }
+
+    nonisolated private func nights(_ n: Int, prefix: String = "n", authors: [String] = ["a", "b", "c", "d"]) -> [SBNight] {
+        (0..<n).map { night("\(prefix)\($0)", by: authors[$0 % authors.count]) }
+    }
+
+    // MARK: Feed: ranked, then the fallbacks
+
+    func testMissingRelevanceFeedFallsBackToNewestFirst() async throws {
+        let fake = FakeEngagementService()   // every function missing
+        var asked: [Int] = []
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+            newest: { _, offset in asked.append(offset); return self.nights(SupabaseAPI.feedPageSize) },
+            isBlocked: { _ in false })
+        XCTAssertEqual(fake.rankedOffsets, [0])
+        XCTAssertEqual(asked, [0])
+        XCTAssertEqual(page.nights.count, SupabaseAPI.feedPageSize)
+        XCTAssertEqual(page.nextSource, .newest)
+        XCTAssertEqual(page.nextOffset, SupabaseAPI.feedPageSize)
+        XCTAssertTrue(page.hasMore)
+    }
+
+    func testServerMissingFunctionCodeAlsoFallsBack() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .failure(SupabaseAPI.Err.http(status: 404, code: "PGRST202", message: "no function"))
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+            newest: { _, _ in self.nights(3) }, isBlocked: { _ in false })
+        XCTAssertEqual(page.nights.count, 3)
+        XCTAssertFalse(page.hasMore)
+    }
+
+    func testOtherErrorsAreNotHiddenByTheFallback() async {
+        let fake = FakeEngagementService()
+        fake.ranked = .failure(URLError(.notConnectedToInternet))
+        var newestCalled = false
+        do {
+            _ = try await EngagementFeedLoader.page(
+                source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+                newest: { _, _ in newestCalled = true; return [] }, isBlocked: { _ in false })
+            XCTFail("expected the error")
+        } catch {
+            XCTAssertFalse(newestCalled)
+        }
+    }
+
+    func testFullRankedPageKeepsPagingRanked() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success(nights(SupabaseAPI.feedPageSize).map { RankedFeedNight(night: $0, score: 0.5) })
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 20, followedIds: ["a"], service: fake,
+            newest: { _, _ in XCTFail("not newest"); return [] }, isBlocked: { _ in false })
+        XCTAssertEqual(page.nextSource, .ranked)
+        XCTAssertEqual(page.nextOffset, 40)
+        XCTAssertTrue(page.hasMore)
+    }
+
+    func testShortRankedPageCarriesOnNewestFirst() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success(nights(5).map { RankedFeedNight(night: $0, score: 0.5) })
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+            newest: { _, _ in XCTFail("not yet"); return [] }, isBlocked: { _ in false })
+        XCTAssertEqual(page.nights.count, 5)
+        XCTAssertEqual(page.nextSource, .newest)
+        XCTAssertEqual(page.nextOffset, 0)
+        XCTAssertTrue(page.hasMore)
+        // Following nobody: nothing older to page through.
+        let alone = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 0, followedIds: [], service: fake,
+            newest: { _, _ in [] }, isBlocked: { _ in false })
+        XCTAssertFalse(alone.hasMore)
+    }
+
+    func testFirstRankedPageGetsTheAuthorSpreadOnlyWhenNeeded() async throws {
+        let fake = FakeEngagementService()
+        let rows = [night("1", by: "a"), night("2", by: "a"), night("3", by: "a"), night("4", by: "b")]
+        fake.ranked = .success(rows.map { RankedFeedNight(night: $0, score: 1) })
+        let first = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+            newest: { _, _ in [] }, isBlocked: { _ in false })
+        XCTAssertEqual(first.nights.map(\.id), ["1", "2", "4", "3"])
+        // Later pages are left as the server sent them.
+        let later = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 20, followedIds: ["a"], service: fake,
+            newest: { _, _ in [] }, isBlocked: { _ in false })
+        XCTAssertEqual(later.nights.map(\.id), ["1", "2", "3", "4"])
+    }
+
+    func testBlockedAuthorsLeaveTheRankedPage() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success([night("1", by: "a"), night("2", by: "blocked")].map { RankedFeedNight(night: $0, score: 1) })
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+            newest: { _, _ in [] }, isBlocked: { $0 == "blocked" })
+        XCTAssertEqual(page.nights.map(\.id), ["1"])
+    }
+
+    func testLiveServiceFallsBackUntilTheBackendMerges() async {
+        let live = LiveEngagementService()
+        do { _ = try await live.fetchMyHints(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
+        do { _ = try await live.fetchWereYouOutPrompt(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
+        do { _ = try await live.fetchSuggestedFollows(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
+        XCTAssertFalse(isMissingEngagementFunction(URLError(.timedOut)))
+    }
+
+    // MARK: Suggestions
+
+    private func profile(_ id: String) -> SBProfile {
+        SBProfile(id: id, username: id, phone: nil, displayName: nil, bio: nil, avatarUrl: nil,
+                  tasteTags: nil, inviteCode: nil)
+    }
+
+    func testSuggestionsFallBackToContactsOnly() async {
+        let fake = FakeEngagementService()
+        let result = await EngagementSuggestions.load(service: fake, contacts: [profile("c1"), profile("c2")],
+                                                      blocked: [])
+        XCTAssertEqual(result.people.map(\.id), ["c1", "c2"])
+        XCTAssertEqual(result.reasons["c1"], "In your contacts")
+    }
+
+    func testSuggestionsMergeServerTiersWithContacts() async {
+        let fake = FakeEngagementService()
+        fake.suggestions = .success([
+            SuggestedFollow(userId: "m", username: "m", tier: "mutual", mutualCount: 3, score: 103),
+            SuggestedFollow(userId: "t", username: "t", tier: "out_together", reason: "You were out together 2×",
+                            score: 340),
+        ])
+        let result = await EngagementSuggestions.load(service: fake, contacts: [profile("c"), profile("m")],
+                                                      blocked: ["x"])
+        XCTAssertEqual(result.people.map(\.id), ["t", "m", "c"])
+        XCTAssertEqual(result.reasons["m"], "3 mutual friends · In your contacts")
+        XCTAssertEqual(result.reasons["c"], "In your contacts")
+    }
+
+    // MARK: Decoding the contract
+
+    func testHintDecodesEitherSpellingAndLenientPayload() throws {
+        let json = """
+        [{"kind":"new_neighbourhood","title":"New neighborhood for you","subtitle":null,
+          "place_name":null,"neighbourhood":"Fort Greene","count":4,"night_date":null,"payload":{"x":1}},
+         {"kind":"trend","title":"Trending in the West Village","subtitle":"6 people loved it",
+          "place_name":"Little Wine Bar","neighborhood":"West Village","count":6,
+          "payload":{"place_id":"p1","lat":40.7,"lng":-74.0}},
+         {"kind":"something_later","title":"?","subtitle":""}]
+        """
+        let hints = try JSONDecoder().decode([EngagementHint].self, from: Data(json.utf8))
+        XCTAssertEqual(hints.count, 3)
+        XCTAssertEqual(hints[0].kind, .newNeighborhood)
+        XCTAssertEqual(hints[0].neighborhood, "Fort Greene")
+        XCTAssertEqual(hints[0].subtitle, "")
+        XCTAssertNil(hints[0].payload?.placeId)
+        XCTAssertEqual(hints[1].payload, HintPayload(placeId: "p1", lat: 40.7, lng: -74.0))
+        XCTAssertTrue(hints[1].cardText.namesVenue)
+        // A kind this version doesn't know is never shown.
+        XCTAssertNil(hints[2].kind)
+        XCTAssertNil(hints[2].candidate)
+    }
+
+    func testWereYouOutAndSuggestionRowsDecode() throws {
+        let prompt = try JSONDecoder().decode(WereYouOutPromptInfo.self,
+            from: Data(#"{"show":true,"friend_count":2,"night_date":"2026-12-11"}"#.utf8))
+        XCTAssertEqual(prompt, WereYouOutPromptInfo(show: true, friendCount: 2, nightDate: "2026-12-11"))
+        let rows = try JSONDecoder().decode([SuggestedFollow].self, from: Data("""
+        [{"user_id":"u1","username":"kemi","display_name":"Kemi","avatar_url":null,"tier":"out_together",
+          "reason":"You were out together 3×","mutual_count":4,"score":360.5}]
+        """.utf8))
+        XCTAssertEqual(rows.first?.profile.id, "u1")
+        XCTAssertEqual(rows.first?.mergeInput.mutualCount, 4)
+    }
+
+    // MARK: Stores
+
+    func testHintDismissalsLastTheDayForThatUser() {
+        HintDismissalStore.dismiss("trend|a||", userId: "u1", today: "2026-12-12", defaults: defaults)
+        XCTAssertEqual(HintDismissalStore.dismissedIds(userId: "u1", today: "2026-12-12", defaults: defaults),
+                       ["trend|a||"])
+        XCTAssertTrue(HintDismissalStore.dismissedIds(userId: "u2", today: "2026-12-12", defaults: defaults).isEmpty)
+        XCTAssertTrue(HintDismissalStore.dismissedIds(userId: "u1", today: "2026-12-13", defaults: defaults).isEmpty)
+        // The next day's dismissal drops the old day's keys.
+        HintDismissalStore.dismiss("trend|b||", userId: "u1", today: "2026-12-13", defaults: defaults)
+        XCTAssertEqual(defaults.stringArray(forKey: HintDismissalStore.key)?.count, 1)
+        XCTAssertNil(HintDismissalStore.dismissedIds(userId: nil, defaults: defaults).first)
+    }
+
+    func testTrendsSettingIsOnUntilTurnedOffAndHidesTrendsFromYou() {
+        XCTAssertTrue(TrendsPreference.isOn(userId: "u1", defaults: defaults))
+        TrendsPreference.set(false, userId: "u1", defaults: defaults)
+        XCTAssertFalse(TrendsPreference.isOn(userId: "u1", defaults: defaults))
+        XCTAssertTrue(TrendsPreference.isOn(userId: "u2", defaults: defaults))
+
+        // Reciprocity: with it off, trend and new-neighborhood cards don't show.
+        let hints = EngagementShots.hints.compactMap(\.candidate)
+        let off = pickFeedHints(hints, dismissed: [], trendsOn: TrendsPreference.isOn(userId: "u1", defaults: defaults),
+                                wereYouOutShowing: false, lastNightLoaded: true)
+        XCTAssertTrue(off.inline.isEmpty)
+        XCTAssertNotNil(off.lead)
+        let on = pickFeedHints(hints, dismissed: [], trendsOn: true, wereYouOutShowing: false, lastNightLoaded: true)
+        XCTAssertEqual(on.inline.count, 2)
+    }
+
+    func testStayedInIsKeptPerUserAndKeepsTheRecapStreak() throws {
+        NightsInStore.record(nightDate: "2026-12-04", kinds: [.movieTV, .takeout], userId: "u1", defaults: defaults)
+        NightsInStore.record(nightDate: "2026-12-04T00:00", kinds: [], userId: "u1", defaults: defaults)
+        XCTAssertEqual(NightsInStore.dates(userId: "u1", defaults: defaults), ["2026-12-04"])
+        XCTAssertTrue(NightsInStore.contains("2026-12-04", userId: "u1", defaults: defaults))
+        XCTAssertTrue(NightsInStore.dates(userId: "u2", defaults: defaults).isEmpty)
+        XCTAssertTrue(NightsInStore.dates(userId: nil, defaults: defaults).isEmpty)
+
+        // Out the two weeks before; only a night in during the recap's week (Nov 30 to Dec 6).
+        let m = AppModel()
+        var db = AppDatabase()
+        for (i, date) in ["2026-11-20", "2026-11-27"].enumerated() {
+            db.evenings["n\(i)"] = Evening(id: "n\(i)", title: "Night \(i)", person: "", date: date, stopIds: [])
+        }
+        m.db = db
+        let recap = WeeklyRecap(weekStart: "2026-11-30", weekEnd: "2026-12-06", nights: 0, stops: 0, best: nil,
+                                newSpots: [], people: [])
+        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: []), 0)
+        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: NightsInStore.dates(userId: "u1", defaults: defaults)), 2)
+    }
+
+    func testStayedInSavesThroughTheServiceWithWhateverWasPicked() async throws {
+        let fake = FakeEngagementService()
+        fake.writeError = nil
+        try await fake.saveNightIn(nightDate: "2026-12-11", kinds: [])
+        try await fake.answerWereYouOut(nightDate: "2026-12-11", answer: .stayedIn)
+        XCTAssertEqual(fake.nightsIn.first?.kinds, [])
+        XCTAssertEqual(fake.answers.first?.answer, .stayedIn)
+    }
+
+    func testMorningPromptLogReadsTheDebriefsOwnKey() {
+        let today = "2026-12-12"
+        XCTAssertEqual(MorningPromptLog.shownToday(today: today, userId: "u1", defaults: defaults), .none)
+        MorningPromptLog.markWereYouOutShown(today: today, userId: "u1", defaults: defaults)
+        XCTAssertEqual(MorningPromptLog.shownToday(today: today, userId: "u1", defaults: defaults), .wereYouOut)
+        XCTAssertEqual(MorningPromptLog.shownToday(today: "2026-12-13", userId: "u1", defaults: defaults), .none)
+        // The debrief cover's key (RootView) wins: it's the same key RootView writes.
+        defaults.set(today, forKey: "lastDebriefDate.u1")
+        XCTAssertEqual(MorningPromptLog.debriefKey(userId: "u1"), "lastDebriefDate.u1")
+        XCTAssertEqual(MorningPromptLog.shownToday(today: today, userId: "u1", defaults: defaults), .debrief)
+    }
+
+    // MARK: Screenshot screens stay offline
+
+    func testScreenshotScreensUseTheFakeService() {
+        let demo = FakeEngagementService.demo
+        XCTAssertNil(demo.writeError)
+        XCTAssertEqual(EngagementShots.screens.count, 9)
+        XCTAssertTrue(EngagementShots.screens.allSatisfy { $0.hasPrefix("engage-") })
+        let suggestions = EngagementShots.suggestions
+        // Maya is a contact with no mutual friends: last.
+        XCTAssertEqual(suggestions.people.last?.username, "maya")
+        XCTAssertEqual(suggestions.reasons[EngagementShots.people[3].userId], "6 mutual friends · In your contacts")
+    }
+}

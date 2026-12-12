@@ -151,6 +151,12 @@ struct SettingsView: View {
 
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
+            // Include my nights in anonymous trends (on unless turned off), with what it means.
+            NavigationLink {
+                AnonymousTrendsView()
+            } label: {
+                rowLabel("Anonymous trends", icon: "chart.line.uptrend.xyaxis")
+            }
         }
         .listRowBackground(Theme.surface)
     }

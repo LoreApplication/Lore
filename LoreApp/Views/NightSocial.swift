@@ -108,17 +108,36 @@ func commentsStackControls(at size: DynamicTypeSize) -> Bool {
 struct CommentByline: View {
     let name: String
     let when: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes the name gets a line of its own, so it is never cut to
+    /// "alexandr…ntgomery": it shrinks to fit that line, and the time goes underneath.
+    /// Standard sizes are as before.
+    static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(name)
-                .fontWeight(.bold).foregroundColor(Theme.text)
-                .lineLimit(1).truncationMode(.middle)
-            if !when.isEmpty {
-                Text(" · \(when)")
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).fixedSize()
-                    .layoutPriority(1)
+        Group {
+            if Self.stacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name)
+                        .fontWeight(.bold).foregroundColor(Theme.text)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                    if !when.isEmpty {
+                        Text(when).foregroundColor(Theme.textSecondary).lineLimit(1)
+                    }
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(name)
+                        .fontWeight(.bold).foregroundColor(Theme.text)
+                        .lineLimit(1).truncationMode(.middle)
+                    if !when.isEmpty {
+                        Text(" · \(when)")
+                            .foregroundColor(Theme.textSecondary)
+                            .lineLimit(1).fixedSize()
+                            .layoutPriority(1)
+                    }
+                }
             }
         }
         .font(Theme.caption)

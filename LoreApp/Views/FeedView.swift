@@ -492,6 +492,12 @@ private struct PullToRefreshProbe: UIViewRepresentable {
 
 // MARK: - Post card
 
+/// The "✦ rank context" line shows only when there is something to say. An empty one left a lone
+/// icon whose frame ran into the stop line below it at accessibility text sizes (#169 preview).
+func feedShowsRankContext(_ text: String) -> Bool {
+    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+}
+
 struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
@@ -578,11 +584,14 @@ struct FeedPostCard: View {
                 ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
             }
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            if feedShowsRankContext(post.rankContext) {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+                }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
 
             Group {
                 if actionsBelow {
@@ -1126,7 +1135,17 @@ struct SuggestedCard: View {
     let state: FollowState
     var busy = false
     let onTap: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The card's width at standard sizes. It grows with the text at accessibility sizes.
+    @ScaledMetric(relativeTo: .body) private var scaledWidth: CGFloat = 92
+
+    /// BB-34: at accessibility sizes a fixed 92 pt cut names ("alexandr…") and the Follow pill
+    /// ("Foll…"). There the card grows with the text, the name wraps to two lines and the pill
+    /// keeps its whole word. Standard sizes are unchanged.
+    static func nameLineLimit(at size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 1 }
+
     var body: some View {
+        let large = typeSize.isAccessibilitySize
         VStack(spacing: Theme.spaceSM) {
             // The avatar and name open their profile.
             ProfileLink(ref: FriendRef(user)) {
@@ -1136,21 +1155,24 @@ struct SuggestedCard: View {
                                size: 52, bg: Theme.accent)
                     Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .lineLimit(1)
+                        .lineLimit(Self.nameLineLimit(at: typeSize))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: large)
                 }
             }
             Button(action: onTap) {
                 Text(state == .following ? "Following" : (state == .requested ? "Requested" : "Follow"))
                     .font(Theme.caption).fontWeight(.semibold)
                     .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(large ? 1 : 0.8)
+                    .fixedSize(horizontal: large, vertical: false)
                     .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
                     .background(state == .none ? Theme.accent : Theme.border)
                     .cornerRadius(Theme.radiusLG)
             }
             .disabled(busy)
         }
-        .frame(width: 92)
+        .frame(width: large ? max(92, scaledWidth) : 92)
         .padding(.vertical, Theme.spaceXS)
     }
 }
@@ -1297,11 +1319,14 @@ struct ExampleFeedPostCard: View {
                 }
             }
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            if feedShowsRankContext(post.rankContext) {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+                }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
 
             ItineraryLine(stops: stops).padding(.top, 11)
         }

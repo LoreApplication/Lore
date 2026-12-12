@@ -1667,23 +1667,37 @@ extension ScreenSnapshotTests {
                 Text("PILL STATES").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                 // Scrolls sideways like the real row: at accessibility sizes the cards grow with
                 // the text, so two of them are wider than the screen.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        SuggestedCard(user: people[0], state: .none) {}
-                        SuggestedCard(user: people[1], state: .requested) {}
-                    }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        SuggestedCard(user: people[2], state: .following) {}
-                        SuggestedCard(user: people[2], state: .following, busy: true) {}
-                    }
-                }
+                // At accessibility sizes the cards are as wide as the screen, so the harness stacks
+                // them (as the real row does) instead of drawing two side by side.
+                PillStateCards165(cards: [
+                    SuggestedCard(user: people[0], state: .none) {},
+                    SuggestedCard(user: people[1], state: .requested) {},
+                ])
+                PillStateCards165(cards: [
+                    SuggestedCard(user: people[2], state: .following) {},
+                    SuggestedCard(user: people[2], state: .following, busy: true) {},
+                ])
                 Text("Left: Following. Right: Following while privacy is checked (disabled).")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             try snap("suggested-row-states", fit: true, fitPage(view))
+        }
+    }
+}
+
+/// The two cards of a pill-state row: side by side at standard sizes, one per line at accessibility sizes.
+private struct PillStateCards165: View {
+    let cards: [SuggestedCard]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if SuggestedRow.stacksVertically(at: typeSize) {
+            VStack(spacing: 10) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) { ForEach(cards.indices, id: \.self) { cards[$0] } }
+            }
         }
     }
 }
@@ -1793,6 +1807,12 @@ extension ScreenSnapshotTests {
     func testPlacesMap169() async throws {
         let pins = try mapPins169()
         try await offline169 {
+            // The first map drawn in the run has no tiles yet: the light shot (drawn first) came out
+            // a blank grid while dark and XL, drawn after it, had tiles. Draw it once, wait for the
+            // tiles to load, and throw that away; the shots then start with the tiles cached.
+            tearDown(render(PlacesMapView(model: AppModel(), isPresented: .constant(true),
+                                          previewPins: pins, previewSelected: "p1"),
+                            variant: variants[0], height: Self.phone.height, fit: false, settle: 12.0))
             try snap("places-map", settle: 8.0,
                      PlacesMapView(model: AppModel(), isPresented: .constant(true),
                                    previewPins: pins, previewSelected: "p1"))

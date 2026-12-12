@@ -181,7 +181,7 @@ public struct PendingNight: Codable, Equatable, Identifiable {
 }
 
 /// One stop of a held (not yet ranked) night. Same fields as a stop on the one-screen log's
-/// draft (`LogDraftStop` on PR #153's branch), so a held night is that draft plus its photos.
+/// draft (`LogDraftStop`), so a held night is that draft plus its photos.
 public struct HeldStop: Codable, Equatable {
     /// The draft's id (`StopDraft.tmpId`). Names its photos on disk.
     public var tmpId: String
@@ -286,10 +286,12 @@ public final class PendingWriteStore {
         guard let directory = directory else {
             fileURL = nil
             photoFolder = nil
+            removalsAtOpen = 0
             return
         }
         let url = Self.fileURL(directory: directory, ownerId: ownerId)
         fileURL = url
+        removalsAtOpen = Self.removalCount(url)
         photoFolder = directory.appendingPathComponent("held-photos", isDirectory: true)
         guard let data = try? Data(contentsOf: url) else { return }
         if let body = try? JSONDecoder().decode(FileBody.self, from: data) {
@@ -304,7 +306,11 @@ public final class PendingWriteStore {
 
     // MARK: Pending nights
 
-    public func pendingNight(id: String) -> PendingNight? { nights.first { $0.id == id } }
+    /// Nil once the account's file was cleared (`removeAll`), so a send in flight stops there.
+    public func pendingNight(id: String) -> PendingNight? {
+        closedForGood()
+        return nights.first { $0.id == id }
+    }
 
     /// Adds the night, or replaces the one with the same id (keeping its place in line).
     public func save(_ night: PendingNight) {
@@ -372,6 +378,20 @@ public final class PendingWriteStore {
         persist()
     }
 
+    /// Replaces a held night's details and stops and keeps the photos it already has, so typing on
+    /// the log screen doesn't write every photo again. A new stop starts with none: call `hold` when
+    /// photos change. Ignored if the night isn't held.
+    public func updateHeld(_ night: HeldNight) {
+        guard !closedForGood(), let i = held.firstIndex(where: { $0.id == night.id }) else { return }
+        var night = night
+        for s in night.stops.indices {
+            night.stops[s].photoCount = held[i].stops.first { $0.tmpId == night.stops[s].tmpId }?.photoCount ?? 0
+        }
+        guard night != held[i] else { return }
+        held[i] = night
+        persist()
+    }
+
     /// The photos kept for one stop of a held night, in order.
     public func heldPhotos(nightId: String, tmpId: String) -> [Data] {
         guard let stop = heldNight(id: nightId)?.stops.first(where: { $0.tmpId == tmpId }) else { return [] }
@@ -391,15 +411,22 @@ public final class PendingWriteStore {
 
     // MARK: Account
 
-    /// Files whose account was deleted in this run. A store still open on one (a send was in
-    /// flight) empties itself and never writes the file back.
-    private static let closedLock = NSLock()
-    private static var closedFiles: Set<String> = []
+    /// How many times each file was cleared in this run (logged out, or the account was deleted).
+    /// A store opened before the last clear (a send was in flight) empties itself and never writes
+    /// the file back; one opened after it, by logging back in, works as usual.
+    private static let removalsLock = NSLock()
+    private static var removals: [String: Int] = [:]
+    private static func removalCount(_ url: URL) -> Int {
+        removalsLock.withLock { removals[url.standardizedFileURL.path] ?? 0 }
+    }
+    /// `removalCount` of this store's file when it was opened.
+    private let removalsAtOpen: Int
 
     /// True once `removeAll` ran for this store's file. Empties what's in memory too.
+    @discardableResult
     private func closedForGood() -> Bool {
         guard let url = fileURL else { return false }
-        let closed = Self.closedLock.withLock { Self.closedFiles.contains(url.standardizedFileURL.path) }
+        let closed = Self.removalCount(url) != removalsAtOpen
         if closed {
             nights = []
             held = []
@@ -408,11 +435,11 @@ public final class PendingWriteStore {
         return closed
     }
 
-    /// Deletes everything kept for `ownerId` in `directory` (the account was deleted). Stores
-    /// still open on that file stop writing it.
+    /// Deletes everything kept for `ownerId` in `directory` (logged out, or the account was
+    /// deleted). Stores still open on that file stop writing it.
     public static func removeAll(directory: URL, ownerId: String) {
         let url = fileURL(directory: directory, ownerId: ownerId)
-        closedLock.withLock { _ = closedFiles.insert(url.standardizedFileURL.path) }
+        removalsLock.withLock { removals[url.standardizedFileURL.path, default: 0] += 1 }
         let held = (try? Data(contentsOf: url))
             .flatMap { try? JSONDecoder().decode(FileBody.self, from: $0) }?.held ?? []
         let photos = directory.appendingPathComponent("held-photos", isDirectory: true)
@@ -475,6 +502,15 @@ public final class PendingWriteStore {
     private static func safeName(_ s: String) -> String {
         String(s.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == "-" ? Character($0) : "_" })
     }
+}
+
+/// The line under "Log out of Lore?" when some nights are only on this phone (waiting for the
+/// server, or held to be ranked): log out deletes them. Nil when there are none.
+public func logOutNightsWarning(count: Int) -> String? {
+    guard count > 0 else { return nil }
+    return count == 1
+        ? "1 night is saved only on this phone. Logging out deletes it."
+        : "\(count) nights are saved only on this phone. Logging out deletes them."
 }
 
 /// The user's history from the server, with the nights this phone still has to send put back in.
@@ -548,7 +584,8 @@ public func mergeLibrary(server: AppDatabase, local: AppDatabase, pending: [Pend
     let byRank = newNights.sorted { ($0.rankIndex ?? Int.max, $0.createdAt) < ($1.rankIndex ?? Int.max, $1.createdAt) }
     for night in byRank {
         out.evenings[night.id] = Evening(id: night.id, title: night.title, person: night.person,
-                                         date: night.date, stopIds: night.stops.map { $0.id })
+                                         date: night.date, stopIds: night.stops.map { $0.id },
+                                         loggedAt: night.createdAt)
         if let b = night.bucket { out.eveningBucket[night.id] = b }
         out.eveningRank.removeAll { $0 == night.id }
         let at = min(night.rankIndex ?? out.eveningRank.count, out.eveningRank.count)

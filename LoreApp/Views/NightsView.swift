@@ -3,6 +3,8 @@ import LoreCore
 
 struct NightsView: View {
     @ObservedObject var model: AppModel
+    /// "Log last night →" on the empty state: the add flow, dated yesterday.
+    var onLogLastNight: () -> Void = {}
     @State private var editingId: String? = nil
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
@@ -48,9 +50,14 @@ struct NightsView: View {
                     WeeklyRecapView(recap: recap, streak: model.currentWeekStreak, isPresented: $showWeekRecap)
                 }
             }
-            SectionLabel(n: rows.count, unit: "nights")
-            if !showScores {
-                ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+            if nightsShowsFirstRun(nightCount: rows.count) {
+                // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
+                NightsFirstRun(onLogLastNight: onLogLastNight)
+            } else {
+                SectionLabel(n: rows.count, unit: "nights")
+                if !showScores {
+                    ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+                }
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, ev in
                 NightCard(ev: ev, rank: i + 1, score: scores[ev.id],
@@ -167,7 +174,7 @@ struct NightsView: View {
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatDateLabel(ev.date),
+                dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
@@ -182,6 +189,49 @@ struct NightsView: View {
         // A newer load replaced this one; its half-finished index would blank the strips.
         guard !Task.isCancelled else { return }
         photosByNight = index.byNight
+    }
+}
+
+/// Nights with no nights: the empty state, one example night where their #1 will go,
+/// and "Log last night →".
+private struct NightsFirstRun: View {
+    let onLogLastNight: () -> Void
+
+    var body: some View {
+        VStack(spacing: Theme.spaceXL) {
+            VStack(spacing: Theme.spaceSM) {
+                Image(systemName: "heart").font(Theme.display).foregroundColor(Theme.border)
+                    .accessibilityHidden(true)
+                Text("No nights yet. Log last night and it starts your rankings.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Theme.spaceXL)
+
+            exampleNight
+
+            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+        }
+    }
+
+    @ViewBuilder private var exampleNight: some View {
+        let db = FirstRunExamples.nightDatabase
+        if let id = db.eveningRank.first, let ev = db.evenings[id] {
+            VStack(spacing: Theme.spaceSM) {
+                // Scores are always hidden with no nights, so the pill shows the band label.
+                // The score is only there so the pill draws that label instead of "—".
+                NightCard(ev: ev, rank: 1, score: 0, db: db, fresh: false,
+                          bucket: db.eveningBucket[id], showScore: false)
+                (Text(FirstRunExamples.label).fontWeight(.semibold) +
+                 Text(" — your #1 will sit right here."))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -205,34 +255,31 @@ struct NightCard: View {
     /// Share and edit buttons, shown above the score pill when set.
     var onShare: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
-        HStack(alignment: .top, spacing: 10) {
-            VStack {
-                if rank <= 3 {
-                    Image(systemName: "trophy.fill")
-                        .foregroundColor([Theme.accent, Theme.textSecondary, Theme.border][rank - 1])
-                        .font(Theme.body)
-                        .accessibilityLabel("Rank \(rank)")
-                } else {
-                    Text("#\(rank)")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                }
-            }
-            .frame(width: 24)
+        // At accessibility sizes the row stacks (rank, then the title at full width, then the
+        // pill), so the title isn't squeezed to one word per line between the rank and the pill.
+        let layout = nightCardStacks(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
+            NightRankColumn(rank: rank)
 
             VStack(alignment: .leading, spacing: 2) {
+                // Wraps instead of truncating: at accessibility sizes the stacked card offered the
+                // title one line, which cut "Tacos and a long walk" to "Tacos and a lo…".
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 (withLine(ev.person) == nil
                     ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
                     : Text("with ").foregroundColor(Theme.textSecondary) +
                       Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
                       Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
+                    .fixedSize(horizontal: false, vertical: true)
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)
                 }
@@ -272,9 +319,7 @@ struct NightCard: View {
                         }
                     }
                 }
-                // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
-                ScorePill(score: (showScore || bucket != nil) ? score : nil,
-                          band: band, hidden: !showScore)
+                ScorePill(ScorePillContent.night(score: score, bucket: bucket, scoresVisible: showScore))
             }
         }
         .padding(Theme.spaceMD)
@@ -285,6 +330,59 @@ struct NightCard: View {
     }
 }
 
+/// A night card is a row (rank | title | pill) at standard text sizes and a column at
+/// accessibility sizes, where the row left the title a few characters wide.
+func nightCardStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
+}
+
+/// The rank at the left of a night card: a trophy for #1 to #3, then "#4", "#12", "#105".
+/// The column is always as wide as "#105" in the current text size, so every card's title
+/// starts at the same x whatever its rank shows. A hidden "#105" sets that width, so it scales
+/// with Dynamic Type exactly as the visible label does. Digits are monospaced, so every 3-digit
+/// rank is the same width; a 4-digit rank widens its own column rather than truncating.
+/// When the card stacks at accessibility sizes the column sits above the title, leading, and
+/// its reserved width doesn't show.
+struct NightRankColumn: View {
+    let rank: Int
+
+    /// The widest rank the column is sized for.
+    static let widestLabel = "#105"
+
+    /// Rose for every trophy. It was accent, secondary ink, then `border` for third place,
+    /// which is a hairline color (about 1.3:1 on a card) and left the #3 trophy nearly
+    /// invisible. The three were a fade, not gold, silver and bronze, so they now match the
+    /// #1 trophy (4.9:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
+    /// the order of the list says which.
+    static func trophyColor(rank: Int) -> Color? {
+        (1...3).contains(rank) ? Theme.accent : nil
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            label(Self.widestLabel).hidden().accessibilityHidden(true)
+            if let color = Self.trophyColor(rank: rank) {
+                Image(systemName: "trophy.fill")
+                    .foregroundColor(color)
+                    .font(Theme.body)
+                    .accessibilityLabel("Rank \(rank)")
+            } else {
+                label("#\(rank)")
+            }
+        }
+    }
+
+    /// Never truncated: a rank label keeps its full width on one line.
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.body).fontWeight(.semibold)
+            .monospacedDigit()
+            .foregroundColor(Theme.textSecondary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
 struct FlowChips: View {
     let stopIds: [String]
     let db: AppDatabase
@@ -292,7 +390,8 @@ struct FlowChips: View {
         WrapHStack(spacing: 5) {
             ForEach(stopIds, id: \.self) { sid in
                 if let v = db.items[sid] {
-                    Chip(name: v.name, icon: v.category.icon, highlight: db.highlights.contains(sid))
+                    Chip(name: keepingNumbersWithLabels(v.name), icon: v.category.icon,
+                         highlight: db.highlights.contains(sid))
                 }
             }
         }

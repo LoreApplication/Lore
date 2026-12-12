@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 /// Warm paper and ink, one rose accent, three score colors.
 /// Light and dark each resolve at render time.
@@ -25,6 +26,10 @@ enum Theme {
     static let onAccent = adaptive(0xFFF8F6, 0x1A1614)
     // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     static let accentWash = adaptive(0xFBEEF1, 0x3C242A)
+
+    // Destructive text (the Discard button). The light value is 5.7:1 on `background` (iOS's
+    // systemRed was 3.1:1 there); the dark value is 6.8:1 on dark `background`.
+    static let destructive = adaptive(0xB3261E, 0xFF6B61)
 
     // Loved / Fine / Meh. Not used for buttons or links.
     static let loved = adaptive(0x1F6B45, 0x8FCBAA)
@@ -80,6 +85,18 @@ enum Theme {
     static let radiusSM: CGFloat = 8
     static let radiusMD: CGFloat = 12
     static let radiusLG: CGFloat = 16
+}
+
+extension Theme {
+    /// A badge tier's medal inks: the light and dark ends of the disc's shading, the mid tone
+    /// between them, and the symbol's ink. Pastels from `BadgeTier.metal(darkMode:)` in
+    /// LoreCore, a little deeper in dark mode. Only for the medal: the tile's words use
+    /// `text` and `textSecondary`.
+    static func metal(_ tier: BadgeTier) -> (light: Color, mid: Color, dark: Color, ink: Color) {
+        let l = tier.metal(darkMode: false), d = tier.metal(darkMode: true)
+        return (adaptive(l.light, d.light), adaptive(l.mid, d.mid),
+                adaptive(l.dark, d.dark), adaptive(l.ink, d.ink))
+    }
 }
 
 private func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {

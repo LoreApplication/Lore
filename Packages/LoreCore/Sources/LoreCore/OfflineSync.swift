@@ -100,7 +100,24 @@ public final class RetryLoop {
         while let running = task { await running.value }
     }
 
+    /// Returns once the try asked for by the last `kick()` has finished, whether it worked or not:
+    /// when the loop stops, or when it starts waiting for the next try. Returns at once if nothing
+    /// is running or it is only waiting. A caller can await one load without sitting out the backoff.
+    @MainActor public func untilTried() async {
+        guard task != nil, wait == nil || again else { return }
+        await withCheckedContinuation { tried.append($0) }
+    }
+
+    private var tried: [CheckedContinuation<Void, Never>] = []
+
+    @MainActor private func finishTry() {
+        let waiting = tried
+        tried = []
+        waiting.forEach { $0.resume() }
+    }
+
     @MainActor private func run() async {
+        defer { finishTry() }
         while true {
             again = false
             attempts += 1
@@ -111,6 +128,7 @@ public final class RetryLoop {
             }
             failures += 1
             if again { continue }
+            finishTry()
             let seconds = backoff.delay(afterFailures: failures)
             waits.append(seconds)
             let sleep = self.sleep

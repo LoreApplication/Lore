@@ -120,7 +120,7 @@ final class OfflineSyncAppTests: XCTestCase {
         XCTAssertNil(model.syncMessage, "the 'couldn't load' line goes once the nights are in")
     }
 
-    /// Design call 6: "Couldn't load your nights: …" shows once, not on every retry.
+    /// Design call 6: "Couldn't load your nights. …" shows once, not on every retry.
     func testLoadFailedBannerShowsOnceAcrossRetries() async {
         let server = FakeNightSyncServer(owner: owner, library: history())
         server.libraryErrors = [offline, offline, offline]
@@ -128,8 +128,7 @@ final class OfflineSyncAppTests: XCTestCase {
         let model = makeModel(server, sleep: sleeps.untilKicked)
         model.loadFromServer()
         await waitUntil { sleeps.delays.count == 1 }
-        let banner = "Couldn't load your nights: \(offline.localizedDescription)"
-        XCTAssertEqual(model.syncMessage, banner)
+        XCTAssertEqual(model.syncMessage, "Couldn't load your nights. No connection. Try again.")
 
         model.syncMessage = nil   // the user dismisses it
         model.retryNow()
@@ -156,6 +155,34 @@ final class OfflineSyncAppTests: XCTestCase {
         await model.syncIdle()
         XCTAssertEqual(server.fetchCount, 2)
         XCTAssertEqual(model.historyState, .loaded)
+    }
+
+    /// Regression (found catching up with main): a load noted its account when its try started,
+    /// not when it was asked for. Someone else signing in between made it fetch their nights into
+    /// the old account's model.
+    func testALoadIsForTheAccountSignedInWhenItWasAskedFor() async {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        let model = makeModel(server, sleep: SleepLog().untilKicked)
+        model.loadFromServer()
+        server.userId = "22222222-2222-4222-8222-222222222222"   // before the try has started
+        await model.syncIdle()
+        XCTAssertEqual(server.fetchCount, 0, "no fetch under the next account")
+        XCTAssertFalse(model.libraryLoaded)
+        XCTAssertTrue(model.db.evenings.isEmpty)
+    }
+
+    /// The same for a try that comes after a wait: the account changed during the backoff.
+    func testARetryAfterTheAccountChangedFetchesNothing() async {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        server.libraryErrors = [offline]
+        let model = makeModel(server, sleep: { _ in
+            await MainActor.run { server.userId = "22222222-2222-4222-8222-222222222222" }
+        })
+        model.loadFromServer()
+        await model.syncIdle()
+        XCTAssertEqual(server.fetchCount, 1, "only the try made before the switch")
+        XCTAssertFalse(model.libraryLoaded)
+        XCTAssertTrue(model.db.evenings.isEmpty)
     }
 
     /// A night ranked in an earlier run that never reached the server is put back into the
@@ -268,7 +295,7 @@ final class OfflineSyncAppTests: XCTestCase {
         let id = commitNewNight(first)
         await waitUntil { server.saveCalls.count == 1 && first.pendingStore.pendingNight(id: id)?.attempts == 1 }
         XCTAssertEqual(first.syncMessage,
-                       "Couldn't save your night to the server yet: \(offline.localizedDescription) It's kept on this phone and Lore will keep trying.")
+                       "Couldn't save your night to the server yet. No connection. It's kept on this phone and Lore will keep trying.")
 
         // Relaunch: a new store reads the same file.
         let relaunchedStore = PendingWriteStore(directory: dir, ownerId: owner)
@@ -340,9 +367,36 @@ final class OfflineSyncAppTests: XCTestCase {
 
     /// Regression: the rank positions sent once a pending night lands went out on their own,
     /// beside the queue Edit night saves and re-ranks use, so they could land before a write
-    /// queued ahead of them and overwrite its newer ranks with older rows. Now they wait their
-    /// turn in that queue.
-    func testRankPositionsAfterASaveWaitForWritesQueuedBeforeThem() async throws {
+    /// queued ahead of them and overwrite its newer ranks with older rows. Now the night's save
+    /// and its rank positions wait their turn in that queue, as one job.
+    func testASaveAndItsRankPositionsWaitForWritesQueuedBeforeThem() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        let edits = HeldEditServer()
+        let model = makeModel(server, sleep: SleepLog().immediately)
+        model.editNightServer = edits
+        model.loadFromServer()
+        await waitUntil { model.historyState.isLoaded }
+
+        // An Edit night save on an earlier night is out when the new night is logged.
+        model.updateNight(eveningId: "a", title: "A again", person: "P", date: "2026-11-01",
+                          stops: [StopDraft(tmpId: "s-a", name: "Alpha", category: .dinner, timeMinutes: 20 * 60)])
+        await waitUntil { edits.isHeld }
+        let id = commitNewNight(model)
+        for _ in 0..<20 { try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertTrue(server.saveCalls.isEmpty, "waits behind the Edit night save queued before it")
+        XCTAssertTrue(server.rankSyncs.isEmpty)
+
+        edits.release()
+        await model.syncIdle()
+        XCTAssertEqual(edits.calls, ["updateNight", "syncRankPositions"])
+        XCTAssertEqual(server.saveCalls.map { $0.id }, [id])
+        XCTAssertEqual(server.rankSyncs.count, 1)
+        XCTAssertEqual(server.rankSyncs.first?.nights.map { $0.id }, ["a", id, "b"])
+    }
+
+    /// The other way round: an Edit night save made while a new night's save is out goes after
+    /// that save and its rank positions, so the newer rows land last.
+    func testAWriteMadeDuringASaveLandsAfterItsRankPositions() async throws {
         let server = FakeNightSyncServer(owner: owner, library: history())
         let edits = HeldEditServer()
         let model = makeModel(server, sleep: SleepLog().immediately)
@@ -351,24 +405,86 @@ final class OfflineSyncAppTests: XCTestCase {
         await waitUntil { model.historyState.isLoaded }
 
         server.holdNextSave = true
-        let id = commitNewNight(model)
+        commitNewNight(model)
         await waitUntil { server.saveIsHeld }
-
-        // An Edit night save on an earlier night, queued while the new night's save is out.
         model.updateNight(eveningId: "a", title: "A again", person: "P", date: "2026-11-01",
                           stops: [StopDraft(tmpId: "s-a", name: "Alpha", category: .dinner, timeMinutes: 20 * 60)])
-        await waitUntil { edits.isHeld }
+        for _ in 0..<20 { try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertFalse(edits.isHeld, "the edit waits for the save")
 
         server.releaseSave()
-        await waitUntil { model.pendingStore.pendingNight(id: id) == nil }
-        for _ in 0..<20 { try? await Task.sleep(nanoseconds: 1_000_000) }
-        XCTAssertTrue(server.rankSyncs.isEmpty, "waits behind the Edit night save queued before it")
-
+        await waitUntil { edits.isHeld }
+        XCTAssertEqual(server.rankSyncs.count, 1, "the save's rank positions went first")
         edits.release()
         await model.syncIdle()
-        XCTAssertEqual(edits.calls, ["updateNight", "syncRankPositions"])
-        XCTAssertEqual(server.rankSyncs.count, 1)
-        XCTAssertEqual(server.rankSyncs.first?.nights.map { $0.id }, ["a", id, "b"])
+    }
+
+    /// Two nights waiting: the first one's rank positions leave out the second, which isn't on the
+    /// server yet, and its stops. The second's own save sends those.
+    func testRankPositionsLeaveOutNightsStillWaiting() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        let model = makeModel(server, sleep: SleepLog().immediately)
+        let first = commitNewNight(model)
+        let second = commitNewNight(model)
+        model.loadFromServer()
+        await model.syncIdle()
+
+        XCTAssertEqual(server.saveCalls.map { $0.id }, [first, second])
+        let secondStops = Set(model.db.evenings[second]?.stopIds ?? [])
+        XCTAssertEqual(secondStops.count, 1)
+        XCTAssertFalse(server.rankSyncs[0].nights.contains { $0.id == second })
+        XCTAssertFalse(server.rankSyncs[0].stops.contains { secondStops.contains($0.id) })
+        XCTAssertEqual(Set(server.rankSyncs[1].nights.map { $0.id }), ["a", "b", first, second])
+    }
+
+    // MARK: Editing a held night
+
+    /// Back on the log screen from the wait, every edit goes to the copy on the phone, so closing
+    /// the app there loses nothing. Once it's thrown away, a late change doesn't bring it back.
+    func testEditsToAHeldNightAreKeptOnDisk() async throws {
+        let server = FakeNightSyncServer(owner: owner, library: history())
+        server.libraryErrors = Array(repeating: offline, count: 10)
+        let model = makeModel(server, sleep: SleepLog().untilKicked)
+        var flow = newNightFlow()
+        flow.stops[0].photos = [photo()]
+        model.saveHeldEdits(flow)
+        XCTAssertTrue(model.heldNights.isEmpty, "a night that isn't held isn't kept here")
+
+        let id = model.holdNight(flow)
+        flow.heldNightId = id
+        flow.title = "Renamed"
+        model.saveHeldEdits(flow)
+        var onDisk = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(onDisk.held.map(\.title), ["Renamed"])
+        XCTAssertEqual(onDisk.heldPhotos(nightId: id, tmpId: flow.stops[0].tmpId).count, 1, "its photo is still there")
+
+        // A second stop, with a photo, and the first one's photo taken off.
+        var bar = StopDraft(tmpId: UUID().uuidString.lowercased(), name: "Bar", category: .drinks, timeMinutes: 22 * 60)
+        bar.photos = [photo(), photo()]
+        flow.stops[0].photos = []
+        flow.stops.append(bar)
+        model.saveHeldEdits(flow)
+        onDisk = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(onDisk.held.first?.stops.map(\.photoCount), [0, 2])
+        XCTAssertEqual(onDisk.held.count, 1)
+
+        model.discardHeld(id: id)
+        flow.title = "Too late"
+        model.saveHeldEdits(flow)
+        XCTAssertTrue(PendingWriteStore(directory: dir, ownerId: owner).held.isEmpty)
+    }
+
+    /// The "Out last night?" reminder and the debrief ask about nights that aren't logged. A night
+    /// kept on the phone, held or waiting for the server, is logged.
+    func testNightsKeptOnThePhoneCountAsLogged() throws {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.save(try pendingNight(rankedBetweenAAndB: "waiting"))
+        let model = makeModel(FakeNightSyncServer(owner: owner, library: history()), store: store,
+                              sleep: SleepLog().untilKicked)
+        XCTAssertEqual(model.loggedEvenings.map(\.id), ["waiting"], "before the history is in")
+        let held = model.holdNight(newNightFlow())
+        XCTAssertEqual(Set(model.loggedEvenings.map(\.id)), ["waiting", held])
+        XCTAssertTrue(model.loggedEvenings.allSatisfy { $0.loggedAt != nil })
     }
 
     func testRepeatedKicksNeverSendTheSameNightTwiceAtOnce() async throws {
@@ -717,7 +833,8 @@ private final class FakeNightSyncServer: NightSyncServer {
         case savedButReplyLost
     }
 
-    nonisolated let userId: String?
+    /// Who is signed in. Tests change it to switch accounts, on the main thread only.
+    nonisolated(unsafe) var userId: String?
     var library: AppDatabase
     /// Thrown by the next fetches, in order; after that the library comes back.
     var libraryErrors: [Error] = []
@@ -917,6 +1034,63 @@ final class PendingNightRequestTests: XCTestCase {
         XCTAssertEqual(posts.count, 3, "the batch, then each tag on its own")
     }
 
+    /// The same path when a tag (or an unranked stop) sent on its own is refused: the banner says
+    /// so in plain words, never with the server's raw reply.
+    func testOneByOneFailuresArePlain() async throws {
+        let friend = friendA
+        let stop = stopId
+        RecordingNetwork.start { rq in
+            let body = RecordingNetwork.bodyData(rq).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]]
+            switch (rq.httpMethod ?? "GET", rq.url?.path ?? "") {
+            case ("POST", "/rest/v1/night_tags"):
+                return body?.contains { $0["tagged_user_id"] as? String == friend } == true ? (409, Self.duplicate) : (503, "")
+            case ("POST", "/rest/v1/stops"):
+                return body?.contains { $0["id"] as? String == stop } == true ? (409, Self.duplicate) : (503, "")
+            case ("GET", _): return (200, "[]")
+            default: return (201, "")
+            }
+        }
+        var tagged = night()
+        tagged.tags = [PendingTag(taggedUserId: friendA, stopId: nil), PendingTag(taggedUserId: friendB, stopId: nil)]
+        tagged.stops = []
+        let warnings = try await SupabaseAPI.shared.savePendingNight(tagged)
+        XCTAssertEqual(warnings, ["Your night saved, but 1 tagged friend didn't. Try again."])
+
+        var unranked = night()
+        unranked.tags = []
+        unranked.stops = [PendingStop(id: stopId, name: "One", category: .drinks),
+                          PendingStop(id: friendB, name: "Two", category: .drinks)]
+        do {
+            _ = try await SupabaseAPI.shared.savePendingNight(unranked)
+            XCTFail("should report the stop")
+        } catch let e as NightSavedStopsFailedError {
+            XCTAssertEqual(e.reason, "Try again.")
+        }
+    }
+
+    /// Regression: the app closed after a night was ranked but before its first send started. Its
+    /// photos came back marked as interrupted, `syncNight` only takes untried ones, and only a
+    /// repeat send gave the rest another pass, so they stayed on the phone until a tap on Retry.
+    func testPhotosInterruptedBeforeTheFirstSendUploadWithIt() async throws {
+        startServer()
+        let uploads = StopPhotoUploads.shared
+        addTeardownBlock { @MainActor [nightId] in uploads.discard(nightId: nightId) }
+        uploads.stage([StopPhotoGroup(localStopId: stopId, stopName: "Spot", sortOrder: 0, stopId: stopId,
+                                      jpegs: [Data([0xFF, 0xD8, 0xFF, 0xD9])])], nightId: nightId)
+        // What a relaunch makes of a photo that was still waiting.
+        uploads.fail(uploads.pending(for: nightId), reason: "The upload was interrupted.")
+
+        _ = try await SupabaseAPI.shared.savePendingNight(night(sendStarted: false))
+        for _ in 0..<400 where !uploads.pending(for: nightId).isEmpty || uploads.isBusy(nightId) {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        XCTAssertTrue(uploads.pending(for: nightId).isEmpty, "still waiting for a tap on Retry")
+        let row = try XCTUnwrap(RecordingNetwork.jsonRows(path: "/rest/v1/night_photos").first)
+        XCTAssertEqual(row["night_id"] as? String, nightId)
+        XCTAssertEqual(row["stop_id"] as? String, stopId)
+    }
+
     func testAnotherAccountsNightIsNotSent() async {
         startServer()
         do {
@@ -954,6 +1128,8 @@ final class PendingNightRequestTests: XCTestCase {
         let tags = RecordingNetwork.jsonRows(path: "/rest/v1/night_tags")
         XCTAssertEqual(tags.compactMap { $0["tagged_user_id"] as? String }, [friendB], "only the new tag")
         XCTAssertEqual(tags.first?["stop_id"] as? String, stopId)
+        // The stop it added can tick off the want-to-do list, like any other new stop.
+        XCTAssertTrue(RecordingNetwork.requests.contains { $0.method == "GET" && $0.path == "/rest/v1/want_to_do" })
     }
 
     func testIsAlreadySavedIsOnly23505() {

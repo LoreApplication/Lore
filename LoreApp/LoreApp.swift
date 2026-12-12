@@ -15,7 +15,7 @@ struct LoreApp: App {
         PerfSignpost.beginLaunch()
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         // Screenshot runs (Debug builds only) stay off the network.
-        if Self.shotScreen == nil { ErrorReporter.start() }
+        if !Self.isScreenshotRun { ErrorReporter.start() }
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
         // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
         // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
@@ -26,14 +26,17 @@ struct LoreApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if let screen = Self.shotScreen {
-                    shotView(screen)
-                } else if auth.isLoggedIn {
-                    RootView(auth: auth)
+                #if DEBUG
+                if let screen = ScreenshotHarness.screen {
+                    ScreenshotHarness(screen: screen, auth: auth)
+                } else if let screen = OfflineSyncShot.screen {
+                    OfflineSyncShot(screen: screen, auth: auth)
                 } else {
-                    LoginView(auth: auth)
-                        .onAppear { PerfSignpost.endLaunch() }
+                    signedInOrOut
                 }
+                #else
+                signedInOrOut
+                #endif
             }
             .tint(Theme.accent)
             .foregroundColor(Theme.text)
@@ -54,37 +57,42 @@ struct LoreApp: App {
                 SetNewPasswordView(auth: auth)
             }
             .task {
-                if auth.isLoggedIn, Self.shotScreen == nil {
-                    location.requestPermission()
-                    location.startMonitoring()
+                // Signed in at launch. Sign-in, sign-up and a new password call the same thing
+                // themselves (AuthModel), so someone who signs in later is asked too.
+                if auth.isLoggedIn, !Self.isScreenshotRun {
+                    location.sessionDidStart()
                 }
             }
             .task {
                 // A session left by a sign-up that stopped partway has no profile: sign out
                 // and send the person back to the sign-up form to finish it.
-                guard Self.shotScreen == nil else { return }
+                guard !Self.isScreenshotRun else { return }
                 await auth.signOutIfSignUpUnfinished()
             }
         }
     }
 
-    /// Debug builds only: the screenshot screen named by the launch argument
-    /// `-LoreOfflineShot <name>` (see `OfflineSyncShot`). Always nil in Release.
-    static var shotScreen: String? {
+    /// True when a launch argument opened one of the PR screenshot screens (`ScreenshotHarness`,
+    /// `OfflineSyncShot`). Always false in Release.
+    private static var isScreenshotRun: Bool {
         #if DEBUG
-        return UserDefaults.standard.string(forKey: "LoreOfflineShot")
+        return ScreenshotHarness.screen != nil || OfflineSyncShot.screen != nil
         #else
-        return nil
+        return false
         #endif
     }
 
     @ViewBuilder
-    private func shotView(_ screen: String) -> some View {
-        #if DEBUG
-        OfflineSyncShot(screen: screen, auth: auth)
-        #else
-        EmptyView()
-        #endif
+    private var signedInOrOut: some View {
+        if auth.isLoggedIn {
+            // A reset link for another account switches accounts without a log out:
+            // a new identity gives the new account its own RootView and AppModel.
+            RootView(auth: auth)
+                .id(auth.accountSwitches)
+        } else {
+            LoginView(auth: auth)
+                .onAppear { PerfSignpost.endLaunch() }
+        }
     }
 
     private func handleInvite(_ url: URL) {
@@ -93,3 +101,272 @@ struct LoreApp: App {
         }
     }
 }
+
+#if DEBUG
+/// Debug builds only: screens for PR screenshots, opened with the launch arguments
+/// `-LoreShotScreen <name>`. Never signs in and makes no network calls (no account, so the
+/// friend list and error reporting don't run). Not in Release builds.
+///
+/// - `log-draft`: New night out with a night entered (which saves it as the draft).
+/// - `log-discard`: the same, then the X is tapped, so "Discard this night?" shows.
+/// - `log-reopen`: New night out opened empty, so it puts back the draft the last run saved.
+/// - `log-empty`: no draft on the phone, New night out opened empty.
+/// - `log-empty-close`: the app's real tabs (`RootView`, on the feed, with made-up nights), New
+///   night out opened empty from there, then the X tapped: it closes with no dialog, back to the
+///   feed.
+/// - `log-keep-editing`: `log-discard`, then Keep editing: still on the filled form.
+/// - `log-discard-close`: the real tabs again, New night out opened on a saved draft, then the X
+///   and Discard: back to the feed.
+/// - `log-discard-reopen`: `log-discard`, then Discard, then New night out opened again, empty.
+/// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
+/// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
+/// - `who`: "Who was there?" with "Find a friend".
+///
+/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
+/// notifications that run the same code the buttons run.
+struct ScreenshotHarness: View {
+    static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
+    /// New night out treats it as a tap on its X.
+    static let tapCloseNotification = Notification.Name("LoreShotTapClose")
+    /// New night out treats it as a tap on "Keep editing".
+    static let tapKeepEditingNotification = Notification.Name("LoreShotTapKeepEditing")
+    /// New night out treats it as a tap on "Discard" (only while the dialog is showing).
+    static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
+    /// New night out treats it as a tap on "Keep for later" (only while the dialog offers it).
+    static let tapKeepForLaterNotification = Notification.Name("LoreShotTapKeepForLater")
+    /// New night out treats it as a tap on "Rank this night →" (only while that's enabled).
+    static let tapRankNotification = Notification.Name("LoreShotTapRank")
+    /// `RootView` treats it as a tap on "+".
+    static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+
+    /// The screens that show what New night out closes to: the real tabs.
+    private static func showsRealTabs(_ screen: String) -> Bool {
+        screen == "log-empty-close" || screen == "log-discard-close"
+    }
+    /// The feed's made-up nights on those screens; nil everywhere else (tests and normal runs).
+    static var feedPosts: [FeedPost]? { screen.map(showsRealTabs) == true ? demoFeed : nil }
+
+    let screen: String
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model = AppModel()
+    /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
+    /// with a stale one.
+    @State private var sheet: ShotSheet?
+    @State private var didLog = false
+    @State private var person = ""
+    @State private var tagged: [SBFriend] = []
+
+    private struct ShotSheet: Identifiable {
+        let id = UUID()
+        /// Opens on the made-up night (else empty).
+        let prefilled: Bool
+    }
+
+    init(screen: String, auth: AuthModel) {
+        self.screen = screen
+        self.auth = auth
+        if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+    }
+
+    /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
+    /// so it runs once, not on every redraw: writing a default can itself cause a redraw.
+    private static let usedBefore: Void = {
+        Onboarding.markDone()
+        UserDefaults.standard.register(defaults: ["push.promptDismissed": true])
+    }()
+
+    private var startsEmpty: Bool { screen == "log-reopen" || screen.hasPrefix("log-empty") }
+    private var isPresented: Binding<Bool> {
+        Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            switch screen {
+            case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            case "who":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
+                    .padding(18)
+            case "log-empty-close", "log-discard-close":
+                // Signed out only: signed in, it would load that account's nights.
+                if !auth.isLoggedIn { RootView(auth: auth) }
+            default: EmptyView()
+            }
+        }
+        .sheet(item: $sheet) { shown in
+            AddFlowView(model: model, auth: auth, isPresented: isPresented, didLogNight: $didLog,
+                        prefill: shown.prefilled ? Self.demoNight : nil)
+        }
+        .onAppear {
+            guard screen.hasPrefix("log-") else { return }
+            // The real tabs don't show while signed in (see `body`), so nothing would open to
+            // discard the made-up night: it would replace that account's own draft for good.
+            if Self.showsRealTabs(screen), auth.isLoggedIn { return }
+            // Empty-form and discard screens start with no draft on the phone.
+            if screen != "log-reopen" { LogDraftStore.shared.clear() }
+            if Self.showsRealTabs(screen) {
+                // The filled one is the draft on the phone, which New night out puts back.
+                if !startsEmpty { LogDraftStore.shared.save(Self.demoNight) }
+                post(Self.openNewNightNotification, after: 0.5)
+            } else {
+                open(prefilled: !startsEmpty)
+            }
+            switch screen {
+            case "log-discard":
+                post(Self.tapCloseNotification, after: 1.5)
+            case "log-empty-close":
+                post(Self.tapCloseNotification, after: 2.5)
+            case "log-keep-editing":
+                post(Self.tapCloseNotification, after: 1.5)
+                post(Self.tapKeepEditingNotification, after: 3.0)
+            case "log-discard-close":
+                post(Self.tapCloseNotification, after: 2.5)
+                post(Self.tapDiscardNotification, after: 4.5)
+            case "log-discard-reopen":
+                post(Self.tapCloseNotification, after: 1.5)
+                post(Self.tapDiscardNotification, after: 3.0)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
+                    open(prefilled: false)
+                }
+            default: break
+            }
+        }
+    }
+
+    private func open(prefilled: Bool) {
+        sheet = ShotSheet(prefilled: prefilled)
+    }
+
+    private func post(_ name: Notification.Name, after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            NotificationCenter.default.post(name: name, object: nil)
+        }
+    }
+
+    /// Two made-up friends' nights from last night: made-up names and places, no photos.
+    private static let demoFeed: [FeedPost] = [
+        FeedPost(id: "0de00000-0000-4000-8000-000000000001", who: "maya", initials: "M",
+                 when: "9h", dateLabel: "Dec 11", title: "Dumplings, then dancing", person: "Leo",
+                 score: 9.2,
+                 stops: [
+                    FeedStop(name: "Dumpling House", category: .dinner, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 19 * 60),
+                    FeedStop(name: "Corner Bar", category: .drinks, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 21 * 60),
+                    FeedStop(name: "Disco Basement", category: .activity, subtype: nil, highlight: true,
+                             repeatCount: 1, timeMinutes: 23 * 60),
+                 ],
+                 rankContext: "a standout night", comments: 2,
+                 ownerId: "0de00000-0000-4000-8000-0000000000a1",
+                 nightId: "0de00000-0000-4000-8000-000000000001", likes: 5, likedByMe: true),
+        FeedPost(id: "0de00000-0000-4000-8000-000000000002", who: "priya", initials: "P",
+                 when: "11h", dateLabel: "Dec 11", title: "Museum late, pizza later", person: "",
+                 score: 7.6,
+                 stops: [
+                    FeedStop(name: "City Museum", category: .activity, subtype: nil, highlight: true,
+                             repeatCount: 1, timeMinutes: 18 * 60),
+                    FeedStop(name: "Slice Shop", category: .dinner, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 20 * 60 + 30),
+                 ],
+                 rankContext: "a great night", comments: 0,
+                 ownerId: "0de00000-0000-4000-8000-0000000000a2",
+                 nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
+    ]
+
+    /// A made-up night: no real people, and drawn placeholder photos.
+    static let demoNight: FlowState = {
+        var flow = FlowState()
+        flow.title = "Tacos and a long walk"
+        flow.date = "2026-12-06"
+        var tacos = StopDraft(tmpId: IDGen.next(), name: "Taco Spot", category: .dinner, area: "Chelsea",
+                              price: 1, timeMinutes: 19 * 60 + 30)
+        tacos.photos = [placeholderPhoto(.systemOrange, "fork.knife"), placeholderPhoto(.systemPink, "sparkles")]
+        let walk = StopDraft(tmpId: IDGen.next(), name: "Long Walk", category: .activity, area: "Hudson River",
+                             timeMinutes: 21 * 60)
+        let bar = StopDraft(tmpId: IDGen.next(), name: "Wine Bar", category: .drinks, highlight: true,
+                            area: "West Village", price: 2, timeMinutes: 22 * 60 + 30)
+        flow.stops = [tacos, walk, bar]
+        return flow
+    }()
+
+    private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+        let size = CGSize(width: 600, height: 600)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            color.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let config = UIImage.SymbolConfiguration(pointSize: 220, weight: .semibold)
+            if let glyph = UIImage(systemName: symbol, withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
+                                       y: (size.height - glyph.size.height) / 2))
+            }
+        }
+    }
+}
+
+/// The four text buttons from the Dec 10 review (L5), as the screens use them, each outlined
+/// just outside its tap area and labelled with its size.
+private struct ShotTapTargets: View {
+    /// The space between a tap area and its outline, so the line never runs through a letter (the
+    /// text reaches both edges of its tap area).
+    static let outlineGap: CGFloat = 4
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                // The headings and labels stay at the standard text size so that, at accessibility
+                // sizes, every button (drawn at the device's text size) fits on one screen.
+                Group {
+                    Text("Tap targets").font(Theme.title).foregroundColor(Theme.text)
+                    Text("Dashed outline: drawn \(Int(Self.outlineGap)) pt outside the tap area. Every tap area is at least 44 pt tall. Labels are at standard size; buttons are at the phone's text size.")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .dynamicTypeSize(.large)
+                ShotTapRow(label: "Profile · Get started card") { GetStartedHideButton {} }
+                ShotTapRow(label: "Who was there?") { TextLinkButton(title: "Find a friend") {} }
+                ShotTapRow(label: "Who was there? (many friends)") {
+                    TextLinkButton(title: "Search everyone you follow") {}
+                }
+                ShotTapRow(label: "Feed · tagged night") {
+                    TextLinkButton(title: "You were there. Rank it too →") {}
+                }
+                ShotTapRow(label: "Feed · tagged night, ranked") { TextLinkButton(title: "Compare your ranks →") {} }
+                ShotTapRow(label: "Night recap") { TextLinkButton(title: "Compare with friends") {} }
+            }
+            .padding(18)
+        }
+    }
+}
+
+/// One control, outlined, under a label giving its measured tap area (not the outline's size).
+private struct ShotTapRow<Control: View>: View {
+    let label: String
+    @ViewBuilder let control: () -> Control
+    @State private var size: CGSize = .zero
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text("\(label) · \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(.large)
+            control()
+                .overlay {
+                    if ScreenshotHarness.screen != "tap-targets-plain" {
+                        Rectangle().stroke(Theme.accent, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .padding(-ShotTapTargets.outlineGap)
+                    }
+                }
+                .background(GeometryReader { geo in
+                    Color.clear
+                        .onAppear { size = geo.size }
+                        .onChange(of: geo.size) { _, new in size = new }
+                })
+        }
+    }
+}
+#endif

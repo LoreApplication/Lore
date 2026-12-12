@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 /// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
 /// Account, Display, Privacy, Notifications, Help and about, then Log out and, last,
@@ -25,6 +26,8 @@ struct SettingsView: View {
     @State private var showBlocked = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
+    /// Set as "Log out" is tapped: the nights that would be deleted with it, if any.
+    @State private var logOutWarning: String?
     @State private var showFeedbackFallback = false
 
     private var appearance: Binding<AppearancePreference> {
@@ -77,6 +80,8 @@ struct SettingsView: View {
                 auth.logOut()
             }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            if let logOutWarning { Text(logOutWarning) }
         }
         .alert("Send feedback", isPresented: $showFeedbackFallback) {
             Button("Copy address") { UIPasteboard.general.string = SettingsInfo.feedbackAddress }
@@ -198,7 +203,10 @@ struct SettingsView: View {
 
     private var logOutSection: some View {
         Section {
-            Button(action: { confirmLogOut = true }) {
+            Button(action: {
+                logOutWarning = logOutNightsWarning(count: auth.nightsOnlyOnThisPhone)
+                confirmLogOut = true
+            }) {
                 Text("Log out")
                     .foregroundColor(Theme.accent)
                     .frame(maxWidth: .infinity)

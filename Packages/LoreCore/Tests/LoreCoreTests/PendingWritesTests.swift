@@ -119,6 +119,25 @@ final class PendingWritesTests: XCTestCase {
         XCTAssertTrue(store.nights.isEmpty)
     }
 
+    /// Logging out clears the account's file. Logging back in without closing the app must keep
+    /// nights on the phone again, while a send left over from before the log out still can't
+    /// write, or even see, its night.
+    func testAStoreOpenedAfterRemoveAllKeepsNightsAgain() {
+        let before = PendingWriteStore(directory: dir, ownerId: owner)
+        before.save(sampleNight(id: "old"))
+        PendingWriteStore.removeAll(directory: dir, ownerId: owner)
+        XCTAssertNil(before.pendingNight(id: "old"), "the send in flight stops here")
+
+        let after = PendingWriteStore(directory: dir, ownerId: owner)
+        after.save(sampleNight(id: "new"))
+        before.save(sampleNight(id: "late"))
+        XCTAssertEqual(PendingWriteStore(directory: dir, ownerId: owner).nights.map { $0.id }, ["new"])
+
+        PendingWriteStore.removeAll(directory: dir, ownerId: owner)
+        after.save(sampleNight(id: "later"))
+        XCTAssertTrue(PendingWriteStore(directory: dir, ownerId: owner).nights.isEmpty, "a second log out too")
+    }
+
     func testSendStartedIsKeptOnDisk() {
         let store = PendingWriteStore(directory: dir, ownerId: owner)
         store.save(sampleNight(id: "a"))
@@ -182,6 +201,26 @@ final class PendingWritesTests: XCTestCase {
         XCTAssertEqual(relaunched.held.first?.title, "Edited")
         XCTAssertEqual(relaunched.held.first?.stops.count, 1)
         XCTAssertEqual(relaunched.heldPhotos(nightId: "h", tmpId: "t1"), [Data([9])])
+    }
+
+    /// Typing on a held night's log screen saves the words and leaves its photos alone.
+    func testUpdatingAHeldNightKeepsItsPhotos() {
+        let store = PendingWriteStore(directory: dir, ownerId: owner)
+        store.hold(sampleHeld(id: "h"), photos: ["t1": [Data([1]), Data([2])]])
+        var edited = sampleHeld(id: "h")
+        edited.title = "Renamed"
+        edited.stops.reverse()
+        edited.stops.append(HeldStop(tmpId: "t3", name: "Three", category: .club, timeMinutes: 1300, photoCount: 5))
+        store.updateHeld(edited)
+
+        let relaunched = PendingWriteStore(directory: dir, ownerId: owner)
+        XCTAssertEqual(relaunched.held.first?.title, "Renamed")
+        XCTAssertEqual(relaunched.held.first?.stops.map { $0.tmpId }, ["t2", "t1", "t3"])
+        XCTAssertEqual(relaunched.heldPhotos(nightId: "h", tmpId: "t1"), [Data([1]), Data([2])])
+        XCTAssertEqual(relaunched.heldNight(id: "h")?.stops.last?.photoCount, 0, "a new stop has no photos on disk yet")
+
+        relaunched.updateHeld(sampleHeld(id: "not-held"))
+        XCTAssertEqual(relaunched.held.map { $0.id }, ["h"], "only a held night is updated")
     }
 
     // MARK: PendingNight from the database
@@ -291,6 +330,8 @@ final class PendingWritesTests: XCTestCase {
         XCTAssertTrue(merged.highlights.contains("s-new"))
         XCTAssertEqual(merged.eveningRank, phone.eveningRank, "same order the phone ranked")
         XCTAssertEqual(merged.catRanks[.dinner], phone.catRanks[.dinner])
+        XCTAssertEqual(merged.evenings["new"]?.loggedAt, logged,
+                       "the last-night reminder still knows when it was logged")
     }
 
     /// The save landed but the reply was lost: the server already has the night. It must not
@@ -420,6 +461,14 @@ final class PendingWritesTests: XCTestCase {
         db.eveningRank = ["a", "new", "b"]
         db.eveningBucket["new"] = .loved
         return db
+    }
+
+    // MARK: Log out
+
+    func testLogOutWarnsOnlyWhenNightsWouldBeLost() {
+        XCTAssertNil(logOutNightsWarning(count: 0))
+        XCTAssertEqual(logOutNightsWarning(count: 1), "1 night is saved only on this phone. Logging out deletes it.")
+        XCTAssertEqual(logOutNightsWarning(count: 3), "3 nights are saved only on this phone. Logging out deletes them.")
     }
 
     private func sampleNight(id: String) -> PendingNight {

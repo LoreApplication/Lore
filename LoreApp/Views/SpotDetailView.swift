@@ -96,10 +96,33 @@ struct SpotDetailView: View {
 
     private var stats: some View {
         HStack(spacing: 10) {
-            statTile(value: "\(visits.count)", label: visits.count == 1 ? "visit" : "visits")
-            if let b = bestScore { statTile(value: String(format: "%.1f", b), label: "best") }
-            if let a = avgScore, visits.count > 1 { statTile(value: String(format: "%.1f", a), label: "average") }
+            ForEach(Self.statTiles(visits: visits.count, best: bestScore, average: avgScore,
+                                   scoresVisible: model.stopScoresVisible), id: \.label) { tile in
+                statTile(value: tile.value, label: tile.label)
+            }
         }
+    }
+
+    struct StatTile: Equatable {
+        let value: String
+        let label: String
+    }
+
+    /// The visit count, then best and average once stop scores unlock. Until then the numbers
+    /// stay hidden here as on the Spots tab.
+    static func statTiles(visits: Int, best: Double?, average: Double?, scoresVisible: Bool) -> [StatTile] {
+        var tiles = [StatTile(value: "\(visits)", label: visits == 1 ? "visit" : "visits")]
+        guard scoresVisible else { return tiles }
+        if let best { tiles.append(StatTile(value: String(format: "%.1f", best), label: "best")) }
+        if let average, visits > 1 {
+            tiles.append(StatTile(value: String(format: "%.1f", average), label: "average"))
+        }
+        return tiles
+    }
+
+    /// One visit's pill: Loved / Fine / Meh from its bucket until stop scores unlock.
+    static func visitPill(_ v: Venue, model: AppModel) -> ScorePillContent {
+        .stop(score: model.venueScores[v.id], bucket: v.bucket, scoresVisible: model.stopScoresVisible)
     }
 
     private func statTile(value: String, label: String) -> some View {
@@ -131,8 +154,7 @@ struct SpotDetailView: View {
                                     .font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
                             }
                             Spacer(minLength: 0)
-                            ScorePill(score: model.venueScores[v.id],
-                                      band: bandForScore(model.venueScores[v.id]), small: true)
+                            ScorePill(Self.visitPill(v, model: model), small: true)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
                         }

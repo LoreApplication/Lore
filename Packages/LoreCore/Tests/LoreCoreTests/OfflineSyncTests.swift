@@ -101,6 +101,35 @@ final class OfflineSyncTests: XCTestCase {
         XCTAssertEqual(loop.waits, [2, 4, 2])
     }
 
+    /// Waiting for a try ends when it fails, without sitting out the backoff, and a kick during the
+    /// wait can be waited for too.
+    func testUntilTriedReturnsWhenATryFailsNotAfterTheWait() async {
+        var results = [false, false, true]
+        let loop = RetryLoop(backoff: RetryBackoff(base: 60, cap: 60),
+                             sleep: { _ in try await Task.sleep(nanoseconds: 60_000_000_000) }) {
+            results.removeFirst()
+        }
+        await loop.untilTried()
+        XCTAssertEqual(loop.attempts, 0, "nothing asked for: returns at once")
+
+        let started = Date()
+        loop.kick()
+        await loop.untilTried()
+        XCTAssertEqual(loop.attempts, 1)
+        XCTAssertTrue(loop.isRunning, "still waiting to try again")
+        await loop.untilTried()
+        XCTAssertEqual(loop.attempts, 1, "only waiting: returns at once")
+
+        loop.kick()
+        await loop.untilTried()
+        XCTAssertEqual(loop.attempts, 2)
+        loop.kick()
+        await loop.untilTried()
+        XCTAssertEqual(loop.attempts, 3)
+        XCTAssertFalse(loop.isRunning)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+    }
+
     // MARK: ConnectivityTracker
 
     func testOnlyOfflineToOnlineCountsAsAReconnect() {

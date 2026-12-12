@@ -26,12 +26,22 @@ final class AppModel: ObservableObject {
     /// True once the signed-in user's nights have come back from the server. Until then (and
     /// if the load fails, e.g. offline) `db` is empty, so counts read from it aren't real.
     var libraryLoaded: Bool { historyState.isLoaded }
+    /// The same as `libraryLoaded`: `loaded` is only ever set by putting the server's history into
+    /// `db` (a load that ran across a local change is loaded again, never counted as loaded).
+    var serverLibraryApplied: Bool { historyState.isLoaded }
     /// Nights logged before the history loaded, waiting to be ranked. Oldest first. Each opens
     /// as the one-screen log's draft once the history is in.
     @Published private(set) var heldNights: [HeldNight] = []
 
     /// Where loads and new-night saves go. Tests pass a fake.
     let server: NightSyncServer
+    /// Whether a library load may start. Tests swap in a fake so no stored session is needed.
+    var isSignedIn: () -> Bool
+    /// Where library loads come from. Tests swap in fakes so nothing goes over the network.
+    var fetchLibrary: () async throws -> MyLibrary
+    /// Finishes when the try asked for by the last `loadFromServer()` has (it worked, failed, or
+    /// is held for a ranking screen). Tests await it.
+    private(set) var libraryLoadTask: Task<Void, Never>? = nil
     /// New nights that haven't been confirmed on the server, and held nights, on disk.
     let pendingStore: PendingWriteStore
     private let backoff: RetryBackoff
@@ -39,10 +49,18 @@ final class AppModel: ObservableObject {
     private let now: () -> Date
     private var connectivity = ConnectivityTracker()
     private var pathMonitor: NWPathMonitor? = nil
+    /// The account the history load was asked for, noted as it's asked for. A try can start later
+    /// (it waits its turn, or for the backoff), when someone else may be signed in.
+    private var historyLoadUser: String? = nil
+    /// Failed history loads in a row.
+    private var historyFailures = 0
     /// The banner line a failed history load showed, so a later success can clear it.
     private var historyFailureMessage: String? = nil
     /// Whole-night photos for nights logged this run, uploaded once the night is on the server.
     private var nightPhotos: [String: [Data]] = [:]
+    /// The photos a held night has on disk, by stop, so an edit that leaves them alone doesn't
+    /// encode and write them again. Only the night last held or opened.
+    private var heldPhotos: (nightId: String, byStop: [String: [UIImage]])? = nil
     /// Nights the server confirmed in this run ("Rank it too" copies the server may not list yet).
     private var syncedNights: Set<String> = []
 
@@ -52,7 +70,7 @@ final class AppModel: ObservableObject {
     /// Ranking screens open now; see `rankingSessionStarted`.
     private var rankingSessions = 0
     /// A load that finished while a ranking screen was open, applied (or not) when it closes.
-    private var deferredLoad: (lib: MyLibrary, editsAtStart: Int)? = nil
+    private var deferredLoad: (lib: MyLibrary, editsAtStart: Int, userId: String?)? = nil
 
     /// Loads the history until it works: backoff between tries, and at once on reconnect.
     private lazy var historyLoop = RetryLoop(backoff: backoff, sleep: sleep) { [weak self] in
@@ -69,6 +87,8 @@ final class AppModel: ObservableObject {
          backoff: RetryBackoff = RetryBackoff(), sleep: @escaping RetryLoop.Sleep = RetryLoop.taskSleep,
          now: @escaping () -> Date = Date.init) {
         self.server = server
+        isSignedIn = { server.userId != nil }
+        fetchLibrary = { try await server.fetchMyLibrary() }
         let owner = server.userId ?? ""
         pendingStore = store ?? PendingWriteStore(
             directory: owner.isEmpty ? nil : PendingWriteStore.defaultDirectory(), ownerId: owner)
@@ -82,6 +102,14 @@ final class AppModel: ObservableObject {
     }
 
     deinit { pathMonitor?.cancel() }
+
+    /// True while `userId`, the account signed in when some work started, is still the signed-in
+    /// account. Work started for an account that has since signed out must not write anything: a
+    /// save would land under the next account, and a library load would refill its caches.
+    private func isStillSignedIn(as userId: String?) -> Bool {
+        server.userId?.lowercased() == userId?.lowercased()
+    }
+
     /// Server writes from Edit Night saves, its newly ranked stops, and re-ranks, run one after
     /// another in order. A new stop is saved after the Save that came before it, and
     /// back-to-back rank writes land in the order they were made, so older rank rows can't
@@ -89,6 +117,9 @@ final class AppModel: ObservableObject {
     private let rankWrites = SerialTaskQueue()
     /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
     var editNightServer: EditNightServer = SupabaseAPI.shared
+    /// The first sentence of the banner when a night's or stop's new place in your rankings
+    /// didn't reach the server (`saveFailureMessage` adds the reason).
+    static let rankSaveLead = "Couldn't save your rankings."
 
     /// Waits until every server write queued so far has run. Used by tests.
     func serverWritesDone() async {
@@ -152,32 +183,51 @@ final class AppModel: ObservableObject {
     /// now. The result is merged with what the phone has, never put in its place.
     @MainActor
     func loadFromServer() {
-        guard shouldRetryLibraryLoad(signedIn: server.userId != nil, libraryLoaded: historyState.isLoaded)
+        guard shouldRetryLibraryLoad(signedIn: isSignedIn(), libraryLoaded: historyState.isLoaded)
         else { return }
+        // Set now, not when the try starts, so a tapped Try again shows loading right away. The
+        // tries after a backoff leave `failed` up, so the waiting screen doesn't flicker.
+        historyState = .loading
+        historyLoadUser = server.userId
         historyLoop.kick()
+        libraryLoadTask = Task { await self.historyLoop.untilTried() }
     }
 
     /// One try at loading the history. True when there is nothing left to do (loaded, signed
     /// out, or a result waiting for a ranking screen to close).
     @MainActor
     private func attemptHistoryLoad() async -> Bool {
-        guard shouldRetryLibraryLoad(signedIn: server.userId != nil, libraryLoaded: historyState.isLoaded),
+        guard shouldRetryLibraryLoad(signedIn: isSignedIn(), libraryLoaded: historyState.isLoaded),
               deferredLoad == nil else { return true }
-        var failedBefore = 0
-        if case .failed(let n) = historyState { failedBefore = n }
-        historyState = .loading
+        // The account this load is for. Log out (or a switch) before or while it runs ends it.
+        let userId = historyLoadUser
         // Server writes already queued (an edit, a re-rank) go first, so the load reads them back.
-        await rankWrites.enqueue {}.value
+        await serverWritesDone()
+        // Signed out while the queued writes ran: don't fetch for the next account.
+        guard isStillSignedIn(as: userId) else {
+            historyState = .notLoaded
+            return true
+        }
+        // Read when the fetch starts: a change made after it means loading again.
         let editsAtStart = localEditCount
         do {
-            let lib = try await server.fetchMyLibrary()
-            finishLoad(lib, editsAtStart: editsAtStart)
+            let lib = try await fetchLibrary()
+            guard isStillSignedIn(as: userId) else {
+                historyState = .notLoaded
+                return true
+            }
+            finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
             return true
         } catch {
-            historyState = .failed(attempts: failedBefore + 1)
+            guard isStillSignedIn(as: userId) else {
+                historyState = .notLoaded
+                return true
+            }
+            historyFailures += 1
+            historyState = .failed(attempts: historyFailures)
             // Shown once, not again on every retry.
-            if failedBefore == 0 {
-                let message = "Couldn't load your nights: \(error.localizedDescription)"
+            if historyFailures == 1 {
+                let message = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
                 historyFailureMessage = message
                 syncMessage = message
             }
@@ -185,19 +235,68 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Whether the add flow's rank step may rank a new night yet (see `rankStepGate`): only once
+    /// the server's library is in `db`. After a failed load it offers Try again.
+    var rankGate: RankStepGate {
+        var failed = false
+        if case .failed = historyState { failed = true }
+        return rankStepGate(libraryLoaded: historyState.isLoaded, loadInFlight: historyState == .loading,
+                            lastLoadFailed: failed)
+    }
+
+    /// A ranking session for a new night, against the whole library. Nil until the library has
+    /// loaded: ranked against the empty list, the night was saved at rank 0, on top of the real #1.
+    func newNightRankSession(_ flow: FlowState) -> RankSession? {
+        guard rankGate == .rank else { return nil }
+        return RankSession(flow: flow, db: db)
+    }
+
+    /// The rank step calls this while it waits, and from Try again: loads now unless the library
+    /// is in or a load is running. If no load can start (signed out), it says so, so the step
+    /// offers Try again instead of waiting for good.
+    @MainActor
+    func loadLibraryForRanking() {
+        guard !historyState.isLoaded, historyState != .loading else { return }
+        if isSignedIn() {
+            loadFromServer()
+        } else {
+            historyState = .failed(attempts: max(1, historyFailures))
+        }
+    }
+
+    /// `finishLoad` for a load started by the account signed in now.
+    @MainActor
+    func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
+        finishLoad(lib, editsAtStart: editsAtStart, startedFor: server.userId)
+    }
+
     /// Applies a finished load (see `libraryLoadOutcome`). Merged, not replaced: nights this
     /// phone still has to send stay in, at the places they were ranked, and nothing the server
     /// has is added twice. While a ranking screen is open the result waits in `deferredLoad`
     /// (and no second load starts); a load that ran across a local change is loaded again.
+    /// Internal, not private, so tests can hand it a library without the network.
+    /// `startedFor` is the account signed in when the load started. If that account has since
+    /// signed out, the load is the old account's: it changes nothing, not even `RankedCopies`,
+    /// which log out cleared.
     @MainActor
-    private func finishLoad(_ lib: MyLibrary, editsAtStart: Int) {
-        switch libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
-                                  rankingInProgress: rankingSessions > 0) {
+    func finishLoad(_ lib: MyLibrary, editsAtStart: Int, startedFor userId: String?) {
+        guard isStillSignedIn(as: userId) else { return }
+        let outcome = libraryLoadOutcome(editedSinceLoadStarted: localEditCount != editsAtStart,
+                                         rankingInProgress: rankingSessions > 0)
+        switch outcome {
         case .waitForRanking:
-            deferredLoad = (lib, editsAtStart)
+            deferredLoad = (lib, editsAtStart, userId)
             return
         case .loadAgain:
-            historyLoop.kick()
+            // Still not loaded: `db` holds only this phone's changes, so counts read from it aren't
+            // real. Never left at `loading` with nothing running, or the rank step would wait for good.
+            if isSignedIn() {
+                historyState = .loading
+                historyLoadUser = userId
+                historyLoop.kick()
+            } else {
+                historyState = .failed(attempts: max(1, historyFailures))
+            }
             return
         case .merge:
             db = mergeLibrary(server: lib.db, local: db, pending: pendingStore.nights)
@@ -207,6 +306,7 @@ final class AppModel: ObservableObject {
             RankedCopies.refresh(serverNights: links,
                                  keepCopies: Set(pendingStore.nights.map(\.id)).union(syncedNights))
         }
+        historyFailures = 0
         historyState = .loaded
         if !lib.rankingColumnsAvailable {
             syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
@@ -228,7 +328,7 @@ final class AppModel: ObservableObject {
         rankingSessions = max(0, rankingSessions - 1)
         guard rankingSessions == 0, let held = deferredLoad else { return }
         deferredLoad = nil
-        finishLoad(held.lib, editsAtStart: held.editsAtStart)
+        finishLoad(held.lib, editsAtStart: held.editsAtStart, startedFor: held.userId)
     }
 
     /// Network on/off reports. Coming back online retries the history and waiting nights at once.
@@ -269,11 +369,12 @@ final class AppModel: ObservableObject {
     // MARK: Pending nights
 
     /// The line shown the first time a night doesn't reach the server. Later retries stay quiet.
+    /// Plain words like every other save banner, without "Try again.": Lore does that by itself.
     static func notSavedYetMessage(_ error: Error) -> String {
-        if let e = error as? NightSavedStopsFailedError {
-            return "\(e.localizedDescription) They're kept on this phone and Lore will keep trying."
-        }
-        return "Couldn't save your night to the server yet: \(error.localizedDescription) It's kept on this phone and Lore will keep trying."
+        let what = saveFailureMessage(error, lead: "Couldn't save your night to the server yet.")
+            .replacingOccurrences(of: " Try again.", with: "")
+        let kept = error is NightSavedStopsFailedError ? "They're kept" : "It's kept"
+        return "\(what) \(kept) on this phone and Lore will keep trying."
     }
 
     /// One pass over the nights waiting on this phone, oldest first. Each is removed only once
@@ -284,81 +385,114 @@ final class AppModel: ObservableObject {
         // come from the full list. The history load starts this again once it's in.
         guard historyState.isLoaded, let owner = server.userId else { return true }
         var allSaved = true
-        for stored in pendingStore.nights where stored.ownerId == owner {
-            // Signed out (or into another account) since this pass began: stop. The nights stay
-            // on disk for their own account.
-            guard server.userId == owner else { return true }
-            // Gone since the pass began (another pass sent it).
-            guard pendingStore.pendingNight(id: stored.id) != nil else { continue }
-            // Noted on disk before any request, so a send cut short by the app closing still
-            // counts as a repeat next time.
-            pendingStore.markSendStarted(id: stored.id)
-            // Sent as it stands now, so an edit, a re-rank or "Who was there?" made meanwhile goes too.
-            var night = (pendingStore.pendingNight(id: stored.id) ?? stored).refreshed(from: db)
-            // A repeat only if an earlier send had started (the flag just set is for the next one).
-            night.sendStarted = stored.sendStarted
-            var messages: [String] = []
-            var saved = false
-            do {
-                messages += try await server.savePendingNight(night)
-                saved = true
-            } catch let e as RankingColumnsMissingError {
-                saved = true
-                messages.append(e.localizedDescription)
-            } catch {
+        for id in pendingStore.nights.filter({ $0.ownerId == owner }).map(\.id) {
+            // One job in `rankWrites` per night: behind any re-rank or Edit Night write made
+            // before it, ahead of any made after, so older rank rows never land over newer ones.
+            var result = PendingSend.stopped
+            await rankWrites.enqueue { @MainActor in
+                result = await self.sendPendingNight(id, owner: owner)
+            }.value
+            switch result {
+            case .stopped:
+                return true
+            case .notNeeded:
+                continue
+            case .failed:
                 allSaved = false
-                pendingStore.recordFailure(id: night.id, reason: error.localizedDescription)
-                if night.attempts == 0 { messages.append(Self.notSavedYetMessage(error)) }
+            case .changedMeanwhile(let messages):
+                report(messages)
+                pendingLoop.kick()
+            case .saved(var messages):
+                // Photos don't touch ranks, so later rank writes needn't wait for them.
+                if let photos = nightPhotos.removeValue(forKey: id) {
+                    messages += await server.uploadNightPhotos(photos, nightId: id)
+                }
+                guard isStillSignedIn(as: owner) else { return true }
+                report(messages)
             }
-            if saved {
-                // Inserts never change a row that is already there. If an earlier send landed
-                // (a repeat), or the night changed while this send was out (an edit, "Who was
-                // there?"), bring the server's copy up to what the phone has now.
-                let current = pendingStore.pendingNight(id: night.id)?.refreshed(from: db) ?? night
-                let newTags = current.tagsNotIn(night)
-                if stored.sendStarted || !current.sameDetails(as: night) || !newTags.isEmpty {
-                    do {
-                        messages += try await server.updateSavedNight(current, newTags: newTags)
-                    } catch {
-                        allSaved = false
-                        pendingStore.recordFailure(id: night.id, reason: error.localizedDescription)
-                        if night.attempts == 0 { messages.append(Self.notSavedYetMessage(error)) }
-                        report(messages)
-                        continue
-                    }
-                }
-                // Changed again during that follow-up: keep it, and send once more straight away.
-                if let latest = pendingStore.pendingNight(id: night.id)?.refreshed(from: db),
-                   !latest.sameDetails(as: current) || !latest.tagsNotIn(current).isEmpty {
-                    report(messages)
-                    pendingLoop.kick()
-                    continue
-                }
-                pendingStore.removeNight(id: night.id)
-                syncedNights.insert(night.id)
-                // Every night's and stop's place, this one's included: a send that landed
-                // earlier without its reply may hold an older rank, and the neighbours shifted
-                // when it was ranked. Through `rankWrites`, with the rows read when it runs: sent
-                // on its own, a re-rank or Edit night save made meanwhile could land first and
-                // then be overwritten by these older rows.
-                let server = self.server
-                var rankError: String? = nil
-                await rankWrites.enqueue { @MainActor in
-                    let (nightRows, stopRows) = self.rankRows(self.db)
-                    do {
-                        try await server.syncRankPositions(nights: nightRows, stops: stopRows)
-                    } catch {
-                        rankError = error.localizedDescription
-                    }
-                }.value
-                if let rankError { messages.append(rankError) }
-                if let photos = nightPhotos.removeValue(forKey: night.id) {
-                    messages += await server.uploadNightPhotos(photos, nightId: night.id)
-                }
-            }
-            report(messages)
         }
         return allSaved
+    }
+
+    /// How one pending night's send went, with the lines to show.
+    private enum PendingSend {
+        /// The account that logged it isn't the one signed in any more. Nothing (more) is sent.
+        case stopped
+        /// Gone from the queue since the pass began.
+        case notNeeded
+        case saved([String])
+        /// Still on the phone. Its lines are already up: shown as the failure is noted on disk, so
+        /// the night never counts as failed before the user has been told.
+        case failed
+        /// Saved, but the night changed while that ran: send it once more straight away.
+        case changedMeanwhile([String])
+    }
+
+    /// Sends one pending night: the night, then its changes since, then everyone's places. Runs as
+    /// one job in `rankWrites`.
+    @MainActor
+    private func sendPendingNight(_ id: String, owner: String) async -> PendingSend {
+        // The send waited its turn. Signed out (or into another account) by now: it would go
+        // under the next account.
+        guard isStillSignedIn(as: owner) else { return .stopped }
+        guard let stored = pendingStore.pendingNight(id: id) else { return .notNeeded }
+        // Noted on disk before any request, so a send cut short by the app closing still
+        // counts as a repeat next time.
+        pendingStore.markSendStarted(id: id)
+        // Sent as it stands now, so an edit, a re-rank or "Who was there?" made meanwhile goes
+        // too. Its `sendStarted` says whether an earlier send had started, not this one.
+        let night = stored.refreshed(from: db)
+        var messages: [String] = []
+        func failed(_ error: Error) -> PendingSend {
+            guard isStillSignedIn(as: owner) else { return .stopped }
+            pendingStore.recordFailure(id: id, reason: plainMessage(error, fallback: "Try again."))
+            if night.attempts == 0 { messages.append(Self.notSavedYetMessage(error)) }
+            report(messages)
+            return .failed
+        }
+        do {
+            messages += try await server.savePendingNight(night)
+        } catch let e as RankingColumnsMissingError {
+            messages.append(e.localizedDescription)
+        } catch {
+            return failed(error)
+        }
+        guard isStillSignedIn(as: owner) else { return .stopped }
+
+        // Inserts never change a row that is already there. If an earlier send landed (a
+        // repeat), or the night changed while this send was out (an edit, "Who was there?"),
+        // bring the server's copy up to what the phone has now.
+        let current = pendingStore.pendingNight(id: id)?.refreshed(from: db) ?? night
+        let newTags = current.tagsNotIn(night)
+        if stored.sendStarted || !current.sameDetails(as: night) || !newTags.isEmpty {
+            do {
+                messages += try await server.updateSavedNight(current, newTags: newTags)
+            } catch {
+                return failed(error)
+            }
+            guard isStillSignedIn(as: owner) else { return .stopped }
+        }
+        // Changed again during that follow-up: keep it on the phone for another send.
+        if let latest = pendingStore.pendingNight(id: id)?.refreshed(from: db),
+           !latest.sameDetails(as: current) || !latest.tagsNotIn(current).isEmpty {
+            return .changedMeanwhile(messages)
+        }
+        pendingStore.removeNight(id: id)
+        syncedNights.insert(id)
+
+        // Every night's and stop's place, this one's included: a send that landed earlier without
+        // its reply may hold an older rank, and the neighbors shifted when it was ranked. Built
+        // from `db` now, leaving out nights still waiting for their own save: their rows aren't
+        // there yet, and that save sends them.
+        let waiting = Set(pendingStore.nights.map(\.id))
+        let waitingStops = Set(waiting.flatMap { db.evenings[$0]?.stopIds ?? [] })
+        let (nightRows, stopRows) = rankRows(db, excludingNights: waiting, excludingStops: waitingStops)
+        do {
+            try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+        } catch {
+            messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+        }
+        return .saved(messages)
     }
 
     /// Re-reads every pending night from the database after a local change (Edit night, a
@@ -391,21 +525,49 @@ final class AppModel: ObservableObject {
     @discardableResult
     func holdNight(_ flow: FlowState) -> String {
         let id = flow.heldNightId ?? UUID().uuidString.lowercased()
-        var photos: [String: [Data]] = [:]
-        let stops: [HeldStop] = flow.stops.map { s in
-            let jpegs = s.photos.compactMap { $0.uploadJPEG() }
-            if !jpegs.isEmpty { photos[s.tmpId] = jpegs }
-            return HeldStop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
-                            subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
-                            latitude: s.latitude, longitude: s.longitude)
-        }
-        let held = HeldNight(id: id, ownerId: server.userId ?? "", title: flow.title, person: flow.person,
-                             date: flow.date, stops: stops, taggedFromNightId: flow.taggedFromNightId,
-                             createdAt: pendingStore.heldNight(id: id)?.createdAt ?? now())
-        pendingStore.hold(held, photos: photos)
-        heldNights = pendingStore.held
+        writeHeld(flow, id: id)
+        // The night is kept, so the "Out last night?" reminder has nothing to ask about it.
+        LastNightReminderScheduler.nightLogged(date: flow.date)
         loadFromServer()
         return id
+    }
+
+    /// Keeps the held copy in step with the log screen, so closing the app there never loses an
+    /// edit. Does nothing once the night isn't held any more (ranked, or thrown away).
+    @MainActor
+    func saveHeldEdits(_ flow: FlowState) {
+        guard let id = flow.heldNightId, pendingStore.heldNight(id: id) != nil else { return }
+        writeHeld(flow, id: id)
+    }
+
+    /// Photos are encoded and written only when they changed; typing rewrites just the details.
+    private func writeHeld(_ flow: FlowState, id: String) {
+        let stops: [HeldStop] = flow.stops.map { s in
+            HeldStop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
+                     subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
+                     latitude: s.latitude, longitude: s.longitude)
+        }
+        let before = pendingStore.heldNight(id: id)
+        let held = HeldNight(id: id, ownerId: server.userId ?? "", title: flow.title, person: flow.person,
+                             date: flow.date, stops: stops, taggedFromNightId: flow.taggedFromNightId,
+                             createdAt: before?.createdAt ?? now())
+        let images = Self.photosByStop(flow)
+        func identities(_ photos: [String: [UIImage]]) -> [String: [ObjectIdentifier]] {
+            photos.mapValues { $0.map(ObjectIdentifier.init) }
+        }
+        if before != nil, let kept = heldPhotos, kept.nightId == id, identities(kept.byStop) == identities(images) {
+            pendingStore.updateHeld(held)
+        } else {
+            pendingStore.hold(held, photos: images.mapValues { $0.compactMap { $0.uploadJPEG() } })
+            heldPhotos = (id, images)
+        }
+        heldNights = pendingStore.held
+    }
+
+    private static func photosByStop(_ flow: FlowState) -> [String: [UIImage]] {
+        var out: [String: [UIImage]] = [:]
+        for s in flow.stops where !s.photos.isEmpty { out[s.tmpId] = s.photos }
+        return out
     }
 
     /// The add flow for a held night, with everything it had: the user's own night opens on the
@@ -425,22 +587,38 @@ final class AppModel: ObservableObject {
                       latitude: s.latitude, longitude: s.longitude,
                       photos: pendingStore.heldPhotos(nightId: held.id, tmpId: s.tmpId).compactMap { UIImage(data: $0) })
         }
+        heldPhotos = (held.id, Self.photosByStop(flow))
         return flow
     }
 
-    /// The held night is thrown away (emptied on the log screen, or a "Rank it too" copy closed).
+    /// The held night is ranked, or thrown away (Discard on the log screen, or a "Rank it too" copy
+    /// closed).
     @MainActor
     func discardHeld(id: String) {
         pendingStore.removeHeld(id: id)
+        if heldPhotos?.nightId == id { heldPhotos = nil }
         heldNights = pendingStore.held
     }
 
+    /// Every night this phone knows of: the history, nights waiting for the server (in `db` only
+    /// once the history is in), and held ones. For the "Out last night?" reminder and the morning
+    /// debrief, which mustn't ask about a night that is already logged.
+    var loggedEvenings: [Evening] {
+        let held = heldNights.map {
+            Evening(id: $0.id, title: $0.title, person: $0.person, date: $0.date, stopIds: [], loggedAt: $0.createdAt)
+        }
+        let waiting = pendingStore.nights.filter { db.evenings[$0.id] == nil }.map {
+            Evening(id: $0.id, title: $0.title, person: $0.person, date: $0.date, stopIds: [], loggedAt: $0.createdAt)
+        }
+        return Array(db.evenings.values) + waiting + held
+    }
+
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
-    private func rankRows(_ d: AppDatabase, excludingNight: String? = nil,
+    private func rankRows(_ d: AppDatabase, excludingNights: Set<String> = [],
                           excludingStops: Set<String> = []) -> ([NightRankRow], [StopRankRow]) {
         let scores = eveningScoresFor(d, config: .standard)
         var nights: [NightRankRow] = []
-        for (i, id) in d.eveningRank.enumerated() where id != excludingNight {
+        for (i, id) in d.eveningRank.enumerated() where !excludingNights.contains(id) {
             guard let b = d.eveningBucket[id] else { continue }
             nights.append(NightRankRow(id: id, bucket: b, rankIndex: i, score: scores[id]))
         }
@@ -501,19 +679,28 @@ final class AppModel: ObservableObject {
                 do {
                     try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
                 } catch {
-                    out.append("Who you were with didn't save: \(error.localizedDescription)")
+                    out.append(saveFailureMessage(error, lead: "Who you were with didn't save."))
                 }
             }
             if let w = await SupabaseAPI.shared.addNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
             return out
         }
-        Task { @MainActor in self.report(await job()) }
+        // The account the night belongs to: if it has signed out by the time this runs, nothing is
+        // sent (it would go under the next one).
+        let userId = server.userId
+        Task { @MainActor in
+            guard self.isStillSignedIn(as: userId) else { return }
+            self.report(await job())
+        }
     }
 
     /// Adds a newly ranked night. It goes to disk as a pending night (with its stops and ranks,
     /// any staged tags, and its "Rank it too" link) before anything is sent, then to the server
-    /// (with its neighbours' shifted places) through the pending queue, which keeps trying until
-    /// the server confirms it, across launches. A held night that was just ranked stops being held.
+    /// through the pending queue, which keeps trying until the server confirms it, across
+    /// launches. Each send takes its turn in `rankWrites` and reads the night, its stops' ranks and
+    /// its neighbors' shifted places from `db` when it runs, so a re-rank or another new night
+    /// logged meanwhile isn't overwritten with older rank rows. A held night that was just ranked
+    /// stops being held.
     @MainActor
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
@@ -524,6 +711,8 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         justAdded = addedId
         if let ev = next.evenings[addedId] {
+            // That night is logged, so the "Out last night?" reminder has nothing to ask.
+            LastNightReminderScheduler.nightLogged(date: ev.date)
             // The queue gives a stop tag as the stop's place in the night; kept by stop id from
             // here, so an edit before the night reaches the server can't move it.
             let stopIds = ev.stopIds.filter { next.items[$0] != nil }
@@ -578,12 +767,15 @@ final class AppModel: ObservableObject {
         refreshPendingNights()
 
         let (nightRows, stopRows) = rankRows(next)
+        let server = editNightServer
+        let userId = self.server.userId
         rankWrites.enqueue { @MainActor in
+            guard self.isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             do {
-                try await SupabaseAPI.shared.syncRankPositions(nights: nightRows, stops: stopRows)
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -670,24 +862,26 @@ final class AppModel: ObservableObject {
         }
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
+        let userId = self.server.userId
         rankWrites.enqueue { @MainActor in
+            guard self.isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             do {
                 try await server.updateNight(id: eveningId, title: title, person: person, date: date)
             } catch {
-                messages.append("Your changes didn't save to the server: \(error.localizedDescription)")
+                messages.append(saveFailureMessage(error, lead: "Your changes didn't save to the server."))
             }
             if isServerUUID(eveningId) {
                 do {
                     try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
                 } catch {
-                    messages.append(error.localizedDescription)
+                    messages.append(saveFailureMessage(error, lead: "Your stop changes didn't save."))
                 }
             }
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
@@ -714,13 +908,15 @@ final class AppModel: ObservableObject {
         }
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
+        let userId = self.server.userId
         return rankWrites.enqueue { @MainActor in
+            guard self.isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             if isServerUUID(params.nightId) {
                 do {
                     try await server.saveRankedNewStop(params)
                 } catch {
-                    self.report([EditedStopsFailedError(reason: error.localizedDescription).localizedDescription])
+                    self.report([saveFailureMessage(error, lead: "Your stop changes didn't save.")])
                     return
                 }
                 // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
@@ -731,27 +927,50 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
             } catch {
-                messages.append(error.localizedDescription)
+                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
             }
             self.report(messages)
         }
     }
 }
 
+/// Holds the night the add flow opens with (see `RootView.addPrefill`).
+final class AddFlowPrefill {
+    var flow: FlowState? = nil
+}
+
 struct RootView: View {
     @ObservedObject var auth: AuthModel
-    @StateObject private var model = AppModel()
+    @StateObject private var model: AppModel
+
+    /// `model` is the app's own unless a test passes one.
+    init(auth: AuthModel, model: @escaping @autoclosure () -> AppModel = AppModel()) {
+        self.auth = auth
+        _model = StateObject(wrappedValue: model())
+    }
+
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
     @State private var showAddFlow = false
-    /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
-    @State private var addPrefill: FlowState? = nil
+    /// What the add flow opens with when it isn't empty: the friend's night ("Rank it too" starts at
+    /// ranking) or a held night. In a box, because the sheet's content can be built with the
+    /// values `@State` had before the change that opened it: a plain value read there came out
+    /// nil, and the flow opened empty.
+    @State private var addPrefill = AddFlowPrefill()
     @ObservedObject private var rankToo = RankTooRouter.shared
     /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
     @State private var compareSource: FeedPost? = nil
+    /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
+    /// over another sheet.
+    @State private var addFlowOnScreen = false
     @State private var showDebrief = false
+    /// The detected place and night the open debrief asks about, set when it's presented
+    /// (the rule stops giving them out once the debrief has asked).
+    @State private var debriefVisit: (place: String, night: String)? = nil
     @State private var showOnboarding = false
+    /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
+    @State private var logLastNightAfterOnboarding = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -762,6 +981,13 @@ struct RootView: View {
     /// held by that flow, so closing it once the history is in mustn't open it again at once.
     @State private var heldWhenAddFlowOpened: Set<String> = []
     @Environment(\.scenePhase) private var scenePhase
+    /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
+    @ObservedObject private var location = LocationManager.shared
+    @State private var showAlwaysAsk = false
+    /// True while that sheet is on screen (not just asked for), like `addFlowOnScreen`.
+    @State private var alwaysAskOnScreen = false
+    /// "Continue" was tapped: iOS's prompt comes up once the sheet has gone.
+    @State private var alwaysAskContinued = false
 
     var body: some View {
         ZStack {
@@ -783,21 +1009,15 @@ struct RootView: View {
                     }
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
-                        case .nights: ScrollView { NightsView(model: model) }.navigationTitle("Nights")
-                        case .spots: ScrollView { SpotsView(model: model) }.navigationTitle("Spots")
+                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Nights")
+                        case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
                         }
                     }
                 }
-                TabBarView(tab: $tab, onAdd: {
-                    // A night held while the history loaded is finished first: it opens as the
-                    // one-screen log's draft.
-                    if model.historyState.isLoaded, let held = model.heldNights.first {
-                        // Counts as its one automatic opening, so closing it doesn't reopen it.
-                        autoOpenedHeld.insert(held.id)
-                        addPrefill = model.flowForHeld(held)
-                    }
-                    showAddFlow = true
-                })
+                // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
+                // Full-screen moments cover it: onboarding and the debrief are full-screen
+                // covers, and the add flow (logging, ranking, the reveal) is a sheet.
+                TabBarView(tab: $tab, onAdd: openAddFlow)
             }
         }
         .onChange(of: rankToo.request?.id) { _, id in
@@ -805,7 +1025,7 @@ struct RootView: View {
             rankToo.request = nil
             Task { @MainActor in await openRankToo(post) }
         }
-        .sheet(item: $compareSource) { post in
+        .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "",
                         isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
@@ -814,7 +1034,11 @@ struct RootView: View {
             if showing { heldWhenAddFlowOpened = Set(model.heldNights.map(\.id)) }
         }
         .sheet(isPresented: $showAddFlow, onDismiss: {
-            addPrefill = nil
+            addPrefill.flow = nil
+            addFlowOnScreen = false
+            scheduleAlwaysAsk()
+            // A reminder's date is for that one add flow, never the next "+".
+            auth.prefillNightDate = nil
             if didLogNight {
                 didLogNight = false
                 tab = .profile
@@ -829,37 +1053,77 @@ struct RootView: View {
             presentHeldNightIfNeeded()
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
-                        prefill: addPrefill)
+                        prefill: addPrefill.flow)
+                .onAppear { addFlowOnScreen = true }
         }
+        #if DEBUG
+        // PR screenshots only: opens New night out as "+" does.
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.openNewNightNotification)) { _ in
+            openAddFlow()
+        }
+        #endif
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
             presentHeldNightIfNeeded()
+            scheduleAlwaysAsk()
         }) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
-                detectedPlace: LocationManager.shared.pendingVisit?.placeName,
+                detectedPlace: debriefVisit?.place,
                 onEditNight: { id in debriefEditId = id },
                 onStartNight: {
-                    let cal = Calendar.current
-                    if let yesterday = cal.date(byAdding: .day, value: -1, to: Date()) {
-                        auth.prefillNightDate = isoString(yesterday)
+                    // The night of the detected visit the debrief asked about; otherwise last night.
+                    if let night = debriefVisit?.night {
+                        auth.prefillNightDate = night
+                        showAddFlow = true
+                    } else {
+                        openAddFlowForLastNight()
                     }
-                    showAddFlow = true
                 }
             )
         }
         .sheet(item: Binding(
             get: { debriefEditId.map { IdentifiableStr(value: $0) } },
             set: { debriefEditId = $0?.value }
-        )) { item in
+        ), onDismiss: scheduleAlwaysAsk) { item in
             EditNightView(eveningId: item.value, model: model,
                           isPresented: Binding(
                             get: { debriefEditId != nil },
                             set: { if !$0 { debriefEditId = nil } }))
         }
-        .fullScreenCover(isPresented: $showOnboarding, onDismiss: presentHeldNightIfNeeded) {
-            OnboardingView(isPresented: $showOnboarding)
+        .fullScreenCover(isPresented: $showOnboarding, onDismiss: {
+            if logLastNightAfterOnboarding {
+                logLastNightAfterOnboarding = false
+                openAddFlowForLastNight()
+            } else {
+                presentHeldNightIfNeeded()
+                scheduleAlwaysAsk()
+            }
+        }) {
+            OnboardingView(isPresented: $showOnboarding,
+                           onLogLastNight: { logLastNightAfterOnboarding = true })
+        }
+        .sheet(isPresented: $showAlwaysAsk, onDismiss: {
+            let wasOnScreen = alwaysAskOnScreen
+            alwaysAskOnScreen = false
+            guard wasOnScreen else { return }
+            if alwaysAskContinued {
+                // iOS's prompt goes over the main screen, not over the closing sheet.
+                alwaysAskContinued = false
+                location.alwaysAskContinue()
+            } else {
+                // "Not now", or swiped away.
+                location.alwaysAskNotNow()
+            }
+        }) {
+            AlwaysLocationAskView(
+                onContinue: {
+                    alwaysAskContinued = true
+                    showAlwaysAsk = false
+                },
+                onNotNow: { showAlwaysAsk = false })
+                .onAppear { alwaysAskOnScreen = true }
         }
         .onAppear {
             PerfSignpost.endLaunch()
@@ -872,29 +1136,102 @@ struct RootView: View {
             } else {
                 presentMorningDebriefIfNeeded()
             }
+            scheduleAlwaysAsk()
+        }
+        // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
+        // grant, or a session start), and again on coming back to a tab.
+        .onChange(of: location.alwaysAskDue) { _, due in
+            if due { scheduleAlwaysAsk() }
+        }
+        .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
+        .onChange(of: profilePath.isEmpty) { _, atRoot in
+            if atRoot { scheduleAlwaysAsk() }
         }
         // A friend's profile shows their nights the way the feed does: numbers once your own
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
         // including Profile → Follow requests and Edit night opened from the debrief.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
+        // The morning debrief comes up when Lore comes forward. The "Out last night?" reminder
+        // is set when Lore leaves the screen during a night out (detected visit or not), and
+        // dropped when Lore comes forward and that night is already logged or the debrief
+        // already asked about it (`lastNightPrompt`).
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+            switch phase {
+            case .active:
                 model.retryNow()
+                LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
                 presentHeldNightIfNeeded()
+                scheduleAlwaysAsk()
+            case .background:
+                LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
+            default:
+                break
             }
         }
         // A night logged before the history loaded is ranked as soon as the history is in.
         .onChange(of: model.historyState) { _, _ in presentHeldNightIfNeeded() }
-        // A tapped notification is about a friend's night, which lives in the feed.
-        // Go there and rebuild it so the new night is loaded.
         .onReceive(PushManager.shared.$pendingRoute) { route in
-            guard route != nil else { return }
-            profilePath = []
-            tab = .feed
-            feedReload += 1
+            guard let route else { return }
             PushManager.shared.pendingRoute = nil
+            switch route {
+            // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
+            case .feedNight:
+                profilePath = []
+                tab = .feed
+                feedReload += 1
+            // The "Out last night?" reminder: the morning debrief when a detected visit
+            // belongs to that night, otherwise start logging that night.
+            case .logLastNight(let nightDate):
+                let location = LocationManager.shared
+                let destination = LastNightReminderScheduler.destination(
+                    nightDate: nightDate, loggedNightDates: loggedNightDates,
+                    debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+                    locationAuthorized: location.hasPermission,
+                    visitNightDate: location.pendingVisitNightDate)
+                switch destination {
+                case .morningDebrief:
+                    // Not when it's already up (opening Lore brought it) or can't go over these.
+                    if !showDebrief, !showAddFlow, !showOnboarding { presentDebrief() }
+                    return
+                case .none:
+                    // Logged already, or the debrief already asked: nothing more to ask.
+                    return
+                case .logFlow:
+                    break
+                }
+                guard !showAddFlow, !showDebrief else { break }
+                auth.prefillNightDate = nightDate
+                showAddFlow = true
+                // With another sheet open (Settings, Edit night, onboarding…) the add flow
+                // can't be presented. Then drop the date, so the next "+" isn't dated to
+                // this night, and reset the flag so "+" still opens it.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !addFlowOnScreen else { return }
+                    auth.prefillNightDate = nil
+                    showAddFlow = false
+                }
+            }
         }
+    }
+
+    /// "+": a night held while the history loaded is finished first. It opens as the one-screen
+    /// log's draft. Otherwise an empty New night out (or its own draft, see `LogDraftSession`).
+    private func openAddFlow() {
+        if model.historyState.isLoaded, let held = model.heldNights.first {
+            // Counts as its one automatic opening, so closing it doesn't reopen it.
+            autoOpenedHeld.insert(held.id)
+            openAddFlow(with: model.flowForHeld(held))
+        } else {
+            showAddFlow = true
+        }
+    }
+
+    /// Opens the add flow on a night that is already filled in ("Rank it too", a held night).
+    private func openAddFlow(with flow: FlowState) {
+        addPrefill.flow = flow
+        showAddFlow = true
     }
 
     /// Opens the oldest held night as the one-screen log's draft, once the history has loaded
@@ -902,21 +1239,60 @@ struct RootView: View {
     /// straight back; the "+" button opens it after that. If a sheet is up (Settings, Edit
     /// night…), it waits for the next chance (a sheet closing, or coming back to the app).
     private func presentHeldNightIfNeeded() {
-        guard model.historyState.isLoaded, !showAddFlow, !showDebrief, !showOnboarding,
-              debriefEditId == nil, compareSource == nil, !Self.somethingIsPresented(),
+        guard model.historyState.isLoaded, !showAddFlow, !addFlowOnScreen, !showDebrief, !showOnboarding,
+              !showAlwaysAsk, !alwaysAskOnScreen,
+              debriefEditId == nil, compareSource == nil, !Self.windowIsPresenting(),
               let held = model.heldNights.first(where: { !autoOpenedHeld.contains($0.id) }) else { return }
         autoOpenedHeld.insert(held.id)
-        addPrefill = model.flowForHeld(held)
-        showAddFlow = true
+        openAddFlow(with: model.flowForHeld(held))
     }
 
-    /// True while any sheet or cover is on screen, including ones a child view opened.
-    /// SwiftUI can't present a second one over it.
-    private static func somethingIsPresented() -> Bool {
-        let windows = UIApplication.shared.connectedScenes
+    /// BB-25: puts the Always ask up when it's due, after a second's wait so a closing sheet has
+    /// gone and anything that opens next (the add flow after onboarding, the morning debrief)
+    /// goes first. Then only at a calm moment (`AlwaysLocationAsk.isCalmMoment`); otherwise the
+    /// next trigger (a tab, coming back to Lore, a sheet closing) tries again.
+    private func scheduleAlwaysAsk() {
+        guard location.alwaysAskDue else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            presentAlwaysAskIfCalm()
+        }
+    }
+
+    private func presentAlwaysAskIfCalm() {
+        // Re-checked now: permission or the account may have changed during the wait.
+        location.refreshAlwaysAsk()
+        guard location.alwaysAskDue, !showAlwaysAsk,
+              AlwaysLocationAsk.isCalmMoment(
+                appActive: scenePhase == .active,
+                onboardingDone: Onboarding.isDone,
+                somethingPresented: showOnboarding || showDebrief || showAddFlow || addFlowOnScreen
+                    || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
+                atTabRoot: profilePath.isEmpty)
+        else { return }
+        alwaysAskContinued = false
+        showAlwaysAsk = true
+        // If SwiftUI couldn't present it (a sheet opened from deeper in the app), let go of it
+        // so a later calm moment can try again.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if !alwaysAskOnScreen { showAlwaysAsk = false }
+        }
+    }
+
+    /// True when any sheet or cover is up, including ones opened from deeper in the app
+    /// (Settings, Edit night, Find friends) that RootView has no flag for.
+    private static func windowIsPresenting() -> Bool {
+        UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-        return windows.contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
+            .flatMap(\.windows)
+            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
+    }
+
+    /// "Log last night": the add flow with yesterday's date filled in.
+    private func openAddFlowForLastNight() {
+        auth.prefillNightDate = yesterdayNightDate()
+        showAddFlow = true
     }
 
     /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
@@ -940,11 +1316,27 @@ struct RootView: View {
         return UserDefaults.standard.string(forKey: key) == localDayStamp()
     }
 
-    /// At most once per user per day, never over onboarding, and only when there is
-    /// something to debrief.
+    /// At most once per user per day, never over onboarding or the add flow, and only when
+    /// there is something to debrief.
     private func presentMorningDebriefIfNeeded() {
-        guard !showDebrief, !showOnboarding, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        guard !showDebrief, !showOnboarding, !showAddFlow, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        presentDebrief()
+    }
+
+    /// Shows the debrief. When it asks about a detected visit, that night is recorded as
+    /// asked and its "Out last night?" reminder dropped (pending or delivered), so the night
+    /// gets one ask: neither the reminder nor this cover comes back for it.
+    private func presentDebrief() {
+        let location = LocationManager.shared
+        debriefVisit = LastNightReminderScheduler.beginDebrief(
+            visit: location.pendingVisit, now: Date(), calendar: .current,
+            loggedNightDates: loggedNightDates, locationAuthorized: location.hasPermission)
         showDebrief = true
+    }
+
+    /// The nights (evenings) already logged, for the reminder.
+    private var loggedNightDates: Set<String> {
+        LastNightReminderScheduler.loggedNightDates(model.loggedEvenings, calendar: .current)
     }
 
     /// Log last night, Nothing to log, and the close button all dismiss the cover.
@@ -972,11 +1364,26 @@ struct RootView: View {
         case .compare:
             compareSource = post
         case .rank:
-            addPrefill = FlowState(rankingTaggedNight: post)
-            showAddFlow = true
+            // Tapped before while your nights were still loading: finish that copy, not a second one.
+            if let held = model.heldNights.first(where: {
+                $0.taggedFromNightId?.caseInsensitiveCompare(source) == .orderedSame
+            }) {
+                autoOpenedHeld.insert(held.id)
+                openAddFlow(with: model.flowForHeld(held))
+            } else {
+                openAddFlow(with: FlowState(rankingTaggedNight: post))
+            }
         case .cantCheck:
             model.syncMessage = rankTooCantCheckMessage
         }
+    }
+
+    /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
+    private func logLastNight() {
+        if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
+            auth.prefillNightDate = isoString(yesterday)
+        }
+        showAddFlow = true
     }
 
     private func markMorningDebriefShown() {
@@ -984,12 +1391,30 @@ struct RootView: View {
         UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
+    /// The detected visit (place and night) the debrief can ask about, or nil. One rule
+    /// (`lastNightPrompt` in LoreCore) decides, the same one that routes the "Out last night?"
+    /// reminder: location permission, a fresh visit for that night, that night not logged,
+    /// and the debrief not already asked about it (from the reminder's tap or an earlier
+    /// open). The visit's night must also be over (`nightIsOver`): a visit from earlier today
+    /// belongs to tonight, so it waits for the morning. A logged night still gets the
+    /// debrief's recap through `shouldShowDebrief`; this only decides whether the visit can ask.
+    @MainActor
+    private var currentDebriefVisit: (place: String, night: String)? {
+        let location = LocationManager.shared
+        return LastNightReminderScheduler.debriefVisit(
+            location.pendingVisit, now: Date(), calendar: .current,
+            loggedNightDates: loggedNightDates,
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            locationAuthorized: location.hasPermission)
+    }
+
     /// Only surface the morning debrief when there's something to debrief — a
-    /// night logged today or yesterday, or a location visit we detected — so it
+    /// night logged today or yesterday, or a location visit we detected (and that
+    /// the debrief hasn't already asked about; see `currentDebriefVisit`) — so it
     /// never becomes a daily full-screen nag on quiet days.
     @MainActor
     private func shouldShowDebrief() -> Bool {
-        if LocationManager.shared.pendingVisit != nil { return true }
+        if currentDebriefVisit != nil { return true }
         let cal = Calendar.current
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
@@ -1106,19 +1531,25 @@ struct IdentifiableStr: Identifiable {
 /// to `ShotNightServer`, which answers from memory, and its pending store is memory only.
 ///
 /// - `waiting`: the ranking step while the nights are still loading (a load that never returns).
+/// - `waiting-failed`: the same step after the load failed (offline), with Try again.
 /// - `load-failed`: the banner after the history load failed (offline).
 /// - `save-failed`: the banner after a night's save failed (offline); the night stays on the phone.
+/// - `held-log`: a night kept on the phone, opened on New night out once the nights are in.
+/// - `held-discard`: the same, then the X is tapped: "Discard this night?" with Keep for later.
 struct OfflineSyncShot: View {
+    static let screen = UserDefaults.standard.string(forKey: "LoreOfflineShot")
+
     let screen: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model: AppModel
     @State private var showAdd = false
+    @State private var prefill = AddFlowPrefill()
     @State private var didLog = false
 
     init(screen: String, auth: AuthModel) {
         self.screen = screen
         self.auth = auth
-        let mode: ShotNightServer.Mode = screen == "waiting" ? .hang : screen == "load-failed" ? .offline : .loads
+        let mode: ShotNightServer.Mode = screen == "waiting" ? .hang : screen.hasSuffix("-failed") && screen != "save-failed" ? .offline : .loads
         let store = PendingWriteStore(directory: nil, ownerId: ShotNightServer.owner)
         if screen == "save-failed" { store.save(ShotNightServer.pendingNight) }
         _model = StateObject(wrappedValue: AppModel(
@@ -1156,12 +1587,24 @@ struct OfflineSyncShot: View {
         }
         .sheet(isPresented: $showAdd) {
             AddFlowView(model: model, auth: auth, isPresented: $showAdd, didLogNight: $didLog,
-                        prefill: Self.demoNight)
+                        prefill: prefill.flow)
         }
         .onAppear {
             model.loadFromServer()
-            if screen == "waiting" { showAdd = true }
+            prefill.flow = screen.hasPrefix("held-") ? heldFlow() : Self.demoNight
+            if screen.hasPrefix("waiting") || screen.hasPrefix("held-") { showAdd = true }
+            if screen == "held-discard" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    NotificationCenter.default.post(name: ScreenshotHarness.tapCloseNotification, object: nil)
+                }
+            }
         }
+    }
+
+    /// The made-up night as one kept on this phone (in memory only here), opened again.
+    private func heldFlow() -> FlowState {
+        let id = model.holdNight(Self.demoNight)
+        return model.heldNights.first { $0.id == id }.map(model.flowForHeld) ?? Self.demoNight
     }
 
     /// A made-up night, ranked next (so the add flow opens on ranking).

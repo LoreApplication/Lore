@@ -19,6 +19,15 @@ struct NightRecapView: View {
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
+    /// "Everyone else shared this night. Make yours public?" on your private copy.
+    @StateObject private var nudge: ShareNudgeModel
+
+    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>) {
+        self.eveningId = eveningId
+        self._model = ObservedObject(wrappedValue: model)
+        self._isPresented = isPresented
+        _nudge = StateObject(wrappedValue: ShareNudgeModel(nightId: eveningId))
+    }
 
     /// The original night to compare on: this one, or the friend's night it was ranked from.
     /// Only shown when someone else could have ranked it (it has tags, or it's a copy).
@@ -40,6 +49,13 @@ struct NightRecapView: View {
                 if let ev = ev {
                     VStack(alignment: .leading, spacing: 20) {
                         header(ev)
+                        if let line = nudge.message {
+                            ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
+                                           onMakePublic: { Task { await nudge.makePublic { id in
+                                               try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                                           } } },
+                                           onDismiss: { nudge.dismiss() })
+                        }
                         if !photoURLs.isEmpty || loadingPhotos { gallery }
                         timeline
                         actions(ev)
@@ -61,6 +77,12 @@ struct NightRecapView: View {
                 }
             }
             .task { await loadPhotos() }
+            // Again when the copies cache changes: on a new device it fills in after your nights load.
+            .task(id: rankedCopies.version) {
+                await nudge.load(sourceId: RankedCopies.source(of: eveningId), userId: SupabaseAPI.shared.userId,
+                                 isPrivate: { await SupabaseAPI.shared.nightIsPrivate(nightId: $0) },
+                                 compareRows: { try await SupabaseAPI.shared.compareNight(nightId: $0) })
+            }
             .task {
                 guard SupabaseAPI.isUUID(eveningId) else { return }
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
@@ -156,11 +178,7 @@ struct NightRecapView: View {
         VStack(spacing: 10) {
             PrimaryButton(title: "Share this night") { showShareCard = true }
             if compareSourceId != nil {
-                Button(action: { showCompare = true }) {
-                    Text("Compare with friends")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.accent)
-                }
+                TextLinkButton(title: "Compare with friends") { showCompare = true }
             }
             Button(action: { showEdit = true }) {
                 Text("Edit night")
@@ -177,7 +195,7 @@ struct NightRecapView: View {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
             score: model.eveningScores[eveningId],
-            dateLabel: formatDateLabel(ev?.date ?? ""),
+            dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
             photoURLs: photoURLs
         )
@@ -266,5 +284,140 @@ private struct RecapStopRow: View {
         var h12 = h24 % 12
         if h12 == 0 { h12 = 12 }
         return String(format: "%d:%02d %@", h12, m, ampm)
+    }
+}
+
+// MARK: - Make yours public? (private copy nudge)
+
+// "Everyone else shared this night. Make yours public?" A gentle prompt on your own private
+// copy of a night a friend tagged you in, once at least one other tagged friend shared theirs.
+// "Not now" is remembered per night and per user. Product decision, Dec 10.
+
+/// Where "Not now" is remembered. `UserDefaults.standard` in the app; tests pass their own suite.
+struct ShareNudgeStore {
+    private static let key = "lore.shareNudgeDismissed"
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    var dismissals: ShareNudgeDismissals {
+        ShareNudgeDismissals(keys: Set(defaults.stringArray(forKey: Self.key) ?? []))
+    }
+
+    func isDismissed(userId: String, nightId: String) -> Bool {
+        dismissals.isDismissed(userId: userId, nightId: nightId)
+    }
+
+    func dismiss(userId: String, nightId: String) {
+        var d = dismissals
+        d.dismiss(userId: userId, nightId: nightId)
+        defaults.set(Array(d.keys).sorted(), forKey: Self.key)
+    }
+}
+
+/// Decides whether the prompt shows, and runs its two buttons. The server calls are passed in,
+/// so tests run offline.
+@MainActor
+final class ShareNudgeModel: ObservableObject {
+    /// The line to show, or nil for no prompt.
+    @Published private(set) var message: String? = nil
+    @Published private(set) var saving = false
+    @Published private(set) var error: String? = nil
+
+    /// Your copy (the night on screen).
+    let nightId: String
+    let store: ShareNudgeStore
+    /// Who "Not now" is remembered for: the account `load` ran as.
+    private(set) var userId: String? = nil
+
+    init(nightId: String, store: ShareNudgeStore = ShareNudgeStore()) {
+        self.nightId = nightId
+        self.store = store
+    }
+
+    /// Checks, in order: this night is a copy (`sourceId`, the friend's night it was ranked
+    /// from), signed in, not dismissed, private, then who else shared. Any failure means no prompt.
+    func load(sourceId: String?, userId: String?,
+              isPrivate: (String) async -> Bool?,
+              compareRows: (String) async throws -> [SBCompareRow]) async {
+        self.userId = userId
+        guard let sourceId, sourceId.lowercased() != nightId.lowercased(),
+              let userId, !store.isDismissed(userId: userId, nightId: nightId),
+              await isPrivate(nightId) == true,
+              let rows = try? await compareRows(sourceId) else {
+            message = nil
+            return
+        }
+        let counts = shareNudgeCounts(in: rows, me: userId)
+        message = shareNudgeMessage(myCopyIsPrivate: true,
+                                    dismissed: store.isDismissed(userId: userId, nightId: nightId),
+                                    othersShared: counts.othersShared, othersPrivate: counts.othersPrivate)
+    }
+
+    /// "Not now": hides it here and on every later visit to this night, for this account.
+    func dismiss() {
+        if let userId { store.dismiss(userId: userId, nightId: nightId) }
+        message = nil
+        error = nil
+    }
+
+    /// "Make it public": on success the prompt goes away; on failure it stays with a short reason.
+    func makePublic(_ setPublic: (String) async throws -> Void) async {
+        guard !saving else { return }
+        saving = true
+        error = nil
+        do {
+            try await setPublic(nightId)
+            message = nil
+        } catch {
+            self.error = "Couldn't make it public. Try again."
+        }
+        saving = false
+    }
+}
+
+/// The prompt itself: one warm line and two buttons.
+struct ShareNudgeCard: View {
+    let message: String
+    var saving: Bool = false
+    var error: String? = nil
+    let onMakePublic: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text(message)
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error {
+                Text(error)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceLG) { buttons }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) { buttons }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(action: onMakePublic) {
+            Text(shareNudgeAction)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+        }
+        .disabled(saving)
+        Button(action: onDismiss) {
+            Text(shareNudgeDismiss)
+                .font(Theme.body)
+                .foregroundColor(Theme.textSecondary)
+        }
+        .disabled(saving)
     }
 }

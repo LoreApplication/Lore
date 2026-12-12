@@ -130,3 +130,13 @@ Read this whole file before doing anything. You're taking over as Noah's main Lo
 
 ## Estimate given to Noah
 Everything built and green by about 9 PM ET Dec 12. Live once Ben reviews and applies (tonight or tomorrow). Noah's plan hit its weekly limit on Dec 11, so watch usage.
+
+## Pending task for the new session: post images to Ben's DM
+Noah wants Ben to see screenshots attached directly, with no Drive or GitHub links. In Ben's DM (D0CR8QCU9UG), reply in the thread of message ts 1797109008.659249, uploading these files from mockups/. Give each a one-line caption naming its PR:
+- app-header-before-after.png → #187 logo
+- sheet-web.png → #188 website (merged, live)
+- sharecard-A-photosets.png + sharecard-A-editor.png → #185 share card
+- profile-sheet-own.png + profile-sheet-friend.png → #191 profile redesign
+- sheet-feed.png, sheet-people.png, sheet-prompts.png, sheet-privacy.png → #198 feed/suggestions (extras behind flags)
+- sheet-place-picker.png → place picker proposal
+Then also paste the same images in #design (C0CQ86CDH35) in the thread 1797107977.731599.

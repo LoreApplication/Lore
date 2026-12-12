@@ -4163,3 +4163,94 @@ extension SupabaseAPI {
         }
     }
 }
+
+// MARK: - Pending night tags (20261212190000_pending_night_tags.sql)
+
+/// One of your own `pending_night_tags` rows: someone you added to a night who hasn't joined yet.
+struct SBPendingNightTag: Decodable, Equatable {
+    let displayName: String
+    let token: String
+    var expiresAt: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case token
+        case displayName = "display_name"
+        case expiresAt = "expires_at"
+    }
+}
+
+/// `claim_pending_night_tag`'s one row.
+struct SBNightClaim: Decodable, Equatable {
+    let status: String
+    let nightId: String?
+    let nightTitle: String?
+    enum CodingKeys: String, CodingKey {
+        case status
+        case nightId = "night_id"
+        case nightTitle = "night_title"
+    }
+}
+
+extension SupabaseAPI {
+    /// Adds someone who isn't on Lore to one of your nights and returns their claim token. The
+    /// server makes the token (the app can't choose one). `phoneHash` is `PhoneHash.sha256Hex`
+    /// of their E.164 number, never the number. Throws `Err.missingTable` until the migration
+    /// is applied; callers then send the plain invite link.
+    func createPendingNightTag(nightId: String, displayName: String, phoneHash: String?) async throws -> String {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        var body: [String: Any] = ["night_id": nightId, "display_name": displayName]
+        if let phoneHash { body["phone_hash"] = phoneHash }
+        let data = try await call("/rest/v1/pending_night_tags", method: "POST",
+                                  params: ["select": "display_name,token"], body: body,
+                                  prefer: "return=representation")
+        guard let raw = try decode([SBPendingNightTag].self, data).first?.token,
+              let token = Invite.normalizedClaimToken(raw) else {
+            throw Err.api("Couldn't make an invite link. Try again.")
+        }
+        return token
+    }
+
+    /// Takes someone off a night before they joined. Best effort: a row left behind expires.
+    func deletePendingNightTag(token: String) async {
+        guard isLoggedIn, let t = Invite.normalizedClaimToken(token) else { return }
+        _ = try? await call("/rest/v1/pending_night_tags", method: "DELETE",
+                            params: ["token": "eq.\(t)"], prefer: "return=minimal")
+    }
+
+    /// People you added to this night who haven't joined yet (unclaimed), oldest first. Empty
+    /// when there are none, on any error, or before the migration is applied.
+    func fetchPendingNightTags(nightId: String) async -> [SBPendingNightTag] {
+        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return [] }
+        do {
+            let data = try await call("/rest/v1/pending_night_tags",
+                                      params: ["night_id": "eq.\(nightId)", "claimed_at": "is.null",
+                                               "select": "display_name,token,expires_at",
+                                               "order": "created_at.asc"])
+            let now = Date()
+            return try decode([SBPendingNightTag].self, data).filter { row in
+                guard let s = row.expiresAt, let d = Self.parseTimestamp(s) else { return true }
+                return d > now
+            }
+        } catch {
+            return []
+        }
+    }
+
+    /// Claims an invite link's night for the signed-in user. Throws `Err.isMissingFunction`
+    /// until the migration is applied (the caller keeps the token for later).
+    func claimPendingNightTag(token: String) async throws -> NightClaimStatus {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let t = Invite.normalizedClaimToken(token) else { return .refused }
+        let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
+        guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
+        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle)
+    }
+
+    /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.
+    static func parseTimestamp(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
+}

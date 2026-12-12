@@ -58,11 +58,22 @@ struct LoreApp: App {
             .sheet(isPresented: $auth.passwordRecoveryPending) {
                 SetNewPasswordView(auth: auth)
             }
+            .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
+                get: { auth.claimedNightNotice != nil },
+                set: { if !$0 { auth.claimedNightNotice = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("It's in your feed. Rank it too when you're ready.")
+            }
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
                 // themselves (AuthModel), so someone who signs in later is asked too.
                 if auth.isLoggedIn {
                     location.sessionDidStart()
+                    // An invite link's night that couldn't be claimed before (offline, or the
+                    // server didn't have the function yet).
+                    await auth.claimPendingNight()
                 }
             }
             .task {
@@ -90,6 +101,12 @@ struct LoreApp: App {
         if let code = Invite.code(from: url) {
             auth.pendingInviteCode = code
         }
+        // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
+        // claimed after sign-up or log-in; claimed now if they're already signed in.
+        if let token = Invite.claimToken(from: url) {
+            PendingClaimStore().save(token)
+            if auth.isLoggedIn { Task { await auth.claimPendingNight() } }
+        }
     }
 }
 
@@ -112,6 +129,15 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `who-contacts`: "Who was there?" after picking contacts: one already followed (a chip),
+///   one on Lore you don't follow (tagged, with Follow) and one not on Lore (with an invite).
+/// - `who-people`: "Who was there?" as icons: two Lore users (Sam, Jordan with Follow) and two
+///   people not on Lore yet (Priya, invited; Dev, not yet).
+/// - `who-phone`: the "Add by phone number" sheet, filled in.
+/// - `who-contact-confirm`: "Add by name" found one card: "Jordan Lee · (555) 123-4567 — use this?"
+/// - `who-no-contact`: "Add by name" found nobody: number, share link, QR code, ask Sam, name only.
+/// - `who-qr`: the QR code of an invite link with a claim token.
+/// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev".
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -153,7 +179,44 @@ struct ScreenshotHarness: View {
         self.screen = screen
         self.auth = auth
         if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+        if screen == "who-contacts" {
+            let picked = applyingContactPicks(Self.demoContactPicks.map(\.outcome), person: "",
+                                              tagged: [Self.demoSam])
+            _person = State(initialValue: picked.person)
+            _tagged = State(initialValue: picked.tagged)
+        }
+        if screen == "who-people" {
+            // Sam (followed) and Jordan (on Lore, not followed); Priya (invited) and Dev (not yet).
+            var people = WhoPeople(person: "", tagged: [Self.demoSam, Self.demoJordan])
+            for p in Self.demoPending { people.addPending(p.name) }
+            _person = State(initialValue: people.person)
+            _tagged = State(initialValue: people.tagged)
+        }
     }
+
+    private static let demoNightTitle = "Friday at Trick Dog"
+    private static let demoJordan = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee",
+                                             displayName: "Jordan", avatarUrl: nil)
+    /// `who-people` and `who-invite-batch`: two people who aren't on Lore, with made-up numbers.
+    private static let demoPending: [PendingPerson] = [
+        PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true),
+        PendingPerson(name: "Dev", phone: "+15552010002"),
+    ]
+
+    /// `who-contacts`: made-up people. Sam is followed; Jordan is on Lore but not followed;
+    /// Maya isn't on Lore.
+    private static let demoSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "sam.k",
+                                          displayName: "Sam", avatarUrl: nil)
+    private static let demoContactPicks: [ContactPickResult] = [
+        ContactPickResult(contact: PickedContact(id: "demo-jordan", givenName: "Jordan",
+                                                 fullName: "Jordan Lee", phones: ["555-0101"]),
+                          outcome: .tag(SBFriend(id: "0de00000-0000-4000-8000-0000000000b2",
+                                                 username: "jordanlee", displayName: "Jordan",
+                                                 avatarUrl: nil), following: false)),
+        ContactPickResult(contact: PickedContact(id: "demo-maya", givenName: "Maya",
+                                                 fullName: "Maya Fields", phones: ["555-0102"]),
+                          outcome: .invite(name: "Maya")),
+    ]
 
     /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
     /// so it runs once, not on every redraw: writing a default can itself cause a redraw.
@@ -173,7 +236,37 @@ struct ScreenshotHarness: View {
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
             case "who":
-                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {})
+                    .padding(18)
+            case "who-contacts":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                contactResults: Self.demoContactPicks)
+                    .padding(18)
+            case "who-people":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: Self.demoNightTitle,
+                                contactResults: [Self.demoContactPicks[0]],
+                                pendingPeople: Self.demoPending, friends: [Self.demoSam])
+                    .padding(18)
+            case "who-phone":
+                AddPersonSheet(start: .phone, nightTitle: Self.demoNightTitle,
+                               initialName: "Dev", initialPhone: "5552010002")
+            case "who-contact-confirm":
+                AddPersonSheet(start: .name, nightTitle: Self.demoNightTitle,
+                               initialStage: .confirm(PickedContact(id: "demo-jordan-card", givenName: "Jordan",
+                                                                    fullName: "Jordan Lee",
+                                                                    phones: ["(555) 123-4567"])),
+                               initialName: "Jordan")
+            case "who-no-contact":
+                AddPersonSheet(start: .name, tagged: [Self.demoSam], nightTitle: Self.demoNightTitle,
+                               initialStage: .options(contactsOff: false), initialName: "Jordan")
+            case "who-qr":
+                AddPersonSheet(start: .name, nightTitle: Self.demoNightTitle,
+                               initialStage: .qr(link: Invite.link(code: "AB12CD",
+                                                                   claimToken: "0123456789abcdef0123456789abcdef")),
+                               initialName: "Jordan")
+            case "who-invite-batch":
+                BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {})
                     .padding(18)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.

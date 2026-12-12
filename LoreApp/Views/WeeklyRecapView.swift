@@ -39,9 +39,11 @@ extension AppModel {
 
     /// Weeks in a row with a night as of the recap's last day, in the recap's own Monday-to-Sunday
     /// weeks (`recapWeekStreak`). It used the phone's weeks (Sunday-first in the US) and counted the
-    /// week still going, so a recap of one week could say "2-week streak" (BB-37).
-    func recapStreak(for recap: WeeklyRecap) -> Int {
-        recapWeekStreak(nightDates: db.evenings.values.map(\.date), weekEnd: recap.weekEnd)
+    /// week still going, so a recap of one week could say "2-week streak" (BB-37). A week kept by a
+    /// night in ("Stayed in") keeps the streak going without adding to it.
+    func recapStreak(for recap: WeeklyRecap, nightsInDates: [String] = NightsInStore.dates()) -> Int {
+        recapWeekStreak(nightDates: db.evenings.values.map(\.date), nightsInDates: nightsInDates,
+                        weekEnd: recap.weekEnd)
     }
 }
 

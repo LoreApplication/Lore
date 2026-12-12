@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 /// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
 /// Account, Display, Privacy, Notifications, Help and about, then Log out and, last,
@@ -151,6 +152,15 @@ struct SettingsView: View {
 
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
+            // Include my nights in anonymous trends (on unless turned off), with what it means.
+            // Off until it ships (`FeatureFlags.anonymousTrends`).
+            if FeatureFlags.current.anonymousTrends {
+                NavigationLink {
+                    AnonymousTrendsView()
+                } label: {
+                    rowLabel("Anonymous trends", icon: "chart.line.uptrend.xyaxis")
+                }
+            }
         }
         .listRowBackground(Theme.surface)
     }

@@ -296,6 +296,8 @@ final class AuthModel: ObservableObject {
         // Photos still waiting to upload, and their files on disk. An upload pass that is still
         // running checks the queue before each request, so it sends nothing more.
         StopPhotoUploads.shared.removeAll()
+        // A half-logged night on New night out, and its photos.
+        LogDraftStore.shared.clear()
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()
@@ -330,8 +332,8 @@ final class AuthModel: ObservableObject {
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
         SupabaseAPI.shared.resetVerifiers.clear()
-        // Unsent photos, the pending visit, visit detection, the compare cache, the last-night
-        // reminder, the image cache.
+        // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
+        // cache, the last-night reminder, the image cache.
         clearThisPhonesAccountData()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.

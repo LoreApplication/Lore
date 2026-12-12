@@ -71,29 +71,20 @@ final class MatchContactsStub: URLProtocol {
 @MainActor
 final class MatchContactsBatchTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "41414141-4141-4141-8141-414141414141"
     private let api = SupabaseAPI.shared
     private var server = MatchContactsStub.Server()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        session = TestSession.signedIn(uid, access: "test-access", refresh: "test-refresh")
         server = MatchContactsStub.Server()
         MatchContactsStub.start(server)
     }
 
     override func tearDown() async throws {
         MatchContactsStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func phones(_ count: Int) -> [String] {

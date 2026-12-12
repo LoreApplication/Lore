@@ -31,6 +31,7 @@ final class PasswordResetSessionTests: XCTestCase {
         SupabaseAPI.shared.discardPasswordRecovery()
         LocationManager.shared.visits = realVisits
         LocationManager.shared.clearPending()
+        LogDraftStore.shared.clear()
         session.end()
     }
 
@@ -54,9 +55,12 @@ final class PasswordResetSessionTests: XCTestCase {
         StubNetwork.requests.filter { $0.path.hasPrefix(prefix) }
     }
 
-    /// What this phone keeps for the signed-in account: a "Rank it too" copy and a detected
-    /// visit waiting for the morning debrief.
+    /// What this phone keeps for the signed-in account: a "Rank it too" copy, a detected visit
+    /// waiting for the morning debrief, and a half-logged night.
     private func seedThisPhonesAccountData() {
+        var flow = FlowState()
+        flow.title = "Signed-in account's half-logged night"
+        XCTAssertTrue(LogDraftStore.shared.save(flow))
         RankedCopies.record(source: "source-1", copy: "copy-1")
         LocationManager.shared.savePending(PendingVisit(placeName: "Signed-in account's bar", area: nil,
                                                         arrivalISO: "2026-12-10", arrivedAt: Date()))
@@ -68,6 +72,7 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertTrue(RankedCopies.all.isEmpty, "the last account's Rank it too copies", file: file, line: line)
         XCTAssertNil(LocationManager.shared.pendingVisit, "the last account's pending visit", file: file, line: line)
         XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"), file: file, line: line)
+        XCTAssertFalse(LogDraftStore.shared.hasDraft, "the last account's half-logged night", file: file, line: line)
     }
 
     /// A stub server: the reset link's user is `resetUser`, and the username lookup after the
@@ -250,6 +255,7 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertEqual(SupabaseAPI.shared.userId, uid)
         XCTAssertEqual(RankedCopies.copy(of: "source-1"), "copy-1")
         XCTAssertEqual(LocationManager.shared.pendingVisit?.placeName, "Signed-in account's bar")
+        XCTAssertEqual(LogDraftStore.shared.savedDraft()?.title, "Signed-in account's half-logged night")
         XCTAssertEqual(auth.accountSwitches, 0)
         XCTAssertEqual(UserDefaults.standard.string(forKey: "push.deviceToken"), "device-token")
         XCTAssertTrue(requests("/rest/v1/device_tokens").isEmpty)

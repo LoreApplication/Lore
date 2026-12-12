@@ -4,13 +4,21 @@ import LoreCore
 struct SectionLabel: View {
     let n: Int
     let unit: String
+    /// The unit for exactly one ("1 NIGHT", not "1 NIGHTS"). Nil uses `unit` for every count.
+    var singular: String? = nil
     var body: some View {
-        Text("\(n) \(unit.uppercased())")
+        Text(Self.text(n: n, unit: unit, singular: singular))
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 2)
             .padding(.vertical, Theme.spaceSM)
+    }
+
+    /// "1 NIGHT", "2 NIGHTS", "0 NIGHTS".
+    static func text(n: Int, unit: String, singular: String? = nil) -> String {
+        let word = (n == 1 ? singular : nil) ?? unit
+        return "\(n) \(word.uppercased())"
     }
 }
 

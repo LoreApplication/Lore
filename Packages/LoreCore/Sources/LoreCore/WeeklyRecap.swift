@@ -13,9 +13,12 @@ private let recapDay: DateFormatter = {
     return f
 }()
 
+/// Monday-first weeks, whatever the phone's region: a US phone's `Calendar.current` starts weeks on
+/// Sunday, which split the recap's Monday-to-Sunday week in two (BB-37).
 private var recapCalendar: Calendar {
     var c = Calendar(identifier: .gregorian)
     c.timeZone = TimeZone(identifier: "GMT")!
+    c.firstWeekday = 2
     return c
 }
 
@@ -130,6 +133,33 @@ public func weeklyRecap(db: AppDatabase, today: String, extraPeople: [String: [S
 
     return WeeklyRecap(weekStart: week.start, weekEnd: week.end, nights: inWeek.count, stops: stops,
                        best: best, newSpots: newSpots, people: people)
+}
+
+/// The streak the recap shows: weeks in a row with a night, ending with the recap's own week (the
+/// Monday-to-Sunday week that holds `weekEnd`, "yyyy-MM-dd"). Uses the recap's weeks, not the
+/// phone's, and stops at `weekEnd`: nights after it, in the week that's still going, don't count.
+/// `nightDates` are stored night dates; only ones that start with a full yyyy-MM-dd count.
+/// 0 when the recap's week has no night or `weekEnd` isn't a date.
+public func recapWeekStreak(nightDates: [String], weekEnd: String) -> Int {
+    let cal = recapCalendar
+    func day(_ s: String) -> Date? {
+        let head = String(s.prefix(10))
+        guard head.count == 10, head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+        else { return nil }
+        return recapDay.date(from: head)
+    }
+    guard let end = day(weekEnd), let recapWeek = cal.dateInterval(of: .weekOfYear, for: end)?.start
+    else { return 0 }
+    let weeks = Set(nightDates.compactMap(day).filter { $0 <= end }
+        .compactMap { cal.dateInterval(of: .weekOfYear, for: $0)?.start })
+
+    var streak = 0
+    var cursor: Date? = recapWeek
+    while let week = cursor, weeks.contains(week) {
+        streak += 1
+        cursor = cal.date(byAdding: .weekOfYear, value: -1, to: week)
+    }
+    return streak
 }
 
 /// "Sam, Priya and 2 more" for the recap's "Out with" line.

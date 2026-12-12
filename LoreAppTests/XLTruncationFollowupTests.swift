@@ -29,6 +29,13 @@ final class XLTruncationFollowupTests: XCTestCase {
         for size in accessibility { XCTAssertEqual(SuggestedCard.nameLineLimit(at: size), 2) }
     }
 
+    /// Ben's #177 audit: two grown cards side by side ran off the right edge ("Alexar / Montg…",
+    /// "Follo"). At accessibility sizes the Suggested cards stack one per line instead.
+    func testSuggestedRowStacksCardsOnlyAtAccessibilitySizes() {
+        for size in standard { XCTAssertFalse(SuggestedRow.stacksVertically(at: size)) }
+        for size in accessibility { XCTAssertTrue(SuggestedRow.stacksVertically(at: size)) }
+    }
+
     func testUnfollowDialogKeepsTheNameInTheTitleAtStandardSizes() {
         let text = unfollowDialogText(username: "alexandra_montgomery", isPrivate: true, accessibility: false)
         XCTAssertEqual(text.title, "Unfollow @alexandra_montgomery?")

@@ -1034,6 +1034,18 @@ struct SuggestedRow: View {
     @State private var failure: String?
     /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
     @State private var confirmUnfollow: UnfollowPrompt?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes a card grows with the text, so two side by side are wider than the
+    /// screen and the second is cut off mid-letter. There the cards stack, one per line.
+    /// Standard sizes keep the sideways-scrolling row.
+    static func stacksVertically(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private func card(for user: SBProfile) -> some View {
+        SuggestedCard(user: user, state: state(for: user.id), busy: busy.contains(user.id)) {
+            toggle(user)
+        }
+    }
 
     var body: some View {
         if suggested.isEmpty {
@@ -1042,13 +1054,16 @@ struct SuggestedRow: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text("SUGGESTED FOR YOU")
                     .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(suggested) { user in
-                            SuggestedCard(user: user, state: state(for: user.id),
-                                          busy: busy.contains(user.id)) {
-                                toggle(user)
-                            }
+                if Self.stacksVertically(at: typeSize) {
+                    // Accessibility sizes: one card per line, so no card runs off the screen edge.
+                    VStack(spacing: 10) {
+                        ForEach(suggested) { user in card(for: user) }
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(suggested) { user in card(for: user) }
                         }
                     }
                 }
@@ -1147,8 +1162,6 @@ struct SuggestedCard: View {
     var busy = false
     let onTap: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The card's width at standard sizes. It grows with the text at accessibility sizes.
-    @ScaledMetric(relativeTo: .body) private var scaledWidth: CGFloat = 92
 
     /// BB-34: at accessibility sizes a fixed 92 pt cut names ("alexandr…") and the Follow pill
     /// ("Foll…"). There the card grows with the text, the name wraps to two lines and the pill
@@ -1183,7 +1196,8 @@ struct SuggestedCard: View {
             }
             .disabled(busy)
         }
-        .frame(width: large ? max(92, scaledWidth) : 92)
+        .frame(width: large ? nil : 92)
+        .frame(maxWidth: large ? .infinity : nil)
         .padding(.vertical, Theme.spaceXS)
     }
 }

@@ -112,6 +112,9 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `share-card-fewer-stops`: the exported share card image for a night with four photos and two
+///   stops, in the card theme matching the phone's appearance.
+/// - `share-card-full`: the same card with a stop for every photo.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -175,6 +178,8 @@ struct ScreenshotHarness: View {
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
                     .padding(18)
+            case "share-card-fewer-stops": shareCardShot(stops: 2)
+            case "share-card-full": shareCardShot(stops: 4)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -218,6 +223,30 @@ struct ScreenshotHarness: View {
                 }
             default: break
             }
+        }
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// The image the Share button makes, for a made-up night with four drawn photos.
+    @ViewBuilder
+    private func shareCardShot(stops: Int) -> some View {
+        let venues: [(name: String, category: Category)] = [
+            ("Taco Spot", .dinner), ("Wine Bar", .drinks), ("Long Walk", .activity), ("Slice Shop", .dinner),
+        ]
+        let card = ShareCardView(
+            data: ShareCardData(title: "Tacos and a long walk", person: "Leo", score: 9.2,
+                                dateLabel: "Dec 6", venues: Array(venues.prefix(stops)),
+                                photoURLs: ["1", "2", "3", "4"]),
+            theme: colorScheme == .dark ? .dark : .light,
+            images: ["1": Self.placeholderPhoto(.systemOrange, "fork.knife"),
+                     "2": Self.placeholderPhoto(.systemPurple, "wineglass"),
+                     "3": Self.placeholderPhoto(.systemTeal, "figure.walk"),
+                     "4": Self.placeholderPhoto(.systemPink, "sparkles")])
+        if let image = card.exportedImage() {
+            Image(uiImage: image).resizable().scaledToFit()
+                .shadow(color: .black.opacity(0.2), radius: 10)
+                .padding(18)
         }
     }
 

@@ -96,8 +96,8 @@ struct SeededRNG {
 
 private struct TornPhoto: View {
     let image: UIImage?
-    let name: String
-    let category: Category
+    /// The stop on the name label; nil draws no label.
+    let venue: (name: String, category: Category)?
     let theme: CardTheme
     let seed: Int
     let size: CGSize
@@ -111,7 +111,7 @@ private struct TornPhoto: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             if part != .label { photoLayer }
-            if part != .photo { labelLayer }
+            if part != .photo, let venue { labelLayer(name: venue.name, category: venue.category) }
         }
         .frame(width: size.width, height: size.height)
     }
@@ -155,8 +155,7 @@ private struct TornPhoto: View {
     }
 
     // Name label (its own little torn strip) — a Maps link
-    @ViewBuilder
-    private var labelLayer: some View {
+    private func labelLayer(name: String, category: Category) -> some View {
         ZStack(alignment: .bottomLeading) {
             Color.clear
             Link(destination: mapsURL(name)) {
@@ -215,6 +214,14 @@ struct ShareCardView: View {
         .background(theme.bg)
     }
 
+    /// The card as the image that gets shared or saved (about 1080x1920).
+    @MainActor
+    func exportedImage() -> UIImage? {
+        let renderer = ImageRenderer(content: self)
+        renderer.scale = 3
+        return renderer.uiImage
+    }
+
     // MARK: Header
 
     private var header: some View {
@@ -263,11 +270,10 @@ struct ShareCardView: View {
         return out
     }
 
-    /// The stop named on frame `i`: the photo's own stop when it has one, otherwise the stop at
-    /// that position (the card's original rule).
-    private func frameVenue(_ i: Int, stop: Int?) -> (name: String, category: Category) {
-        if let stop = stop, data.venues.indices.contains(stop) { return data.venues[stop] }
-        return i < data.venues.count ? data.venues[i] : (name: "Add a stop", category: Category.dinner)
+    /// The stop named on frame `i`, or nil for a frame with no label (`ShareCardFrameLabel`).
+    private func frameVenue(_ i: Int, stop: Int?) -> (name: String, category: Category)? {
+        ShareCardFrameLabel.venueIndex(frame: i, photoStop: stop, venueNames: data.venues.map(\.name))
+            .map { data.venues[$0] }
     }
 
     /// The frames for `count` photos, in the layout the card picks for that many
@@ -314,11 +320,9 @@ struct ShareCardView: View {
                 // Photos first, then every caption on top, so no photo covers another's caption.
                 ForEach([TornPhoto.Part.photo, .label], id: \.self) { part in
                     ForEach(Array(placements(photos.count).enumerated()), id: \.offset) { i, p in
-                        let venue = frameVenue(i, stop: photos[i].stop)
                         TornPhoto(
                             image: photos[i].image,
-                            name: venue.name,
-                            category: venue.category,
+                            venue: frameVenue(i, stop: photos[i].stop),
                             theme: theme,
                             seed: i * 101 + 17,
                             size: CGSize(width: p.w, height: p.h),
@@ -334,12 +338,11 @@ struct ShareCardView: View {
         .clipped()
     }
 
-    /// Nothing picked: one empty torn frame in the middle (still labeled with the first stop),
-    /// instead of a stand-in photo.
+    /// Nothing picked: one empty torn frame in the middle (still labeled with the first stop, if
+    /// there is one), instead of a stand-in photo.
     private var emptyFrame: some View {
-        let venue = frameVenue(0, stop: nil)
-        return TornPhoto(image: nil, name: venue.name, category: venue.category, theme: theme,
-                         seed: 17, size: CGSize(width: 220, height: 250))
+        TornPhoto(image: nil, venue: frameVenue(0, stop: nil), theme: theme,
+                  seed: 17, size: CGSize(width: 220, height: 250))
             .rotationEffect(.degrees(-3))
             .position(x: box.width / 2, y: box.height / 2 - 6)
     }

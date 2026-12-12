@@ -112,6 +112,7 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -172,6 +173,7 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
                     .padding(18)

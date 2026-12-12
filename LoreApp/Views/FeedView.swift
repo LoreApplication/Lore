@@ -34,6 +34,21 @@ struct FeedView: View {
     @State private var preparingInvite = false
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
+    /// Each suggestion's reason line, by user id.
+    @State private var suggestionReasons: [String: String] = [:]
+    @State private var showAllSuggested = false
+    /// Engagement calls (live, or a fake in tests and screenshots).
+    @Environment(\.engagementService) private var engagement
+    /// Where the next page comes from: the relevance feed, or newest first (`EngagementFeedLoader`).
+    @State private var feedSource: FeedSource = .ranked
+    /// Hint cards from the server, before dismissals and the trends setting are applied.
+    @State private var hints: [EngagementHint] = []
+    @State private var dismissedHints: Set<String> = []
+    @State private var trendsOn = true
+    /// "Were you out?", while it's the morning's one prompt (`morningPrompt`).
+    @State private var wereYouOut: WereYouOutPromptInfo? = nil
+    /// The Last night sheet, opened from the friends-went-out card.
+    @State private var lastNight: LastNightRequest? = nil
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
@@ -50,6 +65,13 @@ struct FeedView: View {
     }
 
     var body: some View {
+        // Where the hint cards and People you might know go among the nights (`feedLayout`).
+        let flags = FeatureFlags.current
+        let inline = showsFirstRun || !flags.hintCards ? [] : inlineHints
+        // With the hint cards off, People you might know stays above the nights, as before.
+        let layout = flags.hintCards
+            ? feedLayout(nightCount: posts.count, inlineHints: inline.count, hasLead: hasLead)
+            : FeedLayout()
         VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
@@ -57,14 +79,17 @@ struct FeedView: View {
             if showsFirstRun {
                 firstRun
             } else {
+                // "Were you out?" or the friends-went-out card, at the very top.
+                leadCard
+
                 inviteAndFindFriends
 
                 // Offers push notifications; gone once iOS has an answer. Not while following
                 // nobody: Find friends offers it after the first follow.
                 NotificationPrompt()
 
-                // Suggested to follow (empty for now until contacts/graph populate)
-                SuggestedRow(suggested: suggested, following: $followingSuggested)
+                // People you might know: after the second night once there are two, else here.
+                if layout.suggestionsAfterNight == nil { suggestedRow }
             }
 
             if isLoading {
@@ -81,11 +106,18 @@ struct FeedView: View {
                 }
 
                 LazyVStack(spacing: Theme.spaceMD) {
-                    ForEach(posts) { p in
+                    if let top = layout.hintAtTop, top < inline.count {
+                        placeCard(inline[top])
+                    }
+                    ForEach(Array(posts.enumerated()), id: \.element.id) { i, p in
                         FeedPostCard(post: binding(for: p), showScore: showScores)
                             .onAppear {
                                 if p.id == posts.last?.id { loadMore() }
                             }
+                        if let h = layout.hintAfterNight[i], h < inline.count {
+                            placeCard(inline[h])
+                        }
+                        if !showsFirstRun, layout.suggestionsAfterNight == i { suggestedRow }
                     }
 
                     if isLoadingMore {
@@ -128,6 +160,14 @@ struct FeedView: View {
         }
         .sheet(item: $inviteShare) { share in
             ShareSheet(items: [share.text])
+        }
+        .sheet(item: $lastNight) { request in
+            LastNightSheet(nightDate: request.nightDate, posts: request.posts, showScores: showScores,
+                           onClose: { lastNight = nil })
+        }
+        .sheet(isPresented: $showAllSuggested) {
+            SuggestedFollowsListView(suggested: suggested, reasons: suggestionReasons,
+                                     following: $followingSuggested, onClose: { showAllSuggested = false })
         }
         .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
@@ -195,7 +235,7 @@ struct FeedView: View {
             onSync: { findFriends = .syncContacts },
             onSearch: { findFriends = .browse })
         // Contacts already matched (access granted earlier) are real people to follow.
-        SuggestedRow(suggested: suggested, following: $followingSuggested)
+        SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
         Text("WHAT YOUR FEED WILL LOOK LIKE")
             .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,14 +276,21 @@ struct FeedView: View {
         }
     }
 
+    /// People you might know: the server's suggestions merged with contacts already matched
+    /// (when access was granted earlier). Without the server's suggestions, contacts only, as
+    /// before (`EngagementSuggestions`).
     private func loadSuggested() async {
-        // Contacts-based suggestions if already permitted; otherwise empty for now.
-        guard ContactSync.permissionStatus() == .granted else { return }
-        let phones = await ContactSync.fetchNormalizedPhones()
-        if let matches = try? await SupabaseAPI.shared.matchContacts(phones: phones) {
-            suggested = matches
-            followingSuggested = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
+        var contacts: [SBProfile] = []
+        if ContactSync.permissionStatus() == .granted {
+            let phones = await ContactSync.fetchNormalizedPhones()
+            contacts = (try? await SupabaseAPI.shared.matchContacts(phones: phones)) ?? []
         }
+        let merged = await EngagementSuggestions.load(service: engagement, contacts: contacts,
+                                                      blocked: SupabaseAPI.shared.blockedIds)
+        guard !merged.people.isEmpty else { return }
+        suggested = merged.people
+        suggestionReasons = merged.reasons
+        followingSuggested = (try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id })) ?? []
     }
 
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
@@ -302,7 +349,11 @@ struct FeedView: View {
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            let nights = try await api.fetchFeed(followedIds: ids, offset: 0)
+            // The relevance feed, or newest first when it's missing.
+            let page = try await EngagementFeedLoader.page(
+                source: .ranked, offset: 0, followedIds: ids, service: engagement,
+                newest: { try await api.fetchFeed(followedIds: $0, offset: $1) })
+            let nights = page.nights
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             var seen = Set<String>()
@@ -316,8 +367,9 @@ struct FeedView: View {
                 return post
             }
             followedIds = ids
-            nextOffset = nights.count
-            hasMore = nights.count == SupabaseAPI.feedPageSize
+            nextOffset = page.nextOffset
+            feedSource = page.nextSource
+            hasMore = page.hasMore
             loadError = nil
             loadMoreFailed = false
         } catch {
@@ -330,6 +382,7 @@ struct FeedView: View {
         if gen == generation {
             isLoading = false
             await loadSocial()
+            await loadEngagement()
         }
     }
 
@@ -399,14 +452,17 @@ struct FeedView: View {
             // A page of nothing but repeats adds no new last card to trigger the next
             // load, so keep going until something lands or the feed ends.
             repeat {
-                let nights = try await SupabaseAPI.shared.fetchFeed(followedIds: followedIds, offset: nextOffset)
+                let page = try await EngagementFeedLoader.page(
+                    source: feedSource, offset: nextOffset, followedIds: followedIds, service: engagement,
+                    newest: { try await SupabaseAPI.shared.fetchFeed(followedIds: $0, offset: $1) })
                 guard gen == generation, !Task.isCancelled else { return }
                 var seen = Set(posts.map { $0.id })
-                let fresh = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
+                let fresh = page.nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
                 posts.append(contentsOf: fresh)
                 added = fresh.count
-                nextOffset += nights.count
-                hasMore = nights.count == SupabaseAPI.feedPageSize
+                nextOffset = page.nextOffset
+                feedSource = page.nextSource
+                hasMore = page.hasMore
             } while added == 0 && hasMore
         } catch {
             // A refresh that replaced this load has already reset the paging state.
@@ -416,6 +472,140 @@ struct FeedView: View {
         if gen == generation { await loadSocial() }
         isLoadingMore = false
     }
+}
+
+// MARK: - Engagement cards
+
+extension FeedView {
+    /// The People-you-might-know row, with reasons and See all.
+    @ViewBuilder fileprivate var suggestedRow: some View {
+        SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons,
+                     onSeeAll: { showAllSuggested = true })
+    }
+
+    fileprivate var hasLead: Bool { wereYouOut != nil || leadHint != nil }
+
+    /// The friends-went-out hint, if the server sent one (shown or not).
+    private var friendsHint: EngagementHint? { hints.first { $0.kind == .friendsOut } }
+
+    /// Last night's nights already in the feed, for the friends-went-out card.
+    fileprivate var lastNightPosts: [FeedPost] {
+        let night = friendsHint?.nightDate.map { String($0.prefix(10)) } ?? yesterdayNightDate()
+        return posts.filter { $0.nightDate.map { String($0.prefix(10)) } == night }
+    }
+
+    /// The hints to show (`pickFeedHints`): dismissals and the trends setting applied.
+    private var hintPick: FeedHintPick {
+        pickFeedHints(hints.compactMap(\.candidate), dismissed: dismissedHints, trendsOn: trendsOn,
+                      wereYouOutShowing: wereYouOut != nil, lastNightLoaded: !lastNightPosts.isEmpty)
+    }
+
+    fileprivate var leadHint: EngagementHint? {
+        hintPick.lead.flatMap { id in hints.first { $0.id == id } }
+    }
+
+    fileprivate var inlineHints: [EngagementHint] {
+        hintPick.inline.compactMap { id in hints.first { $0.id == id } }
+    }
+
+    @ViewBuilder fileprivate var leadCard: some View {
+        if !FeatureFlags.current.hintCards && !FeatureFlags.current.wereYouOut {
+            EmptyView()
+        } else if let info = wereYouOut {
+            WereYouOutCard(friendCount: info.friendCount,
+                           onOut: { answerWereYouOut(.out) },
+                           onStayedIn: { answerWereYouOut(.stayedIn) },
+                           onNotThisTime: { answerWereYouOut(.notThisTime) })
+                .transition(.opacity)
+        } else if FeatureFlags.current.hintCards, let hint = leadHint {
+            let nights = lastNightPosts
+            FriendsOutHintCard(
+                friendCount: hint.count ?? Set(nights.compactMap(\.ownerId)).count,
+                onOpen: {
+                    lastNight = LastNightRequest(nightDate: hint.nightDate ?? yesterdayNightDate(), posts: nights)
+                },
+                onDismiss: { dismissHint(hint) })
+        }
+    }
+
+    fileprivate func placeCard(_ hint: EngagementHint) -> some View {
+        PlaceHintCard(hint: hint, onDismiss: { dismissHint(hint) })
+    }
+
+    private func dismissHint(_ hint: EngagementHint) {
+        HintDismissalStore.dismiss(hint.id)
+        _ = withAnimation(.easeOut(duration: 0.2)) { dismissedHints.insert(hint.id) }
+    }
+
+    /// Hints, "Were you out?" and the trends setting, after the first page. Each falls back to
+    /// nothing when its function is missing.
+    @MainActor
+    fileprivate func loadEngagement() async {
+        // Gated additions (`FeatureFlags`): with them off nothing is asked for.
+        let flags = FeatureFlags.current
+        if flags.wereYouOut { await loadWereYouOut() }
+        guard flags.hintCards else { return }
+        dismissedHints = HintDismissalStore.dismissedIds()
+        trendsOn = TrendsPreference.isOn()
+        hints = (try? await engagement.fetchMyHints()) ?? []
+        if let on = try? await engagement.fetchShareInTrends() {
+            trendsOn = on
+            TrendsPreference.set(on)
+        }
+    }
+
+    /// Shows "Were you out?" only when it is this morning's one prompt (`morningPrompt` in
+    /// LoreCore): not once the night is answered anywhere or stayed in, not when the location
+    /// debrief applies (it wins), and not after another prompt (or the 11:00 reminder) today.
+    /// Once it shows, it is today's prompt, and that night's pending reminder is dropped.
+    @MainActor
+    private func loadWereYouOut() async {
+        guard let info = try? await engagement.fetchWereYouOutPrompt(), info.show, info.friendCount > 0 else {
+            wereYouOut = nil
+            return
+        }
+        let night = info.nightDate.map { String($0.prefix(10)) } ?? yesterdayNightDate()
+        let today = todayLabel()
+        let location = LocationManager.shared
+        let answered = LastNightReminderScheduler.debriefShownNight()
+        let visit = LastNightReminderScheduler.debriefVisit(
+            location.pendingVisit, now: Date(), calendar: .current, loggedNightDates: [],
+            debriefShownNight: answered, locationAuthorized: location.hasPermission)
+        let state = MorningPromptState(
+            nightDate: night, stayedIn: NightsInStore.contains(night), answeredNight: answered,
+            debriefVisitApplies: visit?.night == night, shownToday: MorningPromptLog.shownToday(today: today),
+            reminderDelivered: await LastNightReminderScheduler.reminderDelivered(forNight: night),
+            wereYouOutOffered: true)
+        guard morningPrompt(state) == .wereYouOut else {
+            wereYouOut = nil
+            return
+        }
+        wereYouOut = WereYouOutPromptInfo(show: true, friendCount: info.friendCount, nightDate: night)
+        MorningPromptLog.markWereYouOutShown(today: today)
+        LastNightReminderScheduler.dropPendingReminder(forNight: night)
+    }
+
+    /// Every answer is one tap, hides the card, records the night as answered (so the reminder and
+    /// the debrief don't ask again) and tells the server.
+    fileprivate func answerWereYouOut(_ answer: WereYouOutAnswer) {
+        guard let night = wereYouOut?.nightDate else { return }
+        withAnimation(.easeOut(duration: 0.2)) { wereYouOut = nil }
+        MorningPromptLog.answered(nightDate: night, today: todayLabel())
+        let service = engagement
+        Task { try? await service.answerWereYouOut(nightDate: night, answer: answer) }
+        switch answer {
+        case .out: EngagementRouter.shared.logNight = night
+        case .stayedIn: EngagementRouter.shared.stayedIn = night
+        case .notThisTime: break
+        }
+    }
+}
+
+/// The Last night sheet's nights, as a sheet item.
+struct LastNightRequest: Identifiable {
+    let nightDate: String
+    let posts: [FeedPost]
+    var id: String { nightDate }
 }
 
 /// How Find Friends was opened from the feed.
@@ -976,6 +1166,13 @@ private struct InviteShareText: Identifiable {
 struct SuggestedRow: View {
     let suggested: [SBProfile]
     @Binding var following: Set<String>
+    /// Each person's reason line ("Out with Sam and Ben 2×", "14 mutual friends", "In your
+    /// contacts"), by user id. Empty with contacts-only suggestions.
+    var reasons: [String: String] = [:]
+    /// How the people are laid out: the feed's card row, or the full list behind "See all".
+    var layout: Style = .row
+    /// "See all" next to the title; nil hides it.
+    var onSeeAll: (() -> Void)? = nil
     /// Private accounts asked but not answered yet.
     @State private var requested: Set<String> = []
     /// Cards with a follow change on its way, so a second tap can't race the first.
@@ -984,21 +1181,65 @@ struct SuggestedRow: View {
     @State private var failure: String?
     /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
     @State private var confirmUnfollow: UnfollowPrompt?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    enum Style { case row, list }
+
+    /// At accessibility sizes a card grows with the text, so two side by side are wider than the
+    /// screen and the second is cut off mid-letter. There the cards stack, one per line.
+    /// Standard sizes keep the sideways-scrolling row.
+    static func stacksVertically(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private func card(for user: SBProfile) -> some View {
+        SuggestedCard(user: user, state: state(for: user.id), busy: busy.contains(user.id),
+                      reason: reasons[user.id]) {
+            toggle(user)
+        }
+    }
+
+    private func listRow(for user: SBProfile) -> some View {
+        SuggestedListRow(user: user, state: state(for: user.id), busy: busy.contains(user.id),
+                         reason: reasons[user.id]) {
+            toggle(user)
+        }
+    }
 
     var body: some View {
         if suggested.isEmpty {
             EmptyView()
         } else {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                Text("SUGGESTED FOR YOU")
-                    .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(suggested) { user in
-                            SuggestedCard(user: user, state: state(for: user.id),
-                                          busy: busy.contains(user.id)) {
-                                toggle(user)
+                if layout == .row {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("PEOPLE YOU MIGHT KNOW")
+                            .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: Theme.spaceSM)
+                        if let onSeeAll {
+                            Button(action: onSeeAll) {
+                                Text("See all").font(Theme.caption).fontWeight(.semibold)
+                                    .foregroundColor(Theme.accent)
+                                    .minTapTarget(alignment: .trailing)
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("See all people you might know")
+                        }
+                    }
+                }
+                if layout == .list {
+                    VStack(spacing: 0) {
+                        ForEach(suggested) { user in listRow(for: user) }
+                    }
+                } else if Self.stacksVertically(at: typeSize) {
+                    // Accessibility sizes: one card per line, so no card runs off the screen edge.
+                    VStack(spacing: 10) {
+                        ForEach(suggested) { user in card(for: user) }
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 10) {
+                            ForEach(suggested) { user in card(for: user) }
                         }
                     }
                 }
@@ -1014,10 +1255,7 @@ struct SuggestedRow: View {
                     return .none
                 }
             }
-            .padding(14)
-            .background(Theme.surface)
-            .cornerRadius(Theme.radiusLG)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+            .modifier(SuggestedRowFrame(card: layout == .row))
             .task(id: suggested.map { $0.id }) {
                 requested = (try? await SupabaseAPI.shared.requestedAmong(suggested.map { $0.id })) ?? []
             }
@@ -1090,37 +1328,148 @@ struct SuggestedRow: View {
     }
 }
 
+/// The feed row sits in a card; the full list is on the page.
+private struct SuggestedRowFrame: ViewModifier {
+    let card: Bool
+    func body(content: Content) -> some View {
+        if card {
+            content
+                .padding(14)
+                .background(Theme.surface)
+                .cornerRadius(Theme.radiusLG)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        } else {
+            content
+        }
+    }
+}
+
+/// The Follow / Following / Requested pill on a suggestion.
+private struct SuggestedFollowPill: View {
+    let state: FollowState
+    var large = false
+    var body: some View {
+        Text(state == .following ? "Following" : (state == .requested ? "Requested" : "Follow"))
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
+            .lineLimit(1).minimumScaleFactor(large ? 1 : 0.8)
+            .fixedSize(horizontal: large, vertical: false)
+            .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
+            .background(state == .none ? Theme.accent : Theme.border)
+            .cornerRadius(Theme.radiusLG)
+    }
+}
+
 struct SuggestedCard: View {
     let user: SBProfile
     let state: FollowState
     var busy = false
+    /// Why they're suggested, under the name. Nil shows the card as before.
+    var reason: String? = nil
     let onTap: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// BB-34: at accessibility sizes a fixed 92 pt cut names ("alexandr…") and the Follow pill
+    /// ("Foll…"). There the card grows with the text, the name wraps to two lines and the pill
+    /// keeps its whole word. Standard sizes are unchanged.
+    static func nameLineLimit(at size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 1 }
+
+    /// Standard sizes: 92 pt, or 120 pt with a reason line so "Out with Sam and Ben 2×" fits in two lines.
+    static func width(hasReason: Bool) -> CGFloat { hasReason ? 120 : 92 }
+
     var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let hasReason = !(reason ?? "").isEmpty
         VStack(spacing: Theme.spaceSM) {
-            // The avatar and name open their profile.
+            // The avatar, name and reason open their profile.
             ProfileLink(ref: FriendRef(user)) {
                 VStack(spacing: Theme.spaceSM) {
                     AvatarView(url: user.avatarUrl,
                                initial: String(user.username.prefix(1)).uppercased(),
                                size: 52, bg: Theme.accent)
-                    Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .lineLimit(1)
+                    VStack(spacing: 2) {
+                        Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .lineLimit(Self.nameLineLimit(at: typeSize))
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: large)
+                        if let reason, hasReason {
+                            Text(reason)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .lineLimit(large ? nil : 2)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
             }
+            if hasReason && !large { Spacer(minLength: 0) }
             Button(action: onTap) {
-                Text(state == .following ? "Following" : (state == .requested ? "Requested" : "Follow"))
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                    .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
-                    .background(state == .none ? Theme.accent : Theme.border)
-                    .cornerRadius(Theme.radiusLG)
+                SuggestedFollowPill(state: state, large: large)
             }
             .disabled(busy)
+            .accessibilityLabel(followLabel)
         }
-        .frame(width: 92)
+        .frame(width: large ? nil : Self.width(hasReason: hasReason))
+        .frame(maxWidth: large ? .infinity : nil)
         .padding(.vertical, Theme.spaceXS)
+    }
+
+    private var followLabel: String {
+        let name = user.displayName?.isEmpty == false ? user.displayName! : user.username
+        switch state {
+        case .following: return "Following \(name)"
+        case .requested: return "Requested to follow \(name)"
+        case .none: return "Follow \(name)"
+        }
+    }
+}
+
+/// A row of the full "People you might know" list: avatar, name, reason, and the Follow pill on the
+/// right (under the name at accessibility sizes).
+struct SuggestedListRow: View {
+    let user: SBProfile
+    let state: FollowState
+    var busy = false
+    var reason: String? = nil
+    let onTap: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
+        let name = user.displayName?.isEmpty == false ? user.displayName! : user.username
+        layout {
+            ProfileLink(ref: FriendRef(user)) {
+                HStack(spacing: Theme.spaceMD) {
+                    AvatarView(url: user.avatarUrl, initial: String(user.username.prefix(1)).uppercased(),
+                               size: 44, bg: Theme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let reason, !reason.isEmpty {
+                            Text(reason)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                }
+            }
+            if !large { Spacer(minLength: Theme.spaceSM) }
+            Button(action: onTap) {
+                SuggestedFollowPill(state: state, large: large).minTapTarget()
+            }
+            .disabled(busy)
+            .accessibilityLabel(state == .following ? "Following \(name)"
+                                : state == .requested ? "Requested to follow \(name)" : "Follow \(name)")
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 }
 

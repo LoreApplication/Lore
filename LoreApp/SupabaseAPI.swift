@@ -3954,6 +3954,73 @@ extension SupabaseAPI {
     }
 }
 
+// MARK: - Overlapping nights
+//
+// supabase/migrations/20261212210000_overlapping_nights.sql (not applied yet; behind the
+// overlapping-nights flag). Every wrapper answers nil while the server has no such function
+// (Err.isMissingFunction), so the app keeps today's behaviour until Ben applies it.
+
+extension SupabaseAPI {
+    /// The shared view of a night (`shared_night`): people, link-group rows and lanes, as the
+    /// signed-in user may see them. Nil when the function isn't on the server yet, and when the
+    /// night is missing or not readable (the server answers null for both).
+    func fetchSharedNight(nightId: String) async throws -> SharedNightPayload? {
+        guard SupabaseAPI.isUUID(nightId) else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/shared_night", method: "POST", body: ["p_night": nightId])
+            if data.isEmpty || String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "null" {
+                return nil
+            }
+            return try decode(SharedNightPayload.self, data)
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// "+ Add to my night": copies a friend's stop onto your night for that date (making the
+    /// night if you have none) and links the two. Idempotent: a second call returns the same
+    /// stop with `stopCreated == false`. Pass `myNightId` to choose the night. Throws
+    /// `Err.isRefused` (42501) when you weren't tagged there or can't see it. Nil while the
+    /// function isn't on the server. The new stop has no rank yet: rank it next.
+    func addStopToMyNight(sourceStopId: String, myNightId: String? = nil) async throws -> AddedToMyNight? {
+        guard SupabaseAPI.isUUID(sourceStopId) else { return nil }
+        var body: [String: Any] = ["p_source_stop": sourceStopId]
+        if let n = myNightId, SupabaseAPI.isUUID(n) { body["p_my_night"] = n }
+        do {
+            let data = try await call("/rest/v1/rpc/add_stop_to_my_night", method: "POST", body: body)
+            return try decode(AddedToMyNight.self, data)
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// "Who was here" for one stop of your own night (`set_stop_people`): the whole list of
+    /// people at that stop. Returns who is there afterwards (not you). Nil while the function
+    /// isn't on the server; the caller then keeps writing `night_tags` as before.
+    func setStopPeople(stopId: String, people: [String]) async throws -> [String]? {
+        guard SupabaseAPI.isUUID(stopId) else { return nil }
+        let ids = people.filter(SupabaseAPI.isUUID)
+        do {
+            let data = try await call("/rest/v1/rpc/set_stop_people", method: "POST",
+                                      body: ["p_stop": stopId, "p_people": ids] as [String: Any])
+            return try decode([String].self, data)
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Links your night's stops to friends' stops at the same place and time (`link_my_night`).
+    /// Call after saving a night. Best effort: returns how many stops linked, 0 on any failure
+    /// or while the function isn't on the server.
+    @discardableResult
+    func linkMyNight(nightId: String) async -> Int {
+        guard SupabaseAPI.isUUID(nightId),
+              let data = try? await call("/rest/v1/rpc/link_my_night", method: "POST", body: ["p_night": nightId]),
+              let n = try? JSONDecoder().decode(Int.self, from: data) else { return 0 }
+        return n
+    }
+}
+
 // MARK: - Friend leaderboard
 //
 // Reads only: the people the signed-in user follows, and those people's nights. Both are

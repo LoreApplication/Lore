@@ -527,11 +527,7 @@ struct ShareCardEditor: View {
 
     @MainActor
     private func renderCard() -> UIImage? {
-        let view = ShareCardView(data: data, theme: theme, images: images,
-                                 picked: picks.ids)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 3   // ~1080x1920
-        return renderer.uiImage
+        ShareCardView(data: data, theme: theme, images: images, picked: picks.ids).exportedImage()
     }
 
     private func exportAndShare() {

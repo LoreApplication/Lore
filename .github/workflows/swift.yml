@@ -93,6 +93,14 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             test-without-building
 
+      - name: Upload bug bash screens and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BugBash
+          path: BugBash/
+          if-no-files-found: ignore
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -100,3 +108,52 @@ jobs:
           name: TestResults
           path: TestResults.xcresult
           if-no-files-found: ignore
+
+  # Bug bash harness only (the "[Do not merge] Bug bash harness" PR): commit the PNGs and the
+  # findings report to an orphan branch `preview-screens/<run_id>`, the same way the UI preview
+  # PR (#141) publishes its screens. Its own job, so only this job's token can write, and only
+  # on the bug bash branch's PR.
+  publish-screens:
+    needs: build-and-test
+    if: always() && github.head_ref == 'claude/bug-bash'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download bug bash output
+        id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: BugBash
+          path: ${{ runner.temp }}/bugbash
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Commit the PNGs and report to preview-screens/<run_id> and push
+        env:
+          BRANCH: preview-screens/${{ github.run_id }}
+          OUT: ${{ runner.temp }}/bugbash
+        run: |
+          set -euo pipefail
+          count=0
+          if [ -d "$OUT" ]; then
+            count=$(find "$OUT" -maxdepth 1 -type f | wc -l | tr -d ' ')
+          fi
+          if [ "$count" = "0" ]; then
+            echo "::warning::No bug bash output from build-and-test; nothing to publish."
+            exit 0
+          fi
+          git checkout --orphan "$BRANCH"
+          git rm -rfq .
+          git clean -fdxq
+          cp "$OUT"/* .
+          git add -A .
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Bug bash from run ${{ github.run_id }} (attempt ${{ github.run_attempt }}) of ${{ github.event.pull_request.head.sha }}"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "Published $count files to $BRANCH"
+          echo "### Bug bash: \`git fetch origin $BRANCH\` ($count files)" >> "$GITHUB_STEP_SUMMARY"

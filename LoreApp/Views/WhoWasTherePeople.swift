@@ -26,15 +26,10 @@ struct PersonCircle: View {
     @ViewBuilder private var circle: some View {
         switch icon.kind {
         case .lore(let friend):
-            if let url = friend.avatarUrl, let u = URL(string: url) {
-                AsyncImage(url: u) { phase in
-                    if case .success(let image) = phase {
-                        image.resizable().scaledToFill()
-                    } else {
-                        initials(on: Theme.accentWash, color: Theme.accent)
-                    }
-                }
-                .clipShape(Circle())
+            if friend.avatarUrl.flatMap(URL.init(string:)) != nil {
+                // The app's avatar view loads the photo (its fallback, if the photo fails, is
+                // the usual initials on accent).
+                AvatarView(url: friend.avatarUrl, initial: icon.initials, size: size)
             } else {
                 initials(on: Theme.accentWash, color: Theme.accent)
             }
@@ -140,21 +135,7 @@ struct WhoIconRow<AddMenu: View>: View {
     }
 }
 
-// MARK: - The share sheet, with an answer
-
-/// The system share sheet with one text. `onFinish(true)` when it was sent somewhere.
-struct ActivitySheet: UIViewControllerRepresentable {
-    let text: String
-    let onFinish: (Bool) -> Void
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        let vc = UIActivityViewController(activityItems: [text], applicationActivities: nil)
-        vc.completionWithItemsHandler = { _, completed, _, _ in onFinish(completed) }
-        return vc
-    }
-
-    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
-}
+// MARK: - A text on its way out
 
 /// A text on its way out of a sheet, shown by one `.sheet(item:)`.
 struct ShareDraft: Identifiable {
@@ -260,7 +241,7 @@ struct AddPersonSheet: View {
             }
         }
         .sheet(item: $share) { draft in
-            ActivitySheet(text: draft.text) { sent in
+            ShareSheet(items: [draft.text]) { sent in
                 share = nil
                 if sent, let who = draft.inviteeName { onInvited(who) }
                 if sent, draft.closesSheet { dismiss() }
@@ -358,15 +339,18 @@ struct AddPersonSheet: View {
         stage = .searching
         Task { @MainActor in
             let found = await searchContacts(trimmedName)
-            guard let found else {
-                stage = .options(contactsOff: true)
-                return
-            }
-            switch contactNameLookup(matches: found.count) {
-            case .noMatch: stage = .options(contactsOff: false)
-            case .one: stage = .confirm(found[0])
-            case .several: stage = .pick(found)
-            }
+            stage = Self.nextStage(afterSearch: found)
+        }
+    }
+
+    /// Where an address-book search leads: nil (Contacts is off) and no match go to the other
+    /// ways to add someone; one card is confirmed; several are picked from.
+    static func nextStage(afterSearch found: [PickedContact]?) -> AddPersonStage {
+        guard let found else { return .options(contactsOff: true) }
+        switch contactNameLookup(matches: found.count) {
+        case .noMatch: return .options(contactsOff: false)
+        case .one: return .confirm(found[0])
+        case .several: return .pick(found)
         }
     }
 
@@ -675,7 +659,7 @@ struct BatchInviteView: View {
             .ignoresSafeArea()
         }
         .sheet(item: $share) { draft in
-            ActivitySheet(text: draft.text) { sent in
+            ShareSheet(items: [draft.text]) { sent in
                 share = nil
                 finished(sent ? .sent : .skipped)
             }

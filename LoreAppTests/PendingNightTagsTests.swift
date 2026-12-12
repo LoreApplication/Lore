@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import CoreImage
 import LoreCore
 @testable import LoreApp
 
@@ -425,6 +426,13 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(store.current(), token, "kept for after sign-up")
     }
 
+    func testLogOutDropsAnUnclaimedToken() {
+        let standard = PendingClaimStore()
+        standard.save(token)
+        AuthModel().logOut()
+        XCTAssertNil(standard.current(), "the next person to sign in here doesn't get it")
+    }
+
     // MARK: Later, from the night
 
     func testFetchListsUnclaimedUnexpiredRows() async throws {
@@ -466,4 +474,45 @@ final class WhoIconRowLayoutTests: XCTestCase {
         XCTAssertGreaterThan(xl.height, standard.height * 1.8, "wrapped onto more lines: \(xl) vs \(standard)")
         XCTAssertLessThanOrEqual(xl.width, 357, "never wider than the screen")
     }
+}
+
+/// "Add by name": where the address-book search leads, the QR code, and the claim token on log out.
+@MainActor
+final class AddPersonPathsTests: XCTestCase {
+    private let jordan = PickedContact(id: "c1", givenName: "Jordan", fullName: "Jordan Lee", phones: ["(555) 201-0004"])
+    private let jordan2 = PickedContact(id: "c2", givenName: "Jordan", fullName: "Jordan Park", phones: ["555 201 0005"])
+
+    func testContactsOffGoesStraightToTheOtherWays() {
+        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: nil), .options(contactsOff: true))
+    }
+
+    func testNotInContacts() {
+        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: []), .options(contactsOff: false))
+    }
+
+    func testOneMatchIsConfirmed() {
+        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: [jordan]), .confirm(jordan))
+        XCTAssertEqual(contactConfirmLine(name: jordan.title, phone: jordan.textPhone),
+                       "Jordan Lee · (555) 201-0004 — use this?")
+    }
+
+    func testSeveralMatchesArePicked() {
+        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: [jordan, jordan2]), .pick([jordan, jordan2]))
+    }
+
+    func testYourOwnCardFromAddByNameIsLeftOut() {
+        XCTAssertTrue(ContactPickResolver.notMine([jordan], myPhone: "+15552010004").isEmpty)
+        XCTAssertEqual(ContactPickResolver.notMine([jordan2], myPhone: "+15552010004").map(\.id), ["c2"])
+    }
+
+    func testTheQRCodeReadsBackAsTheLinkWithTheToken() throws {
+        let link = Invite.link(code: "AB12CD", claimToken: "0123456789abcdef0123456789abcdef")
+        let image = try XCTUnwrap(InviteQR.image(for: link))
+        let ci = try XCTUnwrap(CIImage(image: image))
+        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
+                                                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
+        let decoded = detector.features(in: ci).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+        XCTAssertEqual(decoded, [link])
+    }
+
 }

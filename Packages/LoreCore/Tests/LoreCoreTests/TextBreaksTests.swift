@@ -71,9 +71,9 @@ final class TextBreaksTests: XCTestCase {
     }
 
     func testContrastMatchesStyleGuideFigures() {
-        // docs/style-guide.md: text on background about 15.6:1 (light), textSecondary on
-        // background about 4.8:1 (light).
-        XCTAssertEqual(Contrast.ratio(hex: 0x1A1614, 0xF3EEE6), 15.6, accuracy: 0.1)
-        XCTAssertEqual(Contrast.ratio(hex: 0x6F675F, 0xF3EEE6), 4.8, accuracy: 0.1)
+        // docs/style-guide.md: text on background about 18.0:1 (light), textSecondary on
+        // background about 5.5:1 (light), now that the light page is white.
+        XCTAssertEqual(Contrast.ratio(hex: 0x1A1614, 0xFFFFFF), 18.0, accuracy: 0.1)
+        XCTAssertEqual(Contrast.ratio(hex: 0x6F675F, 0xFFFFFF), 5.5, accuracy: 0.1)
     }
 }

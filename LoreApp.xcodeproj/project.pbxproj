@@ -40,6 +40,8 @@
 		7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */; };
 		CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300012FF7504400395BE1 /* MessageComposer.swift */; };
 		C0A7AC7200000000000000A1 /* WhoWasThereContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */; };
+		C0A7AC7400000000000000A1 /* WhoWasTherePeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */; };
+		C0A7AC7600000000000000A1 /* PendingNightTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7500000000000000A1 /* PendingNightTags.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
 		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
 		CDAA00010000000000000003 /* NightRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000003 /* NightRecapView.swift */; };
@@ -119,6 +121,8 @@
 		35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyRecapView.swift; sourceTree = "<group>"; };
 		CB2300012FF7504400395BE1 /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
 		C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasThereContacts.swift; sourceTree = "<group>"; };
+		C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasTherePeople.swift; sourceTree = "<group>"; };
+		C0A7AC7500000000000000A1 /* PendingNightTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingNightTags.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000003 /* NightRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightRecapView.swift; sourceTree = "<group>"; };
@@ -215,6 +219,7 @@
 				35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */,
 				CB2300012FF7504400395BE1 /* MessageComposer.swift */,
 				C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */,
+				C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */,
 				CDAA00020000000000000005 /* SearchView.swift */,
 				CDAA00020000000000000004 /* SpotDetailView.swift */,
 				CDAA00020000000000000003 /* NightRecapView.swift */,
@@ -258,6 +263,7 @@
 				PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */,
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
+				C0A7AC7500000000000000A1 /* PendingNightTags.swift */,
 				CB2600022FF7600100395BE1 /* ErrorReporter.swift */,
 				CD4489C52FF74F4C00395BE1 /* LocationManager.swift */,
 				CDB000020000000000000001 /* PushNotifications.swift */,
@@ -415,6 +421,8 @@
 				7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */,
 				CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */,
 				C0A7AC7200000000000000A1 /* WhoWasThereContacts.swift in Sources */,
+				C0A7AC7400000000000000A1 /* WhoWasTherePeople.swift in Sources */,
+				C0A7AC7600000000000000A1 /* PendingNightTags.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
 				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
 				CDAA00010000000000000003 /* NightRecapView.swift in Sources */,

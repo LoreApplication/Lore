@@ -21,6 +21,10 @@ final class AuthModel: ObservableObject {
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
     /// partway). LoginView shows it on the sign-up form, once.
     @Published var signUpNotice: String? = nil
+    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed.
+    @Published var claimedNightNotice: String? = nil
+    /// True while `claimPendingNight` runs, so it runs once at a time.
+    private var claimingNight = false
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
@@ -42,8 +46,29 @@ final class AuthModel: ObservableObject {
             // Asks for location if the phone hasn't been asked, and starts visit detection when
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
+            // A night someone added them to before they joined (the link's claim token).
+            Task { await self.claimPendingNight() }
             return nil
         } catch { return authFailureMessage(error, fallback: "Couldn't create your account. Try again.") }
+    }
+
+    /// Claims the night an invite link brought (`PendingClaimStore`), once someone is signed in.
+    /// A claimed night shows "You were added to …". If the server can't be asked yet (offline,
+    /// or `claim_pending_night_tag` isn't deployed), the token is kept for the next launch or
+    /// sign-in, and nothing is shown.
+    @MainActor
+    func claimPendingNight(store: PendingClaimStore = PendingClaimStore(),
+                           claim: NightClaimRunner.Claim? = nil) async {
+        guard isLoggedIn, !claimingNight else { return }
+        claimingNight = true
+        defer { claimingNight = false }
+        let result: NightClaimRunner.Outcome
+        if let claim {
+            result = await NightClaimRunner.run(store: store, claim: claim)
+        } else {
+            result = await NightClaimRunner.run(store: store)
+        }
+        if case .claimed(let notice) = result { claimedNightNotice = notice }
     }
 
     @MainActor
@@ -57,6 +82,7 @@ final class AuthModel: ObservableObject {
             // Asks for location if the phone hasn't been asked, and starts visit detection when
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
+            Task { await self.claimPendingNight() }
             return nil
         } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
     }
@@ -171,7 +197,10 @@ final class AuthModel: ObservableObject {
               isLoggedIn, SupabaseAPI.shared.userId == uid,
               let token = SupabaseAPI.shared.accessToken else { return }
         signUpNotice = unfinishedSignUpNotice
+        // Finishing the sign-up should still get them the night their invite link brought.
+        let claimToken = PendingClaimStore().current()
         logOut()
+        if let claimToken { PendingClaimStore().save(claimToken) }
         await SupabaseAPI.shared.revokeSession(token)
     }
 
@@ -208,6 +237,9 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // An invite link's unclaimed night: it was for whoever opened the link, not the next
+        // person to sign in here.
+        PendingClaimStore().clear()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.

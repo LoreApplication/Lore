@@ -1,4 +1,7 @@
 import SwiftUI
+import UIKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import LoreCore
 
 // MARK: - Card data
@@ -10,7 +13,9 @@ struct ShareCardData {
     let person: String
     let score: Double?
     let dateLabel: String
-    let venues: [(name: String, category: Category)]
+    /// The night's stops in timeline order. `timeMinutes` is the stop's time on the night, nil
+    /// when it was logged without one (the card then shows the name alone).
+    let venues: [(name: String, category: Category, timeMinutes: Int?)]
     let photoURLs: [String]
     /// The stop each photo in `photoURLs` was taken at, as an index into `venues`. Night-level
     /// photos (and every photo while `night_photos.stop_id` is missing) aren't in here.
@@ -21,22 +26,47 @@ struct ShareCardData {
     /// as they are instead of downloading them: the reveal's photos were just picked and may
     /// still be uploading (BB-40).
     var localImages: [String: UIImage] = [:]
+    /// The night's stored date ("yyyy-MM-dd"), for the weekday line and the main photo's date
+    /// stamp. Empty when unknown: the card then shows `dateLabel` and no stamp.
+    var nightDate: String = ""
+
+    /// The stops as the route and the receipt see them.
+    var stops: [ShareCardStop] { venues.map { ShareCardStop(name: $0.name, timeMinutes: $0.timeMinutes) } }
+    /// The number, or the band label while scores are locked.
+    var scoreDisplay: ShareCardScore { ShareCardScore(score: score, bandLabel: bandLabel) }
+    /// "Sun, Dec 6, 2026", or `dateLabel` when the stored date isn't known.
+    var dayLine: String { formatShareCardDay(nightDate) ?? dateLabel }
 }
 
-enum CardTheme: String, CaseIterable, Identifiable {
-    case light = "Light"
-    case dark  = "Dark"
-    var id: String { rawValue }
+// MARK: - Fixed inks
 
-    var bg: Color { self == .light ? Color(hex: "FCF8F5") : Color(hex: "211A1E") }
-    var ink: Color { self == .light ? Color(hex: "1C151A") : .white }
-    var muted: Color { self == .light ? Color(hex: "8A7C82") : Color(hex: "C4B8BE") }
-    var accent: Color { Color(hex: "C2185B") }
-    var chipBg: Color { self == .light ? Color(hex: "ECE4DC") : Color.white.opacity(0.10) }
-    /// Color of the torn-paper frame around each photo.
-    var frame: Color { self == .light ? .white : Color(hex: "F3EEE9") }
-    /// Color of the little name label strip.
-    var label: Color { self == .light ? Color(hex: "FFF8E7") : Color(hex: "FBF3E2") }
+/// The share card's own palette. The card is an exported image, so it never follows the phone's
+/// light or dark mode: these are Lore's colours (Theme's light and dark values) fixed in place.
+enum CardInk {
+    /// Theme.background (dark): the card with no photos.
+    static let night = Color(hex: "12100E")
+    /// Theme.text (dark): wordmark, title, route.
+    static let cream = Color(hex: "F3EEE6")
+    /// Theme.textSecondary (dark): the date line, "The route".
+    static let creamMuted = Color(hex: "A69C92")
+    /// Theme.accent (dark): "with Sam", route times and arrows, sparkles.
+    static let roseLight = Color(hex: "F2A8B4")
+    /// Theme.accent (light): the score ticket, the receipt's score.
+    static let rose = Color(hex: "C23B56")
+    /// Theme.onAccent (light): words on the ticket.
+    static let onRose = Color(hex: "FFF8F6")
+    /// Theme.surface (light): polaroid and receipt paper.
+    static let paper = Color(hex: "FBF8F4")
+    /// Theme.text (light): words on paper.
+    static let ink = Color(hex: "1A1614")
+    /// Theme.textSecondary (light): times on paper.
+    static let inkMuted = Color(hex: "6F675F")
+    /// Theme.fieldBorder (light): the receipt's dashed rules.
+    static let rule = Color(hex: "8F8882")
+    /// The orange of a film camera's date stamp.
+    static let stamp = Color(hex: "FFA24A")
+    /// The near-black of the vignette and scrims (rgb 10,6,5).
+    static let shade = Color(red: 10 / 255, green: 6 / 255, blue: 5 / 255)
 }
 
 // MARK: - Maps link
@@ -49,40 +79,8 @@ func mapsURL(_ name: String) -> URL {
         ?? URL(string: "https://maps.google.com")!
 }
 
-// MARK: - Torn paper shape
-
-/// A rectangle whose edges are jagged, like a torn piece of paper. The jitter is
-/// deterministic per `seed`, so the same tile tears the same way every render.
-struct TornRect: Shape {
-    var seed: Int
-    var jitter: CGFloat = 4
-    var step: CGFloat = 14
-
-    func path(in rect: CGRect) -> Path {
-        var rng = SeededRNG(seed: UInt64(bitPattern: Int64(seed &* 2_654_435_761)) | 1)
-        func j() -> CGFloat { CGFloat(rng.nextUnit() * 2 - 1) * jitter }
-
-        var pts: [CGPoint] = []
-        var x = rect.minX
-        while x < rect.maxX { pts.append(CGPoint(x: x, y: rect.minY + j())); x += step }
-        var y = rect.minY
-        while y < rect.maxY { pts.append(CGPoint(x: rect.maxX + j(), y: y)); y += step }
-        x = rect.maxX
-        while x > rect.minX { pts.append(CGPoint(x: x, y: rect.maxY + j())); x -= step }
-        y = rect.maxY
-        while y > rect.minY { pts.append(CGPoint(x: rect.minX + j(), y: y)); y -= step }
-
-        var p = Path()
-        if let first = pts.first {
-            p.move(to: first)
-            for pt in pts.dropFirst() { p.addLine(to: pt) }
-            p.closeSubpath()
-        }
-        return p
-    }
-}
-
-/// Tiny deterministic PRNG (xorshift64) so torn edges are stable across renders.
+/// Tiny deterministic PRNG (xorshift64), so the tape's torn edges and the grain are the same on
+/// every render.
 struct SeededRNG {
     private var state: UInt64
     init(seed: UInt64) { state = seed == 0 ? 0x9E3779B97F4A7C15 : seed }
@@ -96,169 +94,591 @@ struct SeededRNG {
     mutating func nextUnit() -> Double { Double(next() >> 11) * (1.0 / 9_007_199_254_740_992.0) }
 }
 
-// MARK: - A single torn photo with its name label
+// MARK: - The photo background
 
-private struct TornPhoto: View {
-    let image: UIImage?
-    let name: String
-    let category: Category
-    let theme: CardTheme
-    let seed: Int
-    let size: CGSize
-    /// The collage draws every photo first and then every label in a second pass, so a photo
-    /// never covers the caption of the photo under it. `.photo` is the paper and picture only,
-    /// `.label` is the name strip only (same frame, so it lands in the same place).
-    var part: Part = .both
+/// The card's background when it has photos: the main photo, blurred, darkened until the title
+/// clears 7:1 (`NightBackdropMath`), and a little more saturated. Made once per main photo by the
+/// editor and handed to `ShareCardView`, so nothing is blurred while the card renders.
+enum NightBackdrop {
+    /// The mockups draw the photo 160 px past each edge of the 1080x1920 card (1400x2240), then
+    /// blur it 70 px. Here that canvas is drawn at 1/7 scale: 200x320, a 10 px blur, and the card's
+    /// part is the middle 154x274.
+    static let canvas = CGSize(width: 200, height: 320)
+    static let cardRect = CGRect(x: 23, y: 23, width: 154, height: 274)
+    static let blurRadius: Float = 10
+    static let saturation: Float = 1.25
 
-    enum Part: Hashable { case both, photo, label }
+    /// Filters run on gamma-encoded sRGB, like the CSS filters the mockups used, so the
+    /// brightness factor scales the same numbers the contrast rule measured.
+    private static let context: CIContext = {
+        let srgb = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        return CIContext(options: [.workingColorSpace: srgb, .outputColorSpace: srgb])
+    }()
 
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            if part != .label { photoLayer }
-            if part != .photo { labelLayer }
+    /// The background for `photo`, at the canvas's small size (the card stretches it; it is all
+    /// blur). nil if Core Image can't draw it.
+    static func make(from photo: UIImage) -> UIImage? {
+        guard photo.size.width > 0, photo.size.height > 0 else { return nil }
+        // 1. Down to the small canvas, filling it (UIImage.draw applies the photo's orientation).
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let small = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
+            let s = max(canvas.width / photo.size.width, canvas.height / photo.size.height)
+            let w = photo.size.width * s, h = photo.size.height * s
+            photo.draw(in: CGRect(x: (canvas.width - w) / 2, y: (canvas.height - h) / 2, width: w, height: h))
         }
-        .frame(width: size.width, height: size.height)
+        guard let smallCG = small.cgImage else { return nil }
+
+        // 2. Blur (edges clamped, so they don't fade to clear) and saturate; keep the card's part.
+        let input = CIImage(cgImage: smallCG)
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = input.clampedToExtent()
+        blur.radius = blurRadius
+        let color = CIFilter.colorControls()
+        color.inputImage = blur.outputImage
+        color.saturation = saturation
+        color.brightness = 0
+        color.contrast = 1
+        guard let blurred = color.outputImage,
+              let blurredCG = context.createCGImage(blurred, from: cardRect) else { return nil }
+
+        // 3. Darken by the contrast rule's factor. CIColorControls' brightness adds to every
+        // channel, which would flatten the shadows; the rule (and CSS brightness()) multiplies.
+        let k = NightBackdropMath.brightnessFactor(for: pixels(of: blurredCG))
+        let matrix = CIFilter.colorMatrix()
+        matrix.inputImage = CIImage(cgImage: blurredCG)
+        matrix.rVector = CIVector(x: CGFloat(k), y: 0, z: 0, w: 0)
+        matrix.gVector = CIVector(x: 0, y: CGFloat(k), z: 0, w: 0)
+        matrix.bVector = CIVector(x: 0, y: 0, z: CGFloat(k), w: 0)
+        matrix.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+        matrix.biasVector = CIVector(x: 0, y: 0, z: 0, w: 0)
+        let extent = CGRect(x: 0, y: 0, width: blurredCG.width, height: blurredCG.height)
+        guard let dark = matrix.outputImage,
+              let darkCG = context.createCGImage(dark, from: extent) else { return nil }
+        return UIImage(cgImage: darkCG)
     }
 
-    @ViewBuilder
-    private var photoLayer: some View {
-        ZStack(alignment: .bottomLeading) {
-            // White torn paper backing + shadow
-            TornRect(seed: seed)
-                .fill(theme.frame)
-                .shadow(color: .black.opacity(0.22), radius: 9, x: 0, y: 5)
-
-            // The photo, inset inside the paper
-            Group {
-                if let img = image {
-                    Image(uiImage: img).resizable().scaledToFill()
-                } else {
-                    // No photo picked: an empty slot, not a stand-in photo. The paper is light in
-                    // both themes, so the slot uses the light theme's colors.
-                    ZStack {
-                        CardTheme.light.chipBg
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(CardTheme.light.muted.opacity(0.55),
-                                          style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                            .padding(8)
-                        VStack(spacing: 8) {
-                            Image(systemName: "photo.on.rectangle.angled")
-                                .font(.system(size: 28))
-                            Text("No photos picked")
-                                .font(.system(size: 13, weight: .semibold, design: .serif))
-                        }
-                        .foregroundColor(CardTheme.light.muted)
-                    }
+    /// Every `step`th pixel of `image` in sRGB, for the contrast rule.
+    static func pixels(of image: CGImage, step: Int = 2) -> [CardRGB] {
+        let w = image.width, h = image.height
+        guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        var out: [CardRGB] = []
+        bytes.withUnsafeMutableBytes { buffer in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            out.reserveCapacity((w / step + 1) * (h / step + 1))
+            for y in stride(from: 0, to: h, by: step) {
+                for x in stride(from: 0, to: w, by: step) {
+                    let i = (y * w + x) * 4
+                    out.append(CardRGB(r: Double(buffer[i]) / 255, g: Double(buffer[i + 1]) / 255,
+                                       b: Double(buffer[i + 2]) / 255))
                 }
             }
-            .frame(width: size.width - 24, height: size.height - 24)
-            .clipped()
-            .padding(12)
         }
-        .frame(width: size.width, height: size.height)
-    }
-
-    // Name label (its own little torn strip) — a Maps link
-    @ViewBuilder
-    private var labelLayer: some View {
-        ZStack(alignment: .bottomLeading) {
-            Color.clear
-            Link(destination: mapsURL(name)) {
-                HStack(spacing: 4) {
-                    Image(systemName: category.icon).font(.system(size: 9.5, weight: .bold))
-                    Text(name)
-                        .font(.system(size: 12.5, weight: .bold, design: .serif))
-                        .lineLimit(1)
-                }
-                .foregroundColor(Color(hex: "1C151A"))
-                .padding(.horizontal, 9).padding(.vertical, 5)
-                .background(TornRect(seed: seed &+ 7, jitter: 2.2, step: 8).fill(theme.label))
-                .shadow(color: .black.opacity(0.14), radius: 3, x: 0, y: 2)
-            }
-            .offset(x: 8, y: 10)
-        }
-        .frame(width: size.width, height: size.height)
+        return out
     }
 }
 
-/// Where each torn photo sits (center position within the collage box + rotation).
-private struct Placement { let x: CGFloat; let y: CGFloat; let rot: Double; let w: CGFloat; let h: CGFloat }
+/// Film grain over the whole card: a small tile of noise, made once.
+enum CardGrain {
+    static let image: UIImage = {
+        let side = 128
+        var rng = SeededRNG(seed: 0x5EED_C0FFEE)
+        var bytes = [UInt8](repeating: 0, count: side * side)
+        for i in bytes.indices {
+            // About normal around mid-grey (sum of four uniforms), sd about 40 like the mockups' grain.
+            let u = (0..<4).reduce(0.0) { sum, _ in sum + rng.nextUnit() } - 2
+            bytes[i] = UInt8(max(0, min(255, 128 + u * 69)))
+        }
+        let space = CGColorSpaceCreateDeviceGray()
+        let made: CGImage? = bytes.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                      bytesPerRow: side, space: space, bitmapInfo: CGImageAlphaInfo.none.rawValue)?.makeImage()
+        }
+        // Scale 3: one noise pixel per pixel of the 3x export.
+        return made.map { UIImage(cgImage: $0, scale: 3, orientation: .up) } ?? UIImage()
+    }()
+}
 
-// MARK: - The rendered card (9:16 for Stories, rendered at 3x)
+// MARK: - Shapes
 
-struct ShareCardView: View {
-    let data: ShareCardData
-    let theme: CardTheme
-    /// Pre-fetched images (so the renderer is synchronous): night photos keyed by URL, photos
-    /// from the library by a local key.
-    let images: [String: UIImage]
-    /// The photos picked for the card, in collage order, as keys into `images`. nil puts the
-    /// loaded `data.photoURLs` on the card in their own order, as before photos could be picked.
-    var picked: [String]? = nil
+/// The four-point sparkle from the mockups (a 40x40 path).
+struct SparkShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x / 40 * rect.width, y: rect.minY + y / 40 * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(20, 2))
+        path.addCurve(to: p(38, 20), control1: p(21, 14), control2: p(26, 19))
+        path.addCurve(to: p(20, 38), control1: p(26, 21), control2: p(21, 26))
+        path.addCurve(to: p(2, 20), control1: p(19, 26), control2: p(14, 21))
+        path.addCurve(to: p(20, 2), control1: p(14, 19), control2: p(19, 14))
+        path.closeSubpath()
+        return path
+    }
+}
 
-    /// Each layout has four torn frames, so the card holds at most this many photos.
-    static let maxPhotos = CardLayout.maxPhotos
+/// A strip of tape: straight top and bottom, torn left and right ends.
+struct TapeShape: Shape {
+    var seed: UInt64
 
-    // Collage box size inside the card padding.
-    private let box = CGSize(width: 304, height: 404)
+    func path(in rect: CGRect) -> Path {
+        var rng = SeededRNG(seed: seed &* 2_654_435_761 | 1)
+        let n = 7
+        let depth = rect.width * 0.07
+        var path = Path()
+        for i in 0...n {
+            let pt = CGPoint(x: rect.minX + CGFloat(rng.nextUnit()) * depth,
+                             y: rect.minY + rect.height * CGFloat(i) / CGFloat(n))
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        for i in stride(from: n, through: 0, by: -1) {
+            path.addLine(to: CGPoint(x: rect.maxX - CGFloat(rng.nextUnit()) * depth,
+                                     y: rect.minY + rect.height * CGFloat(i) / CGFloat(n)))
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The score ticket: rounded, with a half-circle notch out of each side at the perforation.
+struct TicketShape: Shape {
+    var notchY: CGFloat
+    var notchRadius: CGFloat
+    var cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let body = RoundedRectangle(cornerRadius: cornerRadius).path(in: rect)
+        let d = notchRadius * 2
+        let left = Path(ellipseIn: CGRect(x: rect.minX - notchRadius, y: rect.minY + notchY - notchRadius,
+                                          width: d, height: d))
+        let right = Path(ellipseIn: CGRect(x: rect.maxX - notchRadius, y: rect.minY + notchY - notchRadius,
+                                           width: d, height: d))
+        return body.subtracting(left).subtracting(right)
+    }
+}
+
+/// Receipt paper: square at the top, a torn zigzag along the bottom.
+struct ReceiptShape: Shape {
+    var tooth: CGFloat = 6.5
+    var depth: CGFloat = 5
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - depth))
+        let teeth = max(1, Int((rect.width / tooth).rounded()))
+        for j in 1...teeth {
+            let x = rect.maxX - rect.width * CGFloat(j) / CGFloat(teeth)
+            path.addLine(to: CGPoint(x: x, y: j % 2 == 1 ? rect.maxY : rect.maxY - depth))
+        }
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - depth))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// A quick pen circle around the receipt's score (the mockup's 150x96 stroke, scaled to fit).
+struct ScribbleCircle: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x / 150 * rect.width, y: rect.minY + y / 96 * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(80, 10))
+        path.addCurve(to: p(136, 60), control1: p(130, 8), control2: p(146, 40))
+        path.addCurve(to: p(28, 80), control1: p(124, 84), control2: p(60, 92))
+        path.addCurve(to: p(26, 24), control1: p(4, 70), control2: p(4, 40))
+        path.addCurve(to: p(120, 16), control1: p(46, 10), control2: p(90, 4))
+        return path
+    }
+}
+
+// MARK: - Pieces
+
+/// Mockup pixels (the 1080x1920 export) in card points.
+private func px(_ v: CGFloat) -> CGFloat { v / 3 }
+
+/// A piece of tape, in mockup pixels relative to whatever it's stuck to.
+private struct TapeSpec {
+    let x: CGFloat, y: CGFloat, width: CGFloat, rotation: Double
+    var rose = false
+}
+
+private struct Tape: View {
+    let spec: TapeSpec
+    let seed: UInt64
+
+    var body: some View {
+        TapeShape(seed: seed)
+            .fill(spec.rose ? CardInk.rose.opacity(0.45) : CardInk.paper.opacity(0.62))
+            .shadow(color: .black.opacity(0.15), radius: 0.67, y: 0.33)
+            .frame(width: px(spec.width), height: px(50))
+            .rotationEffect(.degrees(spec.rotation))
+            .offset(x: px(spec.x), y: px(spec.y))
+    }
+}
+
+/// Where a polaroid sits, in mockup pixels: its top-left corner, the photo's size, its tilt, and
+/// the caption's type size.
+private struct PolaroidSpec {
+    let x: CGFloat, y: CGFloat
+    let photoWidth: CGFloat, photoHeight: CGFloat
+    let rotation: Double
+    let caption: CGFloat
+    var tapes: [TapeSpec] = []
+
+    /// The paper below the photo (the mockup's `cap * 1.9`).
+    var bottom: CGFloat { (caption * 1.9).rounded(.down) }
+    var size: CGSize { CGSize(width: px(photoWidth + 40), height: px(photoHeight + 20 + bottom)) }
+}
+
+/// A photo on polaroid paper with its stop under it, tape, and a shadow.
+private struct Polaroid: View {
+    let spec: PolaroidSpec
+    let image: UIImage
+    let name: String
+    var time: String? = nil
+    var stamp: String? = nil
+    let seed: UInt64
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.bottom, 14)
-
-            collage
-                .frame(width: box.width, height: box.height)
-
-            Spacer(minLength: 10)
-
-            wordmark
-        }
-        .padding(28)
-        .frame(width: 360, height: 640)
-        .background(theme.bg)
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(data.dateLabel.uppercased())
-                    .font(.system(size: 12, weight: .bold))
-                    .tracking(1.6)
-                    .foregroundColor(theme.accent)
-                Text(data.title)
-                    .font(.system(size: 28, weight: .bold, design: .serif))
-                    .foregroundColor(theme.ink)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let line = withLine(data.person) {
-                    Text(line)
-                        .font(.system(size: 14))
-                        .foregroundColor(theme.muted)
+            photo
+            HStack(alignment: .firstTextBaseline, spacing: px(10)) {
+                Text(name)
+                    .font(.system(size: px(spec.caption), weight: .medium, design: .serif)).italic()
+                    .foregroundColor(CardInk.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 0)
+                if let time {
+                    Text(time)
+                        .font(.system(size: px(spec.caption * 0.5), weight: .medium))
+                        .monospacedDigit()
+                        .foregroundColor(CardInk.inkMuted)
+                        .fixedSize()
                 }
             }
-            Spacer(minLength: 8)
-            if let s = data.score {
-                Text(String(format: "%.1f", s))
-                    .font(.system(size: 42, weight: .bold, design: .serif))
-                    .foregroundColor(theme.accent)
-            } else if let label = data.bandLabel {
-                Text(label)
-                    .font(.system(size: 16, weight: .semibold, design: .serif))
-                    .foregroundColor(theme.accent)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 88, alignment: .trailing)
+            .padding(.top, px(12)).padding(.leading, px(6)).padding(.trailing, px(4))
+            Spacer(minLength: 0)
+        }
+        .padding([.top, .horizontal], px(20))
+        .frame(width: spec.size.width, height: spec.size.height, alignment: .topLeading)
+        .background(
+            Rectangle().fill(CardInk.paper)
+                .shadow(color: .black.opacity(0.35), radius: 1, y: px(2))
+                .shadow(color: .black.opacity(0.55), radius: px(22), y: px(26))
+        )
+        .overlay(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(spec.tapes.enumerated()), id: \.offset) { i, tape in
+                    Tape(spec: tape, seed: seed &+ UInt64(i) &* 31)
+                }
             }
+        }
+        .rotationEffect(.degrees(spec.rotation))
+        .offset(x: px(spec.x), y: px(spec.y))
+    }
+
+    private var photo: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: px(spec.photoWidth), height: px(spec.photoHeight))
+            .clipped()
+            .contrast(1.06)
+            .saturation(1.08)
+            // A warm flash glow, then the lens' darker corners.
+            .overlay(
+                EllipticalGradient(colors: [Color(red: 1, green: 247 / 255, blue: 232 / 255).opacity(0.42), .clear],
+                                   center: UnitPoint(x: 0.48, y: 0.4), startRadiusFraction: 0,
+                                   endRadiusFraction: 0.45)
+                    .blendMode(.screen)
+            )
+            .overlay(
+                EllipticalGradient(stops: [.init(color: .clear, location: 0.5),
+                                           .init(color: .black.opacity(0.5), location: 1)],
+                                   center: .center, startRadiusFraction: 0, endRadiusFraction: 0.72)
+            )
+            .overlay(alignment: .bottomTrailing) {
+                if let stamp {
+                    Text(stamp)
+                        .font(.system(size: px(24), weight: .semibold))
+                        .monospacedDigit()
+                        .tracking(px(24) * 0.06)
+                        .foregroundColor(CardInk.stamp)
+                        .shadow(color: Color(red: 1, green: 120 / 255, blue: 30 / 255).opacity(0.95), radius: px(6))
+                        .shadow(color: Color(red: 1, green: 90 / 255, blue: 20 / 255).opacity(0.6), radius: px(14))
+                        .padding(.trailing, px(16)).padding(.bottom, px(12))
+                }
+            }
+    }
+}
+
+private struct Sparkle: View {
+    let x: CGFloat, y: CGFloat, size: CGFloat
+
+    var body: some View {
+        SparkShape()
+            .fill(CardInk.roseLight)
+            .frame(width: px(size), height: px(size))
+            .offset(x: px(x), y: px(y))
+    }
+}
+
+/// "Night score / 9.4 / out of 10 / Admit two", on a rose ticket with notches and a perforation.
+/// While scores are locked the band label takes the number's place, with no "out of 10".
+private struct ScoreTicket: View {
+    let score: ShareCardScore
+    let dateLabel: String
+
+    let size = CGSize(width: px(270), height: px(420))
+    let perforation = px(300)
+
+    var body: some View {
+        let shape = TicketShape(notchY: perforation, notchRadius: px(20), cornerRadius: px(10))
+        ZStack(alignment: .top) {
+            shape.fill(CardInk.rose)
+                .shadow(color: .black.opacity(0.6), radius: px(26), y: px(18))
+                .shadow(color: .black.opacity(0.4), radius: px(2), y: px(2))
+            shape.fill(LinearGradient(colors: [.white.opacity(0.10), .black.opacity(0.12)],
+                                      startPoint: UnitPoint(x: 0.33, y: 0), endPoint: UnitPoint(x: 0.67, y: 1)))
+            Text("Night score")
+                .font(.system(size: px(24), weight: .semibold))
+                .opacity(0.9)
+                .padding(.top, px(36))
+            scoreText
+            Path { p in
+                p.move(to: CGPoint(x: px(26), y: perforation))
+                p.addLine(to: CGPoint(x: size.width - px(26), y: perforation))
+            }
+            .stroke(CardInk.onRose.opacity(0.55),
+                    style: StrokeStyle(lineWidth: px(4), lineCap: .round, dash: [0, px(9)]))
+            VStack(spacing: px(4)) {
+                Text("Admit two").font(.system(size: px(22), weight: .semibold))
+                Text(dateLabel).font(.system(size: px(22), weight: .medium)).opacity(0.75)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.top, px(326))
+            .padding(.horizontal, px(14))
+        }
+        .foregroundColor(CardInk.onRose)
+        .frame(width: size.width, height: size.height)
+    }
+
+    @ViewBuilder
+    private var scoreText: some View {
+        if score.showsOutOfTen {
+            Text(score.text)
+                .font(.system(size: px(146), weight: .semibold, design: .serif))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: size.width - px(24), height: px(150))
+                .padding(.top, px(76))
+            Text("out of 10")
+                .font(.system(size: px(26), weight: .medium))
+                .opacity(0.9)
+                .padding(.top, px(236))
+        } else {
+            Text(score.text)
+                .font(.system(size: px(64), weight: .semibold, design: .serif))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.5)
+                .frame(width: size.width - px(36), height: px(190))
+                .padding(.top, px(80))
+        }
+    }
+}
+
+/// The card with no photos: a paper receipt of the night.
+private struct NightReceipt: View {
+    let receipt: ShareReceipt
+    let dayLine: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Lore")
+                .font(.system(size: px(56), weight: .semibold, design: .serif))
+                .frame(maxWidth: .infinity)
+            Text("Night receipt · \(dayLine)")
+                .font(.system(size: px(24), weight: .medium))
+                .foregroundColor(CardInk.inkMuted)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(.top, px(10))
+            rule.padding(.top, px(26)).padding(.bottom, px(10))
+            ForEach(Array(receipt.rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(row.time ?? "")
+                        .foregroundColor(CardInk.inkMuted)
+                        .frame(width: px(170), alignment: .leading)
+                    Text(row.name).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, px(7))
+            }
+            if let more = receipt.moreLabel {
+                Text(more).foregroundColor(CardInk.inkMuted).padding(.vertical, px(7))
+            }
+            rule.padding(.top, px(12)).padding(.bottom, px(14))
+            line("Stops", "\(receipt.stopCount)")
+            if let with = receipt.with {
+                line("With", with).padding(.top, px(14))
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Night score").font(.system(size: px(40), weight: .semibold, design: .serif))
+                Spacer(minLength: px(20))
+                Text(receipt.score.text)
+                    .font(.system(size: px(receipt.score.showsOutOfTen ? 52 : 36), weight: .semibold, design: .serif))
+                    .foregroundColor(CardInk.rose)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .overlay(
+                        ScribbleCircle()
+                            .stroke(CardInk.rose, style: StrokeStyle(lineWidth: px(4), lineCap: .round))
+                            .padding(.horizontal, -px(34)).padding(.vertical, -px(16))
+                    )
+                    .padding(.trailing, px(12))
+            }
+            .padding(.top, px(22))
+            Text(ShareReceipt.thanks)
+                .font(.system(size: px(22), weight: .medium))
+                .foregroundColor(CardInk.inkMuted)
+                .frame(maxWidth: .infinity)
+                .padding(.top, px(34))
+        }
+        .font(.system(size: px(30), weight: .medium))
+        .monospacedDigit()
+        .foregroundColor(CardInk.ink)
+        .padding(.top, px(52)).padding(.horizontal, px(54)).padding(.bottom, px(90))
+        .frame(width: px(780))
+        .background(
+            ReceiptShape()
+                .fill(CardInk.paper)
+                .shadow(color: .black.opacity(0.6), radius: px(18), y: px(26))
+        )
+        .overlay(alignment: .topLeading) {
+            Tape(spec: TapeSpec(x: 300, y: -30, width: 190, rotation: -2), seed: 41)
         }
     }
 
-    // MARK: Collage
+    private var rule: some View {
+        Path { p in
+            p.move(to: .zero)
+            p.addLine(to: CGPoint(x: px(672), y: 0))
+        }
+        .stroke(CardInk.rule, style: StrokeStyle(lineWidth: px(3), dash: [px(9), px(6)]))
+        .frame(height: px(3))
+    }
 
-    /// The photos on the card in collage order (at most `maxPhotos`), each with its stop when
+    private func line(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+            Spacer(minLength: px(20))
+            Text(value).lineLimit(1)
+        }
+    }
+}
+
+/// "The route": each stop with its time, arrows between, wrapping between stops.
+private struct RouteTrail: View {
+    let route: ShareRoute
+
+    var body: some View {
+        WrapHStack(spacing: px(12)) {
+            ForEach(Array(route.items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if let time = item.time {
+                        Text(time)
+                            .font(.system(size: px(26), weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundColor(CardInk.roseLight)
+                            .baselineOffset(px(4))
+                            .padding(.trailing, px(10))
+                            .fixedSize()
+                    }
+                    Text(item.name)
+                        .font(.system(size: px(46), weight: .medium, design: .serif)).italic()
+                        .foregroundColor(CardInk.cream)
+                        .lineLimit(1)
+                    if item.arrowAfter {
+                        Text("→")
+                            .font(.system(size: px(40), weight: .regular))
+                            .foregroundColor(CardInk.roseLight)
+                            .padding(.leading, px(12))
+                            .fixedSize()
+                    }
+                }
+            }
+            if let more = route.moreLabel {
+                Text(more)
+                    .font(.system(size: px(46), weight: .medium, design: .serif)).italic()
+                    .foregroundColor(CardInk.creamMuted)
+                    .fixedSize()
+            }
+        }
+    }
+}
+
+// MARK: - The rendered card (9:16 for Stories, rendered at 3x)
+
+/// Night mode (direction A, Dec 2026): a dark card whose background comes from the main photo,
+/// the main photo as a big polaroid with the others around it, the score on a rose ticket, and
+/// the route along the bottom. With no photos it shows a paper receipt of the night.
+struct ShareCardView: View {
+    let data: ShareCardData
+    /// Pre-fetched images (so the renderer is synchronous): night photos keyed by URL, photos
+    /// from the library by a local key.
+    let images: [String: UIImage]
+    /// The photos picked for the card, main photo first, as keys into `images`. nil puts the
+    /// loaded `data.photoURLs` on the card in their own order.
+    var picked: [String]? = nil
+    /// The main photo's background from `NightBackdrop.make`, made once per main photo by the
+    /// caller. nil leaves the plain night colour behind the photos.
+    var backdrop: UIImage? = nil
+
+    /// The most photos a card holds.
+    static let maxPhotos = CardLayout.maxPhotos
+    /// The card in points; the export renders it at 3x (1080x1920).
+    static let size = CGSize(width: 360, height: 640)
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            background
+            photosOrReceipt
+            header
+            ScoreTicket(score: data.scoreDisplay, dateLabel: data.dateLabel)
+                .rotationEffect(.degrees(6))
+                .offset(x: px(772), y: px(250))
+            Sparkle(x: 1000, y: 210, size: 40)
+            footer
+            Image(uiImage: CardGrain.image)
+                .resizable(resizingMode: .tile)
+                .frame(width: Self.size.width, height: Self.size.height)
+                .blendMode(.overlay)
+                .opacity(0.32)
+                .allowsHitTesting(false)
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .clipped()
+    }
+
+    /// The layout for the photos on the card.
+    var layout: CardLayout { CardLayout.forPhotoCount(shown.count) }
+
+    // MARK: Photos
+
+    /// The photos on the card, main photo first (at most `maxPhotos`), each with its stop when
     /// known. A key whose image isn't loaded is skipped.
-    private var shown: [(image: UIImage, stop: Int?)] {
+    var shown: [(image: UIImage, stop: Int?)] {
         let keys = picked ?? data.photoURLs
         var out: [(image: UIImage, stop: Int?)] = []
         for key in keys where out.count < Self.maxPhotos {
@@ -267,129 +687,217 @@ struct ShareCardView: View {
         return out
     }
 
-    /// The stop named on frame `i`: the photo's own stop when it has one, otherwise the stop at
-    /// that position (the card's original rule).
-    private func frameVenue(_ i: Int, stop: Int?) -> (name: String, category: Category) {
-        if let stop = stop, data.venues.indices.contains(stop) { return data.venues[stop] }
-        return i < data.venues.count ? data.venues[i] : (name: "Add a stop", category: Category.dinner)
+    /// The stop under photo `i`: the photo's own stop when it has one, otherwise the stop at that
+    /// position. nil when there's no such stop.
+    func captionVenue(_ i: Int, stop: Int?) -> (name: String, category: Category, timeMinutes: Int?)? {
+        if let stop, data.venues.indices.contains(stop) { return data.venues[stop] }
+        return data.venues.indices.contains(i) ? data.venues[i] : nil
     }
 
-    /// The frames for `count` photos, in the layout the card picks for that many
-    /// (`CardLayout.forPhotoCount`).
-    private func placements(_ count: Int) -> [Placement] {
-        let all: [Placement]
-        switch CardLayout.forPhotoCount(count) {
-        case .scatter:
-            all = [
-                Placement(x: 98,  y: 118, rot: -6, w: 168, h: 186),
-                Placement(x: 212, y: 150, rot:  5, w: 160, h: 200),
-                Placement(x: 92,  y: 300, rot: -4, w: 164, h: 182),
-                Placement(x: 216, y: 312, rot:  7, w: 156, h: 176),
-            ]
-        case .stack:
-            all = [
-                Placement(x: 152, y: 150, rot: -8, w: 210, h: 220),
-                Placement(x: 152, y: 200, rot:  2, w: 210, h: 220),
-                Placement(x: 152, y: 250, rot:  9, w: 210, h: 220),
-                Placement(x: 152, y: 300, rot: -3, w: 210, h: 220),
-            ]
-        case .column:
-            all = [
-                Placement(x: 120, y: 92,  rot: -4, w: 190, h: 150),
-                Placement(x: 190, y: 210, rot:  4, w: 190, h: 150),
-                Placement(x: 120, y: 328, rot: -3, w: 190, h: 150),
-                Placement(x: 200, y: 360, rot:  6, w: 150, h: 130),
-            ]
+    /// The polaroids for `layout`, main photo last so it sits on top, and the sparkles around
+    /// them. Positions are the mockups' (build.py, A), in mockup pixels.
+    private static func specs(_ layout: CardLayout) -> (main: PolaroidSpec?, others: [PolaroidSpec],
+                                                         sparkles: [(CGFloat, CGFloat, CGFloat)]) {
+        let plain = false, rose = true
+        switch layout {
+        case .receipt:
+            return (nil, [], [(960, 900, 40)])
+        case .single:
+            return (PolaroidSpec(x: 190, y: 770, photoWidth: 600, photoHeight: 610, rotation: -2.5, caption: 52,
+                                 tapes: [TapeSpec(x: 230, y: -26, width: 180, rotation: -3, rose: plain),
+                                         TapeSpec(x: -36, y: 560, width: 120, rotation: -40, rose: rose)]),
+                    [], [(80, 900, 44)])
+        case .pair:
+            return (PolaroidSpec(x: 70, y: 760, photoWidth: 560, photoHeight: 600, rotation: -3, caption: 50,
+                                 tapes: [TapeSpec(x: 210, y: -26, width: 170, rotation: -3, rose: plain)]),
+                    [PolaroidSpec(x: 726, y: 1000, photoWidth: 270, photoHeight: 280, rotation: 8, caption: 36,
+                                  tapes: [TapeSpec(x: 100, y: -22, width: 110, rotation: 6, rose: rose)])],
+                    [(820, 860, 44)])
+        case .trio:
+            // Not in the mockups: the quad's main photo with one photo each side, the left one
+            // lower so the two don't mirror each other.
+            return (quadMain,
+                    [PolaroidSpec(x: 4, y: 930, photoWidth: 220, photoHeight: 220, rotation: -7, caption: 32,
+                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: -6, rose: plain)]),
+                     PolaroidSpec(x: 812, y: 830, photoWidth: 220, photoHeight: 220, rotation: 7, caption: 32,
+                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: 5, rose: rose)])],
+                    [(880, 1300, 40), (90, 840, 36)])
+        case .quad:
+            return (quadMain,
+                    [PolaroidSpec(x: 4, y: 770, photoWidth: 220, photoHeight: 220, rotation: -8, caption: 32,
+                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: -6, rose: plain)]),
+                     PolaroidSpec(x: 812, y: 830, photoWidth: 220, photoHeight: 220, rotation: 7, caption: 32,
+                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: 5, rose: rose)]),
+                     PolaroidSpec(x: 18, y: 1150, photoWidth: 220, photoHeight: 220, rotation: 5, caption: 32,
+                                  tapes: [TapeSpec(x: -24, y: 30, width: 90, rotation: -45, rose: plain)])],
+                    [(880, 1300, 40)])
         }
-        return Array(all.prefix(max(count, 1)))
     }
+
+    private static let quadMain = PolaroidSpec(
+        x: 284, y: 760, photoWidth: 480, photoHeight: 540, rotation: -2.5, caption: 48,
+        tapes: [TapeSpec(x: 180, y: -26, width: 160, rotation: -3),
+                TapeSpec(x: -34, y: 470, width: 110, rotation: 50, rose: true)])
 
     @ViewBuilder
-    private var collage: some View {
+    private var photosOrReceipt: some View {
         let photos = shown
-        ZStack {
-            // Decorative stickers behind the photos
-            decoration
-
-            if photos.isEmpty {
-                emptyFrame
-            } else {
-                // One frame per photo, in the order picked; a photo is never repeated.
-                // Photos first, then every caption on top, so no photo covers another's caption.
-                ForEach([TornPhoto.Part.photo, .label], id: \.self) { part in
-                    ForEach(Array(placements(photos.count).enumerated()), id: \.offset) { i, p in
-                        let venue = frameVenue(i, stop: photos[i].stop)
-                        TornPhoto(
-                            image: photos[i].image,
-                            name: venue.name,
-                            category: venue.category,
-                            theme: theme,
-                            seed: i * 101 + 17,
-                            size: CGSize(width: p.w, height: p.h),
-                            part: part
-                        )
-                        .rotationEffect(.degrees(p.rot))
-                        .position(x: p.x, y: p.y)
-                    }
+        let specs = Self.specs(layout)
+        if photos.isEmpty {
+            NightReceipt(receipt: ShareReceipt(stops: data.stops, person: data.person, score: data.scoreDisplay),
+                         dayLine: data.dayLine)
+                .rotationEffect(.degrees(-2.5))
+                .offset(x: px(150), y: px(720))
+        } else {
+            // The smaller photos first, so the main one sits on top of them.
+            ForEach(Array(specs.others.enumerated()), id: \.offset) { j, spec in
+                let i = j + 1
+                if i < photos.count {
+                    Polaroid(spec: spec, image: photos[i].image,
+                             name: captionVenue(i, stop: photos[i].stop)?.name ?? "",
+                             seed: UInt64(i * 101 + 17))
                 }
             }
-        }
-        .frame(width: box.width, height: box.height)
-        .clipped()
-    }
-
-    /// Nothing picked: one empty torn frame in the middle (still labeled with the first stop),
-    /// instead of a stand-in photo.
-    private var emptyFrame: some View {
-        let venue = frameVenue(0, stop: nil)
-        return TornPhoto(image: nil, name: venue.name, category: venue.category, theme: theme,
-                         seed: 17, size: CGSize(width: 220, height: 250))
-            .rotationEffect(.degrees(-3))
-            .position(x: box.width / 2, y: box.height / 2 - 6)
-    }
-
-    private var decoration: some View {
-        ZStack {
-            Image(systemName: "heart.fill")
-                .font(.system(size: 30))
-                .foregroundColor(theme.accent.opacity(0.9))
-                .rotationEffect(.degrees(-12))
-                .position(x: box.width - 26, y: 40)
-            Image(systemName: "sparkle")
-                .font(.system(size: 20))
-                .foregroundColor(Color(hex: "C98A2E"))
-                .position(x: 24, y: box.height - 40)
-            Image(systemName: "sparkle")
-                .font(.system(size: 13))
-                .foregroundColor(theme.accent.opacity(0.8))
-                .position(x: box.width - 40, y: box.height - 24)
-        }
-    }
-
-    // MARK: Wordmark (brand lockup)
-
-    private var wordmark: some View {
-        HStack(spacing: 9) {
-            HStack(spacing: 5) {
-                Text("Lore")
-                    .font(.system(size: 22, weight: .heavy, design: .serif))
-                    .italic()
-                    .foregroundColor(.white)
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.92))
+            if let main = specs.main {
+                let venue = captionVenue(0, stop: photos[0].stop)
+                Polaroid(spec: main, image: photos[0].image, name: venue?.name ?? "",
+                         time: venue?.timeMinutes.map(clockLabel),
+                         stamp: shareCardStamp(data.nightDate), seed: 17)
             }
-            .padding(.horizontal, 13).padding(.vertical, 7)
-            .background(theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 11))
-            .rotationEffect(.degrees(-3))
-            .shadow(color: theme.accent.opacity(0.3), radius: 6, y: 3)
-
-            Text("your nights, ranked")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundColor(theme.muted)
-            Spacer()
         }
-        .padding(.leading, 2)
+        ForEach(Array(specs.sparkles.enumerated()), id: \.offset) { _, s in
+            Sparkle(x: s.0, y: s.1, size: s.2)
+        }
+    }
+
+    // MARK: Background
+
+    @ViewBuilder
+    private var background: some View {
+        if shown.isEmpty {
+            // No photo to take colours from: the night colour with rose glows (A-0).
+            ZStack(alignment: .topLeading) {
+                CardInk.night
+                glow(CardInk.rose.opacity(0.22), center: CGPoint(x: 108, y: 154), radii: CGSize(width: 900, height: 700))
+                glow(CardInk.rose.opacity(0.30), center: CGPoint(x: 1080, y: 1344), radii: CGSize(width: 800, height: 900))
+                glow(CardInk.roseLight.opacity(0.10), center: CGPoint(x: 324, y: 1920), radii: CGSize(width: 700, height: 500))
+            }
+            .frame(width: Self.size.width, height: Self.size.height)
+            .clipped()
+        } else {
+            ZStack {
+                CardInk.night
+                if let backdrop {
+                    Image(uiImage: backdrop)
+                        .resizable()
+                        .interpolation(.medium)
+                        .frame(width: Self.size.width, height: Self.size.height)
+                }
+                // Vignette.
+                EllipticalGradient(stops: [.init(color: .clear, location: 0.4),
+                                           .init(color: Color(red: 8 / 255, green: 5 / 255, blue: 4 / 255).opacity(0.65),
+                                                 location: 1)],
+                                   center: UnitPoint(x: 0.5, y: 0.55), startRadiusFraction: 0, endRadiusFraction: 0.5)
+                    .frame(width: Self.size.width * 2.4, height: Self.size.height * 1.8)
+                    .position(x: Self.size.width / 2, y: Self.size.height * 0.55)
+                // Top scrim behind the header, and a lighter one behind the route.
+                LinearGradient(stops: [.init(color: CardInk.shade.opacity(0.55), location: 0),
+                                       .init(color: CardInk.shade.opacity(0.15), location: 0.36),
+                                       .init(color: CardInk.shade.opacity(0), location: 0.6),
+                                       .init(color: CardInk.shade.opacity(0.55), location: 0.88)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .frame(width: Self.size.width, height: Self.size.height)
+            .clipped()
+        }
+    }
+
+    /// A soft elliptical glow, in mockup pixels: colour at the centre fading out by 70% of the radii.
+    private func glow(_ color: Color, center: CGPoint, radii: CGSize) -> some View {
+        EllipticalGradient(stops: [.init(color: color, location: 0), .init(color: color.opacity(0), location: 0.7)],
+                           center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
+            .frame(width: px(radii.width * 2), height: px(radii.height * 2))
+            .position(x: px(center.x), y: px(center.y))
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The wordmark: "Lore" in the display serif, no heart.
+            Text("Lore")
+                .font(.system(size: px(68), weight: .semibold, design: .serif))
+                .foregroundColor(CardInk.cream)
+                .fixedSize()
+            Text(data.dayLine)
+                .font(.system(size: px(28), weight: .medium))
+                .foregroundColor(CardInk.creamMuted)
+                .lineLimit(1)
+                .padding(.top, px(9))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(data.title)
+                .font(.system(size: px(100), weight: .semibold, design: .serif))
+                .tracking(-0.33)
+                .foregroundColor(CardInk.cream)
+                .lineLimit(3)
+                .minimumScaleFactor(0.5)
+                .padding(.top, px(12))
+                .layoutPriority(-1)
+            if let line = withLine(data.person) {
+                Text(line)
+                    .font(.system(size: px(62), weight: .medium, design: .serif)).italic()
+                    .foregroundColor(CardInk.roseLight)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        // Ends above the main photo's tape, so a long title shrinks rather than running into it.
+        .frame(width: px(690), height: px(550), alignment: .topLeading)
+        .offset(x: px(70), y: px(186))
+    }
+
+    // MARK: Footer
+
+    @ViewBuilder
+    private var footer: some View {
+        if shown.isEmpty {
+            if let line = ShareReceipt.footerLine(stopCount: data.stops.count) {
+                Text(line)
+                    .font(.system(size: px(44), weight: .medium, design: .serif)).italic()
+                    .foregroundColor(CardInk.creamMuted)
+                    .lineLimit(1)
+                    .frame(width: px(940))
+                    .offset(x: px(70), y: px(1600))
+            }
+        } else if !ShareRoute(stops: data.stops).isEmpty {
+            VStack(alignment: .leading, spacing: px(6)) {
+                Text("The route")
+                    .font(.system(size: px(24), weight: .semibold))
+                    .foregroundColor(CardInk.creamMuted)
+                // As many stops as fit above the bottom edge; the rest become "+N more".
+                ViewThatFits(in: .vertical) {
+                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 6))
+                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 4))
+                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 3))
+                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 2))
+                }
+            }
+            .frame(width: px(960), height: px(340), alignment: .topLeading)
+            .offset(x: px(70), y: px(1530))
+        }
+    }
+
+    // MARK: Export
+
+    /// The card as a 1080x1920 image (ImageRenderer at scale 3). Pass the main photo's
+    /// `backdrop` already made: nothing is blurred here.
+    @MainActor
+    static func render(data: ShareCardData, images: [String: UIImage], picked: [String]?,
+                       backdrop: UIImage?) -> UIImage? {
+        let renderer = ImageRenderer(content: ShareCardView(data: data, images: images, picked: picked,
+                                                            backdrop: backdrop))
+        renderer.scale = 3
+        return renderer.uiImage
     }
 }

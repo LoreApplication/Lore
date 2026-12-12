@@ -269,7 +269,6 @@ struct NightCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let band = displayBand(bucket: bucket, score: score, scoresVisible: showScore)
         // At accessibility sizes the row stacks (rank, then the title at full width, then the
         // pill), so the title isn't squeezed to one word per line between the rank and the pill.
         let layout = nightCardStacks(at: dynamicTypeSize)
@@ -331,9 +330,7 @@ struct NightCard: View {
                         }
                     }
                 }
-                // While hidden, a night with no bucket (old, unranked) shows "—", not a label.
-                ScorePill(score: (showScore || bucket != nil) ? score : nil,
-                          band: band, hidden: !showScore)
+                ScorePill(ScorePillContent.night(score: score, bucket: bucket, scoresVisible: showScore))
             }
         }
         .padding(Theme.spaceMD)

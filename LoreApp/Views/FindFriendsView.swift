@@ -31,6 +31,10 @@ struct FindFriendsView: View {
     @State private var syncing = false
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>? = nil
+    /// Rows with a follow change on its way, so a second tap can't race the first.
+    @State private var followBusy: Set<String> = []
+    /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
+    @State private var confirmUnfollow: UnfollowPrompt?
     /// Blocked accounts never show here. Unblocking is on Profile, under Blocked users.
     @ObservedObject private var blocks = BlockList.shared
 
@@ -93,6 +97,12 @@ struct FindFriendsView: View {
         .background(Theme.background)
         // This screen is always in a sheet, so it presents profiles itself.
         .friendProfileHost()
+        .unfollowConfirmation($confirmUnfollow) { prompt in
+            runFollow(prompt.userId) {
+                try await SupabaseAPI.shared.unfollow(prompt.userId)
+                return .none
+            }
+        }
         .onAppear {
             canText = MessageComposer.canSendText
             contactState = ContactSync.permissionStatus()
@@ -303,7 +313,7 @@ struct FindFriendsView: View {
                 }
             }
             Spacer()
-            FollowPill(state: state(for: user.id)) { toggleFollow(user) }
+            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id)) { toggleFollow(user) }
             ModerationMenu(target: .user(id: user.id, name: user.username), circled: false)
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
@@ -362,13 +372,12 @@ struct FindFriendsView: View {
                 inviteBusy = nil
             }
             // Signup needs the code, so an invite without one would be a dead end.
-            guard let code = inviteCode else {
-                inviteNote = InviteNote(rowId: rowId, text: "Couldn't load your invite code. Try again.",
-                                        blocking: true)
-                return
+            switch inviteShareAction(code: inviteCode) {
+            case .failed(let text):
+                inviteNote = InviteNote(rowId: rowId, text: text, blocking: true)
+            case .share(let message):
+                inviteDraft = InviteDraft(contact: contact, message: message, viaMessages: canText)
             }
-            inviteDraft = InviteDraft(contact: contact, message: Invite.message(code: code),
-                                      viaMessages: canText)
         }
     }
 
@@ -421,21 +430,46 @@ struct FindFriendsView: View {
     }
 
     /// Follow, unfollow, or take back a request, whichever the pill is showing. A private
-    /// account answers a follow with "Requested"; the server decides which it is.
+    /// account answers a follow with "Requested"; the server decides which it is. Unfollowing
+    /// a private account asks first, as it does on their profile page.
     private func toggleFollow(_ user: SBProfile) {
-        Task {
-            do {
-                switch state(for: user.id) {
-                case .following:
-                    try await SupabaseAPI.shared.unfollow(user.id)
-                    setState(.none, for: user.id)
-                case .requested:
-                    setState(try await SupabaseAPI.shared.cancelFollowRequest(to: user.id), for: user.id)
-                case .none:
-                    setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
+        guard !followBusy.contains(user.id) else { return }
+        switch state(for: user.id) {
+        case .following:
+            followBusy.insert(user.id)
+            Task { @MainActor in
+                // Search rows don't carry privacy, so ask the profile before deciding.
+                let isPrivate = await accountIsPrivate(user.id)
+                followBusy.remove(user.id)
+                if unfollowNeedsConfirm(state: state(for: user.id), isPrivate: isPrivate) {
+                    confirmUnfollow = UnfollowPrompt(userId: user.id, username: user.username,
+                                                     isPrivate: isPrivate)
+                } else if state(for: user.id) == .following {
+                    runFollow(user.id) {
+                        try await SupabaseAPI.shared.unfollow(user.id)
+                        return .none
+                    }
                 }
+            }
+        case .requested:
+            runFollow(user.id) { try await SupabaseAPI.shared.cancelFollowRequest(to: user.id) }
+        case .none:
+            runFollow(user.id) { try await SupabaseAPI.shared.follow(user.id) }
+        }
+    }
+
+    /// One follow change, with the same one-line failure a profile page shows.
+    private func runFollow(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+        guard !followBusy.contains(userId) else { return }
+        followBusy.insert(userId)
+        Task { @MainActor in
+            do {
+                setState(try await work(), for: userId)
                 error = nil
-            } catch let e { error = plainMessage(e, fallback: "Couldn't save that. Try again.") }
+            } catch let e {
+                error = plainMessage(e, fallback: "Couldn't save that. Try again.")
+            }
+            followBusy.remove(userId)
         }
     }
 }

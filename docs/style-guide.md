@@ -135,7 +135,7 @@ Five Dynamic Type styles, all on `Theme`. Point sizes below are the default cont
 
 Serif marks the things the app is about. That is exactly `display`, `title`, and `score`:
 
-- the wordmark, a flow headline, the debrief greeting, a stat value, avatar initials (`display`)
+- a flow headline, the debrief greeting, a stat value, avatar initials (`display`). The wordmark is the app icon's drawing, not type: see `LoreWordmark` below
 - the title of a night, or the name of a place when it is the headline of a card (`title`)
 - a score numeral (`score`)
 
@@ -145,7 +145,7 @@ A night's rank ("#4") and the times are `body`, not serif. Everything else is `b
 
 | Style | Use it for |
 |---|---|
-| `display` | "Lore" on the header and on login. `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
+| `display` | `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
 | `score` | `ScorePill` when it shows a number. Per-stop scores on the reveal. The throwback score. The debrief score. |
 | `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name, the debrief night title, the "Log it before the details fade." prompt. Also the add button's `plus`. |
 | `body` | Button labels, inputs, row titles and names, body copy, empty-state copy, the feed byline, text links, triage option labels, a night's "#4", the time stepper. Add `.fontWeight(.semibold)` where the text is a title or a control. |
@@ -366,7 +366,9 @@ The highlight is the star, not a second hue. A starred stop and an ordinary stop
 
 Both are custom views in `RootView.swift`. The app does not use `TabView`.
 
-**Header** (`HeaderView`). "Lore" in `display` over a `caption` subtitle in `textSecondary`. The subtitle changes per tab. `surface` background, bottom hairline, 18 pt horizontal padding.
+**Header** (`HeaderView`). The wordmark (`LoreWordmark`) over a `caption` subtitle in `textSecondary`. The subtitle changes per tab. `surface` background, bottom hairline, 18 pt horizontal padding.
+
+**Wordmark** (`LoreWordmark`, in `Shared.swift`). "lore." from the app icon, as a vector template image (`LoreWordmark` in `Assets.xcassets`) tinted `text`, so it follows light and dark mode. 26 pt tall at the default text size (the "l" about the cap height of `display`), growing with `largeTitle` up to 36 pt. VoiceOver reads "Lore"; `isHeader: true` where it is the screen's title (the header and login). Use it, not `Text("Lore")`, wherever the app shows its name as a logo. The share card, weekly recap and compare card still set "Lore" in type; moving them to the wordmark is a follow-up.
 
 **Tab bar** (`TabBarView`). Two tabs with a raised add button between them.
 

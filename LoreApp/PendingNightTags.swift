@@ -1,9 +1,5 @@
 import Foundation
 import CryptoKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
-import UIKit
-@preconcurrency import Contacts
 import LoreCore
 
 // Someone added to a night who isn't on Lore yet gets the night when they join, through a claim
@@ -68,7 +64,7 @@ struct WhoNightState {
         results = results.filter { !ids.contains($0.id) } + new
     }
 
-    /// "Just add their name". Returns a sentence when they can't be added.
+    /// "+ Add 'Theo'": a name on its own. Returns a sentence when they can't be added.
     mutating func addNameOnly(_ name: String) -> String? {
         let clean = WhoIcon(pending: name).name
         if clean.isEmpty { return "Add their name." }
@@ -105,8 +101,9 @@ struct WhoNightState {
         people.pending.map { pending[whoKey($0)] ?? PendingPerson(name: $0) }
     }
 
-    /// Who the invite step after saving texts: people with a number not invited yet.
-    var invitees: [PendingPerson] { waiting.filter { $0.phone != nil && !$0.invited } }
+    /// Who "Send the night to …" goes to after saving: everyone not on Lore who hasn't had their
+    /// invite yet. Those with a number get a text; a name on its own gets the share sheet.
+    var invitees: [PendingPerson] { waiting.filter { !$0.invited } }
 }
 
 /// Makes (once) and remembers each pending person's claim token for one night. Without a night
@@ -236,53 +233,6 @@ enum NightClaimRunner {
             return .keptForLater
         } catch {
             return .keptForLater
-        }
-    }
-}
-
-// MARK: - QR code
-
-enum InviteQR {
-    /// The link as a QR code, drawn sharp at any size (black on white, as scanners expect).
-    /// Made on the phone with CoreImage, so it works offline.
-    static func image(for text: String, scale: CGFloat = 12) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: scale, y: scale)),
-              let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return UIImage(cgImage: cg)
-    }
-}
-
-// MARK: - Address book search by name
-
-enum ContactNameSearch {
-    /// Cards whose name matches what was typed and that have a number, at most 20. Nil when
-    /// Contacts is off (denied, or the person said no just now): the caller goes straight to
-    /// the other ways to add someone. Asks for access in context the first time.
-    static func search(_ name: String) async -> [PickedContact]? {
-        switch ContactSync.permissionStatus() {
-        case .denied: return nil
-        case .notDetermined:
-            guard await ContactSync.requestAccess() else { return nil }
-        case .granted: break
-        }
-        let q = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return [] }
-        return await withCheckedContinuation { (cont: CheckedContinuation<[PickedContact], Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let keys: [CNKeyDescriptor] = [
-                    CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
-                    CNContactNicknameKey as CNKeyDescriptor,
-                    CNContactGivenNameKey as CNKeyDescriptor,
-                    CNContactPhoneNumbersKey as CNKeyDescriptor,
-                ]
-                let predicate = CNContact.predicateForContacts(matchingName: q)
-                let found = (try? CNContactStore().unifiedContacts(matching: predicate, keysToFetch: keys)) ?? []
-                let picks = found.map { PickedContact($0) }.filter { !$0.phones.isEmpty }
-                cont.resume(returning: Array(picks.prefix(20)))
-            }
         }
     }
 }

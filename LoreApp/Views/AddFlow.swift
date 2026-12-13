@@ -14,7 +14,7 @@ struct AddFlowView: View {
     /// Claim tokens for people added on "Who was there?" who aren't on Lore yet. Made for the
     /// night once it has an id (the reveal), shared with the invite step after it.
     @State private var tokenMaker = PendingTokenMaker(nightId: nil)
-    /// People with a number to text an invite to, handed from "Who was there?" to the invite step.
+    /// People not on Lore to send the night to, handed from "Who was there?" to the step after it.
     @State private var invitees: [PendingPerson] = []
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
@@ -68,7 +68,7 @@ struct AddFlowView: View {
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
                                     }
-                                    // People with a number who aren't on Lore: one tap to text them all.
+                                    // People who aren't on Lore: one tap sends each of them the night.
                                     if invitees.isEmpty {
                                         finish()
                                     } else {
@@ -78,7 +78,10 @@ struct AddFlowView: View {
                                 },
                                 onSkip: finish,
                                 nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker)
+                                tokenMaker: tokenMaker,
+                                past: whoPastPeople(evenings: Array(model.db.evenings.values),
+                                                    nightTags: model.db.nightTags,
+                                                    excludingNight: flow.result?.nightId))
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker, onDone: finish)
@@ -302,69 +305,73 @@ struct DatePillLabel: View {
 
 // MARK: - After the reveal: who was there
 
+/// "Who was there?": the people on the night as faces at the top (✕ removes, with Undo), one
+/// search field that looks through people you follow, people from your past nights and (with
+/// Contacts already allowed) your contacts, the people you go out with most as one-tap faces
+/// before you type, "From Contacts" (the system picker: no permission needed) and "+ Add" for
+/// a name that matches nothing. Every tap adds straight away; Save keeps them.
 struct WhoWasThereView: View {
     @Binding var person: String
     @Binding var tagged: [SBFriend]
-    /// The night's typed person, its tags, and the people with a number to text an invite to
-    /// (the invite step after saving).
+    /// The night's typed person, its tags, and the people not on Lore to send the night to
+    /// (the step after saving).
     let onSave: (String, [SBFriend], [PendingPerson]) -> Void
     let onSkip: () -> Void
     /// The night's title, for the invite text.
     var nightTitle: String = ""
     /// Makes claim tokens for the night these people are being added to.
     let tokenMaker: PendingTokenMaker
+    /// Everyone on your past nights (`whoPastPeople`): the faces before typing and "Recent".
+    var past: [WhoPastPerson] = []
 
-    /// People you follow, for search suggestions and Follow states.
+    /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
-    @State private var picking = false
-    @State private var addSheet: AddPersonStart?
+    /// Your contacts, read only when Lore already has Contacts access (never asked for here).
+    @State private var contacts: [WhoContact]
+    @State private var query: String
+    @FocusState private var searchFocused: Bool
 
-    // From contacts: people you aren't connected with on Lore yet.
+    // From Contacts: the system picker.
     @State private var pickingContacts = false
-    /// Picked contacts and numbers typed, newest last. Only their rows' data: never uploaded or stored.
+    /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
     @State private var contactResults: [ContactPickResult]
     @State private var matching = false
     @State private var contactNote: String?
     @State private var followStates: [String: FollowState] = [:]
     @State private var followBusy: Set<String> = []
-    /// Your own number, so your own card or number is never added. Loaded on the first add.
+    /// Your own number, so your own card is never added. Loaded on appear.
     @State private var myPhone: String?
 
     /// People on the night who aren't on Lore yet, by `whoKey` of their name: their number,
     /// claim token and whether an invite went out. Only in memory.
     @State private var pendingPeople: [String: PendingPerson]
 
-    // "Invite someone to Lore"
-    @State private var inviteCode: String? = SupabaseAPI.shared.myInviteCode
-    @State private var inviteDraft: WhoInviteDraft?
-    @State private var inviteBusy: String?
-    @State private var inviteNote: WhoRowNote?
-    /// Whether this device can text. Checked on appear; false means the share sheet stands in.
-    @State private var canText = true
+    /// The last removal, for Undo: who it was and the screen as it was just before.
+    @State private var undo: WhoUndo?
 
-    /// Row id for "Invite someone to Lore", which isn't tied to a contact.
-    static let anyoneRow = "anyone"
-
-    /// `contactResults` and `pendingPeople` start the screen with people already added
-    /// (screenshots); `openSheet` opens the add sheet on appear (screenshots).
+    /// The screen's starting point. `query`, `contacts`, `contactResults` and `pendingPeople`
+    /// start it part-way (screenshots).
     init(person: Binding<String>, tagged: Binding<[SBFriend]>,
          onSave: @escaping (String, [SBFriend], [PendingPerson]) -> Void, onSkip: @escaping () -> Void,
          nightTitle: String = "",
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
+         past: [WhoPastPerson] = [],
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
-         friends: [SBFriend] = [], openSheet: AddPersonStart? = nil) {
+         friends: [SBFriend] = [], contacts: [WhoContact] = [], query: String = "") {
         _person = person
         _tagged = tagged
         self.onSave = onSave
         self.onSkip = onSkip
         self.nightTitle = nightTitle
         self.tokenMaker = tokenMaker
+        self.past = past
         _contactResults = State(initialValue: contactResults)
         var byKey: [String: PendingPerson] = [:]
         for p in pendingPeople { byKey[p.key] = p }
         _pendingPeople = State(initialValue: byKey)
         _friends = State(initialValue: friends)
-        _addSheet = State(initialValue: openSheet)
+        _contacts = State(initialValue: contacts)
+        _query = State(initialValue: query)
     }
 
     /// Everyone on the night, read from the typed person and the tags.
@@ -378,10 +385,23 @@ struct WhoWasThereView: View {
         WhoNightState(people: people, pending: pendingPeople, results: contactResults)
     }
 
+    private var icons: [WhoIcon] { people.icons(invited: state.invitedKeys) }
+
+    private var results: WhoSearchResults {
+        whoSearch(query, friends: friends, past: past, contacts: contacts, onNight: people,
+                  addedPhones: state.addedPhones + [myPhone].compactMap { $0 })
+    }
+
+    private var faces: [WhoPastPerson] { whoFrequentFaces(past, onNight: people) }
+
     /// Changes who's on the night, and writes it back to the typed person, the tags and the rest.
     private func mutate(_ change: (inout WhoNightState) -> Void) {
         var s = state
         change(&s)
+        write(s)
+    }
+
+    private func write(_ s: WhoNightState) {
         tagged = s.people.tagged
         person = s.people.person
         pendingPeople = s.pending
@@ -393,75 +413,161 @@ struct WhoWasThereView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: "Who was there?",
-                               sub: "Add friends on Lore, or anyone else: they get this night when they join. Optional.")
+                               sub: "Optional. Anyone not on Lore yet gets the night when they join.")
 
-                    WhoIconRow(icons: people.icons(invited: state.invitedKeys), onRemove: remove) {
-                        Button { picking = true } label: { Label("Search friends", systemImage: "magnifyingglass") }
-                        Button { pickingContacts = true } label: { Label("From contacts", systemImage: "person.crop.circle") }
-                        Button { addSheet = .name } label: { Label("Add by name", systemImage: "character.cursor.ibeam") }
-                        Button { addSheet = .phone } label: { Label("Add by phone number", systemImage: "phone") }
+                    if !icons.isEmpty {
+                        WhoIconRow(icons: icons, onRemove: remove)
+                    }
+                    if let undo {
+                        undoLine(undo)
+                    }
+
+                    WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
+
+                    if whoFold(query).isEmpty {
+                        if !faces.isEmpty {
+                            WhoResultGroup(title: "You go out with") {
+                                WhoFacesRow(people: faces, onAdd: addPast)
+                            }
+                        }
+                    } else {
+                        resultGroups(results)
+                    }
+
+                    WhoActionRow(symbol: "person.crop.circle.badge.plus", title: "From Contacts",
+                                 accessibilityLabel: "Add from Contacts") {
+                        searchFocused = false
+                        pickingContacts = true
                     }
 
                     followSection
-
-                    // For anyone else: the share sheet with your invite link.
-                    VStack(alignment: .leading, spacing: 2) {
-                        TextLinkButton(title: "Invite someone to Lore") { inviteAnyone() }
-                        noteLine(for: Self.anyoneRow)
-                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
             PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty) { save() }
             Button(action: skip) {
-                Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .padding(.vertical, 10).frame(maxWidth: .infinity)
+                Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
         .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
-        .sheet(isPresented: $picking) {
-            FriendPicker(title: "Who was there?", selection: $tagged)
-        }
-        .sheet(item: $addSheet) { start in
-            AddPersonSheet(start: start, friends: friends, tagged: tagged, nightTitle: nightTitle,
-                           onTag: { tagFriend($0) },
-                           onContact: { await addContact($0) },
-                           onPhone: { await addPhone(name: $0, phone: $1) },
-                           onNameOnly: { addNameOnly($0) },
-                           onPrepare: { await prepareInvite($0) },
-                           onInvited: { markInvited($0) })
-        }
-        .sheet(item: $inviteDraft) { draft in
-            ShareSheet(items: [draft.message])
-        }
-        // The friend search edits the tags directly: keep the typed person in step.
-        .onChange(of: tagged) { old, new in
-            let next = WhoPeople.person(person, retaggedFrom: old, to: new)
-            if next != person { person = next }
-        }
-        .onAppear { canText = MessageComposer.canSendText }
         .task {
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
-            if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
+            if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
+            // Only when Contacts is already on: this screen never asks for it ("From Contacts"
+            // needs no permission).
+            if contacts.isEmpty, ContactSync.permissionStatus() == .granted {
+                contacts = await ContactSync.fetchContacts().map {
+                    WhoContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones)
+                }
+            }
+        }
+    }
+
+    // MARK: Results
+
+    @ViewBuilder
+    private func resultGroups(_ r: WhoSearchResults) -> some View {
+        if !r.onLore.isEmpty {
+            WhoResultGroup(title: "On Lore") {
+                ForEach(r.onLore) { friend in
+                    WhoSearchRow(icon: WhoIcon(lore: friend), title: friend.shownName,
+                                 detail: "@\(friend.username)", spoken: "on Lore") { add(friend) }
+                }
+            }
+        }
+        if !r.contacts.isEmpty {
+            WhoResultGroup(title: "Your contacts", note: "Not on Lore yet? They get the night when they join.") {
+                ForEach(r.contacts) { contact in
+                    WhoSearchRow(icon: WhoIcon(pending: contact.name), title: contact.name,
+                                 detail: displayPhone(contact.phone), spoken: "in your contacts") { add(contact) }
+                }
+            }
+        }
+        if !r.recent.isEmpty {
+            WhoResultGroup(title: "Recent") {
+                ForEach(r.recent) { p in
+                    WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
+                                 spoken: "not on Lore yet") { addPast(p) }
+                }
+            }
+        }
+        if let name = r.addName {
+            WhoActionRow(symbol: "plus", title: whoAddTitle(name), accessibilityLabel: "Add \(name)") {
+                addTyped(name)
+            }
         }
     }
 
     // MARK: Changing who's there
 
-    private func tagFriend(_ friend: SBFriend) {
+    /// After an add: the field is cleared for the next name, and Undo is for removals only.
+    private func added() {
+        query = ""
+        undo = nil
+    }
+
+    private func add(_ friend: SBFriend) {
         mutate { _ = $0.people.tag(friend) }
+        added()
+    }
+
+    private func addPast(_ p: WhoPastPerson) {
+        if let friend = p.friend { add(friend) } else { addTyped(p.name) }
+    }
+
+    /// "+ Add 'Theo'", a recent name or a face: a name on its own, to invite after saving.
+    private func addTyped(_ name: String) {
+        var problem: String?
+        mutate { problem = $0.addNameOnly(name) }
+        contactNote = problem
+        added()
+    }
+
+    /// A contact from search: matched like a picked card (`match_contacts`), so someone on
+    /// Lore is tagged and anyone else goes on with their number.
+    private func add(_ contact: WhoContact) {
+        added()
+        addPicked([PickedContact(id: contact.id, fullName: contact.name, phones: contact.allPhones,
+                                 textPhone: contact.phone)])
+    }
+
+    /// Return on the keyboard adds the typed name when nothing matches it.
+    private func submit() {
+        if let name = results.addName { addTyped(name) }
     }
 
     private func remove(_ icon: WhoIcon) {
+        let before = state
         mutate { $0.remove(icon) }
+        undo = WhoUndo(name: icon.shortName, before: before)
         if case .pending = icon.kind {
             let maker = tokenMaker
             Task { @MainActor in await maker.forget(icon.name) }
         }
     }
 
-    private func apply(_ results: [ContactPickResult]) {
-        mutate { $0.apply(results) }
+    /// Puts back whoever was just removed. Their claim row was taken back with them
+    /// (`PendingTokenMaker.forget`), so a new one is made when their invite goes out.
+    private func undoRemove() {
+        guard let undo else { return }
+        write(undo.before)
+        self.undo = nil
+    }
+
+    private func undoLine(_ undo: WhoUndo) -> some View {
+        HStack(spacing: Theme.spaceSM) {
+            Text("Removed \(undo.name)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: undoRemove) {
+                Text("Undo").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .underline()
+                    .minTapTarget(alignment: .leading)
+            }
+            .accessibilityLabel("Undo, put \(undo.name) back")
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, -Theme.spaceSM)
     }
 
     private func loadForMatching() async {
@@ -470,9 +576,13 @@ struct WhoWasThereView: View {
     }
 
     /// Matches cards' numbers (`match_contacts`, as Find Friends does), then tags whoever is on
-    /// Lore and adds everyone else by name. Your own card is left out.
-    private func resolveAndApply(_ picks: [PickedContact]) async -> String? {
+    /// Lore and adds everyone else by name with their number. Your own card is left out.
+    private func resolveAndApply(_ picks: [PickedContact]) async {
         await loadForMatching()
+        if ContactPickResolver.notMine(picks, myPhone: myPhone).isEmpty {
+            contactNote = "That's your own card. Add someone else's."
+            return
+        }
         let results: [ContactPickResult]
         var note: String?
         do {
@@ -482,71 +592,20 @@ struct WhoWasThereView: View {
             results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
             note = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
         }
-        apply(results)
+        mutate { $0.apply(results) }
         contactNote = note
         await loadRequested(results)
-        return nil
     }
 
     private func addPicked(_ picks: [PickedContact]) {
         guard !picks.isEmpty else { return }
         matching = true
         contactNote = nil
+        undo = nil
         Task { @MainActor in
-            _ = await resolveAndApply(picks)
+            await resolveAndApply(picks)
             matching = false
         }
-    }
-
-    /// One card from "Add by name".
-    private func addContact(_ contact: PickedContact) async -> String? {
-        await loadForMatching()
-        // Left out the way Find Friends and "From contacts" leave your own card out.
-        if ContactPickResolver.notMine([contact], myPhone: myPhone).isEmpty {
-            return "That's your own card. Add someone else's."
-        }
-        let added = state.addedPhones
-        if contact.phones.contains(where: { n in added.contains { PhoneNumber.same($0, n) } }) {
-            return "\(contact.title) is already on this night."
-        }
-        return await resolveAndApply([contact])
-    }
-
-    /// "Add by phone number": checked, then matched like a contact card with one number.
-    private func addPhone(name: String, phone: String) async -> String? {
-        await loadForMatching()
-        switch phoneAddCheck(name: name, phone: phone, myPhone: myPhone, people: people,
-                             addedPhones: state.addedPhones) {
-        case .problem(let line):
-            return line
-        case .ok(let clean, let e164):
-            let card = PickedContact(id: "phone:" + e164, nickname: clean, fullName: clean, phones: [e164])
-            return await resolveAndApply([card])
-        }
-    }
-
-    /// "Just add their name": on the night as a name, to invite later.
-    private func addNameOnly(_ name: String) -> String? {
-        var problem: String?
-        mutate { problem = $0.addNameOnly(name) }
-        return problem
-    }
-
-    /// Puts them on the night by name if they aren't yet, and makes their claim token.
-    private func prepareInvite(_ name: String) async -> PreparedInvite {
-        let key = whoKey(name)
-        if pendingPeople[key] == nil {
-            if let line = addNameOnly(name) { return PreparedInvite(problem: line) }
-        }
-        if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
-        guard let person = pendingPeople[key] else { return PreparedInvite(code: inviteCode) }
-        let token = await tokenMaker.token(for: person)
-        pendingPeople[key]?.token = token
-        return PreparedInvite(code: inviteCode, token: token)
-    }
-
-    private func markInvited(_ name: String) {
-        pendingPeople[whoKey(name)]?.invited = true
     }
 
     // MARK: Follow (Lore users you don't follow yet)
@@ -614,7 +673,7 @@ struct WhoWasThereView: View {
                 let state = try await SupabaseAPI.shared.follow(friend.id)
                 followStates[friend.id] = state
                 contactNote = nil
-                if state == .following, case .follow = result.outcome { tagFriend(friend) }
+                if state == .following, case .follow = result.outcome { add(friend) }
             } catch {
                 contactNote = plainMessage(error, fallback: "Couldn't follow. Try again.")
             }
@@ -625,8 +684,9 @@ struct WhoWasThereView: View {
     // MARK: Save and skip
 
     /// Saves the night's people as before (tags, and every name in the typed person), then hands
-    /// over the people with a number who haven't had an invite yet, for the invite step. Everyone
-    /// else waiting to join gets a claim row now, so Edit Night can offer their invite later.
+    /// over everyone not on Lore who hasn't had an invite yet, for "Send the night to …".
+    /// Anyone else waiting to join (already invited) gets a claim row now, so Edit Night can
+    /// offer their invite later.
     private func save() {
         let s = state
         let p = s.people
@@ -648,36 +708,18 @@ struct WhoWasThereView: View {
         Task { @MainActor in await maker.forgetAll() }
         onSkip()
     }
+}
 
-    // MARK: "Invite someone to Lore"
+/// The last removal on "Who was there?", for Undo.
+struct WhoUndo {
+    /// Their first name: "Removed Jess".
+    let name: String
+    let before: WhoNightState
+}
 
-    @ViewBuilder
-    private func noteLine(for rowId: String) -> some View {
-        if let note = inviteNote, note.rowId == rowId {
-            Text(note.text).font(Theme.caption)
-                .foregroundColor(note.blocking ? Theme.accent : Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// The share sheet with your invite link (`inviteShareAction`: no code, no invite).
-    private func inviteAnyone() {
-        guard inviteBusy == nil, inviteDraft == nil else { return }
-        inviteNote = nil
-        Task { @MainActor in
-            if inviteCode == nil {
-                inviteBusy = Self.anyoneRow
-                inviteCode = await SupabaseAPI.shared.fetchMyInviteCode()
-                inviteBusy = nil
-            }
-            switch inviteShareAction(code: inviteCode) {
-            case .failed(let text):
-                inviteNote = WhoRowNote(rowId: Self.anyoneRow, text: text)
-            case .share(let message):
-                inviteDraft = WhoInviteDraft(rowId: Self.anyoneRow, recipients: [], message: message, viaMessages: false)
-            }
-        }
-    }
+/// The second line of a "Recent" result: "On 1 of your nights", "On 3 of your nights".
+func whoPastNightsLine(_ nights: Int) -> String {
+    "On \(nights) of your nights"
 }
 
 /// e.g. "Noah's Friday night"

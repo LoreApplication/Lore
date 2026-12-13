@@ -391,12 +391,13 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertTrue(night.stops[0].isOnMyNight)
         XCTAssertEqual(night.stops[0].category, .club)
         XCTAssertEqual(night.stops[1].name, "A private place in Bed-Stuy")
-        XCTAssertNil(night.stops[1].area)
         XCTAssertEqual(night.stops[2].addStopId, "s3")
         let d = night.display(for: me)
         XCTAssertEqual(d.anonymousCount, 1)
         XCTAssertEqual(d.stops.map(\.name), ["A private place in Bed-Stuy", "Pacha", "Joe's Pizza"],
                        "a stop with no time sorts as 8 PM")
+        XCTAssertNil(d.stops[0].area, "the label already says where")
+        XCTAssertEqual(d.stops[0].peopleIds, [])
     }
 
     // MARK: Words

@@ -604,7 +604,7 @@ public extension OverlapNight {
             if s.mine, let myId, !here.contains(where: { $0.lowercased() == myId.lowercased() }) { here.append(myId) }
             return OverlapStop(id: s.id, name: s.name ?? privatePlaceLabel(area: s.area),
                                category: Category(rawValue: s.category ?? "") ?? .other,
-                               area: s.name == nil ? nil : s.area, timeMinutes: s.timeMinutes, peopleIds: here,
+                               area: s.area, timeMinutes: s.timeMinutes, peopleIds: here,
                                addedBy: s.addedBy, isPrivatePlace: s.isPrivatePlace,
                                privateKind: s.isPrivatePlace ? "Private place" : nil,
                                addStopId: s.addSourceStopId, isOnMyNight: s.mine)

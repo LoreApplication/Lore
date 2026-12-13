@@ -58,11 +58,22 @@ struct LoreApp: App {
             .sheet(isPresented: $auth.passwordRecoveryPending) {
                 SetNewPasswordView(auth: auth)
             }
+            .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
+                get: { auth.claimedNightNotice != nil },
+                set: { if !$0 { auth.claimedNightNotice = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(OverlapUI.claimedNightMessage())
+            }
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
                 // themselves (AuthModel), so someone who signs in later is asked too.
                 if auth.isLoggedIn {
                     location.sessionDidStart()
+                    // An invite link's night that couldn't be claimed before (offline, or the
+                    // server didn't have the function yet).
+                    await auth.claimPendingNight()
                 }
             }
             .task {
@@ -90,6 +101,12 @@ struct LoreApp: App {
         if let code = Invite.code(from: url) {
             auth.pendingInviteCode = code
         }
+        // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
+        // claimed after sign-up or log-in; claimed now if they're already signed in.
+        if let token = Invite.claimToken(from: url) {
+            PendingClaimStore().save(token)
+            if auth.isLoggedIn { Task { await auth.claimPendingNight() } }
+        }
     }
 }
 
@@ -112,6 +129,19 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `who-contacts`: "Who was there?" after picking contacts: one already followed (a chip),
+///   one on Lore you don't follow (tagged, with Follow) and one not on Lore (with an invite).
+/// - `who-people`: "Who was there?" as icons: two Lore users (Sam, Jordan with Follow) and two
+///   people not on Lore yet (Priya, invited; Dev, not yet).
+/// - `who-phone`: the "Add a number" sheet (from "Add by phone number"), filled in.
+/// - `who-contact-confirm`: "Add by name" found one card: "Jordan Lee · (555) 123-4567 — use this?"
+/// - `who-no-contact`: "Add by name" found nobody: number, share link, name only (QR code and
+///   ask a friend are behind `FeatureFlags`, off).
+/// - `who-qr`: the QR code of an invite link with a claim token (behind `FeatureFlags.inviteQRCode`).
+/// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev", Priya's
+///   invite sent (paper plane, as on `who-people`) and Dev's next (clock).
+/// - `overlap-…`: overlapping nights (behind `FeatureFlags.overlappingNights`, drawn as if on), on
+///   fakes: see `OverlapShots.screens`.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -153,7 +183,51 @@ struct ScreenshotHarness: View {
         self.screen = screen
         self.auth = auth
         if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+        if screen == "who-contacts" {
+            let picked = applyingContactPicks(Self.demoContactPicks.map(\.outcome), person: "",
+                                              tagged: [Self.demoSam])
+            _person = State(initialValue: picked.person)
+            _tagged = State(initialValue: picked.tagged)
+        }
+        if screen == "who-people" {
+            // Sam (followed) and Jordan (on Lore, not followed); Priya (invited) and Dev (not yet).
+            var people = WhoPeople(person: "", tagged: [Self.demoSam, Self.demoJordan])
+            for p in Self.demoPending { people.addPending(p.name) }
+            _person = State(initialValue: people.person)
+            _tagged = State(initialValue: people.tagged)
+        }
     }
+
+    private static let demoNightTitle = "Friday at Trick Dog"
+    private static let demoJordan = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee",
+                                             displayName: "Jordan", avatarUrl: nil)
+    /// `who-people` and `who-invite-batch`: two people who aren't on Lore, with made-up numbers.
+    private static let demoPending: [PendingPerson] = [
+        PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true),
+        PendingPerson(name: "Dev", phone: "+15552010002"),
+    ]
+
+    /// `who-invite-batch`: part-way through, with Priya (invited) done.
+    private static var demoBatchQueue: BatchInviteQueue {
+        var queue = BatchInviteQueue(names: demoPending.map(\.name))
+        for person in demoPending where person.invited { queue.finish(.sent) }
+        return queue
+    }
+
+    /// `who-contacts`: made-up people. Sam is followed; Jordan is on Lore but not followed;
+    /// Maya isn't on Lore.
+    private static let demoSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "sam.k",
+                                          displayName: "Sam", avatarUrl: nil)
+    private static let demoContactPicks: [ContactPickResult] = [
+        ContactPickResult(contact: PickedContact(id: "demo-jordan", givenName: "Jordan",
+                                                 fullName: "Jordan Lee", phones: ["555-0101"]),
+                          outcome: .tag(SBFriend(id: "0de00000-0000-4000-8000-0000000000b2",
+                                                 username: "jordanlee", displayName: "Jordan",
+                                                 avatarUrl: nil), following: false)),
+        ContactPickResult(contact: PickedContact(id: "demo-maya", givenName: "Maya",
+                                                 fullName: "Maya Fields", phones: ["555-0102"]),
+                          outcome: .invite(name: "Maya")),
+    ]
 
     /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
     /// so it runs once, not on every redraw: writing a default can itself cause a redraw.
@@ -173,8 +247,43 @@ struct ScreenshotHarness: View {
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
             case "who":
-                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {})
                     .padding(18)
+            case "who-contacts":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                contactResults: Self.demoContactPicks)
+                    .padding(18)
+            case "who-people":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: Self.demoNightTitle,
+                                contactResults: [Self.demoContactPicks[0]],
+                                pendingPeople: Self.demoPending, friends: [Self.demoSam])
+                    .padding(18)
+            case "who-phone":
+                AddPersonSheet(start: .phone, nightTitle: Self.demoNightTitle,
+                               initialName: "Dev", initialPhone: "5552010002")
+            case "who-contact-confirm":
+                AddPersonSheet(start: .name, nightTitle: Self.demoNightTitle,
+                               initialStage: .confirm(PickedContact(id: "demo-jordan-card", givenName: "Jordan",
+                                                                    fullName: "Jordan Lee",
+                                                                    phones: ["(555) 123-4567"])),
+                               initialName: "Jordan")
+            case "who-no-contact":
+                AddPersonSheet(start: .name, tagged: [Self.demoSam], nightTitle: Self.demoNightTitle,
+                               initialStage: .options(contactsOff: false), initialName: "Jordan")
+            case "who-qr":
+                AddPersonSheet(start: .name, nightTitle: Self.demoNightTitle,
+                               initialStage: .qr(link: Invite.link(code: "AB12CD",
+                                                                   claimToken: "0123456789abcdef0123456789abcdef")),
+                               initialName: "Jordan")
+            case "who-invite-batch":
+                // Priya's invite already went out (she shows the paper plane, as on `who-people`);
+                // Dev's text is next.
+                BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
+                                initialQueue: Self.demoBatchQueue)
+                    .padding(18)
+            case let name where name.hasPrefix("overlap-"):
+                OverlapShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -290,6 +399,162 @@ struct ScreenshotHarness: View {
                 glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
                                        y: (size.height - glyph.size.height) / 2))
             }
+        }
+    }
+}
+
+/// Overlapping nights' screens for PR screenshots, on `FakeOverlapService` and `OverlapDemo`'s
+/// made-up nights: no network, no account. Drawn with the feature on, whatever the flag says.
+enum OverlapShots {
+    static let screens = [
+        "overlap-log", "overlap-log-split", "overlap-friend-night", "overlap-friend-night-added",
+        "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
+        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
+        "overlap-morning", "overlap-morning-added",
+    ]
+
+    static let sam = SBFriend(id: OverlapDemo.sam, username: "sam.k", displayName: "Sam", avatarUrl: nil)
+    static let ben = SBFriend(id: OverlapDemo.ben, username: "ben", displayName: "Ben", avatarUrl: nil)
+    static let maya = SBFriend(id: OverlapDemo.maya, username: "maya", displayName: "Maya", avatarUrl: nil)
+    static let mom = SBFriend(id: OverlapDemo.mom, username: "mom", displayName: "Mom", avatarUrl: nil)
+    static let dad = SBFriend(id: OverlapDemo.dad, username: "dad", displayName: "Dad", avatarUrl: nil)
+
+    /// Bar Pisellino, Le Bain, Pacha.
+    static let stops = [StopPeopleDraft(id: 0, name: "Bar Pisellino", timeMinutes: 22 * 60 + 40),
+                        StopPeopleDraft(id: 1, name: "Le Bain", timeMinutes: 23 * 60 + 30),
+                        StopPeopleDraft(id: 2, name: "Pacha", timeMinutes: 75)]
+
+    /// Dad's 60th: Lucien, then Pacha and Joe's Pizza.
+    static let twoGroupStops = [StopPeopleDraft(id: 0, name: "Lucien", timeMinutes: 19 * 60),
+                                StopPeopleDraft(id: 1, name: "Pacha", timeMinutes: 23 * 60),
+                                StopPeopleDraft(id: 2, name: "Joe's Pizza", timeMinutes: 2 * 60)]
+
+    /// Mom and Dad at dinner; "New group from here" before Pacha with Sam and Ben.
+    static var twoGroups: NightGroups {
+        var groups = NightGroups()
+        groups.split(at: 1, everyone: [mom, dad].map { WhoIcon(lore: $0).id })
+        for f in [sam, ben] { groups.add(WhoIcon(lore: f).id, to: .second) }
+        return groups
+    }
+
+    static func service() -> FakeOverlapService {
+        FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
+                                    OverlapDemo.diverging, OverlapDemo.together])
+    }
+
+    /// The confetti, mid-burst, so a still shows it.
+    static let burst = 0.45
+}
+
+/// One overlapping-nights screen by name (`OverlapShots.screens`).
+struct OverlapShotScreen: View {
+    let name: String
+    @State private var person = ""
+    @State private var tagged = [OverlapShots.sam, OverlapShots.ben, OverlapShots.maya]
+    @State private var taggedTwoGroups = [OverlapShots.mom, OverlapShots.dad, OverlapShots.sam, OverlapShots.ben]
+    @StateObject private var morning = MorningSuggestionsModel(service: OverlapShots.service(),
+                                                               preloaded: [OverlapDemo.suggestion],
+                                                               seen: OverlapSeen(defaults: UserDefaults(suiteName: "overlap-shots") ?? .standard))
+
+    private var me: String { OverlapDemo.me }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            content
+        }
+    }
+
+    private func friendNight(_ night: OverlapNight, owner: String, viewer: String = OverlapDemo.me,
+                             added: Bool = false) -> some View {
+        let model = AddToMyNightModel(sourceNightId: night.nightId, ownerName: owner,
+                                      service: OverlapShots.service(), meId: { viewer },
+                                      preloaded: night.display(for: viewer))
+        model.undoWindow = 60_000_000_000
+        return AddToMyNightView(model: model, frozenBurst: OverlapShots.burst)
+            .task { if added { await model.addAll() } }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "overlap-log":
+            WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Pisellino, then Pacha", friends: tagged,
+                            stops: OverlapShots.stops, overlapOn: true)
+                .padding(18)
+        case "overlap-log-split":
+            WhoWasThereView(person: $person, tagged: $taggedTwoGroups, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Dad's 60th, then Pacha", friends: taggedTwoGroups,
+                            stops: OverlapShots.twoGroupStops, overlapOn: true, groups: OverlapShots.twoGroups)
+                .padding(18)
+        case "overlap-friend-night":
+            friendNight(OverlapDemo.samsNight, owner: "Sam")
+        case "overlap-friend-night-added":
+            friendNight(OverlapDemo.samsNight, owner: "Sam", added: true)
+        case "overlap-private-place":
+            friendNight(OverlapDemo.kemisNight, owner: "Kemi")
+        case "overlap-shared-simple":
+            page(OverlapDemo.together.display(for: me))
+        case "overlap-shared-diverging":
+            page(OverlapDemo.diverging.display(for: me))
+        case "overlap-ranks":
+            SharedRanksSheet(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-two-groups":
+            page(OverlapDemo.twoGroups.display(for: me),
+                 note: "Mom and Dad see dinner. Sam and Ben see Pacha and Joe's Pizza. Neither group sees the other's people or places.")
+        case "overlap-two-groups-theirs":
+            friendNight(OverlapDemo.twoGroups, owner: "Riley", viewer: OverlapDemo.sam)
+        case "overlap-moment":
+            VStack {
+                Spacer()
+                if let moment = OverlapDemo.diverging.display(for: me).moment {
+                    OverlapMomentToast(moment: moment, frozenBurst: OverlapShots.burst, onDone: {})
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 84)
+                }
+            }
+        case "overlap-card":
+            GroupShareCard(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-morning", "overlap-morning-added":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    Text("Good morning, Riley").font(Theme.display).foregroundColor(Theme.text)
+                    Text("Here's last night.").font(Theme.body).foregroundColor(Theme.textSecondary)
+                    MorningSuggestionList(model: morning, meName: "riley", frozenBurst: OverlapShots.burst)
+                }
+                .padding(24)
+            }
+            .task {
+                guard name.contains("added") else { return }
+                morning.undoWindow = 60_000_000_000
+                await morning.accept(OverlapDemo.suggestion)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Your night page's new part: the verdict, the faces, then the route.
+    private func page(_ display: SharedNightDisplay, note: String? = nil) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(formatDateLabel(display.date).uppercased())
+                        .font(.system(size: 11.5, weight: .bold)).tracking(1.4).foregroundColor(Theme.accent)
+                    Text(display.title).font(.system(size: 26, weight: .bold, design: .serif))
+                        .foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+                SharedNightSection(display: display)
+                SharedRouteList(display: display)
+                if let note {
+                    Label(note, systemImage: "lock")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(Theme.spaceLG)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+                }
+            }
+            .padding(18)
         }
     }
 }

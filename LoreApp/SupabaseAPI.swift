@@ -1664,6 +1664,24 @@ final class SupabaseAPI {
         }
     }
 
+    // MARK: Overlapping nights (behind `FeatureFlags.overlappingNights`)
+
+    /// Server ids of a night's stops by `sort_order`, for per-stop people (`set_stop_people`).
+    func serverStopIds(nightId: String) async throws -> [Int: String] {
+        guard SupabaseAPI.isUUID(nightId) else { return [:] }
+        return try await stopIdsBySortOrder(nightId: nightId)
+    }
+
+    /// Who was at which stop: `night_tags` rows with `stop_id` set, one per person per stop
+    /// (`sortOrder` is the stop's place in the night). Someone with any stop-level tag on a night
+    /// was at only those stops. Returns a line to show when they didn't reach the server.
+    func addStopTags(_ tags: [(userId: String, sortOrder: Int)], nightId: String) async -> String? {
+        guard !tags.isEmpty else { return nil }
+        guard let uid = userId else { return nightTagsFailedMessage(count: tags.count, reason: "Not signed in.") }
+        return await insertNightTags(tags.map { PendingNightTag(taggedUserId: $0.userId, stopIndex: $0.sortOrder) },
+                                     nightId: nightId, taggedBy: uid)
+    }
+
     /// Everyone who ranked a shared night: the owner's row and each tagged friend's linked copy.
     /// Pass the original night's id. Empty for local-only ids.
     func compareNight(nightId: String) async throws -> [SBCompareRow] {
@@ -3954,6 +3972,113 @@ extension SupabaseAPI {
     }
 }
 
+// MARK: - Overlapping nights
+//
+// supabase/migrations/20261212210000_overlapping_nights.sql (not applied yet; behind the
+// overlapping-nights flag). Every wrapper answers nil while the server has no such function
+// (Err.isMissingFunction), so the app keeps today's behaviour until Ben applies it.
+
+extension SupabaseAPI {
+    /// The shared view of a night (`shared_night`): people, link-group rows and lanes, as the
+    /// signed-in user may see them. Nil when the function isn't on the server yet, and when the
+    /// night is missing or not readable (the server answers null for both).
+    func fetchSharedNight(nightId: String) async throws -> SharedNightPayload? {
+        guard SupabaseAPI.isUUID(nightId) else { return nil }
+        do {
+            let data = try await call("/rest/v1/rpc/shared_night", method: "POST", body: ["p_night": nightId])
+            if data.isEmpty || String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "null" {
+                return nil
+            }
+            return try decode(SharedNightPayload.self, data)
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// "+ Add to my night": copies a friend's stop onto your night for that date (making the
+    /// night if you have none) and links the two. Idempotent: a second call returns the same
+    /// stop with `stopCreated == false`. Pass `myNightId` to choose the night. Throws
+    /// `Err.isRefused` (42501) when you weren't tagged there or can't see it. Nil while the
+    /// function isn't on the server. The new stop has no rank yet: rank it next.
+    func addStopToMyNight(sourceStopId: String, myNightId: String? = nil) async throws -> AddedToMyNight? {
+        guard SupabaseAPI.isUUID(sourceStopId) else { return nil }
+        var body: [String: Any] = ["p_source_stop": sourceStopId]
+        if let n = myNightId, SupabaseAPI.isUUID(n) { body["p_my_night"] = n }
+        do {
+            let data = try await call("/rest/v1/rpc/add_stop_to_my_night", method: "POST", body: body)
+            return try decode(AddedToMyNight.self, data)
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// "Who was here" for one stop of your own night (`set_stop_people`): the whole list of
+    /// people at that stop. Returns who is there afterwards (not you). Nil while the function
+    /// isn't on the server; the caller then keeps writing `night_tags` as before.
+    func setStopPeople(stopId: String, people: [String]) async throws -> [String]? {
+        guard SupabaseAPI.isUUID(stopId) else { return nil }
+        let ids = people.filter(SupabaseAPI.isUUID)
+        do {
+            let data = try await call("/rest/v1/rpc/set_stop_people", method: "POST",
+                                      body: ["p_stop": stopId, "p_people": ids] as [String: Any])
+            return try decode([String].self, data)
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Links your night's stops to friends' stops at the same place and time (`link_my_night`).
+    /// Call after saving a night. Best effort: returns how many stops linked, 0 on any failure
+    /// or while the function isn't on the server.
+    @discardableResult
+    func linkMyNight(nightId: String) async -> Int {
+        guard SupabaseAPI.isUUID(nightId),
+              let data = try? await call("/rest/v1/rpc/link_my_night", method: "POST", body: ["p_night": nightId]),
+              let n = try? JSONDecoder().decode(Int.self, from: data) else { return 0 }
+        return n
+    }
+
+    /// Leave on the shared night page (Ben's pick, Dec 13): unlinks every stop of your night from
+    /// friends' nights, and `link_my_night` never links it again. Returns how many stops it
+    /// unlinked, or nil while the server has no `leave_shared_night` yet.
+    func leaveSharedNight(nightId: String) async throws -> Int? {
+        guard SupabaseAPI.isUUID(nightId) else { return 0 }
+        do {
+            let data = try await call("/rest/v1/rpc/leave_shared_night", method: "POST", body: ["p_night": nightId])
+            return (try? JSONDecoder().decode(Int.self, from: data)) ?? 0
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
+    /// default on). Nil while the server has no such column yet.
+    func fetchAutoLinkNights() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "auto_link_nights"])
+            struct Row: Decodable { let auto_link_nights: Bool? }
+            return try decode([Row].self, data).first?.auto_link_nights ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Switches automatic linking for the signed-in account, and returns the value the server
+    /// ended on. Only your own row can change (RLS).
+    func setAutoLinkNights(_ on: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/users", method: "PATCH",
+                                  params: ["id": "eq.\(uid)", "select": "auto_link_nights"],
+                                  body: ["auto_link_nights": on], prefer: "return=representation")
+        struct Row: Decodable { let auto_link_nights: Bool? }
+        guard let saved = try decode([Row].self, data).first?.auto_link_nights else {
+            throw Err.api("Couldn't save that. Try again.")
+        }
+        return saved
+    }
+}
+
 // MARK: - Friend leaderboard
 //
 // Reads only: the people the signed-in user follows, and those people's nights. Both are
@@ -4161,5 +4286,96 @@ extension SupabaseAPI {
         } catch let error as Err where error.isMissingFunction {
             return []
         }
+    }
+}
+
+// MARK: - Pending night tags (20261212190000_pending_night_tags.sql)
+
+/// One of your own `pending_night_tags` rows: someone you added to a night who hasn't joined yet.
+struct SBPendingNightTag: Decodable, Equatable {
+    let displayName: String
+    let token: String
+    var expiresAt: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case token
+        case displayName = "display_name"
+        case expiresAt = "expires_at"
+    }
+}
+
+/// `claim_pending_night_tag`'s one row.
+struct SBNightClaim: Decodable, Equatable {
+    let status: String
+    let nightId: String?
+    let nightTitle: String?
+    enum CodingKeys: String, CodingKey {
+        case status
+        case nightId = "night_id"
+        case nightTitle = "night_title"
+    }
+}
+
+extension SupabaseAPI {
+    /// Adds someone who isn't on Lore to one of your nights and returns their claim token. The
+    /// server makes the token (the app can't choose one). `phoneHash` is `PhoneHash.sha256Hex`
+    /// of their E.164 number, never the number. Throws `Err.missingTable` until the migration
+    /// is applied; callers then send the plain invite link.
+    func createPendingNightTag(nightId: String, displayName: String, phoneHash: String?) async throws -> String {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        var body: [String: Any] = ["night_id": nightId, "display_name": displayName]
+        if let phoneHash { body["phone_hash"] = phoneHash }
+        let data = try await call("/rest/v1/pending_night_tags", method: "POST",
+                                  params: ["select": "display_name,token"], body: body,
+                                  prefer: "return=representation")
+        guard let raw = try decode([SBPendingNightTag].self, data).first?.token,
+              let token = Invite.normalizedClaimToken(raw) else {
+            throw Err.api("Couldn't make an invite link. Try again.")
+        }
+        return token
+    }
+
+    /// Takes someone off a night before they joined. Best effort: a row left behind expires.
+    func deletePendingNightTag(token: String) async {
+        guard isLoggedIn, let t = Invite.normalizedClaimToken(token) else { return }
+        _ = try? await call("/rest/v1/pending_night_tags", method: "DELETE",
+                            params: ["token": "eq.\(t)"], prefer: "return=minimal")
+    }
+
+    /// People you added to this night who haven't joined yet (unclaimed), oldest first. Empty
+    /// when there are none, on any error, or before the migration is applied.
+    func fetchPendingNightTags(nightId: String) async -> [SBPendingNightTag] {
+        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return [] }
+        do {
+            let data = try await call("/rest/v1/pending_night_tags",
+                                      params: ["night_id": "eq.\(nightId)", "claimed_at": "is.null",
+                                               "select": "display_name,token,expires_at",
+                                               "order": "created_at.asc"])
+            let now = Date()
+            return try decode([SBPendingNightTag].self, data).filter { row in
+                guard let s = row.expiresAt, let d = Self.parseTimestamp(s) else { return true }
+                return d > now
+            }
+        } catch {
+            return []
+        }
+    }
+
+    /// Claims an invite link's night for the signed-in user. Throws `Err.isMissingFunction`
+    /// until the migration is applied (the caller keeps the token for later).
+    func claimPendingNightTag(token: String) async throws -> NightClaimStatus {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let t = Invite.normalizedClaimToken(token) else { return .refused }
+        let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
+        guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
+        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle)
+    }
+
+    /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.
+    static func parseTimestamp(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
     }
 }

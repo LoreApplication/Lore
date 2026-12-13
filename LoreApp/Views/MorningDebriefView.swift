@@ -9,6 +9,8 @@ struct MorningDebriefView: View {
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
     var onStartNight: () -> Void
+    /// Overlapping nights (flag off): "Sam logged Bar Pisellino. You too? [Add]" under last night.
+    @StateObject private var suggestions = MorningSuggestionsModel()
 
     private var recentNight: Evening? {
         let cal = Calendar.current
@@ -138,6 +140,15 @@ struct MorningDebriefView: View {
             }
         }
         .padding(18).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
+        if OverlapUI.showsMorningSuggestions() {
+            MorningSuggestionList(model: suggestions, meName: auth.currentUsername)
+                .padding(.top, Theme.spaceLG)
+                .task {
+                    await suggestions.load(myNightId: night.id,
+                                           myStopNames: night.stopIds.compactMap { model.db.items[$0]?.name },
+                                           meId: SupabaseAPI.shared.userId)
+                }
+        }
         VStack(spacing: 10) {
             Button(action: { isPresented = false; onEditNight(night.id) }) {
                 Text("Add or edit details")

@@ -73,10 +73,27 @@
 --    CompareView moves to shared_night's people. Keep compare_night until old
 --    builds age out; drop tagged_from_night_id after that. Nothing is deleted here.
 --
+-- 4b. Automatic linking: the setting and Leave (Ben's pick, Dec 13)
+--    Overlapping nights link automatically, with no prompt. Two additions:
+--      * users.auto_link_nights boolean, default true: Settings > Privacy >
+--        "Link my nights with friends automatically". The owner writes it
+--        (column UPDATE grant, own row through the existing users policy).
+--        link_my_night links nothing for a caller who has it off, and never
+--        links to a friend who has it off. Explicit adds (add_stop_to_my_night)
+--        still link: that is the ask-first flow the app falls back to.
+--      * leave_shared_night(p_night): one-tap Leave on the shared night page.
+--        Unlinks every stop of the caller's night and records the night in
+--        lore_private.left_shared_nights, so link_my_night never links it again
+--        (from either side). The app holds the call for its Undo window.
+--    Also: stops.created_at (live stops has no created_at; the ordering in
+--    sections 4, 5 and 7 needs it). Metadata-only add; existing rows share the
+--    migration time and fall back to id order.
+--
 -- 5. RPCs (all EXECUTE to authenticated only; anon and PUBLIC revoked)
 --    add_stop_to_my_night(p_source_stop uuid, p_my_night uuid default null)
 --      -> one object: (night_id, stop_id, date, night_created, stop_created)
 --    link_my_night(p_night uuid) -> integer (stops linked)
+--    leave_shared_night(p_night uuid) -> integer (stops unlinked)
 --    set_stop_people(p_stop uuid, p_people uuid[]) -> uuid[] (people at the stop)
 --    shared_night(p_night uuid) -> jsonb (null when the night is missing or the
 --      caller can't read it; same answer for both). Shape in section 9.
@@ -119,6 +136,10 @@ end $$;
 -- 1. Columns, constraints, indexes ----------------------------------------------------
 -- Both columns are metadata-only adds (null, or a constant default): no row rewrite.
 alter table public.stops add column if not exists linked_group_id uuid;
+-- Dec 13 fix: live stops has no created_at, and sections 4, 5 and 7 order by it.
+-- now() is not volatile, so this is metadata-only too: existing rows read the
+-- migration time, and their ties fall back to id order.
+alter table public.stops add column if not exists created_at timestamptz not null default now();
 alter table public.stops add column if not exists place_kind text not null default 'venue';
 
 do $$
@@ -432,6 +453,48 @@ begin
 end $$;
 
 
+-- 4b. Automatic linking: the setting and Leave (Ben's pick, Dec 13) -------------------
+-- See the header, section 4b. Kept apart from the rest of the file on purpose.
+alter table public.users add column if not exists auto_link_nights boolean not null default true;
+comment on column public.users.auto_link_nights is
+  'Settings > Privacy > "Link my nights with friends automatically" (default on). Off: link_my_night links nothing for this person, from either side; explicit adds still link. See 20261212210000_overlapping_nights.sql, section 4b.';
+grant update (auto_link_nights) on public.users to authenticated;
+
+-- Nights whose owner tapped Leave. link_my_night skips them on both sides.
+create table if not exists lore_private.left_shared_nights (
+  night_id uuid primary key references public.nights (id) on delete cascade,
+  user_id  uuid not null,
+  left_at  timestamptz not null default now()
+);
+revoke all on lore_private.left_shared_nights from public, anon, authenticated;
+
+create or replace function public.leave_shared_night(p_night uuid)
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_n   integer;
+begin
+  if v_uid is null then
+    raise exception 'leave_shared_night: not signed in' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.nights n where n.id = p_night and n.user_id = v_uid) then
+    raise exception 'leave_shared_night: not your night' using errcode = '42501';
+  end if;
+  insert into lore_private.left_shared_nights (night_id, user_id)
+  values (p_night, v_uid)
+  on conflict (night_id) do update set left_at = now();
+  update public.stops s set linked_group_id = null
+  where s.night_id = p_night and s.linked_group_id is not null;
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+
+
 -- 5. link_my_night ---------------------------------------------------------------------
 -- Auto-links the caller's night after a save (see the header, section 2).
 -- Returns how many of the caller's stops joined a group. Writes only
@@ -459,6 +522,11 @@ begin
     raise exception 'link_my_night: not your night' using errcode = '42501';
   end if;
   if v_night.visibility <> 'public' or v_night.date is null then
+    return 0;
+  end if;
+  -- Section 4b: the caller's setting is off, or they left this night's links.
+  if not coalesce((select u.auto_link_nights from public.users u where u.id = v_uid), true)
+     or exists (select 1 from lore_private.left_shared_nights l where l.night_id = p_night) then
     return 0;
   end if;
 
@@ -493,6 +561,9 @@ begin
         and n.user_id <> v_uid
         and n.visibility = 'public'
         and not lore_private.block_between(v_uid, n.user_id)
+        -- Section 4b: never auto-link to a friend with the setting off, or to a night they left.
+        and coalesce((select u.auto_link_nights from public.users u where u.id = n.user_id), true)
+        and not exists (select 1 from lore_private.left_shared_nights l where l.night_id = n.id)
         and s.place_kind = 'venue'
         and s.time_minutes is not null
     )
@@ -973,6 +1044,7 @@ begin
   foreach f in array array[
     'public.add_stop_to_my_night(uuid, uuid)',
     'public.link_my_night(uuid)',
+    'public.leave_shared_night(uuid)',
     'public.set_stop_people(uuid, uuid[])',
     'public.shared_night(uuid)'
   ] loop
@@ -990,6 +1062,7 @@ declare
 begin
   foreach f in array array[
     'public.add_stop_to_my_night(uuid, uuid)', 'public.link_my_night(uuid)',
+    'public.leave_shared_night(uuid)',
     'public.set_stop_people(uuid, uuid[])', 'public.shared_night(uuid)',
     'lore_private.caller_at_stop(uuid)'
   ] loop
@@ -1020,6 +1093,11 @@ begin
   if not exists (select 1 from pg_policy where polname = 'private_places_hide_stops'
                  and polrelid = 'public.stops'::regclass and not polpermissive) then
     raise exception 'Self-test: private_places_hide_stops is missing or not restrictive';
+  end if;
+  if not has_column_privilege('authenticated', 'public.users', 'auto_link_nights', 'UPDATE')
+     or has_column_privilege('anon', 'public.users', 'auto_link_nights', 'UPDATE')
+     or has_table_privilege('authenticated', 'lore_private.left_shared_nights', 'SELECT') then
+    raise exception 'Self-test: auto_link_nights / left_shared_nights grants are wrong';
   end if;
   if exists (select 1 from public.stops where place_kind <> 'venue') then
     raise exception 'Self-test: existing stops should all be venues';

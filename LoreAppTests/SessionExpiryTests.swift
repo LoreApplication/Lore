@@ -61,11 +61,14 @@ final class StubNetwork: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let reply = Self.lock.withLock { () -> (Int, String) in
+        // The handler runs outside the lock: a handler that sleeps to simulate a slow server must
+        // not block `requests`, or a test can't see the request while it is still in flight.
+        let handler = Self.lock.withLock { () -> ((URLRequest) -> (Int, String))? in
             Self.seen.append(Seen(path: request.url?.path ?? "",
                                   auth: request.value(forHTTPHeaderField: "Authorization")))
-            return Self.handler?(request) ?? (500, "")
+            return Self.handler
         }
+        let reply = handler?(request) ?? (500, "")
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

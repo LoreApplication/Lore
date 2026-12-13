@@ -3,12 +3,20 @@ import LoreCore
 @testable import LoreApp
 
 /// Overlapping nights, app side (behind `FeatureFlags.overlappingNights`, off): with the flag off
-/// every screen keeps its old view; the add-to-my-night flow, the shared night model and the
-/// morning suggestions run on `FakeOverlapService` (no network); per-stop people become
-/// `night_tags` writes for the people who weren't at every stop.
+/// every screen keeps its old view; "New group from here" becomes one `set_stop_people` write per
+/// stop; a friend's night has ONE add action, optimistic with Undo and quiet retries; a linked
+/// night shows its moment once; morning suggestions add with Undo and "Not me" never comes back.
+/// Everything runs on `FakeOverlapService` (no network).
 @MainActor
 final class OverlapAppTests: XCTestCase {
     private let me = OverlapDemo.me
+
+    private func freshSeen() -> OverlapSeen {
+        let name = "overlap-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        return OverlapSeen(defaults: defaults)
+    }
 
     // MARK: Flag off: the old views
 
@@ -23,8 +31,8 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(OverlapUI.title(.compare), "Compare your ranks →")
     }
 
-    func testFlagOffShowsNoPerStopLinkSharedSectionOrSuggestions() {
-        XCTAssertFalse(OverlapUI.offersPerStopPeople(stopCount: 4))
+    func testFlagOffShowsNoNewGroupSharedSectionOrSuggestions() {
+        XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 4))
         let display = OverlapDemo.diverging.display(for: me)
         XCTAssertTrue(display.hasLinkedFriends)
         XCTAssertFalse(OverlapUI.showsSharedSection(display), "the night page stays as it is")
@@ -36,9 +44,8 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: true), .addToMyNight)
         XCTAssertEqual(OverlapUI.title(.addToMyNight), "+ Add to my night")
         XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: true), .compare)
-        XCTAssertTrue(OverlapUI.offersPerStopPeople(stopCount: 2, flag: true))
-        XCTAssertFalse(OverlapUI.offersPerStopPeople(stopCount: 1, flag: true), "one stop has nothing to split")
-        XCTAssertFalse(OverlapUI.offersPerStopPeople(stopCount: 3, peopleCount: 0, flag: true), "nobody to split yet")
+        XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 2, flag: true))
+        XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 1, flag: true), "one stop has nothing to split")
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me), flag: true))
         XCTAssertFalse(OverlapUI.showsSharedSection(nil, flag: true))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions(flag: true))
@@ -52,24 +59,44 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(service.fetches, 0)
     }
 
-    // MARK: Per-stop people → night_tags writes
-
-    func testEachStopGetsItsWholeListOfLoreUsers() {
-        let sam = WhoIcon(lore: OverlapShots.sam), ben = WhoIcon(lore: OverlapShots.ben)
-        let dev = WhoIcon(pending: "Dev")
-        var plan = StopPeoplePlan(everyone: [sam.id, ben.id, dev.id], stopCount: 3)
-        plan.left(ben.id, at: 2)
-        plan.toggle(dev.id, at: 0)
-        let writes = stopPeopleWrites(plan, icons: [sam, ben, dev], sortOrders: [2, 0, 1])
-        XCTAssertEqual(writes, [StopPeopleWrite(sortOrder: 2, userIds: [OverlapDemo.sam, OverlapDemo.ben]),
-                                StopPeopleWrite(sortOrder: 0, userIds: [OverlapDemo.sam, OverlapDemo.ben]),
-                                StopPeopleWrite(sortOrder: 1, userIds: [OverlapDemo.sam])],
-                       "Dev isn't on Lore (he stays on the typed person); the plan's order maps to sort_order")
+    func testFlagOffTheMorningNeverAsksTheServer() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
+        let model = MorningSuggestionsModel(service: service, seen: freshSeen())
+        await model.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: [], meId: me)
+        XCTAssertEqual(service.fetches, 0)
+        XCTAssertTrue(model.suggestions.isEmpty)
     }
 
-    func testEveryoneEverywhereWritesNothing() {
+    func testFlagOffANewNightIsNeverLinked() {
+        let model = AppModel()
+        model.linkAfterSave(nightId: "n1")
+        XCTAssertFalse(model.willLink("n1"), "flag off: no link_my_night")
+        model.linkAfterSave(nightId: "n2", flag: true)
+        XCTAssertTrue(model.willLink("n2"))
+    }
+
+    // MARK: "New group from here" → one write per stop
+
+    func testTwoGroupsWriteEachStopItsGroup() {
+        let mom = WhoIcon(lore: OverlapShots.mom), dad = WhoIcon(lore: OverlapShots.dad)
+        let sam = WhoIcon(lore: OverlapShots.sam), ben = WhoIcon(lore: OverlapShots.ben)
+        let dev = WhoIcon(pending: "Dev")
+        var groups = NightGroups()
+        groups.split(at: 1, everyone: [mom.id, dad.id])
+        for id in [sam.id, ben.id, dev.id] { groups.add(id, to: .second) }
+        let stops = [StopPeopleDraft(id: 2, name: "Lucien", timeMinutes: 19 * 60),
+                     StopPeopleDraft(id: 0, name: "Pacha", timeMinutes: 23 * 60),
+                     StopPeopleDraft(id: 1, name: "Joe's Pizza", timeMinutes: 120)]
+        let writes = stopPeopleWrites(groups, icons: [mom, dad, sam, ben, dev], stops: stops)
+        XCTAssertEqual(writes, [StopPeopleWrite(sortOrder: 2, userIds: [OverlapDemo.mom, OverlapDemo.dad]),
+                                StopPeopleWrite(sortOrder: 0, userIds: [OverlapDemo.sam, OverlapDemo.ben]),
+                                StopPeopleWrite(sortOrder: 1, userIds: [OverlapDemo.sam, OverlapDemo.ben])],
+                       "one write per stop; Dev isn't on Lore (he stays on the typed person)")
+    }
+
+    func testOneGroupAllNightWritesNothing() {
         let sam = WhoIcon(lore: OverlapShots.sam)
-        XCTAssertEqual(stopPeopleWrites(StopPeoplePlan(everyone: [sam.id], stopCount: 3), icons: [sam]), [])
+        XCTAssertEqual(stopPeopleWrites(NightGroups(), icons: [sam], stops: OverlapShots.stops), [])
     }
 
     func testStopDraftsComeInNightOrderKeepingTheirSavedPlace() {
@@ -95,55 +122,83 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertNil(service.stopPeople["n2"], "nothing to write, no call")
     }
 
-    // MARK: "+ Add to my night"
+    // MARK: A friend's night: one action
 
     private func addModel(_ service: FakeOverlapService, night: OverlapNight = OverlapDemo.samsNight,
                           as viewer: String = OverlapDemo.me) -> AddToMyNightModel {
-        AddToMyNightModel(sourceNightId: night.nightId, ownerName: "Sam", service: service, meId: { viewer })
+        let model = AddToMyNightModel(sourceNightId: night.nightId, ownerName: "Sam", service: service,
+                                      meId: { viewer })
+        model.undoWindow = 0
+        model.retryDelays = [0]
+        return model
     }
 
-    func testAFriendsNightOffersTheStopsYouWereTaggedAt() async {
+    func testAFriendsNightOffersOneButtonForTheStopsYouWereTaggedAt() async {
         let model = addModel(FakeOverlapService(nights: [OverlapDemo.samsNight]))
         await model.load()
         XCTAssertEqual(model.myStops.map(\.name), ["Bar Pisellino", "Le Bain"])
-        XCTAssertEqual(model.display?.stops.count, 4, "stops you weren't at still show, with no button")
-        XCTAssertEqual(model.headline, "You were at 2 of Sam's stops")
+        XCTAssertEqual(model.display?.stops.count, 4, "stops you weren't at still show, with no control")
+        XCTAssertEqual(model.buttonTitle, "Add the 2 stops I was at")
+        XCTAssertEqual(model.phase, .ready)
     }
 
-    func testAddAllAddsEachStopOnceThenSaysWhichNight() async {
+    func testAddingShowsAtOnceThenAddsJustYourStops() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let model = addModel(service)
+        var committed = 0
+        model.onCommitted = { committed += 1 }
         await model.load()
         await model.addAll()
         XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino", "s-lebain"])
         XCTAssertTrue(service.added.allSatisfy { $0.nightId == OverlapDemo.samsNight.nightId })
-        XCTAssertTrue(model.allAdded)
-        XCTAssertEqual(model.message, "Added to your Friday night")
+        XCTAssertEqual(model.phase, .added)
+        XCTAssertEqual(model.message, "Added to your Saturday night")
+        XCTAssertEqual(model.moment?.text, "You, Sam and Ben were all at Bar Pisellino")
+        XCTAssertFalse(model.canUndo, "written: nothing left to undo")
+        XCTAssertEqual(committed, 1, "your nights reload")
         await model.addAll()
         XCTAssertEqual(service.added.count, 2, "an added stop isn't added again")
     }
 
-    func testOneStopAtATime() async {
+    func testUndoBeforeTheWriteSendsNothing() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let model = addModel(service)
+        model.undoWindow = 300_000_000
         await model.load()
-        await model.add([model.myStops[1]])
-        XCTAssertEqual(model.state(of: model.myStops[1]), .added)
-        XCTAssertEqual(model.state(of: model.myStops[0]), .idle)
-        XCTAssertFalse(model.allAdded)
+        let adding = Task { await model.addAll() }
+        for _ in 0..<100 where model.phase != .added { await Task.yield() }
+        XCTAssertEqual(model.phase, .added, "shown as added straight away")
+        XCTAssertTrue(model.canUndo)
+        model.undo()
+        await adding.value
+        XCTAssertTrue(service.added.isEmpty)
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertNil(model.message)
+        XCTAssertNil(model.moment)
     }
 
-    func testAFailedAddSaysSoAndCanBeTriedAgain() async {
+    func testAFailedAddRetriesQuietly() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
+        service.failAddsFirst = 1
+        let model = addModel(service)
+        await model.load()
+        await model.addAll()
+        XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino", "s-lebain"])
+        XCTAssertEqual(model.phase, .added, "the retry went through; nothing to see")
+    }
+
+    func testWhenEveryRetryFailsThereIsOneNextAction() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         service.failAdds = true
         let model = addModel(service)
         await model.load()
-        await model.add([model.myStops[0]])
-        XCTAssertEqual(model.state(of: model.myStops[0]), .failed("Couldn't add it. Try again."))
-        XCTAssertNil(model.message)
+        await model.addAll()
+        XCTAssertEqual(model.phase, .failed)
+        XCTAssertEqual(model.error, "Couldn't add them yet.")
         service.failAdds = false
-        await model.add([model.myStops[0]])
-        XCTAssertEqual(model.state(of: model.myStops[0]), .added)
+        await model.addAll()
+        XCTAssertEqual(model.phase, .added, "Try again")
+        XCTAssertEqual(service.added.count, 2)
     }
 
     func testANightTheServerCantShowFallsBackToRankItToo() async {
@@ -152,24 +207,26 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(model.fallbackToRankItToo, "shared_night answered nothing")
     }
 
-    func testAStopAlreadyOnYourNightCountsAsAdded() async {
+    func testAStopAlreadyOnYourNightIsLeftOut() async {
         var night = OverlapDemo.samsNight
         night.stops[1].isOnMyNight = true
         night.stops[2].addStopId = "source-lebain"
         let service = FakeOverlapService(nights: [night])
         let model = addModel(service, night: night)
         await model.load()
-        XCTAssertEqual(model.state(of: model.myStops[0]), .added)
+        XCTAssertEqual(model.buttonTitle, "Add the stop I was at")
         await model.addAll()
         XCTAssertEqual(service.added.map { $0.stopId }, ["source-lebain"], "sends the server's source stop")
     }
 
-    func testANewNightIsLinkedOnlyWithTheFlagOn() {
-        let model = AppModel()
-        model.linkAfterSave(nightId: "n1")
-        XCTAssertFalse(model.willLink("n1"), "flag off: no link_my_night")
-        model.linkAfterSave(nightId: "n2", flag: true)
-        XCTAssertTrue(model.willLink("n2"))
+    func testEveryStopAlreadyOnYourNightShowsAsAdded() async {
+        var night = OverlapDemo.samsNight
+        night.stops[1].isOnMyNight = true
+        night.stops[2].isOnMyNight = true
+        let model = addModel(FakeOverlapService(nights: [night]), night: night)
+        await model.load()
+        XCTAssertEqual(model.phase, .added)
+        XCTAssertNil(model.moment, "nothing new linked")
     }
 
     func testMissingServerFunctionFallsBackToRankItToo() async {
@@ -177,26 +234,27 @@ final class OverlapAppTests: XCTestCase {
         service.missingFunctions = true
         let model = addModel(service)
         await model.load()
-        XCTAssertTrue(model.fallbackToRankItToo, "no fetch_shared_night yet: the whole night, as before")
+        XCTAssertTrue(model.fallbackToRankItToo, "no shared_night yet: the whole night, as before")
 
         let preloaded = AddToMyNightModel(sourceNightId: OverlapDemo.samsNight.nightId, ownerName: "Sam",
                                           service: service, meId: { OverlapDemo.me },
                                           preloaded: OverlapDemo.samsNight.display(for: OverlapDemo.me))
+        preloaded.undoWindow = 0
         await preloaded.addAll()
         XCTAssertTrue(preloaded.fallbackToRankItToo)
-        XCTAssertEqual(preloaded.state(of: preloaded.myStops[0]), .idle)
+        XCTAssertEqual(preloaded.phase, .ready)
         XCTAssertNil(preloaded.message)
         XCTAssertTrue(service.added.isEmpty)
     }
 
-    func testAPrivatePlaceIsOneTapForThoseTaggedThere() async {
+    func testAPrivatePlaceIsAddedLikeAnyStop() async {
         let service = FakeOverlapService(nights: [OverlapDemo.kemisNight])
         let model = addModel(service, night: OverlapDemo.kemisNight)
         await model.load()
-        let stop = try? XCTUnwrap(model.myStops.first)
-        XCTAssertEqual(stop?.name, "Kemi's place")
-        XCTAssertEqual(stop?.area, "Bed-Stuy")
-        if let stop { await model.add([stop]) }
+        XCTAssertEqual(model.myStops.first?.name, "Kemi's place")
+        XCTAssertEqual(model.myStops.first?.area, "Bed-Stuy")
+        XCTAssertEqual(model.buttonTitle, "Add the stop I was at")
+        await model.addAll()
         XCTAssertEqual(service.added.map { $0.stopId }, ["k-place"])
 
         var notTagged = OverlapDemo.kemisNight
@@ -204,6 +262,31 @@ final class OverlapAppTests: XCTestCase {
         let other = addModel(FakeOverlapService(nights: [notTagged]), night: notTagged)
         await other.load()
         XCTAssertEqual(other.display?.stops, [], "its name, area and people are only for those tagged there")
+    }
+
+    // MARK: The moment, after link_my_night
+
+    func testALinkedNightShowsItsMomentOnce() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.diverging])
+        let model = AppModel()
+        model.overlapService = service
+        let seen = freshSeen()
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen)
+        XCTAssertEqual(service.linked, [OverlapDemo.diverging.nightId])
+        XCTAssertEqual(model.overlapMoment?.text, "You, Sam and Ben were all at Bar Pisellino")
+        model.overlapMoment = nil
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen)
+        XCTAssertNil(model.overlapMoment, "never twice")
+    }
+
+    func testNothingLinkedNoMoment() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.diverging])
+        service.linkCount = 0
+        let model = AppModel()
+        model.overlapService = service
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: freshSeen())
+        XCTAssertNil(model.overlapMoment)
+        XCTAssertEqual(service.fetches, 0)
     }
 
     // MARK: Shared night model: two groups, private copies
@@ -227,18 +310,20 @@ final class OverlapAppTests: XCTestCase {
         await mine.load(nightId: OverlapDemo.twoGroups.nightId, meId: me, flag: true)
         XCTAssertEqual(mine.display?.people.count, 5)
         XCTAssertEqual(mine.display?.title, "Dad's 60th, then Pacha")
+        XCTAssertEqual(mine.display?.verdict, "Sam's #2. Your #3.")
     }
 
     func testAPrivateCopyStaysAnonymous() async {
         var night = OverlapDemo.together
         night.people.append(OverlapPerson(id: "u-private", name: "Jordan Hidden", isPrivateCopy: true,
-                                              rankPosition: 1))
+                                          rankPosition: 1))
         night.stops[0].peopleIds.append("u-private")
         let model = SharedNightModel(service: FakeOverlapService(nights: [night]))
         await model.load(nightId: night.nightId, meId: me, flag: true)
         let display = try? XCTUnwrap(model.display)
         XCTAssertEqual(display?.anonymousCount, 1)
         XCTAssertFalse(display?.peopleLine.contains("Jordan") ?? true)
+        XCTAssertFalse(display?.verdict?.contains("Jordan") ?? false)
         let labels = display.map { d in d.stops.map { d.accessibilityLabel(for: $0) }.joined() } ?? ""
         XCTAssertFalse(labels.contains("Jordan"))
         XCTAssertFalse(display?.pathsDiffer ?? true, "a private copy never makes paths differ")
@@ -250,29 +335,88 @@ final class OverlapAppTests: XCTestCase {
 
     func testANightWithNobodyElseKeepsThePageAsToday() async {
         let alone = OverlapNight(nightId: "solo", title: "Solo", date: "2026-12-11", ownerId: me,
-                                people: [OverlapPerson(id: me, name: "Riley", isMe: true)],
-                                stops: [OverlapStop(id: "a", name: "Bar", peopleIds: [me])])
+                                 people: [OverlapPerson(id: me, name: "Riley", isMe: true)],
+                                 stops: [OverlapStop(id: "a", name: "Bar", peopleIds: [me])])
         let model = SharedNightModel(service: FakeOverlapService(nights: [alone]))
         await model.load(nightId: "solo", meId: me, flag: true)
         XCTAssertNil(model.display)
     }
 
+    func testRankAccessibility() {
+        let d = OverlapDemo.diverging.display(for: me)
+        XCTAssertEqual(d.people.map(overlapRankAccessibility),
+                       ["You, number 2 of 24 nights", "Sam, number 1 of 31 nights", "Ben, ranked",
+                        "Maya, number 4 of 9 nights"])
+        XCTAssertEqual(overlapRankAccessibility(OverlapPerson(id: "m", name: "Mom")), "Mom, not ranked yet")
+    }
+
     // MARK: Morning suggestions
 
-    func testAcceptingASuggestionAddsTheStop() async {
+    private func morning(_ service: FakeOverlapService, seen: OverlapSeen) -> MorningSuggestionsModel {
+        let model = MorningSuggestionsModel(service: service, seen: seen)
+        model.undoWindow = 0
+        model.retryDelays = []
+        return model
+    }
+
+    func testAddingASuggestionIsInstantThenWrites() async {
         let service = FakeOverlapService()
-        let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion])
+        let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion], seen: freshSeen())
+        model.undoWindow = 0
         await model.accept(OverlapDemo.suggestion)
         XCTAssertEqual(service.added.map { $0.stopId }, ["s-pisellino"])
         XCTAssertTrue(model.suggestions.isEmpty)
-        XCTAssertEqual(model.message, "Added to your Friday night")
-        XCTAssertEqual(OverlapDemo.suggestion.text, "Sam logged Bar Pisellino at 10:15 PM. You too?")
+        XCTAssertEqual(model.done?.message, "Added to your Saturday night")
+        XCTAssertEqual(model.done?.canUndo, false, "written")
+        XCTAssertEqual(OverlapDemo.suggestion.text, "Sam logged Bar Pisellino. You too?")
     }
 
-    func testNotMeHidesTheSuggestion() {
-        let model = MorningSuggestionsModel(service: FakeOverlapService(), preloaded: [OverlapDemo.suggestion])
-        model.dismiss(OverlapDemo.suggestion)
-        XCTAssertTrue(model.suggestions.isEmpty)
+    func testUndoASuggestionBeforeItGoesOut() async {
+        let service = FakeOverlapService()
+        let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion], seen: freshSeen())
+        model.undoWindow = 300_000_000
+        let adding = Task { await model.accept(OverlapDemo.suggestion) }
+        for _ in 0..<100 where model.done == nil { await Task.yield() }
+        XCTAssertTrue(model.suggestions.isEmpty, "gone at once")
+        model.undo()
+        await adding.value
+        XCTAssertTrue(service.added.isEmpty)
+        XCTAssertEqual(model.suggestions, [OverlapDemo.suggestion])
+        XCTAssertNil(model.done)
+    }
+
+    func testAFailedSuggestionComesBackWithItsAddButton() async {
+        let service = FakeOverlapService()
+        service.failAdds = true
+        let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion], seen: freshSeen())
+        model.undoWindow = 0
+        model.retryDelays = [0]
+        await model.accept(OverlapDemo.suggestion)
+        XCTAssertEqual(model.suggestions, [OverlapDemo.suggestion])
+        XCTAssertEqual(model.note, "Couldn't add Bar Pisellino yet.")
+        XCTAssertNil(model.done)
+    }
+
+    func testNotMeNeverAsksTwice() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
+        let seen = freshSeen()
+        let first = morning(service, seen: seen)
+        await first.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, flag: true)
+        XCTAssertEqual(first.suggestions.map(\.placeName), ["Bar Pisellino"])
+        let s = first.suggestions[0]
+        first.dismiss(s)
+        XCTAssertTrue(first.suggestions.isEmpty)
+        XCTAssertEqual(first.done?.kind, .hidden)
+
+        let later = morning(service, seen: seen)
+        await later.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, flag: true)
+        XCTAssertTrue(later.suggestions.isEmpty, "not asked again")
+
+        first.undo()
+        XCTAssertEqual(first.suggestions, [s])
+        let again = morning(service, seen: seen)
+        await again.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, flag: true)
+        XCTAssertEqual(again.suggestions.map(\.placeName), ["Bar Pisellino"], "undone")
     }
 
     // MARK: The server's shared night

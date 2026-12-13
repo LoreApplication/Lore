@@ -25,6 +25,8 @@ struct NightRecapView: View {
     @State private var tagFetch: NightTagFetch = .idle
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
+    /// Overlapping nights (flag off): friends' linked copies of this night. Nil keeps the page as today.
+    @StateObject private var shared = SharedNightModel()
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>) {
         self.eveningId = eveningId
@@ -53,6 +55,9 @@ struct NightRecapView: View {
                 if let ev = ev {
                     VStack(alignment: .leading, spacing: 20) {
                         header(ev)
+                        if OverlapUI.showsSharedSection(shared.display), let display = shared.display {
+                            SharedNightSection(display: display)
+                        }
                         if let line = nudge.message {
                             ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                            onMakePublic: { Task { await nudge.makePublic { id in
@@ -61,7 +66,14 @@ struct NightRecapView: View {
                                            onDismiss: { nudge.dismiss() })
                         }
                         if !photoURLs.isEmpty || loadingPhotos { gallery }
-                        timeline
+                        // Overlapping nights (flag off): when paths differ, the route with faces
+                        // (friends' stops too); otherwise today's route.
+                        if OverlapUI.showsSharedSection(shared.display), let display = shared.display,
+                           display.pathsDiffer {
+                            SharedRouteList(display: display)
+                        } else {
+                            timeline
+                        }
                         actions(ev)
                     }
                     .padding(18)
@@ -91,6 +103,8 @@ struct NightRecapView: View {
                 guard SupabaseAPI.isUUID(eveningId) else { return }
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
             }
+            // Does nothing with the flag off.
+            .task { await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId) }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
             }

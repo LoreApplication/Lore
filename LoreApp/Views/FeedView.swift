@@ -507,6 +507,7 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     var body: some View {
@@ -543,9 +544,10 @@ struct FeedPostCard: View {
                         .clipShape(Circle())
                 }
                 .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights.
+                // Report, block, or leave a night you're tagged on. Shows nothing on your own nights.
                 if let nightId = post.nightId, let ownerId = post.ownerId {
-                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who),
+                                   confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
                 }
             }
             .padding(.bottom, 10)
@@ -611,6 +613,10 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+        }
+        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) {
+            let me = SupabaseAPI.shared.userId?.lowercased()
+            post.tagged.removeAll { $0.id.lowercased() == me }
         }
     }
 

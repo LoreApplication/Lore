@@ -20,6 +20,10 @@ struct ModerationMenu: View {
     var circled = true
     /// Runs once a block is saved, for a view that should close or reload when that happens.
     var onBlocked: (() -> Void)? = nil
+    /// Set when you're tagged on this night: adds "Leave this night", which turns this on. The
+    /// caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A binding, not a second
+    /// closure: callers pass `onBlocked` as a trailing closure.
+    var confirmLeave: Binding<Bool>? = nil
 
     @State private var showReport = false
     @State private var confirmBlock = false
@@ -29,6 +33,11 @@ struct ModerationMenu: View {
     var body: some View {
         if target.isActionable {
             Menu {
+                if let confirmLeave {
+                    Button(action: { confirmLeave.wrappedValue = true }) {
+                        Label("Leave this night", systemImage: "person.crop.circle.badge.minus")
+                    }
+                }
                 Button(action: { showReport = true }) {
                     Label(target.reportLabel, systemImage: "flag")
                 }
@@ -84,6 +93,55 @@ struct ModerationMenu: View {
                 errorText = plainMessage(error, fallback: "Couldn't block that account. Try again.")
             }
             blocking = false
+        }
+    }
+}
+
+// MARK: - Leave a night
+
+extension View {
+    /// Asks "Leave this night?" and takes you off it: `nightId` is the friend's night, not your
+    /// copy. `onLeft` runs once the server has done it; a failure shows an alert.
+    func leaveNight(_ nightId: String, isPresented: Binding<Bool>,
+                    onLeft: @escaping () -> Void = {}) -> some View {
+        modifier(LeaveNightConfirmation(nightId: nightId, isPresented: isPresented, onLeft: onLeft))
+    }
+}
+
+private struct LeaveNightConfirmation: ViewModifier {
+    let nightId: String
+    @Binding var isPresented: Bool
+    let onLeft: () -> Void
+
+    @State private var leaving = false
+    @State private var errorText: String? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Leave this night?", isPresented: $isPresented, titleVisibility: .visible) {
+                Button("Leave", role: .destructive) { leave() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your tags come off your friend's night. If you ranked it too, your own night stays, on its own.")
+            }
+            // Same pattern as a failed block: the card has no line to put this in.
+            .alert("Couldn't leave", isPresented: Binding(
+                get: { errorText != nil },
+                set: { if !$0 { errorText = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorText ?? "")
+            }
+    }
+
+    private func leave() {
+        guard !leaving else { return }
+        leaving = true
+        Task { @MainActor in
+            errorText = await leaveFriendsNight(id: nightId)
+            if errorText == nil { onLeft() }
+            leaving = false
         }
     }
 }

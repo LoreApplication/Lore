@@ -380,6 +380,43 @@ protocol EditNightServer {
 
 extension SupabaseAPI: EditNightServer {}
 
+/// Delete night and Leave this night (supabase/migrations/20261213210000_leave_delete_night.sql).
+/// `SupabaseAPI` in the app; tests swap in a fake.
+protocol NightExitServer {
+    /// Deletes the signed-in user's own night and everything on it. Its files are removed by
+    /// `removeDeletedNightFiles`, which the caller runs next.
+    func deleteNight(id: String) async throws
+    /// Removes the files of nights already deleted. Never throws: what is left is tried again.
+    func removeDeletedNightFiles() async
+    /// Takes the signed-in user off someone else's night: their tags go, and their own copy of it
+    /// stays but is no longer linked.
+    func leaveNight(id: String) async throws
+}
+
+extension SupabaseAPI: NightExitServer {}
+
+/// The line shown when a night couldn't be deleted or left. Pure, so it can be tested.
+func nightExitFailureMessage(_ error: Error, deleting: Bool) -> String {
+    if let e = error as? SupabaseAPI.Err, e.isMissingFunction {
+        return deleting ? "Deleting nights isn't switched on yet." : "Leaving nights isn't switched on yet."
+    }
+    return plainMessage(error, fallback: deleting ? "Couldn't delete this night. Try again."
+                                                  : "Couldn't leave this night. Try again.")
+}
+
+/// Leaves a friend's night. Returns nil once the server has done it, or the line to show.
+@MainActor
+func leaveFriendsNight(id: String, server: NightExitServer = SupabaseAPI.shared) async -> String? {
+    do {
+        try await server.leaveNight(id: id)
+    } catch {
+        return nightExitFailureMessage(error, deleting: false)
+    }
+    // Your copy is an ordinary night of yours now, so nothing offers to compare it.
+    if let copy = RankedCopies.copy(of: id) { RankedCopies.forget(source: id, copy: copy) }
+    return nil
+}
+
 /// Rank fields for a night that already exists on the server.
 struct NightRankRow {
     let id: String
@@ -1605,6 +1642,74 @@ final class SupabaseAPI {
             if code == "LORE1" { return .filesRemain }
         }
         return .failed(filesRemoved: filesRemoved)
+    }
+
+    // MARK: Delete night, leave a night
+
+    /// Deleted nights whose files may still be in Storage, for the signed-in account. Kept on this
+    /// phone so a cleanup that was cut short is finished later: the photo bucket's links are public.
+    private var nightsWithFilesLeft: [String] {
+        get {
+            guard let uid = userId else { return [] }
+            return UserDefaults.standard.stringArray(forKey: "lore.deletedNightFiles.\(uid)") ?? []
+        }
+        set {
+            guard let uid = userId else { return }
+            let key = "lore.deletedNightFiles.\(uid)"
+            if newValue.isEmpty { UserDefaults.standard.removeObject(forKey: key) }
+            else { UserDefaults.standard.set(newValue, forKey: key) }
+        }
+    }
+
+    /// The `delete_night` call: deletes the night if it is there and yours, and answers with your
+    /// files for it that are still in Storage.
+    private func deleteNightRow(_ id: String) async throws -> [SBAccountFile] {
+        let data = try await call("/rest/v1/rpc/delete_night", method: "POST", body: ["p_night_id": id])
+        return try decode([SBAccountFile].self, data)
+    }
+
+    func deleteNight(id: String) async throws {
+        guard userId != nil else { throw Err.api("Not signed in.") }
+        let files = try await deleteNightRow(id)
+        if !files.isEmpty, !nightsWithFilesLeft.contains(id) { nightsWithFilesLeft.append(id) }
+    }
+
+    /// Only ids `deleteNight` has already deleted are in the list, so asking `delete_night` again
+    /// deletes nothing more: it lists what is left. A night comes off the list once that is empty.
+    func removeDeletedNightFiles() async {
+        let uid = userId
+        for id in nightsWithFilesLeft {
+            do {
+                var previous: [SBAccountFile]? = nil
+                while true {
+                    let files = try await deleteNightRow(id)
+                    // Signed out meanwhile: the list now belongs to the next account.
+                    guard isStillSignedIn(as: uid) else { return }
+                    if files.isEmpty {
+                        nightsWithFilesLeft.removeAll { $0 == id }
+                        break
+                    }
+                    // A pass that changed nothing means Storage is refusing. Stop instead of looping.
+                    guard files != previous else {
+                        throw Err.api("A deleted night's files are still in Storage.")
+                    }
+                    for (bucket, group) in Dictionary(grouping: files, by: { $0.bucketId }) {
+                        for names in chunked(group.map { $0.name }, size: 100) {
+                            // "prefixes" are whole object names here, as in deleteAccount.
+                            _ = try await call("/storage/v1/object/\(bucket)", method: "DELETE",
+                                               body: ["prefixes": names])
+                        }
+                    }
+                    previous = files
+                }
+            } catch {
+                ErrorReporter.shared.report(error, source: "deleteNight.files")
+            }
+        }
+    }
+
+    func leaveNight(id: String) async throws {
+        _ = try await call("/rest/v1/rpc/leave_night", method: "POST", body: ["p_night_id": id])
     }
 
     /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through

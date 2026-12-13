@@ -14,6 +14,10 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     @State private var showEdit = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String? = nil
     /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
@@ -74,8 +78,17 @@ struct NightRecapView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                        .disabled(deleting)
                 }
             }
+            .interactiveDismissDisabled(deleting)
+            .confirmationDialog("Delete this night?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete night", role: .destructive) { deleteNight() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night.")
+            }
+            .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
             .task { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
@@ -185,8 +198,40 @@ struct NightRecapView: View {
                     .font(.system(size: 14.5, weight: .semibold))
                     .foregroundColor(Theme.accent)
             }
+            // Your copy of a friend's night: take yourself off theirs. Yours stays.
+            if RankedCopies.source(of: eveningId) != nil {
+                quietButton("Leave your friend's night") { confirmLeave = true }
+            }
+            quietButton(deleting ? "Deleting…" : "Delete night") { confirmDelete = true }
+            if let deleteError {
+                Text(deleteError)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .disabled(deleting)
         .padding(.top, 4)
+    }
+
+    /// A way out, kept quieter than Share and Edit.
+    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .minTapTarget()
+        }
+    }
+
+    private func deleteNight() {
+        guard !deleting else { return }
+        deleting = true
+        deleteError = nil
+        Task { @MainActor in
+            deleteError = await model.deleteNight(eveningId)
+            deleting = false
+            if deleteError == nil { isPresented = false }
+        }
     }
 
     // MARK: Share data

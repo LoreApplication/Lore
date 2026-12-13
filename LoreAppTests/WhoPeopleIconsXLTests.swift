@@ -44,18 +44,18 @@ final class WhoIconMetricsTests: XCTestCase {
         }
     }
 
-    /// At AX3 the row of four people and "+" is laid out in more lines than at standard text.
+    /// At AX3 the row of four people is laid out in more lines than at standard text.
     @MainActor
     func testRowWrapsToMoreLinesAtAccessibilitySizes() {
         let icons = ["Sam", "Jordan", "Priya Shah", "Dev"].map { WhoIcon(pending: $0) }
-        let row = WhoIconRow(icons: icons, onRemove: { _ in }) { EmptyView() }
+        let row = WhoIconRow(icons: icons, onRemove: { _ in })
         let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
         let standard = XLLayoutProbe.fittingSize(row, width: width, size: .large)
         let xl = XLLayoutProbe.fittingSize(row, width: width, size: .accessibility3)
         XCTAssertLessThanOrEqual(standard.width, width + 0.5)
         XCTAssertLessThanOrEqual(xl.width, width + 0.5, "the row never runs past the screen")
-        XCTAssertGreaterThanOrEqual(xl.height, 3 * WhoIconMetrics.maxCircle,
-                                    "five 88 pt tiles two across take three lines")
+        XCTAssertGreaterThanOrEqual(xl.height, 2 * WhoIconMetrics.maxCircle,
+                                    "four 88 pt tiles two across take two lines")
     }
 }
 

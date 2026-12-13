@@ -500,6 +500,8 @@ struct TicketNotchShape: Shape {
 /// Up to four photos, "+N" over the last for the rest. A tap opens them full screen.
 struct NightThumbsRow: View {
     let urls: [String]
+    /// "Set as cover" in the pager, on your own nights.
+    var cover: NightCoverControl? = nil
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 58
     @State private var opened: PhotoPage? = nil
 
@@ -532,7 +534,7 @@ struct NightThumbsRow: View {
             }
         }
         .fullScreenCover(item: $opened) { page in
-            PhotoPagerView(urls: urls, startIndex: page.index)
+            PhotoPagerView(urls: urls, startIndex: page.index, cover: cover)
         }
     }
 }

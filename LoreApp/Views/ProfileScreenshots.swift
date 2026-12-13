@@ -10,6 +10,8 @@ import LoreCore
 // - `profile-own-top`: Riley Park's Profile: header (two follow requests: the gear's dot),
 //   stats strip, #1 hero, badges, Nights.
 // - `profile-own-top-dark`: the same in dark mode.
+// - `profile-own-cover`: `profile-own-top` with the #1 night's cover set to its second photo
+//   (Los Tacos), so the hero shows that photo, not the first one added.
 // - `profile-own-scrolled`: scrolled down Nights to #5, the tab bar pinned under the header.
 // - `profile-own-spots`: the Spots tab.
 // - `profile-own-stats`: the Stats tab.
@@ -19,7 +21,7 @@ import LoreCore
 // - `profile-empty-friend`: Lee Tran, followed, with no nights yet.
 
 enum ProfileShots {
-    static let screens = ["profile-own-top", "profile-own-top-dark", "profile-own-scrolled", "profile-own-spots",
+    static let screens = ["profile-own-top", "profile-own-top-dark", "profile-own-cover", "profile-own-scrolled", "profile-own-spots",
                           "profile-own-stats", "profile-empty-own", "profile-friend", "profile-friend-private",
                           "profile-empty-friend"]
 
@@ -271,6 +273,23 @@ enum ProfileShots {
     static let leeFixture = FriendProfileFixture(profile: profile(leeId, "leetran", "Lee Tran", following: true))
 }
 
+/// The `cover-pager` screens: Riley's #1 night ("Tacos and a long walk") in the full-screen pager,
+/// as its owner sees it. No photo is chosen, so the first one is the cover.
+struct CoverPagerShot: View {
+    let startIndex: Int
+
+    var body: some View {
+        let urls = ["dante", "tacos", "lucien"].compactMap { ProfileShots.photos[$0] }
+        let refs = urls.enumerated().map { i, url in
+            NightPhotoRef(id: String(format: "0de00000-0000-4000-8000-0000000000f%d", i), url: url)
+        }
+        PhotoPagerView(urls: urls, startIndex: startIndex,
+                       cover: NightCoverControl(nightId: "0de00000-0000-4000-8000-00000000e001",
+                                                viewerId: ProfileShots.rileyId, ownerId: ProfileShots.rileyId,
+                                                photos: refs, starredStopIds: []))
+    }
+}
+
 /// One profile screenshot screen. `ScreenshotHarness` opens it for any `profile-` name.
 struct ProfileShotScreen: View {
     let name: String
@@ -335,6 +354,10 @@ struct ProfileShotScreen: View {
         if isDana { return ProfileShots.danaFixture }
         var riley = ProfileShots.rileyFixture
         if name == "profile-own-top" { riley.followRequests = 2 }
+        if name == "profile-own-cover", let tacos = ProfileShots.photos["tacos"] {
+            // Fixture photos use their URL as their id.
+            riley.coverPhotoIds["n1"] = tacos
+        }
         return riley
     }
 

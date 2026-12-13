@@ -44,8 +44,13 @@ struct ProfileView: View {
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
-    /// Every saved photo of each night, by night id: the hero's and the Nights cards'.
-    @State private var photosByNight: [String: [String]] = [:]
+    /// Every saved photo of each night with its id and stop, by night id: the hero's and the
+    /// Nights cards'. Shown cover first (`coverPhotos`).
+    @State private var photoRefs: [String: [NightPhotoRef]] = [:]
+    /// Each night's starred stops (`stops.id`, night order): the default cover's stop.
+    @State private var starredStops: [String: [String]] = [:]
+    /// The covers you chose. A "Set as cover" redraws the hero and the cards at once.
+    @ObservedObject private var covers = NightCoverStore.shared
     /// Likes and comments by night id (lowercased).
     @State private var social: [String: NightSocialCounts] = [:]
 
@@ -74,7 +79,7 @@ struct ProfileView: View {
         let showGetStarted = fixture?.showsGetStarted ?? (!history.isFirstLoad
             && getStartedCardVisible(steps, following: following, libraryLoaded: model.libraryLoaded,
                                      dismissed: getStartedDismissed))
-        let photos = fixture?.photosByNight ?? photosByNight
+        let photos = coverPhotos()
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -206,6 +211,31 @@ struct ProfileView: View {
         Color.clear.frame(height: 90)
     }
 
+    /// Each night's photo URLs with its cover first (`NightCover`): the chosen photo, else the
+    /// starred stop's first photo, else the first photo.
+    private func coverPhotos() -> [String: [String]] {
+        if let fixture {
+            return fixture.photosByNight.reduce(into: [String: [String]]()) { out, entry in
+                let refs = entry.value.map { NightPhotoRef(id: $0, url: $0) }
+                out[entry.key] = NightCover.coverFirst(refs, chosen: fixture.coverPhotoIds[entry.key],
+                                                       starredStopIds: []).map(\.url)
+            }
+        }
+        return photoRefs.reduce(into: [String: [String]]()) { out, entry in
+            out[entry.key] = NightCover.coverFirst(entry.value, chosen: covers.chosen(for: entry.key),
+                                                   starredStopIds: starredStops[entry.key] ?? []).map(\.url)
+        }
+    }
+
+    /// "Set as cover" for each of your nights with photos. None on the screenshot screens.
+    private var coverControls: [String: NightCoverControl] {
+        guard fixture == nil else { return [:] }
+        return photoRefs.reduce(into: [String: NightCoverControl]()) { out, entry in
+            out[entry.key] = NightCoverControl.own(nightId: entry.key, photos: entry.value,
+                                  starredStopIds: starredStops[entry.key] ?? [])
+        }
+    }
+
     private func heroContent(_ first: Evening, photos: [String: [String]]) -> NightHeroContent {
         NightHeroContent.own(first, db: model.db, score: model.eveningScores[first.id],
                              scoresVisible: model.nightScoresVisible,
@@ -295,7 +325,8 @@ struct ProfileView: View {
                             photos: [String: [String]]) -> some View {
         switch profileTab {
         case .nights:
-            NightsView(model: model, photosByNight: photos, social: fixture?.social ?? social,
+            NightsView(model: model, photosByNight: photos, coverControls: coverControls,
+                       social: fixture?.social ?? social,
                        showsWeekRecap: fixture == nil)
         case .spots:
             SpotsView(model: model, onLogLastNight: onLogLastNight)
@@ -334,10 +365,14 @@ struct ProfileView: View {
 
     @MainActor
     private func loadPhotos() async {
-        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false)
+        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true)
         // A newer load replaced this one; its half-finished index would blank the strips.
         guard !Task.isCancelled else { return }
-        photosByNight = index.byNight
+        photoRefs = index.refsByNight
+        starredStops = index.starredStopIds
+        // The chosen covers, in their own request. Before the cover migration this finds no
+        // column, and every night keeps the default cover.
+        await covers.load(nightIds: Array(index.refsByNight.keys))
     }
 
     /// Like and comment counts for your nights' footers. A failure leaves them at zero.
@@ -494,6 +529,8 @@ struct ProfileFixture {
     var followingCount: Int = 0
     var showsGetStarted: Bool = false
     var photosByNight: [String: [String]] = [:]
+    /// The cover chosen for a night: one of its URLs in `photosByNight` (they stand in for ids).
+    var coverPhotoIds: [String: String] = [:]
     var social: [String: NightSocialCounts] = [:]
     var nightCount: Int? = nil
     var spotCount: Int? = nil

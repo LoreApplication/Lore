@@ -213,3 +213,10 @@ Approved by Noah, not yet built (in order):
 3. "Try this night" (mockups/tonight/v2/). Consider skipping the sheet and going straight to the share sheet.
 4. The remaining cuts in DECISIONS.md build order (#198 close except author spread + arbitration, who-was-there on the log screen, shared night page + verdict).
 Rules: one primary accent action per screen; tap the thing, not a button; one ••• per object; people section automatic and embarrassment-safe; badges stay (Ben).
+
+## Update 02:05Z Dec 13
+- #185 share card v2 done (a3fba05, 476/774 green). Sheet: shots/sheet-pr185-v2.png. Already in claude/test-latest (20c79e4, green).
+- #214 round-3 profile + feed card (draft, into claude/cover-photo, head efa0e88; CI via #215 green 530/767). Sheet: shots/sheet-profile-simple.png. Left to do: Try this night, a Settings row to undo a hidden person, friend badges, Your people reading server tags, the night page round 3. Hid bio and taste tags (needs Noah's OK). The cream bg and v1 card change once it's merged with #184 and #185.
+- #212 cover photo and #213 rank-night conflict with the newer #191 in test-latest. Not merged into the test build yet. #214 already merges #191 into the cover stack.
+- Decision page updated and sent to Ben (public link, image lightbox with Close).
+- Ben: no replies yet.

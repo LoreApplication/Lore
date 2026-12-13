@@ -178,7 +178,13 @@ struct ScreenshotHarness: View {
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
-            default: EmptyView()
+            default:
+                // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
+                if screen.hasPrefix("profile-") {
+                    ProfileShotScreen(name: screen, auth: auth)
+                } else {
+                    EmptyView()
+                }
             }
         }
         .sheet(item: $sheet) { shown in

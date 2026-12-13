@@ -1,173 +1,90 @@
 import Foundation
 
 // Overlapping nights (behind `FeatureFlags.overlappingNights`, off): each person keeps their own
-// copy of a night, and the copies that share a place and a time link up. This file is the pure
-// part: who was at each stop while logging (`StopPeoplePlan`), what a viewer may see of a shared
-// night (`OverlapNight.display(for:)`), the top-5 rank rule, the "paths differ?" check, the story
-// between stops for the route with faces (`story(at:)`) and the words around them. No UI, no network.
+// copy of a night, and the copies that share a place and a time link up. Each person's path comes
+// from their own night, so the person logging only ever says one thing: when the night became a
+// different group ("New group from here", `NightGroups`). This file is the pure part: that split,
+// what a viewer may see of a shared night (`OverlapNight.display(for:)`), the top-5 rank rule and
+// the verdict line, the story between stops (`story(at:)`), the "both at Le Bain" moment and the
+// words around them. No UI, no network.
 
-// MARK: - Logging: who was at each stop
+// MARK: - Logging: "New group from here"
 
-/// "Not everyone at every stop?": who was at each stop of a night being logged. People are keys
-/// (`WhoIcon.id` in the app). A stop nobody changed has the people of the stop before it, and the
-/// first stop starts with everyone on the night.
-public struct StopPeoplePlan: Equatable {
-    /// Everyone on the night, in the order the icons show.
-    public private(set) var everyone: [String]
-    /// A stop's own people once it was changed; nil carries the stop before forward.
-    private var explicit: [Set<String>?]
+/// A night that was two groups: dinner with Mom and Dad, then Pacha with Sam and Ben. Stops before
+/// `splitAt` (in night order) had the first group, stops from it on had the second. People are
+/// keys (`WhoIcon.id` in the app). Late arrivals, early exits and "kept going" are never entered
+/// here: they come from friends' own nights. With no split, nothing per stop is saved.
+public struct NightGroups: Equatable {
+    public enum Group: Equatable { case first, second }
 
-    public init(everyone: [String], stopCount: Int) {
-        self.everyone = everyone
-        explicit = Array(repeating: nil, count: max(0, stopCount))
+    /// The first stop of the new group, in night order. Nil: one group all night.
+    public private(set) var splitAt: Int?
+    private var first: [String] = []
+    private var second: [String] = []
+
+    public init() {}
+
+    public var isSplit: Bool { splitAt != nil }
+
+    /// "New group from here" before stop `stop` (never the first). Everyone on the night so far
+    /// stays with the first group; the new one starts empty.
+    public mutating func split(at stop: Int, everyone: [String]) {
+        guard stop >= 1 else { return }
+        splitAt = stop
+        first = everyone
+        second = []
     }
 
-    public var stopCount: Int { explicit.count }
-
-    /// Who was at `stop`: its own people, else the stop before's (carried forward).
-    public func people(at stop: Int) -> Set<String> {
-        guard explicit.indices.contains(stop) else { return [] }
-        var current = Set(everyone)
-        for i in 0...stop {
-            if let own = explicit[i] { current = own }
-        }
-        return current
+    /// Undo: one group all night again. Nobody leaves the night.
+    public mutating func unsplit() {
+        splitAt = nil
+        first = []
+        second = []
     }
 
-    public func isThere(_ person: String, at stop: Int) -> Bool { people(at: stop).contains(person) }
-
-    /// The people at `stop`, in `everyone` order.
-    public func orderedPeople(at stop: Int) -> [String] {
-        let here = people(at: stop)
-        return everyone.filter { here.contains($0) }
+    /// Who's in `group`, in `everyone`'s order (the night's people now). With no split the first
+    /// group is everyone and the second is nobody.
+    public func people(in group: Group, everyone: [String]) -> [String] {
+        guard isSplit else { return group == .first ? everyone : [] }
+        let members = Set(group == .first ? first : second)
+        return everyone.filter(members.contains)
     }
 
-    /// A tap on a face: changes that stop. Later stops nobody changed follow it (carry forward).
-    public mutating func toggle(_ person: String, at stop: Int) {
-        guard explicit.indices.contains(stop) else { return }
-        var here = people(at: stop)
-        if here.contains(person) { here.remove(person) } else { here.insert(person) }
-        explicit[stop] = here
-    }
-
-    /// "Ben left": not at `stop` or any stop after it, even ones changed by hand.
-    public mutating func left(_ person: String, at stop: Int) {
-        guard explicit.indices.contains(stop) else { return }
-        var here = people(at: stop)
-        here.remove(person)
-        explicit[stop] = here
-        for j in (stop + 1)..<explicit.count where explicit[j] != nil {
-            explicit[j]?.remove(person)
+    /// Someone added from a group's row (they may be in both: Sam at dinner and at Pacha).
+    public mutating func add(_ person: String, to group: Group) {
+        guard isSplit else { return }
+        switch group {
+        case .first: if !first.contains(person) { first.append(person) }
+        case .second: if !second.contains(person) { second.append(person) }
         }
     }
 
-    /// "Maya joined": at `stop` and every stop after it, even ones changed by hand.
-    public mutating func joined(_ person: String, at stop: Int) {
-        guard explicit.indices.contains(stop) else { return }
-        var here = people(at: stop)
-        here.insert(person)
-        explicit[stop] = here
-        for j in (stop + 1)..<explicit.count where explicit[j] != nil {
-            explicit[j]?.insert(person)
+    /// Someone taken off a group's row. True when they're in neither group now, so they come off
+    /// the night too (always true with no split).
+    @discardableResult
+    public mutating func remove(_ person: String, from group: Group) -> Bool {
+        guard isSplit else { return true }
+        switch group {
+        case .first: first.removeAll { $0 == person }
+        case .second: second.removeAll { $0 == person }
         }
+        return !first.contains(person) && !second.contains(person)
     }
 
-    /// The night's people changed (someone added or removed on "Who was there?"). Someone new was
-    /// at every stop until a tap says otherwise; someone removed is off every stop.
-    public mutating func setEveryone(_ people: [String]) {
-        let old = Set(everyone)
-        let new = Set(people)
-        let added = new.subtracting(old)
-        let removed = old.subtracting(new)
-        for i in explicit.indices {
-            guard var own = explicit[i] else { continue }
-            own.formUnion(added)
-            own.subtract(removed)
-            explicit[i] = own
-        }
-        everyone = people
-    }
-
-    /// True when the per-stop rows say nothing the whole-night row doesn't.
-    public var isEveryoneEverywhere: Bool {
-        let all = Set(everyone)
-        return explicit.indices.allSatisfy { people(at: $0) == all }
-    }
-
-    /// The chips under a stop (never the first): "Ben left" for people at the stop before,
-    /// "Maya joined" for people not seen at any stop yet. `isOn` when the stop already says so.
-    /// People who moved together share one chip ("Mom and Dad left", "Sam and Ben joined"):
-    /// same chip, same state, and at the same stops so far. Someone who left earlier gets no
-    /// chip (a tap on their face brings them back).
-    public func quickActions(at stop: Int) -> [StopPeopleQuickAction] {
-        guard stop >= 1, explicit.indices.contains(stop) else { return [] }
-        let sets = (0...stop).map { people(at: $0) }
-        let before = sets[stop - 1]
-        let here = sets[stop]
-        var seen = Set<String>()
-        for i in 0..<stop { seen.formUnion(sets[i]) }
-        var out: [StopPeopleQuickAction] = []
-        var keys: [String] = []
-        for p in everyone {
-            let kind: StopPeopleQuickAction.Kind
-            let isOn: Bool
-            if before.contains(p) {
-                kind = .left
-                isOn = !here.contains(p)
-            } else if !seen.contains(p) {
-                kind = .joined
-                isOn = here.contains(p)
-            } else {
-                continue
-            }
-            let path = sets.map { $0.contains(p) ? "1" : "0" }.joined()
-            let key = "\(kind == .left ? "L" : "J")\(isOn ? 1 : 0)\(path)"
-            if let i = keys.firstIndex(of: key) {
-                out[i] = StopPeopleQuickAction(people: out[i].people + [p], kind: kind, isOn: isOn)
-            } else {
-                keys.append(key)
-                out.append(StopPeopleQuickAction(people: [p], kind: kind, isOn: isOn))
-            }
-        }
-        return out
-    }
-
-    /// A tap on a chip, for everyone on it. An "on" chip is taken back for this stop and the
-    /// ones after it.
-    public mutating func apply(_ action: StopPeopleQuickAction, at stop: Int) {
-        for person in action.people {
-            switch (action.kind, action.isOn) {
-            case (.left, false), (.joined, true): left(person, at: stop)
-            case (.left, true), (.joined, false): joined(person, at: stop)
-            }
-        }
+    /// Who was at each of `stopCount` stops (night order). Nil with one group all night: the
+    /// night's own tags already say it.
+    public func peopleByStop(stopCount: Int, everyone: [String]) -> [[String]]? {
+        guard let splitAt, stopCount > splitAt else { return nil }
+        let a = people(in: .first, everyone: everyone), b = people(in: .second, everyone: everyone)
+        return (0..<stopCount).map { $0 < splitAt ? a : b }
     }
 }
 
-/// A chip under a stop: "Ben left", "Mom and Dad left", "Maya joined".
-public struct StopPeopleQuickAction: Equatable, Hashable {
-    public enum Kind: Equatable, Hashable { case left, joined }
-    /// Everyone the chip is for, in the night's order.
-    public let people: [String]
-    public let kind: Kind
-    /// The stop already says this (the chip shows a check).
-    public let isOn: Bool
-
-    public init(people: [String], kind: Kind, isOn: Bool) {
-        self.people = people
-        self.kind = kind
-        self.isOn = isOn
-    }
-
-    public init(person: String, kind: Kind, isOn: Bool) {
-        self.init(people: [person], kind: kind, isOn: isOn)
-    }
-
-    /// "Ben left", "Mom and Dad left", "Sam, Ben and Maya joined".
-    public func title(names: [String]) -> String {
-        let who = sharedNightNameList(names)
-        return kind == .left ? "\(who) left" : "\(who) joined"
-    }
+/// A group's heading on "Who was there?": "At Lucien", "Lucien to Le Bain".
+public func nightGroupTitle(_ stopNames: [String]) -> String {
+    guard let first = stopNames.first else { return "" }
+    guard stopNames.count > 1, let last = stopNames.last else { return "At \(first)" }
+    return "\(first) to \(last)"
 }
 
 // MARK: - A shared night
@@ -412,12 +329,6 @@ public struct SharedNightDisplay: Equatable {
         sharedNightNameList(people.map(\.shownName))
     }
 
-    /// "All 4, every stop", "Not everyone at every stop", "Just you".
-    public var togetherLine: String {
-        if people.count <= 1 { return anonymousCount > 0 ? "Someone else was there too" : "Just you" }
-        return pathsDiffer ? "Not everyone at every stop" : "All \(people.count), every stop"
-    }
-
     /// "Sam and Ben", "Sam, Ben and you", "Just Sam" for one stop.
     public func caption(for stop: OverlapStop) -> String {
         let here = people(at: stop)
@@ -478,6 +389,103 @@ public func sharedNightNameList(_ names: [String]) -> String {
     case 1: return names[0]
     default: return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
     }
+}
+
+// MARK: - The verdict line
+
+public extension SharedNightDisplay {
+    /// One plain sentence instead of a row of rank chips: "Sam's #1. Your #2.", lowest number
+    /// first. A friend's place shows only inside their top 5 (your own always shows); the best one
+    /// is named. "Sam's #1. Yours too." on a tie. Nil when nobody has a place to show.
+    var verdict: String? { verdictParts.map { $0.text } }
+
+    /// The verdict as VoiceOver reads it: "Sam's number 1. Your number 2."
+    var verdictSpoken: String? { verdictParts.map { $0.spoken } }
+
+    private var verdictParts: (text: String, spoken: String)? {
+        let mine = people.first(where: \.isMe)?.rankPosition.flatMap { $0 >= 1 ? $0 : nil }
+        var best: (name: String, place: Int)?
+        for p in people where !p.isMe && !p.isPrivateCopy {
+            guard let place = p.rankPosition, place >= 1, place <= sharedNightRankShowMax else { continue }
+            if best == nil || place < best!.place { best = (possessiveName(p.firstName), place) }
+        }
+        func line(_ who: String, _ place: Int) -> (String, String) {
+            ("\(who) #\(place).", "\(who) number \(place).")
+        }
+        switch (best, mine) {
+        case let (b?, m?) where b.place == m:
+            let f = line(b.name, b.place)
+            return (f.0 + " Yours too.", f.1 + " Yours too.")
+        case let (b?, m?):
+            let f = line(b.name, b.place), y = line("Your", m)
+            return b.place < m ? (f.0 + " " + y.0, f.1 + " " + y.1) : (y.0 + " " + f.0, y.1 + " " + f.1)
+        case let (b?, nil):
+            let f = line(b.name, b.place)
+            return (f.0, f.1)
+        case let (nil, m?):
+            let y = line("Your", m)
+            return (y.0, y.1)
+        default:
+            return nil
+        }
+    }
+
+    /// The full list behind the verdict: everyone named, with "#1", "Ranked" or "Not ranked yet".
+    var rankList: [SharedRankRow] {
+        people.filter { !$0.isPrivateCopy }.map { SharedRankRow(person: $0, rank: $0.rankChip ?? "Not ranked yet") }
+    }
+}
+
+/// One row of the full rank list.
+public struct SharedRankRow: Identifiable, Equatable {
+    public let person: OverlapPerson
+    /// "#1", "Ranked" or "Not ranked yet".
+    public let rank: String
+    public var id: String { person.id }
+}
+
+// MARK: - The moment two nights link
+
+/// "You and Sam were both at Le Bain": shown once, when your night links with a friend's (after
+/// `link_my_night`, or after adding their stops).
+public struct OverlapMoment: Equatable {
+    public let me: OverlapPerson
+    /// One or more friends who logged the same stop (their own night, or yours they added from).
+    public let friends: [OverlapPerson]
+    public let place: String
+
+    public init(me: OverlapPerson, friends: [OverlapPerson], place: String) {
+        self.me = me
+        self.friends = friends
+        self.place = place
+    }
+
+    /// "You and Sam were both at Le Bain", "You, Sam and Ben were all at Bar Pisellino".
+    public var text: String {
+        let names = friends.map(\.firstName)
+        if names.count <= 1 { return "You and \(names.first ?? "a friend") were both at \(place)" }
+        return "\(sharedNightNameList(["You"] + names)) were all at \(place)"
+    }
+}
+
+public extension SharedNightDisplay {
+    /// The first stop you shared with friends who logged it too (someone only tagged doesn't
+    /// count: nothing linked). Nil when there is none.
+    var moment: OverlapMoment? {
+        guard let me = people.first(where: \.isMe) else { return nil }
+        for stop in stops where isMine(stop) {
+            let friends = people(at: stop).filter { !$0.isMe && $0.hasOwnNight }
+            if !friends.isEmpty { return OverlapMoment(me: me, friends: friends, place: stop.name) }
+        }
+        return nil
+    }
+}
+
+/// "Sam's", "Chris'".
+func possessiveName(_ name: String) -> String {
+    let n = name.trimmingCharacters(in: .whitespaces)
+    if n.isEmpty { return "Their" }
+    return n.hasSuffix("s") ? "\(n)'" : "\(n)'s"
 }
 
 // MARK: - The story between stops
@@ -616,17 +624,9 @@ public extension OverlapNight {
 
 // MARK: - Adding a friend's stops to your night
 
-/// "You were at 2 of Sam's stops", "You were at both of these stops", "You were at one of Sam's stops".
-public func addToMyNightHeadline(ownerName: String, mine: Int, total: Int) -> String {
-    if mine == 2 && total == 2 { return "You were at both of these stops" }
-    if mine == total && total > 2 { return "You were at all \(total) of \(possessive(ownerName)) stops" }
-    if mine == 1 { return "You were at one of \(possessive(ownerName)) stops" }
-    return "You were at \(mine) of \(possessive(ownerName)) stops"
-}
-
-/// The big button: one stop is "+ Add to my night"; more is "Add all the stops I was at".
+/// The one button on a friend's night: "Add the 2 stops I was at", "Add the stop I was at".
 public func addAllTitle(mine: Int) -> String {
-    mine <= 1 ? "Add to my night" : "Add all the stops I was at"
+    mine <= 1 ? "Add the stop I was at" : "Add the \(mine) stops I was at"
 }
 
 /// "Added to your Friday night" for a yyyy-MM-dd date ("Added to your night" when it can't tell).
@@ -636,12 +636,6 @@ public func addedToNightMessage(date: String) -> String {
     let weekday = storedDayCalendar().component(.weekday, from: day)
     guard names.indices.contains(weekday - 1) else { return "Added to your night" }
     return "Added to your \(names[weekday - 1]) night"
-}
-
-private func possessive(_ name: String) -> String {
-    let n = name.trimmingCharacters(in: .whitespaces)
-    if n.isEmpty { return "their" }
-    return n.hasSuffix("s") ? "\(n)'" : "\(n)'s"
 }
 
 /// "11:40 PM", "10 PM".
@@ -667,19 +661,21 @@ public struct OverlapSuggestion: Equatable, Identifiable {
     public let friendName: String
     public let placeName: String
     public let timeMinutes: Int?
+    /// The night's date (yyyy-MM-dd), for "Added to your Friday night" before the server answers.
+    public let date: String
 
-    public init(sourceNightId: String, stopId: String, friendName: String, placeName: String, timeMinutes: Int?) {
+    public init(sourceNightId: String, stopId: String, friendName: String, placeName: String, timeMinutes: Int?,
+                date: String = "") {
         self.sourceNightId = sourceNightId
         self.stopId = stopId
         self.friendName = friendName
         self.placeName = placeName
         self.timeMinutes = timeMinutes
+        self.date = date
     }
 
-    public var text: String {
-        if let t = timeMinutes { return "\(friendName) logged \(placeName) at \(sharedNightClock(t)). You too?" }
-        return "\(friendName) logged \(placeName). You too?"
-    }
+    /// "Sam logged Bar Pisellino. You too?"
+    public var text: String { "\(friendName) logged \(placeName). You too?" }
 }
 
 /// The stops of `night` someone else logged and tagged `meId` at, that aren't on your own night
@@ -695,6 +691,6 @@ public func overlapSuggestions(_ night: OverlapNight, meId: String,
               !mine.contains(stop.name.lowercased()),
               let friend = display.person(by) else { return nil }
         return OverlapSuggestion(sourceNightId: night.nightId, stopId: stop.id, friendName: friend.firstName,
-                                 placeName: stop.name, timeMinutes: stop.timeMinutes)
+                                 placeName: stop.name, timeMinutes: stop.timeMinutes, date: night.date)
     }
 }

@@ -80,11 +80,9 @@ struct AddFlowView: View {
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
                                 stops: StopPeopleDraft.from(flow.stops),
-                                onStopPeople: { plan, icons in
+                                onStopPeople: { writes in
                                     guard let id = flow.result?.nightId else { return }
-                                    let stops = StopPeopleDraft.from(flow.stops)
-                                    model.setStopPeople(nightId: id, writes: stopPeopleWrites(plan, icons: icons,
-                                                                                              sortOrders: stops.map(\.id)))
+                                    model.setStopPeople(nightId: id, writes: writes)
                                 })
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
@@ -320,16 +318,17 @@ struct WhoWasThereView: View {
     var nightTitle: String = ""
     /// Makes claim tokens for the night these people are being added to.
     let tokenMaker: PendingTokenMaker
-    /// The night's stops in night order, for "Not everyone at every stop?" (overlapping nights).
+    /// The night's stops in night order, for "New group from here" (overlapping nights).
     var stops: [StopPeopleDraft] = []
     /// `FeatureFlags.overlappingNights` unless a screenshot passes its own.
     var overlapOn: Bool = FeatureFlags.overlappingNights
-    /// Who was at each stop, called on Save when the per-stop rows say more than the whole night.
-    var onStopPeople: (StopPeoplePlan, [WhoIcon]) -> Void = { _, _ in }
+    /// Each stop's people, called on Save only when the night was two groups.
+    var onStopPeople: ([StopPeopleWrite]) -> Void = { _ in }
 
-    /// Who was at each stop. Starts with everyone everywhere.
-    @State private var stopPlan: StopPeoplePlan
-    @State private var perStopOpen: Bool
+    /// "New group from here": one group all night unless a divider was used (the zero-tap default).
+    @State private var groups: NightGroups
+    /// The group whose row an add was started from.
+    @State private var addTarget: NightGroups.Group = .first
 
     /// People you follow, for search suggestions and Follow states.
     @State private var friends: [SBFriend] = []
@@ -358,6 +357,7 @@ struct WhoWasThereView: View {
     @State private var inviteNote: WhoRowNote?
     /// Whether this device can text. Checked on appear; false means the share sheet stands in.
     @State private var canText = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Row id for "Invite someone to Lore", which isn't tied to a contact.
     static let anyoneRow = "anyone"
@@ -371,8 +371,8 @@ struct WhoWasThereView: View {
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
          friends: [SBFriend] = [], openSheet: AddPersonStart? = nil,
          stops: [StopPeopleDraft] = [], overlapOn: Bool = FeatureFlags.overlappingNights,
-         stopPlan: StopPeoplePlan? = nil, perStopOpen: Bool = false,
-         onStopPeople: @escaping (StopPeoplePlan, [WhoIcon]) -> Void = { _, _ in }) {
+         groups: NightGroups = NightGroups(),
+         onStopPeople: @escaping ([StopPeopleWrite]) -> Void = { _ in }) {
         _person = person
         _tagged = tagged
         self.onSave = onSave
@@ -388,8 +388,7 @@ struct WhoWasThereView: View {
         self.stops = stops
         self.overlapOn = overlapOn
         self.onStopPeople = onStopPeople
-        _stopPlan = State(initialValue: stopPlan ?? StopPeoplePlan(everyone: [], stopCount: stops.count))
-        _perStopOpen = State(initialValue: perStopOpen)
+        _groups = State(initialValue: groups)
     }
 
     /// Every face on the night, as the icon row shows them.
@@ -408,12 +407,15 @@ struct WhoWasThereView: View {
 
     /// Changes who's on the night, and writes it back to the typed person, the tags and the rest.
     private func mutate(_ change: (inout WhoNightState) -> Void) {
+        let before = Set(icons.map(\.id))
         var s = state
         change(&s)
         tagged = s.people.tagged
         person = s.people.person
         pendingPeople = s.pending
         contactResults = s.results
+        // Someone new joins the group whose row they were added from (two groups only).
+        for id in s.people.icons().map(\.id) where !before.contains(id) { groups.add(id, to: addTarget) }
     }
 
     var body: some View {
@@ -423,16 +425,21 @@ struct WhoWasThereView: View {
                     StepHeader(title: "Who was there?",
                                sub: "Add friends on Lore, or anyone else: they get this night when they join. Optional.")
 
-                    WhoIconRow(icons: icons, onRemove: remove) {
-                        Button { picking = true } label: { Label("Search friends", systemImage: "magnifyingglass") }
-                        Button { pickingContacts = true } label: { Label("From contacts", systemImage: "person.crop.circle") }
-                        Button { addSheet = .name } label: { Label("Add by name", systemImage: "character.cursor.ibeam") }
-                        Button { addSheet = .phone } label: { Label("Add by phone number", systemImage: "phone") }
-                    }
-
-                    // Overlapping nights (flag off): one quiet link, then each stop's faces.
-                    if OverlapUI.offersPerStopPeople(stopCount: stops.count, peopleCount: icons.count, flag: overlapOn) {
-                        StopPeopleSection(stops: stops, icons: icons, plan: $stopPlan, expanded: $perStopOpen)
+                    // Overlapping nights (flag off): two groups get a row each, split at a stop.
+                    if let at = groups.splitAt, stops.indices.contains(at), overlapOn {
+                        NewGroupHeading(title: nightGroupTitle(stops.prefix(at).map(\.name)))
+                        iconRow(.first)
+                        NewGroupDivider(stopName: stops[at].name) {
+                            withAnimation(OverlapMotion.animation(reduceMotion)) { groups.unsplit() }
+                        }
+                        NewGroupHeading(title: nightGroupTitle(stops.dropFirst(at).map(\.name)))
+                        iconRow(.second)
+                    } else {
+                        iconRow(.first)
+                        // Overlapping nights (flag off): the stops, with "New group from here" between them.
+                        if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
+                            NewGroupStops(stops: stops) { index in addMenu(.second, startingAt: index) }
+                        }
                     }
 
                     followSection
@@ -453,10 +460,10 @@ struct WhoWasThereView: View {
         }
         .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
         .sheet(isPresented: $picking) {
-            FriendPicker(title: "Who was there?", selection: $tagged)
+            FriendPicker(title: pickerTitle, selection: groupSelection)
         }
         .sheet(item: $addSheet) { start in
-            AddPersonSheet(start: start, friends: friends, tagged: tagged, nightTitle: nightTitle,
+            AddPersonSheet(start: start, friends: friends, tagged: groupSelection.wrappedValue, nightTitle: nightTitle,
                            onTag: { tagFriend($0) },
                            onContact: { await addContact($0) },
                            onPhone: { await addPhone(name: $0, phone: $1) },
@@ -472,24 +479,78 @@ struct WhoWasThereView: View {
             let next = WhoPeople.person(person, retaggedFrom: old, to: new)
             if next != person { person = next }
         }
-        .onAppear {
-            canText = MessageComposer.canSendText
-            syncStopPlan()
-        }
-        .onChange(of: icons.map(\.id)) { _, _ in syncStopPlan() }
+        .onAppear { canText = MessageComposer.canSendText }
         .task {
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
             if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
         }
     }
 
+    // MARK: Two groups ("New group from here")
+
+    /// A group's row: the same icons and add menu as ever. Split, the × takes someone off that
+    /// group, and off the night once they're in neither.
+    private func iconRow(_ group: NightGroups.Group) -> some View {
+        WhoIconRow(icons: groupIcons(group), onRemove: { remove($0, from: group) }) { addMenu(group) }
+    }
+
+    /// The add menu. From a divider (`startingAt`), picking an option starts the new group there.
+    @ViewBuilder
+    private func addMenu(_ group: NightGroups.Group, startingAt index: Int? = nil) -> some View {
+        Button { open(group, at: index) { picking = true } } label: { Label("Search friends", systemImage: "magnifyingglass") }
+        Button { open(group, at: index) { pickingContacts = true } } label: { Label("From contacts", systemImage: "person.crop.circle") }
+        Button { open(group, at: index) { addSheet = .name } } label: { Label("Add by name", systemImage: "character.cursor.ibeam") }
+        Button { open(group, at: index) { addSheet = .phone } } label: { Label("Add by phone number", systemImage: "phone") }
+    }
+
+    private func open(_ group: NightGroups.Group, at index: Int?, _ show: () -> Void) {
+        if let index, !groups.isSplit {
+            withAnimation(OverlapMotion.animation(reduceMotion)) {
+                groups.split(at: index, everyone: icons.map(\.id))
+            }
+        }
+        addTarget = groups.isSplit ? group : .first
+        show()
+    }
+
+    private func groupIcons(_ group: NightGroups.Group) -> [WhoIcon] {
+        let ids = Set(groups.people(in: group, everyone: icons.map(\.id)))
+        return icons.filter { ids.contains($0.id) }
+    }
+
+    /// "Who was at Pacha?" for the new group's friend search.
+    private var pickerTitle: String {
+        guard let at = groups.splitAt, addTarget == .second, stops.indices.contains(at) else { return "Who was there?" }
+        return "Who was at \(stops[at].name)?"
+    }
+
+    /// The friend search edits the tags directly; with two groups, the group it was opened from.
+    private var groupSelection: Binding<[SBFriend]> {
+        guard groups.isSplit else { return $tagged }
+        let group = addTarget
+        let inGroup = { (all: [SBFriend]) -> [SBFriend] in
+            let ids = Set(groups.people(in: group, everyone: icons.map(\.id)))
+            return all.filter { ids.contains(WhoIcon(lore: $0).id) }
+        }
+        return Binding(
+            get: { inGroup(tagged) },
+            set: { new in
+                let old = inGroup(tagged)
+                for f in new where !old.contains(where: { $0.id == f.id }) { tagFriend(f) }
+                for f in old where !new.contains(where: { $0.id == f.id }) { remove(WhoIcon(lore: f), from: group) }
+            })
+    }
+
     // MARK: Changing who's there
 
     private func tagFriend(_ friend: SBFriend) {
         mutate { _ = $0.people.tag(friend) }
+        // Already on the night (Sam at dinner too): they join this group as well.
+        groups.add(WhoIcon(lore: friend).id, to: addTarget)
     }
 
-    private func remove(_ icon: WhoIcon) {
+    private func remove(_ icon: WhoIcon, from group: NightGroups.Group = .first) {
+        guard groups.remove(icon.id, from: group) else { return }
         mutate { $0.remove(icon) }
         if case .pending = icon.kind {
             let maker = tokenMaker
@@ -564,6 +625,11 @@ struct WhoWasThereView: View {
 
     /// "Just add their name": on the night as a name, to invite later.
     private func addNameOnly(_ name: String) -> String? {
+        // Two groups: someone already on the night just joins this group too.
+        if groups.isSplit, let icon = icons.first(where: { whoKey($0.name) == whoKey(name) }) {
+            groups.add(icon.id, to: addTarget)
+            return nil
+        }
         var problem: String?
         mutate { problem = $0.addNameOnly(name) }
         return problem
@@ -676,18 +742,12 @@ struct WhoWasThereView: View {
                 _ = await maker.token(for: person)
             }
         }
-        if OverlapUI.offersPerStopPeople(stopCount: stops.count, flag: overlapOn), perStopOpen {
-            syncStopPlan()
-            if !stopPlan.isEveryoneEverywhere { onStopPeople(stopPlan, icons) }
+        // Two groups: each stop gets its group, one set_stop_people call per stop.
+        if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
+            let writes = stopPeopleWrites(groups, icons: icons, stops: stops)
+            if !writes.isEmpty { onStopPeople(writes) }
         }
         onSave(resolvedPerson(typed: p.person, taggedNames: tagged.map(\.shownName)), tagged, invitees)
-    }
-
-    /// Keeps the per-stop rows' people in step with the night's: someone added is at every stop.
-    private func syncStopPlan() {
-        guard OverlapUI.offersPerStopPeople(stopCount: stops.count, flag: overlapOn) else { return }
-        let ids = icons.map(\.id)
-        if stopPlan.everyone != ids { stopPlan.setEveryone(ids) }
     }
 
     /// Nobody is saved, so any claim rows made here are taken back.

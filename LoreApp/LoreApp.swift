@@ -143,6 +143,9 @@ struct LoreApp: App {
 /// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
 /// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
 ///   fakes: see `OverlapShots.screens`.
+/// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
+///   "Set as cover" (the first photo is the default cover).
+/// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -293,6 +296,8 @@ struct ScreenshotHarness: View {
                     .padding(18)
             case let name where name.hasPrefix("overlap-"):
                 OverlapShotScreen(name: name)
+            case "cover-pager", "cover-pager-set":
+                CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }

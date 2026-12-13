@@ -201,9 +201,7 @@ struct FriendNightCard: View {
     @State private var showCompare = false
 
     var body: some View {
-        var photos: [String] = []
-        for stop in post.stops { photos += stop.photoURLs }
-        photos += post.photoURLs
+        let photos = post.photosCoverFirst
         return NightCardLayout(
             rank: rank, title: post.title, person: post.person, dateLabel: post.dateLabel ?? "",
             tagged: post.tagged.map { SBFriend(id: $0.id, username: $0.username, displayName: nil, avatarUrl: $0.avatarURL) },

@@ -38,6 +38,12 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
 
+    /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
+    /// compares as "Our NYE, ranked".
+    private var compareNightDate: String? {
+        ev.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: .current) }
+    }
+
     private var orderedStops: [Venue] {
         let venues = (ev?.stopIds ?? []).compactMap { model.db.items[$0] }
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
@@ -93,7 +99,8 @@ struct NightRecapView: View {
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
                     CompareView(sourceNightId: source, title: ev?.title ?? "",
-                                dateLabel: formatDateLabel(ev?.date ?? ""), isPresented: $showCompare)
+                                dateLabel: formatDateLabel(ev?.date ?? ""), nightDate: compareNightDate,
+                                isPresented: $showCompare)
                 }
             }
             .sheet(isPresented: $showEdit) {
@@ -178,7 +185,9 @@ struct NightRecapView: View {
         VStack(spacing: 10) {
             PrimaryButton(title: "Share this night") { showShareCard = true }
             if compareSourceId != nil {
-                TextLinkButton(title: "Compare with friends") { showCompare = true }
+                TextLinkButton(title: compareNightDate.map(isNewYearsEve) == true ? ourNYETitle : "Compare with friends") {
+                    showCompare = true
+                }
             }
             Button(action: { showEdit = true }) {
                 Text("Edit night")

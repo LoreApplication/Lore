@@ -98,6 +98,8 @@ struct CompareView: View {
     let sourceNightId: String
     let title: String
     let dateLabel: String
+    /// The night's stored date ("yyyy-MM-dd"). A New Year's Eve shows as "Our NYE, ranked".
+    var nightDate: String? = nil
     @Binding var isPresented: Bool
 
     @State private var sides: [CompareSide] = []
@@ -112,7 +114,9 @@ struct CompareView: View {
     private var friends: [CompareSide] { sides.filter { !$0.isMe } }
 
     var body: some View {
-        CompareLayout(title: title, subtitle: subtitle, onClose: { isPresented = false }, onShare: shareAction) {
+        CompareLayout(title: title, subtitle: subtitle,
+                      shareTitle: ourNYEDate == nil ? "Share the comparison" : "Share the verdict",
+                      onClose: { isPresented = false }, onShare: shareAction) {
             content
         }
         .padding(18)
@@ -122,6 +126,9 @@ struct CompareView: View {
             if let img = shareImage { ShareSheet(items: [img]) }
         }
     }
+
+    /// The night's date when it shows as "Our NYE, ranked", else nil (the usual cards).
+    private var ourNYEDate: String? { showsOurNYE(nightDate: nightDate, sides: sides) ? nightDate : nil }
 
     /// Nil (no share button) until there's something to compare.
     private var shareAction: (() -> Void)? {
@@ -147,6 +154,8 @@ struct CompareView: View {
         } else if friends.isEmpty {
             Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else if let ourNYEDate {
+            OurNYECard(sides: sides, nightDate: ourNYEDate)
         } else {
             CompareCards(sides: sides)
         }
@@ -168,7 +177,11 @@ struct CompareView: View {
     private func render() -> UIImage? {
         let content = VStack(alignment: .leading, spacing: Theme.spaceMD) {
             Text(title).font(Theme.title).foregroundColor(Theme.text)
-            CompareCards(sides: sides)
+            if let ourNYEDate {
+                OurNYECard(sides: sides, nightDate: ourNYEDate, forSharing: true)
+            } else {
+                CompareCards(sides: sides)
+            }
             Text("Lore").font(Theme.title).foregroundColor(Theme.text)
         }
         .frame(width: 360)
@@ -187,15 +200,18 @@ struct CompareView: View {
 struct CompareLayout<Content: View>: View {
     let title: String
     let subtitle: String
+    let shareTitle: String
     var onClose: (() -> Void)?
     /// Nil hides the share button.
     var onShare: (() -> Void)?
     let content: Content
 
-    init(title: String, subtitle: String, onClose: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
+    init(title: String, subtitle: String, shareTitle: String = "Share the comparison",
+         onClose: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
          @ViewBuilder content: () -> Content) {
         self.title = title
         self.subtitle = subtitle
+        self.shareTitle = shareTitle
         self.onClose = onClose
         self.onShare = onShare
         self.content = content()
@@ -208,7 +224,7 @@ struct CompareLayout<Content: View>: View {
             ScreenWithActions {
                 page
             } actions: {
-                PrimaryButton(title: "Share the comparison", action: onShare)
+                PrimaryButton(title: shareTitle, action: onShare)
             }
         } else {
             ScrollView { page }

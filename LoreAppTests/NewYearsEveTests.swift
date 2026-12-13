@@ -1,0 +1,130 @@
+import XCTest
+import SwiftUI
+import LoreCore
+@testable import LoreApp
+
+/// The app's side of the Jan 1 prompt and "Our NYE, ranked". The date window, time zones and the
+/// card's wording are tested in LoreCore (NewYearsEvePromptTests, OurNYETests).
+@MainActor
+final class NewYearsEveTests: XCTestCase {
+
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suite = "NewYearsEveTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    // MARK: The prompt
+
+    func testClosingThePromptIsRememberedPerAccount() {
+        let store = NewYearsEvePromptStore(defaults: defaults)
+        XCTAssertNil(store.dismissedNight(userId: "A1"))
+        store.dismiss(night: "2026-12-31", userId: "A1")
+        XCTAssertEqual(NewYearsEvePromptStore(defaults: defaults).dismissedNight(userId: "a1"), "2026-12-31")
+        XCTAssertNil(store.dismissedNight(userId: "b2"))
+        store.dismiss(night: "2026-12-31", userId: nil)
+        XCTAssertNil(store.dismissedNight(userId: nil))
+    }
+
+    /// The nights in the app's database hide the prompt, through the rule the reminder uses.
+    func testANightInTheLibraryHidesThePrompt() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        func at(_ month: Int, _ day: Int, _ hour: Int, year: Int = 2027) -> Date {
+            cal.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+        }
+        func prompt(_ date: String, loggedAt: Date?) -> String? {
+            let night = Evening(id: "n", title: "Rooftop countdown", person: "", date: date, stopIds: [],
+                                loggedAt: loggedAt)
+            return newYearsEvePromptNight(
+                now: at(1, 1, 10), calendar: cal, libraryLoaded: true,
+                loggedNightDates: LastNightReminderScheduler.loggedNightDates([night], calendar: cal),
+                dismissedNight: nil)
+        }
+        XCTAssertNil(prompt("2026-12-31", loggedAt: at(1, 1, 9)))
+        XCTAssertNil(prompt("2026-12-31", loggedAt: nil))
+        XCTAssertNil(prompt("2027-01-01", loggedAt: at(1, 1, 2)), "logged at 2 AM, still that night")
+        XCTAssertEqual(prompt("2026-12-30", loggedAt: nil), "2026-12-31")
+    }
+
+    /// Once the prompt has had the morning, that night's "Out last night?" reminder isn't set again.
+    func testNoReminderOnceThePromptHasAsked() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        let oneAM = cal.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 1))!
+        XCTAssertNotNil(LastNightReminderScheduler.makeRequest(now: oneAM, calendar: cal, loggedNightDates: []))
+        XCTAssertNil(LastNightReminderScheduler.makeRequest(now: oneAM, calendar: cal, loggedNightDates: [],
+                                                            debriefShownNight: "2026-12-31"))
+    }
+
+    // MARK: The add flow
+
+    func testThePromptsDateOpensTheFormOnDecember31() {
+        var flow = FlowState()
+        LogDraftSession(store: nil).begin(&flow, prefillDate: "2026-12-31")
+        XCTAssertEqual(flow.date, "2026-12-31")
+        XCTAssertTrue(LogNightView.asksAboutNewYearsEve(openedFromPrompt: true, date: flow.date))
+    }
+
+    func testTheNewYearsEveWordingIsOnlyForThatNightFromThePrompt() {
+        XCTAssertFalse(LogNightView.asksAboutNewYearsEve(openedFromPrompt: false, date: "2026-12-31"))
+        XCTAssertFalse(LogNightView.asksAboutNewYearsEve(openedFromPrompt: true, date: "2026-12-28"))
+    }
+
+    /// "Stayed in" is a complete stop: nothing left to look up, so the night can be ranked.
+    func testStayedInCanBeRanked() {
+        var flow = FlowState()
+        flow.date = "2026-12-31"
+        flow.title = LogNightView.newYearsEveName
+        flow.stops = [.stayedIn()]
+        XCTAssertFalse(flow.stops[0].pending)
+        let session = RankSession(flow: flow, db: emptyDatabase())
+        XCTAssertEqual(session.newStops.count, 1)
+        XCTAssertEqual(session.work.items[session.newStops[0].id]?.name, "Stayed in")
+    }
+
+    // MARK: "Our NYE, ranked"
+
+    /// From `compare_night`'s answer to the card: a private copy never gets a name or a place.
+    func testCompareNightRowsBecomeTheCard() throws {
+        let json = """
+        [{"user_id":"u1","username":"noah","display_name":null,"avatar_url":null,"night_id":"n1",
+          "bucket":"loved","rank_index":1,"is_owner":true,"status":"owner"},
+         {"user_id":"u2","username":"sam","display_name":"Sam","avatar_url":null,"night_id":"n2",
+          "bucket":"loved","rank_index":0,"is_owner":false,"status":"ranked"},
+         {"user_id":null,"username":null,"display_name":null,"avatar_url":null,"night_id":null,
+          "bucket":null,"rank_index":null,"is_owner":false,"status":"private"}]
+        """
+        let rows = try JSONDecoder().decode([SBCompareRow].self, from: Data(json.utf8))
+        let sides = compareSides(rows: compareSideRows(rows), myId: "u1")
+        XCTAssertTrue(showsOurNYE(nightDate: "2026-12-31", sides: sides))
+        XCTAssertEqual(ourNYERows(sides).map(\.name), ["You", "Sam", "Someone else who was there"])
+        XCTAssertEqual(ourNYERows(sides).map(\.rank), ["#2", "#1", nil])
+        XCTAssertEqual(ourNYERows(sides, forSharing: true).map(\.name), ["You", "Sam"])
+    }
+
+    private let sides = [CompareSide(name: "noah", position: 12, bucket: .fine, isMe: true),
+                         CompareSide(name: "Maximiliana_Featherstonehaugh", position: 2, bucket: .loved, isMe: false),
+                         CompareSide(name: "Sam", position: 9, bucket: .meh, isMe: false), .anonymous]
+
+    /// Both cards keep to the width they are given at every text size, and grow taller instead.
+    func testCardsFitTheScreenAtEveryTextSize() {
+        let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
+        let prompt = NewYearsEvePromptCard(onLog: {}, onRegularNight: {}, onDismiss: {})
+        let card = OurNYECard(sides: sides, nightDate: "2026-12-31")
+        for size in [DynamicTypeSize.large, .accessibility1, .accessibility3, .accessibility5] {
+            XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(prompt, width: width, size: size).width, width + 0.5, "\(size)")
+            XCTAssertLessThanOrEqual(XLLayoutProbe.fittingSize(card, width: width, size: size).width, width + 0.5, "\(size)")
+        }
+        XCTAssertGreaterThan(XLLayoutProbe.fittingSize(card, width: width, size: .accessibility3).height,
+                             XLLayoutProbe.fittingSize(card, width: width, size: .large).height)
+    }
+}

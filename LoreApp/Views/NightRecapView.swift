@@ -259,14 +259,19 @@ struct NightRecapView: View {
     /// The title in the serif, the score right-aligned once scores show, and one grey meta line.
     private func header(_ ev: Evening) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceLG) {
+            // At accessibility sizes the score goes under the title, so the title never breaks
+            // mid-word ("Hal-" / "loween") to make room for it.
+            let titleLayout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
+            titleLayout {
                 Text(ev.title)
                     .font(Theme.nameSerif).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .layoutPriority(1)
                 if model.nightScoresVisible, let score = model.eveningScores[eveningId] {
-                    Spacer(minLength: 0)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     Text(String(format: "%.1f", score))
                         .font(Theme.rowScore).foregroundColor(Theme.text)
                         .monospacedDigit()

@@ -24,6 +24,9 @@ struct ModerationMenu: View {
     /// The feed card's •••: Share first, on any night (your own too), then Report and Block.
     /// The menu then shows even when there's nothing to report.
     var onShare: (() -> Void)? = nil
+    /// "Try this night", first in the menu (straight to the share sheet). Nil hides it: not
+    /// offered on this night (`TryThisNight.isOffered`).
+    var onTry: (() -> Void)? = nil
 
     @State private var showReport = false
     @State private var confirmBlock = false
@@ -31,16 +34,20 @@ struct ModerationMenu: View {
     @State private var errorText: String? = nil
 
     var body: some View {
-        if target.isActionable || onShare != nil {
+        if target.isActionable || onShare != nil || onTry != nil {
             Menu {
-                ForEach(feedCardMenuItems(canModerate: target.isActionable).filter { $0 != .share || onShare != nil },
+                ForEach(feedCardMenuItems(canModerate: target.isActionable, canTry: onTry != nil)
+                            .filter { $0 != .share || onShare != nil },
                         id: \.self) { item in
                     switch item {
+                    case .tryThisNight:
+                        Button(action: { onTry?() }) {
+                            Label(TryThisNight.title, systemImage: "paperplane")
+                        }
                     case .share:
                         Button(action: { onShare?() }) {
                             Label("Share", systemImage: "square.and.arrow.up")
                         }
-                        // TODO: "Try this night" (round 3 feed •••) once it's built.
                     case .report:
                         Button(action: { showReport = true }) {
                             Label(target.reportLabel, systemImage: "flag")
@@ -80,13 +87,13 @@ struct ModerationMenu: View {
 
     private var glyph: some View {
         Image(systemName: "ellipsis")
-            .font(onShare == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
+            .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .frame(width: 30, height: 30)
             .background(circled ? Theme.background : Color.clear)
             .clipShape(Circle())
             // The feed card's ••• gets the full 44 pt.
-            .frame(width: onShare == nil ? 34 : 44, height: onShare == nil ? 34 : 44)
+            .frame(width: onShare == nil && onTry == nil ? 34 : 44, height: onShare == nil && onTry == nil ? 34 : 44)
             .contentShape(Rectangle())
     }
 

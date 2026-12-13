@@ -509,9 +509,11 @@ struct FeedPostCard: View {
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The night's photos full screen, from a tap on the cover.
     @State private var showPhotos = false
+    /// Whether your own nights are private, for "Try this night" on a night of yours.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
 
     /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
-    /// heart, comments and one •••  (Share, Report, Block). No box around it.
+    /// heart, comments and one ••• (Try this night, Share, Report, Block). No box around it.
     var body: some View {
         let photos = post.photosCoverFirst
         VStack(alignment: .leading, spacing: 0) {
@@ -586,9 +588,16 @@ struct FeedPostCard: View {
                     NightSocialRow(post: $post, simple: true)
                 }
                 Spacer(minLength: 0)
-                ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true })
+                ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
+                               onTry: tryAction)
             }
             .padding(.top, Theme.spaceSM)
+        }
+        .task(id: post.nightId) {
+            // A night of yours: find out whether it's private before offering Try this night.
+            if isOwnPost, let id = post.nightId, ownVisibility.isPrivate(id) == nil {
+                await ownVisibility.load([id])
+            }
         }
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
@@ -600,6 +609,18 @@ struct FeedPostCard: View {
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)
         }
+    }
+
+    private var isOwnPost: Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return post.ownerId?.lowercased() == me
+    }
+
+    /// "Try this night", first in the •••, on a night that offers it (never your private one).
+    private var tryAction: (() -> Void)? {
+        guard post.offersTryThisNight(me: SupabaseAPI.shared.userId, ownPrivate: ownVisibility.isPrivate(post.nightId)),
+              let route = post.tryRoute else { return nil }
+        return { TryThisNightSharer.present(route) }
     }
 
     /// Report and Block in the •••: someone else's real night. Otherwise the ••• has Share only.

@@ -201,10 +201,14 @@ public func profilePeople(_ nights: [PeopleNight], hidden: Set<String> = []) -> 
 }
 
 /// The people you hid from "Your people", kept on this phone per signed-in user until there is
-/// a server field for it. Hiding tells no one.
+/// a server field for it. Hiding tells no one. Each hide also keeps the name shown at the time,
+/// so Settings → Hidden from your people can name someone who no longer appears on any night.
 public struct HiddenPeopleStore {
     public let defaults: UserDefaults
     public let userId: String?
+
+    /// Posted after every hide and unhide, so Profile and Settings agree.
+    public static let didChange = Notification.Name("HiddenPeopleStore.didChange")
 
     public init(defaults: UserDefaults = .standard, userId: String?) {
         self.defaults = defaults
@@ -216,23 +220,83 @@ public struct HiddenPeopleStore {
         return "profile.hiddenPeople.\(userId.lowercased())"
     }
 
+    private var namesKey: String? { key.map { $0 + ".names" } }
+
     public func hidden() -> Set<String> {
         guard let key else { return [] }
         return Set(defaults.stringArray(forKey: key) ?? [])
     }
 
-    public func hide(_ personId: String) {
-        guard let key else { return }
+    /// The names kept at hide time, by person id (lowercased).
+    public func names() -> [String: String] {
+        guard let namesKey else { return [:] }
+        return (defaults.dictionary(forKey: namesKey) as? [String: String]) ?? [:]
+    }
+
+    public func hide(_ personId: String, name: String? = nil) {
+        guard let key, let namesKey else { return }
+        let id = personId.lowercased()
         var all = hidden()
-        all.insert(personId.lowercased())
+        all.insert(id)
         defaults.set(all.sorted(), forKey: key)
+        if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            var kept = names()
+            kept[id] = name
+            defaults.set(kept, forKey: namesKey)
+        }
+        NotificationCenter.default.post(name: HiddenPeopleStore.didChange, object: nil)
     }
 
     public func unhide(_ personId: String) {
-        guard let key else { return }
+        guard let key, let namesKey else { return }
+        let id = personId.lowercased()
         var all = hidden()
-        all.remove(personId.lowercased())
+        all.remove(id)
         defaults.set(all.sorted(), forKey: key)
+        var kept = names()
+        kept[id] = nil
+        defaults.set(kept, forKey: namesKey)
+        NotificationCenter.default.post(name: HiddenPeopleStore.didChange, object: nil)
+    }
+}
+
+/// One row in Settings → Privacy → Hidden from your people.
+public struct HiddenPersonRow: Equatable, Identifiable {
+    /// The `ProfilePerson.id` that was hidden ("u:<user id>" or "n:<name>").
+    public let id: String
+    public let name: String
+    /// "3 nights" with you, or nil when none of your nights name them any more.
+    public let detail: String?
+    public var initial: String { String(name.prefix(1)).uppercased() }
+
+    public init(id: String, name: String, detail: String?) {
+        self.id = id
+        self.name = name
+        self.detail = detail
+    }
+}
+
+/// The hidden people as rows, A to Z. The name comes from your nights (`everyone` is "Your
+/// people" built with nothing hidden), else the name kept when hiding, else the name in an
+/// "n:" id, else "Someone".
+public func hiddenPeopleRows(hidden: Set<String>, everyone: [ProfilePerson],
+                             keptNames: [String: String] = [:]) -> [HiddenPersonRow] {
+    let byId = Dictionary(everyone.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+    return hidden.map { raw -> HiddenPersonRow in
+        let id = raw.lowercased()
+        if let person = byId[id] {
+            return HiddenPersonRow(id: id, name: person.name, detail: person.nightsLabel)
+        }
+        if let kept = keptNames[id] { return HiddenPersonRow(id: id, name: kept, detail: nil) }
+        if id.hasPrefix("n:") {
+            let name = String(id.dropFirst(2)).capitalized
+            if !name.isEmpty { return HiddenPersonRow(id: id, name: name, detail: nil) }
+        }
+        return HiddenPersonRow(id: id, name: "Someone", detail: nil)
+    }
+    .sorted { a, b in
+        let order = a.name.localizedCaseInsensitiveCompare(b.name)
+        return order == .orderedSame ? a.id < b.id : order == .orderedAscending
     }
 }
 
@@ -290,12 +354,14 @@ public func feedRouteLine(_ stops: [String]) -> String {
         .joined(separator: " → ")
 }
 
-/// What a feed card's ••• offers. "Try this night" comes later.
+/// What a night's ••• offers, in order. "Try this night" comes first when the night offers it
+/// (`TryThisNight.isOffered`); Want to try is gone from every menu.
 public enum FeedCardMenuItem: String, Equatable, CaseIterable {
-    case share, report, block
+    case tryThisNight, share, report, block
 }
 
-/// Share always; Report and Block only on someone else's real night.
-public func feedCardMenuItems(canModerate: Bool) -> [FeedCardMenuItem] {
-    canModerate ? [.share, .report, .block] : [.share]
+/// Try this night first (when offered), then Share always, then Report and Block only on someone
+/// else's real night.
+public func feedCardMenuItems(canModerate: Bool, canTry: Bool = false) -> [FeedCardMenuItem] {
+    (canTry ? [.tryThisNight] : []) + (canModerate ? [.share, .report, .block] : [.share])
 }

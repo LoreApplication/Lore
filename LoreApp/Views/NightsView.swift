@@ -30,6 +30,8 @@ struct NightsView: View {
     @State private var order: ProfileNightsOrder = .best
     /// The week closed this session, so the card hides without waiting on UserDefaults.
     @State private var closedWeek: String? = nil
+    /// Which of your nights are private: "Try this night" shows only on public ones.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
 
     /// Every ranked night, best first (the #1 included).
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
@@ -111,8 +113,13 @@ struct NightsView: View {
         .padding(.horizontal, simple ? Theme.pageEdge : Theme.spaceLG)
         .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
         .task(id: serverNightIds) {
-            guard !serverNightIds.isEmpty else { return }
+            // The simplified list shows no tags (Profile loads them for Your people).
+            guard !serverNightIds.isEmpty, !simple else { return }
             tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+        }
+        .task(id: serverNightIds) {
+            guard simple, !serverNightIds.isEmpty else { return }
+            await ownVisibility.load(serverNightIds)
         }
         .overlay {
             if preparingShare {
@@ -179,10 +186,20 @@ struct NightsView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the night's recap")
                     .contextMenu {
+                        if let route = tryRouteIfOffered(ev) {
+                            Button { TryThisNightSharer.present(route) } label: {
+                                Label(TryThisNight.title, systemImage: "paperplane")
+                            }
+                        }
                         Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                         Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
                         if model.rerankEnabled {
                             Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
+                        }
+                    }
+                    .accessibilityActions {
+                        if let route = tryRouteIfOffered(ev) {
+                            Button(TryThisNight.title) { TryThisNightSharer.present(route) }
                         }
                     }
                     .accessibilityAction(named: "Share") { prepareShare(ev) }
@@ -191,6 +208,14 @@ struct NightsView: View {
                 StopPhotoRetryBanner(nightId: ev.id)
             }
         }
+    }
+
+    /// "Try this night" on a night of yours: only a saved, public night with stops.
+    private func tryRouteIfOffered(_ ev: Evening) -> TryThisNightRoute? {
+        guard let route = tryRoute(evening: ev, db: model.db),
+              TryThisNight.isOffered(isServerNight: true, stopCount: route.stops.count, isOwnNight: true,
+                                     ownNightIsPrivate: ownVisibility.isPrivate(ev.id)) else { return nil }
+        return route
     }
 
     private func prepareShare(_ ev: Evening) {

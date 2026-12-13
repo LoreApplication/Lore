@@ -883,6 +883,13 @@ enum ProfileFlags {
     static let showsTabs = false
 }
 
+/// Want to try is replaced by "Try this night" (the first item in a night's •••). Its list,
+/// model and Save controls stay in the code; with this off nothing opens the list and no Save
+/// bookmark is drawn (`SaveToListButton`, `SaveStopsMenu`).
+enum WantToTryFlags {
+    static let showsEntryPoints = false
+}
+
 // MARK: #1 night card
 
 /// The longest side a photo on the #1 card is decoded at.
@@ -1181,14 +1188,14 @@ func simpleRowScore(_ score: Double?, scoresVisible: Bool, bandLabel: String?) -
 
 // MARK: Your people
 
-/// Builds "Your people" from your library: who you tagged and who's named in each night's
+/// Builds "Your people" from your library: who you tagged (the server's `night_tags` for each
+/// night once `tags` has loaded, plus tags made on this phone) and who's named in each night's
 /// "with" line.
-func profilePeopleNights(_ db: AppDatabase) -> [PeopleNight] {
+func profilePeopleNights(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [PeopleNight] {
     db.evenings.values.map { ev in
         PeopleNight(nightId: ev.id, date: ev.date,
-                    tagged: (db.nightTags[ev.id] ?? []).map {
-                        PeopleNight.Tagged(userId: $0.friend.id, username: $0.friend.username,
-                                           displayName: $0.friend.displayName)
+                    tagged: tags.friends(on: ev.id, local: db.nightTags[ev.id] ?? []).map {
+                        PeopleNight.Tagged(userId: $0.id, username: $0.username, displayName: $0.displayName)
                     },
                     withText: ev.person)
     }
@@ -1196,11 +1203,11 @@ func profilePeopleNights(_ db: AppDatabase) -> [PeopleNight] {
 }
 
 /// Profile photos of the people you tagged, by `ProfilePerson.id`.
-func profilePeopleAvatars(_ db: AppDatabase) -> [String: String] {
+func profilePeopleAvatars(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [String: String] {
     var out: [String: String] = [:]
-    for tags in db.nightTags.values {
-        for tag in tags {
-            if let url = tag.friend.avatarUrl, !url.isEmpty { out["u:" + tag.friend.id.lowercased()] = url }
+    for id in db.evenings.keys.sorted() {
+        for friend in tags.friends(on: id, local: db.nightTags[id] ?? []) {
+            if let url = friend.avatarUrl, !url.isEmpty { out["u:" + friend.id.lowercased()] = url }
         }
     }
     return out

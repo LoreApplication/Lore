@@ -200,6 +200,8 @@ struct ScreenshotHarness: View {
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
+                } else if ProfileShots.tryScreens.contains(screen) {
+                    TryShotScreen(name: screen, auth: auth)
                 } else {
                     EmptyView()
                 }

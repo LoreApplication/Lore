@@ -189,6 +189,9 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertNil(person("x", "X", rank: 1, isPrivate: true).rankChip, "a private copy never shows a rank")
         XCTAssertEqual(person(ben, "Ben", rank: 9).rankChip, "Ranked")
         XCTAssertEqual(person(me, "Riley", rank: 9).rankChip, "#9", "your own place always shows")
+        XCTAssertEqual(OverlapPerson(id: "x", name: "X", ranked: true).rankChip, "Ranked",
+                       "the server sends no position outside the top 5")
+        XCTAssertNil(OverlapPerson(id: "x", name: "X").rankChip, "not ranked yet")
     }
 
     // MARK: Paths differ
@@ -350,15 +353,50 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(d.stops.map(\.name), diverging.display(for: me).stops.map(\.name))
     }
 
-    func testAPrivatePlaceIsOnlyForThoseTaggedThere() {
+    func testAPrivatePlaceIsNamedOnlyForThoseTaggedThere() {
         var night = diverging
         night.stops.append(stop("p1", "Kemi's place", 21 * 60, [sam, ben], by: sam, privatePlace: true))
-        XCTAssertFalse(night.display(for: me).stops.contains { $0.id == "p1" }, "you weren't tagged there")
-        XCTAssertTrue(night.display(for: sam).stops.contains { $0.id == "p1" })
+        let masked = night.display(for: me).stops.first { $0.id == "p1" }
+        XCTAssertEqual(masked?.name, "A private place in Bed-Stuy", "you weren't tagged there")
+        XCTAssertNil(masked?.area)
+        XCTAssertEqual(masked?.peopleIds, [], "nor who was there")
+        XCTAssertEqual(night.display(for: sam).stops.first { $0.id == "p1" }?.name, "Kemi's place")
         night.stops[5].peopleIds.append(me)
         let mine = night.display(for: me).stops.first { $0.id == "p1" }
         XCTAssertEqual(mine?.name, "Kemi's place")
         XCTAssertEqual(mine?.area, "Bed-Stuy")
+    }
+
+    // MARK: From the server's payload
+
+    func testPayloadBecomesTheScreensModel() {
+        let payload = SharedNightPayload(
+            nightId: "n1", date: "2026-12-12", ownerId: sam, title: "Pacha, then Joe's Pizza", partial: true,
+            people: [SharedNightPayloadPerson(userId: me, name: "Riley", isMe: true, hasOwnNight: true,
+                                              rankPosition: 9, ranked: true, rankedCount: 24),
+                     SharedNightPayloadPerson(userId: sam, name: "Sam", hasOwnNight: true, ranked: true),
+                     SharedNightPayloadPerson(userId: nil, isPrivate: true)],
+            stops: [SharedNightPayloadStop(id: "g1", stopId: "s1", name: "Pacha", category: "Club",
+                                           timeMinutes: 23 * 60, people: [sam], mine: true, addedBy: sam),
+                    SharedNightPayloadStop(id: "g2", stopId: "s2", name: nil, area: "Bed-Stuy", placeKind: "private",
+                                           people: [sam], addSourceStopId: nil, addedBy: sam),
+                    SharedNightPayloadStop(id: "g3", stopId: "s3", name: "Joe's Pizza", category: "Dinner",
+                                           timeMinutes: 90, people: [sam, me], addSourceStopId: "s3", addedBy: sam)],
+            lanes: [])
+        let night = OverlapNight(payload: payload, me: me)
+        XCTAssertEqual(night.title, "Pacha, then Joe's Pizza")
+        XCTAssertEqual(night.people.map(\.rankChip), ["#9", "Ranked", nil])
+        XCTAssertTrue(night.people[2].isPrivateCopy)
+        XCTAssertEqual(night.stops[0].peopleIds, [sam, me], "your own stop counts you there")
+        XCTAssertTrue(night.stops[0].isOnMyNight)
+        XCTAssertEqual(night.stops[0].category, .club)
+        XCTAssertEqual(night.stops[1].name, "A private place in Bed-Stuy")
+        XCTAssertNil(night.stops[1].area)
+        XCTAssertEqual(night.stops[2].addStopId, "s3")
+        let d = night.display(for: me)
+        XCTAssertEqual(d.anonymousCount, 1)
+        XCTAssertEqual(d.stops.map(\.name), ["A private place in Bed-Stuy", "Pacha", "Joe's Pizza"],
+                       "a stop with no time sorts as 8 PM")
     }
 
     // MARK: Words

@@ -77,8 +77,8 @@ enum OverlapServiceError: Error, Equatable {
     case failed(String)
 }
 
-/// One stop's people for `setStopPeople`: Lore users by id. People not on Lore yet stay on the
-/// night's typed person, as today.
+/// One stop's people for `setStopPeople`: every Lore user who was there, by id. People not on Lore
+/// yet stay on the night's typed person, as today.
 struct StopPeopleWrite: Equatable {
     /// The stop's place in the night (its `sort_order`).
     let sortOrder: Int
@@ -92,8 +92,10 @@ protocol OverlapService {
     /// A night and its linked copies as the server lets the caller see them; nil when there's
     /// nothing shared.
     func fetchSharedNight(nightId: String) async throws -> OverlapNight?
-    /// Who was at each stop of your night, for people who weren't at every stop.
+    /// Who was at each stop of your night: each write is a stop's whole list of Lore users.
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws
+    /// After saving a night: links its stops to friends' stops at the same place and time.
+    func linkMyNight(nightId: String) async
 }
 
 enum OverlapServices {
@@ -101,142 +103,74 @@ enum OverlapServices {
     static let live: OverlapService = LiveOverlapService()
 }
 
-/// The per-stop writes for a plan: for each Lore user not at every stop, a row for each stop they
-/// were at (`night_tags` with `stop_id`). Everyone at every stop keeps their whole-night tag only.
-/// Nothing when the plan says everyone was everywhere. `sortOrders[i]` is the saved place of the
-/// plan's stop `i` (the plan is in night order); without it the two are the same.
+/// The per-stop writes for a plan: for each stop, every Lore user who was there (`set_stop_people`
+/// takes a stop's whole list; as `night_tags` rows with `stop_id`, someone with any stop-level tag
+/// was at only those stops). Nothing when the plan says everyone was everywhere: the whole-night
+/// tags say it already. `sortOrders[i]` is the saved place of the plan's stop `i` (the plan is in
+/// night order); without it the two are the same.
 func stopPeopleWrites(_ plan: StopPeoplePlan, icons: [WhoIcon], sortOrders: [Int]? = nil) -> [StopPeopleWrite] {
     guard !plan.isEveryoneEverywhere else { return [] }
     var userIdByKey: [String: String] = [:]
     for icon in icons {
         if case .lore(let friend) = icon.kind { userIdByKey[icon.id] = friend.id }
     }
-    let partial = plan.everyone.filter { key in
-        (0..<plan.stopCount).contains { !plan.isThere(key, at: $0) }
-    }
-    return (0..<plan.stopCount).compactMap { i in
-        let ids = plan.orderedPeople(at: i).filter { partial.contains($0) }.compactMap { userIdByKey[$0] }
+    return (0..<plan.stopCount).map { i in
         let order = sortOrders.flatMap { $0.indices.contains(i) ? $0[i] : nil } ?? i
-        return ids.isEmpty ? nil : StopPeopleWrite(sortOrder: order, userIds: ids)
+        return StopPeopleWrite(sortOrder: order, userIds: plan.orderedPeople(at: i).compactMap { userIdByKey[$0] })
     }
 }
 
 // MARK: - Live (Supabase)
 
-/// The server's answer to `fetch_shared_night`.
-struct SBSharedNight: Decodable {
-    struct Person: Decodable {
-        let userId: String?
-        let name: String?
-        let avatarUrl: String?
-        let isPrivate: Bool?
-        let hasOwnNight: Bool?
-        let rankPosition: Int?
-        let rankedCount: Int?
-        enum CodingKeys: String, CodingKey {
-            case name
-            case userId = "user_id"
-            case avatarUrl = "avatar_url"
-            case isPrivate = "is_private"
-            case hasOwnNight = "has_own_night"
-            case rankPosition = "rank_position"
-            case rankedCount = "ranked_count"
-        }
-    }
-    struct Stop: Decodable {
-        let id: String
-        let name: String
-        let category: String?
-        let area: String?
-        let timeMinutes: Int?
-        let people: [String]?
-        let addedBy: String?
-        let placeKind: String?
-        enum CodingKeys: String, CodingKey {
-            case id, name, category, area, people
-            case timeMinutes = "time_minutes"
-            case addedBy = "added_by"
-            case placeKind = "place_kind"
-        }
-    }
-    let nightId: String
-    let title: String?
-    let date: String?
-    let ownerId: String?
-    let people: [Person]?
-    let stops: [Stop]?
-    enum CodingKeys: String, CodingKey {
-        case title, date, people, stops
-        case nightId = "night_id"
-        case ownerId = "owner_id"
-    }
-
-    /// Private copies come with no id: each gets a made-up one, so they count but never match.
-    func toSharedNight(me: String?) -> OverlapNight {
-        let meKey = me?.lowercased()
-        let shownPeople: [OverlapPerson] = (people ?? []).enumerated().map { i, p in
-            let id = p.userId ?? "private-\(i)"
-            return OverlapPerson(id: id, name: p.name ?? "", avatarUrl: p.avatarUrl,
-                                     isMe: id.lowercased() == meKey,
-                                     isPrivateCopy: p.isPrivate ?? (p.userId == nil),
-                                     hasOwnNight: p.hasOwnNight ?? true,
-                                     rankPosition: p.rankPosition, rankedNightCount: p.rankedCount)
-        }
-        let shownStops: [OverlapStop] = (stops ?? []).map { s in
-            OverlapStop(id: s.id, name: s.name, category: Category(rawValue: s.category ?? "") ?? .other,
-                            area: s.area, timeMinutes: s.timeMinutes, peopleIds: s.people ?? [],
-                            addedBy: s.addedBy, isPrivatePlace: s.placeKind == "private",
-                            privateKind: s.placeKind == "private" ? "Private place" : nil)
-        }
-        return OverlapNight(nightId: nightId, title: title ?? "", date: date ?? "", ownerId: ownerId ?? "",
-                           people: shownPeople, stops: shownStops)
-    }
-}
-
+/// The server's overlapping-nights functions (#204's `SupabaseAPI` wrappers), mapped to the screens'
+/// models. A wrapper answers nil while its function isn't on the server: adding then falls back to
+/// Rank it too, and per-stop people fall back to plain `night_tags` rows.
 struct LiveOverlapService: OverlapService {
-    private struct AddedRow: Decodable {
-        let nightId: String
-        let date: String?
-        enum CodingKeys: String, CodingKey {
-            case date
-            case nightId = "night_id"
+    func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
+        let row: AddedToMyNight?
+        do {
+            row = try await SupabaseAPI.shared.addStopToMyNight(sourceStopId: stopId)
+        } catch {
+            throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
         }
+        guard let row else { throw OverlapServiceError.missingFunction }
+        // The copied stop arrives unranked: you rank your own night as usual.
+        return AddedToNight(nightId: row.nightId, date: "")
     }
 
-    private func mapped<T>(_ work: () async throws -> T) async throws -> T {
+    func fetchSharedNight(nightId: String) async throws -> OverlapNight? {
         do {
-            return try await work()
-        } catch let error as SupabaseAPI.Err where error.isMissingFunction {
-            throw OverlapServiceError.missingFunction
+            return try await SupabaseAPI.shared.fetchSharedNight(nightId: nightId)
+                .map { OverlapNight(payload: $0, me: SupabaseAPI.shared.userId) }
         } catch {
             throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
         }
     }
 
-    func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
-        try await mapped {
-            let data = try await SupabaseAPI.shared.overlapRPC("add_stop_to_my_night",
-                                                               body: ["p_night_id": sourceNightId, "p_stop_id": stopId])
-            let row = try JSONDecoder().decode(AddedRow.self, from: data)
-            return AddedToNight(nightId: row.nightId, date: row.date ?? "")
-        }
-    }
-
-    func fetchSharedNight(nightId: String) async throws -> OverlapNight? {
-        guard SupabaseAPI.isUUID(nightId) else { return nil }
-        return try await mapped {
-            let data = try await SupabaseAPI.shared.overlapRPC("fetch_shared_night", body: ["p_night_id": nightId])
-            if data.isEmpty || String(data: data, encoding: .utf8) == "null" { return nil }
-            return try JSONDecoder().decode(SBSharedNight.self, from: data)
-                .toSharedNight(me: SupabaseAPI.shared.userId)
-        }
-    }
-
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
-        let tags = stops.flatMap { s in s.userIds.map { (userId: $0, sortOrder: s.sortOrder) } }
-        if let problem = await SupabaseAPI.shared.addStopTags(tags, nightId: nightId) {
-            throw OverlapServiceError.failed(problem)
+        guard !stops.isEmpty else { return }
+        do {
+            let stopIds = try await SupabaseAPI.shared.serverStopIds(nightId: nightId)
+            for write in stops {
+                guard let stopId = stopIds[write.sortOrder] else { continue }
+                if try await SupabaseAPI.shared.setStopPeople(stopId: stopId, people: write.userIds) == nil {
+                    // No set_stop_people yet: the same rule as plain night_tags rows with stop_id.
+                    let tags = stops.flatMap { s in s.userIds.map { (userId: $0, sortOrder: s.sortOrder) } }
+                    if let problem = await SupabaseAPI.shared.addStopTags(tags, nightId: nightId) {
+                        throw OverlapServiceError.failed(problem)
+                    }
+                    return
+                }
+            }
+        } catch let error as OverlapServiceError {
+            throw error
+        } catch {
+            throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
         }
+    }
+
+    func linkMyNight(nightId: String) async {
+        await SupabaseAPI.shared.linkMyNight(nightId: nightId)
     }
 }
 
@@ -287,16 +221,22 @@ final class AddToMyNightModel: ObservableObject {
     }
 
     /// True once every stop you were at is on your night.
-    var allAdded: Bool { !myStops.isEmpty && myStops.allSatisfy { states[$0.id] == .added } }
+    var allAdded: Bool { !myStops.isEmpty && myStops.allSatisfy { state(of: $0) == .added } }
 
-    func state(of stop: OverlapStop) -> StopState { states[stop.id] ?? .idle }
+    /// Already on your night counts as added.
+    func state(of stop: OverlapStop) -> StopState { states[stop.id] ?? (stop.isOnMyNight ? .added : .idle) }
 
     func load() async {
         guard display == nil, !loading, let me = meId() else { return }
         loading = true
         defer { loading = false }
         do {
-            display = try await service.fetchSharedNight(nightId: sourceNightId)?.display(for: me)
+            if let night = try await service.fetchSharedNight(nightId: sourceNightId) {
+                display = night.display(for: me)
+            } else {
+                // The server can't show it (no shared_night yet, or the night is gone).
+                fallbackToRankItToo = true
+            }
         } catch OverlapServiceError.missingFunction {
             fallbackToRankItToo = true
         } catch {
@@ -306,16 +246,17 @@ final class AddToMyNightModel: ObservableObject {
 
     /// "Add all the stops I was at".
     func addAll() async {
-        await add(myStops.filter { states[$0.id] != .added })
+        await add(myStops.filter { state(of: $0) != .added })
     }
 
     /// One stop's "+ Add to my night".
     func add(_ stops: [OverlapStop]) async {
         var lastDate: String?
-        for stop in stops where states[stop.id] != .adding && states[stop.id] != .added {
+        for stop in stops where state(of: stop) != .adding && state(of: stop) != .added {
             states[stop.id] = .adding
             do {
-                let added = try await service.addStopToMyNight(sourceNightId: sourceNightId, stopId: stop.id)
+                let added = try await service.addStopToMyNight(sourceNightId: sourceNightId,
+                                                               stopId: stop.addStopId ?? stop.id)
                 states[stop.id] = .added
                 lastDate = added.date.isEmpty ? (display?.date ?? "") : added.date
             } catch OverlapServiceError.missingFunction {
@@ -405,6 +346,7 @@ final class FakeOverlapService: OverlapService {
     private(set) var added: [(nightId: String, stopId: String)] = []
     private(set) var stopPeople: [String: [StopPeopleWrite]] = [:]
     private(set) var fetches = 0
+    private(set) var linked: [String] = []
 
     init(nights: [OverlapNight] = []) {
         for n in nights { self.nights[n.nightId] = n }
@@ -426,6 +368,10 @@ final class FakeOverlapService: OverlapService {
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
         if missingFunctions { throw OverlapServiceError.missingFunction }
         stopPeople[nightId] = stops
+    }
+
+    func linkMyNight(nightId: String) async {
+        linked.append(nightId)
     }
 }
 

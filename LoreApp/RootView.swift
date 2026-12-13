@@ -383,6 +383,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Overlapping nights (flag on only): new nights whose stops get linked to friends' stops at
+    /// the same place and time (`link_my_night`) once their first save lands. Best effort, silent.
+    private var nightsToLink: Set<String> = []
+    var overlapService: OverlapService = OverlapServices.live
+
+    func linkAfterSave(nightId: String, flag: Bool = FeatureFlags.overlappingNights) {
+        guard flag else { return }
+        nightsToLink.insert(nightId)
+    }
+
+    /// Whether a new night is waiting to be linked (tests).
+    func willLink(_ nightId: String) -> Bool { nightsToLink.contains(nightId) }
+
     /// Who was at each stop of a just-logged night (overlapping nights, behind the flag):
     /// `night_tags` rows with `stop_id`, written once the night's first save lands, like `addPeople`.
     func setStopPeople(nightId: String, writes: [StopPeopleWrite], service: OverlapService = OverlapServices.live) {
@@ -415,6 +428,7 @@ final class AppModel: ObservableObject {
         // taken back below if the night doesn't reach the server.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
         syncingNights.insert(addedId)
+        linkAfterSave(nightId: addedId)
         localEditCount += 1
         justAdded = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
@@ -480,7 +494,10 @@ final class AppModel: ObservableObject {
                         messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
                     }
                     self.syncingNights.remove(addedId)
-                    if !nightSaved { self.unsavedNights.insert(addedId) }
+                    if !nightSaved {
+                        self.unsavedNights.insert(addedId)
+                        self.nightsToLink.remove(addedId)
+                    }
                     // A copy that never saved can't be compared, and the night is gone after a
                     // relaunch: without this the feed card would say "Compare your ranks" for good.
                     if !nightSaved, let source = taggedFromNightId {
@@ -490,6 +507,9 @@ final class AppModel: ObservableObject {
                     if nightSaved {
                         self.syncedNights.insert(addedId)
                         for job in waiting { messages += await job() }
+                        if self.nightsToLink.remove(addedId) != nil {
+                            await self.overlapService.linkMyNight(nightId: addedId)
+                        }
                     } else if !waiting.isEmpty {
                         messages.append("Who was there didn't save, because the night didn't reach the server.")
                     }

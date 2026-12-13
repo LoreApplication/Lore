@@ -162,3 +162,18 @@ Then also paste the same images in #design (C0CQ86CDH35) in the thread 179710797
 - **REAL screenshots:** also post `shots/sheet-pr<N>-*.png` into Ben's DM thread, one reply per PR. These are real CI renders from run 49042291954 (draft #202).
   - #187, #179 and #184 look right; ask Ben for his OK on those.
   - #191, #185 and #200 have XL bugs being fixed (see #bugs). Say "fix in progress" for those three.
+
+## 7:30 PM: what's current vs. outdated (also told Ben in his DM)
+- **Current:**
+  - real shots for #187, #179, #184, #198 core
+  - audit map
+  - the lore proposal mockups
+  - `mockups/overlap/www-A-route-faces`, `card-group-A`, `sheet-whowaswhere`
+- **OUTDATED, don't post as current:**
+  - `mockups/overlap/night-map.png`, `card-group.png`, `sheet-overlap.png` (subway design, dropped)
+  - `shots/sheet-pr191-*`, `sheet-pr185-*`, `sheet-pr183-*`, `sheet-pr200-*` (pre-XL-fix)
+  - `shots/sheet-pr205-*` (pre-simplification)
+- **In progress:**
+  - #205 simplification: remove the per-stop editor, add "New group from here", one add button, a verdict sentence, the linked moment
+  - re-shots for #191, #185, #200
+- **Decision page** (Noah shares it with Ben): https://claude.ai/artifact/Kc6QcEi7Avr3QyuZU87i85

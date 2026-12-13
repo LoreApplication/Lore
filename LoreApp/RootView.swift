@@ -836,6 +836,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
                 model.retryLoadIfNeeded()
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()

@@ -164,3 +164,97 @@ final class StopPhotoExpiryTests: XCTestCase {
                        "A photo that still fails stays queued for a later retry.")
     }
 }
+
+/// Refreshing a token before it runs out, so the first request doesn't have to fail.
+final class SessionRenewalTests: XCTestCase {
+
+    /// A token-shaped string with the given expiry (no signature: only the claims are read).
+    static func jwt(exp: Date) -> String {
+        func b64(_ s: String) -> String {
+            Data(s.utf8).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+        }
+        return "\(b64(#"{"alg":"none"}"#)).\(b64(#"{"exp":\#(Int(exp.timeIntervalSince1970))}"#)).sig"
+    }
+
+    func testReadsExpiry() {
+        let exp = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertEqual(SupabaseAPI.tokenExpiry(Self.jwt(exp: exp)), exp)
+    }
+
+    func testUnreadableTokenHasNoExpiry() {
+        XCTAssertNil(SupabaseAPI.tokenExpiry("not-a-token"))
+        XCTAssertNil(SupabaseAPI.tokenExpiry("a.b.c"))
+    }
+
+    func testTokenNearExpiryIsRenewed() {
+        let now = Date()
+        XCTAssertTrue(SupabaseAPI.isExpiringSoon(Self.jwt(exp: now.addingTimeInterval(120)), now: now))
+    }
+
+    func testAlreadyExpiredTokenIsRenewed() {
+        let now = Date()
+        XCTAssertTrue(SupabaseAPI.isExpiringSoon(Self.jwt(exp: now.addingTimeInterval(-3600)), now: now))
+    }
+
+    func testFreshTokenIsLeftAlone() {
+        let now = Date()
+        XCTAssertFalse(SupabaseAPI.isExpiringSoon(Self.jwt(exp: now.addingTimeInterval(3000)), now: now))
+    }
+
+    func testUnreadableTokenIsLeftToThe401Path() {
+        XCTAssertFalse(SupabaseAPI.isExpiringSoon("opaque-token"))
+    }
+}
+
+/// A stored token that is about to expire is swapped before the request goes out, and the request
+/// is sent once, with the new token.
+@MainActor
+final class SilentRefreshBeforeRequestTests: XCTestCase {
+    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
+    private var saved: [String: Any] = [:]
+    private let uid = "11111111-1111-4111-8111-111111111111"
+
+    override func setUp() async throws {
+        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
+        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)), forKey: "sb.access")
+        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
+        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        UserDefaults.standard.set("tester", forKey: "sb.username")
+    }
+
+    override func tearDown() async throws {
+        StubNetwork.stop()
+        for k in keys {
+            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
+            else { UserDefaults.standard.removeObject(forKey: k) }
+        }
+    }
+
+    func testExpiredTokenIsRefreshedBeforeTheRequestAndSentOnce() async throws {
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let session = #"{"access_token":"\#(fresh)","refresh_token":"refresh-2","user":{"id":"\#(uid)"}}"#
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path.hasPrefix("/auth/v1/token") { return (200, session) }
+            let ok = rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(fresh)"
+            return ok ? (200, "[]") : (401, #"{"code":"PGRST301","message":"JWT expired"}"#)
+        }
+        _ = try await SupabaseAPI.shared.fetchMyNights()
+        let nights = StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }
+        XCTAssertEqual(nights.count, 1, "no failed first try")
+        XCTAssertEqual(nights.first?.auth, "Bearer \(fresh)")
+    }
+
+    func testFailedRefreshStillGetsTheNormalErrorPath() async {
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token")
+                ? (400, #"{"error_code":"refresh_token_not_found"}"#)
+                : (401, #"{"code":"PGRST301","message":"JWT expired"}"#)
+        }
+        do { _ = try await SupabaseAPI.shared.fetchMyNights(); XCTFail("should throw") }
+        catch { /* sign-in is the caller's job; no crash, no loop */ }
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", "stored session untouched")
+    }
+}

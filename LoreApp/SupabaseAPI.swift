@@ -1080,6 +1080,14 @@ final class SupabaseAPI {
     /// result or the thrown error and handles it as before. `label` is the
     /// method and path only, never a query string or an id.
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        // Renew a token that is about to run out before using it, so the request doesn't have to
+        // fail first. If the renewal fails, the request goes out as it was and the 401 path below
+        // still gets its one refresh and retry.
+        var rq = rq
+        if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
+           Self.isExpiringSoon(old), await refreshSessionShared(), let renewed = accessToken, renewed != old {
+            rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+        }
         let first = try await sendOnce(rq, upload: upload, label: label)
         // An access token lasts about an hour. When the server says it has expired, swap the
         // refresh token for a new session and try once more with the new token. Only requests
@@ -1092,6 +1100,32 @@ final class SupabaseAPI {
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)
+    }
+
+    /// When an access token (a JWT) stops working, read from its `exp` claim. Nil if it can't be read.
+    static func tokenExpiry(_ jwt: String) -> Date? {
+        let parts = jwt.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var b64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let exp = obj["exp"] as? Double else { return nil }
+        return Date(timeIntervalSince1970: exp)
+    }
+
+    /// True when the token has expired or will within `leeway` seconds. An unreadable token is
+    /// not treated as expiring: the 401 refresh-and-retry still covers it.
+    static func isExpiringSoon(_ jwt: String, now: Date = Date(), leeway: TimeInterval = 300) -> Bool {
+        guard let exp = tokenExpiry(jwt) else { return false }
+        return exp.timeIntervalSince(now) <= leeway
+    }
+
+    /// Renews the session in the background when the access token is close to expiring. Called
+    /// when the app comes to the front. Quiet on failure: the next request's 401 path retries.
+    func refreshSessionIfExpiring() async {
+        guard isLoggedIn, let token = accessToken, Self.isExpiringSoon(token) else { return }
+        _ = await refreshSessionShared()
     }
 
     /// True when a reply means the access token was rejected as expired or invalid. PostgREST

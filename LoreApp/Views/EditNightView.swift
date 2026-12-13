@@ -64,6 +64,10 @@ struct EditNightView: View {
                         FieldLabel(label: "Who with? (optional)")
                         AppTextField(placeholder: "A name or nickname", text: $person)
                         taggedRow
+                        // People added on "Who was there?" who haven't joined yet: their invite.
+                        if nightIsOnServer {
+                            PendingInvitesSection(nightId: eveningId, nightTitle: title)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")

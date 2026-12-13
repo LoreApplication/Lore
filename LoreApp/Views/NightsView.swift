@@ -161,15 +161,7 @@ struct NightsView: View {
             // is missing; then every photo comes back as a night photo with no stop.
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
             // Each stop's photos in stop order, then the night's other photos.
-            var urls: [String] = []
-            var photoStops: [String: Int] = [:]
-            for (i, stop) in stops.enumerated() {
-                for url in index.byStop[stop.id] ?? [] where photoStops[url] == nil {
-                    urls.append(url)
-                    photoStops[url] = i
-                }
-            }
-            urls += (index.unattached[ev.id] ?? []).filter { photoStops[$0] == nil }
+            let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.

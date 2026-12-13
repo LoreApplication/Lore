@@ -17,6 +17,10 @@ struct ShareCardData {
     var photoStops: [String: Int] = [:]
     /// Shown instead of the number while night scores are still locked (score is nil then).
     var bandLabel: String? = nil
+    /// Photos already on the phone, keyed by their entry in `photoURLs`. The editor uses these
+    /// as they are instead of downloading them: the reveal's photos were just picked and may
+    /// still be uploading (BB-40).
+    var localImages: [String: UIImage] = [:]
 }
 
 enum CardTheme: String, CaseIterable, Identifiable {

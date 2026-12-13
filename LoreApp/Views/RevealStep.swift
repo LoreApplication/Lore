@@ -58,42 +58,76 @@ struct RankStepView: View {
         .onAppear { model.rankingSessionStarted() }
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
-            if finished, let result = session.result {
+            if finished, var result = session.result {
+                let matched = Self.matchedStops(session, drafts: flow.stops)
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
-                stageStopPhotos()
+                stageStopPhotos(matched)
                 model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
                              taggedFromNightId: flow.taggedFromNightId)
+                // The share card on the reveal uses the photos on the phone: they upload a moment
+                // after the night saves, so the server doesn't have them yet (BB-40).
+                result.photos = revealPhotos(matched, nightPhotos: flow.photos)
                 flow.result = result
                 flow.phase = "reveal"
             }
         }
     }
 
-    /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
-    /// RankSession built the venues from the drafts without keeping `tmpId`, so each venue is
-    /// matched back to its draft by name + time. A draft is used once, so two identical stops
-    /// don't share photos.
-    @MainActor
-    private func stageStopPhotos() {
+    /// The new night's stops, each with the draft it was logged from (`draftsForStops`).
+    static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [MatchedStop] {
         let work = session.work
-        guard let ev = work.evenings[session.eveningId] else { return }
-        var drafts = flow.stops
-        var groups: [StopPhotoGroup] = []
+        guard let ev = work.evenings[session.eveningId] else { return [] }
         // Same list commit sends to syncNight, so the offset is the stop's sort_order.
         let venues = ev.stopIds.compactMap { work.items[$0] }
-        for (order, v) in venues.enumerated() {
-            let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
-            let starred = work.highlights.contains(v.id)
-            guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
-                    ?? same.first else { continue }
-            let draft = drafts.remove(at: pick)
-            let jpegs = draft.photos.compactMap { $0.uploadJPEG() }
+        return draftsForStops(venues: venues, drafts: drafts, highlights: work.highlights)
+    }
+
+    /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
+    @MainActor
+    private func stageStopPhotos(_ matched: [MatchedStop]) {
+        var groups: [StopPhotoGroup] = []
+        for m in matched {
+            let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
             if !jpegs.isEmpty {
-                groups.append(StopPhotoGroup(localStopId: v.id, stopName: v.name, sortOrder: order, jpegs: jpegs))
+                groups.append(StopPhotoGroup(localStopId: m.venue.id, stopName: m.venue.name,
+                                             sortOrder: m.order, jpegs: jpegs))
             }
         }
         if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
     }
+}
+
+/// One of a new night's stops and the draft it was logged from.
+struct MatchedStop {
+    /// The stop's place in `stopIds`: its `sort_order`, and its index in `RevealResult.stops`.
+    let order: Int
+    let venue: Venue
+    let draft: StopDraft
+}
+
+/// Pairs each venue (in `stopIds` order) with the draft it was logged from. RankSession built the
+/// venues from the drafts without keeping `tmpId`, so each is matched back by name + time, then
+/// category and star. A draft is used once, so two identical stops don't share photos. A venue
+/// with no draft left is skipped.
+func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String>) -> [MatchedStop] {
+    var drafts = drafts
+    var out: [MatchedStop] = []
+    for (order, v) in venues.enumerated() {
+        let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
+        let starred = highlights.contains(v.id)
+        guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
+                ?? same.first else { continue }
+        out.append(MatchedStop(order: order, venue: v, draft: drafts.remove(at: pick)))
+    }
+    return out
+}
+
+/// The photos for the reveal's share card: each stop's photos in stop order, then the night's
+/// other photos (the order the Nights tab's card uses).
+func revealPhotos(_ matched: [MatchedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
+    matched.sorted { $0.order < $1.order }
+        .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0, stop: m.order) } }
+        + nightPhotos.map { RevealPhoto(image: $0, stop: nil) }
 }
 
 /// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked
@@ -702,15 +736,30 @@ struct RevealStepView: View {
         RevealClimbCard(position: result.position, title: result.title, climb: climb)
     }
 
-    private var shareData: ShareCardData {
-        ShareCardData(
+    private var shareData: ShareCardData { Self.shareData(for: result) }
+
+    /// The card for the night just logged. Its photos are the ones picked while logging, still
+    /// on the phone (they may not have uploaded yet), each under a "local:" key with its stop.
+    static func shareData(for result: RevealResult) -> ShareCardData {
+        var keys: [String] = []
+        var photoStops: [String: Int] = [:]
+        var images: [String: UIImage] = [:]
+        for (i, photo) in result.photos.enumerated() {
+            let key = "local:\(i)"
+            keys.append(key)
+            images[key] = photo.image
+            if let stop = photo.stop, result.stops.indices.contains(stop) { photoStops[key] = stop }
+        }
+        return ShareCardData(
             title: result.title, person: result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.
             score: result.showNightScore ? result.nightScore : nil,
-            dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
+            // With the year, like every other share card (#140).
+            dateLabel: formatShareCardDate(result.date),
             venues: result.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: [],
-            bandLabel: result.bucket.map { band(for: $0).label }
+            photoURLs: keys, photoStops: photoStops,
+            bandLabel: result.bucket.map { band(for: $0).label },
+            localImages: images
         )
     }
 }

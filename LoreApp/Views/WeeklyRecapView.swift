@@ -187,8 +187,8 @@ struct WeeklyRecapView: View {
     let recap: WeeklyRecap
     let streak: Int?
     @Binding var isPresented: Bool
-    @State private var shareImage: UIImage? = nil
-    @State private var sharing = false
+    /// Set by Share; presents the share sheet with the rendered card.
+    @State private var sharing: SharedImage? = nil
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
 
@@ -212,9 +212,7 @@ struct WeeklyRecapView: View {
         }
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
-        .sheet(isPresented: $sharing) {
-            if let img = shareImage { ShareSheet(items: [img]) }
-        }
+        .shareSheet($sharing)
     }
 
     private var recapContent: some View {
@@ -227,8 +225,7 @@ struct WeeklyRecapView: View {
     private var actionButtons: some View {
         VStack(spacing: Theme.spaceSM) {
             PrimaryButton(title: "Share") {
-                shareImage = render()
-                sharing = shareImage != nil
+                sharing = SharedImage(render())
             }
             Button { isPresented = false } label: {
                 Text("Not now").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)

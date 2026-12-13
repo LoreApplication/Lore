@@ -13,8 +13,8 @@ struct ShareCardEditor: View {
     /// "library:" key. The card only draws the picked ones.
     @State private var images: [String: UIImage] = [:]
     @State private var loadingPhotos = true
-    @State private var rendered: UIImage? = nil
-    @State private var showShare = false
+    /// Set by Share; presents the share sheet with the rendered card (BB-41).
+    @State private var sharing: SharedImage? = nil
     @State private var saving = false
     @State private var status: String?
 
@@ -115,9 +115,7 @@ struct ShareCardEditor: View {
                 picksTouched = true
                 Task { await importFromLibrary(items) }
             }
-            .sheet(isPresented: $showShare) {
-                if let img = rendered { ShareSheet(items: [img]) }
-            }
+            .shareSheet($sharing)
         }
     }
 
@@ -462,9 +460,10 @@ struct ShareCardEditor: View {
     private func loadPhotos() async {
         let urls = nightURLs
         guard !urls.isEmpty else { loadingPhotos = false; return }
-        var out: [String: UIImage] = [:]
+        // Photos already on the phone (the reveal's) need no download.
+        var out: [String: UIImage] = data.localImages.filter { urls.contains($0.key) }
         await withTaskGroup(of: (String, UIImage?).self) { group in
-            for url in urls {
+            for url in urls where out[url] == nil {
                 group.addTask {
                     // Shrunk while decoding: the picker draws every night photo, so a big original
                     // shouldn't sit in memory at full size.
@@ -535,9 +534,8 @@ struct ShareCardEditor: View {
     }
 
     private func exportAndShare() {
-        if let img = renderCard() {
-            rendered = img
-            showShare = true
+        if let shared = SharedImage(renderCard()) {
+            sharing = shared
         } else {
             ErrorReporter.shared.report(message: "Share card render returned no image", source: "share_card.render")
             status = "Couldn't build the card. Try again."

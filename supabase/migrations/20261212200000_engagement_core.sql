@@ -62,6 +62,14 @@
 --     Older than feed_full_score_days (7): recency only (and their per-night
 --     signals are not even read). Diversity: an author's 2nd night x
 --     feed_diversity_2nd (0.6), 3rd and later x feed_diversity_3rd (0.35).
+--     Spread (Ben, Dec 13: "never more than 2 in a row"): after scoring, the whole
+--     candidate list is walked in feed_score order and never shows more than
+--     feed_max_run (2) nights in a row by the same person
+--     (lore_private.feed_author_spread). A night that would be a 3rd in a row waits
+--     until just after the next night by someone else. The only exception is when no
+--     one else is left to show. Paging (offset / limit) slices that spread order, so
+--     page seams keep the rule too. Rows come in spread order, which is feed_score
+--     order except for the nights the spread moved down.
 --     All set-based SQL: each signal is one materialized CTE, scoring is one pass
 --     over the candidates through one row of lookup maps, no per-row loops beyond
 --     what the tables' own RLS policies evaluate on the rows kept.
@@ -221,6 +229,7 @@ insert into public.algo_params (key, value, later_value, note) values
   ('feed_candidate_cap',            300,  300,  'Feed candidates: at most this many, newest first, before scoring'),
   ('feed_diversity_2nd',            0.6,  0.6,  'Multiplier on an author''s 2nd night'),
   ('feed_diversity_3rd',            0.35, 0.35, 'Multiplier on an author''s 3rd and later nights'),
+  ('feed_max_run',                  2,    2,    'Never more than this many nights in a row by one person (0 turns the spread off)'),
   ('feed_tagged_pin_hours',         48,   48,   'A night the viewer is tagged on is pinned near the top this long'),
   ('feed_tagged_pin_boost',         1,    1,    'Score added to pin it'),
   ('feed_together_days',            90,   90,   'Closeness: nights out together in this window'),
@@ -461,6 +470,66 @@ grant execute on function lore_private.caller_followers() to authenticated, serv
 
 
 -- 6. ranked_feed ------------------------------------------------------------------
+-- The feed's author spread (Ben, Dec 13: "never more than 2 in a row"). Takes the
+-- authors of the feed in score order and returns the order to show them in, as
+-- 1-based positions into p_authors. Walks the list in order; a night that would
+-- make more than p_max_run in a row by one person waits, and the next night by
+-- someone else goes first. Everything else keeps its order, and nothing is dropped.
+-- Only when no one else is left does a longer run show. p_max_run < 1 or null:
+-- unchanged order. Pure (no table reads); LoreCore feedAuthorSpread is the same rule.
+create or replace function lore_private.feed_author_spread(p_authors uuid[], p_max_run integer)
+returns integer[]
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_n        integer := coalesce(cardinality(p_authors), 0);
+  v_used     boolean[];
+  v_out      integer[] := '{}';
+  v_run_by   uuid;
+  v_run_len  integer := 0;
+  v_first    integer := 1;
+  v_pick     integer;
+  v_i        integer;
+begin
+  if v_n = 0 then
+    return v_out;
+  end if;
+  if p_max_run is null or p_max_run < 1 then
+    return array(select g from generate_series(1, v_n) as g);
+  end if;
+  v_used := array_fill(false, array[v_n]);
+  for k in 1..v_n loop
+    while v_used[v_first] loop
+      v_first := v_first + 1;
+    end loop;
+    v_pick := v_first;
+    if v_run_len >= p_max_run and p_authors[v_pick] is not distinct from v_run_by then
+      v_i := v_pick + 1;
+      while v_i <= v_n and (v_used[v_i] or p_authors[v_i] is not distinct from v_run_by) loop
+        v_i := v_i + 1;
+      end loop;
+      if v_i <= v_n then
+        v_pick := v_i;
+      end if;
+    end if;
+    v_used[v_pick] := true;
+    v_out := v_out || v_pick;
+    if v_run_len > 0 and p_authors[v_pick] is not distinct from v_run_by then
+      v_run_len := v_run_len + 1;
+    else
+      v_run_by := p_authors[v_pick];
+      v_run_len := 1;
+    end if;
+  end loop;
+  return v_out;
+end;
+$$;
+
+revoke all on function lore_private.feed_author_spread(uuid[], integer) from public, anon;
+grant execute on function lore_private.feed_author_spread(uuid[], integer) to authenticated, service_role;
+
 create or replace function public.ranked_feed(p_offset integer default 0, p_limit integer default 20)
 returns table (
   id uuid,
@@ -499,6 +568,7 @@ as $$
            lore_private.param('feed_candidate_cap', 300)::int        as cand_cap,
            lore_private.param('feed_diversity_2nd', 0.6)::float8     as div2,
            lore_private.param('feed_diversity_3rd', 0.35)::float8    as div3,
+           lore_private.param('feed_max_run', 2)::int                as max_run,
            lore_private.param('feed_tagged_pin_hours', 48)::float8   as pin_hours,
            lore_private.param('feed_tagged_pin_boost', 1)::float8    as pin_boost,
            lore_private.param('feed_together_days', 90)::int         as together_days,
@@ -701,10 +771,24 @@ as $$
                          end as fs
     from raw2 r
   ),
-  page as (
-    select r.*
+  -- Spread: never more than feed_max_run nights in a row by one person, over the
+  -- whole candidate list, so every page and every page seam keeps the rule.
+  ordered as materialized (
+    select array_agg(r.id order by r.fs desc, r.created_at desc, r.id desc) as ids,
+           array_agg(r.user_id order by r.fs desc, r.created_at desc, r.id desc) as authors
     from ranked r
-    order by r.fs desc, r.created_at desc, r.id desc
+  ),
+  spread as materialized (
+    select o.ids[sp.src] as id, sp.pos
+    from ordered o
+    cross join lateral unnest(lore_private.feed_author_spread(o.authors, (select max_run from prm)))
+      with ordinality as sp(src, pos)
+  ),
+  page as (
+    select r.*, sp.pos
+    from ranked r
+    join spread sp on sp.id = r.id
+    order by sp.pos
     offset greatest(coalesce(p_offset, 0), 0)
     limit least(greatest(coalesce(p_limit, 20), 1), 50)
   )
@@ -720,7 +804,7 @@ as $$
                    from public.night_tags t where t.night_id = pg.id), '[]'::jsonb),
          pg.fs::float8
   from page pg
-  order by pg.fs desc, pg.created_at desc, pg.id desc;
+  order by pg.pos;
 $$;
 
 revoke all on function public.ranked_feed(integer, integer) from public, anon;
@@ -1287,6 +1371,11 @@ begin
   if lore_private.core_place_key('  Café   Rose ', 40.71234, -73.98765) <> 'cafe rose|407123|-739877' then
     raise exception 'Self-test: core_place_key does not match LoreCore placeKey (got %)',
       lore_private.core_place_key('  Café   Rose ', 40.71234, -73.98765);
+  end if;
+  if lore_private.feed_author_spread(array['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000a',
+                                           '00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b']::uuid[], 2)
+     <> array[1, 2, 4, 3] then
+    raise exception 'Self-test: feed_author_spread must never show 3 in a row by one person';
   end if;
   if lore_private.core_place_key('x', null, 1) is not null or lore_private.core_place_key('  ', 1, 1) is not null then
     raise exception 'Self-test: core_place_key should be null without coordinates or a name';

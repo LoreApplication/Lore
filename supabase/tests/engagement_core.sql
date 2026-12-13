@@ -10,7 +10,7 @@
 -- engagement job, and the final ROLLBACK undoes all of it. The fixture is the same
 -- in the engagement test files, so each file runs on its own.
 --
--- What it checks (40): caller_can_read_night, caller_readable_nights and
+-- What it checks (49): caller_can_read_night, caller_readable_nights and
 -- caller_readable_tags return exactly what RLS returns, for 8 viewers, night by
 -- night and tag by tag; algo_params is read-only for authenticated and closed to
 -- anon; authenticated can't run the job or impersonate a viewer; ranked_feed
@@ -18,7 +18,8 @@
 -- night, private account, blocked or unfollowed author), in feed_score order,
 -- with the stops / night_photos / night_tags embeds (a blocked person's tag left
 -- out), paging, the 50-row cap, the pin for a fresh night tagging the viewer and
--- the 2nd-night diversity multiplier; suggested_follows tiers 1-3 and their
+-- the 2nd-night diversity multiplier, the author spread (never more than 2 in a row,
+-- nothing dropped, page seams keep it, feed_max_run 0 turns it off); suggested_follows tiers 1-3 and their
 -- reasons, exclusions (followed, blocked either way, pending request), no reason
 -- or tier from nights the viewer can't read, live drop-outs after a dismissal, a
 -- follow or a block, owner-only storage; who_was_there_suggestions "Out 2×",
@@ -312,6 +313,30 @@ select pg_temp.logout();
 update public.algo_params set value = 0.6 where key = 'feed_diversity_2nd';
 delete from public.nights where id = '00000000-0000-4000-b000-00000000e0f1';
 
+-- Spread (Ben, Dec 13: never more than 2 in a row). Sam (f1) logs 4 loved nights in the last
+-- few hours, so on score alone his 4 nights are the top 4. The multipliers are set to 1 so only
+-- the spread can move them.
+insert into public.nights (id, user_id, title, person, date, bucket, created_at)
+select ('00000000-0000-4000-b000-00000000051' || g)::uuid, pg_temp.uid('f1'), 'Sam run ' || g, '', pg_temp.d(1),
+       'loved', now() - make_interval(hours => g)
+from generate_series(1, 4) as g;
+update public.algo_params set value = 1 where key in ('feed_diversity_2nd', 'feed_diversity_3rd');
+select pg_temp.login('v');
+insert into got_feed select 'spread', row_number() over (), f.id, f.user_id, f.title, f.feed_score, null, null, null
+  from public.ranked_feed(0, 50) f;
+insert into got_feed select 'spread_p2', row_number() over (), f.id, f.user_id, f.title, f.feed_score, null, null, null
+  from public.ranked_feed(2, 2) f;
+select pg_temp.logout();
+update public.algo_params set value = 0 where key = 'feed_max_run';
+select pg_temp.login('v');
+insert into got_feed select 'unspread', row_number() over (), f.id, f.user_id, f.title, f.feed_score, null, null, null
+  from public.ranked_feed(0, 50) f;
+select pg_temp.logout();
+update public.algo_params set value = 2 where key = 'feed_max_run';
+update public.algo_params set value = 0.6 where key = 'feed_diversity_2nd';
+update public.algo_params set value = 0.35 where key = 'feed_diversity_3rd';
+delete from public.nights where id in (select ('00000000-0000-4000-b000-00000000051' || g)::uuid from generate_series(1, 4) as g);
+
 -- 2. Suggested follows ------------------------------------------------------------
 select lore_private.refresh_engagement();
 select pg_temp.login('v');
@@ -356,7 +381,7 @@ insert into got_who select 'with_blocked', w.user_id, w.reason, w.score
 select pg_temp.logout();
 
 \o
-select plan(41);
+select plan(49);
 
 -- Shared helpers and parameters
 select set_eq($$select who, night_id from got_vis where via = 'rls'$$,
@@ -392,7 +417,7 @@ select ok(not exists (select 1 from got_feed where id in (pg_temp.nid('f2_priv')
 select ok(exists (select 1 from got_feed where step = 'first' and id = pg_temp.nid('f3_n1')),
           '1: a followed private account''s public night is in');
 select is((select count(*) from (select feed_score, lag(feed_score) over (order by pos) prev from got_feed where step = 'first') t
-           where prev < feed_score), 0::bigint, '1: rows come in feed_score order, highest first');
+           where prev < feed_score), 0::bigint, '1: rows come in feed_score order, highest first (no one has 3 nights here, so the spread moves nothing)');
 select ok((select pos from got_feed where step = 'first' and id = pg_temp.nid('f1_last'))
           < (select pos from got_feed where step = 'first' and id = pg_temp.nid('f1_old')),
           '1: last night''s loved night with photos ranks above a 10-day-old one by the same author');
@@ -413,6 +438,28 @@ select is((select title from got_feed where step = 'pinned' and pos = 1), 'Just 
 select is((select count(*) from (select user_id, feed_score, row_number() over (partition by user_id order by feed_score desc) rn
                                  from got_feed where step = 'pinned') t where rn = 2 and feed_score <> 0), 0::bigint,
           '1: feed_diversity_2nd applies to each author''s 2nd night');
+-- Spread: never more than 2 in a row by one person.
+select is((select array_agg(user_id = pg_temp.uid('f1') order by pos) from got_feed where step = 'unspread' and pos <= 4),
+          array[true, true, true, true], '1: spread fixture: with feed_max_run 0, Sam''s 4 fresh nights are the top 4');
+select is((select array_agg(user_id = pg_temp.uid('f1') order by pos) from got_feed where step = 'spread' and pos <= 4),
+          array[true, true, false, true], '1: spread: Sam''s 3rd night waits until just after one night by someone else');
+select is((select count(*) from (select user_id, lag(user_id) over (order by pos) p1, lag(user_id, 2) over (order by pos) p2
+                                 from got_feed where step = 'spread') t
+           where user_id = p1 and user_id = p2),
+          0::bigint, '1: spread: never 3 in a row by one person (6 by Sam, 2 by others: a a b a a c a a)');
+select set_eq($$select id from got_feed where step = 'spread'$$, $$select id from got_feed where step = 'unspread'$$,
+              '1: spread: every night is still in the feed (only the order changes)');
+select is((select array_agg(id order by pos) from got_feed where step = 'spread_p2'),
+          (select array_agg(id order by pos) from got_feed where step = 'spread' and pos in (3, 4)),
+          '1: spread: offset 2, limit 2 is rows 3 and 4 of the spread order (page seams keep the rule)');
+select is(lore_private.feed_author_spread(array[pg_temp.uid('f1'), pg_temp.uid('f1'), pg_temp.uid('f1'), pg_temp.uid('f1'),
+                                                pg_temp.uid('f2'), pg_temp.uid('f3')], 2),
+          array[1, 2, 5, 3, 4, 6], 'feed_author_spread: a a a a b c -> a a b a a c');
+select is(lore_private.feed_author_spread(array[pg_temp.uid('f1'), pg_temp.uid('f1'), pg_temp.uid('f1')], 2),
+          array[1, 2, 3], 'feed_author_spread: with no one else left, the rest still show (nothing is dropped)');
+select ok(lore_private.feed_author_spread(array[pg_temp.uid('f1'), pg_temp.uid('f1'), pg_temp.uid('f1')], 0) = array[1, 2, 3]
+          and lore_private.feed_author_spread('{}'::uuid[], 2) = '{}'::int[],
+          'feed_author_spread: feed_max_run 0 keeps the order; an empty feed stays empty');
 select ok(pg_temp.refused('anon', null, $$select * from public.ranked_feed(0, 20)$$), '1: anon cannot call ranked_feed');
 select is((select proargnames[3:18] from pg_proc where oid = 'public.ranked_feed(integer, integer)'::regprocedure),
           array['id', 'user_id', 'title', 'person', 'date', 'score', 'bucket', 'created_at', 'card_url', 'rank_index',

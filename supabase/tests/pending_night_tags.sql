@@ -26,7 +26,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(45);
+select plan(49);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-000000000c0a', 'pn-a@test.local'),
@@ -292,6 +292,64 @@ delete from public.nights where id = '00000000-0000-4000-b000-000000000c01';
 select is((select count(*)::int from public.pending_night_tags
            where night_id = '00000000-0000-4000-b000-000000000c01'), 0,
           'deleting the night deletes its pending rows');
+
+-- 6. Review fixes: a block closes an old link, and a private account's title stays private
+-- (as postgres for the setup, then as j).
+--   i  a private account that owns night 5 (public)
+--   j  claims the links below
+insert into auth.users (id, email) values
+  ('00000000-0000-4000-a000-000000000c12', 'pn-i@test.local'),
+  ('00000000-0000-4000-a000-000000000c13', 'pn-j@test.local');
+insert into public.invites (id, inviter_id, invitee_id, code_used)
+select ('00000000-0000-4000-e000-' || right(u.id::text, 12))::uuid, null, u.id, 'PENDING-TEST'
+from auth.users u
+where u.email in ('pn-i@test.local', 'pn-j@test.local')
+  and not exists (select 1 from public.invites i where i.invitee_id = u.id);
+insert into public.users (id, username, display_name) values
+  ('00000000-0000-4000-a000-000000000c12', 'test_pn_i', 'Private inviter'),
+  ('00000000-0000-4000-a000-000000000c13', 'test_pn_j', 'Late claimer')
+  on conflict (id) do nothing;
+update public.users set is_private = true where id = '00000000-0000-4000-a000-000000000c12';
+insert into public.nights (id, user_id, title, person, date, visibility) values
+  ('00000000-0000-4000-b000-000000000c04', '00000000-0000-4000-a000-000000000c0a', 'Saturday at Zed', '', '2026-12-12', 'public'),
+  ('00000000-0000-4000-b000-000000000c05', '00000000-0000-4000-a000-000000000c12', 'Private account night', '', '2026-12-12', 'public');
+insert into public.pending_night_tags (night_id, inviter_id, display_name) values
+  ('00000000-0000-4000-b000-000000000c04', '00000000-0000-4000-a000-000000000c0a', 'Zed'),
+  ('00000000-0000-4000-b000-000000000c05', '00000000-0000-4000-a000-000000000c12', 'Ivy');
+delete from tok;
+insert into tok select lower(display_name), token from public.pending_night_tags
+where display_name in ('Zed', 'Ivy');
+delete from got;
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000c13","role":"authenticated"}';
+insert into got select 'j1', * from public.claim_pending_night_tag((select token from tok where k = 'zed'));
+insert into got select 'j3', * from public.claim_pending_night_tag((select token from tok where k = 'ivy'));
+reset role;
+set local request.jwt.claims = '';
+
+-- a then blocks j and removes j's tag; j's old link must not read the night again.
+insert into public.blocks (blocker_id, blocked_id)
+values ('00000000-0000-4000-a000-000000000c0a', '00000000-0000-4000-a000-000000000c13');
+delete from public.night_tags
+where night_id = '00000000-0000-4000-b000-000000000c04'
+  and tagged_user_id = '00000000-0000-4000-a000-000000000c13';
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000c13","role":"authenticated"}';
+insert into got select 'j2', * from public.claim_pending_night_tag((select token from tok where k = 'zed'));
+reset role;
+set local request.jwt.claims = '';
+
+select is((select status || '/' || coalesce(night_title, '(none)') from got where k = 'j1'),
+          'claimed/Saturday at Zed', 'claim: a public night by a public account still answers with its title');
+select is((select status || coalesce(night_id::text, '') || coalesce(night_title, '') from got where k = 'j2'),
+          'invalid', 'claim, then block, then claim again: invalid, with no night and no title');
+select is((select count(*)::int from public.night_tags
+           where night_id = '00000000-0000-4000-b000-000000000c04'
+             and tagged_user_id = '00000000-0000-4000-a000-000000000c13'), 0,
+          'and the blocked claimer is not tagged again');
+select is((select status || '/' || coalesce(night_title, '(none)') from got where k = 'j3'),
+          'claimed/(none)', 'a private-account inviter: claimed, but the night title is not returned');
 
 select * from finish();
 rollback;

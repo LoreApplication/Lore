@@ -207,7 +207,9 @@ declare
   v_token text := pg_catalog.lower(pg_catalog.btrim(coalesce(claim_pending_night_tag.token, '')));
   v_row public.pending_night_tags%rowtype;
   v_title text;
+  v_owner uuid;
   v_public boolean;
+  v_show boolean := false;
 begin
   if v_uid is null then
     raise exception 'Sign in to claim this night.' using errcode = '42501';
@@ -229,7 +231,15 @@ begin
     return;
   end if;
 
-  select n.title, (n.visibility = 'public') into v_title, v_public
+  -- A block either way reads as an unknown token, whatever the token's state: checked
+  -- before the claimed branch, so a claimer the inviter later blocks can't keep
+  -- re-reading the night through the old link. The token stays as it was.
+  if lore_private.block_between(v_row.inviter_id, v_uid) then
+    return query select 'invalid'::text, null::uuid, null::text;
+    return;
+  end if;
+
+  select n.title, n.user_id, (n.visibility = 'public') into v_title, v_owner, v_public
   from public.nights n
   where n.id = v_row.night_id;
 
@@ -237,8 +247,12 @@ begin
   -- By anyone else: the same answer as an unknown token.
   if v_row.claimed_at is not null then
     if v_row.claimed_by = v_uid then
+      -- The title only if this caller may read the night today (a removed tag or a
+      -- private account closes it), the same test the night's own policies use.
+      v_show := v_public and public.friend_profiles_can_view(v_owner)
+                and public.can_see_night(v_row.night_id);
       return query select 'claimed'::text, v_row.night_id,
-                          case when v_public then v_title else null end;
+                          case when v_show then v_title else null end;
     else
       return query select 'invalid'::text, null::uuid, null::text;
     end if;
@@ -247,12 +261,6 @@ begin
 
   if v_row.inviter_id = v_uid then
     return query select 'own'::text, null::uuid, null::text;
-    return;
-  end if;
-
-  -- A block either way reads as an unknown token, and the token stays unclaimed.
-  if lore_private.block_between(v_row.inviter_id, v_uid) then
-    return query select 'invalid'::text, null::uuid, null::text;
     return;
   end if;
 
@@ -270,8 +278,10 @@ begin
   set claimed_by = v_uid, claimed_at = pg_catalog.now()
   where p.id = v_row.id;
 
+  v_show := v_public and public.friend_profiles_can_view(v_owner)
+            and public.can_see_night(v_row.night_id);
   return query select 'claimed'::text, v_row.night_id,
-                      case when v_public then v_title else null end;
+                      case when v_show then v_title else null end;
 end
 $function$;
 

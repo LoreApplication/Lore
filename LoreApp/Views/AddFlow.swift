@@ -431,7 +431,7 @@ struct WhoWasThereView: View {
                     }
 
                     // Overlapping nights (flag off): one quiet link, then each stop's faces.
-                    if OverlapUI.offersPerStopPeople(stopCount: stops.count, flag: overlapOn) {
+                    if OverlapUI.offersPerStopPeople(stopCount: stops.count, peopleCount: icons.count, flag: overlapOn) {
                         StopPeopleSection(stops: stops, icons: icons, plan: $stopPlan, expanded: $perStopOpen)
                     }
 

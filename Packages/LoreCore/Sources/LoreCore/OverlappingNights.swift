@@ -3,8 +3,8 @@ import Foundation
 // Overlapping nights (behind `FeatureFlags.overlappingNights`, off): each person keeps their own
 // copy of a night, and the copies that share a place and a time link up. This file is the pure
 // part: who was at each stop while logging (`StopPeoplePlan`), what a viewer may see of a shared
-// night (`SharedNight.display(for:)`), the top-5 rank rule, the "paths differ?" check, the lanes
-// of the night map (`NightLanes`) and the words around them. No UI, no network.
+// night (`OverlapNight.display(for:)`), the top-5 rank rule, the "paths differ?" check, the story
+// between stops for the route with faces (`story(at:)`) and the words around them. No UI, no network.
 
 // MARK: - Logging: who was at each stop
 
@@ -173,16 +173,16 @@ public struct StopPeopleQuickAction: Equatable, Hashable {
 // MARK: - A shared night
 
 /// Someone on a shared night, as `fetchSharedNight` returns them.
-public struct SharedNightPerson: Identifiable, Hashable {
+public struct OverlapPerson: Identifiable, Hashable {
     public let id: String
     public var name: String
     public var avatarUrl: String?
     public var isMe: Bool
-    /// Their own copy is private: they show as "Someone else who was there", with no name, lane,
-    /// stops or rank.
+    /// Their own copy is private: they show as "Someone else who was there", with no name, stops,
+    /// story line or rank.
     public var isPrivateCopy: Bool
     /// They logged the night, or added a stop of it to theirs. Someone only tagged by others has
-    /// no lane of their own; they show on the stops they were tagged at.
+    /// no night of their own; they show on the stops they were tagged at.
     public var hasOwnNight: Bool
     /// Where this night sits in their own ranking (1 = their best). Nil until they rank it.
     public var rankPosition: Int?
@@ -221,13 +221,16 @@ public struct SharedNightPerson: Identifiable, Hashable {
     }
 
     /// The rank chip: "#3" for a top-5 night, "Ranked" otherwise, nil when not ranked (or private).
+    /// Your own always shows its place.
     public var rankChip: String? {
-        isPrivateCopy ? nil : sharedNightRankChip(position: rankPosition)
+        if isPrivateCopy { return nil }
+        if isMe, let p = rankPosition, p >= 1 { return "#\(p)" }
+        return sharedNightRankChip(position: rankPosition)
     }
 }
 
 /// One stop of a shared night: the copies' stops at the same place and time, merged.
-public struct SharedNightStop: Identifiable, Hashable {
+public struct OverlapStop: Identifiable, Hashable {
     public let id: String
     public var name: String
     public var category: Category
@@ -259,18 +262,18 @@ public struct SharedNightStop: Identifiable, Hashable {
 }
 
 /// A night and every linked copy of it, as the server sends it to one viewer.
-public struct SharedNight: Equatable {
+public struct OverlapNight: Equatable {
     public var nightId: String
     public var title: String
     /// yyyy-MM-dd.
     public var date: String
     /// Whose night this is.
     public var ownerId: String
-    public var people: [SharedNightPerson]
-    public var stops: [SharedNightStop]
+    public var people: [OverlapPerson]
+    public var stops: [OverlapStop]
 
     public init(nightId: String, title: String, date: String, ownerId: String,
-                people: [SharedNightPerson], stops: [SharedNightStop]) {
+                people: [OverlapPerson], stops: [OverlapStop]) {
         self.nightId = nightId
         self.title = title
         self.date = date
@@ -283,14 +286,14 @@ public struct SharedNight: Equatable {
     /// - private places (house parties) only for the people tagged there;
     /// - other people only when they were at a stop with you;
     /// - a stop you weren't at only when everyone at it was at a stop with you (a friend going on
-    ///   alone shows in their lane; another group's dinner never shows);
-    /// - private copies only as a count ("Someone else who was there"): no name, stops or lane.
+    ///   alone still shows; another group's dinner never shows);
+    /// - private copies only as a count ("Someone else who was there"): no name, stops or story.
     public func display(for meId: String) -> SharedNightDisplay {
         let me = meId.lowercased()
         let privateIds = Set(people.filter { $0.isPrivateCopy && $0.id.lowercased() != me }
                                    .map { $0.id.lowercased() })
         // A stop with nobody on it belongs to whoever added it (the owner, for old stops).
-        func ids(_ stop: SharedNightStop) -> [String] {
+        func ids(_ stop: OverlapStop) -> [String] {
             let raw = stop.peopleIds.isEmpty ? [stop.addedBy ?? ownerId] : stop.peopleIds
             var seen = Set<String>()
             return raw.map { $0.lowercased() }.filter { !privateIds.contains($0) && seen.insert($0).inserted }
@@ -303,7 +306,7 @@ public struct SharedNight: Equatable {
         }
         together.remove(me)
 
-        var visible: [(index: Int, stop: SharedNightStop)] = []
+        var visible: [(index: Int, stop: OverlapStop)] = []
         for (i, stop) in known.enumerated() {
             let here = ids(stop)
             guard here.contains(me) || (!here.isEmpty && here.allSatisfy { together.contains($0) }) else { continue }
@@ -319,9 +322,9 @@ public struct SharedNight: Equatable {
         let shownStops = visible.map { $0.stop }
 
         let mePerson = people.first { $0.id.lowercased() == me }
-            ?? SharedNightPerson(id: me, name: "You", isMe: true)
-        var shownPeople = [SharedNightPerson]()
-        shownPeople.append(SharedNightPerson(id: me, name: mePerson.name, avatarUrl: mePerson.avatarUrl, isMe: true,
+            ?? OverlapPerson(id: me, name: "You", isMe: true)
+        var shownPeople = [OverlapPerson]()
+        shownPeople.append(OverlapPerson(id: me, name: mePerson.name, avatarUrl: mePerson.avatarUrl, isMe: true,
                                              isPrivateCopy: false, hasOwnNight: mePerson.hasOwnNight,
                                              rankPosition: mePerson.rankPosition,
                                              rankedNightCount: mePerson.rankedNightCount))
@@ -334,9 +337,9 @@ public struct SharedNight: Equatable {
                 let fa = firstStop(a.element.id.lowercased()), fb = firstStop(b.element.id.lowercased())
                 return fa == fb ? a.offset < b.offset : fa < fb
             }
-            .map { pair -> SharedNightPerson in
+            .map { pair -> OverlapPerson in
                 let p = pair.element
-                return SharedNightPerson(id: p.id.lowercased(), name: p.name, avatarUrl: p.avatarUrl, isMe: false,
+                return OverlapPerson(id: p.id.lowercased(), name: p.name, avatarUrl: p.avatarUrl, isMe: false,
                                          isPrivateCopy: false, hasOwnNight: p.hasOwnNight,
                                          rankPosition: p.rankPosition, rankedNightCount: p.rankedNightCount)
             }
@@ -350,20 +353,20 @@ public struct SharedNight: Equatable {
     }
 }
 
-/// A shared night as one viewer sees it (see `SharedNight.display(for:)`). Ids are lowercased.
+/// A shared night as one viewer sees it (see `OverlapNight.display(for:)`). Ids are lowercased.
 public struct SharedNightDisplay: Equatable {
     public let meId: String
     public let title: String
     public let date: String
     /// You first, then the others in the order they turn up on the route.
-    public let people: [SharedNightPerson]
-    /// Private copies: "Someone else who was there", never named, never a lane.
+    public let people: [OverlapPerson]
+    /// Private copies: "Someone else who was there", never named, never in the story.
     public let anonymousCount: Int
     /// The route, in night order, each stop's people limited to `people`.
-    public let stops: [SharedNightStop]
+    public let stops: [OverlapStop]
 
-    public init(meId: String, title: String, date: String, people: [SharedNightPerson],
-                anonymousCount: Int, stops: [SharedNightStop]) {
+    public init(meId: String, title: String, date: String, people: [OverlapPerson],
+                anonymousCount: Int, stops: [OverlapStop]) {
         self.meId = meId
         self.title = title
         self.date = date
@@ -375,16 +378,16 @@ public struct SharedNightDisplay: Equatable {
     /// Anyone else on it: the night page shows its shared section only then.
     public var hasLinkedFriends: Bool { people.count > 1 || anonymousCount > 0 }
 
-    /// Lanes only when paths actually differ.
+    /// Story lines only when paths actually differ; otherwise the route is today's.
     public var pathsDiffer: Bool { sharedNightPathsDiffer(people: people, stops: stops) }
 
-    public func person(_ id: String) -> SharedNightPerson? {
+    public func person(_ id: String) -> OverlapPerson? {
         let key = id.lowercased()
         return people.first { $0.id == key }
     }
 
     /// The people at a stop, in `people` order.
-    public func people(at stop: SharedNightStop) -> [SharedNightPerson] {
+    public func people(at stop: OverlapStop) -> [OverlapPerson] {
         people.filter { stop.peopleIds.contains($0.id) }
     }
 
@@ -400,7 +403,7 @@ public struct SharedNightDisplay: Equatable {
     }
 
     /// "Sam and Ben", "Sam, Ben and you", "Just Sam" for one stop.
-    public func caption(for stop: SharedNightStop) -> String {
+    public func caption(for stop: OverlapStop) -> String {
         let here = people(at: stop)
         let others = here.filter { !$0.isMe }.map(\.firstName)
         let withMe = here.contains { $0.isMe }
@@ -409,22 +412,28 @@ public struct SharedNightDisplay: Equatable {
         return sharedNightNameList(others + (withMe ? ["you"] : []))
     }
 
-    /// Each person's path: "Sam: Dante, Pacha", in `people` order.
-    public var pathLines: [String] {
-        people.map { p in
-            let names = stops.filter { $0.peopleIds.contains(p.id) }.map(\.name)
-            return "\(p.shownName): \(names.isEmpty ? "no stops" : names.joined(separator: ", "))"
-        }
+    /// True when you were at this stop.
+    public func isMine(_ stop: OverlapStop) -> Bool { stop.peopleIds.contains(meId) }
+
+    /// What VoiceOver reads for a stop: "Pacha, 1:15 AM, with Sam, Ben and Maya".
+    public func accessibilityLabel(for stop: OverlapStop) -> String {
+        var parts = [stop.name]
+        if let t = stop.timeMinutes { parts.append(sharedNightClock(t)) }
+        let others = people(at: stop).filter { !$0.isMe }.map(\.firstName)
+        if !others.isEmpty { parts.append("with " + sharedNightNameList(others)) }
+        return parts.joined(separator: ", ")
     }
 
-    /// What VoiceOver reads for the night map: "Sam: Dante, Pacha. You: Pacha, Le Bain."
-    public var pathsAccessibilityText: String {
-        pathLines.joined(separator: ". ") + "."
+    /// The faces stacked on a stop's row: at most `limit`, and how many more ("+2").
+    public func faces(at stop: OverlapStop, limit: Int = 4) -> (shown: [OverlapPerson], more: Int) {
+        let here = people(at: stop)
+        return (Array(here.prefix(limit)), max(0, here.count - limit))
     }
 }
 
 /// The rank rule from the verdict plan: a position shows when it's in someone's top 5;
-/// otherwise their chip just says "Ranked". Nil when there's no rank yet.
+/// otherwise their chip just says "Ranked". Nil when there's no rank yet. (Your own rank always
+/// shows: `OverlapPerson.rankChip`.)
 public let sharedNightRankShowMax = 5
 
 public func sharedNightRankChip(position: Int?, showMax: Int = sharedNightRankShowMax) -> String? {
@@ -433,7 +442,7 @@ public func sharedNightRankChip(position: Int?, showMax: Int = sharedNightRankSh
 }
 
 /// True when not everyone was at every stop. One person, or no stops, never differs.
-public func sharedNightPathsDiffer(people: [SharedNightPerson], stops: [SharedNightStop]) -> Bool {
+public func sharedNightPathsDiffer(people: [OverlapPerson], stops: [OverlapStop]) -> Bool {
     guard people.count > 1, !stops.isEmpty else { return false }
     let everyone = Set(people.map { $0.id.lowercased() })
     return stops.contains { Set($0.peopleIds.map { $0.lowercased() }) != everyone }
@@ -455,126 +464,106 @@ public func sharedNightNameList(_ names: [String]) -> String {
     }
 }
 
-// MARK: - The night map's lanes
+// MARK: - The story between stops
 
-/// A subway-style map: one coloured line per person, top to bottom through the stops, joining
-/// where people met up and splitting where someone left. At most `maxLanes` lines (you plus the
-/// people who shared the most stops with you); the rest are "+N more" and stay on each stop's
-/// avatars. Only people with a night of their own get a lane.
-public struct NightLanes: Equatable {
-    public struct Lane: Equatable, Identifiable {
-        public let id: String
-        public let name: String
-        /// Into the app's lane palette; you are 0.
-        public let colorIndex: Int
-        /// The rows (stops) this person was at, in order.
-        public let rows: [Int]
-        public var firstRow: Int { rows.first ?? 0 }
-        public var lastRow: Int { rows.last ?? 0 }
+/// One line of a shared night's story, for the route with faces: "You got here · 10:15 PM",
+/// "Ben headed home", "Maya joined" between stops, and "Sam and Ben started here" or
+/// "Sam kept going" under a stop you weren't at.
+public struct NightStoryEvent: Equatable {
+    public enum Kind: Equatable {
+        /// The night began at a stop you weren't at: "Sam and Ben started here".
+        case startedHere
+        /// You got there after the night began: "You got here · 10:15 PM".
+        case arrived
+        /// Someone else turned up for the first time: "Maya joined".
+        case joined
+        /// Their night ended at the stop before: "Ben headed home".
+        case left
+        /// A stop only one person went on to: "Sam kept going".
+        case keptGoing
     }
 
-    /// Where a lane crosses a row, in lane widths from the row's centre. `present` lanes meet at
-    /// the stop's station; the others are somewhere else at the time and pass beside it.
-    public struct Point: Equatable {
-        public let lane: Int
-        public let x: Double
-        public let present: Bool
+    public let kind: Kind
+    /// Who, as person ids in the night's order.
+    public let people: [String]
+    /// When it happened, when known.
+    public let timeMinutes: Int?
+
+    public init(kind: Kind, people: [String], timeMinutes: Int? = nil) {
+        self.kind = kind
+        self.people = people
+        self.timeMinutes = timeMinutes
     }
 
-    public static let defaultMaxLanes = 5
+    /// Shown under the stop's name rather than as a line before the stop.
+    public var isStopCaption: Bool { kind == .startedHere || kind == .keptGoing }
 
-    public let lanes: [Lane]
-    public let rowCount: Int
-    /// For each row, the lanes active on it (between their first and last stop).
-    public let points: [[Point]]
-    /// People with a night of their own who didn't get a lane ("+N more").
-    public let hidden: [SharedNightPerson]
-
-    public init(_ display: SharedNightDisplay, maxLanes: Int = NightLanes.defaultMaxLanes) {
-        let stops = display.stops
-        func rows(of id: String) -> [Int] {
-            stops.indices.filter { stops[$0].peopleIds.contains(id) }
+    /// The line, with `names` for `people` ("You" for you).
+    public func text(names: [String]) -> String {
+        let who = sharedNightNameList(names)
+        let line: String
+        switch kind {
+        case .startedHere: line = "\(who) started here"
+        case .arrived: line = names == ["You"] ? "You got here" : "\(who) got here"
+        case .joined: line = "\(who) joined"
+        case .left: line = "\(who) headed home"
+        case .keptGoing: line = "\(who) kept going"
         }
-        let me = display.people.first { $0.isMe }
-        let mine = Set(me.map { rows(of: $0.id) } ?? [])
-        let candidates: [SharedNightPerson] = display.people.enumerated()
-            .filter { !$0.element.isMe && $0.element.hasOwnNight && !rows(of: $0.element.id).isEmpty }
-            .sorted { a, b in
-                let ra = rows(of: a.element.id), rb = rows(of: b.element.id)
-                let sa = ra.filter { mine.contains($0) }.count, sb = rb.filter { mine.contains($0) }.count
-                if sa != sb { return sa > sb }
-                let fa = ra.first ?? 0, fb = rb.first ?? 0
-                if fa != fb { return fa < fb }
-                return a.offset < b.offset
+        return timeMinutes.map { "\(line) · \(sharedNightClock($0))" } ?? line
+    }
+}
+
+public extension SharedNightDisplay {
+    /// The story at stop `index` (in `stops`): lines before it and its caption. Nothing when
+    /// everyone was together all night: the route is today's, with the faces once at the top.
+    ///
+    /// - The first stop, if you weren't there: who started there.
+    /// - Someone whose last stop was the one before, shared with others: they headed home.
+    ///   (Someone whose last stop they went to alone just kept going.)
+    /// - A stop one person went on to alone from a shared one: they kept going.
+    /// - Your first stop after the start: you got here, at its time.
+    /// - Anyone else's first stop after the start: they joined.
+    func story(at index: Int) -> [NightStoryEvent] {
+        guard pathsDiffer, stops.indices.contains(index) else { return [] }
+        let order = people.map(\.id)
+        func ordered(_ ids: Set<String>) -> [String] { order.filter { ids.contains($0) } }
+        func at(_ i: Int) -> Set<String> { Set(stops[i].peopleIds) }
+        let here = at(index)
+        var out: [NightStoryEvent] = []
+        if index == 0 {
+            if !here.contains(meId), !here.isEmpty {
+                out.append(NightStoryEvent(kind: .startedHere, people: ordered(here)))
             }
-            .map { $0.element }
-        var laned: [SharedNightPerson] = []
-        if let me, !rows(of: me.id).isEmpty { laned.append(me) }
-        let room = max(0, maxLanes - laned.count)
-        laned.append(contentsOf: candidates.prefix(room))
-        // Lanes keep the order people show in, so lines sit beside the same neighbours.
-        let order = display.people.map(\.id)
-        laned.sort { (order.firstIndex(of: $0.id) ?? 0) < (order.firstIndex(of: $1.id) ?? 0) }
-        // Colours follow each person's place on the night (you are 0), so a face, a chip and a
-        // line of the same person always match.
-        let laneList: [Lane] = laned.enumerated().map { i, p in
-            Lane(id: p.id, name: p.shownName, colorIndex: order.firstIndex(of: p.id) ?? i, rows: rows(of: p.id))
+            return out
         }
+        let before = at(index - 1)
+        var later = Set<String>()
+        for i in index..<stops.count { later.formUnion(at(i)) }
+        var earlier = Set<String>()
+        for i in 0..<index { earlier.formUnion(at(i)) }
 
-        var all: [[Point]] = []
-        for r in stops.indices {
-            let active = laneList.indices.filter { laneList[$0].firstRow <= r && r <= laneList[$0].lastRow }
-            let here = active.filter { laneList[$0].rows.contains(r) }
-            let away = active.filter { !laneList[$0].rows.contains(r) }
-            var row: [Point] = []
-            let k = Double(here.count)
-            for (i, lane) in here.enumerated() {
-                row.append(Point(lane: lane, x: Double(i) - (k - 1) / 2, present: true))
-            }
-            for (j, lane) in away.enumerated() {
-                let x = here.isEmpty ? Double(j) - Double(away.count - 1) / 2 : (k - 1) / 2 + 1.5 + Double(j)
-                row.append(Point(lane: lane, x: x, present: false))
-            }
-            all.append(row.sorted { $0.lane < $1.lane })
+        let home = before.subtracting(later)
+        if before.count >= 2, !home.isEmpty {
+            out.append(NightStoryEvent(kind: .left, people: ordered(home)))
         }
-        lanes = laneList
-        rowCount = stops.count
-        points = all
-        hidden = Array(candidates.dropFirst(room))
-    }
-
-    public func point(lane: Int, row: Int) -> Point? {
-        guard points.indices.contains(row) else { return nil }
-        return points[row].first { $0.lane == lane }
-    }
-
-    /// The station's span at a row (the present lanes' x range), or 0...0 when nobody with a lane
-    /// was there.
-    public func station(row: Int) -> ClosedRange<Double> {
-        guard points.indices.contains(row) else { return 0...0 }
-        let xs = points[row].filter(\.present).map(\.x)
-        guard let lo = xs.min(), let hi = xs.max() else { return 0...0 }
-        return lo...hi
-    }
-
-    /// The widest any lane reaches from the centre, for sizing the map's column.
-    public var maxReach: Double {
-        points.flatMap { $0 }.map { abs($0.x) }.max() ?? 0
-    }
-
-    /// What changed at a row: "Ben went home", "Maya joined", for the stop's caption.
-    public func notes(row: Int) -> [String] {
-        guard row > 0, row < rowCount else { return [] }
-        var out: [String] = []
-        let home = lanes.filter { $0.lastRow == row - 1 }.map(\.name)
-        let joined = lanes.filter { $0.firstRow == row }.map(\.name)
-        if !home.isEmpty { out.append("\(sharedNightNameList(home)) went home") }
-        if !joined.isEmpty { out.append("\(sharedNightNameList(joined)) joined") }
+        if here.count == 1, let solo = here.first, before.contains(solo), before.count >= 2 {
+            out.append(NightStoryEvent(kind: .keptGoing, people: [solo]))
+        }
+        let firstTime = here.subtracting(earlier)
+        if firstTime.contains(meId) {
+            out.append(NightStoryEvent(kind: .arrived, people: [meId], timeMinutes: stops[index].timeMinutes))
+        }
+        let joined = firstTime.subtracting([meId])
+        if !joined.isEmpty {
+            out.append(NightStoryEvent(kind: .joined, people: ordered(joined)))
+        }
         return out
     }
 
-    /// "+3 more", or nil.
-    public var moreLabel: String? { hidden.isEmpty ? nil : "+\(hidden.count) more" }
+    /// The names for an event's people: "You" for you, else first names.
+    func names(_ event: NightStoryEvent) -> [String] {
+        event.people.compactMap { person($0)?.shownName }
+    }
 }
 
 // MARK: - Adding a friend's stops to your night
@@ -647,7 +636,7 @@ public struct OverlapSuggestion: Equatable, Identifiable {
 
 /// The stops of `night` someone else logged and tagged `meId` at, that aren't on your own night
 /// (`myStopNames`, compared without case). Private places count: you were tagged there.
-public func overlapSuggestions(_ night: SharedNight, meId: String,
+public func overlapSuggestions(_ night: OverlapNight, meId: String,
                                myStopNames: Set<String>) -> [OverlapSuggestion] {
     let me = meId.lowercased()
     let mine = Set(myStopNames.map { $0.lowercased() })

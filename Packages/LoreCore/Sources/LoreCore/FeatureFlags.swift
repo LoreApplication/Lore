@@ -9,7 +9,7 @@ public enum FeatureFlags {
     public static let askFriendToInvite = false
     /// Overlapping nights: who was at each stop ("Not everyone at every stop?"), "+ Add to my
     /// night" on a friend's night (in place of Rank it too), the shared night's people, rank chips
-    /// and night map, morning "You too?" suggestions and the group share card. Needs the
-    /// `add_stop_to_my_night`, `fetch_shared_night` and `set_stop_people` functions on the server.
+    /// and route with faces, morning "You too?" suggestions and the group share card. Needs the
+    /// overlapping-nights functions on the server (`add_stop_to_my_night`, the shared night read).
     public static let overlappingNights = false
 }

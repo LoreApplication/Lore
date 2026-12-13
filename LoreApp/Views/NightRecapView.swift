@@ -23,7 +23,6 @@ struct NightRecapView: View {
     @StateObject private var nudge: ShareNudgeModel
     /// Overlapping nights (flag off): friends' linked copies of this night. Nil keeps the page as today.
     @StateObject private var shared = SharedNightModel()
-    @State private var showNightMap = false
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>) {
         self.eveningId = eveningId
@@ -53,7 +52,7 @@ struct NightRecapView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         header(ev)
                         if OverlapUI.showsSharedSection(shared.display), let display = shared.display {
-                            SharedNightSection(display: display, onNightMap: { showNightMap = true })
+                            SharedNightSection(display: display)
                         }
                         if let line = nudge.message {
                             ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
@@ -63,7 +62,14 @@ struct NightRecapView: View {
                                            onDismiss: { nudge.dismiss() })
                         }
                         if !photoURLs.isEmpty || loadingPhotos { gallery }
-                        timeline
+                        // Overlapping nights (flag off): when paths differ, the route with faces
+                        // (friends' stops too); otherwise today's route.
+                        if OverlapUI.showsSharedSection(shared.display), let display = shared.display,
+                           display.pathsDiffer {
+                            SharedRouteList(display: display)
+                        } else {
+                            timeline
+                        }
                         actions(ev)
                     }
                     .padding(18)
@@ -95,11 +101,6 @@ struct NightRecapView: View {
             }
             // Does nothing with the flag off.
             .task { await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId) }
-            .sheet(isPresented: $showNightMap) {
-                if let display = shared.display {
-                    NightMapView(display: display, isPresented: $showNightMap)
-                }
-            }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
             }

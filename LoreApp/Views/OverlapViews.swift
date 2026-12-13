@@ -3,34 +3,18 @@ import LoreCore
 
 // Overlapping nights' screens (behind `FeatureFlags.overlappingNights`, off): who was at each stop
 // while logging, "+ Add to my night" on a friend's night (and a private place), the shared section
-// of your night page and the morning "You too?" cards. The night map and the group share card are
-// in NightMapView.swift. A normal night looks exactly like today: these only show for nights with
-// other people on them, and only with the flag on.
+// of your night page and the morning "You too?" cards. The route with faces and the group share
+// card are in SharedRouteView.swift. A normal night looks exactly like today: these only show for
+// nights with other people on them, and only with the flag on.
 
 // MARK: - Colours and faces
 
-/// Each person's colour: their face, their chip and their line on the night map. You are rose;
-/// then green, blue, ochre and plum (the mockups' nightmap.py). Lighter in dark mode and on the
-/// dark share card, so the lines keep their contrast.
+/// Each person's face colour, by their place on the night: you are rose, then green, blue,
+/// ochre and plum (the mockups' palette). Light initials on it in both modes.
 enum OverlapPalette {
-    static let pairs: [(light: String, dark: String)] = [
-        ("C23B56", "F2A8B4"), ("3E6B5C", "8FD3B0"), ("2E5E8C", "8EB6E8"),
-        ("A0742A", "E8C88A"), ("7A4A6A", "D3A6C6"),
-    ]
+    static let faces = ["C23B56", "3E6B5C", "2E5E8C", "A0742A", "7A4A6A"]
 
-    /// The line colour on the app's own page (follows light and dark).
-    static func line(_ index: Int) -> Color {
-        let pair = pairs[abs(index) % pairs.count]
-        return Color(uiColor: UIColor { traits in
-            UIColor(Color(hex: traits.userInterfaceStyle == .dark ? pair.dark : pair.light))
-        })
-    }
-
-    /// A face's fill: the deeper colour, with light initials on it, in both modes.
-    static func face(_ index: Int) -> Color { Color(hex: pairs[abs(index) % pairs.count].light) }
-
-    /// The line colour on the dark share card.
-    static func cardLine(_ index: Int) -> Color { Color(hex: pairs[abs(index) % pairs.count].dark) }
+    static func face(_ index: Int) -> Color { Color(hex: faces[abs(index) % faces.count]) }
 
     /// Initials on a face.
     static let onFace = Color(hex: "FFF8F6")
@@ -68,7 +52,7 @@ struct OverlapFace: View {
 
 /// Overlapping faces, as on the night page: "R S B M".
 struct OverlapFaceStack: View {
-    let people: [SharedNightPerson]
+    let people: [OverlapPerson]
     let display: SharedNightDisplay
     var size: CGFloat = 28
 
@@ -84,7 +68,7 @@ struct OverlapFaceStack: View {
 }
 
 /// "R" for you (your own initial), "S" for Sam.
-func overlapInitials(_ p: SharedNightPerson) -> String {
+func overlapInitials(_ p: OverlapPerson) -> String {
     let name = p.name.trimmingCharacters(in: .whitespaces)
     if p.isMe && (name.isEmpty || name == "You") { return "Y" }
     return String(name.prefix(1)).uppercased()
@@ -143,7 +127,7 @@ struct StopPeopleSection: View {
             .accessibilityValue(expanded ? "Open" : "Closed")
             .accessibilityHint(expanded ? "Hides the stops" : "Shows each stop, to change who was there")
 
-            if expanded && !icons.isEmpty {
+            if expanded {
                 Text("Each stop starts with the people from the stop before. Tap a face to change one stop.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -151,9 +135,6 @@ struct StopPeopleSection: View {
                     Divider()
                     StopPeopleRow(stop: stop, index: index, icons: icons, plan: $plan)
                 }
-            } else if expanded {
-                Text("Add someone above first.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
     }
@@ -200,18 +181,23 @@ private struct StopPeopleRow: View {
     }
 
     @ViewBuilder private var faceButtons: some View {
-        ForEach(Array(icons.enumerated()), id: \.element.id) { i, icon in
-            faceButton(icon, colorIndex: i + 1)
-        }
+        ForEach(icons) { icon in faceButton(icon) }
     }
 
-    private func faceButton(_ icon: WhoIcon, colorIndex: Int) -> some View {
+    private func faceButton(_ icon: WhoIcon) -> some View {
         let here = plan.isThere(icon.id, at: index)
         return Button {
             plan.toggle(icon.id, at: index)
         } label: {
-            OverlapFace(initials: icon.initials, colorIndex: colorIndex, size: Self.faceSize, dimmed: !here)
-                .frame(width: 44, height: 44)
+            Group {
+                // The same circle as the row above when they were there; grey when not.
+                if here {
+                    PersonCircle(icon: icon, size: Self.faceSize)
+                } else {
+                    OverlapFace(initials: icon.initials, colorIndex: 0, size: Self.faceSize, dimmed: true)
+                }
+            }
+            .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -269,9 +255,9 @@ struct AddToMyNightView: View {
     /// Something was added: your nights should reload.
     var onAdded: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
-    @State private var privateStop: SharedNightStop?
+    @State private var privateStop: OverlapStop?
 
-    init(model: AddToMyNightModel, openPrivateStop: SharedNightStop? = nil,
+    init(model: AddToMyNightModel, openPrivateStop: OverlapStop? = nil,
          onFallback: @escaping () -> Void = {}, onAdded: @escaping () -> Void = {}) {
         _model = StateObject(wrappedValue: model)
         _privateStop = State(initialValue: openPrivateStop)
@@ -328,7 +314,7 @@ struct AddToMyNightView: View {
         .accessibilityElement(children: .combine)
         HStack(spacing: Theme.spaceMD) {
             OverlapFaceStack(people: Array(d.people.prefix(5)), display: d)
-            Text(sharedNightNameList(d.people.map { $0.isMe ? "you" : $0.firstName }))
+            Text(d.peopleLine)
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -363,7 +349,7 @@ struct AddToMyNightView: View {
         .cornerRadius(Theme.radiusLG)
     }
 
-    private func stopRow(_ stop: SharedNightStop, _ d: SharedNightDisplay) -> some View {
+    private func stopRow(_ stop: OverlapStop, _ d: SharedNightDisplay) -> some View {
         let mine = stop.peopleIds.contains(d.meId)
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: Theme.spaceMD) {
@@ -380,7 +366,7 @@ struct AddToMyNightView: View {
         .onTapGesture { if stop.isPrivatePlace && mine { privateStop = stop } }
     }
 
-    @ViewBuilder private func addButton(_ stop: SharedNightStop) -> some View {
+    @ViewBuilder private func addButton(_ stop: OverlapStop) -> some View {
         switch model.state(of: stop) {
         case .adding:
             ProgressView().frame(minWidth: 44, minHeight: 44)
@@ -419,7 +405,7 @@ struct AddToMyNightView: View {
 
 /// A stop's time, name, kind, and who was there: "Sam, Ben and you".
 struct OverlapStopSummary: View {
-    let stop: SharedNightStop
+    let stop: OverlapStop
     let display: SharedNightDisplay
 
     var body: some View {
@@ -454,7 +440,7 @@ struct OverlapStopSummary: View {
 /// A house party you were tagged at: its name, area and who was there, and one tap to add it.
 /// Only the people tagged there ever see its name, area or people.
 struct PrivatePlaceSheet: View {
-    let stop: SharedNightStop
+    let stop: OverlapStop
     let display: SharedNightDisplay
     @ObservedObject var model: AddToMyNightModel
     @Environment(\.dismiss) private var dismiss
@@ -545,14 +531,15 @@ struct PrivatePlaceSheet: View {
     }
 }
 
-// MARK: - Your night page: the people, their ranks, the night map row
+// MARK: - Your night page: the people and their ranks
 
 /// On your night page when friends' nights are linked to it: the faces and names, each person's
-/// rank chip (top-5 rule), "Someone else who was there" for private copies, and one "Night map"
-/// row when paths differ. When everyone was together there is no map: the route is today's.
+/// rank chip (top-5 rule), "Someone else who was there" for private copies, and the group share
+/// card. When paths differ, the page's route becomes the route with faces (`SharedRouteList`);
+/// when everyone was together it stays today's route, and the faces show only here.
 struct SharedNightSection: View {
     let display: SharedNightDisplay
-    var onNightMap: () -> Void = {}
+    @State private var card: ShareImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -575,21 +562,10 @@ struct SharedNightSection: View {
                       systemImage: "person.crop.circle")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
-            if display.pathsDiffer {
-                Button(action: onNightMap) {
-                    HStack(spacing: Theme.spaceSM) {
-                        Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                            .foregroundColor(Theme.accent).accessibilityHidden(true)
-                        Text("Night map").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                        Spacer(minLength: Theme.spaceSM)
-                        Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .accessibilityHidden(true)
-                    }
-                    .minTapTarget(alignment: .leading)
+            if display.people.count > 1 {
+                TextLinkButton(title: "Share the night, from all of us") {
+                    card = GroupShareCard.render(display)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Night map")
-                .accessibilityHint("Each person's own route through the night")
             }
         }
         .padding(Theme.spaceLG)
@@ -597,6 +573,7 @@ struct SharedNightSection: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .sheet(item: $card) { item in ShareSheet(items: [item.image]) }
     }
 }
 
@@ -627,25 +604,11 @@ struct OverlapRankChips: View {
 }
 
 /// "Sam, number 1 of 31 nights", "Ben, ranked".
-func overlapRankAccessibility(_ p: SharedNightPerson) -> String {
+func overlapRankAccessibility(_ p: OverlapPerson) -> String {
     guard let chip = p.rankChip else { return p.shownName }
     if chip == "Ranked" { return "\(p.shownName), ranked" }
     let of = p.rankedNightCount.map { " of \($0) nights" } ?? ""
     return "\(p.shownName), number \(p.rankPosition ?? 0)\(of)"
-}
-
-/// The shared route as a list, each stop with who was there. The two-groups screens and the
-/// together screen use it; at accessibility sizes the night map's text list stands in for lanes.
-struct OverlapRouteList: View {
-    let display: SharedNightDisplay
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            Text("The route").font(Theme.title).foregroundColor(Theme.text)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(display.stops) { stop in OverlapStopSummary(stop: stop, display: display) }
-        }
-    }
 }
 
 // MARK: - Morning: "Sam logged Pacha at 11:40 PM. You too?"

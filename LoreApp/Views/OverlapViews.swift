@@ -1,11 +1,12 @@
 import SwiftUI
+import UIKit
 import LoreCore
 
-// Overlapping nights' screens (behind `LaunchFlags.overlappingNights`, off): who was at each stop
-// while logging, "+ Add to my night" on a friend's night (and a private place), the shared section
-// of your night page and the morning "You too?" cards. The route with faces and the group share
-// card are in SharedRouteView.swift. A normal night looks exactly like today: these only show for
-// nights with other people on them, and only with the flag on.
+// Overlapping nights' screens (behind `LaunchFlags.overlappingNights`, off). Each person's path
+// comes from their own night, so the screens ask for very little: "New group from here" while
+// logging, ONE add button on a friend's night, a verdict line on your night page, a one-line
+// "You too?" in the morning, and a small moment when two nights link. The route with faces and
+// the group share card are in SharedRouteView.swift. A normal night looks exactly like today.
 
 // MARK: - Colours and faces
 
@@ -74,9 +75,19 @@ func overlapInitials(_ p: OverlapPerson) -> String {
     return String(name.prefix(1)).uppercased()
 }
 
-// MARK: - Logging: "Not everyone at every stop?"
+/// The light success haptic for overlapping nights.
+enum OverlapHaptics {
+    static func success() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+}
 
-/// A stop of the night being logged, for the per-stop rows.
+/// Overlapping nights' motion: fast and small, none with Reduce Motion.
+enum OverlapMotion {
+    static func animation(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .easeOut(duration: 0.2) }
+}
+
+// MARK: - Logging: "New group from here"
+
+/// A stop of the night being logged, for "New group from here".
 struct StopPeopleDraft: Identifiable, Equatable {
     /// The stop's place in the night as saved (its `sort_order`).
     let id: Int
@@ -97,172 +108,121 @@ extension StopPeopleDraft {
     }
 }
 
-/// One quiet link under "Who was there?". Opened, each stop shows the night's faces; a tap
-/// toggles one person at that stop, and the chips ("Ben left", "Maya joined") apply to that stop
-/// and every later one.
-struct StopPeopleSection: View {
+/// The night's stops under "Who was there?", with a quiet divider between each pair: "New group
+/// from here". The divider is the same add menu as the + circle: picking how to add someone
+/// starts the new group at that stop and opens that picker for it.
+struct NewGroupStops<AddMenu: View>: View {
     let stops: [StopPeopleDraft]
-    let icons: [WhoIcon]
-    @Binding var plan: StopPeoplePlan
-    @Binding var expanded: Bool
+    /// The add menu's buttons for a new group starting at stop `index`.
+    @ViewBuilder let addMenu: (_ index: Int) -> AddMenu
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("Not everyone at every stop?")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(Theme.caption)
-                        .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
+                if index > 0 {
+                    Menu { addMenu(index) } label: { NewGroupLine(title: "New group from here", systemImage: "plus") }
+                        .accessibilityLabel("New group from \(stop.name)")
+                        .accessibilityHint("Adds who was there from \(stop.name) on")
                 }
-                .foregroundColor(Theme.accent)
-                .minTapTarget(alignment: .leading)
-            }
-            .accessibilityLabel("Not everyone at every stop?")
-            .accessibilityValue(expanded ? "Open" : "Closed")
-            .accessibilityHint(expanded ? "Hides the stops" : "Shows each stop, to change who was there")
-
-            if expanded {
-                Text("Each stop starts with the people from the stop before. Tap a face to change one stop.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
-                    Divider()
-                    StopPeopleRow(stop: stop, index: index, icons: icons, plan: $plan)
-                }
+                NewGroupStopName(name: stop.name)
             }
         }
     }
 }
 
-/// One stop: its time and name, the faces, then the chips.
-private struct StopPeopleRow: View {
-    let stop: StopPeopleDraft
-    /// The stop's place in `plan`.
-    let index: Int
-    let icons: [WhoIcon]
-    @Binding var plan: StopPeoplePlan
-
-    /// Faces are 36pt with a 44pt tap area.
-    static let faceSize: CGFloat = 36
+/// A stop's name in the "New group from here" list: small and grey.
+struct NewGroupStopName: View {
+    let name: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: Theme.spaceMD) {
-                    title
-                    Spacer(minLength: Theme.spaceSM)
-                    HStack(spacing: 0) { faceButtons }
-                }
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    title
-                    WrapHStack(spacing: 0) { faceButtons }
-                }
-            }
-            chips
-        }
-        .padding(.vertical, Theme.spaceXS)
-    }
-
-    private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let t = stop.timeMinutes {
-                Text(sharedNightClock(t)).font(Theme.caption).foregroundColor(Theme.accent)
-            }
-            Text(stop.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+        HStack(spacing: Theme.spaceSM) {
+            Circle().strokeBorder(Theme.textSecondary, lineWidth: 1.5)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(name).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var faceButtons: some View {
-        ForEach(icons) { icon in faceButton(icon) }
-    }
-
-    private func faceButton(_ icon: WhoIcon) -> some View {
-        let here = plan.isThere(icon.id, at: index)
-        return Button {
-            plan.toggle(icon.id, at: index)
-        } label: {
-            Group {
-                // The same circle as the row above when they were there; grey when not.
-                if here {
-                    PersonCircle(icon: icon, size: Self.faceSize)
-                } else {
-                    OverlapFace(initials: icon.initials, colorIndex: 0, size: Self.faceSize, dimmed: true)
-                }
-            }
-            .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(icon.shortName)
-        .accessibilityValue(here ? "At \(stop.name)" : "Not at \(stop.name)")
-        .accessibilityHint("Changes whether \(icon.shortName) was at \(stop.name)")
-        .accessibilityAddTraits(here ? .isSelected : [])
-    }
-
-    @ViewBuilder private var chips: some View {
-        let actions = plan.quickActions(at: index)
-        if !actions.isEmpty {
-            WrapHStack(spacing: Theme.spaceSM) {
-                ForEach(actions, id: \.self) { action in chip(action) }
-            }
-        }
-    }
-
-    private func chip(_ action: StopPeopleQuickAction) -> some View {
-        let names = action.people.map { key in icons.first { $0.id == key }?.shortName ?? "" }
-        let label = action.title(names: names)
-        return Button {
-            plan.apply(action, at: index)
-        } label: {
-            HStack(spacing: 4) {
-                if action.isOn {
-                    Image(systemName: "checkmark").font(Theme.caption).accessibilityHidden(true)
-                }
-                Text(label).font(Theme.caption).fontWeight(.semibold)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundColor(action.isOn ? Theme.onAccent : Theme.textSecondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(action.isOn ? Theme.accent : Theme.surface))
-            .overlay(Capsule().stroke(action.isOn ? Color.clear : Theme.border, lineWidth: 1))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(label), from \(stop.name) on")
-        .accessibilityAddTraits(action.isOn ? .isSelected : [])
+        .padding(.vertical, 2)
     }
 }
 
-// MARK: - A friend's night: "+ Add to my night"
+/// A hairline with a small accent label in the middle.
+struct NewGroupLine: View {
+    let title: String
+    var systemImage: String? = nil
 
-/// A friend's night you were tagged on, from its feed card. Each stop you were at has
-/// "+ Add to my night", and one big button adds them all. Stops you weren't at have no button.
-/// A private place (a house party) opens its own sheet.
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            Rectangle().fill(Theme.border).frame(height: 1).frame(minWidth: 12)
+            Group {
+                if let systemImage {
+                    Label(title, systemImage: systemImage)
+                } else {
+                    Text(title)
+                }
+            }
+            .font(Theme.caption.weight(.semibold))
+            .foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(1)
+            Rectangle().fill(Theme.border).frame(height: 1).frame(minWidth: 12)
+        }
+        .minTapTarget()
+    }
+}
+
+/// Between the two groups once split: "New group from Pacha", and Undo (no confirm).
+struct NewGroupDivider: View {
+    let stopName: String
+    let onUndo: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            NewGroupLine(title: "New group from \(stopName)")
+                .accessibilityElement(children: .combine)
+            Button(action: onUndo) {
+                Text("Undo").font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                    .minTapTarget()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Undo the new group")
+            .accessibilityHint("One group all night again. Nobody is taken off the night.")
+        }
+    }
+}
+
+/// A group's heading: "At Lucien", "Pacha to Joe's Pizza".
+struct NewGroupHeading: View {
+    let title: String
+
+    var body: some View {
+        Text(title).font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: - A friend's night: one action
+
+/// A friend's night you were tagged on, from its feed card. ONE action: "Add the 2 stops I was
+/// at" adds just the stops you were tagged at. Stops you weren't at show no control. The tap shows
+/// "Added to your Friday night · Undo" and the moment at once; the write follows.
 struct AddToMyNightView: View {
     @StateObject private var model: AddToMyNightModel
     /// The server can't add stops yet: Rank it too takes over (the whole night).
     var onFallback: () -> Void = {}
-    /// Something was added: your nights should reload.
-    var onAdded: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
-    @State private var privateStop: OverlapStop?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Screenshots draw the moment's burst mid-way.
+    var frozenBurst: Double? = nil
 
-    init(model: AddToMyNightModel, openPrivateStop: OverlapStop? = nil,
+    /// `onAdded` runs once the stops are on your night (your nights reload).
+    init(model: AddToMyNightModel, frozenBurst: Double? = nil,
          onFallback: @escaping () -> Void = {}, onAdded: @escaping () -> Void = {}) {
+        model.onCommitted = onAdded
         _model = StateObject(wrappedValue: model)
-        _privateStop = State(initialValue: openPrivateStop)
         self.onFallback = onFallback
-        self.onAdded = onAdded
+        self.frozenBurst = frozenBurst
     }
 
     var body: some View {
@@ -272,7 +232,9 @@ struct AddToMyNightView: View {
                     if let display = model.display {
                         content(display)
                     } else if let error = model.error {
+                        // No dead end: one obvious next action.
                         Text(error).font(Theme.body).foregroundColor(Theme.textSecondary)
+                        PrimaryButton(title: "Try again") { Task { await model.load() } }
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(40)
                     }
@@ -288,20 +250,16 @@ struct AddToMyNightView: View {
                     Button("Done") { dismiss() }.foregroundColor(Theme.textSecondary)
                 }
             }
-            .safeAreaInset(edge: .bottom) { toast }
         }
         .task { await model.load() }
         .onChange(of: model.fallbackToRankItToo) { _, on in
             if on { dismiss(); onFallback() }
         }
-        .onChange(of: model.message) { _, message in
-            if message != nil { onAdded() }
+        .onChange(of: model.phase) { old, new in
+            // The moment brings its own haptic; without one, the add still gets a light tap.
+            if old == .ready, new == .added, model.moment == nil { OverlapHaptics.success() }
         }
-        .sheet(item: $privateStop) { stop in
-            if let display = model.display {
-                PrivatePlaceSheet(stop: stop, display: display, model: model)
-            }
-        }
+        .animation(OverlapMotion.animation(reduceMotion), value: model.phase)
     }
 
     @ViewBuilder private func content(_ d: SharedNightDisplay) -> some View {
@@ -318,88 +276,50 @@ struct AddToMyNightView: View {
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if !model.myStops.isEmpty { addAllCard }
+        .accessibilityElement(children: .combine)
+        if !model.myStops.isEmpty { actionCard }
         Text("The route").font(Theme.title).foregroundColor(Theme.text)
             .accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            ForEach(d.stops) { stop in stopRow(stop, d) }
+            ForEach(d.stops) { stop in OverlapStopSummary(stop: stop, display: d) }
         }
     }
 
-    private var addAllCard: some View {
+    @ViewBuilder private var actionCard: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            Text(model.headline)
-                .font(Theme.title).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            if model.allAdded {
-                Label(model.message ?? "Added to your night", systemImage: "checkmark")
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-            } else {
-                PrimaryButton(title: "+ " + addAllTitle(mine: model.myStops.count)) {
-                    Task { await model.addAll() }
-                }
+            switch model.phase {
+            case .ready:
+                PrimaryButton(title: model.buttonTitle) { Task { await model.addAll() } }
                 Text("With \(model.ownerName.isEmpty ? "their" : model.ownerName + "'s") times. You rank your own night.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+            case .added:
+                if let moment = model.moment {
+                    OverlapMomentCard(moment: moment, frozenBurst: frozenBurst)
+                }
+                WrapHStack(spacing: Theme.spaceMD) {
+                    Label(model.message ?? "Added to your night", systemImage: "checkmark")
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if model.canUndo {
+                        Button("Undo") { model.undo() }
+                            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                            .minTapTarget()
+                            .accessibilityHint("Takes the stops back off your night")
+                    }
+                }
+            case .failed:
+                Text(model.error ?? "Couldn't add them yet.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                PrimaryButton(title: "Try again") { Task { await model.addAll() } }
             }
         }
         .padding(Theme.spaceLG)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
-    }
-
-    private func stopRow(_ stop: OverlapStop, _ d: SharedNightDisplay) -> some View {
-        let mine = stop.peopleIds.contains(d.meId)
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: Theme.spaceMD) {
-                OverlapStopSummary(stop: stop, display: d)
-                Spacer(minLength: Theme.spaceSM)
-                if mine { addButton(stop) }
-            }
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                OverlapStopSummary(stop: stop, display: d)
-                if mine { addButton(stop) }
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { if stop.isPrivatePlace && mine { privateStop = stop } }
-    }
-
-    @ViewBuilder private func addButton(_ stop: OverlapStop) -> some View {
-        switch model.state(of: stop) {
-        case .adding:
-            ProgressView().frame(minWidth: 44, minHeight: 44)
-        case .added:
-            Label("Added", systemImage: "checkmark")
-                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                .frame(minHeight: 44)
-        case .idle, .failed:
-            Button {
-                Task { await model.add([stop]) }
-            } label: {
-                Text("+ Add to my night")
-                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Capsule().fill(Theme.accentWash))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Add \(stop.name) to my night")
-        }
-    }
-
-    @ViewBuilder private var toast: some View {
-        if let message = model.message {
-            Label(message, systemImage: "checkmark")
-                .font(Theme.body).fontWeight(.semibold)
-                .foregroundColor(Theme.background)
-                .padding(.horizontal, Theme.spaceLG).padding(.vertical, Theme.spaceMD)
-                .background(Capsule().fill(Theme.text))
-                .padding(.bottom, Theme.spaceSM)
-                .accessibilityAddTraits(.updatesFrequently)
-        }
+        .transition(.opacity)
     }
 }
 
@@ -431,131 +351,59 @@ struct OverlapStopSummary: View {
                     Text(display.caption(for: stop)).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // A house party you were at: its name is only for the people tagged there.
+                if stop.isPrivatePlace {
+                    Label(here.count <= 1 ? "Only you see its name" : "Only the \(here.count) people here see its name",
+                          systemImage: "lock")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A house party you were tagged at: its name, area and who was there, and one tap to add it.
-/// Only the people tagged there ever see its name, area or people.
-struct PrivatePlaceSheet: View {
-    let stop: OverlapStop
-    let display: SharedNightDisplay
-    @ObservedObject var model: AddToMyNightModel
-    @Environment(\.dismiss) private var dismiss
+// MARK: - Your night page: the verdict line
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    HStack(alignment: .top, spacing: Theme.spaceMD) {
-                        Image(systemName: "party.popper")
-                            .font(Theme.title).foregroundColor(Theme.accent)
-                            .frame(width: 56, height: 56)
-                            .background(RoundedRectangle(cornerRadius: Theme.radiusMD).fill(Theme.accentWash))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(stop.name).font(Theme.display).foregroundColor(Theme.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Label(placeLine, systemImage: "lock")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    WrapHStack(spacing: Theme.spaceSM) {
-                        if let t = stop.timeMinutes { pill("From \(sharedNightClock(t))", "clock") }
-                        if let area = stop.area, !area.isEmpty { pill(area, "mappin.and.ellipse") }
-                    }
-                    let here = display.people(at: stop)
-                    HStack {
-                        Text("WHO WAS HERE").font(Theme.caption).fontWeight(.bold).tracking(1)
-                            .foregroundColor(Theme.textSecondary)
-                        Spacer()
-                        Text(here.count == 1 ? "1 person" : "\(here.count) people")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                    WrapHStack(spacing: Theme.spaceMD) {
-                        ForEach(here) { p in
-                            VStack(spacing: 4) {
-                                OverlapFace(initials: overlapInitials(p), avatarUrl: p.avatarUrl,
-                                            colorIndex: display.people.firstIndex(of: p) ?? 0, size: 52)
-                                Text(p.shownName).font(Theme.caption).foregroundColor(Theme.text)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(minWidth: 64)
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                    addButton
-                    Label("Only the \(here.count) people here see “\(stop.name)”. Anyone else who sees your night gets “A private place”. Lore never stores an address.",
-                          systemImage: "lock")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(18)
-            }
-            .background(Theme.background.ignoresSafeArea())
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }.foregroundColor(Theme.textSecondary)
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private var placeLine: String {
-        let kind = stop.privateKind ?? "Private place"
-        if let area = stop.area, !area.isEmpty { return "A private place in \(area) · \(kind)" }
-        return "A private place · \(kind)"
-    }
-
-    @ViewBuilder private var addButton: some View {
-        switch model.state(of: stop) {
-        case .added:
-            Label(model.message ?? "Added to your night", systemImage: "checkmark")
-                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-        case .adding:
-            ProgressView().frame(maxWidth: .infinity, minHeight: 50)
-        case .idle, .failed:
-            PrimaryButton(title: "+ Add to my night") { Task { await model.add([stop]) } }
-        }
-    }
-
-    private func pill(_ text: String, _ icon: String) -> some View {
-        Label(text, systemImage: icon)
-            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-    }
-}
-
-// MARK: - Your night page: the people and their ranks
-
-/// On your night page when friends' nights are linked to it: the faces and names, each person's
-/// rank chip (top-5 rule), "Someone else who was there" for private copies, and the group share
-/// card. When paths differ, the page's route becomes the route with faces (`SharedRouteList`);
-/// when everyone was together it stays today's route, and the faces show only here.
+/// On your night page when friends' nights are linked to it: one plain verdict sentence ("Sam's
+/// #1. Your #2."; tap it for everyone's rank), then the faces and "You, Sam, Ben and Maya",
+/// "Someone else who was there" for private copies, and the group share card. When paths
+/// differ, the page's route becomes the route with faces (`SharedRouteList`).
 struct SharedNightSection: View {
     let display: SharedNightDisplay
     @State private var card: ShareImage?
+    @State private var showRanks: Bool
+
+    init(display: SharedNightDisplay, showRanks: Bool = false) {
+        self.display = display
+        _showRanks = State(initialValue: showRanks)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            HStack(alignment: .center, spacing: Theme.spaceMD) {
-                OverlapFaceStack(people: Array(display.people.prefix(5)), display: display, size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(display.peopleLine)
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(display.togetherLine)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let verdict = display.verdict {
+                Button { showRanks = true } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verdict).font(Theme.title).foregroundColor(Theme.text)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                    .minTapTarget(alignment: .leading)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(display.verdictSpoken ?? verdict)
+                .accessibilityHint("Shows everyone's rank")
+            }
+            HStack(alignment: .center, spacing: Theme.spaceMD) {
+                OverlapFaceStack(people: Array(display.people.prefix(5)), display: display, size: 30)
+                Text(display.peopleLine)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            OverlapRankChips(display: display)
             if display.anonymousCount > 0 {
                 Label(display.anonymousCount == 1 ? "Someone else who was there"
                                                    : "\(display.anonymousCount) others who were there",
@@ -568,97 +416,267 @@ struct SharedNightSection: View {
                 }
             }
         }
-        .padding(Theme.spaceLG)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .sheet(isPresented: $showRanks) { SharedRanksSheet(display: display) }
         .sheet(item: $card) { item in ShareSheet(items: [item.image]) }
     }
 }
 
-/// "You #2 · Sam #1 · Ben Ranked": each named person's rank of this night, top 5 shown as a number.
-struct OverlapRankChips: View {
+/// Everyone's rank, behind the verdict line: a face, a name and "#1", "Ranked" or "Not ranked yet".
+struct SharedRanksSheet: View {
     let display: SharedNightDisplay
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let ranked = display.people.filter { $0.rankChip != nil }
-        if !ranked.isEmpty {
-            WrapHStack(spacing: Theme.spaceSM) {
-                ForEach(ranked) { p in
-                    HStack(spacing: 5) {
-                        OverlapFace(initials: overlapInitials(p), avatarUrl: p.avatarUrl,
-                                    colorIndex: display.people.firstIndex(of: p) ?? 0, size: 20)
-                        Text("\(p.shownName) \(p.rankChip ?? "")")
-                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    ForEach(display.rankList) { row in
+                        HStack(spacing: Theme.spaceMD) {
+                            OverlapFace(initials: overlapInitials(row.person), avatarUrl: row.person.avatarUrl,
+                                        colorIndex: display.people.firstIndex(of: row.person) ?? 0, size: 36)
+                            Text(row.person.shownName).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: Theme.spaceSM)
+                            Text(row.rank)
+                                .font(row.rank.hasPrefix("#") ? Theme.title : Theme.caption)
+                                .foregroundColor(row.person.isMe ? Theme.accent : (row.rank.hasPrefix("#") ? Theme.text : Theme.textSecondary))
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(overlapRankAccessibility(row.person))
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Capsule().fill(Theme.background))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(overlapRankAccessibility(p))
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Everyone's rank")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }.foregroundColor(Theme.textSecondary)
                 }
             }
         }
+        .presentationDetents([.medium, .large])
     }
 }
 
-/// "Sam, number 1 of 31 nights", "Ben, ranked".
+/// "Sam, number 1 of 31 nights", "Ben, ranked", "Mom, not ranked yet".
 func overlapRankAccessibility(_ p: OverlapPerson) -> String {
-    guard let chip = p.rankChip else { return p.shownName }
+    guard let chip = p.rankChip else { return "\(p.shownName), not ranked yet" }
     if chip == "Ranked" { return "\(p.shownName), ranked" }
     let of = p.rankedNightCount.map { " of \($0) nights" } ?? ""
     return "\(p.shownName), number \(p.rankPosition ?? 0)\(of)"
 }
 
-// MARK: - Morning: "Sam logged Pacha at 11:40 PM. You too?"
+// MARK: - The moment two nights link
 
-/// The morning debrief's suggestions: one card per friend's stop you were tagged at and haven't
-/// logged. "+ Add to my night" adds it; "Not me" hides it.
-struct MorningSuggestionList: View {
-    @ObservedObject var model: MorningSuggestionsModel
+/// "You and Sam were both at Le Bain": a face pair, the line, a small confetti burst (none with
+/// Reduce Motion) and a light haptic. Shown once (see `OverlapSeen`).
+struct OverlapMomentCard: View {
+    let moment: OverlapMoment
+    var compact = false
+    /// Screenshots draw the burst at this point instead of playing it.
+    var frozenBurst: Double? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var burst = 0.0
+
+    private var faceSize: CGFloat { compact ? 30 : 40 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ForEach(model.suggestions) { s in card(s) }
-            if let message = model.message {
-                Label(message, systemImage: "checkmark")
-                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+        // At accessibility sizes the faces sit above the line, so the words get the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: compact ? 10 : 14))
+        layout {
+            faces
+            Text(moment.text)
+                .font(compact ? Theme.body.weight(.semibold) : Theme.title)
+                .foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(moment.text)
+        .onAppear {
+            guard frozenBurst == nil else { return }
+            OverlapHaptics.success()
+            UIAccessibility.post(notification: .announcement, argument: moment.text)
+            if !reduceMotion { withAnimation(.easeOut(duration: 0.25)) { burst = 1 } }
+        }
+    }
+
+    /// The pair, with the confetti popping out from behind them (never over the words).
+    private var faces: some View {
+        HStack(spacing: -faceSize * 0.3) {
+            OverlapFace(initials: overlapInitials(moment.me), avatarUrl: moment.me.avatarUrl,
+                        colorIndex: 0, size: faceSize)
+            OverlapFace(initials: overlapInitials(moment.friend), avatarUrl: moment.friend.avatarUrl,
+                        colorIndex: 1, size: faceSize)
+        }
+        .background {
+            if !reduceMotion {
+                ConfettiBurst(progress: frozenBurst ?? burst)
+                    .frame(width: faceSize * 4, height: faceSize * 2.6)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A small confetti pop from the middle: 18 bits in the faces' colours, out and gone in 250 ms.
+struct ConfettiBurst: View, Animatable {
+    var progress: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    private static let colors = OverlapPalette.faces.map { Color(hex: $0) } + [Theme.accent]
+
+    var body: some View {
+        Canvas { context, size in
+            guard progress > 0, progress < 1 else { return }
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            let fade = progress < 0.6 ? 1 : max(0, (1 - progress) / 0.4)
+            for i in 0..<18 {
+                let angle = Double(i) / 18 * 2 * .pi + Double(i % 3) * 0.35
+                let reach = (size.height * 0.3 + Double((i * 37) % 20)) * progress
+                let x = center.x + CGFloat(cos(angle) * reach * 1.6)
+                let y = center.y + CGFloat(sin(angle) * reach) + CGFloat(progress * progress * 14)
+                var piece = context
+                piece.opacity = fade
+                piece.translateBy(x: x, y: y)
+                piece.rotate(by: .radians(angle + progress * 4))
+                piece.fill(Path(roundedRect: CGRect(x: -3, y: -1.5, width: 6, height: 3), cornerRadius: 1),
+                           with: .color(Self.colors[i % Self.colors.count]))
+            }
+        }
+    }
+}
+
+/// The moment after a new night links, over the app once the add flow is closed: a tap or four
+/// seconds puts it away.
+struct OverlapMomentToast: View {
+    let moment: OverlapMoment
+    var frozenBurst: Double? = nil
+    let onDone: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: onDone) {
+            OverlapMomentCard(moment: moment, compact: true, frozenBurst: frozenBurst)
+                .padding(Theme.spaceLG)
+                .background(RoundedRectangle(cornerRadius: Theme.radiusLG).fill(Theme.surface))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Closes")
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        .task {
+            guard frozenBurst == nil else { return }
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            onDone()
+        }
+    }
+}
+
+// MARK: - Morning: "Sam logged Bar Pisellino. You too? [Add]"
+
+/// The morning debrief's suggestions: one line each, with [Add] and a small "Not me". Add shows
+/// the moment at once with Undo; "Not me" never comes back for that stop.
+struct MorningSuggestionList: View {
+    @ObservedObject var model: MorningSuggestionsModel
+    /// Your name, for your face in the moment.
+    var meName: String = ""
+    var frozenBurst: Double? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            ForEach(model.suggestions) { s in line(s) }
+            if let done = model.done { doneLine(done) }
+            if let note = model.note {
+                Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .animation(OverlapMotion.animation(reduceMotion), value: model.suggestions)
+        .animation(OverlapMotion.animation(reduceMotion), value: model.done)
+    }
+
+    /// One line: the words wrap beside [Add]. At accessibility sizes the buttons go underneath.
+    @ViewBuilder private func line(_ s: OverlapSuggestion) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                HStack(alignment: .top, spacing: 10) { face(s); text(s) }
+                HStack(spacing: Theme.spaceSM) { addButton(s); notMe(s) }
+            }
+        } else {
+            HStack(spacing: 10) {
+                face(s)
+                text(s)
+                Spacer(minLength: Theme.spaceSM)
+                addButton(s)
+                notMe(s)
             }
         }
     }
 
-    private func card(_ s: OverlapSuggestion) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(alignment: .top, spacing: Theme.spaceMD) {
-                OverlapFace(initials: String(s.friendName.prefix(1)).uppercased(), colorIndex: 1, size: 36)
-                Text(s.text).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
+    private func face(_ s: OverlapSuggestion) -> some View {
+        OverlapFace(initials: String(s.friendName.prefix(1)).uppercased(), colorIndex: 1, size: 30)
+    }
+
+    private func text(_ s: OverlapSuggestion) -> some View {
+        Text(s.text).font(Theme.body).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func addButton(_ s: OverlapSuggestion) -> some View {
+        Button { Task { await model.accept(s) } } label: {
+            Text("Add").font(Theme.body.weight(.semibold)).foregroundColor(Theme.onAccent)
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(Capsule().fill(Theme.accent))
+                .minTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(s.placeName) to my night")
+    }
+
+    private func notMe(_ s: OverlapSuggestion) -> some View {
+        Button { model.dismiss(s) } label: {
+            Image(systemName: "xmark").font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                .minTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Not me")
+        .accessibilityHint("I wasn't at \(s.placeName). It won't ask again.")
+    }
+
+    @ViewBuilder private func doneLine(_ d: MorningSuggestionsModel.Done) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            if d.kind == .added {
+                OverlapMomentCard(moment: OverlapMoment(me: OverlapPerson(id: "me", name: meName, isMe: true),
+                                                        friend: OverlapPerson(id: d.suggestion.stopId,
+                                                                              name: d.suggestion.friendName),
+                                                        place: d.suggestion.placeName),
+                                  compact: true, frozenBurst: frozenBurst)
             }
-            WrapHStack(spacing: Theme.spaceMD) {
-                Button {
-                    Task { await model.accept(s) }
-                } label: {
-                    Text("+ Add to my night")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Capsule().fill(Theme.accentWash))
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(model.busy.contains(s.id))
-                .accessibilityLabel("Add \(s.placeName) to my night")
-                Button { model.dismiss(s) } label: {
-                    Text("Not me").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+            WrapHStack(spacing: Theme.spaceSM) {
+                Label(d.message, systemImage: d.kind == .added ? "checkmark" : "eye.slash")
+                    .font(Theme.caption.weight(.semibold))
+                    .foregroundColor(d.kind == .added ? Theme.accent : Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if d.canUndo {
+                    Button("Undo") { model.undo() }
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                         .minTapTarget()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Not me, I wasn't at \(s.placeName)")
             }
         }
-        .padding(Theme.spaceLG)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
-            .stroke(Theme.fieldBorder, style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
     }
 }

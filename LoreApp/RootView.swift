@@ -417,8 +417,26 @@ final class AppModel: ObservableObject {
     /// Whether a new night is waiting to be linked (tests).
     func willLink(_ nightId: String) -> Bool { nightsToLink.contains(nightId) }
 
-    /// Who was at each stop of a just-logged night (overlapping nights, behind the flag):
-    /// `night_tags` rows with `stop_id`, written once the night's first save lands, like `addPeople`.
+    /// "You and Sam were both at Le Bain": shown once, when a new night links with a friend's.
+    /// RootView shows it as soon as the add flow is closed.
+    @Published var overlapMoment: OverlapMoment?
+
+    /// Links a just-saved night to friends' stops (`link_my_night`) and, if anything linked, sets
+    /// the moment, once per night (never twice, even after a relaunch).
+    @MainActor
+    func linkAndCelebrate(nightId: String, meId: String? = SupabaseAPI.shared.userId,
+                          seen: OverlapSeen = OverlapSeen()) async {
+        let linked = await overlapService.linkMyNight(nightId: nightId)
+        guard linked > 0, let meId,
+              let night = try? await overlapService.fetchSharedNight(nightId: nightId),
+              let moment = night.display(for: meId).moment,
+              seen.firstTime("moment:" + nightId.lowercased()) else { return }
+        overlapMoment = moment
+    }
+
+    /// Who was at each stop of a just-logged night that was two groups ("New group from here",
+    /// behind the flag): `set_stop_people`, one call per stop, written once the night's first save
+    /// lands, like `addPeople`.
     func setStopPeople(nightId: String, writes: [StopPeopleWrite], service: OverlapService = OverlapServices.live) {
         guard !writes.isEmpty else { return }
         let job: () async -> [String] = {
@@ -529,7 +547,7 @@ final class AppModel: ObservableObject {
                         self.syncedNights.insert(addedId)
                         for job in waiting { messages += await job() }
                         if self.nightsToLink.remove(addedId) != nil {
-                            await self.overlapService.linkMyNight(nightId: addedId)
+                            await self.linkAndCelebrate(nightId: addedId)
                         }
                     } else if !waiting.isEmpty {
                         messages.append("Who was there didn't save, because the night didn't reach the server.")
@@ -786,6 +804,15 @@ struct RootView: View {
                 // The tab bar shows on both tabs. Full-screen moments cover it: onboarding and
                 // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
                 TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true })
+            }
+        }
+        // Overlapping nights (flag off): "You and Sam were both at Le Bain", once, after the add
+        // flow has closed. A tap or a few seconds puts it away.
+        .overlay(alignment: .bottom) {
+            if let moment = model.overlapMoment, !showAddFlow, !addFlowOnScreen {
+                OverlapMomentToast(moment: moment) { model.overlapMoment = nil }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 84)
             }
         }
         .onChange(of: rankToo.request?.id) { _, id in

@@ -35,19 +35,17 @@ enum OverlapUI {
         }
     }
 
-    /// "Not everyone at every stop?" under "Who was there?": only with two stops or more, and
-    /// someone on the night to split.
-    static func offersPerStopPeople(stopCount: Int, peopleCount: Int = 1,
-                                    flag: Bool = LaunchFlags.overlappingNights) -> Bool {
-        flag && stopCount >= 2 && peopleCount >= 1
+    /// "New group from here" between the stops on "Who was there?": only with two stops or more.
+    static func offersNewGroup(stopCount: Int, flag: Bool = LaunchFlags.overlappingNights) -> Bool {
+        flag && stopCount >= 2
     }
 
-    /// The night page's people, rank chips and route with faces: only for a night with linked friends.
+    /// The night page's verdict line, faces and route with faces: only for a night with linked friends.
     static func showsSharedSection(_ display: SharedNightDisplay?, flag: Bool = LaunchFlags.overlappingNights) -> Bool {
         flag && (display?.hasLinkedFriends ?? false)
     }
 
-    /// The morning debrief's "Sam logged Pacha at 11:40 PM. You too?" cards.
+    /// The morning debrief's "Sam logged Bar Pisellino. You too? [Add]" lines.
     static func showsMorningSuggestions(flag: Bool = LaunchFlags.overlappingNights) -> Bool { flag }
 
     /// The line under "You've been added to a night" after an invite link is claimed.
@@ -95,7 +93,9 @@ protocol OverlapService {
     /// Who was at each stop of your night: each write is a stop's whole list of Lore users.
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws
     /// After saving a night: links its stops to friends' stops at the same place and time.
-    func linkMyNight(nightId: String) async
+    /// Returns how many linked (0 on any failure).
+    @discardableResult
+    func linkMyNight(nightId: String) async -> Int
 }
 
 enum OverlapServices {
@@ -103,28 +103,74 @@ enum OverlapServices {
     static let live: OverlapService = LiveOverlapService()
 }
 
-/// The per-stop writes for a plan: for each stop, every Lore user who was there (`set_stop_people`
-/// takes a stop's whole list; as `night_tags` rows with `stop_id`, someone with any stop-level tag
-/// was at only those stops). Nothing when the plan says everyone was everywhere: the whole-night
-/// tags say it already. `sortOrders[i]` is the saved place of the plan's stop `i` (the plan is in
-/// night order); without it the two are the same.
-func stopPeopleWrites(_ plan: StopPeoplePlan, icons: [WhoIcon], sortOrders: [Int]? = nil) -> [StopPeopleWrite] {
-    guard !plan.isEveryoneEverywhere else { return [] }
+/// The per-stop writes for "New group from here": for each stop (in night order), every Lore user
+/// in its group. `set_stop_people` takes a stop's whole list, one call per stop; as `night_tags`
+/// rows with `stop_id`, someone with any stop-level tag was at only those stops. Nothing with one
+/// group all night: the whole-night tags say it already. People not on Lore stay on the night's
+/// typed person, as today.
+func stopPeopleWrites(_ groups: NightGroups, icons: [WhoIcon], stops: [StopPeopleDraft]) -> [StopPeopleWrite] {
+    guard let byStop = groups.peopleByStop(stopCount: stops.count, everyone: icons.map(\.id)) else { return [] }
     var userIdByKey: [String: String] = [:]
     for icon in icons {
         if case .lore(let friend) = icon.kind { userIdByKey[icon.id] = friend.id }
     }
-    return (0..<plan.stopCount).map { i in
-        let order = sortOrders.flatMap { $0.indices.contains(i) ? $0[i] : nil } ?? i
-        return StopPeopleWrite(sortOrder: order, userIds: plan.orderedPeople(at: i).compactMap { userIdByKey[$0] })
+    return zip(stops, byStop).map { stop, keys in
+        StopPeopleWrite(sortOrder: stop.id, userIds: keys.compactMap { userIdByKey[$0] })
     }
+}
+
+/// "Never ask twice" and "once": a dismissed suggestion and a shown moment stay that way.
+/// Kept on this phone only.
+struct OverlapSeen {
+    static let key = "overlap.seen"
+    var defaults: UserDefaults = .standard
+
+    func contains(_ item: String) -> Bool {
+        (defaults.stringArray(forKey: Self.key) ?? []).contains(item)
+    }
+
+    func insert(_ item: String) {
+        var all = defaults.stringArray(forKey: Self.key) ?? []
+        guard !all.contains(item) else { return }
+        all.append(item)
+        defaults.set(Array(all.suffix(500)), forKey: Self.key)
+    }
+
+    func remove(_ item: String) {
+        let all = defaults.stringArray(forKey: Self.key) ?? []
+        defaults.set(all.filter { $0 != item }, forKey: Self.key)
+    }
+
+    /// True the first time only.
+    func firstTime(_ item: String) -> Bool {
+        guard !contains(item) else { return false }
+        insert(item)
+        return true
+    }
+}
+
+/// Quiet retries for a write the user already sees as done (optimistic UI): the first try, then
+/// one after each delay. Stops early for a server without the function.
+func overlapRetrying<T>(delays: [UInt64], _ work: () async throws -> T) async throws -> T {
+    var lastError: Error = OverlapServiceError.failed("Try again.")
+    for attempt in 0...delays.count {
+        if attempt > 0 { try? await Task.sleep(nanoseconds: delays[attempt - 1]) }
+        do {
+            return try await work()
+        } catch OverlapServiceError.missingFunction {
+            throw OverlapServiceError.missingFunction
+        } catch {
+            lastError = error
+        }
+    }
+    throw lastError
 }
 
 // MARK: - Live (Supabase)
 
 /// The server's overlapping-nights functions (#204's `SupabaseAPI` wrappers), mapped to the screens'
 /// models. A wrapper answers nil while its function isn't on the server: adding then falls back to
-/// Rank it too, and per-stop people fall back to plain `night_tags` rows.
+/// Rank it too, and a two-group night's stops fall back to plain `night_tags` rows.
 struct LiveOverlapService: OverlapService {
     func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
         let row: AddedToMyNight?
@@ -169,37 +215,57 @@ struct LiveOverlapService: OverlapService {
         }
     }
 
-    func linkMyNight(nightId: String) async {
+    func linkMyNight(nightId: String) async -> Int {
         await SupabaseAPI.shared.linkMyNight(nightId: nightId)
     }
 }
 
 // MARK: - "+ Add to my night" on a friend's night
 
-/// A friend's night you were tagged on: its stops, which ones you were at, and adding them to your
-/// night one by one or all at once. If the server doesn't have the function yet, it falls back to
-/// Rank it too (the whole night), so you still get the night.
+/// A friend's night you were tagged on: its stops, and ONE action that adds the ones you were at.
+/// Optimistic: the tap shows "Added to your Friday night · Undo" and the moment straight away; the
+/// write goes out once the undo window has passed, retrying quietly. If the server doesn't have the
+/// function yet, it falls back to Rank it too (the whole night), so you still get the night.
 @MainActor
 final class AddToMyNightModel: ObservableObject {
-    enum StopState: Equatable {
-        case idle, adding, added
-        case failed(String)
+    enum Phase: Equatable {
+        /// The button: "Add the 2 stops I was at".
+        case ready
+        /// Shown as added (the write may still be on its way).
+        case added
+        /// Every quiet retry failed: one obvious next action, "Try again".
+        case failed
     }
 
     @Published private(set) var display: SharedNightDisplay?
     @Published private(set) var loading = false
-    @Published private(set) var states: [String: StopState] = [:]
-    /// "Added to your Friday night", after an add.
+    @Published private(set) var phase: Phase = .ready
+    /// "Added to your Friday night".
     @Published private(set) var message: String?
+    /// "You and Sam were both at Bar Pisellino", once, after adding.
+    @Published private(set) var moment: OverlapMoment?
+    /// Undo is offered until the write goes out.
+    @Published private(set) var canUndo = false
     @Published private(set) var error: String?
     /// The server can't add stops yet: use Rank it too instead.
     @Published private(set) var fallbackToRankItToo = false
 
     let sourceNightId: String
-    /// The friend whose night it is, for "You were at 2 of Sam's stops".
+    /// The friend whose night it is, for the title.
     let ownerName: String
     private let service: OverlapService
     private let meId: () -> String?
+    /// How long "Undo" stays before the write goes out.
+    var undoWindow: UInt64 = 4_000_000_000
+    /// Quiet retries after a failed write.
+    var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
+    /// Stops the server has added, so a retry never sends one twice.
+    private var committed: Set<String> = []
+    /// Bumped by every add and undo: a write waiting out the undo window goes out only if it's
+    /// still the latest.
+    private var generation = 0
+    /// Your nights should reload (the stops are on yours now).
+    var onCommitted: () -> Void = {}
 
     init(sourceNightId: String, ownerName: String, service: OverlapService = OverlapServices.live,
          meId: @escaping () -> String? = { SupabaseAPI.shared.userId }, preloaded: SharedNightDisplay? = nil) {
@@ -208,31 +274,31 @@ final class AddToMyNightModel: ObservableObject {
         self.service = service
         self.meId = meId
         display = preloaded
+        if let preloaded { settle(preloaded) }
     }
 
-    /// The stops you were tagged at, in night order.
+    /// The stops you were tagged at, in night order. Stops you weren't at get no control.
     var myStops: [OverlapStop] {
         guard let display else { return [] }
         return display.stops.filter { $0.peopleIds.contains(display.meId) }
     }
 
-    var headline: String {
-        addToMyNightHeadline(ownerName: ownerName, mine: myStops.count, total: display?.stops.count ?? 0)
-    }
+    /// The ones not on your night yet: what the button adds.
+    var toAdd: [OverlapStop] { myStops.filter { !$0.isOnMyNight } }
 
-    /// True once every stop you were at is on your night.
-    var allAdded: Bool { !myStops.isEmpty && myStops.allSatisfy { state(of: $0) == .added } }
-
-    /// Already on your night counts as added.
-    func state(of stop: OverlapStop) -> StopState { states[stop.id] ?? (stop.isOnMyNight ? .added : .idle) }
+    /// "Add the 2 stops I was at".
+    var buttonTitle: String { addAllTitle(mine: toAdd.count) }
 
     func load() async {
         guard display == nil, !loading, let me = meId() else { return }
         loading = true
+        error = nil
         defer { loading = false }
         do {
             if let night = try await service.fetchSharedNight(nightId: sourceNightId) {
-                display = night.display(for: me)
+                let shown = night.display(for: me)
+                display = shown
+                settle(shown)
             } else {
                 // The server can't show it (no shared_night yet, or the night is gone).
                 fallbackToRankItToo = true
@@ -240,34 +306,66 @@ final class AddToMyNightModel: ObservableObject {
         } catch OverlapServiceError.missingFunction {
             fallbackToRankItToo = true
         } catch {
-            self.error = "Couldn't load this night. Try again."
+            self.error = "Couldn't load this night."
         }
     }
 
-    /// "Add all the stops I was at".
-    func addAll() async {
-        await add(myStops.filter { state(of: $0) != .added })
+    /// Every stop you were at is already on your night.
+    private func settle(_ d: SharedNightDisplay) {
+        if !myStops.isEmpty && toAdd.isEmpty {
+            phase = .added
+            message = addedToNightMessage(date: d.date)
+        }
     }
 
-    /// One stop's "+ Add to my night".
-    func add(_ stops: [OverlapStop]) async {
-        var lastDate: String?
-        for stop in stops where state(of: stop) != .adding && state(of: stop) != .added {
-            states[stop.id] = .adding
+    /// The one action. Shows as added at once, then writes after the undo window.
+    func addAll() async {
+        guard phase != .added, !toAdd.isEmpty, let display else { return }
+        phase = .added
+        error = nil
+        message = addedToNightMessage(date: display.date)
+        moment = display.moment
+        canUndo = true
+        generation += 1
+        let mine = generation
+        if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
+        guard mine == generation, phase == .added else { return }
+        canUndo = false
+        await commit()
+    }
+
+    /// "Undo": nothing was written yet.
+    func undo() {
+        guard canUndo else { return }
+        generation += 1
+        canUndo = false
+        phase = .ready
+        message = nil
+        moment = nil
+    }
+
+    private func commit() async {
+        for stop in toAdd where !committed.contains(stop.id) {
             do {
-                let added = try await service.addStopToMyNight(sourceNightId: sourceNightId,
-                                                               stopId: stop.addStopId ?? stop.id)
-                states[stop.id] = .added
-                lastDate = added.date.isEmpty ? (display?.date ?? "") : added.date
+                _ = try await overlapRetrying(delays: retryDelays) {
+                    try await self.service.addStopToMyNight(sourceNightId: self.sourceNightId,
+                                                            stopId: stop.addStopId ?? stop.id)
+                }
+                committed.insert(stop.id)
             } catch OverlapServiceError.missingFunction {
-                states[stop.id] = .idle
+                phase = .ready
+                message = nil
+                moment = nil
                 fallbackToRankItToo = true
                 return
             } catch {
-                states[stop.id] = .failed("Couldn't add it. Try again.")
+                phase = .failed
+                message = nil
+                self.error = "Couldn't add them yet."
+                return
             }
         }
-        if let lastDate { message = addedToNightMessage(date: lastDate) }
+        onCommitted()
     }
 }
 
@@ -295,42 +393,87 @@ final class SharedNightModel: ObservableObject {
 
 // MARK: - Morning suggestions
 
-/// "Sam logged Pacha at 11:40 PM. You too?" on the morning debrief: stops friends logged and tagged
-/// you at that aren't on your night. One tap adds one.
+/// "Sam logged Bar Pisellino. You too? [Add]" on the morning debrief: stops friends logged and
+/// tagged you at that aren't on your night. Add is optimistic (with Undo); "Not me" never comes
+/// back for that stop.
 @MainActor
 final class MorningSuggestionsModel: ObservableObject {
-    @Published private(set) var suggestions: [OverlapSuggestion]
-    @Published private(set) var message: String?
-    @Published private(set) var busy: Set<String> = []
-    private let service: OverlapService
+    /// What just happened to a suggestion, with Undo while it lasts.
+    struct Done: Equatable {
+        enum Kind: Equatable { case added, hidden }
+        let kind: Kind
+        let suggestion: OverlapSuggestion
+        /// "Added to your Friday night".
+        let message: String
+        /// Until the write goes out.
+        var canUndo = true
+    }
 
-    init(service: OverlapService = OverlapServices.live, preloaded: [OverlapSuggestion] = []) {
+    @Published private(set) var suggestions: [OverlapSuggestion]
+    @Published private(set) var done: Done?
+    /// A quiet note when an add couldn't go out: the suggestion is back with its Add button.
+    @Published private(set) var note: String?
+    private let service: OverlapService
+    private let seen: OverlapSeen
+    var undoWindow: UInt64 = 4_000_000_000
+    var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
+    private var generation = 0
+
+    init(service: OverlapService = OverlapServices.live, preloaded: [OverlapSuggestion] = [],
+         seen: OverlapSeen = OverlapSeen()) {
         self.service = service
+        self.seen = seen
         suggestions = preloaded
     }
 
-    func load(myNightId: String, myStopNames: [String], meId: String?) async {
-        guard OverlapUI.showsMorningSuggestions(), let meId,
+    static func notMeKey(_ s: OverlapSuggestion) -> String { "not-me:" + s.stopId.lowercased() }
+
+    func load(myNightId: String, myStopNames: [String], meId: String?,
+              flag: Bool = LaunchFlags.overlappingNights) async {
+        guard OverlapUI.showsMorningSuggestions(flag: flag), let meId,
               let night = try? await service.fetchSharedNight(nightId: myNightId) else { return }
         suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames))
+            .filter { !seen.contains(Self.notMeKey($0)) }
     }
 
+    /// [Add]: gone from the list at once, written after the undo window, retried quietly.
     func accept(_ s: OverlapSuggestion) async {
-        guard !busy.contains(s.id) else { return }
-        busy.insert(s.id)
-        defer { busy.remove(s.id) }
+        guard suggestions.contains(s) else { return }
+        suggestions.removeAll { $0.id == s.id }
+        note = nil
+        done = Done(kind: .added, suggestion: s, message: addedToNightMessage(date: s.date))
+        generation += 1
+        let mine = generation
+        if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
+        guard mine == generation else { return }
+        if done?.suggestion == s { done?.canUndo = false }
         do {
-            let added = try await service.addStopToMyNight(sourceNightId: s.sourceNightId, stopId: s.stopId)
-            suggestions.removeAll { $0.id == s.id }
-            message = addedToNightMessage(date: added.date)
+            _ = try await overlapRetrying(delays: retryDelays) {
+                try await self.service.addStopToMyNight(sourceNightId: s.sourceNightId, stopId: s.stopId)
+            }
         } catch {
-            message = "Couldn't add \(s.placeName). Try again."
+            // No dead end: the line comes back with its Add button.
+            if done?.suggestion == s { done = nil }
+            suggestions.append(s)
+            note = "Couldn't add \(s.placeName) yet."
         }
     }
 
-    /// "Not me".
+    /// "Not me": hidden for good (never asked twice), with Undo.
     func dismiss(_ s: OverlapSuggestion) {
         suggestions.removeAll { $0.id == s.id }
+        seen.insert(Self.notMeKey(s))
+        generation += 1
+        done = Done(kind: .hidden, suggestion: s, message: "Hidden")
+    }
+
+    /// Undo the last add (before it went out) or "Not me".
+    func undo() {
+        guard let d = done, d.canUndo else { return }
+        generation += 1
+        done = nil
+        if d.kind == .hidden { seen.remove(Self.notMeKey(d.suggestion)) }
+        if !suggestions.contains(d.suggestion) { suggestions.insert(d.suggestion, at: 0) }
     }
 }
 
@@ -347,6 +490,10 @@ final class FakeOverlapService: OverlapService {
     private(set) var stopPeople: [String: [StopPeopleWrite]] = [:]
     private(set) var fetches = 0
     private(set) var linked: [String] = []
+    /// What `linkMyNight` answers: how many stops linked.
+    var linkCount = 1
+    /// Adds that fail before one goes through (quiet retries).
+    var failAddsFirst = 0
 
     init(nights: [OverlapNight] = []) {
         for n in nights { self.nights[n.nightId] = n }
@@ -355,6 +502,10 @@ final class FakeOverlapService: OverlapService {
     func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
         if missingFunctions { throw OverlapServiceError.missingFunction }
         if failAdds { throw OverlapServiceError.failed("offline") }
+        if failAddsFirst > 0 {
+            failAddsFirst -= 1
+            throw OverlapServiceError.failed("offline")
+        }
         added.append((sourceNightId, stopId))
         return AddedToNight(nightId: "my-night", date: date)
     }
@@ -370,8 +521,9 @@ final class FakeOverlapService: OverlapService {
         stopPeople[nightId] = stops
     }
 
-    func linkMyNight(nightId: String) async {
+    func linkMyNight(nightId: String) async -> Int {
         linked.append(nightId)
+        return linkCount
     }
 }
 
@@ -461,5 +613,5 @@ enum OverlapDemo {
 
     static let suggestion = OverlapSuggestion(sourceNightId: samsNight.nightId, stopId: "s-pisellino",
                                               friendName: "Sam", placeName: "Bar Pisellino",
-                                              timeMinutes: 22 * 60 + 15)
+                                              timeMinutes: 22 * 60 + 15, date: samsNight.date)
 }

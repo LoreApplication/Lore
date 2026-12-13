@@ -1,8 +1,9 @@
 import XCTest
 @testable import LoreCore
 
-/// Overlapping nights (behind `LaunchFlags.overlappingNights`): per-stop people while logging,
-/// what a viewer sees of a shared night, the rank rule, "paths differ?" and the story between stops.
+/// Overlapping nights (behind `LaunchFlags.overlappingNights`): "New group from here" while
+/// logging, what a viewer sees of a shared night, the rank rule and verdict, "paths differ?", the
+/// story between stops and the "both at Le Bain" moment.
 final class OverlappingNightsTests: XCTestCase {
 
     // MARK: Fixtures
@@ -41,140 +42,68 @@ final class OverlappingNightsTests: XCTestCase {
                             stop("t2", "Insa", 23 * 60 + 45, [me, sam, ben])])
     }
 
-    // MARK: Per-stop people: default carry-forward
+    // MARK: Logging: "New group from here"
 
-    func testEveryStopStartsWithEveryone() {
-        let plan = StopPeoplePlan(everyone: ["a", "b", "c"], stopCount: 3)
-        for i in 0..<3 { XCTAssertEqual(plan.people(at: i), ["a", "b", "c"]) }
-        XCTAssertTrue(plan.isEveryoneEverywhere)
+    func testOneGroupAllNightSavesNothingPerStop() {
+        let groups = NightGroups()
+        XCTAssertFalse(groups.isSplit)
+        XCTAssertEqual(groups.people(in: .first, everyone: ["sam", "ben"]), ["sam", "ben"])
+        XCTAssertEqual(groups.people(in: .second, everyone: ["sam", "ben"]), [])
+        XCTAssertNil(groups.peopleByStop(stopCount: 3, everyone: ["sam", "ben"]))
     }
 
-    func testAChangeCarriesForwardToStopsNobodyChanged() {
-        var plan = StopPeoplePlan(everyone: ["sam", "ben", "maya"], stopCount: 3)
-        plan.toggle("maya", at: 0)
-        XCTAssertEqual(plan.people(at: 0), ["sam", "ben"])
-        XCTAssertEqual(plan.people(at: 1), ["sam", "ben"], "the stop after takes the stop before's people")
-        XCTAssertEqual(plan.people(at: 2), ["sam", "ben"])
-        XCTAssertFalse(plan.isEveryoneEverywhere)
+    /// Dinner with Mom and Dad, then Pacha and Joe's Pizza with Sam and Ben.
+    func testStopsBeforeTheDividerKeepTheFirstGroupAndTheRestGetTheNewOne() {
+        var groups = NightGroups()
+        groups.split(at: 1, everyone: ["mom", "dad"])
+        XCTAssertEqual(groups.people(in: .second, everyone: ["mom", "dad"]), [], "the new group starts empty")
+        groups.add("sam", to: .second)
+        groups.add("ben", to: .second)
+        let everyone = ["mom", "dad", "sam", "ben"]
+        XCTAssertEqual(groups.people(in: .first, everyone: everyone), ["mom", "dad"])
+        XCTAssertEqual(groups.people(in: .second, everyone: everyone), ["sam", "ben"])
+        XCTAssertEqual(groups.peopleByStop(stopCount: 3, everyone: everyone),
+                       [["mom", "dad"], ["sam", "ben"], ["sam", "ben"]])
     }
 
-    func testAStopChangedByHandNoLongerFollowsTheOneBefore() {
-        var plan = StopPeoplePlan(everyone: ["sam", "ben"], stopCount: 3)
-        plan.toggle("ben", at: 1)              // Ben not at stop 1 (or 2, carried)
-        plan.toggle("sam", at: 0)              // Sam not at stop 0
-        XCTAssertEqual(plan.people(at: 0), ["ben"])
-        XCTAssertEqual(plan.people(at: 1), ["sam"], "stop 1 keeps its own people")
-        XCTAssertEqual(plan.people(at: 2), ["sam"], "stop 2 carries stop 1 forward")
+    func testSomeoneCanBeInBothGroupsAndLeavesTheNightOnlyFromBoth() {
+        var groups = NightGroups()
+        groups.split(at: 2, everyone: ["sam", "ben"])
+        groups.add("sam", to: .second)
+        groups.add("sam", to: .second)
+        XCTAssertEqual(groups.people(in: .second, everyone: ["sam", "ben"]), ["sam"], "added once")
+        XCTAssertFalse(groups.remove("sam", from: .first), "still in the new group")
+        XCTAssertTrue(groups.remove("ben", from: .first), "in no group now: off the night")
+        XCTAssertTrue(groups.remove("sam", from: .second))
+        var oneGroup = NightGroups()
+        XCTAssertTrue(oneGroup.remove("x", from: .first), "no split: off the night")
     }
 
-    func testSomeoneAddedLaterIsAtEveryStopSomeoneRemovedAtNone() {
-        var plan = StopPeoplePlan(everyone: ["sam", "ben"], stopCount: 2)
-        plan.toggle("ben", at: 1)
-        plan.setEveryone(["sam", "ben", "maya"])
-        XCTAssertEqual(plan.people(at: 0), ["sam", "ben", "maya"])
-        XCTAssertEqual(plan.people(at: 1), ["sam", "maya"])
-        plan.setEveryone(["ben", "maya"])
-        XCTAssertEqual(plan.people(at: 0), ["ben", "maya"])
-        XCTAssertEqual(plan.people(at: 1), ["maya"])
-        XCTAssertEqual(plan.everyone, ["ben", "maya"])
+    func testUndoIsOneGroupAgainWithEveryoneStillOnTheNight() {
+        var groups = NightGroups()
+        groups.split(at: 1, everyone: ["mom"])
+        groups.add("sam", to: .second)
+        groups.unsplit()
+        XCTAssertFalse(groups.isSplit)
+        XCTAssertEqual(groups.people(in: .first, everyone: ["mom", "sam"]), ["mom", "sam"])
+        XCTAssertNil(groups.peopleByStop(stopCount: 2, everyone: ["mom", "sam"]))
     }
 
-    func testOutOfRangeStopsAreEmptyAndIgnored() {
-        var plan = StopPeoplePlan(everyone: ["a"], stopCount: 1)
-        plan.toggle("a", at: 5)
-        plan.left("a", at: -1)
-        XCTAssertEqual(plan.people(at: 0), ["a"])
-        XCTAssertEqual(plan.people(at: 3), [])
-        XCTAssertEqual(StopPeoplePlan(everyone: ["a"], stopCount: 0).quickActions(at: 0), [])
+    func testTheFirstStopCantStartANewGroupAndPeopleOffTheNightDontCount() {
+        var groups = NightGroups()
+        groups.split(at: 0, everyone: ["a"])
+        XCTAssertFalse(groups.isSplit)
+        groups.add("a", to: .second)
+        XCTAssertEqual(groups.people(in: .second, everyone: ["a"]), [], "nothing to add to without a split")
+        groups.split(at: 1, everyone: ["a", "b"])
+        XCTAssertEqual(groups.people(in: .first, everyone: ["b"]), ["b"], "someone removed from the night is gone")
+        XCTAssertNil(groups.peopleByStop(stopCount: 1, everyone: ["a"]), "no stop after the divider")
     }
 
-    // MARK: Per-stop people: left / joined
-
-    func testLeftAppliesToThisStopAndEveryLaterOneEvenHandChanged() {
-        var plan = StopPeoplePlan(everyone: ["sam", "ben", "maya"], stopCount: 4)
-        plan.toggle("maya", at: 3)             // stop 3 changed by hand (Maya off)
-        plan.left("ben", at: 1)
-        XCTAssertTrue(plan.isThere("ben", at: 0))
-        XCTAssertFalse(plan.isThere("ben", at: 1))
-        XCTAssertFalse(plan.isThere("ben", at: 2))
-        XCTAssertFalse(plan.isThere("ben", at: 3), "a stop changed by hand still loses Ben")
-        XCTAssertEqual(plan.people(at: 3), ["sam"])
-    }
-
-    func testJoinedAppliesToThisStopAndEveryLaterOne() {
-        var plan = StopPeoplePlan(everyone: ["sam", "maya"], stopCount: 3)
-        plan.toggle("maya", at: 0)             // carried to 1 and 2
-        plan.toggle("sam", at: 2)              // stop 2 changed by hand
-        plan.joined("maya", at: 1)
-        XCTAssertFalse(plan.isThere("maya", at: 0))
-        XCTAssertTrue(plan.isThere("maya", at: 1))
-        XCTAssertTrue(plan.isThere("maya", at: 2))
-        XCTAssertFalse(plan.isThere("sam", at: 2))
-    }
-
-    /// The mockup: Maya not at Bar Pisellino; Ben left before Le Bain; at Pacha Sam left and Maya joined.
-    func testQuickActionsMatchTheMockup() {
-        var plan = StopPeoplePlan(everyone: ["sam", "ben", "maya"], stopCount: 3)
-        plan.toggle("maya", at: 0)
-        plan.apply(StopPeopleQuickAction(person: "ben", kind: .left, isOn: false), at: 1)
-        XCTAssertEqual(plan.quickActions(at: 1), [
-            StopPeopleQuickAction(person: "sam", kind: .left, isOn: false),
-            StopPeopleQuickAction(person: "ben", kind: .left, isOn: true),
-            StopPeopleQuickAction(person: "maya", kind: .joined, isOn: false),
-        ])
-        plan.apply(StopPeopleQuickAction(person: "sam", kind: .left, isOn: false), at: 2)
-        plan.apply(StopPeopleQuickAction(person: "maya", kind: .joined, isOn: false), at: 2)
-        XCTAssertEqual(plan.quickActions(at: 2), [
-            StopPeopleQuickAction(person: "sam", kind: .left, isOn: true),
-            StopPeopleQuickAction(person: "maya", kind: .joined, isOn: true),
-        ], "Ben left earlier, so no chip for him")
-        XCTAssertEqual(plan.orderedPeople(at: 2), ["maya"])
-        XCTAssertEqual(plan.quickActions(at: 0), [], "the first stop has no stop before it")
-    }
-
-    /// People who move together share a chip: "Mom and Dad left", "Sam and Ben joined".
-    func testPeopleWhoMoveTogetherShareAChip() {
-        var plan = StopPeoplePlan(everyone: ["mom", "dad", "sam", "ben"], stopCount: 3)
-        plan.toggle("sam", at: 0)
-        plan.toggle("ben", at: 0)               // Lucien: Mom and Dad only (carried forward)
-        let chips = plan.quickActions(at: 1)
-        XCTAssertEqual(chips, [
-            StopPeopleQuickAction(people: ["mom", "dad"], kind: .left, isOn: false),
-            StopPeopleQuickAction(people: ["sam", "ben"], kind: .joined, isOn: false),
-        ])
-        XCTAssertEqual(chips[0].title(names: ["Mom", "Dad"]), "Mom and Dad left")
-        XCTAssertEqual(chips[1].title(names: ["Sam", "Ben"]), "Sam and Ben joined")
-        plan.apply(chips[0], at: 1)
-        plan.apply(chips[1], at: 1)
-        XCTAssertEqual(plan.people(at: 1), ["sam", "ben"])
-        XCTAssertEqual(plan.people(at: 2), ["sam", "ben"], "Joe's Pizza carries over")
-        XCTAssertEqual(plan.quickActions(at: 1), [
-            StopPeopleQuickAction(people: ["mom", "dad"], kind: .left, isOn: true),
-            StopPeopleQuickAction(people: ["sam", "ben"], kind: .joined, isOn: true),
-        ])
-        // Once one of them is different, they get their own chips.
-        plan.toggle("ben", at: 2)
-        XCTAssertEqual(plan.quickActions(at: 2), [
-            StopPeopleQuickAction(people: ["sam"], kind: .left, isOn: false),
-            StopPeopleQuickAction(people: ["ben"], kind: .left, isOn: true),
-        ])
-    }
-
-    func testTappingAnOnChipTakesItBack() {
-        var plan = StopPeoplePlan(everyone: ["sam", "ben"], stopCount: 3)
-        plan.apply(StopPeopleQuickAction(person: "ben", kind: .left, isOn: false), at: 1)
-        XCTAssertFalse(plan.isThere("ben", at: 2))
-        let on = plan.quickActions(at: 1).first { $0.people == ["ben"] }!
-        XCTAssertTrue(on.isOn)
-        plan.apply(on, at: 1)
-        XCTAssertTrue(plan.isThere("ben", at: 1))
-        XCTAssertTrue(plan.isThere("ben", at: 2))
-        XCTAssertTrue(plan.isEveryoneEverywhere)
-    }
-
-    func testChipTitles() {
-        XCTAssertEqual(StopPeopleQuickAction(person: "b", kind: .left, isOn: false).title(names: ["Ben"]), "Ben left")
-        XCTAssertEqual(StopPeopleQuickAction(person: "m", kind: .joined, isOn: true).title(names: ["Maya"]), "Maya joined")
+    func testGroupTitles() {
+        XCTAssertEqual(nightGroupTitle(["Lucien"]), "At Lucien")
+        XCTAssertEqual(nightGroupTitle(["Pacha", "Le Bain", "Joe's Pizza"]), "Pacha to Joe's Pizza")
+        XCTAssertEqual(nightGroupTitle([]), "")
     }
 
     // MARK: Top-5 rank rule
@@ -199,14 +128,12 @@ final class OverlappingNightsTests: XCTestCase {
     func testTogetherAllNightDoesNotDiffer() {
         let d = together.display(for: me)
         XCTAssertFalse(d.pathsDiffer)
-        XCTAssertEqual(d.togetherLine, "All 3, every stop")
         XCTAssertEqual(d.peopleLine, "You, Sam and Ben")
     }
 
     func testDivergingNightDiffers() {
         let d = diverging.display(for: me)
         XCTAssertTrue(d.pathsDiffer)
-        XCTAssertEqual(d.togetherLine, "Not everyone at every stop")
     }
 
     func testOnePersonOrNoStopsNeverDiffers() {
@@ -420,11 +347,8 @@ final class OverlappingNightsTests: XCTestCase {
     }
 
     func testAddToMyNightWords() {
-        XCTAssertEqual(addToMyNightHeadline(ownerName: "Sam", mine: 2, total: 4), "You were at 2 of Sam's stops")
-        XCTAssertEqual(addToMyNightHeadline(ownerName: "Sam", mine: 2, total: 2), "You were at both of these stops")
-        XCTAssertEqual(addToMyNightHeadline(ownerName: "Chris", mine: 1, total: 3), "You were at one of Chris' stops")
-        XCTAssertEqual(addAllTitle(mine: 1), "Add to my night")
-        XCTAssertEqual(addAllTitle(mine: 3), "Add all the stops I was at")
+        XCTAssertEqual(addAllTitle(mine: 2), "Add the 2 stops I was at", "the real count")
+        XCTAssertEqual(addAllTitle(mine: 1), "Add the stop I was at")
         XCTAssertEqual(addedToNightMessage(date: "2026-12-11"), "Added to your Friday night")
         XCTAssertEqual(addedToNightMessage(date: "soon"), "Added to your night")
         XCTAssertEqual(sharedNightClock(23 * 60 + 40), "11:40 PM")
@@ -440,8 +364,64 @@ final class OverlappingNightsTests: XCTestCase {
                                         stop("c", "Joe's Pizza", 90, [sam], by: sam)])
         let s = overlapSuggestions(night, meId: me, myStopNames: ["le bain"])
         XCTAssertEqual(s.map(\.stopId), ["b"])
-        XCTAssertEqual(s.first?.text, "Sam logged Pacha at 11:40 PM. You too?")
+        XCTAssertEqual(s.first?.text, "Sam logged Pacha. You too?", "one line, no time")
         XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: ["Le Bain", "PACHA"]), [])
+    }
+
+    // MARK: The verdict line
+
+    private func ranked(_ mine: Int?, _ others: [(String, String, Int?)]) -> SharedNightDisplay {
+        let people = [person(me, "Riley", rank: mine)] + others.map { person($0.0, $0.1, rank: $0.2) }
+        return OverlapNight(nightId: "v", title: "", date: "2026-12-11", ownerId: me, people: people,
+                            stops: [stop("a", "A", 20 * 60, people.map(\.id))]).display(for: me)
+    }
+
+    func testTheVerdictNamesTheBestTopFivePlaceAndYours() {
+        XCTAssertEqual(diverging.display(for: me).verdict, "Sam's #1. Your #2.", "the mockup")
+        XCTAssertEqual(diverging.display(for: me).verdictSpoken, "Sam's number 1. Your number 2.")
+        XCTAssertEqual(ranked(1, [(sam, "Sam", 3)]).verdict, "Your #1. Sam's #3.", "lowest number first")
+        XCTAssertEqual(ranked(9, [(ben, "Ben", 9)]).verdict, "Your #9.", "Ben's 9 is outside his top 5")
+        XCTAssertEqual(ranked(nil, [(sam, "Sam", 2)]).verdict, "Sam's #2.")
+        XCTAssertEqual(ranked(nil, [(ben, "Ben", 7)]).verdict, nil, "nothing to show")
+        XCTAssertEqual(ranked(4, [(maya, "Chris", 2)]).verdict, "Chris' #2. Your #4.")
+    }
+
+    func testATieIsYoursToo() {
+        XCTAssertEqual(together.display(for: me).verdict, "Sam's #1. Yours too.")
+    }
+
+    func testAPrivateCopyIsNeverInTheVerdict() {
+        var night = together
+        night.people[1].rankPosition = nil
+        night.people.append(person("u-secret", "Jordan", rank: 1, isPrivate: true))
+        XCTAssertEqual(night.display(for: me).verdict, "Your #1. Ben's #3.")
+    }
+
+    func testTheFullListHasEveryoneNamed() {
+        let d = twoGroups.display(for: me)
+        XCTAssertEqual(d.rankList.map(\.rank), ["Not ranked yet", "Not ranked yet", "Not ranked yet",
+                                                "Not ranked yet", "Not ranked yet"])
+        XCTAssertEqual(diverging.display(for: me).rankList.map(\.rank), ["#2", "#1", "Ranked", "#4"])
+    }
+
+    // MARK: The moment
+
+    func testTheMomentIsTheFirstStopYouSharedWithSomeoneWhoLoggedIt() {
+        XCTAssertEqual(diverging.display(for: me).moment?.text, "You and Sam were both at Bar Pisellino",
+                       "always a pair: the first friend who logged it")
+        var night = diverging
+        night.people[1].hasOwnNight = false
+        XCTAssertEqual(night.display(for: me).moment?.text, "You and Ben were both at Bar Pisellino",
+                       "Sam was only tagged: nothing of his linked")
+        let alone = OverlapNight(nightId: "x", title: "", date: "2026-12-11", ownerId: me,
+                                 people: [person(me, "Riley"), person(maya, "Maya", own: false)],
+                                 stops: [stop("a", "A", 60, [me, maya])])
+        XCTAssertNil(alone.display(for: me).moment)
+    }
+
+    func testMomentText() {
+        let moment = OverlapMoment(me: person(me, "Riley"), friend: person(sam, "Sam Kim"), place: "Le Bain")
+        XCTAssertEqual(moment.text, "You and Sam were both at Le Bain")
     }
 
     func testTheFlagIsOff() {

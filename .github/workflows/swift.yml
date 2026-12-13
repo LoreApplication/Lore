@@ -113,7 +113,7 @@ jobs:
   # `preview-screens/<run_id>` so they can be fetched with plain git, as #202 does.
   publish-screens:
     needs: build-and-test
-    if: always() && github.head_ref == 'claude/profile-simple-ci'
+    if: always() && github.head_ref == 'claude/profile-simple-ci2'
     runs-on: ubuntu-latest
     permissions:
       contents: write

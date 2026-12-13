@@ -28,6 +28,11 @@ final class ZZProfileSimpleScreenshotTests: XCTestCase {
             try snap(name, settle: name.contains("friend") || name.contains("scrolled") ? 3.5 : 2.5)
         }
         try snap("feed-cards", settle: 2.0)
+        // Try this night (the ••• and long-press menus, the route card) and Settings → Hidden
+        // from your people.
+        for name in ProfileShots.tryScreens {
+            try snap(name, settle: 2.0)
+        }
     }
 
     private func snap(_ name: String, settle: TimeInterval) throws {

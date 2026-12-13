@@ -1092,34 +1092,31 @@ struct SimpleNightRow: View {
     /// "8.1", or the band's label while scores are locked.
     let score: String?
     var fresh: Bool = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var thumb: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 24
 
     var body: some View {
-        let side = min(thumb, 72)
-        HStack(alignment: .center, spacing: Theme.spaceLG) {
-            Text(rank.map { "\($0)" } ?? "")
-                .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: min(rankWidth, 40), alignment: .leading)
-            ProfilePhoto(url: coverURL)
-                .frame(width: side, height: side)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Theme.title).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !meta.isEmpty {
-                    Text(meta)
-                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        // At accessibility sizes the title and meta line get the full width under the rank,
+        // photo and score; beside them they broke a word per line.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(alignment: .center, spacing: Theme.spaceLG) {
+                        rankText
+                        photo
+                        Spacer(minLength: Theme.spaceSM)
+                        scoreText
+                    }
+                    words
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let score {
-                Text(score)
-                    .font(Theme.rowScore).foregroundColor(Theme.text)
-                    .lineLimit(1).fixedSize()
+            } else {
+                HStack(alignment: .center, spacing: Theme.spaceLG) {
+                    rankText
+                    photo
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                    scoreText
+                }
             }
         }
         .padding(.vertical, Theme.spaceSM)
@@ -1131,8 +1128,49 @@ struct SimpleNightRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([rank.map { "Number \($0)" }, title, meta.isEmpty ? nil : meta, score.map { "Score \($0)" }]
+        .accessibilityLabel([rank.map { "Number \($0)" }, title, meta.isEmpty ? nil : meta,
+                             score.map { scoreIsNumber ? "Score \($0)" : $0 }]
             .compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// A number ("8.1"), not a band's words ("Loved it").
+    private var scoreIsNumber: Bool { score.flatMap { Double($0) } != nil }
+
+    private var rankText: some View {
+        Text(rank.map { "\($0)" } ?? "")
+            .font(Theme.meta).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(width: min(rankWidth, 40), alignment: .leading)
+    }
+
+    private var photo: some View {
+        let side = min(thumb, 72)
+        return ProfilePhoto(url: coverURL)
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if !meta.isEmpty {
+                Text(meta)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The score in the row's score type; a band's words stay grey and smaller.
+    @ViewBuilder private var scoreText: some View {
+        if let score {
+            Text(score)
+                .font(scoreIsNumber ? Theme.rowScore : Theme.meta)
+                .foregroundColor(scoreIsNumber ? Theme.text : Theme.textSecondary)
+                .lineLimit(1).fixedSize()
+        }
     }
 }
 

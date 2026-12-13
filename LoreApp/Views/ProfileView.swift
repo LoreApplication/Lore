@@ -107,13 +107,17 @@ struct ProfileView: View {
                             newAccountPage(steps: steps, showGetStarted: showGetStarted)
                         }
                     } else {
-                        simpleHeader
-                            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-                            .id(ProfileScrollID.top)
-                        if let first = ranked.first {
-                            simplePage(first: first, photos: photos)
-                        } else {
-                            simpleNewAccountPage
+                        // One plain stack, so a scroll to a night far down the list finds it
+                        // (a lazy stack hasn't built the rows below the card yet).
+                        VStack(alignment: .leading, spacing: 0) {
+                            simpleHeader
+                                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+                                .id(ProfileScrollID.top)
+                            if let first = ranked.first {
+                                simplePage(first: first, photos: photos)
+                            } else {
+                                simpleNewAccountPage
+                            }
                         }
                     }
                 }
@@ -324,7 +328,8 @@ struct ProfileView: View {
                         .frame(width: 72, height: 72)
                         .clipShape(Circle())
                 } else {
-                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 72)
+                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 72,
+                               bg: personFaceColor("u:" + handle))
                 }
             }
             .contentShape(Circle())

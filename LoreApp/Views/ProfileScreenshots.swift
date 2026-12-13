@@ -395,6 +395,7 @@ struct ProfileShotScreen: View {
         .sheet(isPresented: $showFriend) {
             NavigationStack {
                 FriendProfileView(ref: friendRef, fixture: friendFixture)
+                    .environment(\.nightScoresVisible, model.nightScoresVisible)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button("Done") { showFriend = false }.foregroundColor(Theme.accent)

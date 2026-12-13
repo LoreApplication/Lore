@@ -59,3 +59,13 @@ Crews and Best nights together, On this night, Lore drop (Live Activity), friend
 ## Added after checking against Strava / Partiful / Beli / Letterboxd / BeReal (see audit/AUDIT.md §6)
 - **Overlapping nights link by default, with one-tap Leave** (as Strava groups activities), or ask first as #205 does now? Privacy: it needs a setting like Strava's.
 - **One weekly streak, shown only on the reveal** (Beli sells streak restores), or no streaks at all?
+
+## Dec 12, 7:54 PM: Noah signed off on all the cuts in audit/AUDIT.md (§3, §5, §6 and the app map)
+Waiting on Ben's OK. Still open: one weekly streak or none; overlapping nights linking by default.
+Build order (nothing merges without Ben):
+1. Rank the night only (stops get a star). Independent, started now as a draft.
+2. Profile cuts inside #191 (taste match, badges row, Get started, stats bars, leaderboard, Want to try), after the in-flight #191 work.
+3. Feed card diet and Save buttons, after #198 settles. Close #198 except author spread and prompt arbitration.
+4. Who was there on the log screen. Trim #200 to one "+" sheet and the night link.
+5. Shared night page plus verdict (needs SQL, Ben's side).
+6. One morning prompt; permissions in context; "logged a night" digest.

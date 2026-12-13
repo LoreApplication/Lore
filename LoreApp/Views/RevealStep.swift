@@ -756,10 +756,11 @@ struct RevealStepView: View {
             score: result.showNightScore ? result.nightScore : nil,
             // With the year, like every other share card (#140).
             dateLabel: formatShareCardDate(result.date),
-            venues: result.stops.map { (name: $0.name, category: $0.category) },
+            venues: result.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: keys, photoStops: photoStops,
             bandLabel: result.bucket.map { band(for: $0).label },
-            localImages: images
+            localImages: images,
+            nightDate: result.date
         )
     }
 }

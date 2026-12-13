@@ -107,7 +107,7 @@ These are in the app today. They are listed so you can recognize them, not so yo
 
 | Literal | Where | What it is |
 |---|---|---|
-| `Color(hex:)` values on `CardTheme` | `ShareCard.swift` | The exported share card's own light and dark palette. The card is an image, not app chrome, and does not follow `Theme`. `Color.init(hex: String)` exists for that card. New chrome does not call it. |
+| `Color(hex:)` values on `CardInk` | `ShareCard.swift` | The exported share card's own fixed palette (Night mode): Lore's colours pinned so the image doesn't change with the phone's light or dark mode. The card is an image, not app chrome, and does not follow `Theme`. `Color.init(hex: String)` exists for that card. New chrome does not call it. |
 | `.red` `.orange` `.gray` | `pinColor` in `PlacesMapView.swift` | Map pins. New score color uses `loved`, `fine`, `meh`. |
 | `.font(.system(size:))` | Map, search, spot detail, want-to-try, night recap, the share-card editor, and the share card | Fixed sizes that skipped the text styles. New text uses the five styles in section 2. The share card is an exported image and keeps fixed sizes on purpose. |
 
@@ -658,7 +658,7 @@ These exist in the code at `65ed768`. Do not treat them as precedent, and do not
 - **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.
 - **Highlight and `accent` are the same hue.** On the reveal, a starred stop's category icon and an ordinary one are both `accent`. The star is what marks the highlight. Do not invent a second hue to tell them apart.
-- **The share card is a separate palette.** `CardTheme` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
+- **The share card is a separate palette.** `CardInk` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
 - **Fields restyled by hand.** `SecureField` repeats `AppTextField`'s modifiers inline.
 - **The rank step has no exit.** No back or close once ranking starts, and swipe-to-dismiss is disabled for the whole add flow.
 - **The failed-upload banner uses system chrome.** `StopPhotoRetryBanner` fills with `.secondarySystemBackground`, tints text with `.secondary`, and uses `.borderedProminent` / `.bordered` buttons. New chrome uses `Theme` tokens and `PrimaryButton` or a pill instead.

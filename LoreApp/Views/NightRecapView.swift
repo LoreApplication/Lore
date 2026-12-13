@@ -198,10 +198,13 @@ struct NightRecapView: View {
     private var shareData: ShareCardData {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
-            score: model.eveningScores[eveningId],
+            // Hidden until night scores unlock, like the Nights tab's card: the band label instead.
+            score: model.nightScoresVisible ? model.eveningScores[eveningId] : nil,
             dateLabel: formatShareCardDate(ev?.date ?? ""),
-            venues: orderedStops.map { (name: $0.name, category: $0.category) },
-            photoURLs: sharePhotoURLs, photoStops: sharePhotoStops
+            venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: sharePhotoURLs, photoStops: sharePhotoStops,
+            bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
+            nightDate: ev?.date ?? ""
         )
     }
 

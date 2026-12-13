@@ -155,7 +155,8 @@ struct NightsView: View {
             guard let v = model.db.items[sid] else { return nil }
             return (sid, v)
         }
-        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category) }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
+                                  timeMinutes: $0.venue.timeMinutes) }
         Task {
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
@@ -168,7 +169,8 @@ struct NightsView: View {
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
-                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
+                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label },
+                nightDate: ev.date
             )
             preparingShare = false
             showShareCard = true

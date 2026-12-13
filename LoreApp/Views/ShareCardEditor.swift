@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import ImageIO
+import LoreCore
 
 /// Preview + customize + export the share card for a night.
 struct ShareCardEditor: View {
@@ -8,7 +9,6 @@ struct ShareCardEditor: View {
     let data: ShareCardData
     @Binding var isPresented: Bool
 
-    @State private var theme: CardTheme = .light
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
     /// "library:" key. The card only draws the picked ones.
     @State private var images: [String: UIImage] = [:]
@@ -32,6 +32,9 @@ struct ShareCardEditor: View {
     @State private var importing = false
     /// Why the last tap or import didn't do everything it was asked to.
     @State private var pickHint: String?
+    /// The card's background for each main photo it has had, keyed like `images`. Made once per
+    /// main photo (off the main thread), so the preview and the export never blur anything.
+    @State private var backdrops: [String: UIImage] = [:]
 
     private static let tileSize: CGFloat = 76
     /// Starts the `images` key of a library photo, so it can't collide with a night photo's URL.
@@ -47,14 +50,14 @@ struct ShareCardEditor: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    // Live preview. The card picks its own layout from the number of photos.
-                    ShareCardView(data: data, theme: theme, images: images,
-                                  picked: picks.ids)
+                    // Live preview. The card picks its own layout from the number of photos, and
+                    // its background from the main photo. One style (Night mode), so no theme picker.
+                    ShareCardView(data: data, images: images, picked: picks.ids, backdrop: backdrop)
                         .scaleEffect(0.82)
                         .frame(width: 360 * 0.82, height: 640 * 0.82)
                         .overlay {
                             if loadingPhotos && !data.photoURLs.isEmpty {
-                                ProgressView().tint(theme.accent)
+                                ProgressView().tint(Theme.accent)
                             }
                         }
                         .padding(.top, 8)
@@ -63,18 +66,6 @@ struct ShareCardEditor: View {
                     photoPicker
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20)
-
-                    // Theme picker
-                    VStack(alignment: .leading, spacing: 8) {
-                        FieldLabel(label: "Theme")
-                        // Side by side; stacked if the chips outgrow the row at large text.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) { themeChips }
-                            VStack(alignment: .leading, spacing: 8) { themeChips }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
 
                     if let status = status {
                         Text(status).font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -103,10 +94,13 @@ struct ShareCardEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                    // The accent, like Done on the app's other sheets.
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
             .task { await loadPhotos() }
+            // A new main photo (or its image arriving) makes its background once.
+            .task(id: backdropTaskID) { await makeBackdrop() }
             .onChange(of: libraryItems) { _, items in
                 guard !items.isEmpty else { return }
                 // Set before the task starts, so Share and Save are off from the moment of the pick,
@@ -119,26 +113,6 @@ struct ShareCardEditor: View {
         }
     }
 
-    private var themeChips: some View {
-        ForEach(CardTheme.allCases) { t in
-            chip(t.rawValue, on: theme == t) { theme = t }
-        }
-    }
-
-    /// A theme chip. Its word is Theme.caption, so it grows with the text size.
-    private func chip(_ label: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label)
-                .font(Theme.caption).fontWeight(.semibold)
-                .fixedSize()
-                .foregroundColor(on ? Theme.onAccent : Theme.text)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(on ? Theme.accent : Theme.surface)
-                .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
-                .clipShape(Capsule())
-        }
-    }
-
     // MARK: Photo picker
 
     /// Its words use Theme fonts, so they grow with the text size. (The card preview above stays
@@ -146,15 +120,19 @@ struct ShareCardEditor: View {
     private var photoPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
+                // At accessibility sizes "Photos" and "3 of 4" don't fit side by side, so the
+                // count goes under the label instead of pushing the picker past the screen.
+                if typeSize.isAccessibilitySize {
                     FieldLabel(label: "Photos")
-                    Spacer()
-                    Text("\(picks.count) of \(picks.cap)")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
-                        .monospacedDigit()
+                    pickCount
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        FieldLabel(label: "Photos")
+                        Spacer()
+                        pickCount
+                    }
                 }
-                Text("Pick up to \(picks.cap), one per frame. Use the arrows to change the order.")
+                photoHelp
                     .font(Theme.caption)
                     .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -177,31 +155,76 @@ struct ShareCardEditor: View {
         }
     }
 
+    /// "3 of 4": how many photos are on the card.
+    private var pickCount: some View {
+        Text("\(picks.count) of \(picks.cap)")
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
+            .monospacedDigit()
+    }
+
+    /// "Pick up to 4. The ★ main photo is the big one…", with the stars and "main" in the accent.
+    private var photoHelp: Text {
+        Text("Pick up to \(picks.cap). The ")
+            + Text(Image(systemName: "star.fill")).foregroundColor(Theme.accent)
+            + Text(" main").fontWeight(.semibold).foregroundColor(Theme.accent)
+            + Text(" photo is the big one, and the background takes its colors from it. Tap ")
+            + Text(Image(systemName: "star")).foregroundColor(Theme.accent)
+            + Text(" Main").fontWeight(.semibold).foregroundColor(Theme.accent)
+            + Text(" on another to swap it in. Use the arrows to change the order.")
+    }
+
     private func stripTitle(_ text: String) -> some View {
         Text(text)
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
     }
 
+    /// Space between the card's photo slots.
+    static let slotGap: CGFloat = 8
+
+    /// How many frames sit side by side. Each picked photo has two arrow buttons under it that
+    /// grow with the text size, so at accessibility sizes four across would be wider than the
+    /// screen and the whole picker ran off both edges. There they sit two across instead.
+    static func slotColumns(at size: DynamicTypeSize) -> Int {
+        size.isAccessibilitySize ? 2 : 4
+    }
+
+    /// The frame numbers (0-based) in each row, in collage order.
+    static func slotRows(cap: Int, at size: DynamicTypeSize) -> [[Int]] {
+        let columns = max(1, slotColumns(at: size))
+        return stride(from: 0, to: cap, by: columns).map { start in
+            Array(start..<min(start + columns, cap))
+        }
+    }
+
     /// The card's frames in collage order. The arrows move a photo one frame; x takes it off.
     private var cardSlots: some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(0..<picks.cap, id: \.self) { i in
-                if i < picks.ids.count {
-                    pickedSlot(picks.ids[i], at: i)
-                } else {
-                    emptySlot(i)
+        VStack(alignment: .leading, spacing: Self.slotGap) {
+            ForEach(Self.slotRows(cap: picks.cap, at: typeSize), id: \.self) { row in
+                HStack(alignment: .top, spacing: Self.slotGap) {
+                    ForEach(row, id: \.self) { i in
+                        if i < picks.ids.count {
+                            pickedSlot(picks.ids[i], at: i)
+                        } else {
+                            emptySlot(i)
+                        }
+                    }
                 }
+                // Take the height the slots need (photo, arrows, spacing) at any text size, so
+                // their bottoms are never cut by the container.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        // Take the height the slots need (photo, arrows, spacing) at any text size, so their
-        // bottoms are never cut by the container.
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
         .padding(.bottom, 4)
     }
 
+    /// Slot 1 is the main photo: a star badge, a ring and a "Main" band. Every other photo has a
+    /// "☆ Main" button that moves it to slot 1.
     private func pickedSlot(_ key: String, at i: Int) -> some View {
-        VStack(spacing: 4) {
+        let isMain = i == 0
+        return VStack(spacing: 4) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
@@ -211,9 +234,23 @@ struct ShareCardEditor: View {
                         Theme.border
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if isMain { mainBand }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    if isMain {
+                        RoundedRectangle(cornerRadius: 10).stroke(Theme.accent, lineWidth: 3)
+                    }
+                }
                 .overlay(alignment: .topLeading) {
-                    orderBadge(i + 1).padding(4)
+                    Group {
+                        if isMain { mainBadge } else { orderBadge(i + 1) }
+                    }
+                    .padding(4)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if !isMain { makeMainButton(key).padding(4) }
                 }
                 .overlay(alignment: .topTrailing) {
                     Button { unpick(key) } label: {
@@ -253,7 +290,7 @@ struct ShareCardEditor: View {
             // accessibility sizes the arrows are tall, so with nothing picked there's no row to
             // match and no space is held (it left an odd gap above "From this night").
             if reservesArrowRow {
-                Color.clear.frame(height: moveButtonSize)
+                Color.clear.frame(height: arrowSize)
             }
         }
         .frame(maxWidth: .infinity)
@@ -264,6 +301,16 @@ struct ShareCardEditor: View {
     /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
     @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The largest an arrow button gets: the 44 pt tap target. Its chevron is a fixed 12 pt, and
+    /// uncapped the circle reached about 70 pt at AX3 and 93 at AX5, so two under a photo were
+    /// wider than a slot even two across.
+    static let maxMoveButtonSize: CGFloat = 44
+
+    /// An arrow button's side: the scaled size, capped at `maxMoveButtonSize`.
+    static func arrowSize(scaled: CGFloat) -> CGFloat { min(scaled, maxMoveButtonSize) }
+
+    private var arrowSize: CGFloat { Self.arrowSize(scaled: moveButtonSize) }
 
     /// Whether an empty slot holds space for the arrows a picked photo has under it.
     private var reservesArrowRow: Bool {
@@ -284,7 +331,7 @@ struct ShareCardEditor: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(Theme.accent)
-                .frame(width: moveButtonSize, height: moveButtonSize)
+                .frame(width: arrowSize, height: arrowSize)
                 .background(Theme.accentWash)
                 .clipShape(Circle())
         }
@@ -292,6 +339,50 @@ struct ShareCardEditor: View {
         .opacity(enabled ? 1 : 0)
         .accessibilityHidden(!enabled)
         .accessibilityLabel(label)
+    }
+
+    /// The main photo's "Main" band. At large text sizes, where the word won't fit across the
+    /// photo, it's the star alone.
+    private var mainBand: some View {
+        ViewThatFits(in: .horizontal) {
+            Text("Main").fixedSize()
+            Image(systemName: "star.fill")
+        }
+        .font(Theme.caption).fontWeight(.bold)
+        .foregroundColor(Theme.onAccent)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 2)
+        .background(Theme.accent)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Main photo")
+    }
+
+    /// "☆ Main" on a photo that isn't the main one: makes it the main photo.
+    private func makeMainButton(_ key: String) -> some View {
+        Button { makeMain(key) } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 3) {
+                    Image(systemName: "star")
+                    Text("Main").fixedSize()
+                }
+                Image(systemName: "star")
+            }
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.accent)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(Capsule().fill(Theme.surface.opacity(0.92)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Make main photo")
+    }
+
+    /// The star that marks the main photo, where other photos show their number.
+    private var mainBadge: some View {
+        Image(systemName: "star.fill")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundColor(Theme.onAccent)
+            .frame(width: 20, height: 20)
+            .background(Circle().fill(Theme.accent))
     }
 
     private func orderBadge(_ n: Int) -> some View {
@@ -380,7 +471,8 @@ struct ShareCardEditor: View {
         let kind = key.hasPrefix(Self.libraryKeyPrefix) ? "Library photo" : "Night photo"
         let name: String = caption.map { "Photo from \($0)" } ?? kind
         let spokenName: String = broken ? "\(name), couldn't load" : name
-        let spokenState: String = position.map { "On the card, frame \($0 + 1)" } ?? "Not on the card"
+        let spokenState: String = position.map { $0 == 0 ? "On the card, main photo" : "On the card, frame \($0 + 1)" }
+            ?? "Not on the card"
         return Button { togglePick(key) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 ZStack {
@@ -405,7 +497,10 @@ struct ShareCardEditor: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if let position {
-                        orderBadge(position + 1).padding(4)
+                        Group {
+                            if position == 0 { mainBadge } else { orderBadge(position + 1) }
+                        }
+                        .padding(4)
                     }
                 }
                 // Dim what can't go on right now: the card is full, or the photo isn't loaded.
@@ -450,6 +545,36 @@ struct ShareCardEditor: View {
     private func movePick(from: Int, to: Int) {
         picks.move(from: from, to: to)
         picksTouched = true
+    }
+
+    private func makeMain(_ key: String) {
+        picks.makeMain(key)
+        picksTouched = true
+        pickHint = nil
+    }
+
+    // MARK: Background
+
+    /// The main photo's background, once it's made.
+    private var backdrop: UIImage? {
+        picks.main.flatMap { backdrops[$0] }
+    }
+
+    /// Changes when the main photo does, or when its image arrives.
+    private var backdropTaskID: String {
+        let key = picks.main ?? ""
+        return "\(key)|\(images[key] != nil)"
+    }
+
+    /// Makes the main photo's background off the main thread, once per photo.
+    @MainActor
+    private func makeBackdrop() async {
+        guard let key = picks.main, backdrops[key] == nil, let photo = images[key] else { return }
+        let input = SendableImage(image: photo)
+        let made = await Task.detached(priority: .userInitiated) {
+            SendableImage(image: input.image.flatMap(NightBackdrop.make(from:)))
+        }.value.image
+        if let made { backdrops[key] = made }
     }
 
     // MARK: Photos
@@ -524,13 +649,16 @@ struct ShareCardEditor: View {
 
     // MARK: Render
 
+    /// The card at 1080x1920. The main photo's background is made first if Share came before the
+    /// preview's had finished; the render itself blurs nothing.
     @MainActor
     private func renderCard() -> UIImage? {
-        let view = ShareCardView(data: data, theme: theme, images: images,
-                                 picked: picks.ids)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 3   // ~1080x1920
-        return renderer.uiImage
+        var background = backdrop
+        if background == nil, let key = picks.main, let photo = images[key] {
+            background = NightBackdrop.make(from: photo)
+            if let background { backdrops[key] = background }
+        }
+        return ShareCardView.render(data: data, images: images, picked: picks.ids, backdrop: background)
     }
 
     private func exportAndShare() {
@@ -558,6 +686,11 @@ struct ShareCardEditor: View {
     }
 }
 
+/// Carries an image into and out of a detached task. UIImage is immutable once made.
+private struct SendableImage: @unchecked Sendable {
+    let image: UIImage?
+}
+
 // MARK: - Downloaded photos
 
 /// Longest side, in pixels, kept for a downloaded night photo. It matches the size photos are
@@ -580,9 +713,9 @@ private func downsampledImage(_ data: Data, maxPixels: CGFloat) -> UIImage? {
 
 // MARK: - Card photo picks
 
-/// Which photos are on the share card, in collage order. A plain value with no UI so the rules can
-/// be tested on their own: at most `cap` photos (each layout has four torn frames), no photo twice,
-/// and the card shows them in the order of `ids`.
+/// Which photos are on the share card, in order. A plain value with no UI so the rules can be tested
+/// on their own: at most `cap` photos, no photo twice, the first is the main photo, and the card
+/// shows them in the order of `ids`.
 struct CardPicks: Equatable {
     let cap: Int
     private(set) var ids: [String] = []
@@ -599,6 +732,17 @@ struct CardPicks: Equatable {
 
     /// Where `id` sits on the card (0 is the first frame), or nil if it isn't picked.
     func position(of id: String) -> Int? { ids.firstIndex(of: id) }
+
+    /// The main photo: slot 1. The card draws it as the big polaroid and takes its background
+    /// from it.
+    var main: String? { ids.first }
+
+    /// Moves `id` to slot 1, making it the main photo. The others keep their order behind it.
+    /// Nothing happens if it isn't on the card.
+    mutating func makeMain(_ id: String) {
+        guard let i = ids.firstIndex(of: id) else { return }
+        move(from: i, to: 0)
+    }
 
     /// Puts `id` in the next free frame. False if it's already on the card or the card is full.
     @discardableResult

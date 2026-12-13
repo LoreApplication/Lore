@@ -643,9 +643,10 @@ struct FeedPostCard: View {
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category) },
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: urls, photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? ""
         )
     }
 }
@@ -955,14 +956,10 @@ struct ItineraryLine: View {
     }
 }
 
-/// Short "9:00 PM" label from minutes-since-midnight.
+/// Short "9 PM" / "9:15 PM" label from minutes-since-midnight. The share card's route uses the
+/// same rule (`clockLabel` in LoreCore).
 func shortTime(_ minutes: Int) -> String {
-    let h24 = (minutes / 60) % 24
-    let m = minutes % 60
-    let ampm = h24 < 12 ? "AM" : "PM"
-    var h12 = h24 % 12
-    if h12 == 0 { h12 = 12 }
-    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
+    clockLabel(minutes)
 }
 
 // MARK: - Suggested to follow

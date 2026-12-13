@@ -79,6 +79,19 @@ final class ShareCardPhotoSafeAreaTests: XCTestCase {
             }
         }
     }
+
+    /// A photo right of the main one starts where the main one ends: its caption is at its left
+    /// edge, and the main photo is drawn on top (the first fix hid "D" of "Dante").
+    func testMainPhotoNeverCoversARightHandCaption() {
+        for layout in CardLayout.allCases {
+            let specs = ShareCardView.specs(layout)
+            guard let main = specs.main else { continue }
+            let mainRight = main.x + main.photoWidth + 40
+            for spec in specs.others where spec.x > main.x {
+                XCTAssertGreaterThanOrEqual(spec.x, mainRight, "\(layout): photo at x \(spec.x) is under the main photo")
+            }
+        }
+    }
 }
 
 /// The card's layout pieces measured as drawn.

@@ -195,3 +195,11 @@ Then also paste the same images in #design (C0CQ86CDH35) in the thread 179710797
   - Tap your profile photo to view or change it: building on #191 (agent).
 - Audit revised against Strava/Partiful/Beli/Letterboxd/BeReal (audit/AUDIT.md §6, new app-map.png). Old app-map image in Slack is outdated.
 - Outdated subway images posted in #design (group share card earlier version, night map, overview sheet). Correction posted in the thread.
+
+## Update 01:06Z Dec 13
+- #205 simplified (head 7c4da47 + 2723206, a harness capitalization fix). CI via #209: 547/820 green. Current sheets: shots/sheet-pr205-simple-1/-2.png. OUTDATED: sheet-pr205-1/-2.
+- Share card v2 (bigger photos): Noah approved, being built into #185 (agent). Profile mockups round 2 in progress: night card is always the highlight, people section automatic and embarrassment-safe, badges stay (two lighter variants for Ben).
+- Tonight/discover: Noah wants suggestions, not plans. Launch = "Try this night" (••• → send the route to the group chat). The "Ideas for tonight" card comes later, switched on per area once there's enough data. The mockups in mockups/tonight/ are the bigger version and need a redo.
+- Cover photo: migration PR #210 (Ben to apply); the app branch claude/cover-photo is in progress.
+- Rank night only: draft in progress (agent). Tap avatar: in progress on #191 (agent).
+- Ben: no reply yet to the cuts or badges DMs.

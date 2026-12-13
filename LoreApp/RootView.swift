@@ -1138,6 +1138,7 @@ struct TabBarView: View {
                     .clipShape(Circle())
             }
             .accessibilityLabel("Log a night")
+            .accessibilityIdentifier("tab.add")
             .padding(6)
             .background(Theme.surface)
             .clipShape(Circle())
@@ -1167,6 +1168,8 @@ struct TabBarView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
         }
+        // Simulator tests find the tabs by these (LoreAppUITests).
+        .accessibilityIdentifier("tab.\(t.rawValue)")
     }
 }
 

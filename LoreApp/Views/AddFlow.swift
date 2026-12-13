@@ -462,6 +462,7 @@ struct StopSearchField: View {
                 ZStack(alignment: .trailing) {
                     TextField("Search a place", text: $name, prompt: Text(""))
                         .focused($searchFocused)
+                        .accessibilityIdentifier("log.stopSearch")
                         .modifier(WrappingPlaceholder(text: "Search a place", isShown: name.isEmpty) {
                             searchFocused = true
                         })
@@ -491,6 +492,7 @@ struct StopSearchField: View {
                             .frame(width: 46, height: 46).background(Theme.accent).cornerRadius(Theme.radiusMD)
                     }
                     .accessibilityLabel("Add \(name) as a stop")
+                    .accessibilityIdentifier("log.addStop")
                 }
             }
 

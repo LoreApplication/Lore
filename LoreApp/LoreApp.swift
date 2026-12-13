@@ -13,6 +13,11 @@ struct LoreApp: App {
     init() {
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
+        #if DEBUG
+        // Simulator tests: `-LoreFakeServer <scenario>` swaps Supabase for an in-memory fake
+        // before anything reads the session. Does nothing without that launch argument.
+        FakeServer.activateFromLaunchArguments()
+        #endif
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         #if DEBUG
         // Screenshot runs stay off the network.

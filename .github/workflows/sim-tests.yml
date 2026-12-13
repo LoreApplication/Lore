@@ -1,0 +1,360 @@
+# Simulator "real user" tests: LoreAppUITests drives the app like a person would, against the
+# in-memory fake server (Debug launch argument -LoreFakeServer <scenario>). Nothing here can reach
+# live Supabase: the fake answers every request on the phone, and FakeServerTests (in the normal
+# build-and-test job) fails if fake mode could reach the live base URL. See docs/sim-testing.md.
+#
+# - Pull requests into main: the smoke set (2 journeys) on iPhone 15, light, default text.
+#   Label a PR `sim-full` to also run the whole nightly matrix on it.
+# - Nightly (08:17 UTC = 3:17 AM ET) and workflow_dispatch: the full persona set on
+#   3 devices x 2 appearances x 2 text sizes = 12 cells, plus 3 chaos seeds x 10 minutes.
+#   One build is shared by every cell (test-without-building); each cell also runs its journeys
+#   on 2 parallel simulator clones (-parallel-testing-enabled).
+#
+# Results go to git (artifact downloads are blocked in some review sandboxes): steps.log for every
+# test, everything (failure screenshot, step log, app errors, hangs) for failing tests, and the
+# key-step screenshots of the reference cells (smoke, iPhone 15 light default, chaos). Fetch with
+#   git fetch origin refs/heads/sim-results/<run_id>-<attempt>:refs/remotes/origin/sim-results/<run_id>-<attempt>
+#
+# Runner minutes (macOS; free on this public repo, but macOS jobs share a 5-job concurrency limit
+# with PR CI, hence max-parallel 4 and the overnight schedule):
+#   PR smoke:  about 12 min (build ~5, 2 journeys on 2 clones ~5, setup ~2).
+#   Nightly:   build ~8 + 12 cells x ~12 + 3 chaos x ~16, about 200 min.
+#   Hard cap from the timeouts: 40 + 12 x 30 + 3 x 25 = 475 min (plus ~2 min of Linux to publish).
+
+name: Sim tests
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, synchronize, reopened, labeled ]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch:
+    inputs:
+      chaos_minutes:
+        description: 'Minutes per chaos seed'
+        default: '10'
+        required: false
+
+concurrency:
+  group: sim-tests-${{ github.event_name }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- PRs: smoke set
+  smoke:
+    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'sim-full')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      LORE_CELL: smoke-iphone15-light-default
+      LORE_APPEARANCE: light
+      LORE_TEXT_SIZE: default
+      WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | awk 'NR==1 { print $2 }')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: DerivedData
+          key: ${{ runner.os }}-sim-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('LoreApp.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ${{ runner.os }}-sim-xcode-${{ steps.xcode.outputs.version }}-
+
+      - name: Simulator (iPhone 15)
+        id: sim
+        run: echo "udid=$(scripts/sim-tests.sh device 'iPhone 15')" >> "$GITHUB_OUTPUT"
+
+      - name: Build for testing
+        run: scripts/sim-tests.sh build "${{ steps.sim.outputs.udid }}"
+
+      - name: Smoke journeys
+        env:
+          LORE_SIM_OUT: ${{ github.workspace }}/SimResults
+        run: |
+          scripts/sim-tests.sh test "${{ steps.sim.outputs.udid }}" \
+            -only-testing:LoreAppUITests/NewUserFirstNightTests \
+            -only-testing:LoreAppUITests/PowerUserTests 2>&1 | tee sim.log
+
+      - name: Summary
+        if: always()
+        run: |
+          scripts/sim-tests.sh summarize sim.log "$LORE_CELL" SimResults | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-results-${{ env.LORE_CELL }}
+          path: |
+            SimResults
+            !SimResults/**/*.xcresult
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- Nightly: one shared build
+  build:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'sim-full')
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        id: xcode
+        run: echo "version=$(xcodebuild -version | awk 'NR==1 { print $2 }')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache DerivedData
+        uses: actions/cache@v4
+        with:
+          path: DerivedData
+          key: ${{ runner.os }}-sim-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('LoreApp.xcodeproj/project.pbxproj') }}
+          restore-keys: |
+            ${{ runner.os }}-sim-xcode-${{ steps.xcode.outputs.version }}-
+
+      - name: Simulator
+        id: sim
+        run: echo "udid=$(scripts/sim-tests.sh device 'iPhone 15')" >> "$GITHUB_OUTPUT"
+
+      - name: Build for testing
+        run: scripts/sim-tests.sh build "${{ steps.sim.outputs.udid }}"
+
+      - name: Pack the built app and tests
+        run: tar -czf sim-build.tgz -C DerivedData/Build Products
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-build
+          path: sim-build.tgz
+          retention-days: 1
+
+  # ---------------------------------------------------------------- Nightly: persona matrix
+  personas:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        device:
+          - { name: 'iPhone SE (3rd generation)', short: se3 }
+          - { name: 'iPhone 15', short: iphone15 }
+          - { name: 'iPhone 15 Pro Max', short: iphone15promax }
+        appearance: [ light, dark ]
+        text: [ default, ax-xl ]
+    env:
+      LORE_CELL: ${{ matrix.device.short }}-${{ matrix.appearance }}-${{ matrix.text }}
+      LORE_APPEARANCE: ${{ matrix.appearance }}
+      LORE_TEXT_SIZE: ${{ matrix.text }}
+      WORKERS: '2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sim-build
+
+      - name: Unpack the build
+        run: |
+          mkdir -p DerivedData/Build
+          tar -xzf sim-build.tgz -C DerivedData/Build
+          ls DerivedData/Build/Products
+
+      - name: Simulator (${{ matrix.device.name }})
+        id: sim
+        run: echo "udid=$(scripts/sim-tests.sh device '${{ matrix.device.name }}')" >> "$GITHUB_OUTPUT"
+
+      - name: Persona journeys
+        env:
+          LORE_SIM_OUT: ${{ github.workspace }}/SimResults
+        run: |
+          export XCTESTRUN="$(ls DerivedData/Build/Products/*.xctestrun | head -1)"
+          scripts/sim-tests.sh test "${{ steps.sim.outputs.udid }}" \
+            -skip-testing:LoreAppUITests/ChaosTests 2>&1 | tee sim.log
+
+      - name: Summary
+        if: always()
+        run: |
+          scripts/sim-tests.sh summarize sim.log "$LORE_CELL" SimResults | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-results-${{ env.LORE_CELL }}
+          path: |
+            SimResults
+            !SimResults/**/*.xcresult
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- Nightly: chaos
+  chaos:
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        seed: [ 101, 202, 303 ]
+    env:
+      LORE_CELL: chaos-${{ matrix.seed }}
+      LORE_CHAOS_SEED: ${{ matrix.seed }}
+      LORE_CHAOS_MINUTES: ${{ github.event.inputs.chaos_minutes || '10' }}
+      WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sim-build
+
+      - name: Unpack the build
+        run: |
+          mkdir -p DerivedData/Build
+          tar -xzf sim-build.tgz -C DerivedData/Build
+
+      - name: Simulator
+        id: sim
+        run: echo "udid=$(scripts/sim-tests.sh device 'iPhone 15')" >> "$GITHUB_OUTPUT"
+
+      - name: Chaos walk (seed ${{ matrix.seed }})
+        env:
+          LORE_SIM_OUT: ${{ github.workspace }}/SimResults
+        run: |
+          export XCTESTRUN="$(ls DerivedData/Build/Products/*.xctestrun | head -1)"
+          scripts/sim-tests.sh test "${{ steps.sim.outputs.udid }}" \
+            -only-testing:LoreAppUITests/ChaosTests 2>&1 | tee sim.log
+
+      - name: Summary
+        if: always()
+        run: |
+          scripts/sim-tests.sh summarize sim.log "$LORE_CELL" SimResults | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-results-${{ env.LORE_CELL }}
+          path: |
+            SimResults
+            !SimResults/**/*.xcresult
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- Results to git
+  # Its own small job, so only this job's token can write, and only a new sim-results/ branch.
+  publish:
+    needs: [ smoke, personas, chaos ]
+    if: always() && (needs.smoke.result != 'skipped' || needs.personas.result != 'skipped' || needs.chaos.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: Download results
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: sim-results-*
+          path: ${{ runner.temp }}/results
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Pick what to keep
+        id: pick
+        env:
+          RESULTS: ${{ runner.temp }}/results
+          OUT: ${{ runner.temp }}/publish
+        run: |
+          python3 - <<'PY'
+          import os, shutil, pathlib
+          results = pathlib.Path(os.environ["RESULTS"])
+          out = pathlib.Path(os.environ["OUT"])
+          out.mkdir(parents=True, exist_ok=True)
+          # Key-step screenshots are kept for these cells only; failures keep everything everywhere.
+          shot_cells = {"smoke-iphone15-light-default", "iphone15-light-default"}
+          summary, failures = [], []
+          for artifact in sorted(results.glob("sim-results-*")):
+              for cell in sorted(p for p in artifact.iterdir() if p.is_dir()):
+                  dest = out / cell.name
+                  dest.mkdir(parents=True, exist_ok=True)
+                  s = cell / "summary.txt"
+                  if s.exists():
+                      shutil.copy(s, dest / "summary.txt")
+                      summary.append(f"### {cell.name}\n```\n{s.read_text()}```")
+                  for f in cell.glob("*.txt"):
+                      shutil.copy(f, dest / f.name)
+                  for test in sorted(p for p in cell.iterdir() if p.is_dir() and not p.name.endswith(".xcresult")):
+                      failed = (test / "FAILED").exists()
+                      keep_shots = failed or cell.name in shot_cells or cell.name.startswith("chaos-")
+                      tdest = dest / test.name
+                      tdest.mkdir(parents=True, exist_ok=True)
+                      for f in test.iterdir():
+                          if f.is_dir():
+                              if f.name == "shots" and keep_shots:
+                                  shutil.copytree(f, tdest / "shots", dirs_exist_ok=True)
+                          elif failed or f.suffix in (".log", ".jsonl") or f.name == "FAILED":
+                              shutil.copy(f, tdest / f.name)
+                      if failed:
+                          failures.append(f"{cell.name}/{test.name}")
+          text = "# Simulator test results\n\n"
+          text += ("## Failing\n" + "\n".join(f"- `{f}`" for f in failures) + "\n\n") if failures else "All tests passed.\n\n"
+          text += "\n\n".join(summary) + "\n"
+          (out / "SUMMARY.md").write_text(text)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as gh:
+              gh.write(f"failures={len(failures)}\n")
+              gh.write(f"files={sum(1 for _ in out.rglob('*') if _.is_file())}\n")
+          print(text)
+          PY
+
+      - name: Commit to sim-results/<run_id>-<attempt>
+        if: steps.pick.outputs.files != '0'
+        env:
+          BRANCH: sim-results/${{ github.run_id }}-${{ github.run_attempt }}
+          OUT: ${{ runner.temp }}/publish
+        run: |
+          set -euo pipefail
+          git checkout --orphan "$BRANCH"
+          git rm -rfq .
+          git clean -fdxq
+          cp -R "$OUT"/. .
+          git add -A
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Sim test results, run ${{ github.run_id }} (${{ github.event_name }}) of ${{ github.event.pull_request.head.sha || github.sha }}"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "### Results: \`git fetch origin $BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+          cat SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Nightly only: one open issue, commented on by each later failing night.
+      - name: Issue on a failing night
+        if: github.event_name == 'schedule' && steps.pick.outputs.failures != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: sim-results/${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          TITLE="Nightly simulator tests failing"
+          BODY="Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          Results: \`git fetch origin refs/heads/$BRANCH\` (SUMMARY.md, failure.jpg and steps.log per failing test)."
+          NUMBER=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$NUMBER" ]; then
+            gh api "repos/$REPO/issues/$NUMBER/comments" -f body="$BODY" > /dev/null
+          else
+            gh api "repos/$REPO/issues" -f title="$TITLE" -f body="$BODY" > /dev/null
+          fi

@@ -207,6 +207,7 @@ struct TriageCardView: View {
                         .cornerRadius(Theme.radiusMD)
                         .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(info.color, lineWidth: 1))
                     }
+                    .accessibilityIdentifier("rank.bucket.\(b.rawValue)")
                 }
             }
 
@@ -337,6 +338,7 @@ struct ChoiceCardView: View {
         Button(action: action) {
             if compact { compactBody } else { fullBody }
         }
+        .accessibilityIdentifier(isNew ? "rank.compare.new" : "rank.compare.other")
     }
 
     private var compactBody: some View {
@@ -615,6 +617,7 @@ struct RevealStepView: View {
             .scaleEffect(popped || reduceMotion ? 1 : 0.85)
             .opacity(popped || reduceMotion ? 1 : 0)
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("reveal.rank")
 
             // First night ever, and every night until scores unlock (design/v3 First5Reveal).
             if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
@@ -632,6 +635,7 @@ struct RevealStepView: View {
                 Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                     .padding(.vertical, 10).frame(maxWidth: .infinity)
             }
+            .accessibilityIdentifier("reveal.done")
         }
     }
 

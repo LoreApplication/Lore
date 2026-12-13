@@ -1,0 +1,360 @@
+import XCTest
+
+// Persona journeys: real people using Lore end to end on the fake server. One class each, so
+// `-parallel-testing-enabled` spreads them over simulator clones. Every journey checks what the
+// person would see and saves screenshots at the key steps (SimTestCase).
+//
+// Names, titles and invite codes come from LoreApp/FakeServerSeed.swift.
+enum Seed {
+    static let headline = "Dumplings, then dancing"
+    static let topNight = "Best night of the year"
+    static let inviteCode = "LOREFAKE"
+    static let password = "lorefake1"
+}
+
+extension SimTestCase {
+    /// Waits for the feed's top night, which means sign-in, follows and the feed all loaded.
+    func waitForFeed(timeout: TimeInterval = 40) {
+        wait(app.staticTexts[Seed.headline], "the feed's top night (\(Seed.headline))", timeout: timeout)
+    }
+
+    func openNewNight() {
+        tap(element("tab.add"), "+ Log a night")
+        wait(app.staticTexts["New night out"], "New night out")
+    }
+
+    /// Picks `count` photos for the `index`th stop with the system photo picker (no library
+    /// permission needed: Lore uses the out-of-process picker).
+    func addPhotos(toStop index: Int, count: Int) {
+        let tiles = app.buttons.matching(NSPredicate(format: "label == %@", "Add"))
+        wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
+        tap(tiles.element(boundBy: index), "photos for stop \(index + 1)")
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo"))
+        if !photos.firstMatch.waitForExistence(timeout: 20) {
+            handleSystemAlerts()
+            wait(photos.firstMatch, "a photo in the picker", timeout: 15)
+        }
+        for i in 0..<count {
+            let photo = photos.element(boundBy: i)
+            guard photo.exists else { break }
+            photo.tap()
+            log("picked photo \(i + 1)")
+        }
+        shot("photo-picker")
+        for label in ["Add", "Done"] {
+            let confirm = app.navigationBars.buttons[label]
+            if confirm.exists && confirm.isHittable {
+                confirm.tap()
+                log("tap picker \(label)")
+                break
+            }
+        }
+        // Back on the form once the picker has gone and the photos loaded.
+        let removeButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove photo")).firstMatch
+        wait(removeButton, "a picked photo on the stop", timeout: 30)
+    }
+
+    /// Taps a switch on its right edge, where the knob is (the middle of a SwiftUI toggle row is
+    /// its label, which doesn't toggle).
+    func flip(_ toggle: XCUIElement) {
+        reveal(toggle)
+        let before = toggle.value as? String
+        let inner = toggle.switches.firstMatch
+        if inner.exists && inner.isHittable {
+            inner.tap()
+        } else {
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        log("flip \(toggle.label) from \(before ?? "?")")
+        let deadline = Date().addingTimeInterval(10)
+        while (toggle.value as? String) == before && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
+    }
+
+    /// Buttons on screen with no VoiceOver label at all (no label and no identifier VoiceOver
+    /// could read), as "type @ frame".
+    func unlabeledButtons() -> [String] {
+        guard let root = try? app.snapshot() else { return [] }
+        let screen = app.frame
+        var out: [String] = []
+        let kinds: [XCUIElement.ElementType] = [.button, .switch, .link]
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .keyboard { return }
+            if kinds.contains(node.elementType), node.label.trimmingCharacters(in: .whitespaces).isEmpty,
+               node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame) {
+                out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))")
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return out
+    }
+}
+
+// MARK: - 1. A new user's first night
+
+final class NewUserFirstNightTests: SimTestCase {
+    /// Sign up with a friend's invite, skip ahead from the intro, log a night with two stops,
+    /// rank it, see it land at #1, and find it on Profile → Nights.
+    func testNewUserSignsUpLogsRanksAndSeesTheReveal() {
+        launch("new")
+        tap(buttonStarting("Don't have an account"), "Sign up instead")
+        type("casey@fake.lore", into: field("you@email.com"))
+        type(Seed.inviteCode, into: field("From a friend"))
+        type("casey", into: field("yourname"))
+        type(Seed.password, into: field("Password"))
+        dismissKeyboard()
+        shot("sign-up-filled")
+        tap(button("Sign up"))
+
+        let logLastNight = button("Log last night →")
+        wait(logLastNight, "the first-run intro", timeout: 40)
+        shot("onboarding")
+        tap(logLastNight)
+
+        wait(app.staticTexts["New night out"], "New night out")
+        type("First night out", into: field("e.g. Tacos and a long walk"))
+        dismissKeyboard()
+        addStop("Taco Spot")
+        addStop("Corner Bar")
+        shot("first-night-filled")
+
+        let rank = rankAndReveal()
+        XCTAssertTrue(rank.contains("#1"), "A first night is #1, got \"\(rank)\"")
+        shot("reveal")
+
+        tap(button("reveal.done"), "Done")
+        wait(app.staticTexts["Who was there?"], "Who was there?")
+        // Maya's invite made the new account follow her, so she is offered as a quick pick.
+        XCTAssertTrue(exists(button("Maya Chen"), within: 10), "The inviter shows up to tag")
+        tap(button("Skip"))
+
+        wait(app.staticTexts["First night out"], "the new night on Profile → Nights")
+        shot("nights-after-first-night")
+    }
+}
+
+// MARK: - 2. A power user with 60 nights
+
+final class PowerUserTests: SimTestCase {
+    /// Browses a long feed and likes a night, checks Profile counts 60 nights, edits the #1
+    /// night's name and re-ranks it, and sees the new name in the list.
+    func testPowerUserBrowsesEditsAndReranks() {
+        launch("power")
+        waitForFeed()
+        shot("feed")
+        tap(button("Like night"), "Like on the top night")
+        wait(button("Unlike night"), "the like to stick")
+        XCTAssertFalse(text(containing: "Couldn't save your like").exists)
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        log("scrolled the feed")
+        shot("feed-scrolled")
+
+        goToTab("profile")
+        let nightsTile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Nights logged")).firstMatch
+        wait(nightsTile, "the Nights logged tile")
+        XCTAssertTrue(nightsTile.label.contains("60"), "Profile should count 60 nights, says \"\(nightsTile.label)\"")
+        shot("profile")
+        tap(nightsTile, "Nights logged")
+        wait(app.staticTexts[Seed.topNight], "the #1 night in the list")
+        shot("nights-list")
+
+        tap(button("Edit night"), "Edit night on the #1 night")
+        let title = field("e.g. Tacos and a long walk")
+        type("Best night, edited", into: title, clearing: true)
+        dismissKeyboard()
+        let rerank = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Re-rank night")).firstMatch
+        tap(rerank, "Re-rank night")
+        wait(button("rank.bucket.loved"), "the re-rank's gut take")
+        shot("rerank")
+        let save = button("Save changes")
+        rankUntil({ !button("rank.bucket.loved").exists && !button("rank.compare.new").exists && save.exists })
+        tap(save)
+        wait(app.staticTexts["Best night, edited"], "the edited name in the list")
+        XCTAssertFalse(app.staticTexts[Seed.topNight].exists, "The old name is gone")
+        shot("nights-after-edit")
+    }
+}
+
+// MARK: - 3. Four stops, photos, a friend and a name that isn't on Lore
+
+final class MultiStopNightTests: SimTestCase {
+    func testFourStopNightWithPhotosAndTags() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        type("Four stop Friday", into: field("e.g. Tacos and a long walk"))
+        dismissKeyboard()
+        for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
+        shot("four-stops")
+        addPhotos(toStop: 0, count: 2)
+        addPhotos(toStop: 1, count: 1)
+        shot("photos-added")
+
+        _ = rankAndReveal()
+        shot("reveal")
+        tap(button("reveal.done"), "Done")
+        wait(app.staticTexts["Who was there?"], "Who was there?")
+        tap(button("Maya Chen"), "tag Maya")
+        type("Grandma Rose", into: field("A name or nickname"))
+        dismissKeyboard()
+        shot("who-was-there")
+        tap(button("Save"))
+
+        wait(app.staticTexts["Four stop Friday"], "the night on Profile → Nights")
+        wait(text(containing: "Grandma Rose"), "the typed name on the night")
+        wait(text(containing: "maya"), "Maya's tag on the night")
+        XCTAssertFalse(text(containing: "didn't save").exists, "Nothing failed to save")
+        shot("night-with-tags")
+    }
+}
+
+// MARK: - 4. A private account
+
+final class PrivateAccountTests: SimTestCase {
+    func testPrivateAccountHandlesRequestsAndSwitchesPublic() {
+        launch("private")
+        goToTab("profile")
+        let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Private account")).firstMatch
+        reveal(toggle)
+        XCTAssertEqual(toggle.value as? String, "1", "The account starts private")
+        shot("private-on")
+
+        let requests = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Follow requests")).firstMatch
+        tap(requests, "Follow requests")
+        wait(text(containing: "Omar Farouk"), "Omar's request")
+        let accept = app.buttons.matching(NSPredicate(format: "label == %@", "Accept"))
+        XCTAssertEqual(accept.count, 2, "Two people are waiting")
+        shot("requests")
+        tap(accept.firstMatch, "Accept")
+        let deadline = Date().addingTimeInterval(15)
+        while accept.count > 1 && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertEqual(accept.count, 1, "One request left after accepting")
+        shot("request-accepted")
+        tap(button("Done"))
+
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "0", "Switched to public")
+        XCTAssertFalse(text(containing: "Couldn't change").exists)
+        shot("private-off")
+        flip(toggle)
+        XCTAssertEqual(toggle.value as? String, "1", "Private again")
+        shot("private-again")
+    }
+}
+
+// MARK: - 5. Offline mid-log, then back online
+
+final class OfflineMidLogTests: SimTestCase {
+    func testNightLoggedOfflineIsKeptAndTheAppRecovers() {
+        launch("regular")
+        waitForFeed()
+        openNewNight()
+        type("Offline night", into: field("e.g. Tacos and a long walk"))
+        dismissKeyboard()
+        addStop("Wine Bar")
+        setOffline(true)
+        addStop("Slice Shop")
+        shot("logging-offline")
+
+        _ = rankAndReveal()
+        tap(button("reveal.done"), "Done")
+        wait(app.staticTexts["Who was there?"], "Who was there?")
+        tap(button("Skip"))
+
+        wait(text(containing: "didn't save to the server"), "the didn't-save banner", timeout: 40)
+        XCTAssertTrue(text(containing: "No connection").exists, "The banner says why")
+        XCTAssertTrue(app.staticTexts["Offline night"].exists, "The night is kept on the phone")
+        shot("offline-banner")
+
+        setOffline(false)
+        tap(button("Dismiss"), "dismiss the banner")
+        goToTab("feed")
+        waitForFeed()
+        tap(button("Like night"), "Like, back online")
+        wait(button("Unlike night"), "the like to stick")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(text(containing: "Couldn't save your like").exists, "Back online, writes work")
+        shot("back-online")
+    }
+}
+
+// MARK: - 6. Every permission denied
+
+final class PermissionsDeniedTests: SimTestCase {
+    /// Location (at launch) and contacts (Find Friends) are denied. The app still loads the feed,
+    /// says contacts are off, and logs a night with photos (the picker needs no library access).
+    func testAppWorksWithLocationContactsAndPhotosDenied() {
+        allowsPermissions = false
+        launch("regular")
+        waitForFeed()
+        shot("feed-location-denied")
+
+        let findFriends = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Find Friends")).firstMatch
+        tap(findFriends, "Find Friends")
+        tap(button("Sync contacts"))
+        wait(text(containing: "Contact access is off"), "the contacts-off message", timeout: 30)
+        shot("contacts-denied")
+        tap(button("Done"))
+
+        openNewNight()
+        type("Denied night", into: field("e.g. Tacos and a long walk"))
+        dismissKeyboard()
+        addStop("Taco Spot")
+        addPhotos(toStop: 0, count: 1)
+        _ = rankAndReveal()
+        tap(button("reveal.done"), "Done")
+        wait(app.staticTexts["Who was there?"], "Who was there?")
+        tap(button("Skip"))
+        wait(app.staticTexts["Denied night"], "the night on Profile → Nights")
+        XCTAssertFalse(text(containing: "didn't save").exists)
+        shot("logged-with-permissions-denied")
+    }
+}
+
+// MARK: - 7. Largest text, VoiceOver labels
+
+final class LargestTextAccessibilityTests: SimTestCase {
+    func testLargestTextKeyControlsAreLabelledAndReachable() {
+        launch("regular", textSize: "ax-xxxl")
+        waitForFeed(timeout: 60)
+        var report: [String] = []
+
+        for id in ["tab.feed", "tab.add", "tab.profile"] {
+            let tab = wait(element(id), id)
+            XCTAssertFalse(tab.label.isEmpty, "\(id) has a VoiceOver label")
+            XCTAssertTrue(tab.isHittable, "\(id) can be tapped at the largest size")
+        }
+        reveal(button("Like night"))
+        XCTAssertTrue(button("Comments").exists, "Comments has a label")
+        shot("feed-largest")
+        report += unlabeledButtons().map { "feed: \($0)" }
+
+        goToTab("profile")
+        wait(button("Settings"), "Settings")
+        wait(button("Edit profile"), "Edit profile")
+        shot("profile-largest")
+        report += unlabeledButtons().map { "profile: \($0)" }
+
+        openNewNight()
+        XCTAssertTrue(button("Close").exists, "New night out's X is labelled Close")
+        XCTAssertTrue(button("When").exists, "The date pill reads as When")
+        let search = field("log.stopSearch")
+        XCTAssertEqual(search.label, "Search a place")
+        addStop("Taco Spot")
+        reveal(button("Rank this night →"))
+        shot("log-largest")
+        report += unlabeledButtons().map { "log: \($0)" }
+
+        _ = rankAndReveal()
+        reveal(button("reveal.done"))
+        shot("reveal-largest")
+        report += unlabeledButtons().map { "reveal: \($0)" }
+        tap(button("reveal.done"), "Done")
+        tap(button("Skip"))
+
+        let file = Self.resultsRoot.appendingPathComponent(Self.cell)
+            .appendingPathComponent("unlabeled-buttons.txt")
+        try? report.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertTrue(report.isEmpty, "Buttons VoiceOver can't name:\n" + report.joined(separator: "\n"))
+    }
+}

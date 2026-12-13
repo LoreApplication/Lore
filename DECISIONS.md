@@ -71,3 +71,6 @@ Build order (nothing merges without Ben):
 6. One morning prompt; permissions in context; "logged a night" digest.
 
 - 7:58 PM: badges are NOT cut (they matter to Ben). Keep them, reshaped: a compact earned row or stamps on the night card. Decide with Ben.
+
+## Ben's picks (Dec 13, 5:57 PM, via Build)
+Identity: yes, all in. Cuts: yes, except some (he'll tell Noah which). Stops stay ranked (#213 = No) → capped to 4 taps per stop and made fun. No suggested gut take. One weekly streak, on the reveal only. One morning prompt a day: yes. Profile direction: yes. Badges: B2. Card v2 + cover: yes. Overlapping nights: yes, linking automatically + one-tap Leave + a privacy setting. Try this night: yes, straight to the share sheet. Rating names: Great night / Good night / Meh; rank shown big. Feed: never more than 2 in a row. pg_cron: yes. Launch: keep all the features. Merge OK: #187 #179 #184 #183 #200 after fresh runs. DB: Code Bot applies #189 #197 #210 now, #201 #204 after (asked to hold those two for the tweaks). #201: keep 1 mutual, update the docs promise. Ben's side owns the invite-code profanity filter and onboarding imports.

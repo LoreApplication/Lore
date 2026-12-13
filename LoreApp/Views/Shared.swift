@@ -177,10 +177,11 @@ struct AppTextField: View {
     /// What VoiceOver calls the field (and what a screenshot page can caption it with).
     /// Defaults to the placeholder.
     var label: String? = nil
-    /// Keyboard, capitals, autocorrect and Return key for a `singleLine` field. Set them here, not
-    /// with `.keyboardType` / `.textInputAutocapitalization` / `.autocorrectionDisabled` /
-    /// `.submitLabel` on the field: at accessibility sizes a `singleLine` field is a UIKit text
-    /// view, which those SwiftUI modifiers don't reach. Nil leaves the caller's own modifiers.
+    /// Keyboard, capitals, autocorrect, Return key and content type for a `singleLine` field. Set
+    /// them here, not with `.keyboardType` / `.textInputAutocapitalization` /
+    /// `.autocorrectionDisabled` / `.submitLabel` / `.textContentType` on the field: at
+    /// accessibility sizes a `singleLine` field is a UIKit text view, which those SwiftUI
+    /// modifiers don't reach. Nil leaves the caller's own modifiers.
     var input: AppFieldInput? = nil
     @FocusState private var focused: Bool
     /// Bumped to put the cursor in the UIKit text view (see `HyphenFreeTextView.focusRequest`).
@@ -271,6 +272,9 @@ struct AppFieldInput: Equatable {
     var autocorrects: Bool = true
     /// Return reads "Done" (SwiftUI's `.submitLabel(.done)`); otherwise the system's "return".
     var doneKey: Bool = false
+    /// What the field holds, for Password AutoFill and QuickType (`UITextInputTraits.textContentType`):
+    /// `.username` marks the field AutoFill fills with a saved login's user name. Nil sets nothing.
+    var contentType: UITextContentType? = nil
 
     static let email = AppFieldInput(keyboard: .emailAddress, capitals: .none, autocorrects: false)
     static let username = AppFieldInput(capitals: .none, autocorrects: false)
@@ -280,6 +284,13 @@ struct AppFieldInput: Equatable {
     var withDoneKey: AppFieldInput {
         var input = self
         input.doneKey = true
+        return input
+    }
+
+    /// The same, with `contentType` set.
+    func withContentType(_ type: UITextContentType) -> AppFieldInput {
+        var input = self
+        input.contentType = type
         return input
     }
 }
@@ -295,6 +306,7 @@ private struct AppFieldInputTraits: ViewModifier {
                 .textInputAutocapitalization(input.capitals.swiftUI)
                 .autocorrectionDisabled(!input.autocorrects)
                 .modifier(DoneKey(enabled: input.doneKey))
+                .modifier(ContentType(type: input.contentType))
         } else {
             content
         }
@@ -303,6 +315,13 @@ private struct AppFieldInputTraits: ViewModifier {
         let enabled: Bool
         @ViewBuilder func body(content: Content) -> some View {
             if enabled { content.submitLabel(.done) } else { content }
+        }
+    }
+    /// Only when set, so a caller's own `.textContentType` isn't cleared.
+    private struct ContentType: ViewModifier {
+        let type: UITextContentType?
+        @ViewBuilder func body(content: Content) -> some View {
+            if let type { content.textContentType(type) } else { content }
         }
     }
 }
@@ -416,6 +435,9 @@ struct HyphenFreeTextView: UIViewRepresentable {
         view.autocapitalizationType = input.capitals
         view.autocorrectionType = input.autocorrects ? .default : .no
         view.returnKeyType = input.doneKey ? .done : .default
+        // Password AutoFill supports UITextView as well as UITextField once it is tagged: without
+        // this the XL email field wasn't the login's user name field (BB-43).
+        view.textContentType = input.contentType
         view.tintColor = tint
         view.isEditable = isEnabled
         view.isSelectable = isEnabled

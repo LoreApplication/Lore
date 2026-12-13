@@ -118,8 +118,9 @@ final class LastNightPromptTests: XCTestCase {
         XCTAssertEqual(visitNightDate(arrivedAt: local(2026, 12, 5, 4, 59), calendar: calendar), "2026-12-04")
     }
 
-    func testFiveAMStartsTheNewDay() {
-        XCTAssertEqual(visitNightDate(arrivedAt: local(2026, 12, 5, 5), calendar: calendar), "2026-12-05")
+    /// The night ends at 7 AM now (it was 5 AM).
+    func testSevenAMStartsTheNewDay() {
+        XCTAssertEqual(visitNightDate(arrivedAt: local(2026, 12, 5, 7), calendar: calendar), "2026-12-05")
     }
 
     func testAfterMidnightOnNewYearsDayIsNewYearsEve() {

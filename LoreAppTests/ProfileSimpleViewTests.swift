@@ -60,7 +60,7 @@ final class ProfileSimpleViewTests: XCTestCase {
         XCTAssertEqual(data.title, "Tacos and a long walk")
         XCTAssertEqual(data.score, 9.4)
         XCTAssertEqual(data.photoURLs.first, "cover")
-        XCTAssertEqual(data.venues.map { $0.name }, ["Los Tacos No. 1", "Dante"])
+        XCTAssertEqual(data.venues.map { $0.name }, [keepingNumbersWithLabels("Los Tacos No. 1"), "Dante"])
         XCTAssertEqual(data.venues.map { $0.category }, [.dinner, .drinks])
 
         // Scores still locked: no number on the card, and a different cache key.

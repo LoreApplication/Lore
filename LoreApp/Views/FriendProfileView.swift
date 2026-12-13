@@ -757,10 +757,10 @@ struct FriendProfileView: View {
     private var avatar: some View {
         let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
         if action == .nothing {
-            AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+            AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
         } else {
             Button { showAvatar = true } label: {
-                AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+                AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)

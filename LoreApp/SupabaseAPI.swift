@@ -1087,15 +1087,15 @@ final class SupabaseAPI {
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
         // Renew a token that is about to run out before using it, so the request doesn't have to
         // fail first. If the renewal fails, the request goes out as it was and the 401 path below
-        // still gets its one refresh and retry.
+        // still gets its one refresh and retry, unless the renewal was already tried and failed:
+        // one refresh try per request, so a refused token isn't sent twice.
         var rq = rq
-        var renewalFailed = false
+        var triedRenewal = false
         if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
            Self.isExpiringSoon(old) {
+            triedRenewal = true
             if await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
                 rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
-            } else {
-                renewalFailed = true   // already tried just now: the 401 path must not try again
             }
         }
         let first = try await sendOnce(rq, upload: upload, label: label)
@@ -1103,10 +1103,11 @@ final class SupabaseAPI {
         // refresh token for a new session and try once more with the new token. Only requests
         // sent with the user's own token are retried, so the refresh call itself (sent with the
         // anon key) can never loop.
-        guard !renewalFailed, let sentToken = accessToken,
+        guard let sentToken = accessToken,
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
-        guard await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
+        guard !triedRenewal,
+              await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)

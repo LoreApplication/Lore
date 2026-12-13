@@ -1,0 +1,64 @@
+import XCTest
+import SwiftUI
+import UIKit
+import LoreCore
+@testable import LoreApp
+
+/// [DO NOT MERGE] CI-check branch only: screenshots of the round 3 night page
+/// (`NightPageShots.screens`), drawn in a real window at iPhone size in light, dark and
+/// accessibility XL text (a taller window), the same way as #215. PNGs go to `Screens/` at the
+/// repo root as `<screen>-<light|dark|xl>.png`; CI publishes them to `preview-screens/<run_id>`.
+/// Fake data only, nothing over the network (the drawn photos are files).
+@MainActor
+final class ZZNightPageScreenshotTests: XCTestCase {
+    private static let outDir: URL = {
+        var url = URL(fileURLWithPath: #filePath)
+        url.deleteLastPathComponent()
+        url.deleteLastPathComponent()
+        return url.appendingPathComponent("Screens", isDirectory: true)
+    }()
+
+    private let variants: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, label: String, height: CGFloat)] = [
+        (.light, .large, "light", 852), (.dark, .large, "dark", 852), (.light, .accessibility3, "xl", 2400),
+    ]
+
+    func testNightPageScreens() throws {
+        try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
+        for name in NightPageShots.screens {
+            try snap(name, settle: name.contains("scrolled") || name.contains("comments") ? 3.0 : 2.5)
+        }
+    }
+
+    private func snap(_ name: String, settle: TimeInterval) throws {
+        for v in variants {
+            let view = ScreenshotHarness(screen: name, auth: AuthModel())
+                .environment(\.dynamicTypeSize, v.size)
+                .environment(\.colorScheme, v.style == .dark ? .dark : .light)
+            let host = UIHostingController(rootView: AnyView(view))
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+            window.frame = CGRect(x: 0, y: 0, width: 393, height: v.height)
+            window.overrideUserInterfaceStyle = v.style
+            if v.size.isAccessibilitySize {
+                window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+            }
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            host.view.frame = window.bounds
+            host.view.layoutIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(settle))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 2
+            let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+                _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            host.dismiss(animated: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            window.isHidden = true
+            window.rootViewController = nil
+            let file = "\(name)-\(v.label).png"
+            let png = try XCTUnwrap(image.pngData(), file)
+            try png.write(to: Self.outDir.appendingPathComponent(file))
+        }
+    }
+}

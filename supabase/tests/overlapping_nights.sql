@@ -2,7 +2,8 @@
 --
 -- pgTAP tests for supabase/migrations/20261212210000_overlapping_nights.sql:
 -- shared_night, add_stop_to_my_night, link_my_night, set_stop_people, private
--- places, the linked_group_id guard and the Rank it too backfill.
+-- places, the linked_group_id guard, the Rank it too backfill, and (Dec 13) the
+-- auto_link_nights setting and leave_shared_night.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after
 -- every file in supabase/migrations is applied there (with #201's
@@ -34,7 +35,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(77);
+select plan(90);
 
 -- People ---------------------------------------------------------------------------------
 insert into auth.users (id, email)
@@ -277,7 +278,11 @@ select throws_ok($$insert into public.stops (night_id, name, category, linked_gr
 select lives_ok($$insert into public.stops (night_id, name, category)
                   values ('00000000-0000-4000-b000-000000000702', 'Plain', 'Drinks')$$,
                 'a normal insert still works');
+-- The app role can't delete stops: clean up as postgres (Dec 13 fix: the cleanup ran as
+-- authenticated, deleted nothing, and the extra stop leaked into section 12).
+reset role;
 delete from public.stops where night_id = '00000000-0000-4000-b000-000000000702' and name = 'Plain';
+set local role authenticated;
 
 -- 10. add_stop_to_my_night ------------------------------------------------------------------------------
 select throws_ok($$select * from public.add_stop_to_my_night('00000000-0000-4000-c000-000000000704')$$,
@@ -319,6 +324,29 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-00000000070d","r
 select throws_ok($$select * from public.add_stop_to_my_night('00000000-0000-4000-c000-000000000701')$$,
                  '42501', null, 'after a block: refused');
 reset role;
+
+-- 11a. The automatic-linking setting (migration section 4b, Ben's pick Dec 13) ---------------------------------
+-- Lou turns it off: Rae's save links nothing with him. Then Rae turns hers off: nothing either.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-00000000070b","role":"authenticated"}';
+update public.users set auto_link_nights = false where id = '00000000-0000-4000-a000-00000000070b';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000701","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-000000000702'), 0,
+          'auto_link_nights off for Lou: Rae''s save doesn''t link her Pacha with his');
+update public.users set auto_link_nights = false where id = '00000000-0000-4000-a000-000000000701';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-00000000070b","role":"authenticated"}';
+update public.users set auto_link_nights = true where id = '00000000-0000-4000-a000-00000000070b';
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000701","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-000000000702'), 0,
+          'auto_link_nights off for Rae: her own save links nothing');
+update public.users set auto_link_nights = true where id = '00000000-0000-4000-a000-000000000701';
+-- Rae can't switch Lou's setting (RLS: own row only, so this updates nothing).
+update public.users set auto_link_nights = false where id = '00000000-0000-4000-a000-00000000070b';
+reset role;
+select is((select auto_link_nights from public.users where id = '00000000-0000-4000-a000-00000000070b'), true,
+          'auto_link_nights: only the owner can change it');
+select is((select linked_group_id from public.stops where id = '00000000-0000-4000-c000-000000000714'), null,
+          'auto_link_nights: nothing was linked while either side had it off');
 
 -- 11. link_my_night ---------------------------------------------------------------------------------------
 set local role authenticated;
@@ -392,6 +420,33 @@ select is((select linked_group_id from public.stops where id = '00000000-0000-40
 select is((select linked_group_id from public.stops where id = '00000000-0000-4000-c000-000000000794'),
           '00000000-0000-4000-c000-000000000792'::uuid, 'else on sort_order');
 select is(lore_private.backfill_rank_it_too_links(), 0, 'backfill again changes nothing');
+
+-- 13b. Leave (migration section 4b) --------------------------------------------------------------------------------
+-- Rae's Pisellino and Le Bain are linked with Sam's (fixture). One tap on Leave unlinks her night.
+select ok((select count(*) from public.stops where night_id = '00000000-0000-4000-b000-000000000702'
+           and linked_group_id is not null) >= 2, 'leave fixture: Rae''s night has linked stops');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000701","role":"authenticated"}';
+select throws_ok($$select public.leave_shared_night('00000000-0000-4000-b000-000000000701')$$,
+                 '42501', null, 'leave_shared_night on someone else''s night: refused');
+select cmp_ok(public.leave_shared_night('00000000-0000-4000-b000-000000000702'), '>=', 2,
+              'leave_shared_night: returns how many of Rae''s stops it unlinked');
+select throws_ok($$select * from lore_private.left_shared_nights$$, '42501', null,
+                 'the app can''t read lore_private.left_shared_nights');
+reset role;
+select is((select count(*)::int from public.stops where night_id = '00000000-0000-4000-b000-000000000702'
+           and linked_group_id is not null), 0, 'leave_shared_night: none of Rae''s stops is linked now');
+select ok((select count(*) from public.stops where night_id = '00000000-0000-4000-b000-000000000701'
+           and linked_group_id is not null) >= 1, 'leave_shared_night: Sam''s night keeps its own links');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000701","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-000000000702'), 0,
+          'after Leave, Rae''s next save links nothing');
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000702","role":"authenticated"}';
+select lives_ok($$select public.link_my_night('00000000-0000-4000-b000-000000000701')$$, 'Sam saves again');
+reset role;
+select is((select count(*)::int from public.stops where night_id = '00000000-0000-4000-b000-000000000702'
+           and linked_group_id is not null), 0, 'after Leave, Sam''s save doesn''t link Rae''s night back');
 
 -- 14. Signed out -------------------------------------------------------------------------------------------------
 set local role authenticated;

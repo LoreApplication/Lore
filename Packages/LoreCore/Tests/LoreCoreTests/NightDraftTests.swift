@@ -36,7 +36,7 @@ final class NightDraftTests: XCTestCase {
         DraftPhoto(id: id, takenAt: time, latitude: p?.lat, longitude: p?.lon)
     }
 
-    private func place(_ name: String, _ category: Category, _ p: (lat: Double, lon: Double)) -> DraftPlaceCandidate {
+    private func place(_ name: String, _ category: LoreCore.Category, _ p: (lat: Double, lon: Double)) -> DraftPlaceCandidate {
         DraftPlaceCandidate(name: name, category: category, latitude: p.lat, longitude: p.lon)
     }
 

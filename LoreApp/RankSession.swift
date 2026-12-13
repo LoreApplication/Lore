@@ -32,6 +32,8 @@ struct FlowState {
     var result: RevealResult? = nil
     /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
     var taggedFromNightId: String? = nil
+    /// A suggested past night from "Add past nights" (`FlowState.init(importing:)`).
+    var isImport: Bool = false
 }
 
 struct RevealResult {

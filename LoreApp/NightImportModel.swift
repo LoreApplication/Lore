@@ -1,0 +1,322 @@
+import Foundation
+import EventKit
+import Photos
+import LoreCore
+
+// "Add past nights": reads the calendar and photo library on the phone, and steps through the
+// nights they suggest. The clustering and matching are in LoreCore (NightImport.swift).
+// Plan and privacy rules: docs/onboarding-imports-plan.md.
+
+// MARK: - Sources
+
+/// Whether Lore may read a source.
+enum ImportAccess: Equatable {
+    case notAsked, allowed, denied
+}
+
+/// The calendar, or a test's fake.
+protocol ImportEventReading {
+    var access: ImportAccess { get }
+    func requestAccess() async -> ImportAccess
+    func events(from start: Date, to end: Date) async -> [ImportEvent]
+}
+
+/// The photo library, or a test's fake.
+protocol ImportPhotoReading {
+    var access: ImportAccess { get }
+    func requestAccess() async -> ImportAccess
+    func photos(from start: Date, to end: Date) async -> [ImportPhoto]
+}
+
+struct CalendarEventReader: ImportEventReading {
+    var access: ImportAccess { Self.access(EKEventStore.authorizationStatus(for: .event)) }
+
+    static func access(_ status: EKAuthorizationStatus) -> ImportAccess {
+        switch status {
+        case .fullAccess: return .allowed
+        // "Add only" can't read events. Asking again offers the upgrade.
+        case .notDetermined, .writeOnly: return .notAsked
+        default: return .denied
+        }
+    }
+
+    func requestAccess() async -> ImportAccess {
+        let store = EKEventStore()
+        do {
+            _ = try await store.requestFullAccessToEvents()
+        } catch {
+            ErrorReporter.shared.report(error, source: "NightImport.calendarAccess")
+        }
+        return access
+    }
+
+    func events(from start: Date, to end: Date) async -> [ImportEvent] {
+        await Task.detached(priority: .userInitiated) {
+            let store = EKEventStore()
+            // Birthdays, holidays and team schedules aren't places you went.
+            let calendars = store.calendars(for: .event).filter { $0.type != .birthday && $0.type != .subscription }
+            guard !calendars.isEmpty else { return [] }
+            return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: calendars))
+                .filter(Self.went)
+                .compactMap { e in
+                    guard let location = e.location, !location.isEmpty else { return nil }
+                    let spot = e.structuredLocation?.geoLocation?.coordinate
+                    // A repeating event shares one identifier, so its start keeps each one apart.
+                    return ImportEvent(id: "\(e.eventIdentifier ?? "event")-\(Int(e.startDate.timeIntervalSince1970))",
+                                       title: e.title ?? "", startsAt: e.startDate, endsAt: e.endDate,
+                                       isAllDay: e.isAllDay, location: location,
+                                       latitude: spot?.latitude, longitude: spot?.longitude)
+                }
+        }.value
+    }
+
+    /// Not cancelled, and not an invitation the person declined.
+    private static func went(_ e: EKEvent) -> Bool {
+        guard e.status != .canceled else { return false }
+        return e.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
+    }
+}
+
+struct PhotoLibraryReader: ImportPhotoReading {
+    var access: ImportAccess { Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
+    static func access(_ status: PHAuthorizationStatus) -> ImportAccess {
+        switch status {
+        // "Selected Photos" works too: it just finds less.
+        case .authorized, .limited: return .allowed
+        case .notDetermined: return .notAsked
+        default: return .denied
+        }
+    }
+
+    func requestAccess() async -> ImportAccess {
+        Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
+    }
+
+    /// Only when and where each photo was taken. No image is opened.
+    func photos(from start: Date, to end: Date) async -> [ImportPhoto] {
+        await Task.detached(priority: .userInitiated) {
+            let options = PHFetchOptions()
+            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
+                                            start as NSDate, end as NSDate)
+            var found: [ImportPhoto] = []
+            PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
+                guard !asset.mediaSubtypes.contains(.photoScreenshot),
+                      let taken = asset.creationDate, let spot = asset.location else { return }
+                found.append(ImportPhoto(id: asset.localIdentifier, takenAt: taken,
+                                         latitude: spot.coordinate.latitude, longitude: spot.coordinate.longitude,
+                                         accuracy: spot.horizontalAccuracy))
+            }
+            return found
+        }.value
+    }
+}
+
+// MARK: - Skipped nights
+
+/// The nights skipped, per account on this phone. Dates only; nothing else from a scan is kept.
+struct SkippedNightStore {
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var key: String { "lore.import.skipped.\(userId() ?? "")" }
+
+    var dates: Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
+    func add(_ date: String) { defaults.set(dates.union([date]).sorted(), forKey: key) }
+    func clear() { defaults.removeObject(forKey: key) }
+}
+
+// MARK: - The review
+
+/// A suggested night with its places, as shown on the card. The person can change or remove
+/// stops and name it before keeping it.
+struct ImportCard: Equatable, Identifiable {
+    let date: String
+    var stops: [MatchedStop]
+    var title = ""
+    var id: String { date }
+
+    var photoCount: Int { stops.reduce(0) { $0 + $1.photoCount } }
+    var eventTitles: [String] {
+        stops.compactMap(\.eventTitle).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// Why this night is suggested: "Sarah's birthday · 6 photos".
+    var reason: String {
+        (eventTitles + (photoCount > 0 ? [photoCountLabel(photoCount)] : [])).joined(separator: " · ")
+    }
+}
+
+@MainActor
+final class NightImportModel: ObservableObject {
+    enum Phase: Equatable {
+        /// What Lore will read, and the buttons that ask for it.
+        case sources
+        /// Reading the calendar and photos, or looking up the next night's places.
+        case working
+        case card(ImportCard)
+        /// Places couldn't be looked up. The night is still first in line.
+        case lookupFailed
+        case done
+    }
+
+    @Published private(set) var phase: Phase = .sources
+    @Published private(set) var calendarAccess: ImportAccess
+    @Published private(set) var photoAccess: ImportAccess
+    /// Nights kept and ranked since this screen opened.
+    @Published private(set) var keptCount = 0
+
+    /// Nights not shown yet, newest first. The one on the card is first.
+    private var queue: [SuggestedNight] = []
+    private let calendar: ImportEventReading
+    private let photos: ImportPhotoReading
+    private let places: ImportPlaceSearching
+    private let skipped: SkippedNightStore
+    private let now: () -> Date
+    /// Nights already logged. Read each time, so a library that loads late still counts.
+    var loggedDates: () -> Set<String> = { [] }
+
+    init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
+         places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
+         now: @escaping () -> Date = Date.init) {
+        self.calendar = calendar
+        self.photos = photos
+        self.places = places ?? AppleMapsImportPlaces()
+        self.skipped = skipped
+        self.now = now
+        calendarAccess = calendar.access
+        photoAccess = photos.access
+    }
+
+    var canScan: Bool { calendarAccess == .allowed || photoAccess == .allowed }
+    var hasSkipped: Bool { !skipped.dates.isEmpty }
+
+    func askForCalendar() async { calendarAccess = await calendar.requestAccess() }
+    func askForPhotos() async { photoAccess = await photos.requestAccess() }
+
+    /// Back from iOS Settings, where either may have changed.
+    func refreshAccess() {
+        calendarAccess = calendar.access
+        photoAccess = photos.access
+    }
+
+    /// Reads the allowed sources and shows the first night. Nothing leaves the phone in the scan;
+    /// only the night about to be shown has its places looked up.
+    func scan() async {
+        guard canScan, phase != .working else { return }
+        phase = .working
+        let end = now()
+        let start = end.addingTimeInterval(-Double(NightImportConfig.standard.lookBackDays) * 86_400)
+        let events = calendarAccess == .allowed ? await calendar.events(from: start, to: end) : []
+        let taken = photoAccess == .allowed ? await photos.photos(from: start, to: end) : []
+        let excluded = loggedDates().union(skipped.dates)
+        queue = await Task.detached(priority: .userInitiated) {
+            suggestNights(photos: taken, events: events, excludedDates: excluded, now: end)
+        }.value
+        await showNext()
+    }
+
+    /// Tries the same night again after a failed lookup.
+    func retry() async {
+        guard phase == .lookupFailed else { return }
+        await showNext()
+    }
+
+    func skip() async {
+        guard case .card(let card) = phase else { return }
+        skipped.add(card.date)
+        await finishCard(card)
+    }
+
+    /// The card's night was ranked and saved.
+    func kept() async {
+        guard case .card(let card) = phase else { return }
+        keptCount += 1
+        await finishCard(card)
+    }
+
+    func showSkippedAgain() async {
+        skipped.clear()
+        await scan()
+    }
+
+    // MARK: Editing the card
+
+    func setTitle(_ title: String) { edit { $0.title = title } }
+    func removeStop(_ id: String) { edit { $0.stops.removeAll { $0.id == id } } }
+    func change(_ id: String, to place: ImportPlace) {
+        edit { card in
+            guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
+            card.stops[i].change(to: place)
+        }
+    }
+
+    private func edit(_ change: (inout ImportCard) -> Void) {
+        guard case .card(var card) = phase else { return }
+        change(&card)
+        phase = .card(card)
+    }
+
+    private func finishCard(_ card: ImportCard) async {
+        phase = .working
+        queue.removeAll { $0.date == card.date }
+        await showNext()
+    }
+
+    /// Shows the next night that has a place to show. One at a time: later nights are looked up
+    /// only when it's their turn.
+    private func showNext() async {
+        phase = .working
+        while let night = queue.first {
+            if loggedDates().contains(night.date) {
+                queue.removeFirst()
+                continue
+            }
+            do {
+                let stops = try await match(night)
+                if !stops.isEmpty {
+                    phase = .card(ImportCard(date: night.date, stops: stops))
+                    return
+                }
+                queue.removeFirst()
+            } catch {
+                phase = .lookupFailed
+                return
+            }
+        }
+        phase = .done
+    }
+
+    private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
+        var found: [MatchedStop] = []
+        for stop in night.stops {
+            var candidates: [ImportPlace] = []
+            if let hint = stop.placeHint { candidates += try await places.places(named: hint) }
+            if stop.photoCount > 0, let lat = stop.latitude, let lng = stop.longitude {
+                candidates += try await places.places(nearLatitude: lat, longitude: lng)
+            }
+            if let m = matchStop(stop, candidates: candidates) { found.append(m) }
+        }
+        return mergingSamePlace(found)
+    }
+}
+
+// MARK: - Into the add flow
+
+extension FlowState {
+    /// A kept suggestion as a night to rank, through the same flow and save as any other night.
+    /// `editFirst` opens New night out filled in; otherwise it starts at ranking.
+    init(importing card: ImportCard, username: String, editFirst: Bool) {
+        self.init()
+        isImport = true
+        phase = editFirst ? "log" : "rank"
+        let name = singleLineText(card.title)
+        title = name.isEmpty ? autoTitle(date: card.date, username: username) : name
+        date = card.date
+        stops = card.stops.map { s in
+            StopDraft(tmpId: IDGen.next(), name: s.place.name, category: s.place.category,
+                      subtype: s.place.subtype, area: s.place.area, timeMinutes: s.timeMinutes(),
+                      latitude: s.place.latitude, longitude: s.place.longitude)
+        }
+    }
+}

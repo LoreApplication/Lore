@@ -1,0 +1,352 @@
+import XCTest
+import SwiftUI
+import EventKit
+import Photos
+import LoreCore
+@testable import LoreApp
+
+/// "Add past nights" in the app: asking for access, stepping through suggestions, and a kept
+/// night going through the same ranking and save as any other. Every source is a fake, so nothing
+/// reads this Mac's calendar or photos or asks Apple Maps. The clustering and matching rules are
+/// tested in LoreCore's NightImportTests.
+@MainActor
+final class NightImportModelTests: XCTestCase {
+
+    // MARK: Fakes
+
+    private final class FakeCalendar: ImportEventReading {
+        var access: ImportAccess
+        var answer: ImportAccess = .allowed
+        var found: [ImportEvent] = []
+        private(set) var asked = 0
+        private(set) var reads = 0
+        init(_ access: ImportAccess = .allowed, _ found: [ImportEvent] = []) {
+            self.access = access
+            self.found = found
+        }
+        func requestAccess() async -> ImportAccess { asked += 1; access = answer; return answer }
+        func events(from start: Date, to end: Date) async -> [ImportEvent] { reads += 1; return found }
+    }
+
+    private final class FakePhotos: ImportPhotoReading {
+        var access: ImportAccess
+        var found: [ImportPhoto]
+        private(set) var asked = 0
+        private(set) var reads = 0
+        init(_ access: ImportAccess = .allowed, _ found: [ImportPhoto] = []) {
+            self.access = access
+            self.found = found
+        }
+        func requestAccess() async -> ImportAccess { asked += 1; access = .allowed; return .allowed }
+        func photos(from start: Date, to end: Date) async -> [ImportPhoto] { reads += 1; return found }
+    }
+
+    private final class FakePlaces: ImportPlaceSearching {
+        struct Offline: Error {}
+        var all: [ImportPlace] = []
+        var offline = false
+        private(set) var names: [String] = []
+        private(set) var spots = 0
+        func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
+            if offline { throw Offline() }
+            spots += 1
+            return all
+        }
+        func places(named name: String) async throws -> [ImportPlace] {
+            if offline { throw Offline() }
+            names.append(name)
+            return all
+        }
+    }
+
+    // MARK: Made-up data
+
+    private let dante = ImportPlace(name: "Dante", category: .drinks, subtype: "Bar", area: "New York, NY",
+                                    latitude: 40.7288, longitude: -74.0018)
+    private let reggio = ImportPlace(name: "Caffe Reggio", category: .dinner, subtype: "Restaurant",
+                                     area: "New York, NY", latitude: 40.7291, longitude: -74.0018)
+    private let westlight = ImportPlace(name: "Westlight", category: .drinks, subtype: "Bar", area: "Brooklyn, NY",
+                                        latitude: 40.7222, longitude: -73.9569)
+
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suite = "NightImportModelTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        nightImportCalendar().date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    private func photos(_ day: Int, _ hour: Int, at p: ImportPlace) -> [ImportPhoto] {
+        (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 5),
+                                  latitude: p.latitude, longitude: p.longitude, accuracy: 10) }
+    }
+    private func event(_ title: String, _ day: Int, location: String) -> ImportEvent {
+        ImportEvent(id: title, title: title, startsAt: at(day, 19), endsAt: at(day, 21), location: location)
+    }
+    private func store(_ user: String? = "user-a") -> SkippedNightStore {
+        SkippedNightStore(defaults: defaults, userId: { user })
+    }
+    private func model(_ calendar: FakeCalendar = FakeCalendar(.denied), _ library: FakePhotos = FakePhotos(.denied),
+                       _ places: FakePlaces) -> NightImportModel {
+        let now = at(13, 12)
+        return NightImportModel(calendar: calendar, photos: library, places: places, skipped: store(), now: { now })
+    }
+    private func places(_ all: ImportPlace...) -> FakePlaces {
+        let p = FakePlaces()
+        p.all = all
+        return p
+    }
+    private func card(_ m: NightImportModel, file: StaticString = #filePath, line: UInt = #line) throws -> ImportCard {
+        guard case .card(let card) = m.phase else {
+            XCTFail("no card, the phase is \(m.phase)", file: file, line: line)
+            throw XCTSkip("no card")
+        }
+        return card
+    }
+
+    // MARK: Access
+
+    func testNothingIsAskedOrReadUntilAButtonIsTapped() async {
+        let calendar = FakeCalendar(.notAsked), library = FakePhotos(.notAsked), maps = places(dante)
+        let m = model(calendar, library, maps)
+        XCTAssertFalse(m.canScan)
+        await m.scan()
+        XCTAssertEqual(m.phase, .sources)
+        XCTAssertEqual([calendar.asked, library.asked, calendar.reads, library.reads, maps.spots], [0, 0, 0, 0, 0])
+    }
+
+    func testOneSourceIsEnoughAndTheOtherIsNeverRead() async throws {
+        let calendar = FakeCalendar(.notAsked, [event("Dinner", 5, location: "Dante")])
+        calendar.answer = .denied
+        let library = FakePhotos(.notAsked, photos(8, 21, at: dante))
+        let m = model(calendar, library, places(dante))
+        await m.askForCalendar()
+        XCTAssertEqual(m.calendarAccess, .denied)
+        XCTAssertFalse(m.canScan)
+        XCTAssertEqual(library.asked, 0, "asking for one never asks for the other")
+        await m.askForPhotos()
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-08")
+        XCTAssertEqual(calendar.reads, 0)
+    }
+
+    func testAccessStatuses() {
+        XCTAssertEqual(CalendarEventReader.access(.fullAccess), .allowed)
+        XCTAssertEqual(CalendarEventReader.access(.writeOnly), .notAsked, "adding events isn't reading them")
+        XCTAssertEqual(CalendarEventReader.access(.denied), .denied)
+        XCTAssertEqual(CalendarEventReader.access(.restricted), .denied)
+        XCTAssertEqual(PhotoLibraryReader.access(.limited), .allowed)
+        XCTAssertEqual(PhotoLibraryReader.access(.notDetermined), .notAsked)
+        XCTAssertEqual(PhotoLibraryReader.access(.denied), .denied)
+    }
+
+    /// Without these strings iOS closes the app when it asks.
+    func testUsageStringsAreInTheApp() throws {
+        for key in ["NSCalendarsFullAccessUsageDescription", "NSPhotoLibraryUsageDescription"] {
+            let text = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: key) as? String, key)
+            XCTAssertTrue(text.contains("suggest"), "\(key) says what it's for: \(text)")
+            XCTAssertTrue(text.contains("never uploaded"), "\(key) says what Lore doesn't do: \(text)")
+        }
+    }
+
+    // MARK: Stepping through
+
+    func testSkipAndKeepMoveOnAndOnlyTheShownNightIsLookedUp() async throws {
+        let maps = places(dante)
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)
+                                                        + photos(10, 21, at: dante)), maps)
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-10")
+        XCTAssertEqual(maps.spots, 1, "later nights aren't looked up ahead of their turn")
+        await m.skip()
+        XCTAssertEqual(try card(m).date, "2026-12-08")
+        XCTAssertEqual(store().dates, ["2026-12-10"])
+        await m.kept()
+        XCTAssertEqual(m.keptCount, 1)
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+        await m.skip()
+        XCTAssertEqual(m.phase, .done)
+    }
+
+    func testSkippedNightsComeBackOnlyWhenAskedFor() async throws {
+        let library = FakePhotos(.allowed, photos(5, 21, at: dante))
+        let first = model(FakeCalendar(.denied), library, places(dante))
+        await first.scan()
+        await first.skip()
+        let second = model(FakeCalendar(.denied), library, places(dante))
+        await second.scan()
+        XCTAssertEqual(second.phase, .done)
+        XCTAssertTrue(second.hasSkipped)
+        XCTAssertTrue(store("user-b").dates.isEmpty, "skips are per account")
+        await second.showSkippedAgain()
+        XCTAssertEqual(try card(second).date, "2026-12-05")
+        XCTAssertFalse(second.hasSkipped)
+    }
+
+    /// Your nights may finish loading after the scan.
+    func testANightLoggedSinceTheScanIsPassedOver() async throws {
+        var logged: Set<String> = ["2026-12-10"]
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)
+                                                        + photos(10, 21, at: dante)), places(dante))
+        m.loggedDates = { logged }
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-08")
+        logged.insert("2026-12-05")
+        await m.skip()
+        XCTAssertEqual(m.phase, .done)
+    }
+
+    func testANightWithNoPlacesIsPassedOver() async {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), places(westlight))
+        await m.scan()
+        XCTAssertEqual(m.phase, .done)
+    }
+
+    func testAFailedLookupKeepsTheNightAndTriesAgain() async throws {
+        let maps = places(dante)
+        maps.offline = true
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), maps)
+        await m.scan()
+        XCTAssertEqual(m.phase, .lookupFailed)
+        XCTAssertTrue(store().dates.isEmpty)
+        maps.offline = false
+        await m.retry()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+    }
+
+    /// The event's own name stays on the phone: only the place in its location is looked up.
+    func testOnlyThePlaceNameIsLookedUpForAnEvent() async throws {
+        let maps = places(dante)
+        let m = model(FakeCalendar(.allowed, [event("Sarah's birthday", 5, location: "Dante, 79 MacDougal St")]),
+                      FakePhotos(.denied), maps)
+        await m.scan()
+        XCTAssertEqual(maps.names, ["Dante"])
+        XCTAssertEqual(maps.spots, 0)
+        XCTAssertEqual(try card(m).reason, "Sarah's birthday")
+    }
+
+    func testAnEventAndItsPhotosAreOneStop() async throws {
+        let m = model(FakeCalendar(.allowed, [event("Dinner", 5, location: "Dante")]),
+                      FakePhotos(.allowed, photos(5, 20, at: dante)), places(dante, reggio))
+        await m.scan()
+        let c = try card(m)
+        XCTAssertEqual(c.stops.map(\.place.name), ["Dante"])
+        XCTAssertEqual(c.reason, "Dinner · 3 photos")
+    }
+
+    // MARK: Changing the card
+
+    func testChangingAndRemovingStops() async throws {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 20, at: dante) + photos(5, 23, at: westlight)),
+                      places(dante, reggio, westlight))
+        await m.scan()
+        var c = try card(m)
+        XCTAssertEqual(c.stops.map(\.place.name), ["Dante", "Westlight"])
+        m.change(c.stops[0].id, to: reggio)
+        m.removeStop(c.stops[1].id)
+        m.setTitle("Village night")
+        c = try card(m)
+        XCTAssertEqual(c.stops.map(\.place.name), ["Caffe Reggio"])
+        XCTAssertEqual(c.title, "Village night")
+    }
+
+    // MARK: Into the add flow
+
+    private func importCard(title: String = "") -> ImportCard {
+        ImportCard(date: "2026-12-05", stops: [
+            MatchedStop(id: "1", place: reggio, alternatives: [], arrivedAt: at(5, 20, 10), photoCount: 3,
+                        eventTitle: "Sarah's birthday"),
+            MatchedStop(id: "2", place: westlight, alternatives: [dante], arrivedAt: at(6, 0, 40), photoCount: 2,
+                        eventTitle: nil),
+        ], title: title)
+    }
+
+    func testAKeptNightFillsInTheFlow() {
+        let flow = FlowState(importing: importCard(), username: "maya", editFirst: false)
+        XCTAssertEqual(flow.phase, "rank")
+        XCTAssertEqual(flow.date, "2026-12-05")
+        XCTAssertEqual(flow.title, "maya's Saturday night", "followers see the name, so it's never the event's")
+        XCTAssertEqual(flow.stops.map(\.name), ["Caffe Reggio", "Westlight"])
+        XCTAssertEqual(flow.stops.map(\.category), [.dinner, .drinks])
+        XCTAssertEqual(flow.stops.map(\.timeMinutes), [20 * 60, 30])
+        XCTAssertEqual(flow.stops.map(\.area), ["New York, NY", "Brooklyn, NY"])
+        XCTAssertEqual(flow.stops[1].latitude, westlight.latitude)
+        XCTAssertFalse(flow.stops.contains(where: \.pending))
+        XCTAssertNil(flow.taggedFromNightId)
+
+        XCTAssertEqual(FlowState(importing: importCard(title: " Two\nbars "), username: "", editFirst: true).phase, "log")
+        XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "", editFirst: false).title, "Two bars")
+    }
+
+    /// A kept night is saved only with every stop, and the night, ranked.
+    func testEveryStopOfAKeptNightIsRanked() throws {
+        let flow = FlowState(importing: importCard(), username: "maya", editFirst: false)
+        let session = RankSession(flow: flow, db: AppDatabase())
+        XCTAssertEqual(session.progress.total, 3)
+        session.beginSearch(.loved)
+        XCTAssertFalse(session.finished)
+        session.beginSearch(.fine)
+        XCTAssertFalse(session.finished, "the night itself is ranked too")
+        session.beginSearch(.loved)
+        XCTAssertTrue(session.finished)
+        let night = try XCTUnwrap(session.work.evenings[session.eveningId])
+        XCTAssertEqual(night.date, "2026-12-05")
+        let saved = night.stopIds.compactMap { session.work.items[$0] }
+        XCTAssertEqual(saved.map(\.name), ["Caffe Reggio", "Westlight"], "12:30 AM comes after 8 PM")
+        XCTAssertEqual(saved.map(\.bucket), [.loved, .fine])
+        for stop in saved { XCTAssertEqual(session.work.catRanks[stop.category], [stop.id]) }
+        XCTAssertEqual(session.work.eveningRank, [night.id])
+    }
+
+    /// Edit first must not replace a night the person is in the middle of logging.
+    func testASuggestedNightNeverBecomesTheDraft() {
+        XCTAssertFalse(LogDraftSession.keepsDraft(FlowState(importing: importCard(), username: "", editFirst: true)))
+        XCTAssertFalse(LogDraftSession.keepsDraft(FlowState(importing: importCard(), username: "", editFirst: false)))
+        XCTAssertTrue(LogDraftSession.keepsDraft(FlowState()))
+    }
+
+    // MARK: Screens
+
+    private func cardView(_ card: ImportCard) -> some View {
+        XLLayoutProbe.flowPage(
+            ImportCardView(card: card, defaultTitle: "maya's Saturday night", title: .constant(""),
+                           onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onKeep: {}, onEdit: {}, onSkip: {},
+                           onClose: {}))
+    }
+    private var sources: some View {
+        XLLayoutProbe.flowPage(ImportSourcesView(calendar: .denied, photos: .notAsked, onCalendar: {}, onPhotos: {},
+                                                 onFind: {}, onClose: {}))
+    }
+
+    func testButtonsSitBelowTheContent() {
+        for size in [DynamicTypeSize.large, .xxxLarge] {
+            XLLayoutProbe.assertButtonsBelowScroll(cardView(importCard()), size: size, buttonArea: 90, "card at \(size)")
+            XLLayoutProbe.assertButtonsBelowScroll(sources, size: size, "sources at \(size)")
+        }
+    }
+
+    func testButtonsScrollWithTheContentAtAccessibilitySizes() throws {
+        let bottom = XLLayoutProbe.phone.height - XLLayoutProbe.pagePadding
+        for (name, screen) in [("card", AnyView(cardView(importCard()))), ("sources", AnyView(sources))] {
+            let main = try XCTUnwrap(XLLayoutProbe.scrollViews(screen, size: .accessibility3).first, name)
+            XCTAssertGreaterThan(main.frame.maxY, bottom - 40, "\(name): a pinned bar takes the bottom (\(main.frame))")
+            XCTAssertGreaterThan(main.contentHeight, main.frame.height, "\(name) should scroll")
+        }
+    }
+
+    func testCardCopy() {
+        XCTAssertEqual(ImportCardView.dateLine("2026-12-05"), "Saturday, Dec 5, 2026")
+        XCTAssertEqual(ImportCardView.stopLine(importCard().stops[0]), "8 PM · 3 photos")
+        XCTAssertEqual(ImportNightsView.doneDetail(kept: 1), "You added 1 night. It's in your rankings.")
+        XCTAssertTrue(ImportSourcesView.privacyNote.contains("Apple Maps"), "says what leaves the phone")
+        XCTAssertEqual(OnboardingView.pastNightsAction, "Add past nights")
+    }
+}

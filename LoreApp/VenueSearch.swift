@@ -139,6 +139,77 @@ private func firstMapItem(_ request: MKLocalSearch.Request) async -> MKMapItem? 
     }
 }
 
+/// Looks up places for a suggested past night (docs/onboarding-imports-plan.md). Tests use a fake.
+@MainActor
+protocol ImportPlaceSearching {
+    /// Places people go at night around a spot.
+    func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace]
+    /// Places with this name in the New York area.
+    func places(named name: String) async throws -> [ImportPlace]
+}
+
+/// Apple Maps. Gets a coordinate or a place name, never photos, times or event names.
+@MainActor
+struct AppleMapsImportPlaces: ImportPlaceSearching {
+    struct TimedOut: Error {}
+
+    /// The kinds of place a photo can be matched to. Shops, banks and hotels would only be noise.
+    private static let nightKinds: [MKPointOfInterestCategory] = [
+        .restaurant, .foodMarket, .cafe, .nightlife, .brewery, .winery, .movieTheater, .museum,
+        .theater, .stadium, .amusementPark, .aquarium,
+    ]
+
+    func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
+        let request = MKLocalPointsOfInterestRequest(
+            center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+            radius: NightImportConfig.standard.maxPlaceMeters)
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: Self.nightKinds)
+        return try await find(MKLocalSearch(request: request))
+    }
+
+    func places(named name: String) async throws -> [ImportPlace] {
+        let config = NightImportConfig.standard
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = name
+        request.resultTypes = .pointOfInterest
+        request.region = MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: config.regionLatitude, longitude: config.regionLongitude),
+            latitudinalMeters: config.regionMeters * 2, longitudinalMeters: config.regionMeters * 2)
+        return try await find(MKLocalSearch(request: request))
+    }
+
+    /// Every match, or none when Apple found nothing. Throws when it couldn't look (offline, too
+    /// many lookups, or past `placeLookupTimeout`), so a night isn't passed over for that.
+    private func find(_ search: MKLocalSearch) async throws -> [ImportPlace] {
+        let state = LookupState()
+        let items: [MKMapItem] = try await withCheckedThrowingContinuation { cont in
+            search.start { response, error in
+                guard !state.finished else { return }
+                state.finished = true
+                if let response {
+                    cont.resume(returning: response.mapItems)
+                } else if let error, (error as? MKError)?.code != .placemarkNotFound {
+                    cont.resume(throwing: error)
+                } else {
+                    cont.resume(returning: [])
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + placeLookupTimeout) {
+                guard !state.finished else { return }
+                state.finished = true
+                search.cancel()
+                cont.resume(throwing: TimedOut())
+            }
+        }
+        return items.compactMap { item in
+            let r = mapItemToResult(item)
+            guard !r.name.isEmpty, let lat = r.latitude, let lng = r.longitude else { return nil }
+            return ImportPlace(name: r.name, category: r.category, subtype: r.tag, area: r.area,
+                               latitude: lat, longitude: lng)
+        }
+    }
+}
+
 /// The part of `MKLocalSearchCompleter` that `VenueSearcher` drives, so tests can hand it a fake.
 @MainActor
 protocol PlaceCompleting: AnyObject {

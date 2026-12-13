@@ -13,12 +13,16 @@ struct OnboardingView: View {
     /// Runs before the screen closes when the person picks "Log last night →".
     /// The presenter opens the add flow (prefilled to yesterday) once this cover is gone.
     var onLogLastNight: () -> Void = {}
+    /// Runs before the screen closes to go on to the past-nights step (`ImportNightsView`), which
+    /// the presenter opens once this cover is gone: from "Add past nights", and after Find friends.
+    var onAddPastNights: () -> Void = {}
     @State private var showFindFriends = false
 
     static let headline = "Your nights out, ranked"
     static let subhead = "Log where you went. Rank it against your other nights. See where friends go."
     static let primaryAction = "Log last night →"
     static let friendsAction = "Find friends first"
+    static let pastNightsAction = "Add past nights"
 
     var body: some View {
         // Standard sizes: the buttons sit in a bar under the scrolling content. Accessibility sizes:
@@ -59,17 +63,10 @@ struct OnboardingView: View {
                     onLogLastNight()
                     isPresented = false
                 }
-                Button(action: {
-                    Onboarding.markDone()
-                    showFindFriends = true
-                }) {
-                    Text(Self.friendsAction)
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.accent)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+                // Side by side, or one under the other when both don't fit on a row.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceLG) { links }
+                    VStack(spacing: Theme.spaceXS) { links }
                 }
             }
             // ScreenWithActions puts 12pt above the bar; 4 more keeps the 16pt gap onboarding had.
@@ -78,9 +75,12 @@ struct OnboardingView: View {
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)
         .background(Theme.background.ignoresSafeArea())
-        // Onboarding is already done by now; closing Find friends lands on the feed,
-        // which RootView rebuilds so follows made here show up.
-        .sheet(isPresented: $showFindFriends, onDismiss: { isPresented = false }) {
+        // Onboarding is already done by now; closing Find friends goes on to past nights, over the
+        // feed, which RootView rebuilds so follows made here show up.
+        .sheet(isPresented: $showFindFriends, onDismiss: {
+            onAddPastNights()
+            isPresented = false
+        }) {
             NavigationStack {
                 FindFriendsView()
                     .navigationTitle("Find friends")
@@ -92,6 +92,30 @@ struct OnboardingView: View {
                         }
                     }
             }
+        }
+    }
+
+    @ViewBuilder private var links: some View {
+        link(Self.pastNightsAction) {
+            Onboarding.markDone()
+            onAddPastNights()
+            isPresented = false
+        }
+        link(Self.friendsAction) {
+            Onboarding.markDone()
+            showFindFriends = true
+        }
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
     }
 

@@ -373,6 +373,16 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     public var photoCount: Int
     public var eventTitle: String?
 
+    public init(id: String, place: ImportPlace, alternatives: [ImportPlace], arrivedAt: Date,
+                photoCount: Int, eventTitle: String?) {
+        self.id = id
+        self.place = place
+        self.alternatives = alternatives
+        self.arrivedAt = arrivedAt
+        self.photoCount = photoCount
+        self.eventTitle = eventTitle
+    }
+
     /// Swaps in another place. The old one becomes an alternative, so the change can be undone.
     public mutating func change(to other: ImportPlace) {
         guard let i = alternatives.firstIndex(of: other) else { return }

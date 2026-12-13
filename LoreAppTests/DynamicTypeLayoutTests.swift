@@ -187,7 +187,7 @@ final class DynamicTypeLayoutTests: XCTestCase {
                                 bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
 
         let screens: [(String, AnyView)] = [
-            ("Settings", AnyView(SettingsView(auth: auth, profile: ProfileModel(),
+            ("Settings", AnyView(SettingsView(model: AppModel(), auth: auth, profile: ProfileModel(),
                                               privacy: AccountPrivacyModel(),
                                               isPresented: .constant(true)))),
             ("Login", AnyView(LoginView(auth: auth))),

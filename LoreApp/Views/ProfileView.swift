@@ -187,7 +187,7 @@ struct ProfileView: View {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
+            SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
         }
         // The year card above is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {

@@ -669,6 +669,11 @@ struct RootView: View {
     @State private var showOnboarding = false
     /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
     @State private var logLastNightAfterOnboarding = false
+    /// Set by onboarding to go on to its past-nights step, which opens once the cover is gone.
+    @State private var pastNightsAfterOnboarding = false
+    @State private var showPastNights = false
+    /// A night was kept there: closing it lands on Nights, like closing the add flow does.
+    @State private var didKeepPastNight = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
@@ -776,12 +781,26 @@ struct RootView: View {
             if logLastNightAfterOnboarding {
                 logLastNightAfterOnboarding = false
                 openAddFlowForLastNight()
+            } else if pastNightsAfterOnboarding {
+                pastNightsAfterOnboarding = false
+                showPastNights = true
             } else {
                 scheduleAlwaysAsk()
             }
         }) {
             OnboardingView(isPresented: $showOnboarding,
-                           onLogLastNight: { logLastNightAfterOnboarding = true })
+                           onLogLastNight: { logLastNightAfterOnboarding = true },
+                           onAddPastNights: { pastNightsAfterOnboarding = true })
+        }
+        .sheet(isPresented: $showPastNights, onDismiss: {
+            scheduleAlwaysAsk()
+            if didKeepPastNight {
+                didKeepPastNight = false
+                apply(.afterLoggingNight)
+            }
+        }) {
+            ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
+                             onKept: { didKeepPastNight = true })
         }
         .sheet(isPresented: $showAlwaysAsk, onDismiss: {
             let wasOnScreen = alwaysAskOnScreen
@@ -867,7 +886,7 @@ struct RootView: View {
                 switch destination {
                 case .morningDebrief:
                     // Not when it's already up (opening Lore brought it) or can't go over these.
-                    if !showDebrief, !showAddFlow, !showOnboarding { presentDebrief() }
+                    if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
                     return
                 case .none:
                     // Logged already, or the debrief already asked: nothing more to ask.
@@ -921,7 +940,7 @@ struct RootView: View {
               AlwaysLocationAsk.isCalmMoment(
                 appActive: scenePhase == .active,
                 onboardingDone: Onboarding.isDone,
-                somethingPresented: showOnboarding || showDebrief || showAddFlow || addFlowOnScreen
+                somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
                     || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
                 atTabRoot: profilePath.isEmpty)
         else { return }
@@ -974,7 +993,8 @@ struct RootView: View {
     /// At most once per user per day, never over onboarding or the add flow, and only when
     /// there is something to debrief.
     private func presentMorningDebriefIfNeeded() {
-        guard !showDebrief, !showOnboarding, !showAddFlow, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, !morningDebriefShownToday,
+              shouldShowDebrief() else { return }
         presentDebrief()
     }
 

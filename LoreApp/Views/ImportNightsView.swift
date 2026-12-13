@@ -1,0 +1,337 @@
+import SwiftUI
+import LoreCore
+
+/// "Add past nights": suggests nights out from the past year, from the calendar and photo
+/// locations, one card at a time. Keep ranks the night through the usual add flow. Opened after
+/// the onboarding intro and from Settings. Plan: docs/onboarding-imports-plan.md.
+struct ImportNightsView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var auth: AuthModel
+    @Binding var isPresented: Bool
+    /// Called each time a night is kept and ranked.
+    var onKept: () -> Void = {}
+    @StateObject private var imports = NightImportModel()
+    /// The kept night on its way through the add flow.
+    @State private var ranking: RankingNight? = nil
+    @State private var didLogNight = false
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct RankingNight: Identifiable {
+        let id = UUID()
+        let flow: FlowState
+    }
+
+    var body: some View {
+        Group {
+            switch imports.phase {
+            case .sources:
+                ImportSourcesView(calendar: imports.calendarAccess, photos: imports.photoAccess,
+                                  onCalendar: { Task { await imports.askForCalendar() } },
+                                  onPhotos: { Task { await imports.askForPhotos() } },
+                                  onFind: { Task { await imports.scan() } },
+                                  onClose: close)
+            case .working:
+                VStack(alignment: .leading, spacing: 0) {
+                    StepHeader(title: ImportSourcesView.title, sub: "Looking for your nights…", onClose: close)
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                    Spacer(minLength: 0)
+                }
+            case .card(let card):
+                ImportCardView(card: card,
+                               defaultTitle: autoTitle(date: card.date, username: auth.currentUsername),
+                               title: Binding(get: { card.title }, set: { imports.setTitle($0) }),
+                               onChangeStop: { id, place in imports.change(id, to: place) },
+                               onRemoveStop: { imports.removeStop($0) },
+                               onKeep: { rank(card, editFirst: false) },
+                               onEdit: { rank(card, editFirst: true) },
+                               onSkip: { Task { await imports.skip() } },
+                               onClose: close)
+                    // A new card starts at its top, with its own menus and text field.
+                    .id(card.id)
+            case .lookupFailed:
+                message(title: "Couldn't look up places",
+                        detail: "Check your connection and try again. This night will still be here.") {
+                    PrimaryButton(title: "Try again") { Task { await imports.retry() } }
+                }
+            case .done:
+                message(title: Self.doneTitle(kept: imports.keptCount),
+                        detail: Self.doneDetail(kept: imports.keptCount)) {
+                    VStack(spacing: Theme.spaceSM) {
+                        PrimaryButton(title: "Done", action: close)
+                        if imports.hasSkipped {
+                            TextLinkButton(title: "Show skipped nights again") {
+                                Task { await imports.showSkippedAgain() }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(AddFlowView.edgePadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.background.ignoresSafeArea())
+        .onAppear {
+            imports.loggedDates = { [weak model] in
+                LastNightReminderScheduler.loggedNightDates(model?.db.evenings.values.map { $0 } ?? [],
+                                                            calendar: .current)
+            }
+        }
+        // Back from iOS Settings, where access may have been turned on.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { imports.refreshAccess() }
+        }
+        .sheet(item: $ranking, onDismiss: {
+            // Closed before ranking finished: nothing was saved, and the card is still here.
+            guard didLogNight else { return }
+            didLogNight = false
+            onKept()
+            Task { await imports.kept() }
+        }) { night in
+            AddFlowView(model: model, auth: auth,
+                        isPresented: Binding(get: { ranking != nil }, set: { if !$0 { ranking = nil } }),
+                        didLogNight: $didLogNight, prefill: night.flow)
+        }
+    }
+
+    private func rank(_ card: ImportCard, editFirst: Bool) {
+        ranking = RankingNight(flow: FlowState(importing: card, username: auth.currentUsername,
+                                               editFirst: editFirst))
+    }
+
+    private func close() { isPresented = false }
+
+    private func message<Actions: View>(title: String, detail: String,
+                                        @ViewBuilder actions: () -> Actions) -> some View {
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: 0) {
+                StepHeader(title: title, onClose: close)
+                Text(detail)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } actions: {
+            actions()
+        }
+    }
+
+    static func doneTitle(kept: Int) -> String { kept == 0 ? "Nothing to suggest" : "All caught up" }
+    static func doneDetail(kept: Int) -> String {
+        switch kept {
+        case 0: return "No more past nights to suggest. You can log any night yourself with the + button."
+        case 1: return "You added 1 night. It's in your rankings."
+        default: return "You added \(kept) nights. They're in your rankings."
+        }
+    }
+}
+
+// MARK: - Sources
+
+/// What Lore reads and why, with a button for each permission. iOS's prompt comes up only from
+/// its own button.
+struct ImportSourcesView: View {
+    static let title = "Add past nights"
+    static let subtitle = "Lore can suggest nights out from the past year. You pick which ones to keep."
+    static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, one night at a time. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
+
+    let calendar: ImportAccess
+    let photos: ImportAccess
+    let onCalendar: () -> Void
+    let onPhotos: () -> Void
+    let onFind: () -> Void
+    let onClose: () -> Void
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                StepHeader(title: Self.title, sub: Self.subtitle, onClose: onClose)
+                VStack(spacing: Theme.spaceMD) {
+                    row("Calendar", icon: "calendar", detail: "Evening plans at a bar, restaurant or show.",
+                        access: calendar, ask: onCalendar)
+                    row("Photos", icon: "photo",
+                        detail: "When and where you took photos at night. Lore doesn't open the pictures.",
+                        access: photos, ask: onPhotos)
+                }
+                Text(Self.privacyNote)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, Theme.spaceLG)
+        } actions: {
+            PrimaryButton(title: "Find my nights →", disabled: calendar != .allowed && photos != .allowed,
+                          action: onFind)
+        }
+    }
+
+    private func row(_ title: String, icon: String, detail: String, access: ImportAccess,
+                     ask: @escaping () -> Void) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
+        return layout {
+            Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                Text(access == .denied ? "Off for Lore. Turn it on in the Settings app." : detail)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            switch access {
+            case .allowed:
+                Label("On", systemImage: "checkmark")
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    .accessibilityLabel("\(title) is on")
+            case .notAsked:
+                pill("Allow", label: "Allow \(title)", action: ask)
+            case .denied:
+                pill("Settings", label: "Open Settings to allow \(title)") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+            }
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func pill(_ title: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .fixedSize()
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+                .background(Theme.accentWash).clipShape(Capsule())
+                .minTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: - One suggested night
+
+/// A suggested night to keep or skip. Places are Lore's best guess, so each can be changed or
+/// removed here first.
+struct ImportCardView: View {
+    static let keepAction = "Keep and rank →"
+    static let editAction = "Edit first"
+    static let skipAction = "Skip"
+
+    let card: ImportCard
+    /// The name the night gets if none is typed.
+    let defaultTitle: String
+    @Binding var title: String
+    let onChangeStop: (String, ImportPlace) -> Void
+    let onRemoveStop: (String) -> Void
+    let onKeep: () -> Void
+    let onEdit: () -> Void
+    let onSkip: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ScreenWithActions {
+            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                StepHeader(title: "Was this a night out?", sub: Self.dateLine(card.date), onClose: onClose)
+                if !card.reason.isEmpty {
+                    Text("From \(card.reason)")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    FieldLabel(label: "Stops")
+                    if card.stops.isEmpty {
+                        Text("No stops left. Tap \(Self.editAction) to add your own.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("These are best guesses. Use the dots to change or remove one.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(card.stops) { stopRow($0) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    FieldLabel(label: "Name the night (optional)")
+                    AppTextField(placeholder: defaultTitle, text: $title, wraps: true, label: "Name the night")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, Theme.spaceLG)
+        } actions: {
+            VStack(spacing: Theme.spaceXS) {
+                PrimaryButton(title: Self.keepAction, disabled: card.stops.isEmpty, action: onKeep)
+                HStack(spacing: Theme.spaceXL) {
+                    link(Self.editAction, action: onEdit)
+                    link(Self.skipAction, action: onSkip)
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// "Saturday, Dec 5, 2026"
+    static func dateLine(_ date: String) -> String {
+        let long = formatDateLabelLong(date)
+        guard let day = isoDate(date) else { return long }
+        let f = DateFormatter()
+        f.dateFormat = "EEEE"
+        return "\(f.string(from: day)), \(long)"
+    }
+
+    /// "9:30 PM · 4 photos"
+    static func stopLine(_ stop: MatchedStop) -> String {
+        let time = shortTime(stop.timeMinutes())
+        return stop.photoCount > 0 ? "\(time) · \(photoCountLabel(stop.photoCount))" : time
+    }
+
+    private func stopRow(_ stop: MatchedStop) -> some View {
+        HStack(spacing: Theme.spaceMD) {
+            Image(systemName: stop.place.category.icon).font(Theme.body).foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stop.place.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(Self.stopLine(stop)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu {
+                if !stop.alternatives.isEmpty {
+                    Section("Change place") {
+                        ForEach(Array(stop.alternatives.enumerated()), id: \.offset) { _, place in
+                            Button { onChangeStop(stop.id, place) } label: {
+                                Label(place.name, systemImage: place.category.icon)
+                            }
+                        }
+                    }
+                }
+                Button(role: .destructive) { onRemoveStop(stop.id) } label: {
+                    Label("Remove stop", systemImage: "xmark")
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .minTapTarget()
+            }
+            .accessibilityLabel("Change or remove \(stop.place.name)")
+        }
+        .padding(Theme.spaceMD)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+}

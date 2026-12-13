@@ -98,7 +98,8 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertFalse(alone.hasMore)
     }
 
-    func testFirstRankedPageGetsTheAuthorSpreadOnlyWhenNeeded() async throws {
+    func testEveryPageKeepsToTwoInARow() async throws {
+        // Ben's pick (Dec 13): never more than 2 in a row by one person, on every page.
         let fake = FakeEngagementService()
         let rows = [night("1", by: "a"), night("2", by: "a"), night("3", by: "a"), night("4", by: "b")]
         fake.ranked = .success(rows.map { RankedFeedNight(night: $0, score: 1) })
@@ -106,11 +107,38 @@ final class EngagementAppTests: XCTestCase {
             source: .ranked, offset: 0, followedIds: ["a"], service: fake,
             newest: { _, _ in [] }, isBlocked: { _ in false })
         XCTAssertEqual(first.nights.map(\.id), ["1", "2", "4", "3"])
-        // Later pages are left as the server sent them.
+        // Later pages too (the old rule only touched the first page's top 10).
         let later = try await EngagementFeedLoader.page(
             source: .ranked, offset: 20, followedIds: ["a"], service: fake,
             newest: { _, _ in [] }, isBlocked: { _ in false })
-        XCTAssertEqual(later.nights.map(\.id), ["1", "2", "3", "4"])
+        XCTAssertEqual(later.nights.map(\.id), ["1", "2", "4", "3"])
+    }
+
+    func testARunCantCarryOverAPageSeam() async throws {
+        // The feed already ends with two of a's nights: the next page's "a" waits for "b".
+        let fake = FakeEngagementService()
+        fake.ranked = .success([night("5", by: "a"), night("6", by: "b")].map { RankedFeedNight(night: $0, score: 1) })
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: 20, followedIds: ["a"], service: fake,
+            newest: { _, _ in [] }, previousAuthors: ["a", "a"], isBlocked: { _ in false })
+        XCTAssertEqual(page.nights.map(\.id), ["6", "5"])
+    }
+
+    func testNewestFirstPagesKeepToTwoInARowToo() async throws {
+        // Once the relevance feed runs out, newest first carries on with the same rule.
+        let fake = FakeEngagementService()
+        let rows = [night("7", by: "a"), night("8", by: "a"), night("9", by: "a"), night("10", by: "c")]
+        let page = try await EngagementFeedLoader.page(
+            source: .newest, offset: 0, followedIds: ["a", "c"], service: fake,
+            newest: { _, _ in rows }, isBlocked: { _ in false })
+        XCTAssertEqual(page.nights.map(\.id), ["7", "8", "10", "9"])
+        XCTAssertEqual(page.nextOffset, 4)
+        // A page that already keeps to it is left alone.
+        let fine = [night("11", by: "a"), night("12", by: "c"), night("13", by: "a")]
+        let same = try await EngagementFeedLoader.page(
+            source: .newest, offset: 0, followedIds: ["a", "c"], service: fake,
+            newest: { _, _ in fine }, previousAuthors: ["a"], isBlocked: { _ in false })
+        XCTAssertEqual(same.nights.map(\.id), ["11", "12", "13"])
     }
 
     func testBlockedAuthorsLeaveTheRankedPage() async throws {

@@ -263,19 +263,20 @@ enum EngagementFeedLoader {
     /// One page. The relevance feed first; when the function is missing it falls back to
     /// `fetchFeed` (newest first) for good. When the relevance feed runs out (a short page), older
     /// nights carry on newest first from offset 0; the feed's de-duplication drops the ones already
-    /// shown. On the first page only, the per-author spread is applied if the server didn't.
+    /// shown. Every page, ranked or newest first, keeps to "never more than 2 in a row by one
+    /// person" (Ben, Dec 13): `previousAuthors` are the owners of the nights already on screen, so
+    /// a run can't carry over a page seam either. The server already spreads ranked pages, so those
+    /// normally come back unchanged.
     static func page(source: FeedSource, offset: Int, followedIds: [String],
                      service: any EngagementService,
                      newest: ([String], Int) async throws -> [SBNight],
+                     previousAuthors: [String] = [],
                      isBlocked: (String?) -> Bool = { SupabaseAPI.shared.isBlocked($0) }) async throws -> FeedPage {
         let size = SupabaseAPI.feedPageSize
         if source == .ranked {
             do {
                 let rows = try await service.fetchRankedFeed(offset: offset)
-                var nights = rows.map(\.night).filter { !isBlocked($0.userId) }
-                if offset == 0, let order = feedAuthorSpread(nights.map(\.userId)) {
-                    nights = order.map { nights[$0] }
-                }
+                let nights = spread(rows.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
                 if rows.count == size {
                     return FeedPage(nights: nights, nextSource: .ranked, nextOffset: offset + rows.count, hasMore: true)
                 }
@@ -285,8 +286,14 @@ enum EngagementFeedLoader {
             }
         }
         let nights = try await newest(followedIds, offset)
-        return FeedPage(nights: nights, nextSource: .newest, nextOffset: offset + nights.count,
-                        hasMore: nights.count == size)
+        return FeedPage(nights: spread(nights, after: previousAuthors), nextSource: .newest,
+                        nextOffset: offset + nights.count, hasMore: nights.count == size)
+    }
+
+    /// The page in "never more than 2 in a row" order (LoreCore `feedAuthorSpread`).
+    static func spread(_ nights: [SBNight], after previousAuthors: [String]) -> [SBNight] {
+        guard let order = feedAuthorSpread(nights.map(\.userId), after: previousAuthors) else { return nights }
+        return order.map { nights[$0] }
     }
 }
 

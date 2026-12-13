@@ -24,7 +24,6 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
 
     func testAllOpenScreens() throws {
         try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
-        defer { ScreenshotHarness.screen = nil }
 
         // #191: the profile redesign (the dark variant covers `profile-own-top-dark`).
         for name in ProfileShots.screens where !name.hasSuffix("-dark") {
@@ -36,13 +35,9 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
 
     /// A `ScreenshotHarness` screen, as `-LoreShotScreen <name>` opens it.
     private func harness(_ name: String, settle: TimeInterval) throws {
-        try snap(name, settle: settle, before: {
-            // The made-up feed only shows while the harness says this screen is on.
-            ScreenshotHarness.screen = name == "log-empty-close" ? name : nil
-        }) {
+        try snap(name, settle: settle) {
             ScreenshotHarness(screen: name, auth: AuthModel())
         }
-        ScreenshotHarness.screen = nil
     }
 
     private func snap<V: View>(_ name: String, settle: TimeInterval, before: () -> Void = {},

@@ -203,3 +203,13 @@ Then also paste the same images in #design (C0CQ86CDH35) in the thread 179710797
 - Cover photo: migration PR #210 (Ben to apply); the app branch claude/cover-photo is in progress.
 - Rank night only: draft in progress (agent). Tap avatar: in progress on #191 (agent).
 - Ben: no reply yet to the cuts or badges DMs.
+
+## NEXT SESSION PLAN (written 01:25Z Dec 13, Noah's usage nearly out)
+State: #185 (share card v2 in progress), #191 (+ avatar tap 067bc9c), #212 (cover photo, stacked on #191), #210 (cover migration), #213 (rank night only, draft), #205 (overlap simplified), #208 (test build). All green except #185 v2, still running.
+Waiting on Ben: OK on the cuts, the badge style (B1/B2), the stops-unranked rule (#213), screenshot OKs, and applying #189 #197 #201 #204 #210.
+Approved by Noah, not yet built (in order):
+1. Round-3 simplified profile, feed card and night page (mockups/cards-v2/round3/, README maps every control). Build into #191 and the feed. Profile = A2 (full-width #1 v2 card) + B2 badges ("6 badges" in the header line). Header line "8 nights · 9 people · 6 badges". No pencil, gear only, "Best first ▾", Places hidden until unlocked.
+2. #185 Main ↔ cover: steps in #212's body.
+3. "Try this night" (mockups/tonight/v2/). Consider skipping the sheet and going straight to the share sheet.
+4. The remaining cuts in DECISIONS.md build order (#198 close except author spread + arbitration, who-was-there on the log screen, shared night page + verdict).
+Rules: one primary accent action per screen; tap the thing, not a button; one ••• per object; people section automatic and embarrassment-safe; badges stay (Ben).

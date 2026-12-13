@@ -572,6 +572,11 @@ struct FeedPostCard: View {
             }
             .padding(.top, 11)
 
+            if let line = post.loreLine {
+                LoreLineQuote(line: line, byline: post.loreLineByline)
+                    .padding(.top, Theme.spaceMD)
+            }
+
             // You were tagged: rank the night as your own, then compare ranks.
             if let source = taggedSourceId {
                 let ranked = RankedCopies.copy(of: source) != nil
@@ -647,6 +652,39 @@ struct FeedPostCard: View {
             photoURLs: urls, photoStops: photoStops,
             bandLabel: bandForScore(post.score).label
         )
+        .withLoreLine(post.loreLine, author: post.who == "someone" ? "" : post.who,
+                      writtenAt: post.loreLineAt, nightDate: post.nightDate ?? "")
+    }
+}
+
+// MARK: - The quote
+
+/// A lore line as an attributed quote: “Insa at midnight was unreal” — Ben · 2:14 AM.
+/// On the night card and the night page. The share card draws its own, in the card's inks.
+struct LoreLineQuote: View {
+    let line: String
+    /// "— Ben · 2:14 AM" (`LoreLine.byline`).
+    let byline: String
+    /// The quote's size: `.card` on the feed, `.page` on the night page.
+    var size: Size = .card
+
+    enum Size { case card, page }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(LoreLine.quoted(line))
+                .font(.system(size == .page ? .title3 : .body, design: .serif)).italic()
+                .foregroundColor(Theme.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(byline)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // One VoiceOver stop: the line, then who wrote it.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(line), \(byline.replacingOccurrences(of: "\u{2014} ", with: ""))")
     }
 }
 

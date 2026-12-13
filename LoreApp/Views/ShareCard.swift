@@ -17,6 +17,21 @@ struct ShareCardData {
     var photoStops: [String: Int] = [:]
     /// Shown instead of the number while night scores are still locked (score is nil then).
     var bandLabel: String? = nil
+    /// The night's lore line and its byline ("— Ben · 2:14 AM"), shown as a quote on the card.
+    var loreLine: String? = nil
+    var loreLineByline: String? = nil
+}
+
+extension ShareCardData {
+    /// The card with a night's lore line on it, written by `author` (a username). Nil `line`
+    /// leaves the card as it is.
+    func withLoreLine(_ line: String?, author: String, writtenAt: Date?, nightDate: String) -> ShareCardData {
+        guard let line = line.flatMap(LoreLine.saved) else { return self }
+        var out = self
+        out.loreLine = line
+        out.loreLineByline = LoreLine.byline(name: author, writtenAt: writtenAt, nightDate: nightDate)
+        return out
+    }
 }
 
 enum CardTheme: String, CaseIterable, Identifiable {
@@ -203,8 +218,17 @@ struct ShareCardView: View {
             header
                 .padding(.bottom, 14)
 
+            // With a lore line the collage gives up some height for the quote, scaled so every
+            // frame still fits.
             collage
                 .frame(width: box.width, height: box.height)
+                .scaleEffect(collageScale, anchor: .top)
+                .frame(width: box.width, height: box.height * collageScale)
+
+            if let line = data.loreLine {
+                loreQuote(line)
+                    .padding(.top, 10)
+            }
 
             Spacer(minLength: 10)
 
@@ -213,6 +237,28 @@ struct ShareCardView: View {
         .padding(28)
         .frame(width: 360, height: 640)
         .background(theme.bg)
+    }
+
+    /// How much of its height the collage keeps: all of it without a lore line.
+    private var collageScale: CGFloat { data.loreLine == nil ? 1 : 0.78 }
+
+    /// The lore line as the card's quote: italic serif, two lines at most, then its byline.
+    private func loreQuote(_ line: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(LoreLine.quoted(line))
+                .font(.system(size: 16, weight: .medium, design: .serif)).italic()
+                .foregroundColor(theme.ink)
+                .lineLimit(3)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+            if let byline = data.loreLineByline {
+                Text(byline)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(theme.muted)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Header

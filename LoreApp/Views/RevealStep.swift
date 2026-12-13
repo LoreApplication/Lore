@@ -710,7 +710,8 @@ struct RevealStepView: View {
             dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
             venues: result.stops.map { (name: $0.name, category: $0.category) },
             photoURLs: [],
-            bandLabel: result.bucket.map { band(for: $0).label }
+            bandLabel: result.bucket.map { band(for: $0).label },
+            loreLine: result.loreLine, loreLineByline: result.loreLineByline
         )
     }
 }

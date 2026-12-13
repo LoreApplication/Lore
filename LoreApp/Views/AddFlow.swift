@@ -75,7 +75,10 @@ struct AddFlowView: View {
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
-            if phase == "reveal" { draft.nightSaved() }
+            if phase == "reveal" {
+                draft.nightSaved()
+                saveLoreLine()
+            }
         }
         // Starts loading your nights now if the launch load failed, so they are usually in by
         // the time the details are done. Logging the details doesn't need them; ranking does.
@@ -98,6 +101,18 @@ struct AddFlowView: View {
     private func startRankingIfReady() {
         guard flow.phase == "rank", rankSession == nil else { return }
         rankSession = model.newNightRankSession(flow)
+    }
+
+    /// The night is ranked and committed: its lore line goes with it, and onto the reveal's
+    /// share card. Nothing when no line was typed.
+    private func saveLoreLine() {
+        guard let result = flow.result, !result.nightId.isEmpty,
+              let line = LoreLine.saved(flow.loreLine) else { return }
+        let at = flow.loreLineAt ?? Date()
+        model.setLoreLine(nightId: result.nightId, line: line, at: at)
+        flow.result?.loreLine = line
+        flow.result?.loreLineByline = LoreLine.byline(name: auth.currentUsername, writtenAt: at,
+                                                      nightDate: result.date.isEmpty ? flow.date : result.date)
     }
 
     /// From the rank step's wait, back to the night's details, kept as they were.
@@ -162,6 +177,9 @@ struct LogNightView: View {
                         TimelineSection(stops: $flow.stops)
                     }
                 }
+
+                // The night's one line: a field here, not a step of its own. Optional.
+                LoreLineField(text: $flow.loreLine)
             }
             .padding(.bottom, Theme.spaceLG)
         } actions: {
@@ -191,8 +209,14 @@ struct LogNightView: View {
             // Only when set: writing nil again still publishes, re-rendering the whole app.
             if auth.prefillNightDate != nil { auth.prefillNightDate = nil }
         }
-        // Every change (name, date, a stop, its time, star or photos) updates the draft.
+        // Every change (name, date, a stop, its time, star or photos, the line) updates the draft.
         .onChange(of: LogDraftSignature(flow)) { _, _ in draft.flowChanged(flow) }
+        // The line's time ("· 2:14 AM") is when it was last changed. A line put back from the
+        // draft as the screen opens keeps the time it was typed.
+        .onChange(of: flow.loreLine) { old, new in
+            if draft.restored && old.isEmpty && flow.loreLineAt != nil { return }
+            if LoreLine.saved(old) != LoreLine.saved(new) { flow.loreLineAt = Date() }
+        }
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapCloseNotification)) { _ in
             closeTapped()
@@ -278,6 +302,35 @@ struct DatePillLabel: View {
             .background(Theme.surface)
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+    }
+}
+
+// MARK: - The field
+
+/// "What's the story? (optional)": one line about the night, on the log screen and in Edit
+/// night. It keeps one line of at most `LoreLine.maxLength` characters as it's typed or pasted,
+/// and shows a counter once the line nears the limit.
+struct LoreLineField: View {
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            FieldLabel(label: LoreLine.prompt)
+            AppTextField(placeholder: LoreLine.placeholder, text: $text, wraps: true,
+                         label: "What's the story?")
+            if LoreLine.showsCounter(text) {
+                Text(LoreLine.counter(text))
+                    .font(Theme.caption).monospacedDigit()
+                    .foregroundColor(text.count >= LoreLine.maxLength ? Theme.accent : Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .accessibilityLabel(LoreLine.counterSpoken(text))
+            }
+        }
+        // Pasted line breaks become spaces, and typing stops at the limit.
+        .onChange(of: text) { _, value in
+            let kept = LoreLine.typed(value)
+            if kept != value { text = kept }
+        }
     }
 }
 
@@ -653,7 +706,8 @@ final class LogDraftStore {
                          photoFiles: s.photos.compactMap { file(for: $0, keep: &keep) })
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
-                             savedAt: now())
+                             savedAt: now(), loreLine: flow.loreLine.isEmpty ? nil : flow.loreLine,
+                             loreLineAt: flow.loreLine.isEmpty ? nil : flow.loreLineAt)
         do {
             try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
         } catch {
@@ -691,6 +745,8 @@ final class LogDraftStore {
         var flow = FlowState()
         flow.title = draft.title
         flow.date = draft.date
+        flow.loreLine = draft.loreLine ?? ""
+        flow.loreLineAt = draft.loreLineAt
         flow.stops = draft.stops.map { s in
             var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                                  subtype: s.subtype, area: s.area, price: s.price, pending: false,
@@ -780,6 +836,8 @@ final class LogDraftSession: ObservableObject {
             flow.title = saved.title
             flow.date = saved.date
             flow.stops = saved.stops
+            flow.loreLine = saved.loreLine
+            flow.loreLineAt = saved.loreLineAt
             restored = hasContent(flow)
             // Already on disk as it is: saving it again would restart its 7 days without an edit.
             if restored {
@@ -793,7 +851,7 @@ final class LogDraftSession: ObservableObject {
     /// Whether anything has been entered (see `LogDraftRules.hasContent`).
     func hasContent(_ flow: FlowState) -> Bool {
         LogDraftRules.hasContent(title: flow.title, stopCount: flow.stops.count, date: flow.date,
-                                 startDate: startDate ?? flow.date)
+                                 startDate: startDate ?? flow.date, loreLine: flow.loreLine)
     }
 
     /// Saves the draft if it differs from the one on disk, or deletes it once the form is empty
@@ -847,10 +905,12 @@ struct LogDraftSignature: Equatable {
     let title: String
     let date: String
     let stops: [Stop]
+    let loreLine: String
 
     init(_ flow: FlowState) {
         title = flow.title
         date = flow.date
+        loreLine = flow.loreLine
         stops = flow.stops.map { s in
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                  subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,

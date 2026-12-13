@@ -178,6 +178,8 @@ struct NightsView: View {
                 venues: venues, photoURLs: urls, photoStops: photoStops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
+            .withLoreLine(ev.loreLine, author: SupabaseAPI.shared.storedUsername ?? "",
+                          writtenAt: ev.loreLineAt, nightDate: ev.date)
             preparingShare = false
             showShareCard = true
         }

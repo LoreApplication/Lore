@@ -112,6 +112,15 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `lore-log`: New night out with one stop and a lore line near the limit, so the field and
+///   its counter ("107/120") show on the first screen.
+/// - `lore-field-empty`: the lore-line field alone, empty (its prompt and placeholder).
+/// - `lore-field-full`: the field at the 120-character limit (the counter turns accent).
+/// - `lore-card`: two feed cards with lore lines: one written during the night ("— maya · 2:14
+///   AM"), one added the next day (the name alone).
+/// - `lore-share`: the share card with a lore line under the photos.
+/// - `lore-page`: the quote as the night page shows it ("— You · 2:14 AM"), above the same quote
+///   at feed-card size.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -142,6 +151,9 @@ struct ScreenshotHarness: View {
     @State private var didLog = false
     @State private var person = ""
     @State private var tagged: [SBFriend] = []
+    @State private var loreFlow = ScreenshotHarness.demoLoreFlow
+    @State private var loreText = ""
+    @State private var lorePosts = ScreenshotHarness.demoLorePosts
 
     private struct ShotSheet: Identifiable {
         let id = UUID()
@@ -175,6 +187,37 @@ struct ScreenshotHarness: View {
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
                     .padding(18)
+            case "lore-log":
+                LogNightView(flow: $loreFlow, auth: auth, onClose: {})
+                    .padding(18)
+            case "lore-field-empty", "lore-field-full":
+                LoreLineField(text: $loreText)
+                    .padding(18)
+                    .onAppear {
+                        if screen == "lore-field-full" { loreText = Self.demoLoreLineFull }
+                    }
+            case "lore-card":
+                ScrollView {
+                    VStack(spacing: Theme.spaceMD) {
+                        ForEach($lorePosts) { $post in FeedPostCard(post: $post) }
+                    }
+                    .padding(18)
+                }
+            case "lore-share":
+                ShareCardView(data: Self.demoLoreShare, theme: .light,
+                              images: ["shot-1": Self.placeholderPhoto(.systemPink, "music.note"),
+                                       "shot-2": Self.placeholderPhoto(.systemIndigo, "sparkles")])
+            case "lore-page":
+                VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                    LoreLineQuote(line: Self.demoLoreLine,
+                                  byline: LoreLine.byline(name: "You", writtenAt: Self.demoLoreAt,
+                                                          nightDate: "2026-12-12"),
+                                  size: .page)
+                    LoreLineQuote(line: Self.demoLoreLine,
+                                  byline: LoreLine.byline(name: "maya", writtenAt: Self.demoLoreAt,
+                                                          nightDate: "2026-12-12"))
+                }
+                .padding(18)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -261,6 +304,65 @@ struct ScreenshotHarness: View {
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
     ]
 
+    // MARK: Lore line screens (made-up nights and lines)
+
+    static let demoLoreLine = "Insa at midnight was unreal"
+    /// 2:14 AM on the night of Dec 12, on this phone's clock.
+    static let demoLoreAt: Date = storedDayCalendar().date(
+        from: DateComponents(year: 2026, month: 12, day: 13, hour: 2, minute: 14)) ?? Date()
+    /// 107 characters: past the counter's start, under the limit.
+    static let demoLoreLineNear = "The cab driver knew every word of Dancing Queen and we sang it the whole way down to Joe's Pizza at 2:30 AM"
+    /// Exactly 120 characters.
+    static let demoLoreLineFull = String((demoLoreLineNear + " and nobody regrets it, honestly").prefix(LoreLine.maxLength))
+
+    static let demoLoreFlow: FlowState = {
+        var flow = FlowState()
+        flow.title = "Halloween, the long way"
+        flow.date = "2026-10-31"
+        flow.stops = [StopDraft(tmpId: "shot-stop-1", name: "Insa", category: .club, highlight: true,
+                                area: "Gowanus", timeMinutes: 23 * 60 + 45)]
+        flow.loreLine = demoLoreLineNear
+        return flow
+    }()
+
+    static let demoLorePosts: [FeedPost] = [
+        FeedPost(id: "0de00000-0000-4000-8000-000000000011", who: "maya", initials: "M",
+                 when: "9h", dateLabel: "Dec 12", title: "Karaoke, then Insa", person: "Leo",
+                 score: 9.1,
+                 stops: [
+                    FeedStop(name: "Sing Sing", category: .activity, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 21 * 60),
+                    FeedStop(name: "Insa", category: .club, subtype: nil, highlight: true,
+                             repeatCount: 1, timeMinutes: 23 * 60 + 45),
+                 ],
+                 rankContext: "a standout night", comments: 1,
+                 ownerId: "0de00000-0000-4000-8000-0000000000a1", nightDate: "2026-12-12",
+                 nightId: "0de00000-0000-4000-8000-000000000011", likes: 4,
+                 loreLine: demoLoreLine, loreLineAt: demoLoreAt),
+        FeedPost(id: "0de00000-0000-4000-8000-000000000012", who: "priya", initials: "P",
+                 when: "1d", dateLabel: "Dec 11", title: "Museum late, pizza later", person: "",
+                 score: 7.6,
+                 stops: [
+                    FeedStop(name: "City Museum", category: .activity, subtype: nil, highlight: true,
+                             repeatCount: 1, timeMinutes: 18 * 60),
+                    FeedStop(name: "Slice Shop", category: .dinner, subtype: nil, highlight: false,
+                             repeatCount: 1, timeMinutes: 20 * 60 + 30),
+                 ],
+                 rankContext: "a great night", comments: 0,
+                 ownerId: "0de00000-0000-4000-8000-0000000000a2", nightDate: "2026-12-11",
+                 nightId: "0de00000-0000-4000-8000-000000000012", likes: 2,
+                 // Added the next afternoon: the byline is the name alone.
+                 loreLine: "Worst decision: Joe's Pizza at 2:30 AM. Zero regrets",
+                 loreLineAt: storedDayCalendar().date(
+                    from: DateComponents(year: 2026, month: 12, day: 12, hour: 15, minute: 40))),
+    ]
+
+    static let demoLoreShare = ShareCardData(
+        title: "Karaoke, then Insa", person: "Leo", score: 9.1, dateLabel: "Dec 12, 2026",
+        venues: [(name: "Sing Sing", category: .activity), (name: "Insa", category: .club)],
+        photoURLs: ["shot-1", "shot-2"], photoStops: ["shot-1": 0, "shot-2": 1]
+    ).withLoreLine(demoLoreLine, author: "maya", writtenAt: demoLoreAt, nightDate: "2026-12-12")
+
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {
         var flow = FlowState()
@@ -277,7 +379,7 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
-    private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

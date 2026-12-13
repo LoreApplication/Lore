@@ -17,15 +17,22 @@ public struct LogDraft: Codable, Equatable {
     public var date: String
     public var stops: [LogDraftStop]
     public var savedAt: Date
+    /// The lore line as typed ("What's the story?"), and when it last changed. Absent from
+    /// drafts saved before the field existed, which still restore.
+    public var loreLine: String? = nil
+    public var loreLineAt: Date? = nil
 
     public init(version: Int = LogDraft.currentVersion, ownerId: String?, title: String, date: String,
-                stops: [LogDraftStop], savedAt: Date = Date()) {
+                stops: [LogDraftStop], savedAt: Date = Date(),
+                loreLine: String? = nil, loreLineAt: Date? = nil) {
         self.version = version
         self.ownerId = ownerId
         self.title = title
         self.date = date
         self.stops = stops
         self.savedAt = savedAt
+        self.loreLine = loreLine
+        self.loreLineAt = loreLineAt
     }
 }
 
@@ -72,10 +79,12 @@ public enum LogCloseAction: Equatable {
 
 public enum LogDraftRules {
     /// Whether anything has been entered on New night out: a name, a stop (and so any time, star
-    /// or photo, which all live on stops), or a date other than the one the screen opened with.
-    /// A name of only spaces or newlines doesn't count.
-    public static func hasContent(title: String, stopCount: Int, date: String, startDate: String) -> Bool {
+    /// or photo, which all live on stops), a lore line, or a date other than the one the screen
+    /// opened with. A name or line of only spaces or newlines doesn't count.
+    public static func hasContent(title: String, stopCount: Int, date: String, startDate: String,
+                                  loreLine: String = "") -> Bool {
         if !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if !loreLine.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         if stopCount > 0 { return true }
         return date != startDate
     }

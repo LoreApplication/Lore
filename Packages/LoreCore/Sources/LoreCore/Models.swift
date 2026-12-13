@@ -67,9 +67,14 @@ public struct Evening: Identifiable, Codable {
     /// logged after midnight keeps the add flow's default date of that day, so this tells
     /// which night it's about (`nightOfDate`).
     public var loggedAt: Date? = nil
+    /// The night's lore line ("What's the story?"), already cleaned (`LoreLine.saved`), or nil.
+    public var loreLine: String? = nil
+    /// When the lore line was written, for its attribution ("Ben · 2:14 AM").
+    public var loreLineAt: Date? = nil
 
     public init(id: String, title: String, person: String, date: String, stopIds: [String],
-                serverScore: Double? = nil, loggedAt: Date? = nil) {
+                serverScore: Double? = nil, loggedAt: Date? = nil,
+                loreLine: String? = nil, loreLineAt: Date? = nil) {
         self.id = id
         self.title = title
         self.person = person
@@ -77,6 +82,8 @@ public struct Evening: Identifiable, Codable {
         self.stopIds = stopIds
         self.serverScore = serverScore
         self.loggedAt = loggedAt
+        self.loreLine = loreLine
+        self.loreLineAt = loreLineAt
     }
 }
 

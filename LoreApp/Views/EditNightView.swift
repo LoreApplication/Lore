@@ -9,6 +9,8 @@ struct EditNightView: View {
     @State private var title: String = ""
     @State private var person: String = ""
     @State private var date: String = ""
+    /// The night's lore line, as typed here.
+    @State private var loreLine: String = ""
     @State private var stops: [StopDraft] = []
     @State private var loading = false
     @State private var tagFetch: NightTagFetch = .idle
@@ -65,6 +67,7 @@ struct EditNightView: View {
                         AppTextField(placeholder: "A name or nickname", text: $person)
                         taggedRow
                     }
+                    LoreLineField(text: $loreLine)
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
                         DatePicker("", selection: Binding(
@@ -301,6 +304,7 @@ struct EditNightView: View {
         title = ev.title
         person = ev.person
         date = ev.date
+        loreLine = ev.loreLine ?? ""
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = ev.stopIds.compactMap { sid -> StopDraft? in
             guard let v = model.db.items[sid] else { return nil }
@@ -357,6 +361,8 @@ struct EditNightView: View {
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
         let timeline = model.updateNight(eveningId: eveningId, title: title, person: person,
                                          date: date, stops: stops)
+        // Changes only when the line did; an emptied field removes it.
+        model.setLoreLine(nightId: eveningId, line: loreLine)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
         // here has no row until it is ranked, so its photos wait until the next edit.
         // The night itself is never inserted from here.

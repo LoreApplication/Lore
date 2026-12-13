@@ -54,6 +54,16 @@ struct FeedPost: Identifiable {
     /// any one card view.
     var likes: Int = 0
     var likedByMe: Bool = false
+    /// The night's lore line ("What's the story?"), cleaned, or nil.
+    var loreLine: String? = nil
+    /// When the lore line was written, for its attribution ("maya · 2:14 AM").
+    var loreLineAt: Date? = nil
+
+    /// "— maya · 2:14 AM" under the lore line: the night's author, and the time when the line
+    /// was written during the night itself.
+    var loreLineByline: String {
+        LoreLine.byline(name: who == "someone" ? "" : who, writtenAt: loreLineAt, nightDate: nightDate ?? "")
+    }
 
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
@@ -100,6 +110,8 @@ extension SBNight {
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,
                         rankContext: rankCtx,
-                        comments: 0, ownerId: userId, nightDate: date, nightId: id)
+                        comments: 0, ownerId: userId, nightDate: date, nightId: id,
+                        loreLine: loreLine.flatMap(LoreLine.saved),
+                        loreLineAt: loreLineAt.flatMap(supabaseDate))
     }
 }

@@ -49,6 +49,13 @@ struct NightRecapView: View {
                 if let ev = ev {
                     VStack(alignment: .leading, spacing: 20) {
                         header(ev)
+                        if let line = ev.loreLine {
+                            // Your own night: "— You · 2:14 AM".
+                            LoreLineQuote(line: line,
+                                          byline: LoreLine.byline(name: "You", writtenAt: ev.loreLineAt,
+                                                                  nightDate: ev.date),
+                                          size: .page)
+                        }
                         if let line = nudge.message {
                             ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                            onMakePublic: { Task { await nudge.makePublic { id in
@@ -199,6 +206,8 @@ struct NightRecapView: View {
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
             photoURLs: photoURLs
         )
+        .withLoreLine(ev?.loreLine, author: SupabaseAPI.shared.storedUsername ?? "",
+                      writtenAt: ev?.loreLineAt, nightDate: ev?.date ?? "")
     }
 
     private func loadPhotos() async {

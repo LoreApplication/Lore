@@ -138,6 +138,11 @@ struct SBNight: Codable, Identifiable {
     /// on rows saved before the column existed, and when the original was deleted.
     /// Only `fetchMyLibrary`'s richest select asks for it.
     var taggedFromNightId: String? = nil
+    /// The night's lore line ("What's the story?") and when it was written. Nil until the
+    /// lore-line migration is applied, and on nights without one. The feed's `*` select brings
+    /// them in; your own nights get them from `fetchMyLoreLines`.
+    var loreLine: String? = nil
+    var loreLineAt: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, title, person, date, score, stops, users, bucket
         case userId = "user_id"
@@ -146,8 +151,44 @@ struct SBNight: Codable, Identifiable {
         case nightTags = "night_tags"
         case rankIndex = "rank_index"
         case taggedFromNightId = "tagged_from_night_id"
+        case loreLine = "lore_line"
+        case loreLineAt = "lore_line_at"
     }
 }
+
+/// `nights?select=id,lore_line,lore_line_at`: one of your nights' lore lines.
+struct SBLoreLineRow: Decodable {
+    let id: String
+    let loreLine: String?
+    let loreLineAt: String?
+    enum CodingKeys: String, CodingKey {
+        case id
+        case loreLine = "lore_line"
+        case loreLineAt = "lore_line_at"
+    }
+}
+
+/// Puts the lore lines from `fetchMyLoreLines` on the nights they belong to. A night with no
+/// row keeps what it had.
+func nightsWithLoreLines(_ nights: [SBNight], _ rows: [SBLoreLineRow]) -> [SBNight] {
+    guard !rows.isEmpty else { return nights }
+    let byId = Dictionary(rows.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+    return nights.map { night in
+        guard let row = byId[night.id.lowercased()] else { return night }
+        var out = night
+        out.loreLine = row.loreLine
+        out.loreLineAt = row.loreLineAt
+        return out
+    }
+}
+
+/// Writes a night's lore line. `SupabaseAPI` in the app; tests swap in a fake
+/// (`AppModel.loreLineServer`) so nothing goes over the network.
+protocol LoreLineServer {
+    func setLoreLine(nightId: String, line: String?, at: Date?) async throws
+}
+
+extension SupabaseAPI: LoreLineServer {}
 
 /// One stop as sent by `syncNight`.
 struct SyncStop {
@@ -548,7 +589,9 @@ func buildLibraryDatabase(_ nights: [SBNight]) -> AppDatabase {
 
         db.evenings[n.id] = Evening(id: n.id, title: n.title, person: n.person, date: n.date,
                                     stopIds: stopIds, serverScore: bucket == nil ? n.score : nil,
-                                    loggedAt: supabaseDate(n.createdAt))
+                                    loggedAt: supabaseDate(n.createdAt),
+                                    loreLine: n.loreLine.flatMap(LoreLine.saved),
+                                    loreLineAt: n.loreLineAt.flatMap(supabaseDate))
         if let b = bucket { db.eveningBucket[n.id] = b }
     }
 
@@ -1936,7 +1979,10 @@ final class SupabaseAPI {
                 }
             }
         }
-        let nights = try decode([SBNight].self, data)
+        // Lore lines come in their own request, so a database without the lore-line migration
+        // loses only the lines, not the richer selects above.
+        let decoded = try decode([SBNight].self, data)
+        let nights = nightsWithLoreLines(decoded, await fetchMyLoreLines(uid: uid))
         return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available,
                          copyLinks: linksAsked ? libraryCopyLinks(nights) : nil)
     }
@@ -2260,6 +2306,38 @@ final class SupabaseAPI {
             out[row.nightId, default: []].append(NightTag(friend: friend, stopId: row.stopId))
         }
         return out
+    }
+
+    /// Your nights' lore lines (only nights that have one). Empty when they can't be read,
+    /// including before the lore-line migration is applied.
+    func fetchMyLoreLines(uid: String) async -> [SBLoreLineRow] {
+        do {
+            let data = try await call("/rest/v1/nights", params: [
+                "user_id": "eq.\(uid)", "lore_line": "not.is.null", "select": "id,lore_line,lore_line_at",
+            ])
+            return try decode([SBLoreLineRow].self, data)
+        } catch {
+            // A missing column only means the migration isn't applied yet: nothing to report.
+            if (error as? Err)?.isMissingColumn != true {
+                ErrorReporter.shared.report(error, source: "SupabaseAPI.fetchMyLoreLines")
+            }
+            return []
+        }
+    }
+
+    /// Sets (or, with nil, clears) a night's lore line and when it was written, leaving the
+    /// rest of the night as it is. Only the owner's row can change; if none did, it throws.
+    func setLoreLine(nightId: String, line: String?, at: Date?) async throws {
+        guard SupabaseAPI.isUUID(nightId) else { return }
+        let text = line.flatMap(LoreLine.saved)
+        let lineValue: Any = text.map { $0 as Any } ?? NSNull()
+        let stamp: Any = text == nil ? NSNull() : ISO8601DateFormatter().string(from: at ?? Date())
+        let data = try await call("/rest/v1/nights", method: "PATCH",
+                                  params: ["id": "eq.\(nightId)", "select": "id"],
+                                  body: ["lore_line": lineValue, "lore_line_at": stamp],
+                                  prefer: "return=representation")
+        let rows = (try? JSONSerialization.jsonObject(with: data) as? [Any]) ?? []
+        guard !rows.isEmpty else { throw Err.api("Couldn't save the line on this night. Try again.") }
     }
 
     /// Sets only who a night was with ("Who was there?"), leaving title and date as they are.

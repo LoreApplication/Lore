@@ -32,6 +32,11 @@ struct FlowState {
     var result: RevealResult? = nil
     /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
     var taggedFromNightId: String? = nil
+    /// The lore line typed on the log screen ("What's the story?"), as typed. Saved once the
+    /// night is ranked (`AppModel.setLoreLine`), cleaned by `LoreLine.saved`.
+    var loreLine: String = ""
+    /// When the lore line was last changed, for its attribution ("· 2:14 AM").
+    var loreLineAt: Date? = nil
 }
 
 struct RevealResult {
@@ -55,6 +60,9 @@ struct RevealResult {
     var nightId: String = ""
     /// Ranked nights including this one, for the reveal's "Scores unlock at N nights" card.
     var rankedNights: Int = 0
+    /// The lore line and its byline, for the reveal's share card. Set by the add flow.
+    var loreLine: String? = nil
+    var loreLineByline: String? = nil
 }
 
 /// Something in the user's lists that is being ranked again, or (a stop just added in Edit

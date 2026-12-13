@@ -80,6 +80,10 @@ final class AppModel: ObservableObject {
     private let rankWrites = SerialTaskQueue()
     /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
     var editNightServer: EditNightServer = SupabaseAPI.shared
+    /// Where lore-line writes go. Tests swap in a fake so nothing goes over the network.
+    var loreLineServer: LoreLineServer = SupabaseAPI.shared
+    /// The first sentence of the banner when a lore line didn't reach the server.
+    static let loreLineSaveLead = "Your line about the night didn't save."
     /// The first sentence of the banner when a night's or stop's new place in your rankings
     /// didn't reach the server (`saveFailureMessage` adds the reason).
     static let rankSaveLead = "Couldn't save your rankings."
@@ -373,6 +377,44 @@ final class AppModel: ObservableObject {
             afterSync[nightId, default: []].append(job)
         } else {
             Task { @MainActor in self.report(await job()) }
+        }
+    }
+
+    /// Sets (or, with nil or an empty line, clears) a night's lore line ("What's the story?").
+    /// The local night changes right away. The server write runs once the night's first save
+    /// lands, or now (after any Edit Night write already queued) if it has. `at` is when the
+    /// line was written (now when nil). A line that cleans to the one already there changes
+    /// nothing, so its time stays.
+    func setLoreLine(nightId: String, line: String?, at: Date? = nil) {
+        guard let ev = db.evenings[nightId] else { return }
+        let text = line.flatMap(LoreLine.saved)
+        guard text != ev.loreLine else { return }
+        var next = db
+        next.evenings[nightId]?.loreLine = text
+        next.evenings[nightId]?.loreLineAt = text == nil ? nil : (at ?? Date())
+        db = next
+        localEditCount += 1
+
+        let server = loreLineServer
+        let job: () async -> [String] = {
+            // The line as it is when the write runs: an edit made while this one waited wins.
+            guard isServerUUID(nightId),
+                  let current = await MainActor.run(body: { self.db.evenings[nightId] }) else { return [] }
+            do {
+                try await server.setLoreLine(nightId: nightId, line: current.loreLine, at: current.loreLineAt)
+                return []
+            } catch {
+                return [saveFailureMessage(error, lead: AppModel.loreLineSaveLead)]
+            }
+        }
+        if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
+            afterSync[nightId, default: []].append(job)
+        } else {
+            let userId = SupabaseAPI.shared.userId
+            rankWrites.enqueue { @MainActor in
+                guard isStillSignedIn(as: userId) else { return }
+                self.report(await job())
+            }
         }
     }
 

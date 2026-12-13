@@ -79,6 +79,23 @@ final class ShareCardPhotoSafeAreaTests: XCTestCase {
             }
         }
     }
+
+    /// v2 (bigger photos): the main photo is drawn first and the others overlap it, so no photo's
+    /// caption may sit under a photo drawn after it. (Before v2 the main photo was drawn on top and
+    /// this test checked that it started right of a right-hand photo's caption: it hid "D" of
+    /// "Dante". The paint order changed by design, so the rule is now stated for every photo.)
+    func testNoPhotoCoversTheCaptionOfAPhotoDrawnBeforeIt() {
+        for layout in CardLayout.allCases {
+            let painted = CardGeometry.paintOrder(layout)
+            for (i, spec) in painted.enumerated() {
+                guard let caption = CardGeometry.captionQuad(spec) else { continue }
+                for later in painted.dropFirst(i + 1) {
+                    XCTAssertFalse(CardGeometry.intersects(caption, CardGeometry.paperQuad(later)),
+                                   "\(layout): the photo at x \(later.x) covers the caption of the photo at x \(spec.x)")
+                }
+            }
+        }
+    }
 }
 
 /// The card's layout pieces measured as drawn.

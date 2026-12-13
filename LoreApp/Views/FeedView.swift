@@ -62,9 +62,7 @@ struct FeedView: View {
                 // Offers push notifications; gone once iOS has an answer. Not while following
                 // nobody: Find friends offers it after the first follow.
                 NotificationPrompt()
-
-                // Suggested to follow (empty for now until contacts/graph populate)
-                SuggestedRow(suggested: suggested, following: $followingSuggested)
+                // "People you might know" lives in Find Friends now (round 3), not in the feed.
             }
 
             if isLoading {
@@ -80,7 +78,7 @@ struct FeedView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                LazyVStack(spacing: Theme.spaceMD) {
+                LazyVStack(spacing: Theme.spaceXXL) {
                     ForEach(posts) { p in
                         FeedPostCard(post: binding(for: p), showScore: showScores)
                             .onAppear {
@@ -104,7 +102,7 @@ struct FeedView: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .background(alignment: .top) {
             PullToRefreshProbe(onPull: { Task { await refresh() } })
                 .frame(width: 0, height: 0)
@@ -509,68 +507,70 @@ struct FeedPostCard: View {
     @State private var showCompare = false
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The night's photos full screen, from a tap on the cover.
+    @State private var showPhotos = false
+
+    /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
+    /// heart, comments and one •••  (Share, Report, Block). No box around it.
     var body: some View {
+        let photos = post.photosCoverFirst
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 9) {
+            HStack(alignment: .center, spacing: Theme.spaceSM) {
                 // The avatar and the byline open the author's profile.
                 ProfileLink(ref: authorRef) {
-                    AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    ProfileLink(ref: authorRef) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            (Text(post.who).fontWeight(.bold) +
-                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                                .font(Theme.body).foregroundColor(Theme.text)
-                                .multilineTextAlignment(.leading)
-                            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
+                    HStack(spacing: Theme.spaceSM) {
+                        AvatarView(url: post.avatarURL, initial: post.initials, size: 28,
+                                   bg: personFaceColor(post.ownerId ?? post.who))
+                        (Text(post.who).fontWeight(.semibold).foregroundColor(Theme.text) +
+                         Text(withLine(post.person).map { " \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                            .font(Theme.body)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    if !post.tagged.isEmpty {
-                        FeedTaggedRow(friends: post.tagged)
-                            .foregroundColor(Theme.textSecondary)
-                            .padding(.top, 3)
-                    }
+                    .frame(minHeight: 44)
                 }
-                Spacer()
-                SaveToListButton(draft: .night(post), title: "Save")
-                Button(action: { showShareCard = true }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.background)
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights.
-                if let nightId = post.nightId, let ownerId = post.ownerId {
-                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
-                }
+                Spacer(minLength: Theme.spaceSM)
+                Text(post.when)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .accessibilityLabel("Posted \(post.when) ago")
             }
-            .padding(.bottom, 10)
 
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+            if let cover = photos.first {
+                Button { showPhotos = true } label: {
+                    Color.clear
+                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                        .overlay(ProfilePhoto(url: cover))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
+                .accessibilityHint("Opens the photos")
+                .padding(.top, Theme.spaceSM)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceLG) {
                 Text(post.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(showScore ? String(format: "%.1f", post.score) : bandForScore(post.score).label)
+                    .font(showScore ? Theme.rowScore : Theme.meta)
+                    .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
+                    .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
+                                                  : bandForScore(post.score).label)
             }
+            .padding(.top, Theme.spaceLG)
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            let route = feedRouteLine(post.stops.map(\.name))
+            if !route.isEmpty {
+                Text(route)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXS)
             }
-            .padding(.top, 6)
-
-            HStack(spacing: 6) {
-                ItineraryLine(stops: post.stops)
-                Spacer(minLength: 4)
-                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
-            }
-            .padding(.top, 11)
 
             // You were tagged: rank the night as your own, then compare ranks.
             if let source = taggedSourceId {
@@ -578,33 +578,18 @@ struct FeedPostCard: View {
                 TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
-                .padding(.top, Theme.spaceMD)
+                .padding(.top, Theme.spaceXS)
             }
 
-            ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
-                if !stop.photoURLs.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(stop.name, systemImage: stop.category.icon)
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.textSecondary)
-                        PhotoStrip(urls: stop.photoURLs, size: 96)
-                    }
-                    .padding(.top, 11)
+            HStack(alignment: .top, spacing: Theme.spaceSM) {
+                if post.isServerNight {
+                    NightSocialRow(post: $post, simple: true)
                 }
+                Spacer(minLength: 0)
+                ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true })
             }
-
-            if !post.photoURLs.isEmpty {
-                PhotoStrip(urls: post.photoURLs, size: 130)
-                    .padding(.top, 11)
-            }
-            if post.isServerNight {
-                NightSocialRow(post: $post).padding(.top, Theme.spaceMD)
-            }
+            .padding(.top, Theme.spaceSM)
         }
-        .padding(Theme.spaceLG)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
@@ -612,6 +597,14 @@ struct FeedPostCard: View {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
         }
+        .fullScreenCover(isPresented: $showPhotos) {
+            PhotoPagerView(urls: photos, startIndex: 0)
+        }
+    }
+
+    /// Report and Block in the •••: someone else's real night. Otherwise the ••• has Share only.
+    private var moderationTarget: ReportTarget {
+        .night(id: post.nightId ?? post.id, ownerId: post.ownerId ?? "", ownerName: post.who)
     }
 
     /// The night's id when the signed-in user is tagged on someone else's real night.

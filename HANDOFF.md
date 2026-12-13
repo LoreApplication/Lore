@@ -232,3 +232,10 @@ Rules: one primary accent action per screen; tap the thing, not a button; one â€
 - #218 round-3 night page (draft into claude/profile-simple, head 434969f; CI via #217 547/773). Sheet: shots/sheet-night-page-simple.png. "Leave this night" and "Delete" are not possible without a migration (Ben).
 - #208 test build 8e69881 GREEN (723/1013). It now includes #218 too. Everything from the overnight plan is built.
 - Next: Ben's decisions (decision page), Noah's answers (friend badges query? bio/taste tags?), then the merge order in DECISIONS.md. Remaining cuts: close #198 except author spread + arbitration; who-was-there on the log screen; shared night verdict SQL (Ben).
+
+## COST RULES (Noah, Dec 13): cut wake-ups; instructions are re-read on every one
+- Agents must NOT open new "[DO NOT MERGE] CI check" PRs. Run CI by merging the branch into claude/test-latest (#208) and pushing; read the result from #208's run.
+- The main session acts only on agent final reports; reply in one line to in-between CI notices and do nothing else.
+- Check-ins hourly; post to Slack only if something changed.
+- Batch tool calls; give agents whole features end to end, including merging into the test build.
+- Slack: use channels (#tasklist etc.), not DMs to Ben (DM only for very important things). Read all channels except #human-decisions.

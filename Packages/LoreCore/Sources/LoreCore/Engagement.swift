@@ -6,38 +6,67 @@ import Foundation
 
 // MARK: - Relevance feed
 
-/// At most this many nights by one person in the feed's top `feedSpreadWindow` (ALGORITHMS.md §1,
-/// "Diversity").
-public let feedSpreadMaxPerAuthor = 2
-/// The top of the feed the per-author spread applies to.
-public let feedSpreadWindow = 10
+/// Never more than this many nights in a row by the same person (Ben's pick, Dec 13: "never more
+/// than 2 in a row", over "at most 2 in the top 10"). The server's `ranked_feed` applies the same
+/// rule (`lore_private.feed_author_spread`, `algo_params.feed_max_run`).
+public let feedSpreadMaxRun = 2
 
-/// The order to show a page of ranked nights in, as indices into `authors` (one author id per
-/// night, in the server's order), or nil when the server already kept to the spread and nothing
-/// moves. Only the first `window` places are checked: a night that would be a third (or later) by
-/// the same person there moves to just after the window, and everything else keeps its order. A
-/// page with nothing to move comes back nil, so a server that spreads is never re-sorted.
-public func feedAuthorSpread(_ authors: [String], maxPerAuthor: Int = feedSpreadMaxPerAuthor,
-                             window: Int = feedSpreadWindow) -> [Int]? {
-    guard maxPerAuthor > 0, window > 0 else { return nil }
-    var kept: [Int] = []
-    var moved: [Int] = []
-    var counts: [String: Int] = [:]
-    for (i, author) in authors.enumerated() {
-        // Once the window is full, the rest keep their order after it.
-        if kept.count >= window { kept.append(i); continue }
-        let key = author.lowercased()
-        if counts[key, default: 0] >= maxPerAuthor {
-            moved.append(i)
-        } else {
-            counts[key, default: 0] += 1
-            kept.append(i)
+/// The order to show a page of nights in, as indices into `authors` (one author id per night, in
+/// the order the server sent them), or nil when nothing moves. The page is walked in order; a
+/// night that would make more than `maxRun` in a row by one person waits, and the next night by
+/// someone else goes first. Everything else keeps its order and nothing is dropped. Only when no
+/// one else is left on the page does a longer run stay. `previous` is the authors of the nights
+/// already on screen above this page (oldest first), so a run that started on the last page counts
+/// too. A page the server already spread comes back nil, so it's never re-sorted. Author ids are
+/// compared case-insensitively.
+public func feedAuthorSpread(_ authors: [String], maxRun: Int = feedSpreadMaxRun,
+                             after previous: [String] = []) -> [Int]? {
+    guard maxRun > 0, !authors.isEmpty else { return nil }
+    let keys = authors.map { $0.lowercased() }
+    // The run the page starts in: the last author on screen and how many in a row they have.
+    var runBy: String? = previous.last?.lowercased()
+    var runLength = 0
+    if let last = runBy {
+        for author in previous.reversed() {
+            guard author.lowercased() == last else { break }
+            runLength += 1
         }
     }
-    guard !moved.isEmpty else { return nil }
-    let head = Array(kept.prefix(window))
-    let tail = Array(kept.dropFirst(window))
-    return head + moved + tail
+    var used = [Bool](repeating: false, count: keys.count)
+    var order: [Int] = []
+    order.reserveCapacity(keys.count)
+    var first = 0
+    for _ in keys.indices {
+        while used[first] { first += 1 }
+        var pick = first
+        if runLength >= maxRun, keys[pick] == runBy {
+            var i = pick + 1
+            while i < keys.count, used[i] || keys[i] == runBy { i += 1 }
+            if i < keys.count { pick = i }
+        }
+        used[pick] = true
+        order.append(pick)
+        if keys[pick] == runBy {
+            runLength += 1
+        } else {
+            runBy = keys[pick]
+            runLength = 1
+        }
+    }
+    return order == Array(keys.indices) ? nil : order
+}
+
+/// The longest run of nights in a row by one person (case-insensitive). 0 for an empty feed.
+public func feedLongestAuthorRun(_ authors: [String]) -> Int {
+    var longest = 0
+    var current = 0
+    var last: String?
+    for author in authors.map({ $0.lowercased() }) {
+        current = author == last ? current + 1 : 1
+        last = author
+        longest = max(longest, current)
+    }
+    return longest
 }
 
 // MARK: - Hint cards

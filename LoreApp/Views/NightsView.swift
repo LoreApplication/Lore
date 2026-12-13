@@ -118,7 +118,8 @@ struct NightsView: View {
         }
         .sheet(isPresented: $showShareCard) {
             if let data = shareData {
-                ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard)
+                ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard,
+                                cover: shareCover)
             }
         }
         .sheet(item: Binding(
@@ -150,6 +151,8 @@ struct NightsView: View {
     }
 
     @State private var shareNightId: String? = nil
+    /// Saves the share card's Main as this night's cover.
+    @State private var shareCover: NightCoverControl? = nil
 
     private func prepareShare(_ ev: Evening) {
         preparingShare = true
@@ -164,17 +167,22 @@ struct NightsView: View {
         Task {
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
-            let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
-            // Each stop's photos in stop order, then the night's other photos.
-            let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
+            let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true,
+                                                            covers: true)
+            // Each stop's photos in stop order, then the night's other photos, with the cover
+            // first: the card opens with it as Main.
+            let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: stops.map(\.id),
+                                                       chosen: NightCoverStore.shared.chosen(for: ev.id))
+            shareCover = index.shareCoverControl(nightId: ev.id)
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatShareCardDate(ev.date),
-                venues: venues, photoURLs: urls, photoStops: photoStops,
+                venues: venues, photoURLs: card.urls, photoStops: card.stops,
                 bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label },
-                nightDate: ev.date
+                nightDate: ev.date,
+                coverURL: card.cover
             )
             preparingShare = false
             showShareCard = true

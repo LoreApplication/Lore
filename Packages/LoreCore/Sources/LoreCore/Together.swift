@@ -62,7 +62,8 @@ public struct TasteMatch: Equatable {
     public let matched: Int
     /// Of those, the ones both put in the same band.
     public let sameBand: Int
-    /// Spots both loved, in the order of your list, as you named them.
+    /// Spots both loved, as you named them: the most visited first (your visits plus theirs),
+    /// then by name, so the same lists always give the same order.
     public let bothLoved: [String]
 
     public init(matched: Int, sameBand: Int, bothLoved: [String]) {
@@ -97,12 +98,14 @@ public func tasteKey(_ text: String?) -> String {
 /// Compares your ranked spots with a friend's. Two spots are the same place when their names
 /// match (`tasteKey`) and so do their areas; a spot with no area matches that name in any
 /// area, since older stops were saved without one. A place ranked more than once counts once,
-/// at its best band. Spots without a band are skipped.
+/// at its best band. Spots without a band are skipped. `bothLoved` is sorted by
+/// `sortedBothLoved`, never by the order the spots came in (a dictionary's, on the phone).
 public func tasteMatch(mine: [TasteSpot], theirs: [TasteSpot]) -> TasteMatch {
     struct Place {
         var name: String
         var area: String
         var bucket: Bucket
+        var visits: Int
     }
     func collapse(_ spots: [TasteSpot]) -> [Place] {
         var places: [Place] = []
@@ -115,16 +118,17 @@ public func tasteMatch(mine: [TasteSpot], theirs: [TasteSpot]) -> TasteMatch {
             let key = name + "|" + area
             if let i = index[key] {
                 if bucket.rank < places[i].bucket.rank { places[i].bucket = bucket }
+                places[i].visits += 1
             } else {
                 index[key] = places.count
-                places.append(Place(name: spot.name, area: area, bucket: bucket))
+                places.append(Place(name: spot.name, area: area, bucket: bucket, visits: 1))
             }
         }
         return places
     }
     let theirPlaces = collapse(theirs)
     var matched = 0, same = 0
-    var loved: [String] = []
+    var loved: [(name: String, visits: Int)] = []
     var used = Set<Int>()
     for place in collapse(mine) {
         let key = tasteKey(place.name)
@@ -136,10 +140,21 @@ public func tasteMatch(mine: [TasteSpot], theirs: [TasteSpot]) -> TasteMatch {
         matched += 1
         if theirPlaces[j].bucket == place.bucket {
             same += 1
-            if place.bucket == .loved { loved.append(place.name) }
+            if place.bucket == .loved { loved.append((place.name, place.visits + theirPlaces[j].visits)) }
         }
     }
-    return TasteMatch(matched: matched, sameBand: same, bothLoved: loved)
+    return TasteMatch(matched: matched, sameBand: same, bothLoved: sortedBothLoved(loved))
+}
+
+/// The order of "You both loved …": most visits first (yours plus theirs), then by name
+/// (case and accents ignored, then as written), so it is the same on every render.
+public func sortedBothLoved(_ places: [(name: String, visits: Int)]) -> [String] {
+    places.sorted { a, b in
+        if a.visits != b.visits { return a.visits > b.visits }
+        let ka = tasteKey(a.name), kb = tasteKey(b.name)
+        if ka != kb { return ka < kb }
+        return a.name < b.name
+    }.map { $0.name }
 }
 
 /// "You both loved Dante and Los Tacos No. 1." Up to two names, then "and N more". Nil when

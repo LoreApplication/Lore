@@ -13,6 +13,16 @@ final class ProfileLayoutTests: XCTestCase {
         XCTAssertEqual(ProfileTab.friend.map(\.title), ["Nights", "Spots", "Map"])
     }
 
+    /// At accessibility sizes the tabs go two to a row, so none runs off the page.
+    func testTabRowsAtAccessibilitySizes() {
+        XCTAssertEqual(profileTabRows(ProfileTab.own), [[.nights, .spots], [.map, .stats]])
+        XCTAssertEqual(profileTabRows(ProfileTab.friend), [[.nights, .spots], [.map]])
+        XCTAssertEqual(profileTabRows(ProfileTab.own, perRow: 0), [[.nights], [.spots], [.map], [.stats]])
+        XCTAssertEqual(profileTabRows([]), [])
+        // Every tab, once, in order.
+        XCTAssertEqual(profileTabRows(ProfileTab.own, perRow: 3).flatMap { $0 }, ProfileTab.own)
+    }
+
     func testTabAccessibilityLabel() {
         XCTAssertEqual(ProfileTab.nights.accessibilityLabel(count: 24), "Nights, 24")
         XCTAssertEqual(ProfileTab.map.accessibilityLabel(count: nil), "Map")

@@ -32,6 +32,15 @@ public enum ProfileTab: String, CaseIterable, Identifiable, Equatable {
     }
 }
 
+/// The tab bar's rows at accessibility sizes, where one row of tabs ran off the page
+/// ("Nights 24 Spots 61 M…"): two tabs to a row, in order. Your own four tabs make two rows
+/// of two; a friend's three make a row of two and a row with Map. Any width under 1 is one
+/// tab to a row.
+public func profileTabRows(_ tabs: [ProfileTab], perRow: Int = 2) -> [[ProfileTab]] {
+    let n = max(1, perRow)
+    return stride(from: 0, to: tabs.count, by: n).map { Array(tabs[$0..<min($0 + n, tabs.count)]) }
+}
+
 // MARK: - Nights list
 
 /// How the list under the hero is sorted. The hero is always the #1 night.

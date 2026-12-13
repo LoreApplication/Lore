@@ -112,17 +112,23 @@ struct NightHeroContent {
 // MARK: - Ticket
 
 /// "Night score / 9.4 / Dec 6 2026" on a rose ticket with a notch out of each side at the
-/// perforation. It grows with the text size (`@ScaledMetric`), up to a cap.
+/// perforation. It grows with the text size (`@ScaledMetric`), up to `maxWidth`.
 struct HeroTicket: View {
     let main: String
     let lower: (String, String?)
     var label: String = "Night score"
     /// The main line is a word, not a number (the band label while scores are locked).
     var mainIsWords = false
+    var maxWidth: CGFloat = HeroTicket.cornerMaxWidth
     @ScaledMetric(relativeTo: .title) private var scaledWidth: CGFloat = 92
 
+    /// The cap in the hero's corner, at standard sizes.
+    static let cornerMaxWidth: CGFloat = 150
+    /// The cap where it sits in the flow under the title (accessibility sizes).
+    static let inlineMaxWidth: CGFloat = 132
+
     var body: some View {
-        let width = min(scaledWidth, 150)
+        let width = min(scaledWidth, maxWidth)
         let height = width * 132 / 92
         let perforation: CGFloat = 0.70
         let shape = TicketNotchShape(notchFraction: perforation, notchRadius: width * 0.08, cornerRadius: width * 0.1)
@@ -169,6 +175,22 @@ struct HeroTicket: View {
     }
 }
 
+// MARK: - Where the ticket goes
+
+/// At standard sizes the ticket sits tilted in the hero's top-right corner. At accessibility
+/// sizes it grew taller than the room the corner had and covered the chip, the title, the
+/// lock and the photo frames, so it moves into the hero's column, under the title, upright.
+func heroTicketInFlow(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
+}
+
+private extension View {
+    /// A hero ticket in the hero's corner: tilted, nudged up and in.
+    func inCorner(inset: CGFloat) -> some View {
+        rotationEffect(.degrees(5)).offset(x: -inset, y: -Theme.spaceMD)
+    }
+}
+
 // MARK: - Polaroid
 
 /// A photo on white polaroid paper, a little tilted, with a shadow.
@@ -189,21 +211,32 @@ private struct HeroPolaroid: View {
 }
 
 /// A blank polaroid for the empty #1 frame.
-private struct BlankPolaroid: View {
+struct BlankPolaroid: View {
     let rotation: Double
     var showsIcon = false
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 74
+    @Environment(\.colorScheme) private var scheme
+
+    /// The paper. In light mode, the frame's own surface, lifted by the shadow. In dark mode the
+    /// shadow doesn't show, and paper the color of the frame made the second polaroid (no icon)
+    /// nearly invisible, so the paper is `fieldBorder`: 3:1 on `surface`.
+    static func paper(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Theme.fieldBorder : Theme.surface
+    }
+
+    /// Where the photo would be: `border` in both modes, darker than the dark paper.
+    static let photo = Theme.border
 
     var body: some View {
         ZStack {
-            Theme.border
+            Self.photo
             if showsIcon {
                 Image(systemName: "photo").font(Theme.title).foregroundColor(Theme.textSecondary)
             }
         }
         .frame(width: side, height: side)
         .padding(.horizontal, 5).padding(.top, 5).padding(.bottom, 18)
-        .background(Theme.surface)
+        .background(Self.paper(scheme))
         .shadow(color: Theme.scrim.opacity(0.35), radius: 6, y: 4)
         .rotationEffect(.degrees(rotation))
         .accessibilityHidden(true)
@@ -239,7 +272,8 @@ private struct HeroBackdrop: View {
 
 // MARK: - Hero
 
-/// The #1 night. A tap opens it. At accessibility sizes the polaroids go and the ticket grows.
+/// The #1 night. A tap opens it. At accessibility sizes the polaroids go and the ticket moves
+/// out of the corner into the column, under the title (`heroTicketInFlow`).
 struct NightHero: View {
     let content: NightHeroContent
     var fresh: Bool = false
@@ -252,13 +286,13 @@ struct NightHero: View {
     private var polaroidURLs: [String] { Array(content.photoURLs.dropFirst().prefix(2)) }
 
     var body: some View {
-        let large = heroHidesPolaroids(at: typeSize)
-        let showsPolaroids = !large && !polaroidURLs.isEmpty
-        let ticketHeight = min(ticketWidth, 150) * 132 / 92
+        let showsPolaroids = !heroHidesPolaroids(at: typeSize) && !polaroidURLs.isEmpty
+        let inFlow = heroTicketInFlow(at: typeSize)
         VStack(alignment: .leading, spacing: 0) {
             chip
-            // Room under the ticket at large sizes, where it's taller than the chip.
-            Spacer(minLength: large ? ticketHeight - 10 : Theme.spaceXL)
+                // Clear of the corner ticket, which overlaps the hero's top-right.
+                .padding(.trailing, inFlow ? 0 : min(ticketWidth, HeroTicket.cornerMaxWidth))
+            Spacer(minLength: Theme.spaceXL)
             Text(content.title)
                 .font(Theme.display)
                 .foregroundColor(Theme.onScrim)
@@ -272,6 +306,10 @@ struct NightHero: View {
                     .padding(.top, 2)
                     .padding(.trailing, showsPolaroids ? 110 : 0)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if inFlow {
+                ticket(maxWidth: HeroTicket.inlineMaxWidth)
+                    .padding(.top, Theme.spaceMD)
             }
             if !content.stops.isEmpty {
                 RouteLine(start: content.start, stops: content.stops, onPhoto: true)
@@ -295,10 +333,9 @@ struct NightHero: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            HeroTicket(main: ticketScoreText(content.score, scoresVisible: content.scoresVisible) ?? content.band.label,
-                       lower: ticketLower, mainIsWords: ticketScoreText(content.score, scoresVisible: content.scoresVisible) == nil)
-                .rotationEffect(.degrees(5))
-                .offset(x: -Theme.spaceMD, y: -Theme.spaceMD)
+            if !inFlow {
+                ticket(maxWidth: HeroTicket.cornerMaxWidth).inCorner(inset: Theme.spaceMD)
+            }
         }
         // Light rose for "with Sam" and the route's time: the accent as dark mode draws it, on
         // the photo in either mode.
@@ -317,6 +354,12 @@ struct NightHero: View {
         return (date.day, date.year)
     }
 
+    private func ticket(maxWidth: CGFloat) -> HeroTicket {
+        let number = ticketScoreText(content.score, scoresVisible: content.scoresVisible)
+        return HeroTicket(main: number ?? content.band.label, lower: ticketLower, mainIsWords: number == nil,
+                          maxWidth: maxWidth)
+    }
+
     /// "🏆 #1 night  of 24" on a dark glass chip.
     private var chip: some View {
         HStack(spacing: 6) {
@@ -328,7 +371,7 @@ struct NightHero: View {
         }
         .font(Theme.caption)
         .foregroundColor(Theme.onScrim)
-        .lineLimit(1)
+        .lineLimit(1).minimumScaleFactor(0.7)
         .padding(.horizontal, 11).padding(.vertical, 6)
         .background(Theme.scrim)
         .clipShape(Capsule())
@@ -355,6 +398,7 @@ struct HeroPlaceholder: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let inFlow = heroTicketInFlow(at: typeSize)
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             if !heroHidesPolaroids(at: typeSize) {
                 HStack(spacing: -Theme.spaceSM) {
@@ -362,13 +406,14 @@ struct HeroPlaceholder: View {
                     BlankPolaroid(rotation: 3).offset(y: Theme.spaceSM)
                 }
                 .padding(.bottom, Theme.spaceXL)
-            } else {
-                // Room under the ticket.
-                Spacer(minLength: 110)
             }
             Text(title)
                 .font(Theme.score).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
+            if inFlow {
+                ticket(maxWidth: HeroTicket.inlineMaxWidth)
+                    .padding(.vertical, Theme.spaceXS)
+            }
             Text(subtitle)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -387,12 +432,16 @@ struct HeroPlaceholder: View {
         .overlay(RoundedRectangle(cornerRadius: 22)
             .stroke(Theme.border, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
         .overlay(alignment: .topTrailing) {
-            HeroTicket(main: "?.?", lower: ticketLower)
-                .rotationEffect(.degrees(5))
-                .offset(x: -Theme.spaceLG, y: -Theme.spaceMD)
-                .accessibilityHidden(true)
+            if !inFlow {
+                ticket(maxWidth: HeroTicket.cornerMaxWidth).inCorner(inset: Theme.spaceLG)
+            }
         }
         .padding(.top, Theme.spaceMD)
+    }
+
+    private func ticket(maxWidth: CGFloat) -> some View {
+        HeroTicket(main: "?.?", lower: ticketLower, maxWidth: maxWidth)
+            .accessibilityHidden(true)
     }
 
     private var title: String {
@@ -425,8 +474,10 @@ struct LockedHero: View {
     var requested: Bool = false
     @ScaledMetric(relativeTo: .body) private var minHeight: CGFloat = 250
     @ScaledMetric(relativeTo: .title) private var lockSize: CGFloat = 54
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let inFlow = heroTicketInFlow(at: typeSize)
         VStack(spacing: Theme.spaceSM) {
             Image(systemName: "lock")
                 .font(Theme.title)
@@ -439,6 +490,10 @@ struct LockedHero: View {
                 .font(Theme.score).foregroundColor(Theme.onScrim)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if inFlow {
+                ticket(maxWidth: HeroTicket.inlineMaxWidth)
+                    .padding(.vertical, Theme.spaceXS)
+            }
             Text(requested
                  ? "Request sent. Their #1 night and the rest show up here once they accept."
                  : "Follow to ask. Their #1 night and the rest show up here once they accept.")
@@ -447,17 +502,22 @@ struct LockedHero: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, Theme.spaceXL)
-        .padding(.top, 70).padding(.bottom, Theme.spaceXL)
+        // Room for the corner ticket at standard sizes.
+        .padding(.top, inFlow ? Theme.spaceXL : 70).padding(.bottom, Theme.spaceXL)
         .frame(maxWidth: .infinity, minHeight: minHeight)
         .background(HeroBackdrop(url: nil))
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(alignment: .topTrailing) {
-            HeroTicket(main: "?.?", lower: ("#1", "night"))
-                .rotationEffect(.degrees(5))
-                .offset(x: -Theme.spaceMD, y: -Theme.spaceMD)
-                .accessibilityHidden(true)
+            if !inFlow {
+                ticket(maxWidth: HeroTicket.cornerMaxWidth).inCorner(inset: Theme.spaceMD)
+            }
         }
         .padding(.top, Theme.spaceMD)
         .accessibilityElement(children: .combine)
+    }
+
+    private func ticket(maxWidth: CGFloat) -> some View {
+        HeroTicket(main: "?.?", lower: ("#1", "night"), maxWidth: maxWidth)
+            .accessibilityHidden(true)
     }
 }

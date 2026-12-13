@@ -2970,6 +2970,37 @@ final class SupabaseAPI {
         return out
     }
 
+    /// Whether each of your nights is "Only me", keyed by lowercased night id ("Try this night"
+    /// hides itself on a private night). A read-only select of its own:
+    /// `nights?id=in.(…)&select=id,visibility`, in chunks. Before #132 (no `visibility` column)
+    /// there are no private nights, so every night comes back public. Nil when it couldn't tell
+    /// (signed out, offline, any other error): the caller then treats them as unknown.
+    func fetchNightVisibility(nightIds: [String]) async -> [String: Bool]? {
+        guard isLoggedIn else { return nil }
+        let ids = Array(Set(nightIds.filter { isServerUUID($0) }.map { $0.lowercased() })).sorted()
+        guard !ids.isEmpty else { return [:] }
+        struct Row: Decodable {
+            let id: String
+            let visibility: String?
+        }
+        var out: [String: Bool] = [:]
+        for chunk in chunked(ids) {
+            do {
+                let data = try await call("/rest/v1/nights", params: [
+                    "id": "in.(\(chunk.joined(separator: ",")))",
+                    "select": "id,visibility",
+                ])
+                for row in try decode([Row].self, data) {
+                    out[row.id.lowercased()] = row.visibility == "private"
+                }
+            } catch {
+                guard (error as? Err)?.isMissingColumn == true else { return nil }
+                for id in chunk { out[id] = false }
+            }
+        }
+        return out
+    }
+
     /// Makes `photoId` the night's cover: `PATCH nights?id=eq.<id>` with `{"cover_photo_id": ...}`.
     /// Row level security lets only the owner change the row, and the server checks the photo is
     /// one of this night's. If no row changed (not yours, or gone) it throws.

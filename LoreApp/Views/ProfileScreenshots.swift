@@ -25,6 +25,14 @@ import LoreCore
 //   and Edit profile along the bottom.
 // - `profile-avatar-viewer-friend`: Sam's avatar tapped on his profile: his photo full screen,
 //   to look at only.
+//
+// "Try this night" and Settings (`ProfileShots.tryScreens`):
+// - `night-menu`: a friend's feed card with its ••• open: Try this night, Share, Report, Block.
+//   simctl can't open a menu, so the open menu is drawn from the same item list the real one uses.
+// - `night-menu-own`: a long press on one of your nights: Try this night, Share, Edit night, Re-rank.
+// - `try-route-card`: the route card that goes with the link (the preview Messages shows).
+// - `settings-privacy`: Settings, with Hidden from your people under Blocked people.
+// - `hidden-people`: Hidden from your people with two people hidden, each with Unhide.
 
 enum ProfileShots {
     // Spots and Stats are hidden on the simplified Profile (`ProfileFlags.showsTabs`), so
@@ -33,6 +41,9 @@ enum ProfileShots {
         + (ProfileFlags.showsTabs ? ["profile-own-spots", "profile-own-stats"] : [])
         + ["profile-empty-own", "profile-friend", "profile-friend-scrolled", "profile-friend-private",
            "profile-empty-friend", "profile-avatar-viewer", "profile-avatar-viewer-friend"]
+
+    /// "Try this night" and the Settings row (see the list at the top of the file).
+    static let tryScreens = ["night-menu", "night-menu-own", "try-route-card", "settings-privacy", "hidden-people"]
 
     static let rileyId = "0de00000-0000-4000-8000-0000000000c1"
     static let samId = "0de00000-0000-4000-8000-0000000000c2"
@@ -361,6 +372,151 @@ struct FeedCardsShot: View {
             }
             TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
         }
+    }
+}
+
+// MARK: - Try this night and Settings screens
+
+/// One of `ProfileShots.tryScreens`.
+struct TryShotScreen: View {
+    let name: String
+    @ObservedObject var auth: AuthModel
+
+    var body: some View {
+        switch name {
+        case "night-menu": NightMenuShot(post: ScreenshotHarness.demoFeedWithCovers[0])
+        case "night-menu-own": OwnNightMenuShot()
+        case "try-route-card": RouteCardShot()
+        case "settings-privacy":
+            SettingsView(auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
+                         isPresented: .constant(true), everyone: TryShots.people)
+        case "hidden-people":
+            HiddenPeopleView(everyone: TryShots.people, isPresented: .constant(true),
+                             fixture: ["n:theo", "u:\(ProfileShots.samId)"])
+        default: EmptyView()
+        }
+    }
+}
+
+enum TryShots {
+    /// Riley's people: Sam (an account) on three nights, Jess on two, Theo on one.
+    static var people: [ProfilePerson] {
+        let sam = PeopleNight.Tagged(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor")
+        return profilePeople([
+            PeopleNight(nightId: "a", date: "2026-12-06", tagged: [sam], withText: "Jess"),
+            PeopleNight(nightId: "b", date: "2026-11-21", tagged: [sam], withText: "Jess, Theo"),
+            PeopleNight(nightId: "c", date: "2026-10-02", tagged: [sam], withText: ""),
+        ])
+    }
+
+    /// A made-up night with places, for the route card.
+    static let route = TryThisNightRoute(
+        nightId: "0de00000-0000-4000-8000-000000000001", title: "Dumplings, then dancing",
+        stops: TryThisNight.stops(names: ["Dumpling House", "Corner Bar", "Disco Basement", "Late Slice", "Diner"],
+                                  minutes: [19 * 60, 21 * 60, 23 * 60, 25 * 60 + 30, nil],
+                                  coordinates: [(lat: 40.7155, lng: -73.9975), (lat: 40.7196, lng: -73.9880),
+                                                (lat: 40.7265, lng: -73.9840), (lat: 40.7231, lng: -73.9790), nil]))
+}
+
+/// An open iOS menu, drawn: the rows of a real ••• or long-press menu, for screenshots only.
+struct MenuMock: View {
+    struct Row: Identifiable {
+        let title: String
+        let symbol: String
+        var destructive = false
+        var id: String { title }
+    }
+    let rows: [Row]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                if i > 0 { Divider() }
+                HStack {
+                    Text(row.title)
+                    Spacer(minLength: Theme.spaceLG)
+                    Image(systemName: row.symbol)
+                }
+                .font(Theme.body)
+                .foregroundColor(row.destructive ? Theme.destructive : Theme.text)
+                .padding(.horizontal, Theme.spaceLG).padding(.vertical, Theme.spaceMD)
+            }
+        }
+        .frame(width: 260)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
+    }
+}
+
+/// `night-menu`: the feed with the first card's ••• open.
+struct NightMenuShot: View {
+    let post: FeedPost
+
+    var body: some View {
+        let target = ReportTarget.night(id: post.nightId ?? post.id, ownerId: post.ownerId ?? "", ownerName: post.who)
+        let items = feedCardMenuItems(canModerate: true, canTry: post.offersTryThisNight(me: nil, ownPrivate: nil))
+        let rows: [MenuMock.Row] = items.map { item in
+            switch item {
+            case .tryThisNight: return MenuMock.Row(title: TryThisNight.title, symbol: "paperplane")
+            case .share: return MenuMock.Row(title: "Share", symbol: "square.and.arrow.up")
+            case .report: return MenuMock.Row(title: target.reportLabel, symbol: "flag")
+            case .block: return MenuMock.Row(title: "Block \(target.handle)", symbol: "hand.raised", destructive: true)
+            }
+        }
+        ZStack(alignment: .topTrailing) {
+            FeedCardsShot(posts: [post])
+            Color.black.opacity(0.12).ignoresSafeArea()
+            MenuMock(rows: rows)
+                .padding(.trailing, Theme.pageEdge)
+                .padding(.top, 440)
+        }
+    }
+}
+
+/// `night-menu-own`: Your nights with a long press on the first row.
+struct OwnNightMenuShot: View {
+    var body: some View {
+        let offered = TryThisNight.isOffered(isServerNight: true, stopCount: 3, isOwnNight: true, ownNightIsPrivate: false)
+        let rows = (offered ? [MenuMock.Row(title: TryThisNight.title, symbol: "paperplane")] : [])
+            + [MenuMock.Row(title: "Share", symbol: "square.and.arrow.up"),
+               MenuMock.Row(title: "Edit night", symbol: "pencil"),
+               MenuMock.Row(title: "Re-rank", symbol: "arrow.up.arrow.down")]
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderView(tab: .profile)
+            SimpleSectionHeading(title: "Your nights", count: 24)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+            VStack(alignment: .leading, spacing: 0) {
+                SimpleNightRow(rank: 2, coverURL: ProfileShots.photos["tacos"], title: "Tacos and a long walk",
+                               meta: nightRowMeta(person: "Sam, Jess", date: "2026-12-06"), score: "9.1")
+                    .background(Theme.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+                MenuMock(rows: rows).padding(.top, Theme.spaceSM)
+            }
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
+            Spacer(minLength: 0)
+        }
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// `try-route-card`: the link's preview card, at its real size, and the line that goes with it.
+struct RouteCardShot: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Text(TryThisNight.tonightLine).font(Theme.body).foregroundColor(Theme.text)
+            RoutePreviewCard(route: TryShots.route)
+                .scaleEffect(345 / RoutePreviewCard.size.width, anchor: .topLeading)
+                .frame(width: 345, height: RoutePreviewCard.size.height * 345 / RoutePreviewCard.size.width,
+                       alignment: .topLeading)
+            Text(TryThisNight.link(nightId: TryShots.route.nightId))
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.pageEdge)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 

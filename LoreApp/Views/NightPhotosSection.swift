@@ -298,6 +298,40 @@ struct NightCoverControl {
     }
 }
 
+// MARK: - The share card's Main photo is the cover
+
+/// A night's share-card photos with its cover first, so the card opens with the cover as Main.
+struct ShareCardCoverPhotos: Equatable {
+    var urls: [String]
+    /// Each photo's stop, as an index into the card's stops (as `NightPhotoIndex.shareCardPhotos`).
+    var stops: [String: Int]
+    /// The cover, when it's one of `urls`: the card's Main to start with.
+    var cover: String?
+}
+
+extension NightPhotoIndex {
+    /// `shareCardPhotos` with the night's cover (the chosen one, else the starred stop's first
+    /// photo, else the first) moved to the front. Needs `photoIndex(…, covers: true)`: without its
+    /// refs the order stays as it was and there's no cover.
+    func shareCardPhotosCoverFirst(nightId: String, stopIds: [String], chosen: String?) -> ShareCardCoverPhotos {
+        let card = shareCardPhotos(nightId: nightId, stopIds: stopIds)
+        let cover = NightCover.cover(in: refsByNight[nightId] ?? [], chosen: chosen,
+                                     starredStopIds: starredStopIds[nightId] ?? [])?.url
+        let shown = cover.flatMap { card.urls.contains($0) ? $0 : nil }
+        return ShareCardCoverPhotos(urls: NightCover.leading(shown, in: card.urls), stops: card.stops, cover: shown)
+    }
+
+    /// "Set as cover" for the share card's Main on your own night, or nil when no photo has an id.
+    /// `url` maps a stored photo URL to the key the card uses for it (a signed URL, say).
+    func shareCoverControl(nightId: String, url: (String) -> String = { $0 }) -> NightCoverControl? {
+        let refs = refsByNight[nightId] ?? []
+        guard refs.contains(where: { $0.id != nil }) else { return nil }
+        return NightCoverControl.own(nightId: nightId,
+                                     photos: refs.map { NightPhotoRef(id: $0.id, url: url($0.url), stopId: $0.stopId) },
+                                     starredStopIds: starredStopIds[nightId] ?? [])
+    }
+}
+
 /// A failed "Set as cover", said briefly and then gone.
 struct CoverNotice: Identifiable, Equatable {
     let id = UUID()

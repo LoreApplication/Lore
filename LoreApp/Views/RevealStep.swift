@@ -739,6 +739,11 @@ struct RevealStepView: View {
             images[key] = photo.image
             if let stop = photo.stop, result.stops.indices.contains(stop) { photoStops[key] = stop }
         }
+        // The night's default cover (nothing is chosen yet): the starred stop's first photo, else
+        // the first. It goes first, and the card opens with it as Main.
+        let refs = keys.map { NightPhotoRef(id: $0, url: $0, stopId: photoStops[$0].map(String.init)) }
+        let starred = result.stops.indices.filter { result.stops[$0].highlight }.map(String.init)
+        let cover = NightCover.cover(in: refs, chosen: nil, starredStopIds: starred)?.url
         return ShareCardData(
             title: result.title, person: result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.
@@ -746,10 +751,11 @@ struct RevealStepView: View {
             // With the year, like every other share card (#140).
             dateLabel: formatShareCardDate(result.date),
             venues: result.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: keys, photoStops: photoStops,
+            photoURLs: NightCover.leading(cover, in: keys), photoStops: photoStops,
             bandLabel: result.bucket.map { band(for: $0).label },
             localImages: images,
-            nightDate: result.date
+            nightDate: result.date,
+            coverURL: cover
         )
     }
 }

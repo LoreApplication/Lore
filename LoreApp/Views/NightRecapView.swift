@@ -14,6 +14,10 @@ struct NightRecapView: View {
     @State private var sharePhotoURLs: [String] = []
     /// The stop each share-card photo was taken at, as an index into `orderedStops`.
     @State private var sharePhotoStops: [String: Int] = [:]
+    /// The night's cover among `sharePhotoURLs`: the card's Main to start with.
+    @State private var shareCoverURL: String? = nil
+    /// Saves the share card's Main as this night's cover.
+    @State private var shareCover: NightCoverControl? = nil
     @State private var loadingPhotos = true
     @State private var showShareCard = false
     @State private var showEdit = false
@@ -106,7 +110,8 @@ struct NightRecapView: View {
             // Does nothing with the flag off.
             .task { await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId) }
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
+                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
+                                cover: shareCover)
             }
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
@@ -218,7 +223,8 @@ struct NightRecapView: View {
             venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: sharePhotoURLs, photoStops: sharePhotoStops,
             bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
-            nightDate: ev?.date ?? ""
+            nightDate: ev?.date ?? "",
+            coverURL: shareCoverURL
         )
     }
 
@@ -228,13 +234,17 @@ struct NightRecapView: View {
         loadingPhotos = true
         defer { loadingPhotos = false }
         guard let ev else { return }
-        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         let stored = index.byNight[ev.id] ?? []
         var signed: [String: String] = [:]
         if !stored.isEmpty { signed = await SupabaseAPI.shared.resolveNightPhotoURLs(stored) }
-        let card = index.shareCardPhotos(nightId: ev.id, stopIds: orderedStops.map(\.id))
+        // The cover first, so the card opens with it as Main.
+        let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: orderedStops.map(\.id),
+                                                   chosen: NightCoverStore.shared.chosen(for: ev.id))
         photoURLs = stored.map { signed[$0] ?? $0 }
         sharePhotoURLs = card.urls.map { signed[$0] ?? $0 }
+        shareCoverURL = card.cover.map { signed[$0] ?? $0 }
+        shareCover = index.shareCoverControl(nightId: ev.id) { signed[$0] ?? $0 }
         sharePhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
                                      uniquingKeysWith: { first, _ in first })
     }

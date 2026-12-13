@@ -220,3 +220,10 @@ Rules: one primary accent action per screen; tap the thing, not a button; one â€
 - #212 cover photo and #213 rank-night conflict with the newer #191 in test-latest. Not merged into the test build yet. #214 already merges #191 into the cover stack.
 - Decision page updated and sent to Ben (public link, image lightbox with Close).
 - Ben: no replies yet.
+
+## Update 05:05Z Dec 13 (overnight run)
+- #208 test build f3e4f3f is GREEN (706/1007). It has everything: #185 v2, #191 + avatar tap, #212 cover, #213 rank night only, #214 simplified profile/feed + Try this night + hidden people, #216 card Main = cover, #205 overlap (flag off).
+- #212 cover-photo head 44e7f4a (includes #191 avatar). #214 profile-simple ce5da7b (Try this night, Settings â†’ Hidden from your people, server tags; CI via #219 545/783). #216 card-cover-link 687bc64 (draft into main, stacked; 546/833).
+- Merge-time ports, also done in #208: (1) `showsWordmark` on the v2 ShareCardView, the v2 call in ProfileParts.swift, `SendableImage` non-private, needed by whichever of #185/#214 lands second; (2) #213's conflicts with #191 and #180/#185 tests; (3) #214 vs #198/#180 in SettingsView.swift and ShareSheet.swift.
+- Open for Noah: friend badges (one read-only query on user_badges?) and the bio/taste tags (hidden in #214).
+- Open for Ben: invite.html `?night=` route view for Try this night; everything on the decision page.

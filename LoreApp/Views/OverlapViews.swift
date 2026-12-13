@@ -372,11 +372,14 @@ struct OverlapStopSummary: View {
 /// differ, the page's route becomes the route with faces (`SharedRouteList`).
 struct SharedNightSection: View {
     let display: SharedNightDisplay
+    /// Leave (Ben's pick, Dec 13): one tap, no confirm; the page shows Undo. Nil hides it.
+    var onLeave: (() -> Void)? = nil
     @State private var card: ShareImage?
     @State private var showRanks: Bool
 
-    init(display: SharedNightDisplay, showRanks: Bool = false) {
+    init(display: SharedNightDisplay, showRanks: Bool = false, onLeave: (() -> Void)? = nil) {
         self.display = display
+        self.onLeave = onLeave
         _showRanks = State(initialValue: showRanks)
     }
 
@@ -414,6 +417,18 @@ struct SharedNightSection: View {
                 TextLinkButton(title: "Share the night, from all of us") {
                     card = GroupShareCard.render(display)
                 }
+            }
+            if let onLeave {
+                // Quiet, secondary: the share link stays the one accent action.
+                Button(action: onLeave) {
+                    Text(AutoLinkNightsCopy.leave)
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
+                        .minTapTarget(alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Leave this shared night")
+                .accessibilityHint(AutoLinkNightsCopy.leaveHint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -677,6 +692,30 @@ struct MorningSuggestionList: View {
                         .minTapTarget()
                 }
             }
+        }
+    }
+}
+
+/// After Leave on the shared night page: "You left this shared night · Undo" while Undo lasts, or
+/// the quiet line when the Leave didn't go out (the shared night is back above it).
+struct SharedNightLeaveLine: View {
+    @ObservedObject var model: SharedNightModel
+
+    var body: some View {
+        if let message = model.leftMessage {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.canUndoLeave {
+                    Button("Undo") { model.undoLeave() }
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .minTapTarget(alignment: .leading)
+                }
+            }
+            .accessibilityElement(children: .contain)
+        } else if let note = model.note {
+            Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

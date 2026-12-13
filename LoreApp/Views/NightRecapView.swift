@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LoreCore
 
 /// The night page (round 3, simple): one of your nights as a memory. Opened by tapping a night.
@@ -236,9 +237,13 @@ struct NightRecapView: View {
                     .padding(.top, Theme.spaceXL)
             }
             if OverlapUI.showsSharedSection(shared.display), let display = shared.display {
-                SharedNightSection(display: display)
+                SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting() ? {
+                    UIAccessibility.post(notification: .announcement, argument: AutoLinkNightsCopy.left)
+                    Task { await shared.leave(nightId: eveningId) }
+                } : nil)
                     .padding(.top, Theme.spaceXL)
             }
+            SharedNightLeaveLine(model: shared)
             // Overlapping nights (flag off): when paths differ, the route with faces (friends'
             // stops too); otherwise the page's own route.
             Group {

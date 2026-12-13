@@ -16,6 +16,8 @@ struct SettingsView: View {
     var everyone: [ProfilePerson] = []
 
     @ObservedObject private var push = PushManager.shared
+    /// Overlapping nights (flag off): "Link my nights with friends automatically".
+    @StateObject private var autoLink = AutoLinkNightsModel()
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
     @Environment(\.openURL) private var openURL
@@ -68,6 +70,9 @@ struct SettingsView: View {
             if !privacy.available { await privacy.load() }
         }
         .task { await push.refresh() }
+        .task {
+            if OverlapUI.showsAutoLinkSetting() { await autoLink.load() }
+        }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
@@ -162,6 +167,20 @@ struct SettingsView: View {
         }
         .listRowBackground(Theme.surface)
 
+        if OverlapUI.showsAutoLinkSetting() {
+            Section {
+                autoLinkToggle
+            } footer: {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    footer(AutoLinkNightsCopy.footer)
+                    if let failure = autoLink.failure {
+                        Text(failure).font(.footnote).foregroundColor(Theme.accent)
+                    }
+                }
+            }
+            .listRowBackground(Theme.surface)
+        }
+
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
             // Include my nights in anonymous trends (on unless turned off), with what it means.
@@ -178,6 +197,29 @@ struct SettingsView: View {
             footer("Hiding someone only changes Your people on your profile. No one is told.")
         }
         .listRowBackground(Theme.surface)
+    }
+
+    /// Ben's pick (Dec 13): overlapping nights link on their own, default on. Off: ask first.
+    @ViewBuilder
+    private var autoLinkToggle: some View {
+        let isOn = Binding(get: { autoLink.isOn },
+                           set: { on in Task { await autoLink.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    rowLabel(AutoLinkNightsCopy.title, icon: "link")
+                        .accessibilityHidden(true)
+                    Toggle(AutoLinkNightsCopy.title, isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    rowLabel(AutoLinkNightsCopy.title, icon: "link")
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .disabled(!autoLink.available || autoLink.saving)
     }
 
     private var notificationsSection: some View {

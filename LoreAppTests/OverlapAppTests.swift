@@ -445,4 +445,124 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(display.anonymousCount, 1)
         XCTAssertEqual(display.stops.map(\.name), ["A private place in Bed-Stuy", "Dante"])
     }
+    // MARK: Linking automatically, Leave and the setting (Ben's pick, Dec 13)
+
+    private func autoLinkDefaults() -> UserDefaults {
+        let name = "autolink-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testFlagOffHidesTheSettingAndLeave() {
+        XCTAssertFalse(OverlapUI.showsAutoLinkSetting())
+        XCTAssertTrue(OverlapUI.showsAutoLinkSetting(flag: true))
+    }
+
+    func testTheSettingIsOnUntilTurnedOff() async {
+        let defaults = autoLinkDefaults()
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults), "default on")
+        var written: [Bool] = []
+        let model = AutoLinkNightsModel(defaults: defaults, fetch: { true },
+                                        write: { written.append($0); return $0 })
+        await model.load()
+        XCTAssertTrue(model.isOn)
+        XCTAssertTrue(model.available)
+        await model.set(false)
+        XCTAssertFalse(model.isOn)
+        XCTAssertEqual(written, [false])
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults), "kept on this phone for the save path")
+    }
+
+    func testAFailedSaveSwitchesTheSettingBack() async {
+        let defaults = autoLinkDefaults()
+        let model = AutoLinkNightsModel(defaults: defaults, fetch: { true },
+                                        write: { _ in throw OverlapServiceError.failed("offline") })
+        await model.set(false)
+        XCTAssertTrue(model.isOn)
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults))
+        XCTAssertEqual(model.failure, "Couldn't save that. Try again.")
+    }
+
+    func testWithoutTheServerColumnTheSettingIsUnavailable() async {
+        let model = AutoLinkNightsModel(defaults: autoLinkDefaults(), fetch: { nil }, write: { $0 })
+        await model.load()
+        XCTAssertFalse(model.available)
+        await model.set(false)
+        XCTAssertTrue(model.isOn, "can't switch until the server has it")
+    }
+
+    func testWithTheSettingOffNothingLinksOnItsOwn() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.diverging])
+        let model = AppModel()
+        model.overlapService = service
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: freshSeen(),
+                                     autoLink: false)
+        XCTAssertTrue(service.linked.isEmpty, "no link_my_night call")
+        XCTAssertNil(model.overlapMoment)
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: freshSeen(),
+                                     autoLink: true)
+        XCTAssertEqual(service.linked, [OverlapDemo.diverging.nightId], "on: links with no prompt")
+    }
+
+    private func sharedModel(_ service: FakeOverlapService) async -> SharedNightModel {
+        let model = SharedNightModel(service: service)
+        model.retryDelays = []
+        await model.load(nightId: OverlapDemo.diverging.nightId, meId: me, flag: true)
+        return model
+    }
+
+    func testLeaveIsOneTapThenGoesOut() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.diverging])
+        let model = await sharedModel(service)
+        XCTAssertNotNil(model.display)
+        model.undoWindow = 0
+        await model.leave(nightId: OverlapDemo.diverging.nightId)
+        XCTAssertNil(model.display, "the shared part is gone")
+        XCTAssertEqual(service.left, [OverlapDemo.diverging.nightId])
+        XCTAssertEqual(model.leftMessage, "You left this shared night")
+        XCTAssertFalse(model.canUndoLeave, "written")
+        XCTAssertNil(model.note)
+    }
+
+    func testUndoLeaveBeforeItGoesOutSendsNothing() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.diverging])
+        let model = await sharedModel(service)
+        model.undoWindow = 300_000_000
+        let leaving = Task { await model.leave(nightId: OverlapDemo.diverging.nightId) }
+        for _ in 0..<100 where !model.canUndoLeave { await Task.yield() }
+        XCTAssertNil(model.display, "gone at once")
+        model.undoLeave()
+        await leaving.value
+        XCTAssertTrue(service.left.isEmpty)
+        XCTAssertNotNil(model.display, "back as it was")
+        XCTAssertNil(model.leftMessage)
+    }
+
+    func testAFailedLeaveBringsTheSharedNightBack() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.diverging])
+        service.failLeaves = true
+        let model = await sharedModel(service)
+        model.undoWindow = 0
+        await model.leave(nightId: OverlapDemo.diverging.nightId)
+        XCTAssertNotNil(model.display, "Leave is there again")
+        XCTAssertNil(model.leftMessage)
+        XCTAssertEqual(model.note, "Couldn't leave yet. Try again.")
+    }
+
+    func testTheMorningAsksFirstOnlyWhenTheSettingIsOff() async {
+        // Sam logged Pacha and tagged you there; you logged Pacha too (not linked yet).
+        let night = OverlapNight(nightId: "m", title: "", date: "2026-12-12", ownerId: me,
+                                 people: [OverlapPerson(id: me, name: "Riley", isMe: true),
+                                          OverlapPerson(id: OverlapDemo.sam, name: "Sam")],
+                                 stops: [OverlapStop(id: "p", name: "Pacha", timeMinutes: 60,
+                                                     peopleIds: [OverlapDemo.sam, me], addedBy: OverlapDemo.sam)])
+        let service = FakeOverlapService(nights: [night])
+        let on = morning(service, seen: freshSeen())
+        await on.load(myNightId: "m", myStopNames: ["Pacha"], meId: me, autoLink: true, flag: true)
+        XCTAssertTrue(on.suggestions.isEmpty, "on: it linked on its own, nothing to ask")
+        let off = morning(service, seen: freshSeen())
+        await off.load(myNightId: "m", myStopNames: ["Pacha"], meId: me, autoLink: false, flag: true)
+        XCTAssertEqual(off.suggestions.map(\.text), ["Sam logged Pacha. You too?"])
+    }
 }

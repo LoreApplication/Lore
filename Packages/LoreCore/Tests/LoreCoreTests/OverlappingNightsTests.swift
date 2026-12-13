@@ -368,6 +368,35 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: ["Le Bain", "PACHA"]), [])
     }
 
+    func testWithAutoLinkOffAPlaceYouLoggedTooIsAskedAbout() {
+        // Ben's pick (Dec 13): linking is automatic by default; with the setting off, the morning
+        // line is the ask-first flow, so a place you logged too is asked about until it's linked.
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
+                                people: [person(me, "Me"), person(sam, "Sam Kim")],
+                                stops: [stop("b", "Pacha", 23 * 60 + 40, [sam, me], by: sam),
+                                        stop("c", "Joe's Pizza", 90, [sam, me], by: sam)])
+        XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: ["pacha"]).map(\.stopId), ["c"],
+                       "on: Pacha linked on its own, so only Joe's Pizza is asked about")
+        XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: ["pacha"], autoLink: false).map(\.stopId),
+                       ["b", "c"], "off: Pacha is asked about too")
+    }
+
+    func testAStopAlreadyLinkedToYourNightIsNeverAskedAbout() {
+        var linked = stop("b", "Pacha", 23 * 60 + 40, [sam, me], by: sam)
+        linked.isOnMyNight = true
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
+                                people: [person(me, "Me"), person(sam, "Sam Kim")], stops: [linked])
+        XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: []), [])
+        XCTAssertEqual(overlapSuggestions(night, meId: me, myStopNames: [], autoLink: false), [])
+    }
+
+    func testAutoLinkCopy() {
+        XCTAssertEqual(AutoLinkNightsCopy.title, "Link my nights with friends automatically")
+        XCTAssertFalse(AutoLinkNightsCopy.footer.contains("5"), "no hard-coded thresholds")
+        XCTAssertEqual(AutoLinkNightsCopy.leave, "Leave")
+        XCTAssertEqual(AutoLinkNightsCopy.left, "You left this shared night")
+    }
+
     // MARK: The verdict line
 
     private func ranked(_ mine: Int?, _ others: [(String, String, Int?)]) -> SharedNightDisplay {

@@ -69,3 +69,5 @@ Build order (nothing merges without Ben):
 4. Who was there on the log screen. Trim #200 to one "+" sheet and the night link.
 5. Shared night page plus verdict (needs SQL, Ben's side).
 6. One morning prompt; permissions in context; "logged a night" digest.
+
+- 7:58 PM: badges are NOT cut (they matter to Ben). Keep them, reshaped: a compact earned row or stamps on the night card. Decide with Ben.

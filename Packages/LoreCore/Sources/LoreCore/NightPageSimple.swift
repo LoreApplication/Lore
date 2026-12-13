@@ -6,6 +6,10 @@ import Foundation
 
 // MARK: - Meta line
 
+/// " · " between the parts of a grey line, with a no-break space before the dot, so a line
+/// that wraps never starts with "·".
+public let nightMetaSeparator = "\u{00A0}· "
+
 /// "Sat, Oct 31" for a stored yyyy-MM-dd date, in `locale`'s language. Anything else comes back
 /// unchanged. Read and shown in the Gregorian calendar, like `formatDateLabel`.
 public func formatDateLabelWeekday(_ s: String, locale: Locale = .current) -> String {
@@ -32,7 +36,7 @@ public struct NightPageMeta: Equatable {
     public let rank: String?
     public let isFirst: Bool
 
-    public var full: String { [lead, rank].compactMap { $0 }.joined(separator: " · ") }
+    public var full: String { [lead, rank].compactMap { $0 }.joined(separator: nightMetaSeparator) }
 }
 
 /// `position` is 1-based; nil when the night isn't ranked.
@@ -48,7 +52,7 @@ public func nightPageMeta(date: String, stopCount: Int, position: Int?, total: I
         isFirst = position == 1
         rank = isFirst ? "your #1 of \(total)" : "#\(position) of \(total)"
     }
-    return NightPageMeta(lead: lead.joined(separator: " · "), rank: rank, isFirst: isFirst)
+    return NightPageMeta(lead: lead.joined(separator: nightMetaSeparator), rank: rank, isFirst: isFirst)
 }
 
 /// One stop's grey line: "11:45 PM · Club · Gowanus". The time leads when the stop has one; the
@@ -58,7 +62,7 @@ public func nightStopMeta(timeMinutes: Int?, category: Category, subtype: String
     let place = area?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return [timeMinutes.map(routeStartTime) ?? "",
             (kind?.isEmpty == false ? kind! : category.label),
-            place].filter { !$0.isEmpty }.joined(separator: " · ")
+            place].filter { !$0.isEmpty }.joined(separator: nightMetaSeparator)
 }
 
 // MARK: - People line
@@ -78,7 +82,8 @@ public struct NightPeople: Equatable {
         let others = names.count - 1
         guard others > 0 || extra > 0 else { return nil }
         var items = names
-        if extra > 0 { items.append("\(extra) more") }
+        // "2 more" never breaks between the number and the word.
+        if extra > 0 { items.append("\(extra)\u{00A0}more") }
         return joinedNames(items)
     }
 }

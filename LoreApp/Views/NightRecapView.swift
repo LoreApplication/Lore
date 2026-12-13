@@ -151,8 +151,6 @@ struct NightRecapView: View {
                         Image(systemName: "chevron.left")
                             .font(.body.weight(.semibold))
                             .foregroundColor(Theme.text)
-                            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Close")
                 }
@@ -224,7 +222,8 @@ struct NightRecapView: View {
             route
                 .padding(.top, Theme.spaceXXL)
                 .id(NightPageAnchor.route)
-            if !photoURLs.isEmpty {
+            // One photo is the cover itself; the grid starts at two.
+            if photoURLs.count > 1 {
                 photos
                     .padding(.top, Theme.spaceXXL)
                     .id(NightPageAnchor.photos)
@@ -271,12 +270,13 @@ struct NightRecapView: View {
                     Text(String(format: "%.1f", score))
                         .font(Theme.rowScore).foregroundColor(Theme.text)
                         .monospacedDigit()
+                        .fixedSize()
                         .accessibilityLabel("Score \(String(format: "%.1f", score))")
                 }
             }
             let m = meta
             (Text(m.lead).foregroundColor(Theme.textSecondary)
-             + Text(m.rank == nil || m.lead.isEmpty ? "" : " · ").foregroundColor(Theme.textSecondary)
+             + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
              + Text(m.rank ?? "").foregroundColor(m.isFirst ? Theme.accent : Theme.textSecondary)
                 .fontWeight(m.isFirst ? .semibold : .regular))
                 .font(Theme.meta)
@@ -289,7 +289,11 @@ struct NightRecapView: View {
     @ViewBuilder
     private func peopleLine(_ line: String) -> some View {
         let verdict = nightVerdictLine(sides)
-        let content = HStack(alignment: .center, spacing: Theme.spaceMD) {
+        // At accessibility sizes the faces sit above the names, so the names get the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
+        let content = layout {
             NightFaces(people: people, tagged: tagged,
                        myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
                        myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me")
@@ -303,9 +307,8 @@ struct NightRecapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 0)
         }
-        .frame(minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         if compareSourceId != nil {
             Button { showCompare = true } label: { content }
@@ -408,8 +411,6 @@ struct NightRecapView: View {
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))
                 .foregroundColor(Theme.text)
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
-                .contentShape(Rectangle())
         }
         .accessibilityLabel("More")
     }

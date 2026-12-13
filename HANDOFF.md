@@ -227,3 +227,8 @@ Rules: one primary accent action per screen; tap the thing, not a button; one â€
 - Merge-time ports, also done in #208: (1) `showsWordmark` on the v2 ShareCardView, the v2 call in ProfileParts.swift, `SendableImage` non-private, needed by whichever of #185/#214 lands second; (2) #213's conflicts with #191 and #180/#185 tests; (3) #214 vs #198/#180 in SettingsView.swift and ShareSheet.swift.
 - Open for Noah: friend badges (one read-only query on user_badges?) and the bio/taste tags (hidden in #214).
 - Open for Ben: invite.html `?night=` route view for Try this night; everything on the decision page.
+
+## Update 05:30Z Dec 13
+- #218 round-3 night page (draft into claude/profile-simple, head 434969f; CI via #217 547/773). Sheet: shots/sheet-night-page-simple.png. "Leave this night" and "Delete" are not possible without a migration (Ben).
+- #208 test build 8e69881 GREEN (723/1013). It now includes #218 too. Everything from the overnight plan is built.
+- Next: Ben's decisions (decision page), Noah's answers (friend badges query? bio/taste tags?), then the merge order in DECISIONS.md. Remaining cuts: close #198 except author spread + arbitration; who-was-there on the log screen; shared night verdict SQL (Ben).

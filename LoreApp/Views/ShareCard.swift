@@ -327,7 +327,7 @@ struct ScribbleCircle: Shape {
 private func px(_ v: CGFloat) -> CGFloat { v / 3 }
 
 /// A piece of tape, in mockup pixels relative to whatever it's stuck to.
-private struct TapeSpec {
+struct TapeSpec {
     let x: CGFloat, y: CGFloat, width: CGFloat, rotation: Double
     var rose = false
 }
@@ -348,7 +348,7 @@ private struct Tape: View {
 
 /// Where a polaroid sits, in mockup pixels: its top-left corner, the photo's size, its tilt, and
 /// the caption's type size.
-private struct PolaroidSpec {
+struct PolaroidSpec {
     let x: CGFloat, y: CGFloat
     let photoWidth: CGFloat, photoHeight: CGFloat
     let rotation: Double
@@ -358,6 +358,15 @@ private struct PolaroidSpec {
     /// The paper below the photo (the mockup's `cap * 1.9`).
     var bottom: CGFloat { (caption * 1.9).rounded(.down) }
     var size: CGSize { CGSize(width: px(photoWidth + 40), height: px(photoHeight + 20 + bottom)) }
+
+    /// The paper's bounds once tilted (about its centre, as `rotationEffect` turns it), in mockup
+    /// pixels on the 1080x1920 card. Tape is left out: it may stick out a little.
+    var drawnBounds: CGRect {
+        let w = photoWidth + 40, h = photoHeight + 20 + bottom
+        let a = CGFloat(abs(rotation)) * .pi / 180
+        let bw = w * cos(a) + h * sin(a), bh = w * sin(a) + h * cos(a)
+        return CGRect(x: x + w / 2 - bw / 2, y: y + h / 2 - bh / 2, width: bw, height: bh)
+    }
 }
 
 /// A photo on polaroid paper with its stop under it, tape, and a shadow.
@@ -509,19 +518,63 @@ private struct ScoreTicket: View {
                 .opacity(0.9)
                 .padding(.top, px(236))
         } else {
-            Text(score.text)
-                .font(.system(size: px(64), weight: .semibold, design: .serif))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.5)
-                .frame(width: size.width - px(36), height: px(190))
+            TicketBandLabel(text: score.text)
+                .frame(width: TicketBandLabel.width, height: px(190))
                 .padding(.top, px(80))
         }
     }
 }
 
-/// The card with no photos: a paper receipt of the night.
-private struct NightReceipt: View {
+/// The band label ("Loved it", "It was fine", "Not great") that takes the number's place on the
+/// ticket while scores are locked. Always one line: a label too wide for the ticket shrinks
+/// rather than breaking as "Loved / it".
+struct TicketBandLabel: View {
+    let text: String
+
+    /// The room across the ticket for the label.
+    static let width = px(270) - px(36)
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: px(64), weight: .semibold, design: .serif))
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+    }
+}
+
+/// The card with no photos: the tilted receipt with "Seven stops, one night" under it. The line
+/// follows the receipt's height, so a long receipt pushes it down instead of running into the
+/// torn edge.
+struct ReceiptWithCaption: View {
+    let receipt: ShareReceipt
+    let dayLine: String
+
+    /// The receipt's tilt.
+    static let tilt: Double = -2.5
+    /// Space between the receipt's straight bottom and the caption. It covers the tilted corner
+    /// (half the receipt's width times sin 2.5°, about 6 pt) with room to spare.
+    static let captionGap = px(48)
+    /// Where the block sits on the card, in mockup pixels. The caption (940 wide) is centred under
+    /// the receipt (780 wide, from x 150).
+    static let origin = CGPoint(x: 70, y: 720)
+
+    var body: some View {
+        VStack(spacing: Self.captionGap) {
+            NightReceipt(receipt: receipt, dayLine: dayLine)
+                .rotationEffect(.degrees(Self.tilt))
+            if let line = receipt.footer {
+                Text(line)
+                    .font(.system(size: px(44), weight: .medium, design: .serif)).italic()
+                    .foregroundColor(CardInk.creamMuted)
+                    .lineLimit(1)
+                    .frame(width: px(940))
+            }
+        }
+    }
+}
+
+/// A paper receipt of the night.
+struct NightReceipt: View {
     let receipt: ShareReceipt
     let dayLine: String
 
@@ -580,7 +633,7 @@ private struct NightReceipt: View {
         .monospacedDigit()
         .foregroundColor(CardInk.ink)
         .padding(.top, px(52)).padding(.horizontal, px(54)).padding(.bottom, px(90))
-        .frame(width: px(780))
+        .frame(width: Self.width)
         .background(
             ReceiptShape()
                 .fill(CardInk.paper)
@@ -590,6 +643,9 @@ private struct NightReceipt: View {
             Tape(spec: TapeSpec(x: 300, y: -30, width: 190, rotation: -2), seed: 41)
         }
     }
+
+    /// The paper's width.
+    static let width = px(780)
 
     private var rule: some View {
         Path { p in
@@ -715,9 +771,15 @@ struct ShareCardView: View {
         return data.venues.indices.contains(i) ? data.venues[i] : nil
     }
 
+    /// How far in from the card's left and right edges every polaroid stays, tilt included, in
+    /// mockup pixels. Instagram crops the sides of a story on some phones, so nothing that matters
+    /// goes right to the edge.
+    static let photoSafeInset: CGFloat = 48
+
     /// The polaroids for `layout`, main photo last so it sits on top, and the sparkles around
-    /// them. Positions are the mockups' (build.py, A), in mockup pixels.
-    private static func specs(_ layout: CardLayout) -> (main: PolaroidSpec?, others: [PolaroidSpec],
+    /// them. Positions are the mockups' (build.py, A), in mockup pixels, with the side photos
+    /// pulled in to `photoSafeInset`.
+    static func specs(_ layout: CardLayout) -> (main: PolaroidSpec?, others: [PolaroidSpec],
                                                          sparkles: [(CGFloat, CGFloat, CGFloat)]) {
         let plain = false, rose = true
         switch layout {
@@ -731,25 +793,25 @@ struct ShareCardView: View {
         case .pair:
             return (PolaroidSpec(x: 70, y: 760, photoWidth: 560, photoHeight: 600, rotation: -3, caption: 50,
                                  tapes: [TapeSpec(x: 210, y: -26, width: 170, rotation: -3, rose: plain)]),
-                    [PolaroidSpec(x: 726, y: 1000, photoWidth: 270, photoHeight: 280, rotation: 8, caption: 36,
+                    [PolaroidSpec(x: 696, y: 1000, photoWidth: 270, photoHeight: 280, rotation: 8, caption: 36,
                                   tapes: [TapeSpec(x: 100, y: -22, width: 110, rotation: 6, rose: rose)])],
                     [(820, 860, 44)])
         case .trio:
             // Not in the mockups: the quad's main photo with one photo each side, the left one
             // lower so the two don't mirror each other.
             return (quadMain,
-                    [PolaroidSpec(x: 4, y: 930, photoWidth: 220, photoHeight: 220, rotation: -7, caption: 32,
-                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: -6, rose: plain)]),
-                     PolaroidSpec(x: 812, y: 830, photoWidth: 220, photoHeight: 220, rotation: 7, caption: 32,
-                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: 5, rose: rose)])],
+                    [PolaroidSpec(x: 68, y: 930, photoWidth: 200, photoHeight: 200, rotation: -7, caption: 32,
+                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: -6, rose: plain)]),
+                     PolaroidSpec(x: 774, y: 830, photoWidth: 200, photoHeight: 200, rotation: 7, caption: 32,
+                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: 5, rose: rose)])],
                     [(880, 1300, 40), (90, 840, 36)])
         case .quad:
             return (quadMain,
-                    [PolaroidSpec(x: 4, y: 770, photoWidth: 220, photoHeight: 220, rotation: -8, caption: 32,
-                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: -6, rose: plain)]),
-                     PolaroidSpec(x: 812, y: 830, photoWidth: 220, photoHeight: 220, rotation: 7, caption: 32,
-                                  tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: 5, rose: rose)]),
-                     PolaroidSpec(x: 18, y: 1150, photoWidth: 220, photoHeight: 220, rotation: 5, caption: 32,
+                    [PolaroidSpec(x: 68, y: 780, photoWidth: 200, photoHeight: 200, rotation: -8, caption: 32,
+                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: -6, rose: plain)]),
+                     PolaroidSpec(x: 774, y: 830, photoWidth: 200, photoHeight: 200, rotation: 7, caption: 32,
+                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: 5, rose: rose)]),
+                     PolaroidSpec(x: 64, y: 1140, photoWidth: 200, photoHeight: 200, rotation: 5, caption: 32,
                                   tapes: [TapeSpec(x: -24, y: 30, width: 90, rotation: -45, rose: plain)])],
                     [(880, 1300, 40)])
         }
@@ -765,10 +827,9 @@ struct ShareCardView: View {
         let photos = shown
         let specs = Self.specs(layout)
         if photos.isEmpty {
-            NightReceipt(receipt: ShareReceipt(stops: data.stops, person: data.person, score: data.scoreDisplay),
-                         dayLine: data.dayLine)
-                .rotationEffect(.degrees(-2.5))
-                .offset(x: px(150), y: px(720))
+            ReceiptWithCaption(receipt: ShareReceipt(stops: data.stops, person: data.person, score: data.scoreDisplay),
+                               dayLine: data.dayLine)
+                .offset(x: px(ReceiptWithCaption.origin.x), y: px(ReceiptWithCaption.origin.y))
         } else {
             // The smaller photos first, so the main one sits on top of them.
             ForEach(Array(specs.others.enumerated()), id: \.offset) { j, spec in
@@ -880,18 +941,11 @@ struct ShareCardView: View {
 
     // MARK: Footer
 
+    /// The route under the photos. (With no photos, the receipt's caption is drawn with the
+    /// receipt: `ReceiptWithCaption`.)
     @ViewBuilder
     private var footer: some View {
-        if shown.isEmpty {
-            if let line = ShareReceipt.footerLine(stopCount: data.stops.count) {
-                Text(line)
-                    .font(.system(size: px(44), weight: .medium, design: .serif)).italic()
-                    .foregroundColor(CardInk.creamMuted)
-                    .lineLimit(1)
-                    .frame(width: px(940))
-                    .offset(x: px(70), y: px(1600))
-            }
-        } else if !ShareRoute(stops: data.stops).isEmpty {
+        if !shown.isEmpty && !ShareRoute(stops: data.stops).isEmpty {
             VStack(alignment: .leading, spacing: px(6)) {
                 Text("The route")
                     .font(.system(size: px(24), weight: .semibold))

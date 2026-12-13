@@ -94,7 +94,8 @@ struct ShareCardEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                    // The accent, like Done on the app's other sheets.
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
             .task { await loadPhotos() }
@@ -119,13 +120,17 @@ struct ShareCardEditor: View {
     private var photoPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline) {
+                // At accessibility sizes "Photos" and "3 of 4" don't fit side by side, so the
+                // count goes under the label instead of pushing the picker past the screen.
+                if typeSize.isAccessibilitySize {
                     FieldLabel(label: "Photos")
-                    Spacer()
-                    Text("\(picks.count) of \(picks.cap)")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
-                        .monospacedDigit()
+                    pickCount
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        FieldLabel(label: "Photos")
+                        Spacer()
+                        pickCount
+                    }
                 }
                 photoHelp
                     .font(Theme.caption)
@@ -150,6 +155,14 @@ struct ShareCardEditor: View {
         }
     }
 
+    /// "3 of 4": how many photos are on the card.
+    private var pickCount: some View {
+        Text("\(picks.count) of \(picks.cap)")
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(picks.isFull ? Theme.accent : Theme.textSecondary)
+            .monospacedDigit()
+    }
+
     /// "Pick up to 4. The ★ main photo is the big one…", with the stars and "main" in the accent.
     private var photoHelp: Text {
         Text("Pick up to \(picks.cap). The ")
@@ -167,20 +180,43 @@ struct ShareCardEditor: View {
             .foregroundColor(Theme.textSecondary)
     }
 
+    /// Space between the card's photo slots.
+    static let slotGap: CGFloat = 8
+
+    /// How many frames sit side by side. Each picked photo has two arrow buttons under it that
+    /// grow with the text size, so at accessibility sizes four across would be wider than the
+    /// screen and the whole picker ran off both edges. There they sit two across instead.
+    static func slotColumns(at size: DynamicTypeSize) -> Int {
+        size.isAccessibilitySize ? 2 : 4
+    }
+
+    /// The frame numbers (0-based) in each row, in collage order.
+    static func slotRows(cap: Int, at size: DynamicTypeSize) -> [[Int]] {
+        let columns = max(1, slotColumns(at: size))
+        return stride(from: 0, to: cap, by: columns).map { start in
+            Array(start..<min(start + columns, cap))
+        }
+    }
+
     /// The card's frames in collage order. The arrows move a photo one frame; x takes it off.
     private var cardSlots: some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(0..<picks.cap, id: \.self) { i in
-                if i < picks.ids.count {
-                    pickedSlot(picks.ids[i], at: i)
-                } else {
-                    emptySlot(i)
+        VStack(alignment: .leading, spacing: Self.slotGap) {
+            ForEach(Self.slotRows(cap: picks.cap, at: typeSize), id: \.self) { row in
+                HStack(alignment: .top, spacing: Self.slotGap) {
+                    ForEach(row, id: \.self) { i in
+                        if i < picks.ids.count {
+                            pickedSlot(picks.ids[i], at: i)
+                        } else {
+                            emptySlot(i)
+                        }
+                    }
                 }
+                // Take the height the slots need (photo, arrows, spacing) at any text size, so
+                // their bottoms are never cut by the container.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        // Take the height the slots need (photo, arrows, spacing) at any text size, so their
-        // bottoms are never cut by the container.
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
         .padding(.bottom, 4)
     }
 
@@ -254,7 +290,7 @@ struct ShareCardEditor: View {
             // accessibility sizes the arrows are tall, so with nothing picked there's no row to
             // match and no space is held (it left an odd gap above "From this night").
             if reservesArrowRow {
-                Color.clear.frame(height: moveButtonSize)
+                Color.clear.frame(height: arrowSize)
             }
         }
         .frame(maxWidth: .infinity)
@@ -265,6 +301,16 @@ struct ShareCardEditor: View {
     /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
     @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The largest an arrow button gets: the 44 pt tap target. Its chevron is a fixed 12 pt, and
+    /// uncapped the circle reached about 70 pt at AX3 and 93 at AX5, so two under a photo were
+    /// wider than a slot even two across.
+    static let maxMoveButtonSize: CGFloat = 44
+
+    /// An arrow button's side: the scaled size, capped at `maxMoveButtonSize`.
+    static func arrowSize(scaled: CGFloat) -> CGFloat { min(scaled, maxMoveButtonSize) }
+
+    private var arrowSize: CGFloat { Self.arrowSize(scaled: moveButtonSize) }
 
     /// Whether an empty slot holds space for the arrows a picked photo has under it.
     private var reservesArrowRow: Bool {
@@ -285,7 +331,7 @@ struct ShareCardEditor: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(Theme.accent)
-                .frame(width: moveButtonSize, height: moveButtonSize)
+                .frame(width: arrowSize, height: arrowSize)
                 .background(Theme.accentWash)
                 .clipShape(Circle())
         }

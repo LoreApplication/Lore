@@ -67,8 +67,8 @@ as $$
     select 1
     from unnest(array[
       'ANAL', 'ANUS', 'ARSE', 'ASS', 'BITCH', 'BONER', 'BOOB', 'BTCH', 'CHINK',
-      'CLIT', 'COCK', 'COON', 'CRAP', 'CUM', 'CUNT', 'DICK', 'DILDO', 'DYKE',
-      'FAG', 'FCK', 'FUCK', 'FUK', 'GOOK', 'HITLER', 'HOMO', 'JIZZ', 'KIKE',
+      'CLIT', 'COCK', 'COON', 'CRAP', 'CUM', 'CUNT', 'DAMN', 'DICK', 'DILDO', 'DYKE',
+      'FAG', 'FCK', 'FUCK', 'FUK', 'GOOK', 'HELL', 'HITLER', 'HOMO', 'JIZZ', 'KIKE',
       'KKK', 'KUNT', 'NAZI', 'NEGRO', 'NIGGA', 'NIGGER', 'PAKI', 'PEDO', 'PENIS',
       'PISS', 'PORN', 'PRICK', 'PUSSY', 'RAPE', 'RAPIST', 'RETARD', 'SEMEN',
       'SEX', 'SHIT', 'SLUT', 'SPIC', 'TIT', 'TRANNY', 'TURD', 'TWAT', 'VAGINA',
@@ -146,7 +146,7 @@ begin
   if not lore_private.invite_code_is_clean('ABCDEFGHJKMNPQRSTUWX') then
     raise exception 'Self-test: a clean code was rejected';
   end if;
-  foreach v_code in array array['FUCK', 'fuck', 'XYFUCKYX', 'FVCK', 'SHLT', '5H1T', '8ITCH', 'C0CK', '7W47', 'S3X'] loop
+  foreach v_code in array array['FUCK', 'fuck', 'XYFUCKYX', 'FVCK', 'SHLT', '5H1T', '8ITCH', 'C0CK', '7W47', 'S3X', 'DAMN', 'HE11'] loop
     if lore_private.invite_code_is_clean(v_code) then
       raise exception 'Self-test: % should be blocked', v_code;
     end if;

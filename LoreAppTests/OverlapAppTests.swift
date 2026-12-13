@@ -153,7 +153,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(service.added.allSatisfy { $0.nightId == OverlapDemo.samsNight.nightId })
         XCTAssertEqual(model.phase, .added)
         XCTAssertEqual(model.message, "Added to your Saturday night")
-        XCTAssertEqual(model.moment?.text, "You, Sam and Ben were all at Bar Pisellino")
+        XCTAssertEqual(model.moment?.text, "You and Sam were both at Bar Pisellino")
         XCTAssertFalse(model.canUndo, "written: nothing left to undo")
         XCTAssertEqual(committed, 1, "your nights reload")
         await model.addAll()
@@ -273,7 +273,7 @@ final class OverlapAppTests: XCTestCase {
         let seen = freshSeen()
         await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen)
         XCTAssertEqual(service.linked, [OverlapDemo.diverging.nightId])
-        XCTAssertEqual(model.overlapMoment?.text, "You, Sam and Ben were all at Bar Pisellino")
+        XCTAssertEqual(model.overlapMoment?.text, "You and Sam were both at Bar Pisellino")
         model.overlapMoment = nil
         await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen)
         XCTAssertNil(model.overlapMoment, "never twice")

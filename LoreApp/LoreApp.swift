@@ -520,7 +520,7 @@ struct OverlapShotScreen: View {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     Text("Good morning, riley").font(Theme.display).foregroundColor(Theme.text)
                     Text("Here's last night.").font(Theme.body).foregroundColor(Theme.textSecondary)
-                    MorningSuggestionList(model: morning, frozenBurst: OverlapShots.burst)
+                    MorningSuggestionList(model: morning, meName: "riley", frozenBurst: OverlapShots.burst)
                 }
                 .padding(24)
             }

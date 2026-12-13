@@ -162,7 +162,7 @@ struct NewGroupLine: View {
                 }
             }
             .font(Theme.caption.weight(.semibold))
-            .foregroundColor(Theme.accent)
+            .foregroundColor(Theme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .layoutPriority(1)
             Rectangle().fill(Theme.border).frame(height: 1).frame(minWidth: 12)
@@ -297,12 +297,11 @@ struct AddToMyNightView: View {
                 if let moment = model.moment {
                     OverlapMomentCard(moment: moment, frozenBurst: frozenBurst)
                 }
-                HStack(spacing: Theme.spaceSM) {
+                WrapHStack(spacing: Theme.spaceMD) {
                     Label(model.message ?? "Added to your night", systemImage: "checkmark")
                         .font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
                     if model.canUndo {
-                        Spacer(minLength: Theme.spaceSM)
                         Button("Undo") { model.undo() }
                             .font(Theme.body.weight(.semibold)).foregroundColor(Theme.textSecondary)
                             .minTapTarget()
@@ -480,33 +479,24 @@ struct OverlapMomentCard: View {
     /// Screenshots draw the burst at this point instead of playing it.
     var frozenBurst: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var burst = 0.0
 
     private var faceSize: CGFloat { compact ? 30 : 40 }
 
     var body: some View {
-        HStack(alignment: .center, spacing: compact ? 10 : 14) {
-            HStack(spacing: -faceSize * 0.3) {
-                OverlapFace(initials: overlapInitials(moment.me), avatarUrl: moment.me.avatarUrl,
-                            colorIndex: 0, size: faceSize)
-                ForEach(Array(moment.friends.prefix(2).enumerated()), id: \.element.id) { i, friend in
-                    OverlapFace(initials: overlapInitials(friend), avatarUrl: friend.avatarUrl,
-                                colorIndex: i + 1, size: faceSize)
-                }
-            }
+        // At accessibility sizes the faces sit above the line, so the words get the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: compact ? 10 : 14))
+        layout {
+            faces
             Text(moment.text)
                 .font(compact ? Theme.body.weight(.semibold) : Theme.title)
                 .foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay {
-            if !reduceMotion {
-                ConfettiBurst(progress: frozenBurst ?? burst)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(moment.text)
         .onAppear {
@@ -514,6 +504,24 @@ struct OverlapMomentCard: View {
             OverlapHaptics.success()
             UIAccessibility.post(notification: .announcement, argument: moment.text)
             if !reduceMotion { withAnimation(.easeOut(duration: 0.25)) { burst = 1 } }
+        }
+    }
+
+    /// The pair, with the confetti popping out from behind them (never over the words).
+    private var faces: some View {
+        HStack(spacing: -faceSize * 0.3) {
+            OverlapFace(initials: overlapInitials(moment.me), avatarUrl: moment.me.avatarUrl,
+                        colorIndex: 0, size: faceSize)
+            OverlapFace(initials: overlapInitials(moment.friend), avatarUrl: moment.friend.avatarUrl,
+                        colorIndex: 1, size: faceSize)
+        }
+        .background {
+            if !reduceMotion {
+                ConfettiBurst(progress: frozenBurst ?? burst)
+                    .frame(width: faceSize * 4, height: faceSize * 2.6)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 }
@@ -536,7 +544,7 @@ struct ConfettiBurst: View, Animatable {
             let fade = progress < 0.6 ? 1 : max(0, (1 - progress) / 0.4)
             for i in 0..<18 {
                 let angle = Double(i) / 18 * 2 * .pi + Double(i % 3) * 0.35
-                let reach = (40 + Double((i * 37) % 50)) * progress
+                let reach = (size.height * 0.3 + Double((i * 37) % 20)) * progress
                 let x = center.x + CGFloat(cos(angle) * reach * 1.6)
                 let y = center.y + CGFloat(sin(angle) * reach) + CGFloat(progress * progress * 14)
                 var piece = context
@@ -582,8 +590,11 @@ struct OverlapMomentToast: View {
 /// the moment at once with Undo; "Not me" never comes back for that stop.
 struct MorningSuggestionList: View {
     @ObservedObject var model: MorningSuggestionsModel
+    /// Your name, for your face in the moment.
+    var meName: String = ""
     var frozenBurst: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -598,18 +609,20 @@ struct MorningSuggestionList: View {
         .animation(OverlapMotion.animation(reduceMotion), value: model.done)
     }
 
-    private func line(_ s: OverlapSuggestion) -> some View {
-        ViewThatFits(in: .horizontal) {
+    /// One line: the words wrap beside [Add]. At accessibility sizes the buttons go underneath.
+    @ViewBuilder private func line(_ s: OverlapSuggestion) -> some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                HStack(alignment: .top, spacing: 10) { face(s); text(s) }
+                HStack(spacing: Theme.spaceSM) { addButton(s); notMe(s) }
+            }
+        } else {
             HStack(spacing: 10) {
                 face(s)
                 text(s)
                 Spacer(minLength: Theme.spaceSM)
                 addButton(s)
                 notMe(s)
-            }
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                HStack(alignment: .top, spacing: 10) { face(s); text(s) }
-                HStack(spacing: Theme.spaceSM) { addButton(s); notMe(s) }
             }
         }
     }
@@ -647,13 +660,13 @@ struct MorningSuggestionList: View {
     @ViewBuilder private func doneLine(_ d: MorningSuggestionsModel.Done) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
             if d.kind == .added {
-                OverlapMomentCard(moment: OverlapMoment(me: OverlapPerson(id: "me", name: "You", isMe: true),
-                                                        friends: [OverlapPerson(id: d.suggestion.stopId,
-                                                                                name: d.suggestion.friendName)],
+                OverlapMomentCard(moment: OverlapMoment(me: OverlapPerson(id: "me", name: meName, isMe: true),
+                                                        friend: OverlapPerson(id: d.suggestion.stopId,
+                                                                              name: d.suggestion.friendName),
                                                         place: d.suggestion.placeName),
                                   compact: true, frozenBurst: frozenBurst)
             }
-            HStack(spacing: Theme.spaceSM) {
+            WrapHStack(spacing: Theme.spaceSM) {
                 Label(d.message, systemImage: d.kind == .added ? "checkmark" : "eye.slash")
                     .font(Theme.caption.weight(.semibold))
                     .foregroundColor(d.kind == .added ? Theme.accent : Theme.textSecondary)

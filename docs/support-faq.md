@@ -2,7 +2,7 @@
 
 **Draft for review.** Written for the support page (https://loreapplication.github.io/Lore/). It starts from the Consultant's FAQ (Lore Launch Package, file 06). Every answer and every path was checked against the code on `main` (Dec 9), which resolves the Consultant's `[PRODUCT CHECK]` notes. Paths were read from the code, not tapped through in a running build.
 
-**Recheck after the ranking rework:** answers 5 to 7 describe today's ranking flow (a stop and its rank will save together after the rework).
+**Ranking rework (Dec 12, draft PR "Rank the night only"):** answers 5 and 7 describe the night-only flow. Stops are not ranked; the star marks the stop that made the night. Recheck if that PR changes before it merges.
 
 ---
 
@@ -19,13 +19,13 @@ Check it for typos. Codes are long, so it's easiest to tap the invite link or co
 Yes. Add every place you went (dinner, drinks, a show, the late-night slice), set the times, and star the one that made the night. Each stop can have up to 6 photos.
 
 ### 5. How does ranking work?
-No star ratings. For each stop, then for the night as a whole, you pick **Loved it**, **It was fine** or **Not great**. Then Lore asks "Which was better?" against others in the same group, until it knows where the new one goes. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
+No star ratings, and no ranking every stop. For the night as a whole, you pick **Loved it**, **It was fine** or **Not great**. Then Lore asks "Which was better?" against your other nights in the same group, until it knows where the new one goes (a few questions at most). Your stops aren't ranked: star the one that made the night. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
 
 ### 6. What happens with my first night?
 It goes straight onto your list. There's nothing to compare it with yet. Scores stay hidden until you've ranked 10 nights; until then you'll see where each night ranks.
 
 ### 7. Can I change a ranking?
-Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank**. Or choose **Edit** there and tap **Re-rank night**. Stops can be re-ranked from the same Edit screen.
+Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank**. Or choose **Edit** there and tap **Re-rank night**. Stops aren't ranked; on the same Edit screen you can move the star to a different stop.
 
 ### 8. How do I find friends?
 On the Feed, tap **Find Friends**. Search by username, or tap **Sync contacts** to see which of your contacts are already on Lore (numbers are matched privately and never stored). Tap **Follow**. If their account is private, it says **Requested** until they accept.

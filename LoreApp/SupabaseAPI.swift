@@ -172,8 +172,9 @@ struct StopWrite {
 
 /// How an Edit Night save lines up with the stop rows already stored for that night.
 struct EditedStopSync {
-    /// Ranked stops that are not on the server yet. These are inserted as their own rows,
-    /// with their rank in the same row.
+    /// Stops that are not on the server yet (a stop just added in Edit Night, or one whose
+    /// insert failed last time). These are inserted as their own rows. Stops aren't ranked, so
+    /// a new one goes without a rank; a stop that has one keeps it in the same row.
     let insert: [StopWrite]
     /// Ids that already have a row. The row stays; time, highlight, and order are patched.
     let update: [StopWrite]
@@ -182,12 +183,10 @@ struct EditedStopSync {
 }
 
 /// Splits an edited night's stops into inserts, updates, and deletes.
-/// `ordered` is timeline order; its index is `sort_order`. A ranked stop is inserted when its
-/// id is not already a row, so a failed insert is retried next save instead of patched into
-/// nothing. A stop with no rank and no row is never inserted: a stop is never saved without
-/// its rank. Those are the stops just added in Edit Night, held on the phone until they are
-/// ranked (`EditNightNewStops`); they keep their slot, so the others' `sort_order` leaves
-/// room for them. Ids that are not uuids are ignored (they only exist on this phone).
+/// `ordered` is timeline order; its index is `sort_order`. A stop is inserted when its id is not
+/// already a row, so a failed insert is retried next save instead of patched into nothing.
+/// Adding a stop in Edit Night asks nothing: it is inserted at Save, unranked, at its place on
+/// the timeline. Ids that are not uuids are ignored (they only exist on this phone).
 func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedStopSync {
     let server = Set(serverStopIds.map { $0.lowercased() })
     var insert: [StopWrite] = []
@@ -199,7 +198,7 @@ func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedS
         let write = StopWrite(sortOrder: index, stop: stop)
         if server.contains(key) {
             update.append(write)
-        } else if stop.bucket != nil, stop.categoryRank != nil {
+        } else {
             insert.append(write)
         }
     }
@@ -243,8 +242,8 @@ func syncNightStopRows(_ stops: [SyncStop], nightId: String) -> [[String: Any]] 
 }
 
 /// The `stops` rows an Edit Night save inserts for its new stops, each with the `sort_order` of
-/// its slot on the timeline. Rank columns are always included; `planEditedStopSync` only puts
-/// stops that have both a bucket and a category_rank in `insert`, so every row carries its rank.
+/// its slot on the timeline. A stop with a rank keeps it in the same row; a new stop (unranked)
+/// goes without rank columns.
 func editedStopInsertRows(_ inserts: [StopWrite], nightId: String) -> [[String: Any]] {
     inserts.map { stopRowBody($0.stop, nightId: nightId, sortOrder: $0.sortOrder, includeRanking: true) }
 }
@@ -373,7 +372,6 @@ protocol EditNightServer {
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
-    func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
     /// Marks matching open Want to Try rows done, as every other stop insert does.
     func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws
 }
@@ -2293,8 +2291,9 @@ final class SupabaseAPI {
         let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id })
 
         if !plan.insert.isEmpty {
-            // New stops always go with their rank. If the insert fails (rank columns included),
-            // it surfaces as EditedStopsFailedError; it is never retried without rank.
+            // New stops go unranked; a stop that has a rank keeps it in its row. If the insert
+            // fails, it surfaces as EditedStopsFailedError; it is never retried without a rank
+            // it had.
             let rows = editedStopInsertRows(plan.insert, nightId: nightId)
             let groups = Dictionary(grouping: rows) { $0.keys.sorted().joined(separator: ",") }
             for key in groups.keys.sorted() {

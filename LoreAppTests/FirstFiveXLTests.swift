@@ -17,15 +17,15 @@ final class FirstFiveXLTests: XCTestCase {
 
     func testRevealButtonsCoverNothingWhileScoresAreLocked() {
         let locked = RevealResult(
-            nightScore: 6.1, position: 3, total: 4, aggregate: 6.0,
+            nightScore: 6.1, position: 3, total: 4,
             stops: [], person: "", title: "Noah's Friday night", bucket: .fine,
-            showNightScore: false, showStopScores: false,
+            showNightScore: false,
             climb: RevealClimb(title: "Karaoke on 2nd Ave", wasPosition: 3, nowPosition: 4),
             date: "2026-12-05", nightId: "n", rankedNights: 4)
         let first = RevealResult(
-            nightScore: 7.0, position: 1, total: 1, aggregate: 7.0,
+            nightScore: 7.0, position: 1, total: 1,
             stops: [], person: "Maya", title: "Tacos and a long walk", bucket: .loved,
-            showNightScore: false, showStopScores: false,
+            showNightScore: false,
             climb: nil, date: "2026-12-08", nightId: "n", rankedNights: 1)
         for r in [locked, first] {
             XCTAssertTrue(revealShowsScoreUnlock(total: r.total, scoresVisible: r.showNightScore))
@@ -43,9 +43,9 @@ final class FirstFiveXLTests: XCTestCase {
     /// The largest text size too: the first night's reveal keeps Share and Done after the card.
     func testFirstRevealButtonsFollowTheCardAtLargestText() {
         let first = RevealResult(
-            nightScore: 7.0, position: 1, total: 1, aggregate: 7.0,
+            nightScore: 7.0, position: 1, total: 1,
             stops: [], person: "Maya", title: "Tacos and a long walk", bucket: .loved,
-            showNightScore: false, showStopScores: false,
+            showNightScore: false,
             climb: nil, date: "2026-12-08", nightId: "n", rankedNights: 1)
         RevealLayoutProbe.assertButtonsScrollWithContent(
             XLLayoutProbe.flowPage(RevealStepView(result: first, onDone: {})), size: .accessibility5,

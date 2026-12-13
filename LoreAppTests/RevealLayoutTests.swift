@@ -10,9 +10,9 @@ import LoreCore
 @MainActor
 final class RevealLayoutTests: XCTestCase {
     private let result = RevealResult(
-        nightScore: 9.4, position: 1, total: 12, aggregate: 8.8,
+        nightScore: 9.4, position: 1, total: 12,
         stops: [], person: "Sam", title: "Tacos and a long walk", bucket: .loved,
-        showNightScore: true, showStopScores: true,
+        showNightScore: true,
         climb: RevealClimb(title: "Rooftop Fridays", wasPosition: 1, nowPosition: 2),
         date: "2026-12-06")
 
@@ -54,9 +54,9 @@ final class RevealLayoutTests: XCTestCase {
     /// that view runs to the bottom of the page and Share and Done scroll with the content.
     func testButtonsNeverCoverTheContent() {
         let locked = RevealResult(
-            nightScore: 6.1, position: 3, total: 4, aggregate: 6.0,
+            nightScore: 6.1, position: 3, total: 4,
             stops: [], person: "", title: "Noah's Friday night", bucket: .fine,
-            showNightScore: false, showStopScores: false,
+            showNightScore: false,
             climb: RevealClimb(title: "Karaoke on 2nd Ave", wasPosition: 3, nowPosition: 4),
             date: "2026-12-05")
         for r in [result, locked] {

@@ -52,7 +52,7 @@ struct ProfileView: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     // With no nights the empty stat tiles say it; "0 nights · 0 spots" adds nothing.
                     if st.nightCount > 0 {
-                        Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot")) ranked")
+                        Text("\(countLabel(st.nightCount, "night")) · \(countLabel(st.spotCount, "spot"))")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
                 }
@@ -216,7 +216,7 @@ struct ProfileView: View {
             }
             .buttonStyle(.plain)
             NavigationLink(value: ProfileDestination.spots) {
-                StatCard(icon: "mappin", label: "Spots ranked", value: "\(st.spotCount)")
+                StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
             }
             .buttonStyle(.plain)
         }
@@ -245,7 +245,7 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
                 NavigationLink(value: ProfileDestination.spots) {
-                    StatCard(icon: "mappin", label: "Spots ranked", value: "—")
+                    StatCard(icon: "mappin", label: "Spots", value: "—")
                 }
                 .buttonStyle(.plain)
                 StatCard(icon: "trophy", label: "Top night", value: "—")

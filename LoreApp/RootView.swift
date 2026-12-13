@@ -120,11 +120,11 @@ final class AppModel: ObservableObject {
         return computed
     }
 
-    /// Night numbers unlock once enough nights are ranked; stops are counted separately.
+    /// Night numbers unlock once enough nights are ranked. Stop scores show only for stops that
+    /// were ranked before nights became the only thing ranked (Spots, spot detail).
     var nightScoresVisible: Bool { scoresAreVisible(rankedCount: rankedNightCount(db), config: .standard) }
     var stopScoresVisible: Bool { scoresAreVisible(rankedCount: rankedStopCount(db), config: .standard) }
     var nightsToUnlockScores: Int { rankedNeededForScores(rankedCount: rankedNightCount(db), config: .standard) }
-    var stopsToUnlockScores: Int { rankedNeededForScores(rankedCount: rankedStopCount(db), config: .standard) }
 
     /// Re-rank controls show only while `allowRerank` is on.
     var rerankEnabled: Bool { RankingConfig.standard.allowRerank != 0 }
@@ -513,10 +513,9 @@ final class AppModel: ObservableObject {
     /// Saves an Edit Night edit. Returns every stop id in timeline order (the index is the
     /// `sort_order` each stop gets).
     ///
-    /// A stop in `stops` that isn't in the database yet (one just added in Edit Night) is not
-    /// added here, locally or on the server: a stop is never saved without its rank. It keeps
-    /// its slot in the timeline, so the other stops' `sort_order` leaves room for it. Edit Night
-    /// ranks it next, then `saveRankedNewStop` adds it with its rank.
+    /// A stop in `stops` that isn't in the database yet (one just added in Edit Night) is added
+    /// here, unranked, and saved with the rest: stops aren't ranked, so adding one asks nothing.
+    /// It goes last in its category, where a library load puts a stop with no rank.
     @discardableResult
     func updateNight(eveningId: String, title: String, person: String, date: String,
                      stops: [StopDraft]) -> [String] {
@@ -548,7 +547,15 @@ final class AppModel: ObservableObject {
             next.highlights.remove(sid)
         }
 
-        // New stops (not in the database) are held back until they are ranked.
+        // New stops (not in the database yet): added unranked, at the end of their category.
+        // Only onto a night that is still here.
+        for s in ordered where next.items[s.tmpId] == nil && next.evenings[eveningId] != nil {
+            next.items[s.tmpId] = Venue(id: s.tmpId, name: s.name, category: s.category, eveningId: eveningId,
+                                        bucket: nil, subtype: s.subtype, area: s.area, price: s.price,
+                                        timeMinutes: s.timeMinutes,
+                                        latitude: s.latitude, longitude: s.longitude)
+            next.catRanks[s.category, default: []].append(s.tmpId)
+        }
         for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
@@ -565,9 +572,9 @@ final class AppModel: ObservableObject {
         db = next
         localEditCount += 1
 
-        // Every stop stays in this list, including ones that only exist on this phone and the
-        // held-back new ones, so a real stop keeps the sort_order of its place on the timeline.
-        // A new stop has no bucket here, and `saveEditedStops` never inserts a stop without one.
+        // Every stop stays in this list, including ones that only exist on this phone, so a real
+        // stop keeps the sort_order of its place on the timeline. `saveEditedStops` inserts the
+        // new ones (no bucket) and patches the rest.
         let serverStops: [SyncStop] = ordered.map { s in
             let v = next.items[s.tmpId]
             let category = v?.category ?? s.category
@@ -606,44 +613,6 @@ final class AppModel: ObservableObject {
             self.report(messages)
         }
         return ordered.map { $0.tmpId }
-    }
-
-    /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
-    /// with the stop in it and ranked, and `params` the save-together call, both from
-    /// `EditNightNewStops.finishRanking`. The stop reaches the server in that one call, stop and
-    /// rank together, after any earlier Edit Night writes; then the other stops' shifted places
-    /// follow, as for any rank. Once saved, a matching Want to Try row is marked done. If the call
-    /// fails, the banner says so and nothing unranked is left on the server. The returned task
-    /// finishes when the server writes are done.
-    @discardableResult
-    func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
-        db = next
-        localEditCount += 1
-        let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
-        let server = editNightServer
-        let userId = SupabaseAPI.shared.userId
-        return rankWrites.enqueue { @MainActor in
-            guard isStillSignedIn(as: userId) else { return }
-            var messages: [String] = []
-            if isServerUUID(params.nightId) {
-                do {
-                    try await server.saveRankedNewStop(params)
-                } catch {
-                    self.report([saveFailureMessage(error, lead: "Your stop changes didn't save.")])
-                    return
-                }
-                // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
-                do {
-                    try await server.markWantToTryDone(matching: [(name: params.name, placeId: nil)])
-                } catch { /* best effort */ }
-            }
-            do {
-                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
-            } catch {
-                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
-            }
-            self.report(messages)
-        }
     }
 }
 

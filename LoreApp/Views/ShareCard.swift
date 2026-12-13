@@ -346,6 +346,17 @@ private struct Tape: View {
     }
 }
 
+/// How a polaroid's caption is set under its photo.
+enum PolaroidCaption: Equatable {
+    /// The stop at the left, its time (main photo only) at the right.
+    case leading
+    /// The stop alone, centred in `PolaroidSpec.centeredCaptionWidth` (3 photos: the caption sits
+    /// between the two photos along the main photo's bottom edge).
+    case centered
+    /// No caption (4 photos: the row of photos covers that edge, and the route names the stop).
+    case hidden
+}
+
 /// Where a polaroid sits, in mockup pixels: its top-left corner, the photo's size, its tilt, and
 /// the caption's type size.
 struct PolaroidSpec {
@@ -354,6 +365,24 @@ struct PolaroidSpec {
     let rotation: Double
     let caption: CGFloat
     var tapes: [TapeSpec] = []
+    var captionStyle: PolaroidCaption = .leading
+    /// Where the crop sits when the photo is taller than its frame: 0 keeps the top, 0.5 the
+    /// middle (CSS `background-position: center <anchor>`). The 3 and 4 photo layouts crop a
+    /// portrait photo to landscape and keep its upper part, where faces and signs usually are.
+    var cropAnchorY: CGFloat = 0.5
+
+    /// The width a centred caption may take, in mockup pixels: it stays between the photos below.
+    static let centeredCaptionWidth: CGFloat = 300
+
+    /// Where an image of `imageSize` is drawn to fill `box` (scaled to fill, centred across, at
+    /// `anchorY` down), relative to the box's top-left corner.
+    static func cropRect(imageSize: CGSize, box: CGSize, anchorY: CGFloat) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0 else { return CGRect(origin: .zero, size: box) }
+        let s = max(box.width / imageSize.width, box.height / imageSize.height)
+        let w = imageSize.width * s, h = imageSize.height * s
+        let a = min(max(anchorY, 0), 1)
+        return CGRect(x: (box.width - w) / 2, y: (box.height - h) * a, width: w, height: h)
+    }
 
     /// The paper below the photo (the mockup's `cap * 1.9`).
     var bottom: CGFloat { (caption * 1.9).rounded(.down) }
@@ -381,22 +410,28 @@ private struct Polaroid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             photo
-            HStack(alignment: .firstTextBaseline, spacing: px(10)) {
-                Text(name)
-                    .font(.system(size: px(spec.caption), weight: .medium, design: .serif)).italic()
-                    .foregroundColor(CardInk.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Spacer(minLength: 0)
-                if let time {
-                    Text(time)
-                        .font(.system(size: px(spec.caption * 0.5), weight: .medium))
-                        .monospacedDigit()
-                        .foregroundColor(CardInk.inkMuted)
-                        .fixedSize()
+            switch spec.captionStyle {
+            case .leading:
+                HStack(alignment: .firstTextBaseline, spacing: px(10)) {
+                    captionText
+                    Spacer(minLength: 0)
+                    if let time {
+                        Text(time)
+                            .font(.system(size: px(spec.caption * 0.5), weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(CardInk.inkMuted)
+                            .fixedSize()
+                    }
                 }
+                .padding(.top, px(12)).padding(.leading, px(6)).padding(.trailing, px(4))
+            case .centered:
+                captionText
+                    .frame(width: px(PolaroidSpec.centeredCaptionWidth))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, px(12))
+            case .hidden:
+                EmptyView()
             }
-            .padding(.top, px(12)).padding(.leading, px(6)).padding(.trailing, px(4))
             Spacer(minLength: 0)
         }
         .padding([.top, .horizontal], px(20))
@@ -417,11 +452,22 @@ private struct Polaroid: View {
         .offset(x: px(spec.x), y: px(spec.y))
     }
 
+    private var captionText: some View {
+        Text(name)
+            .font(.system(size: px(spec.caption), weight: .medium, design: .serif)).italic()
+            .foregroundColor(CardInk.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
     private var photo: some View {
-        Image(uiImage: image)
+        let box = CGSize(width: px(spec.photoWidth), height: px(spec.photoHeight))
+        let crop = PolaroidSpec.cropRect(imageSize: image.size, box: box, anchorY: spec.cropAnchorY)
+        return Image(uiImage: image)
             .resizable()
-            .scaledToFill()
-            .frame(width: px(spec.photoWidth), height: px(spec.photoHeight))
+            .frame(width: crop.width, height: crop.height)
+            .offset(x: crop.minX, y: crop.minY)
+            .frame(width: box.width, height: box.height, alignment: .topLeading)
             .clipped()
             .contrast(1.06)
             .saturation(1.08)
@@ -465,11 +511,13 @@ private struct Sparkle: View {
 
 /// "Night score / 9.4 / out of 10 / Admit two", on a rose ticket with notches and a perforation.
 /// While scores are locked the band label takes the number's place, with no "out of 10".
-private struct ScoreTicket: View {
+struct ScoreTicket: View {
     let score: ShareCardScore
     let dateLabel: String
 
-    let size = CGSize(width: px(270), height: px(420))
+    /// The ticket in mockup pixels (before its tilt).
+    static let mockupSize = CGSize(width: 270, height: 420)
+    let size = CGSize(width: px(ScoreTicket.mockupSize.width), height: px(ScoreTicket.mockupSize.height))
     let perforation = px(300)
 
     var body: some View {
@@ -666,7 +714,7 @@ struct NightReceipt: View {
 }
 
 /// "The route": each stop with its time, arrows between, wrapping between stops.
-private struct RouteTrail: View {
+struct RouteTrail: View {
     let route: ShareRoute
 
     var body: some View {
@@ -705,6 +753,79 @@ private struct RouteTrail: View {
     }
 }
 
+/// The card's header: the wordmark, the day, the title and "with Sam". The title takes what
+/// height is left and shrinks to fit within 3 lines.
+struct ShareCardHeader: View {
+    let dayLine: String
+    let title: String
+    let withLine: String?
+
+    /// The title's type size in mockup pixels, and how far it may shrink.
+    static let titleSize: CGFloat = 100
+    static let minimumTitleScale: CGFloat = 0.4
+    static let titleLines = 3
+
+    /// The title's font at `size` mockup pixels.
+    static func titleFont(_ size: CGFloat) -> Font { .system(size: px(size), weight: .semibold, design: .serif) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // The wordmark: "Lore" in the display serif, no heart.
+            Text("Lore")
+                .font(.system(size: px(68), weight: .semibold, design: .serif))
+                .foregroundColor(CardInk.cream)
+                .fixedSize()
+            Text(dayLine)
+                .font(.system(size: px(28), weight: .medium))
+                .foregroundColor(CardInk.creamMuted)
+                .lineLimit(1)
+                .padding(.top, px(9))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(title)
+                .font(Self.titleFont(Self.titleSize))
+                .tracking(-0.33)
+                .foregroundColor(CardInk.cream)
+                .lineLimit(Self.titleLines)
+                .minimumScaleFactor(Self.minimumTitleScale)
+                .padding(.top, px(12))
+                .layoutPriority(-1)
+            if let withLine {
+                Text(withLine)
+                    .font(.system(size: px(62), weight: .medium, design: .serif)).italic()
+                    .foregroundColor(CardInk.roseLight)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// "The route" and the stops, as many as fit in the box the card gives it; the rest become
+/// "+N more".
+struct ShareCardRoute: View {
+    let stops: [ShareCardStop]
+
+    /// The fewest stops the route shows by name before "+N more".
+    static let fewestStops = 1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: px(6)) {
+            Text("The route")
+                .font(.system(size: px(24), weight: .semibold))
+                .foregroundColor(CardInk.creamMuted)
+            ViewThatFits(in: .vertical) {
+                RouteTrail(route: ShareRoute(stops: stops, maxStops: 6))
+                RouteTrail(route: ShareRoute(stops: stops, maxStops: 4))
+                RouteTrail(route: ShareRoute(stops: stops, maxStops: 3))
+                RouteTrail(route: ShareRoute(stops: stops, maxStops: 2))
+                // Last resort for very long names: one stop and "+N more", two lines at most.
+                RouteTrail(route: ShareRoute(stops: stops, maxStops: Self.fewestStops))
+            }
+        }
+    }
+}
+
 // MARK: - The rendered card (9:16 for Stories, rendered at 3x)
 
 /// Night mode (direction A, Dec 2026): a dark card whose background comes from the main photo,
@@ -733,8 +854,8 @@ struct ShareCardView: View {
             photosOrReceipt
             header
             ScoreTicket(score: data.scoreDisplay, dateLabel: data.dateLabel)
-                .rotationEffect(.degrees(6))
-                .offset(x: px(772), y: px(250))
+                .rotationEffect(.degrees(Self.ticketRotation))
+                .offset(x: px(Self.ticketOrigin.x), y: px(Self.ticketOrigin.y))
             Sparkle(x: 1000, y: 210, size: 40)
             footer
             Image(uiImage: CardGrain.image)
@@ -776,9 +897,11 @@ struct ShareCardView: View {
     /// goes right to the edge.
     static let photoSafeInset: CGFloat = 48
 
-    /// The polaroids for `layout`, main photo last so it sits on top, and the sparkles around
-    /// them. Positions are the mockups' (build.py, A), in mockup pixels, with the side photos
-    /// pulled in to `photoSafeInset`.
+    /// The polaroids for `layout` and the sparkles around them, in mockup pixels: share card v2
+    /// ("bigger photos", mockups/cards-v2/src/r4.py), with every photo pulled in to
+    /// `photoSafeInset`. The main photo is drawn first and the others on top of it: with 2 photos
+    /// the second overlaps the main photo's right edge, with 3 or 4 the others sit in a row along
+    /// its bottom edge. The ticket overlaps the main photo's top-right corner.
     static func specs(_ layout: CardLayout) -> (main: PolaroidSpec?, others: [PolaroidSpec],
                                                          sparkles: [(CGFloat, CGFloat, CGFloat)]) {
         let plain = false, rose = true
@@ -786,44 +909,48 @@ struct ShareCardView: View {
         case .receipt:
             return (nil, [], [(960, 900, 40)])
         case .single:
-            return (PolaroidSpec(x: 190, y: 770, photoWidth: 600, photoHeight: 610, rotation: -2.5, caption: 52,
-                                 tapes: [TapeSpec(x: 230, y: -26, width: 180, rotation: -3, rose: plain),
-                                         TapeSpec(x: -36, y: 560, width: 120, rotation: -40, rose: rose)]),
-                    [], [(80, 900, 44)])
+            return (PolaroidSpec(x: 110, y: 632, photoWidth: 820, photoHeight: 750, rotation: -2.5, caption: 56,
+                                 tapes: [TapeSpec(x: 320, y: -26, width: 200, rotation: -3, rose: plain),
+                                         TapeSpec(x: -36, y: 690, width: 130, rotation: -40, rose: rose)]),
+                    [], [(52, 1240, 40)])
         case .pair:
-            return (PolaroidSpec(x: 70, y: 760, photoWidth: 560, photoHeight: 600, rotation: -3, caption: 50,
-                                 tapes: [TapeSpec(x: 210, y: -26, width: 170, rotation: -3, rose: plain)]),
-                    [PolaroidSpec(x: 696, y: 1000, photoWidth: 270, photoHeight: 280, rotation: 8, caption: 36,
-                                  tapes: [TapeSpec(x: 100, y: -22, width: 110, rotation: 6, rose: rose)])],
-                    [(820, 860, 44)])
+            // The mockup's x 56 and 700 ran past the side margins once tilted: the main photo moves
+            // in to x 68 and the second (a little smaller, 290x330) to x 680.
+            return (PolaroidSpec(x: 68, y: 636, photoWidth: 720, photoHeight: 740, rotation: -2.5, caption: 52,
+                                 tapes: [TapeSpec(x: 270, y: -26, width: 190, rotation: -3, rose: plain)]),
+                    [PolaroidSpec(x: 680, y: 880, photoWidth: 290, photoHeight: 330, rotation: 6, caption: 36,
+                                  tapes: [TapeSpec(x: 100, y: -22, width: 120, rotation: 6, rose: rose)])],
+                    [(960, 1350, 40)])
         case .trio:
-            // Not in the mockups: the quad's main photo with one photo each side, the left one
-            // lower so the two don't mirror each other.
-            return (quadMain,
-                    [PolaroidSpec(x: 68, y: 930, photoWidth: 200, photoHeight: 200, rotation: -7, caption: 32,
-                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: -6, rose: plain)]),
-                     PolaroidSpec(x: 774, y: 830, photoWidth: 200, photoHeight: 200, rotation: 7, caption: 32,
-                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: 5, rose: rose)])],
-                    [(880, 1300, 40), (90, 840, 36)])
+            return (stripMain(caption: 42, style: .centered), [stripLeft, stripRight], [(990, 1130, 36)])
         case .quad:
-            return (quadMain,
-                    [PolaroidSpec(x: 68, y: 780, photoWidth: 200, photoHeight: 200, rotation: -8, caption: 32,
-                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: -6, rose: plain)]),
-                     PolaroidSpec(x: 774, y: 830, photoWidth: 200, photoHeight: 200, rotation: 7, caption: 32,
-                                  tapes: [TapeSpec(x: 70, y: -22, width: 110, rotation: 5, rose: rose)]),
-                     PolaroidSpec(x: 64, y: 1140, photoWidth: 200, photoHeight: 200, rotation: 5, caption: 32,
-                                  tapes: [TapeSpec(x: -24, y: 30, width: 90, rotation: -45, rose: plain)])],
-                    [(880, 1300, 40)])
+            return (stripMain(caption: 50, style: .hidden), [stripLeft, stripMiddle, stripRight], [(990, 1130, 36)])
         }
     }
 
-    /// 460 wide (the mockup's 480) so it ends left of the right-hand photo, whose caption starts
-    /// at its left edge: with the side photos pulled in from the edges, the wider one hid "D" of
-    /// "Dante".
-    private static let quadMain = PolaroidSpec(
-        x: 270, y: 760, photoWidth: 460, photoHeight: 540, rotation: -2.5, caption: 48,
-        tapes: [TapeSpec(x: 180, y: -26, width: 160, rotation: -3),
-                TapeSpec(x: -34, y: 470, width: 110, rotation: 50, rose: true)])
+    /// The main photo with a row of photos along its bottom edge (3 and 4 photos): landscape,
+    /// cropped from the top.
+    private static func stripMain(caption: CGFloat, style: PolaroidCaption) -> PolaroidSpec {
+        PolaroidSpec(x: 90, y: 636, photoWidth: 820, photoHeight: 540, rotation: -2, caption: caption,
+                     tapes: [TapeSpec(x: 320, y: -26, width: 190, rotation: -2)],
+                     captionStyle: style, cropAnchorY: 0.3)
+    }
+
+    /// The row along the main photo's bottom edge. The outer two sit at x 64 and 720 (the
+    /// mockup's 60 and 722) so their tilt stays inside the side margins.
+    private static let stripLeft = PolaroidSpec(
+        x: 64, y: 1214, photoWidth: 260, photoHeight: 220, rotation: -6, caption: 34,
+        tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: -5)])
+    private static let stripMiddle = PolaroidSpec(
+        x: 396, y: 1228, photoWidth: 260, photoHeight: 220, rotation: 2.5, caption: 34,
+        tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: 3, rose: true)])
+    private static let stripRight = PolaroidSpec(
+        x: 720, y: 1212, photoWidth: 260, photoHeight: 220, rotation: -4, caption: 34,
+        tapes: [TapeSpec(x: 80, y: -22, width: 110, rotation: -3)])
+
+    /// The score ticket's top-left corner and tilt (about its centre), in mockup pixels.
+    static let ticketOrigin = CGPoint(x: 772, y: 250)
+    static let ticketRotation: Double = 6
 
     @ViewBuilder
     private var photosOrReceipt: some View {
@@ -834,7 +961,13 @@ struct ShareCardView: View {
                                dayLine: data.dayLine)
                 .offset(x: px(ReceiptWithCaption.origin.x), y: px(ReceiptWithCaption.origin.y))
         } else {
-            // The smaller photos first, so the main one sits on top of them.
+            // The main photo first, so the others overlap its edge.
+            if let main = specs.main {
+                let venue = captionVenue(0, stop: photos[0].stop)
+                Polaroid(spec: main, image: photos[0].image, name: venue?.name ?? "",
+                         time: main.captionStyle == .leading ? venue?.timeMinutes.map(clockLabel) : nil,
+                         stamp: shareCardStamp(data.nightDate), seed: 17)
+            }
             ForEach(Array(specs.others.enumerated()), id: \.offset) { j, spec in
                 let i = j + 1
                 if i < photos.count {
@@ -842,12 +975,6 @@ struct ShareCardView: View {
                              name: captionVenue(i, stop: photos[i].stop)?.name ?? "",
                              seed: UInt64(i * 101 + 17))
                 }
-            }
-            if let main = specs.main {
-                let venue = captionVenue(0, stop: photos[0].stop)
-                Polaroid(spec: main, image: photos[0].image, name: venue?.name ?? "",
-                         time: venue?.timeMinutes.map(clockLabel),
-                         stamp: shareCardStamp(data.nightDate), seed: 17)
             }
         }
         ForEach(Array(specs.sparkles.enumerated()), id: \.offset) { _, s in
@@ -907,62 +1034,30 @@ struct ShareCardView: View {
 
     // MARK: Header
 
+    /// The header's box, in mockup pixels: 440 tall (550 before v2) so the photos start higher,
+    /// and 680 wide so it ends left of the tilted ticket.
+    static let headerFrame = CGRect(x: 70, y: 186, width: 680, height: 440)
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // The wordmark: "Lore" in the display serif, no heart.
-            Text("Lore")
-                .font(.system(size: px(68), weight: .semibold, design: .serif))
-                .foregroundColor(CardInk.cream)
-                .fixedSize()
-            Text(data.dayLine)
-                .font(.system(size: px(28), weight: .medium))
-                .foregroundColor(CardInk.creamMuted)
-                .lineLimit(1)
-                .padding(.top, px(9))
-                .fixedSize(horizontal: false, vertical: true)
-            Text(data.title)
-                .font(.system(size: px(100), weight: .semibold, design: .serif))
-                .tracking(-0.33)
-                .foregroundColor(CardInk.cream)
-                .lineLimit(3)
-                .minimumScaleFactor(0.5)
-                .padding(.top, px(12))
-                .layoutPriority(-1)
-            if let line = withLine(data.person) {
-                Text(line)
-                    .font(.system(size: px(62), weight: .medium, design: .serif)).italic()
-                    .foregroundColor(CardInk.roseLight)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        // Ends above the main photo's tape, so a long title shrinks rather than running into it.
-        .frame(width: px(690), height: px(550), alignment: .topLeading)
-        .offset(x: px(70), y: px(186))
+        ShareCardHeader(dayLine: data.dayLine, title: data.title, withLine: withLine(data.person))
+            .frame(width: px(Self.headerFrame.width), height: px(Self.headerFrame.height), alignment: .topLeading)
+            .offset(x: px(Self.headerFrame.minX), y: px(Self.headerFrame.minY))
     }
 
     // MARK: Footer
+
+    /// The route's box, in mockup pixels: under the photos, two lines at most, ending well above
+    /// Instagram's reply bar at the bottom of a story.
+    static let routeFrame = CGRect(x: 70, y: 1556, width: 960, height: 172)
 
     /// The route under the photos. (With no photos, the receipt's caption is drawn with the
     /// receipt: `ReceiptWithCaption`.)
     @ViewBuilder
     private var footer: some View {
         if !shown.isEmpty && !ShareRoute(stops: data.stops).isEmpty {
-            VStack(alignment: .leading, spacing: px(6)) {
-                Text("The route")
-                    .font(.system(size: px(24), weight: .semibold))
-                    .foregroundColor(CardInk.creamMuted)
-                // As many stops as fit above the bottom edge; the rest become "+N more".
-                ViewThatFits(in: .vertical) {
-                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 6))
-                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 4))
-                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 3))
-                    RouteTrail(route: ShareRoute(stops: data.stops, maxStops: 2))
-                }
-            }
-            .frame(width: px(960), height: px(340), alignment: .topLeading)
-            .offset(x: px(70), y: px(1530))
+            ShareCardRoute(stops: data.stops)
+                .frame(width: px(Self.routeFrame.width), height: px(Self.routeFrame.height), alignment: .topLeading)
+                .offset(x: px(Self.routeFrame.minX), y: px(Self.routeFrame.minY))
         }
     }
 

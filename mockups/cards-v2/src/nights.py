@@ -28,6 +28,8 @@ def stops_of(n):
 
 def layout_for(n):
     st = stops_of(n)
+    mon, day = n['date'].split(', ')[1].split()
+    led_text = f"{MONTHS[mon]:02d} {int(day):02d} '26"
     def lay(picks, stops):
         out = []
         k_n = len(picks)
@@ -38,14 +40,20 @@ def layout_for(n):
             if k == 0 and k_n == 4: nm, t = "", None
             if k == 0 and k_n == 3: t = None; extra["cap_center"] = True
             if k == 0 and k_n >= 3: extra["ph_pos"] = "center 30%"
-            out.append(pol(B.URL[picks[k]], nm, t, x, y, pw, ph, rot, cap, tapes, led=(k == 0), z=z, show_time=(k == 0), **extra))
+            out.append(pol(B.URL[picks[k]], nm, t, x, y, pw, ph, rot, cap, tapes, led=(k == 0), z=z, show_time=(k == 0), led_text=led_text, **extra))
         return "".join(out)
     return lay
 
 MONTHS = dict(Jan=1, Feb=2, Mar=3, Apr=4, May=5, Jun=6, Jul=7, Aug=8, Sep=9, Oct=10, Nov=11, Dec=12)
 
 def html_for(r, app=False):
-    n = NIGHTS[r]
+    return html_night(NIGHTS[r], app)
+
+
+def html_night(n, app=False):
+    for p in n["photos"]:
+        if p not in B.URL:
+            B.URL[p] = f"file://{PHD}/{p}.jpg"; B.PAL[p] = analyze(f"{PHD}/{p}.jpg")
     date = n["date"] + ", 2026"; admit = n["date"].split(", ")[1] + ", 2026"
     score = f'{n["score"]:.1f}'
     if not n["photos"]:

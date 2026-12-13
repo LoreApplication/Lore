@@ -51,10 +51,10 @@ document.fonts.ready.then(fit);
 </script>"""
 
 
-def pol(photo_url, name, time, x, y, pw, ph, rot, cap=46, tapes=(), led=False, z=1, show_time=True, shadow=None, led_style='', ph_pos='center', cap_center=False):
+def pol(photo_url, name, time, x, y, pw, ph, rot, cap=46, tapes=(), led=False, z=1, show_time=True, shadow=None, led_style='', ph_pos='center', cap_center=False, led_text="12 06 '26"):
     shadow = shadow or "0 2px 3px rgba(0,0,0,.35),0 26px 44px rgba(0,0,0,.55)"
     bottom = int(cap * 1.9)
-    ledtxt = f'<div class="led" style="{led_style}">12 06 \'26</div>' if led else ""
+    ledtxt = f'<div class="led" style="{led_style}">{led_text}</div>' if led else ""
     tm = (f'<span class="cap num" style="font-size:{int(cap*.5)}px;color:{L["textSecondary"]}">{time}</span>'
           if (show_time and time) else "")
     return f'''<div class="pol" style="left:{x}px;top:{y}px;width:{pw+40}px;height:{ph+20+bottom}px;transform:rotate({rot}deg);box-shadow:{shadow};z-index:{z}">

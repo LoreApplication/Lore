@@ -52,6 +52,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 
 **Invite codes**
 - Four-digit codes could be brute-forced. The trigger now ignores the code the app sends and writes a random 20-character code (about 100 bits). The app caches the code the server returns.
+- Once `20261213120000_invite_code_blocklist.sql` is applied, a code that contains an obscene word (in any case or look-alike spelling) is thrown away and drawn again. The one blocklist is in `lore_private.invite_code_is_clean`. Codes already issued don't change.
 - Existing users keep their old short codes, which can still be guessed. To replace them, run this separately. Any code someone has already shared will stop working:
   ```sql
   update public.users
@@ -138,6 +139,7 @@ where table_schema = 'public' and table_name = 'users' and column_name = 'invite
 3. Read the output for `NOTICE` and `WARNING` lines. They list storage policies that were dropped or kept, and tables with policies this file doesn't manage.
 4. The file can safely be run again. **Re-run it after friend-tagging creates `night_tags`.** That adds the tag rule (only the night's owner can tag), and tagged users can then read the night.
 5. A re-run keeps the block rules from `20261208091000_report_block.sql` (see `docs/report-block.md`). A copy of this file from before that change drops them; if you run an old copy, run the report-and-block file again afterwards.
+6. A re-run puts back the invite code generator without its blocklist. Run `20261213120000_invite_code_blocklist.sql` again afterwards.
 
 ### Separate manual step: make night photos private
 

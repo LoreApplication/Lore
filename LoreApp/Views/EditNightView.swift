@@ -1,10 +1,30 @@
 import SwiftUI
 import LoreCore
 
+/// Where Edit night opens. The night page's ••• opens it on the part it named: "Add a stop" on
+/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos).
+enum EditNightFocus: Equatable {
+    case details, addStop, photos
+
+    static let addStopAnchor = "edit-night-add-stop"
+    static let stopsAnchor = "edit-night-stops"
+
+    /// The section to scroll to, or nil to open at the top.
+    var anchor: String? {
+        switch self {
+        case .details: return nil
+        case .addStop: return Self.addStopAnchor
+        case .photos: return Self.stopsAnchor
+        }
+    }
+}
+
 struct EditNightView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    var focus: EditNightFocus = .details
+    @FocusState private var searchFocused: Bool
 
     @State private var title: String = ""
     @State private var person: String = ""
@@ -51,6 +71,7 @@ struct EditNightView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -131,6 +152,7 @@ struct EditNightView: View {
                                 cover: coverControl
                             )
                         }
+                        .id(EditNightFocus.stopsAnchor)
                     }
 
                     // Add another stop
@@ -164,6 +186,7 @@ struct EditNightView: View {
                                     .background(Theme.surface).cornerRadius(Theme.radiusMD)
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                                     .onChange(of: newName) { _, q in searcher.update(query: q) }
+                                    .focused($searchFocused)
                                 if searcher.isSearching {
                                     ProgressView().scaleEffect(0.7).padding(.trailing, 10)
                                 }
@@ -209,6 +232,7 @@ struct EditNightView: View {
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
+                    .id(EditNightFocus.addStopAnchor)
 
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
                                   disabled: loading || photosLoading
@@ -218,6 +242,8 @@ struct EditNightView: View {
                     .padding(.top, Theme.spaceXS)
                 }
                 .padding(18)
+            }
+            .onAppear { openOnFocus(proxy) }
             }
             .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
             .background(Theme.background.ignoresSafeArea())
@@ -242,6 +268,15 @@ struct EditNightView: View {
                         get: { rerank != nil },
                         set: { if !$0 { rerank = nil } }
                        ))
+        }
+    }
+
+    /// Opened from the night page's •••: scrolls to the part it named once the sheet is up.
+    private func openOnFocus(_ proxy: ScrollViewProxy) {
+        guard let anchor = focus.anchor else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+            if focus == .addStop { searchFocused = true }
         }
     }
 

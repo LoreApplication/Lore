@@ -2,7 +2,7 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// Overlapping nights, app side (behind `FeatureFlags.overlappingNights`, off): with the flag off
+/// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, off): with the flag off
 /// every screen keeps its old view; the add-to-my-night flow, the shared night model and the
 /// morning suggestions run on `FakeOverlapService` (no network); per-stop people become
 /// `night_tags` writes for the people who weren't at every stop.
@@ -13,7 +13,7 @@ final class OverlapAppTests: XCTestCase {
     // MARK: Flag off: the old views
 
     func testTheFlagIsOff() {
-        XCTAssertFalse(FeatureFlags.overlappingNights)
+        XCTAssertFalse(LaunchFlags.overlappingNights)
     }
 
     func testFlagOffKeepsRankItTooOnTheFeedCard() {

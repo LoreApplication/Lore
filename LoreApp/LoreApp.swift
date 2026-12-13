@@ -137,11 +137,11 @@ struct LoreApp: App {
 /// - `who-contact-confirm`: "Add by name" found one card: "Jordan Lee · (555) 123-4567 — use this?"
 /// - `who-no-contact`: "Add by name" found nobody: number, share link, name only (QR code and
 ///   ask a friend are behind `FeatureFlags`, off).
-/// - `who-qr`: the QR code of an invite link with a claim token (behind `FeatureFlags.inviteQRCode`).
+/// - `who-qr`: the QR code of an invite link with a claim token (behind `LaunchFlags.inviteQRCode`).
 /// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev", Priya's
 ///   invite sent (paper plane, as on `who-people`) and Dev's next (clock).
 /// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
-/// - `overlap-…`: overlapping nights (behind `FeatureFlags.overlappingNights`, drawn as if on), on
+/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
 ///   fakes: see `OverlapShots.screens`.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only

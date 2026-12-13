@@ -310,8 +310,8 @@ final class WhoWasTherePeopleTests: XCTestCase {
     // MARK: Feature flags
 
     func testQRCodeAndAskAFriendAreOffByDefault() {
-        XCTAssertFalse(FeatureFlags.inviteQRCode)
-        XCTAssertFalse(FeatureFlags.askFriendToInvite)
+        XCTAssertFalse(LaunchFlags.inviteQRCode)
+        XCTAssertFalse(LaunchFlags.askFriendToInvite)
         XCTAssertEqual(addPersonOptions(friendsOnNight: true), [.typeNumber, .shareLink, .nameOnly])
     }
 

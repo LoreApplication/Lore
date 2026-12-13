@@ -468,8 +468,8 @@ public enum AddPersonOption: Equatable {
 /// What "Add by name" offers when the person isn't in your contacts. The QR code and asking a
 /// friend are behind `FeatureFlags` (off); asking a friend also needs a Lore user on the night.
 public func addPersonOptions(friendsOnNight: Bool,
-                             qrCode: Bool = FeatureFlags.inviteQRCode,
-                             askFriend: Bool = FeatureFlags.askFriendToInvite) -> [AddPersonOption] {
+                             qrCode: Bool = LaunchFlags.inviteQRCode,
+                             askFriend: Bool = LaunchFlags.askFriendToInvite) -> [AddPersonOption] {
     var out: [AddPersonOption] = [.typeNumber, .shareLink]
     if qrCode { out.append(.qrCode) }
     if askFriend && friendsOnNight { out.append(.askFriend) }

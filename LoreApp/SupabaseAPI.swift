@@ -1664,7 +1664,7 @@ final class SupabaseAPI {
         }
     }
 
-    // MARK: Overlapping nights (behind `FeatureFlags.overlappingNights`)
+    // MARK: Overlapping nights (behind `LaunchFlags.overlappingNights`)
 
     /// Server ids of a night's stops by `sort_order`, for per-stop people (`set_stop_people`).
     func serverStopIds(nightId: String) async throws -> [Int: String] {

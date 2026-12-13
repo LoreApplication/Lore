@@ -1,7 +1,7 @@
 import XCTest
 @testable import LoreCore
 
-/// Overlapping nights (behind `FeatureFlags.overlappingNights`): per-stop people while logging,
+/// Overlapping nights (behind `LaunchFlags.overlappingNights`): per-stop people while logging,
 /// what a viewer sees of a shared night, the rank rule, "paths differ?" and the story between stops.
 final class OverlappingNightsTests: XCTestCase {
 
@@ -445,6 +445,6 @@ final class OverlappingNightsTests: XCTestCase {
     }
 
     func testTheFlagIsOff() {
-        XCTAssertFalse(FeatureFlags.overlappingNights)
+        XCTAssertFalse(LaunchFlags.overlappingNights)
     }
 }

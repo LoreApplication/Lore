@@ -1,6 +1,6 @@
 import Foundation
 
-// Overlapping nights (behind `FeatureFlags.overlappingNights`, off): each person keeps their own
+// Overlapping nights (behind `LaunchFlags.overlappingNights`, off): each person keeps their own
 // copy of a night, and the copies that share a place and a time link up. This file is the pure
 // part: who was at each stop while logging (`StopPeoplePlan`), what a viewer may see of a shared
 // night (`OverlapNight.display(for:)`), the top-5 rank rule, the "paths differ?" check, the story

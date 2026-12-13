@@ -383,8 +383,8 @@ struct WhoWasThereView: View {
     let tokenMaker: PendingTokenMaker
     /// The night's stops in night order, for "Not everyone at every stop?" (overlapping nights).
     var stops: [StopPeopleDraft] = []
-    /// `FeatureFlags.overlappingNights` unless a screenshot passes its own.
-    var overlapOn: Bool = FeatureFlags.overlappingNights
+    /// `LaunchFlags.overlappingNights` unless a screenshot passes its own.
+    var overlapOn: Bool = LaunchFlags.overlappingNights
     /// Who was at each stop, called on Save when the per-stop rows say more than the whole night.
     var onStopPeople: (StopPeoplePlan, [WhoIcon]) -> Void = { _, _ in }
 
@@ -431,7 +431,7 @@ struct WhoWasThereView: View {
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
          friends: [SBFriend] = [], openSheet: AddPersonStart? = nil,
-         stops: [StopPeopleDraft] = [], overlapOn: Bool = FeatureFlags.overlappingNights,
+         stops: [StopPeopleDraft] = [], overlapOn: Bool = LaunchFlags.overlappingNights,
          stopPlan: StopPeoplePlan? = nil, perStopOpen: Bool = false,
          onStopPeople: @escaping (StopPeoplePlan, [WhoIcon]) -> Void = { _, _ in }) {
         _person = person

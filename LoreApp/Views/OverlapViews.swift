@@ -1,7 +1,7 @@
 import SwiftUI
 import LoreCore
 
-// Overlapping nights' screens (behind `FeatureFlags.overlappingNights`, off): who was at each stop
+// Overlapping nights' screens (behind `LaunchFlags.overlappingNights`, off): who was at each stop
 // while logging, "+ Add to my night" on a friend's night (and a private place), the shared section
 // of your night page and the morning "You too?" cards. The route with faces and the group share
 // card are in SharedRouteView.swift. A normal night looks exactly like today: these only show for

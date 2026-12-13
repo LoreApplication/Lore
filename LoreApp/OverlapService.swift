@@ -246,13 +246,15 @@ struct LiveOverlapService: OverlapService {
 /// prompt (`link_my_night`), and Leave undoes it. Off: nothing links on its own and the morning
 /// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, so the
 /// save path can check it without a network call.
+/// Where this phone keeps the setting (outside the main-actor class, so the save path can read it).
+let autoLinkNightsStorageKey = "overlap.autoLinkNights"
+
 @MainActor
 final class AutoLinkNightsModel: ObservableObject {
-    static let storageKey = "overlap.autoLinkNights"
 
     /// The value on this phone; on until the person turns it off.
     nonisolated static func cachedValue(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: storageKey) as? Bool ?? true
+        defaults.object(forKey: autoLinkNightsStorageKey) as? Bool ?? true
     }
 
     @Published private(set) var isOn: Bool
@@ -305,7 +307,7 @@ final class AutoLinkNightsModel: ObservableObject {
 
     private func store(_ value: Bool) {
         isOn = value
-        defaults.set(value, forKey: Self.storageKey)
+        defaults.set(value, forKey: autoLinkNightsStorageKey)
     }
 }
 

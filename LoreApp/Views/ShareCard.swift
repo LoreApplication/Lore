@@ -817,8 +817,11 @@ struct ShareCardView: View {
         }
     }
 
+    /// 460 wide (the mockup's 480) so it ends left of the right-hand photo, whose caption starts
+    /// at its left edge: with the side photos pulled in from the edges, the wider one hid "D" of
+    /// "Dante".
     private static let quadMain = PolaroidSpec(
-        x: 284, y: 760, photoWidth: 480, photoHeight: 540, rotation: -2.5, caption: 48,
+        x: 270, y: 760, photoWidth: 460, photoHeight: 540, rotation: -2.5, caption: 48,
         tapes: [TapeSpec(x: 180, y: -26, width: 160, rotation: -3),
                 TapeSpec(x: -34, y: 470, width: 110, rotation: 50, rose: true)])
 

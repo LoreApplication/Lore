@@ -39,21 +39,24 @@ struct PersonCircle: View {
         }
     }
 
+    /// The initials are sized from the circle, not the text size: the circle already grows with
+    /// the text size (`WhoIconMetrics`), and a Dynamic Type font squeezed into it by
+    /// `minimumScaleFactor` could shrink to nothing at accessibility sizes.
     private func initials(on fill: Color, color: Color) -> some View {
         ZStack {
             Circle().fill(fill)
             Text(icon.initials)
-                .font(Theme.display)
-                .minimumScaleFactor(0.2)
+                .font(.system(size: WhoIconMetrics.initialsSize(circle: size), weight: .semibold, design: .serif))
+                .minimumScaleFactor(0.6)
                 .lineLimit(1)
-                .padding(size * 0.22)
+                .padding(size * 0.12)
                 .foregroundColor(color)
         }
     }
 
     @ViewBuilder private var badge: some View {
         if case .pending(let invited) = icon.kind {
-            let side = max(16, size * 0.4)
+            let side = WhoIconMetrics.badgeSize(circle: size)
             Image(systemName: invited ? "paperplane.fill" : "clock.fill")
                 .resizable().scaledToFit()
                 .frame(width: side * 0.55, height: side * 0.55)
@@ -63,6 +66,45 @@ struct PersonCircle: View {
                 .overlay(Circle().stroke(Theme.border, lineWidth: 1))
                 .offset(x: side * 0.2, y: side * 0.15)
         }
+    }
+}
+
+// MARK: - Sizes
+
+/// The sizes on "Who was there?". The circle is 44 pt at standard text and grows with the text
+/// size up to 88 pt; the remove ✕ and the invite badge are sized from the circle, so at
+/// accessibility sizes they stay in its corners instead of growing over it and hiding the
+/// initials (CI screenshots who-people-xl and who-contacts-xl, run 49042291954).
+enum WhoIconMetrics {
+    static let baseCircle: CGFloat = 44
+    static let maxCircle: CGFloat = 88
+
+    /// The circle for a `@ScaledMetric` of `baseCircle`: never below 44 pt, at most 88.
+    static func circleSize(scaled: CGFloat) -> CGFloat {
+        min(max(baseCircle, scaled), maxCircle)
+    }
+
+    /// The remove ✕: 17 pt (the body size) on a 44 pt circle, growing with the circle but at
+    /// most 3/10 of it.
+    static func removeGlyphSize(circle: CGFloat) -> CGFloat {
+        max(17, circle * 0.3)
+    }
+
+    /// The paper plane or clock badge at the circle's lower right.
+    static func badgeSize(circle: CGFloat) -> CGFloat {
+        max(16, circle * 0.4)
+    }
+
+    /// The initials' type size.
+    static func initialsSize(circle: CGFloat) -> CGFloat {
+        circle * 0.42
+    }
+
+    /// Each tile's column: the caption's scaled width (64 pt at standard text, at most 220),
+    /// and always wide enough for the circle with its ✕ sticking out. The row wraps by whole
+    /// columns, so at accessibility sizes it takes more lines rather than squeezing anyone.
+    static func columnWidth(label: CGFloat, circle: CGFloat) -> CGFloat {
+        max(min(max(64, label), 220), circle + 2 * removeGlyphSize(circle: circle) * 0.35 + 8)
     }
 }
 
@@ -77,10 +119,12 @@ struct WhoIconRow<AddMenu: View>: View {
     @ViewBuilder let addMenu: () -> AddMenu
     /// The column under each circle grows with the caption text.
     @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 64
+    /// The circle grows with the text too, from 44 pt, capped (`WhoIconMetrics`).
+    @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
 
-    static var circleSize: CGFloat { 44 }
-
-    private var columnWidth: CGFloat { min(max(64, labelWidth), 220) }
+    private var circleSize: CGFloat { WhoIconMetrics.circleSize(scaled: scaledCircle) }
+    private var removeGlyph: CGFloat { WhoIconMetrics.removeGlyphSize(circle: circleSize) }
+    private var columnWidth: CGFloat { WhoIconMetrics.columnWidth(label: labelWidth, circle: circleSize) }
 
     var body: some View {
         WrapHStack(spacing: Theme.spaceSM) {
@@ -93,12 +137,15 @@ struct WhoIconRow<AddMenu: View>: View {
     private func tile(_ icon: WhoIcon) -> some View {
         Button { onRemove(icon) } label: {
             VStack(spacing: Theme.spaceXS) {
-                PersonCircle(icon: icon, size: Self.circleSize)
+                PersonCircle(icon: icon, size: circleSize)
                     .overlay(alignment: .topTrailing) {
+                        // A fixed size from the circle, not the body font: at accessibility sizes
+                        // the body-sized ✕ grew as big as the circle and covered it.
                         Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: removeGlyph))
                             .foregroundColor(Theme.textSecondary)
                             .background(Circle().fill(Theme.background))
-                            .offset(x: 6, y: -6)
+                            .offset(x: removeGlyph * 0.35, y: -removeGlyph * 0.35)
                     }
                 Text(icon.shortName)
                     .font(Theme.caption)
@@ -121,7 +168,7 @@ struct WhoIconRow<AddMenu: View>: View {
             Image(systemName: "plus")
                 .font(Theme.title)
                 .foregroundColor(Theme.accent)
-                .frame(width: Self.circleSize, height: Self.circleSize)
+                .frame(width: circleSize, height: circleSize)
                 .background(Circle().fill(Theme.surface))
                 .overlay(Circle().stroke(Theme.border, lineWidth: 1))
             Text("Add")
@@ -256,10 +303,14 @@ struct AddPersonSheet: View {
         }
     }
 
-    private var navTitle: String {
+    private var navTitle: String { Self.title(for: stage) }
+
+    /// The inline title. Each is short enough to sit centred beside Cancel, at XL too: "Add by
+    /// phone number" was too wide, so the bar pushed it off centre (CI screenshot who-phone).
+    static func title(for stage: AddPersonStage) -> String {
         switch stage {
-        case .phone: return "Add by phone number"
-        case .qr: return "Show a QR code"
+        case .phone: return "Add a number"
+        case .qr: return "QR code"
         default: return "Add someone"
         }
     }
@@ -679,7 +730,9 @@ struct BatchInviteView: View {
 
     private func row(_ i: Int, _ person: PendingPerson) -> some View {
         HStack(spacing: Theme.spaceSM) {
-            PersonCircle(icon: WhoIcon(pending: person.name, invited: status(i) == .sent), size: 44)
+            PersonCircle(icon: WhoIcon(pending: person.name,
+                                       invited: Self.showsInvited(person, result: status(i))),
+                         size: WhoIconMetrics.baseCircle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -696,13 +749,22 @@ struct BatchInviteView: View {
         i < queue.results.count ? queue.results[i] : nil
     }
 
+    /// The paper plane once their invite went out, here or before (the same state "Who was
+    /// there?" shows for them); the clock until then.
+    static func showsInvited(_ person: PendingPerson, result: BatchInviteQueue.Result?) -> Bool {
+        person.invited || result == .sent
+    }
+
     private func caption(_ i: Int, _ person: PendingPerson) -> String {
-        let number = person.phone.map(displayPhone) ?? ""
-        switch status(i) {
+        Self.caption(person, result: status(i))
+    }
+
+    static func caption(_ person: PendingPerson, result: BatchInviteQueue.Result?) -> String {
+        switch result {
         case .sent?: return "Invite sent"
-        case .skipped?: return "Skipped"
+        case .skipped?: return person.invited ? "Invite sent" : "Skipped"
         case .failed?: return "Couldn't send"
-        case nil: return number
+        case nil: return person.invited ? "Invite sent" : (person.phone.map(displayPhone) ?? "")
         }
     }
 

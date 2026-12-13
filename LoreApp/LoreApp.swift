@@ -133,12 +133,13 @@ struct LoreApp: App {
 ///   one on Lore you don't follow (tagged, with Follow) and one not on Lore (with an invite).
 /// - `who-people`: "Who was there?" as icons: two Lore users (Sam, Jordan with Follow) and two
 ///   people not on Lore yet (Priya, invited; Dev, not yet).
-/// - `who-phone`: the "Add by phone number" sheet, filled in.
+/// - `who-phone`: the "Add a number" sheet (from "Add by phone number"), filled in.
 /// - `who-contact-confirm`: "Add by name" found one card: "Jordan Lee · (555) 123-4567 — use this?"
 /// - `who-no-contact`: "Add by name" found nobody: number, share link, name only (QR code and
 ///   ask a friend are behind `FeatureFlags`, off).
 /// - `who-qr`: the QR code of an invite link with a claim token (behind `FeatureFlags.inviteQRCode`).
-/// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev".
+/// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev", Priya's
+///   invite sent (paper plane, as on `who-people`) and Dev's next (clock).
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -206,6 +207,13 @@ struct ScreenshotHarness: View {
         PendingPerson(name: "Dev", phone: "+15552010002"),
     ]
 
+    /// `who-invite-batch`: part-way through, with Priya (invited) done.
+    private static var demoBatchQueue: BatchInviteQueue {
+        var queue = BatchInviteQueue(names: demoPending.map(\.name))
+        for person in demoPending where person.invited { queue.finish(.sent) }
+        return queue
+    }
+
     /// `who-contacts`: made-up people. Sam is followed; Jordan is on Lore but not followed;
     /// Maya isn't on Lore.
     private static let demoSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "sam.k",
@@ -269,7 +277,10 @@ struct ScreenshotHarness: View {
                                                                    claimToken: "0123456789abcdef0123456789abcdef")),
                                initialName: "Jordan")
             case "who-invite-batch":
-                BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {})
+                // Priya's invite already went out (she shows the paper plane, as on `who-people`);
+                // Dev's text is next.
+                BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
+                                initialQueue: Self.demoBatchQueue)
                     .padding(18)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.

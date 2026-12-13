@@ -256,35 +256,6 @@ public enum PhoneNumber {
     }
 }
 
-/// What "Add" on the phone sheet does with what was typed.
-public enum PhoneAddCheck: Equatable {
-    /// Go ahead: `name` tidied, `e164` the number to match and hash.
-    case ok(name: String, e164: String)
-    /// Don't add; show this sentence in the sheet.
-    case problem(String)
-}
-
-/// Checks the phone sheet before anything is sent. Your own number is refused (`myPhone`, from
-/// your profile), as is a number or a name already on the night.
-public func phoneAddCheck(name: String, phone: String, myPhone: String?, people: WhoPeople,
-                          addedPhones: [String]) -> PhoneAddCheck {
-    let n = whoSpaced(name)
-    if n.isEmpty { return .problem("Add their name.") }
-    if n.count > 80 { return .problem("That name is too long. Use 80 characters or fewer.") }
-    if let p = PhoneNumber.problem(phone) { return .problem(p) }
-    guard let e164 = PhoneNumber.e164(phone) else { return .problem("That doesn't look like a phone number. Check it and try again.") }
-    if let mine = myPhone, PhoneNumber.same(mine, e164) {
-        return .problem("That's your own number. Add someone else's.")
-    }
-    if addedPhones.contains(where: { PhoneNumber.same($0, e164) }) {
-        return .problem("That number is already on this night.")
-    }
-    if people.contains(name: n) {
-        return .problem("\(n) is already on this night. Add a last name or initial to tell them apart.")
-    }
-    return .ok(name: n, e164: e164)
-}
-
 // MARK: - The invite that carries the night
 
 extension Invite {
@@ -312,27 +283,18 @@ extension Invite {
     }
 }
 
-/// The text sent to someone added to a night who isn't on Lore yet. With a claim token it
-/// names the night and carries the token, so they get the night when they join:
-///   "Hey Priya! I added you to Friday at Trick Dog on Lore — join to see it and rank it too:
-///    <link>" and the invite code on its own line.
-/// Without a token (the server can't make one yet) it is the plain contact invite from before
-/// (`contactInviteAction`). With no invite code it fails, as every invite does.
-public func pendingInviteAction(code: String?, name: String, nightTitle: String,
+/// The text sent to someone added to a night who isn't on Lore yet: the night's text
+/// (`nightInviteMessage`), signed with your first name, with their own invite link. With a claim
+/// token the link carries it, so they get the night when they join; without one (the server
+/// can't make one yet) it is the plain invite link. With no invite code it fails, as every
+/// invite does: signup needs the code, and the link carries it.
+public func pendingInviteAction(code: String?, senderName: String?, nightTitle: String,
                                 claimToken: String?) -> InviteShareAction {
-    guard let token = claimToken.flatMap(Invite.normalizedClaimToken) else {
-        return contactInviteAction(code: code, name: name)
-    }
     guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
         return .failed(inviteCodeMissingMessage)
     }
-    let n = whoSpaced(name)
-    let title = whoSpaced(nightTitle)
-    let night = title.isEmpty ? "a night" : title
-    let hello = n.isEmpty ? "" : "Hey \(n)! "
-    return .share(message: "\(hello)I added you to \(night) on Lore — join to see it and rank it too: "
-                  + Invite.link(code: code, claimToken: token)
-                  + "\n\nSign up with my invite code: \(code)")
+    let link = Invite.link(code: code, claimToken: claimToken)
+    return .share(message: nightInviteMessage(senderName: senderName, nightTitle: nightTitle, link: link))
 }
 
 /// The button on someone added who isn't on Lore yet: "Text Priya an invite".
@@ -361,38 +323,7 @@ public func nightClaimNotice(_ status: NightClaimStatus) -> String? {
     return t.isEmpty ? "You were added to a night" : "You were added to \(t)"
 }
 
-// MARK: - Adding someone by name
-
-/// People you follow whose name or username contains what was typed, best first: a name that
-/// starts with it before one that only contains it. Empty for under two characters.
-public func friendsMatching(_ typed: String, in friends: [SBFriend], limit: Int = 3) -> [SBFriend] {
-    let q = whoKey(typed)
-    guard q.count >= 2 else { return [] }
-    func score(_ f: SBFriend) -> Int? {
-        let name = whoKey(whoName(of: f)), user = f.username.lowercased()
-        if name.hasPrefix(q) || user.hasPrefix(q) { return 0 }
-        if name.contains(q) || user.contains(q) { return 1 }
-        return nil
-    }
-    return friends.compactMap { f in score(f).map { (f, $0) } }
-        .enumerated()
-        .sorted { ($0.element.1, $0.offset) < ($1.element.1, $1.offset) }
-        .prefix(limit).map { $0.element.0 }
-}
-
-/// What a name search of the address book found.
-public enum ContactNameLookup: Equatable {
-    /// Nobody, or Contacts is off: straight to the other ways to add them.
-    case noMatch
-    /// One card: "Jordan Lee · (555) 123-4567 — use this?"
-    case one
-    /// Several cards: pick one.
-    case several
-}
-
-public func contactNameLookup(matches: Int) -> ContactNameLookup {
-    matches == 0 ? .noMatch : (matches == 1 ? .one : .several)
-}
+// MARK: - Numbers as shown
 
 /// A number as the app shows it: formatted when it is only digits and phone punctuation, else
 /// as written ("ext 12").
@@ -403,30 +334,13 @@ public func displayPhone(_ raw: String) -> String {
     return PhoneNumber.formatted(raw)
 }
 
-/// The confirm line for one address-book match: "Jordan Lee · (555) 123-4567 — use this?".
-public func contactConfirmLine(name: String, phone: String?) -> String {
-    let n = whoSpaced(name)
-    guard let phone, !phone.trimmingCharacters(in: .whitespaces).isEmpty else { return "\(n) — use this?" }
-    return "\(n) · \(displayPhone(phone)) — use this?"
-}
-
-/// The text a friend who was there gets, to pass the invite on: "Can you invite Jordan to Lore?
-/// <link>". The link carries Jordan's own claim token when there is one.
-public func askFriendToInviteMessage(name: String, code: String?, claimToken: String?) -> InviteShareAction {
-    guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
-        return .failed(inviteCodeMissingMessage)
-    }
-    let n = whoSpaced(name)
-    return .share(message: "Can you invite \(n.isEmpty ? "them" : n) to Lore? "
-                  + Invite.link(code: code, claimToken: claimToken))
-}
-
 // MARK: - The invite step after saving
 
-/// "Invite Priya", "Invite Priya and Dev", "Invite Priya, Dev and Sam".
+/// "Send the night to Jess", "Send the night to Jess and Theo", "Send the night to Jess, Theo
+/// and Sam": first names, everyone in full (never "and 2 more").
 public func batchInviteTitle(_ names: [String]) -> String {
-    let joined = joinedPersonNames(names)
-    return joined.isEmpty ? "Invite them" : "Invite \(joined)"
+    let joined = joinedPersonNames(names.map { WhoIcon(pending: $0).shortName })
+    return joined.isEmpty ? "Send the night" : "Send the night to \(joined)"
 }
 
 /// One text per person, one after another: each carries that person's own claim token, so the
@@ -457,22 +371,4 @@ public struct BatchInviteQueue: Equatable {
 
     /// "Sent 1 of 2", shown while the texts go out.
     public var progressLine: String { "Sent \(sentCount) of \(names.count)" }
-}
-
-// MARK: - Ways to add someone who isn't in your contacts
-
-public enum AddPersonOption: Equatable {
-    case typeNumber, shareLink, qrCode, askFriend, nameOnly
-}
-
-/// What "Add by name" offers when the person isn't in your contacts. The QR code and asking a
-/// friend are behind `FeatureFlags` (off); asking a friend also needs a Lore user on the night.
-public func addPersonOptions(friendsOnNight: Bool,
-                             qrCode: Bool = LaunchFlags.inviteQRCode,
-                             askFriend: Bool = LaunchFlags.askFriendToInvite) -> [AddPersonOption] {
-    var out: [AddPersonOption] = [.typeNumber, .shareLink]
-    if qrCode { out.append(.qrCode) }
-    if askFriend && friendsOnNight { out.append(.askFriend) }
-    out.append(.nameOnly)
-    return out
 }

@@ -44,18 +44,18 @@ final class WhoIconMetricsTests: XCTestCase {
         }
     }
 
-    /// At AX3 the row of four people and "+" is laid out in more lines than at standard text.
+    /// At AX3 the row of four people is laid out in more lines than at standard text.
     @MainActor
     func testRowWrapsToMoreLinesAtAccessibilitySizes() {
         let icons = ["Sam", "Jordan", "Priya Shah", "Dev"].map { WhoIcon(pending: $0) }
-        let row = WhoIconRow(icons: icons, onRemove: { _ in }) { EmptyView() }
+        let row = WhoIconRow(icons: icons, onRemove: { _ in })
         let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
         let standard = XLLayoutProbe.fittingSize(row, width: width, size: .large)
         let xl = XLLayoutProbe.fittingSize(row, width: width, size: .accessibility3)
         XCTAssertLessThanOrEqual(standard.width, width + 0.5)
         XCTAssertLessThanOrEqual(xl.width, width + 0.5, "the row never runs past the screen")
-        XCTAssertGreaterThanOrEqual(xl.height, 3 * WhoIconMetrics.maxCircle,
-                                    "five 88 pt tiles two across take three lines")
+        XCTAssertGreaterThanOrEqual(xl.height, 2 * WhoIconMetrics.maxCircle,
+                                    "four 88 pt tiles two across take two lines")
     }
 }
 
@@ -80,6 +80,13 @@ final class BatchInviteBadgeTests: XCTestCase {
         XCTAssertEqual(BatchInviteView.caption(dev, result: .sent), "Invite sent")
     }
 
+    /// A name on its own has no number: their turn opens the share sheet with their link.
+    func testANameOnItsOwnGetsALinkToShare() {
+        let theo = PendingPerson(name: "Theo")
+        XCTAssertEqual(BatchInviteView.caption(theo, result: nil), "Gets a link to share")
+        XCTAssertEqual(BatchInviteView.caption(theo, result: .sent), "Invite sent")
+    }
+
     /// "Who was there?" draws the same state from the same person.
     func testWhoWasThereAgreesWithTheInviteStep() {
         var people = WhoPeople(person: "", tagged: [])
@@ -89,27 +96,5 @@ final class BatchInviteBadgeTests: XCTestCase {
         for (icon, person) in zip(icons, [priya, dev]) {
             XCTAssertEqual(icon.kind, .pending(invited: BatchInviteView.showsInvited(person, result: nil)), person.name)
         }
-    }
-}
-
-/// "Add by phone number" was too wide to sit centred beside Cancel, so the bar pushed it right
-/// (CI screenshot who-phone). No sheet title is wider than "Add someone", which centres at XL.
-final class AddPersonSheetTitleTests: XCTestCase {
-    private func width(_ s: String) -> CGFloat {
-        (s as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]).width
-    }
-
-    func testEveryTitleFitsCentredBesideCancel() {
-        let limit = width("Add someone") * 1.04
-        let stages: [AddPersonStage] = [.name, .searching, .options(contactsOff: false), .phone,
-                                        .qr(link: "https://example.com")]
-        for stage in stages {
-            let title = AddPersonSheet.title(for: stage)
-            XCTAssertLessThanOrEqual(width(title), limit, "\(title) is too wide to centre")
-        }
-    }
-
-    func testPhoneStageTitle() {
-        XCTAssertEqual(AddPersonSheet.title(for: .phone), "Add a number")
     }
 }

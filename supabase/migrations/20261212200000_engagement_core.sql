@@ -76,7 +76,7 @@
 --     and comments via their night_id / user_id indexes. No sequential scans. A
 --     plain "column in (select ...)" here was 11 s (RLS ran on all 20k nights).
 --     Most of the remaining time is the RLS policy functions on stops and likes.
---   * public.user_follow_suggestions: precomputed by the job, owner-read RLS.
+--   * public.user_follow_suggestions: precomputed by the job, no direct access for the app (read through suggested_follows).
 --     public.suggested_follows(p_limit int default 30) reads it (3 ms) and
 --     re-checks follows, blocks, pending requests and dismissals live.
 --     Tiers (score = tier base + in-tier score below 100):
@@ -746,13 +746,14 @@ create index if not exists user_follow_suggestions_rank_idx
 create index if not exists user_follow_suggestions_candidate_idx
   on public.user_follow_suggestions (candidate_id);
 comment on table public.user_follow_suggestions is
-  'Precomputed suggested follows per viewer, written by lore_private.refresh_engagement. Owner-read only. Read through public.suggested_follows.';
+  'Precomputed suggested follows per viewer, written by lore_private.refresh_engagement. No direct access for the app roles. Read through public.suggested_follows.';
 alter table public.user_follow_suggestions enable row level security;
 drop policy if exists user_follow_suggestions_select_own on public.user_follow_suggestions;
-create policy user_follow_suggestions_select_own on public.user_follow_suggestions for select to authenticated
-  using (user_id = (select auth.uid()));
+-- No policy and no grant for authenticated, on purpose: the app reads only through
+-- public.suggested_follows, which re-checks blocks, dismissals and night visibility.
+-- A direct SELECT would skip those checks (a night title after the night went
+-- private, who blocked the viewer).
 revoke all on public.user_follow_suggestions from public, anon, authenticated;
-grant select on public.user_follow_suggestions to authenticated;
 grant select, insert, update, delete on public.user_follow_suggestions to service_role;
 
 create table if not exists public.follow_suggestion_dismissals (
@@ -871,7 +872,15 @@ begin
       group by pr.cand
     ),
     -- Tier 3: mutual friends (friends_of: follow either way, no blocks).
-    mutual_base as (select fr.friend_id as m from lore_private.friends_of(v_uid) fr limit 500),
+    -- A private account the viewer doesn't follow is left out: its follows and followers
+    -- must not surface as "1 mutual friend" suggestions.
+    mutual_base as (
+      select fr.friend_id as m from lore_private.friends_of(v_uid) fr
+      where not exists (select 1 from public.users pu
+                        where pu.id = fr.friend_id and pu.is_private
+                          and fr.friend_id not in (select fol.uid from fol))
+      limit 500
+    ),
     edges as (
       select f.following_id as cand, f.follower_id as m, true as m_follows
       from public.follows f where f.follower_id in (select mb.m from mutual_base mb)
@@ -1252,9 +1261,11 @@ begin
   if has_function_privilege('authenticated', to_regprocedure('lore_private.refresh_follow_suggestions(uuid[])'), 'EXECUTE') then
     raise exception 'Self-test: refresh_follow_suggestions must not be executable by authenticated';
   end if;
-  if has_table_privilege('authenticated', 'public.user_follow_suggestions', 'INSERT')
+  if has_table_privilege('authenticated', 'public.user_follow_suggestions', 'SELECT')
+     or has_table_privilege('anon', 'public.user_follow_suggestions', 'SELECT')
+     or has_table_privilege('authenticated', 'public.user_follow_suggestions', 'INSERT')
      or has_table_privilege('authenticated', 'public.user_follow_suggestions', 'UPDATE') then
-    raise exception 'Self-test: user_follow_suggestions must be read-only for authenticated';
+    raise exception 'Self-test: user_follow_suggestions must have no direct access for the app roles (RPC only)';
   end if;
   if exists (select 1 from public.suggested_follows(30))
      or exists (select 1 from public.who_was_there_suggestions('{}', 12))

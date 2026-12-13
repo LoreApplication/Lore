@@ -316,13 +316,19 @@ delete from public.nights where id = '00000000-0000-4000-b000-00000000e0f1';
 select lore_private.refresh_engagement();
 select pg_temp.login('v');
 insert into got_sugg select 'first', s.user_id, s.tier, s.reason, s.mutual_count, s.score from public.suggested_follows(30) s;
-insert into got_misc select 'v_reads_other_suggestions', count(*) from public.user_follow_suggestions where user_id <> pg_temp.uid('v');
-insert into got_misc select 'v_unreadable_reason_nights', count(*) from public.user_follow_suggestions s
-  where s.reason_night_id is not null
-    and not exists (select 1 from public.nights n where n.id = s.reason_night_id);
 -- Dismiss Hana.
 insert into public.follow_suggestion_dismissals (candidate_id) values (pg_temp.uid('h'));
 select pg_temp.logout();
+-- The stored table is not readable by the app at all (review fix: a direct SELECT skipped the
+-- RPC's checks). The old "points at nights v can read" check now runs as postgres, with v's
+-- identity set, through the same helper the RPC uses.
+select set_config('request.jwt.claim.sub', pg_temp.uid('v')::text, true);
+select set_config('request.jwt.claims', json_build_object('sub', pg_temp.uid('v'), 'role', 'authenticated')::text, true);
+insert into got_misc select 'v_unreadable_reason_nights', count(*) from public.user_follow_suggestions s
+  where s.user_id = pg_temp.uid('v') and s.reason_night_id is not null
+    and not lore_private.caller_can_read_night(s.reason_night_id);
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claims', '', true);
 -- Live changes after the refresh: v follows Kemi, Nora blocks v.
 insert into public.follows (follower_id, following_id) values (pg_temp.uid('v'), pg_temp.uid('c'));
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('n'), pg_temp.uid('v'));
@@ -331,6 +337,14 @@ insert into got_sugg select 'live', s.user_id, s.tier, s.reason, s.mutual_count,
 select pg_temp.logout();
 delete from public.blocks where blocker_id = pg_temp.uid('n');
 delete from public.follows where follower_id = pg_temp.uid('v') and following_id = pg_temp.uid('c');
+-- Pat (private, v does not follow) follows v and follows Zed. Through Pat, Zed would show up
+-- as "1 mutual friend", which would leak who a private account follows (review fix).
+insert into public.follows (follower_id, following_id) values (pg_temp.uid('p'), pg_temp.uid('v')), (pg_temp.uid('p'), pg_temp.uid('z'));
+select lore_private.refresh_engagement();
+select pg_temp.login('v');
+insert into got_sugg select 'private_mutual', s.user_id, s.tier, s.reason, s.mutual_count, s.score from public.suggested_follows(30) s;
+select pg_temp.logout();
+delete from public.follows where follower_id = pg_temp.uid('p') and following_id in (pg_temp.uid('v'), pg_temp.uid('z'));
 
 -- 3. Who was there ----------------------------------------------------------------
 select pg_temp.login('v');
@@ -342,7 +356,7 @@ insert into got_who select 'with_blocked', w.user_id, w.reason, w.score
 select pg_temp.logout();
 
 \o
-select plan(40);
+select plan(41);
 
 -- Shared helpers and parameters
 select set_eq($$select who, night_id from got_vis where via = 'rls'$$,
@@ -422,7 +436,10 @@ select ok((select bool_and(tier = 1) from (select tier from got_sugg where step 
           '2: tier 1 ranks first');
 select ok(not exists (select 1 from got_sugg where step = 'live' and user_id in (pg_temp.uid('h'), pg_temp.uid('c'), pg_temp.uid('n'))),
           '2: dismissed, newly followed and newly blocking people drop out at once, before a refresh');
-select is((select n from got_misc where what = 'v_reads_other_suggestions'), 0::bigint, '2: v reads no one else''s suggestions');
+select ok(pg_temp.refused('authenticated', 'v', $$select * from public.user_follow_suggestions$$),
+          '2: the app cannot read user_follow_suggestions directly (RPC only)');
+select ok(not exists (select 1 from got_sugg where step = 'private_mutual' and user_id = pg_temp.uid('z')),
+          '2: a private account v does not follow adds no "mutual friend" suggestions');
 select is((select n from got_misc where what = 'v_unreadable_reason_nights'), 0::bigint,
           '2: every night a stored suggestion points at is one v can read under RLS');
 select ok(pg_temp.refused('anon', null, $$select * from public.suggested_follows(30)$$), '2: anon cannot call suggested_follows');

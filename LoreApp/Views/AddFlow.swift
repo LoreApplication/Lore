@@ -236,48 +236,103 @@ struct LogNightView: View {
         return layout {
             FieldLabel(label: "When")
             if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
-            // One fixed format ("Dec 6, 2026"); the real picker sits invisibly on top.
-            DatePillLabel(text: formatDateLabelLong(flow.date), fullWidth: typeSize.isAccessibilitySize)
-                // VoiceOver reads the picker ("When, Dec 6, 2026"), not the date twice.
-                .accessibilityHidden(true)
-                .overlay(
-                    DatePicker("When", selection: Binding(
-                        get: { isoDate(flow.date) ?? Date() },
-                        set: { flow.date = isoString($0) }
-                    ), in: ...Date(), displayedComponents: .date)
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .modifier(InvisibleButTappable())
-                )
+            // One fixed format ("Dec 6, 2026"). A real button: the invisible compact picker that
+            // used to sit on top of the pill took no taps on iOS 26 devices.
+            DatePillButton(date: $flow.date, fullWidth: typeSize.isAccessibilitySize)
         }
     }
 }
 
-/// Hides a control that sits on top of its own visible label (the date pill's picker) while it
-/// still takes taps and VoiceOver focus. A low opacity alone left a faint second copy of the date
-/// showing (at XL text the picker's text is bigger and sits off the pill's label), so its colors
-/// are multiplied to clear. The opacity stays above UIKit's 0.01 hit-test cutoff.
-struct InvisibleButTappable: ViewModifier {
-    func body(content: Content) -> some View {
-        content.colorMultiply(.clear).opacity(0.011)
+/// The night's date as the pickers see it: the stored day ("2026-12-06") as a `Date`, and the
+/// days you can pick (today or earlier; a night out can't be in the future).
+enum NightDate {
+    static let accessibilityLabel = "When"
+    static let accessibilityHint = "Changes the night's date"
+
+    /// A picker's selection over a stored day string. An empty or unreadable day shows today.
+    static func selection(_ stored: Binding<String>) -> Binding<Date> {
+        Binding(get: { isoDate(stored.wrappedValue) ?? Date() },
+                set: { stored.wrappedValue = isoString($0) })
+    }
+
+    /// Today and every day before it.
+    static func pickable(now: Date = Date()) -> PartialRangeThrough<Date> { ...now }
+}
+
+/// The "When" pill: the date with a calendar icon. Tapping it opens a calendar in a sheet.
+struct DatePillButton: View {
+    @Binding var date: String
+    var fullWidth: Bool = false
+    @State private var picking = false
+
+    var body: some View {
+        let shown = formatDateLabelLong(date)
+        Button { picking = true } label: {
+            DatePillLabel(text: shown, fullWidth: fullWidth)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        // VoiceOver: "When, Dec 6, 2026, button. Changes the night's date."
+        .accessibilityLabel(NightDate.accessibilityLabel)
+        .accessibilityValue(shown)
+        .accessibilityHint(NightDate.accessibilityHint)
+        .sheet(isPresented: $picking) {
+            NightDateSheet(date: $date)
+        }
     }
 }
 
-/// The date pill's label ("Dec 6, 2026"): one line at any text size, scaling down a little
-/// before it would wrap. `fullWidth` stretches it across its row.
+/// The calendar the date pill opens. Picking a day sets the night's date right away; Done closes it.
+struct NightDateSheet: View {
+    @Binding var date: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                DatePicker(NightDate.accessibilityLabel, selection: NightDate.selection($date),
+                           in: NightDate.pickable(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .tint(Theme.accent)
+                    .padding(.horizontal, Theme.spaceMD)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(NightDate.accessibilityLabel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+        // The calendar needs the full height at accessibility text sizes.
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// The date pill's label: a calendar icon and the date ("Dec 6, 2026"), one line at any text
+/// size, scaling down a little before it would wrap. `fullWidth` stretches it across its row.
 struct DatePillLabel: View {
     let text: String
     var fullWidth: Bool = false
 
     var body: some View {
-        Text(text)
-            .font(Theme.body).foregroundColor(Theme.text)
-            .lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
-            .background(Theme.surface)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+        HStack(spacing: Theme.spaceXS) {
+            Image(systemName: "calendar")
+                .font(Theme.body)
+                .foregroundColor(Theme.accent)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(Theme.body).foregroundColor(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+        .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+        .background(Theme.surface)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
     }
 }
 

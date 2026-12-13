@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// BB-9: the morning debrief asked about a visit from earlier the same day. A night is only
-/// over once the after-midnight rule (5 AM) has moved on to the next night.
+/// over once the after-midnight rule (7 AM) has moved on to the next night.
 final class NightIsOverTests: XCTestCase {
     private var calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -14,8 +14,9 @@ final class NightIsOverTests: XCTestCase {
         calendar.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi))!
     }
 
-    func testCurrentNightIsTodayFromFiveAM() {
-        XCTAssertEqual(currentNightDate(now: local(2026, 12, 4, 5), calendar: calendar), "2026-12-04")
+    /// The night ends at 7 AM now (it was 5 AM).
+    func testCurrentNightIsTodayFromSevenAM() {
+        XCTAssertEqual(currentNightDate(now: local(2026, 12, 4, 7), calendar: calendar), "2026-12-04")
         XCTAssertEqual(currentNightDate(now: local(2026, 12, 4, 21, 30), calendar: calendar), "2026-12-04")
         XCTAssertEqual(currentNightDate(now: local(2026, 12, 4, 23, 59), calendar: calendar), "2026-12-04")
     }
@@ -41,10 +42,12 @@ final class NightIsOverTests: XCTestCase {
         XCTAssertFalse(nightIsOver(night, now: local(2026, 12, 4, 22), calendar: calendar))
     }
 
-    func testNightIsNotOverUntilFiveAM() {
+    /// The night ends at 7 AM now (it was 5 AM, and 5:00 was already over).
+    func testNightIsNotOverUntilSevenAM() {
         XCTAssertFalse(nightIsOver("2026-12-04", now: local(2026, 12, 5, 1), calendar: calendar))
         XCTAssertFalse(nightIsOver("2026-12-04", now: local(2026, 12, 5, 4, 59), calendar: calendar))
-        XCTAssertTrue(nightIsOver("2026-12-04", now: local(2026, 12, 5, 5), calendar: calendar))
+        XCTAssertFalse(nightIsOver("2026-12-04", now: local(2026, 12, 5, 6, 59), calendar: calendar))
+        XCTAssertTrue(nightIsOver("2026-12-04", now: local(2026, 12, 5, 7), calendar: calendar))
     }
 
     func testLastNightIsOverTheNextMorning() {

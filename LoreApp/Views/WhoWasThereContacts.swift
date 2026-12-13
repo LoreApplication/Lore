@@ -292,8 +292,22 @@ struct ContactPickRow: View {
             EmptyView()
         case .tag, .follow:
             if followState == .none {
-                FollowPill(state: .none, busy: followBusy, action: onFollow)
-                    .accessibilityLabel("Follow \(title)")
+                // Outlined, not filled: on "Who was there?" the accent is Save's alone.
+                Button(action: onFollow) {
+                    Group {
+                        if followBusy {
+                            ProgressView()
+                        } else {
+                            Text("Follow").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                        }
+                    }
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceXS)
+                    .overlay(Capsule().stroke(Theme.fieldBorder, lineWidth: 1))
+                    .minTapTarget(alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .disabled(followBusy)
+                .accessibilityLabel("Follow \(title)")
             } else {
                 Text(followState == .requested ? "Requested" : "Following")
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)

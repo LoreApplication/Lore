@@ -38,6 +38,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: true), .compare)
         XCTAssertTrue(OverlapUI.offersPerStopPeople(stopCount: 2, flag: true))
         XCTAssertFalse(OverlapUI.offersPerStopPeople(stopCount: 1, flag: true), "one stop has nothing to split")
+        XCTAssertFalse(OverlapUI.offersPerStopPeople(stopCount: 3, peopleCount: 0, flag: true), "nobody to split yet")
         XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me), flag: true))
         XCTAssertFalse(OverlapUI.showsSharedSection(nil, flag: true))
         XCTAssertTrue(OverlapUI.showsMorningSuggestions(flag: true))
@@ -95,7 +96,7 @@ final class OverlapAppTests: XCTestCase {
 
     // MARK: "+ Add to my night"
 
-    private func addModel(_ service: FakeOverlapService, night: SharedNight = OverlapDemo.samsNight,
+    private func addModel(_ service: FakeOverlapService, night: OverlapNight = OverlapDemo.samsNight,
                           as viewer: String = OverlapDemo.me) -> AddToMyNightModel {
         AddToMyNightModel(sourceNightId: night.nightId, ownerName: "Sam", service: service, meId: { viewer })
     }
@@ -193,7 +194,7 @@ final class OverlapAppTests: XCTestCase {
         let momModel = SharedNightModel(service: service)
         await momModel.load(nightId: OverlapDemo.twoGroups.nightId, meId: OverlapDemo.mom, flag: true)
         XCTAssertEqual(momModel.display?.stops.map(\.name), ["Lucien"])
-        XCTAssertFalse(momModel.display?.pathsAccessibilityText.contains("Sam") ?? true)
+        XCTAssertFalse(momModel.display?.peopleLine.contains("Sam") ?? true)
 
         let mine = SharedNightModel(service: service)
         await mine.load(nightId: OverlapDemo.twoGroups.nightId, meId: me, flag: true)
@@ -203,7 +204,7 @@ final class OverlapAppTests: XCTestCase {
 
     func testAPrivateCopyStaysAnonymous() async {
         var night = OverlapDemo.together
-        night.people.append(SharedNightPerson(id: "u-private", name: "Jordan Hidden", isPrivateCopy: true,
+        night.people.append(OverlapPerson(id: "u-private", name: "Jordan Hidden", isPrivateCopy: true,
                                               rankPosition: 1))
         night.stops[0].peopleIds.append("u-private")
         let model = SharedNightModel(service: FakeOverlapService(nights: [night]))
@@ -211,15 +212,19 @@ final class OverlapAppTests: XCTestCase {
         let display = try? XCTUnwrap(model.display)
         XCTAssertEqual(display?.anonymousCount, 1)
         XCTAssertFalse(display?.peopleLine.contains("Jordan") ?? true)
-        XCTAssertFalse(display?.pathsAccessibilityText.contains("Jordan") ?? true)
+        let labels = display.map { d in d.stops.map { d.accessibilityLabel(for: $0) }.joined() } ?? ""
+        XCTAssertFalse(labels.contains("Jordan"))
         XCTAssertFalse(display?.pathsDiffer ?? true, "a private copy never makes paths differ")
-        if let display { XCTAssertFalse(NightLanes(display).lanes.map(\.id).contains("u-private")) }
+        if let display {
+            let storyPeople = display.stops.indices.flatMap { display.story(at: $0) }.flatMap(\.people)
+            XCTAssertFalse(storyPeople.contains("u-private"), "never in the story")
+        }
     }
 
     func testANightWithNobodyElseKeepsThePageAsToday() async {
-        let alone = SharedNight(nightId: "solo", title: "Solo", date: "2026-12-11", ownerId: me,
-                                people: [SharedNightPerson(id: me, name: "Riley", isMe: true)],
-                                stops: [SharedNightStop(id: "a", name: "Bar", peopleIds: [me])])
+        let alone = OverlapNight(nightId: "solo", title: "Solo", date: "2026-12-11", ownerId: me,
+                                people: [OverlapPerson(id: me, name: "Riley", isMe: true)],
+                                stops: [OverlapStop(id: "a", name: "Bar", peopleIds: [me])])
         let model = SharedNightModel(service: FakeOverlapService(nights: [alone]))
         await model.load(nightId: "solo", meId: me, flag: true)
         XCTAssertNil(model.display)

@@ -397,7 +397,7 @@ struct ScreenshotHarness: View {
 enum OverlapShots {
     static let screens = [
         "overlap-log", "overlap-log-open", "overlap-friend-night", "overlap-private-place",
-        "overlap-shared-simple", "overlap-shared-diverging", "overlap-night-map", "overlap-two-groups",
+        "overlap-shared-simple", "overlap-shared-diverging", "overlap-two-groups",
         "overlap-two-groups-theirs", "overlap-card", "overlap-morning",
     ]
 
@@ -466,8 +466,6 @@ struct OverlapShotScreen: View {
             page(OverlapDemo.together.display(for: me))
         case "overlap-shared-diverging":
             page(OverlapDemo.diverging.display(for: me))
-        case "overlap-night-map":
-            NightMapView(display: OverlapDemo.diverging.display(for: me), isPresented: .constant(true))
         case "overlap-two-groups":
             page(OverlapDemo.twoGroups.display(for: me),
                  note: "Mom and Dad see dinner. Sam and Ben see Pacha and Joe's Pizza. Neither group sees the other's people or places.")
@@ -501,7 +499,7 @@ struct OverlapShotScreen: View {
                         .foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
                 }
                 SharedNightSection(display: display)
-                OverlapRouteList(display: display)
+                SharedRouteList(display: display)
                 if let note {
                     Label(note, systemImage: "lock")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)

@@ -3,7 +3,7 @@ import LoreCore
 
 // Overlapping nights, app side (behind `FeatureFlags.overlappingNights`, off). The server work goes
 // through `OverlapService`, so screens, tests and screenshots can run on fakes with no network.
-// The pure rules (who was at each stop, what a viewer sees, lanes, the rank rule) are in LoreCore's
+// The pure rules (who was at each stop, what a viewer sees, the story, the rank rule) are in LoreCore's
 // OverlappingNights.swift.
 
 // MARK: - Which screens use it
@@ -35,12 +35,14 @@ enum OverlapUI {
         }
     }
 
-    /// "Not everyone at every stop?" under "Who was there?": only with two stops or more.
-    static func offersPerStopPeople(stopCount: Int, flag: Bool = FeatureFlags.overlappingNights) -> Bool {
-        flag && stopCount >= 2
+    /// "Not everyone at every stop?" under "Who was there?": only with two stops or more, and
+    /// someone on the night to split.
+    static func offersPerStopPeople(stopCount: Int, peopleCount: Int = 1,
+                                    flag: Bool = FeatureFlags.overlappingNights) -> Bool {
+        flag && stopCount >= 2 && peopleCount >= 1
     }
 
-    /// The night page's people, rank chips and night map row: only for a night with linked friends.
+    /// The night page's people, rank chips and route with faces: only for a night with linked friends.
     static func showsSharedSection(_ display: SharedNightDisplay?, flag: Bool = FeatureFlags.overlappingNights) -> Bool {
         flag && (display?.hasLinkedFriends ?? false)
     }
@@ -89,7 +91,7 @@ protocol OverlapService {
     func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight
     /// A night and its linked copies as the server lets the caller see them; nil when there's
     /// nothing shared.
-    func fetchSharedNight(nightId: String) async throws -> SharedNight?
+    func fetchSharedNight(nightId: String) async throws -> OverlapNight?
     /// Who was at each stop of your night, for people who weren't at every stop.
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws
 }
@@ -170,23 +172,23 @@ struct SBSharedNight: Decodable {
     }
 
     /// Private copies come with no id: each gets a made-up one, so they count but never match.
-    func toSharedNight(me: String?) -> SharedNight {
+    func toSharedNight(me: String?) -> OverlapNight {
         let meKey = me?.lowercased()
-        let shownPeople: [SharedNightPerson] = (people ?? []).enumerated().map { i, p in
+        let shownPeople: [OverlapPerson] = (people ?? []).enumerated().map { i, p in
             let id = p.userId ?? "private-\(i)"
-            return SharedNightPerson(id: id, name: p.name ?? "", avatarUrl: p.avatarUrl,
+            return OverlapPerson(id: id, name: p.name ?? "", avatarUrl: p.avatarUrl,
                                      isMe: id.lowercased() == meKey,
                                      isPrivateCopy: p.isPrivate ?? (p.userId == nil),
                                      hasOwnNight: p.hasOwnNight ?? true,
                                      rankPosition: p.rankPosition, rankedNightCount: p.rankedCount)
         }
-        let shownStops: [SharedNightStop] = (stops ?? []).map { s in
-            SharedNightStop(id: s.id, name: s.name, category: Category(rawValue: s.category ?? "") ?? .other,
+        let shownStops: [OverlapStop] = (stops ?? []).map { s in
+            OverlapStop(id: s.id, name: s.name, category: Category(rawValue: s.category ?? "") ?? .other,
                             area: s.area, timeMinutes: s.timeMinutes, peopleIds: s.people ?? [],
                             addedBy: s.addedBy, isPrivatePlace: s.placeKind == "private",
                             privateKind: s.placeKind == "private" ? "Private place" : nil)
         }
-        return SharedNight(nightId: nightId, title: title ?? "", date: date ?? "", ownerId: ownerId ?? "",
+        return OverlapNight(nightId: nightId, title: title ?? "", date: date ?? "", ownerId: ownerId ?? "",
                            people: shownPeople, stops: shownStops)
     }
 }
@@ -220,7 +222,7 @@ struct LiveOverlapService: OverlapService {
         }
     }
 
-    func fetchSharedNight(nightId: String) async throws -> SharedNight? {
+    func fetchSharedNight(nightId: String) async throws -> OverlapNight? {
         guard SupabaseAPI.isUUID(nightId) else { return nil }
         return try await mapped {
             let data = try await SupabaseAPI.shared.overlapRPC("fetch_shared_night", body: ["p_night_id": nightId])
@@ -275,7 +277,7 @@ final class AddToMyNightModel: ObservableObject {
     }
 
     /// The stops you were tagged at, in night order.
-    var myStops: [SharedNightStop] {
+    var myStops: [OverlapStop] {
         guard let display else { return [] }
         return display.stops.filter { $0.peopleIds.contains(display.meId) }
     }
@@ -287,7 +289,7 @@ final class AddToMyNightModel: ObservableObject {
     /// True once every stop you were at is on your night.
     var allAdded: Bool { !myStops.isEmpty && myStops.allSatisfy { states[$0.id] == .added } }
 
-    func state(of stop: SharedNightStop) -> StopState { states[stop.id] ?? .idle }
+    func state(of stop: OverlapStop) -> StopState { states[stop.id] ?? .idle }
 
     func load() async {
         guard display == nil, !loading, let me = meId() else { return }
@@ -308,7 +310,7 @@ final class AddToMyNightModel: ObservableObject {
     }
 
     /// One stop's "+ Add to my night".
-    func add(_ stops: [SharedNightStop]) async {
+    func add(_ stops: [OverlapStop]) async {
         var lastDate: String?
         for stop in stops where states[stop.id] != .adding && states[stop.id] != .added {
             states[stop.id] = .adding
@@ -395,7 +397,7 @@ final class MorningSuggestionsModel: ObservableObject {
 
 /// An `OverlapService` that answers from memory and records what it was asked.
 final class FakeOverlapService: OverlapService {
-    var nights: [String: SharedNight] = [:]
+    var nights: [String: OverlapNight] = [:]
     var date = "2026-12-11"
     /// Every call throws `missingFunction`, like a server without the migration.
     var missingFunctions = false
@@ -404,7 +406,7 @@ final class FakeOverlapService: OverlapService {
     private(set) var stopPeople: [String: [StopPeopleWrite]] = [:]
     private(set) var fetches = 0
 
-    init(nights: [SharedNight] = []) {
+    init(nights: [OverlapNight] = []) {
         for n in nights { self.nights[n.nightId] = n }
     }
 
@@ -415,7 +417,7 @@ final class FakeOverlapService: OverlapService {
         return AddedToNight(nightId: "my-night", date: date)
     }
 
-    func fetchSharedNight(nightId: String) async throws -> SharedNight? {
+    func fetchSharedNight(nightId: String) async throws -> OverlapNight? {
         fetches += 1
         if missingFunctions { throw OverlapServiceError.missingFunction }
         return nights[nightId]
@@ -438,76 +440,76 @@ enum OverlapDemo {
     static let kemi = "0de00000-0000-4000-8000-0000000000c6"
 
     /// Sat, Dec 12: you get there late, Ben leaves early, Sam goes on alone, Maya joins last.
-    static let diverging = SharedNight(
+    static let diverging = OverlapNight(
         nightId: "0de00000-0000-4000-8000-0000000000d1", title: "Pisellino, then Pacha", date: "2026-12-12",
         ownerId: me,
-        people: [SharedNightPerson(id: me, name: "Riley", isMe: true, rankPosition: 2, rankedNightCount: 24),
-                 SharedNightPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
-                 SharedNightPerson(id: ben, name: "Ben", rankPosition: 9, rankedNightCount: 40),
-                 SharedNightPerson(id: maya, name: "Maya", rankPosition: 4, rankedNightCount: 9)],
-        stops: [SharedNightStop(id: "d-dante", name: "Dante", category: .drinks, timeMinutes: 20 * 60 + 30,
+        people: [OverlapPerson(id: me, name: "Riley", isMe: true, rankPosition: 2, rankedNightCount: 24),
+                 OverlapPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
+                 OverlapPerson(id: ben, name: "Ben", rankPosition: 9, rankedNightCount: 40),
+                 OverlapPerson(id: maya, name: "Maya", rankPosition: 4, rankedNightCount: 9)],
+        stops: [OverlapStop(id: "d-dante", name: "Dante", category: .drinks, timeMinutes: 20 * 60 + 30,
                                 peopleIds: [sam, ben], addedBy: sam),
-                SharedNightStop(id: "d-pisellino", name: "Bar Pisellino", category: .drinks, timeMinutes: 22 * 60 + 15,
+                OverlapStop(id: "d-pisellino", name: "Bar Pisellino", category: .drinks, timeMinutes: 22 * 60 + 15,
                                 peopleIds: [sam, ben, me], addedBy: me),
-                SharedNightStop(id: "d-lebain", name: "Le Bain", category: .drinks, timeMinutes: 23 * 60 + 20,
+                OverlapStop(id: "d-lebain", name: "Le Bain", category: .drinks, timeMinutes: 23 * 60 + 20,
                                 peopleIds: [sam, me], addedBy: me),
-                SharedNightStop(id: "d-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 50,
+                OverlapStop(id: "d-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 50,
                                 peopleIds: [sam], addedBy: sam),
-                SharedNightStop(id: "d-pacha", name: "Pacha", category: .club, timeMinutes: 75,
+                OverlapStop(id: "d-pacha", name: "Pacha", category: .club, timeMinutes: 75,
                                 peopleIds: [me, maya], addedBy: me)])
 
     /// Halloween: everyone at every stop.
-    static let together = SharedNight(
+    static let together = OverlapNight(
         nightId: "0de00000-0000-4000-8000-0000000000d2", title: "Halloween", date: "2026-10-31", ownerId: sam,
-        people: [SharedNightPerson(id: me, name: "Riley", isMe: true, rankPosition: 1, rankedNightCount: 24),
-                 SharedNightPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
-                 SharedNightPerson(id: ben, name: "Ben", rankPosition: 3, rankedNightCount: 40),
-                 SharedNightPerson(id: maya, name: "Maya", rankPosition: 2, rankedNightCount: 9)],
-        stops: [SharedNightStop(id: "h-lucien", name: "Lucien", category: .dinner, timeMinutes: 19 * 60 + 30,
+        people: [OverlapPerson(id: me, name: "Riley", isMe: true, rankPosition: 1, rankedNightCount: 24),
+                 OverlapPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
+                 OverlapPerson(id: ben, name: "Ben", rankPosition: 3, rankedNightCount: 40),
+                 OverlapPerson(id: maya, name: "Maya", rankPosition: 2, rankedNightCount: 9)],
+        stops: [OverlapStop(id: "h-lucien", name: "Lucien", category: .dinner, timeMinutes: 19 * 60 + 30,
                                 peopleIds: [me, sam, ben, maya], addedBy: sam),
-                SharedNightStop(id: "h-dante", name: "Dante", category: .drinks, timeMinutes: 22 * 60,
+                OverlapStop(id: "h-dante", name: "Dante", category: .drinks, timeMinutes: 22 * 60,
                                 peopleIds: [me, sam, ben, maya], addedBy: sam),
-                SharedNightStop(id: "h-insa", name: "Insa", category: .club, timeMinutes: 23 * 60 + 45,
+                OverlapStop(id: "h-insa", name: "Insa", category: .club, timeMinutes: 23 * 60 + 45,
                                 peopleIds: [me, sam, ben, maya], addedBy: sam)])
 
     /// Dinner with Mom and Dad, then Pacha and Joe's Pizza with Sam and Ben.
-    static let twoGroups = SharedNight(
+    static let twoGroups = OverlapNight(
         nightId: "0de00000-0000-4000-8000-0000000000d3", title: "Dad's 60th, then Pacha", date: "2026-12-05",
         ownerId: me,
-        people: [SharedNightPerson(id: me, name: "Riley", isMe: true, rankPosition: 3, rankedNightCount: 24),
-                 SharedNightPerson(id: mom, name: "Mom", hasOwnNight: false),
-                 SharedNightPerson(id: dad, name: "Dad", hasOwnNight: false),
-                 SharedNightPerson(id: sam, name: "Sam", rankPosition: 2, rankedNightCount: 31),
-                 SharedNightPerson(id: ben, name: "Ben", rankPosition: 7, rankedNightCount: 40)],
-        stops: [SharedNightStop(id: "g-lucien", name: "Lucien", category: .dinner, timeMinutes: 19 * 60,
+        people: [OverlapPerson(id: me, name: "Riley", isMe: true, rankPosition: 3, rankedNightCount: 24),
+                 OverlapPerson(id: mom, name: "Mom", hasOwnNight: false),
+                 OverlapPerson(id: dad, name: "Dad", hasOwnNight: false),
+                 OverlapPerson(id: sam, name: "Sam", rankPosition: 2, rankedNightCount: 31),
+                 OverlapPerson(id: ben, name: "Ben", rankPosition: 7, rankedNightCount: 40)],
+        stops: [OverlapStop(id: "g-lucien", name: "Lucien", category: .dinner, timeMinutes: 19 * 60,
                                 peopleIds: [me, mom, dad], addedBy: me),
-                SharedNightStop(id: "g-pacha", name: "Pacha", category: .club, timeMinutes: 23 * 60,
+                OverlapStop(id: "g-pacha", name: "Pacha", category: .club, timeMinutes: 23 * 60,
                                 peopleIds: [me, sam, ben], addedBy: me),
-                SharedNightStop(id: "g-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 2 * 60,
+                OverlapStop(id: "g-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 2 * 60,
                                 peopleIds: [me, sam, ben], addedBy: me)])
 
     /// Sam's night, which tagged you at two of its four stops.
-    static let samsNight = SharedNight(
+    static let samsNight = OverlapNight(
         nightId: "0de00000-0000-4000-8000-0000000000d4", title: "Saturday, again", date: "2026-12-12", ownerId: sam,
-        people: [SharedNightPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
-                 SharedNightPerson(id: ben, name: "Ben"),
-                 SharedNightPerson(id: me, name: "Riley", isMe: true, hasOwnNight: false)],
-        stops: [SharedNightStop(id: "s-dante", name: "Dante", category: .drinks, timeMinutes: 20 * 60 + 30,
+        people: [OverlapPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
+                 OverlapPerson(id: ben, name: "Ben"),
+                 OverlapPerson(id: me, name: "Riley", isMe: true, hasOwnNight: false)],
+        stops: [OverlapStop(id: "s-dante", name: "Dante", category: .drinks, timeMinutes: 20 * 60 + 30,
                                 peopleIds: [sam, ben], addedBy: sam),
-                SharedNightStop(id: "s-pisellino", name: "Bar Pisellino", category: .drinks, timeMinutes: 22 * 60 + 15,
+                OverlapStop(id: "s-pisellino", name: "Bar Pisellino", category: .drinks, timeMinutes: 22 * 60 + 15,
                                 peopleIds: [sam, ben, me], addedBy: sam),
-                SharedNightStop(id: "s-lebain", name: "Le Bain", category: .drinks, timeMinutes: 23 * 60 + 20,
+                OverlapStop(id: "s-lebain", name: "Le Bain", category: .drinks, timeMinutes: 23 * 60 + 20,
                                 peopleIds: [sam, me], addedBy: sam),
-                SharedNightStop(id: "s-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 50,
+                OverlapStop(id: "s-joes", name: "Joe's Pizza", category: .dinner, timeMinutes: 50,
                                 peopleIds: [sam], addedBy: sam)])
 
     /// Kemi's 30th: a house party you were tagged at.
-    static let kemisNight = SharedNight(
+    static let kemisNight = OverlapNight(
         nightId: "0de00000-0000-4000-8000-0000000000d5", title: "Kemi's 30th", date: "2026-11-28", ownerId: kemi,
-        people: [SharedNightPerson(id: kemi, name: "Kemi"), SharedNightPerson(id: sam, name: "Sam"),
-                 SharedNightPerson(id: ben, name: "Ben"),
-                 SharedNightPerson(id: me, name: "Riley", isMe: true, hasOwnNight: false)],
-        stops: [SharedNightStop(id: "k-place", name: "Kemi's place", category: .other, area: "Bed-Stuy",
+        people: [OverlapPerson(id: kemi, name: "Kemi"), OverlapPerson(id: sam, name: "Sam"),
+                 OverlapPerson(id: ben, name: "Ben"),
+                 OverlapPerson(id: me, name: "Riley", isMe: true, hasOwnNight: false)],
+        stops: [OverlapStop(id: "k-place", name: "Kemi's place", category: .other, area: "Bed-Stuy",
                                 timeMinutes: 21 * 60, peopleIds: [kemi, sam, ben, me], addedBy: kemi,
                                 isPrivatePlace: true, privateKind: "House party")])
 

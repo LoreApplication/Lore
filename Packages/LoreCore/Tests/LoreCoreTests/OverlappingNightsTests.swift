@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// Overlapping nights (behind `FeatureFlags.overlappingNights`): per-stop people while logging,
-/// what a viewer sees of a shared night, the rank rule, "paths differ?" and the night map's lanes.
+/// what a viewer sees of a shared night, the rank rule, "paths differ?" and the story between stops.
 final class OverlappingNightsTests: XCTestCase {
 
     // MARK: Fixtures
@@ -10,21 +10,21 @@ final class OverlappingNightsTests: XCTestCase {
     private let me = "u-me", sam = "u-sam", ben = "u-ben", maya = "u-maya"
 
     private func person(_ id: String, _ name: String, rank: Int? = nil, own: Bool = true,
-                        isPrivate: Bool = false) -> SharedNightPerson {
-        SharedNightPerson(id: id, name: name, isMe: id == me, isPrivateCopy: isPrivate, hasOwnNight: own,
+                        isPrivate: Bool = false) -> OverlapPerson {
+        OverlapPerson(id: id, name: name, isMe: id == me, isPrivateCopy: isPrivate, hasOwnNight: own,
                           rankPosition: rank)
     }
 
     private func stop(_ id: String, _ name: String, _ time: Int, _ people: [String], by: String? = nil,
-                      privatePlace: Bool = false) -> SharedNightStop {
-        SharedNightStop(id: id, name: name, category: .drinks, area: privatePlace ? "Bed-Stuy" : nil,
+                      privatePlace: Bool = false) -> OverlapStop {
+        OverlapStop(id: id, name: name, category: .drinks, area: privatePlace ? "Bed-Stuy" : nil,
                         timeMinutes: time, peopleIds: people, addedBy: by ?? people.first,
                         isPrivatePlace: privatePlace)
     }
 
     /// You late, Ben leaves early, Sam elsewhere after, Maya joins last.
-    private var diverging: SharedNight {
-        SharedNight(nightId: "n1", title: "Dante, then Pacha", date: "2026-12-11", ownerId: sam,
+    private var diverging: OverlapNight {
+        OverlapNight(nightId: "n1", title: "Dante, then Pacha", date: "2026-12-11", ownerId: sam,
                     people: [person(me, "Riley", rank: 2), person(sam, "Sam Kim", rank: 1),
                              person(ben, "Ben", rank: 9), person(maya, "Maya", rank: 4)],
                     stops: [stop("s1", "Dante", 20 * 60 + 30, [sam, ben], by: sam),
@@ -34,8 +34,8 @@ final class OverlappingNightsTests: XCTestCase {
                             stop("s5", "Pacha", 75, [me, maya], by: me)])
     }
 
-    private var together: SharedNight {
-        SharedNight(nightId: "n2", title: "Halloween", date: "2026-10-31", ownerId: sam,
+    private var together: OverlapNight {
+        OverlapNight(nightId: "n2", title: "Halloween", date: "2026-10-31", ownerId: sam,
                     people: [person(me, "Riley", rank: 1), person(sam, "Sam", rank: 1), person(ben, "Ben", rank: 3)],
                     stops: [stop("t1", "Lucien", 19 * 60 + 30, [me, sam, ben]),
                             stop("t2", "Insa", 23 * 60 + 45, [me, sam, ben])])
@@ -188,6 +188,7 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertNil(sharedNightRankChip(position: 0))
         XCTAssertNil(person("x", "X", rank: 1, isPrivate: true).rankChip, "a private copy never shows a rank")
         XCTAssertEqual(person(ben, "Ben", rank: 9).rankChip, "Ranked")
+        XCTAssertEqual(person(me, "Riley", rank: 9).rankChip, "#9", "your own place always shows")
     }
 
     // MARK: Paths differ
@@ -212,69 +213,89 @@ final class OverlappingNightsTests: XCTestCase {
                                              stops: [stop("a", "A", 60, [me])]))
     }
 
-    // MARK: Lanes
+    // MARK: The story between stops
 
-    func testLanesFollowEachPersonThroughTheNight() {
+    private func lines(_ d: SharedNightDisplay, _ i: Int) -> [String] {
+        d.story(at: i).map { $0.text(names: d.names($0)) }
+    }
+
+    /// You late, Ben home early, Sam on alone to Joe's Pizza, Maya joins at Pacha.
+    func testTheStoryOfADivergingNight() {
         let d = diverging.display(for: me)
         XCTAssertEqual(d.stops.map(\.name), ["Dante", "Bar Pisellino", "Le Bain", "Joe's Pizza", "Pacha"],
                        "after-midnight stops sort after the evening")
-        let lanes = NightLanes(d)
-        XCTAssertEqual(lanes.lanes.map(\.name), ["You", "Sam", "Ben", "Maya"])
-        XCTAssertEqual(lanes.lanes[0].colorIndex, 0, "you are the first colour")
-        XCTAssertEqual(lanes.lanes.map(\.rows), [[1, 2, 4], [0, 1, 2, 3], [0, 1], [4]])
-        XCTAssertNil(lanes.moreLabel)
-        // Dante: Sam and Ben meet; you haven't arrived.
-        XCTAssertNil(lanes.point(lane: 0, row: 0))
-        XCTAssertEqual(lanes.station(row: 0), -0.5...0.5)
-        // Joe's Pizza: Sam's alone; you're somewhere else, beside the station.
-        XCTAssertEqual(lanes.point(lane: 1, row: 3), NightLanes.Point(lane: 1, x: 0, present: true))
-        XCTAssertEqual(lanes.point(lane: 0, row: 3)?.present, false)
-        XCTAssertGreaterThan(lanes.point(lane: 0, row: 3)!.x, 0.5)
-        // Ben went home after Bar Pisellino; Maya joins at Pacha.
-        XCTAssertNil(lanes.point(lane: 2, row: 2))
-        XCTAssertNil(lanes.point(lane: 3, row: 3))
-        XCTAssertEqual(lanes.points[4].filter(\.present).map(\.lane), [0, 3])
-        XCTAssertEqual(lanes.notes(row: 0), [])
-        XCTAssertEqual(lanes.notes(row: 1), ["You joined"])
-        XCTAssertEqual(lanes.notes(row: 2), ["Ben went home"])
-        XCTAssertEqual(lanes.notes(row: 4), ["Sam went home", "Maya joined"])
-        XCTAssertEqual(lanes.maxReach, 1.5)
+        XCTAssertEqual(lines(d, 0), ["Sam and Ben started here"])
+        XCTAssertEqual(lines(d, 1), ["You got here · 10:15 PM"], "arrived late, at the stop's time")
+        XCTAssertEqual(lines(d, 2), ["Ben headed home"])
+        XCTAssertEqual(lines(d, 3), ["Sam kept going"])
+        XCTAssertEqual(lines(d, 4), ["Maya joined"],
+                       "Sam went on alone, so no 'headed home'; you were only elsewhere, so no 'got here' again")
+        XCTAssertTrue(d.story(at: 0)[0].isStopCaption)
+        XCTAssertTrue(d.story(at: 3)[0].isStopCaption)
+        XCTAssertFalse(d.story(at: 2)[0].isStopCaption)
     }
 
-    func testAtMostFiveLanesThenMore() {
-        let ids = (1...7).map { "p\($0)" }
-        let people = [person(me, "Me")] + ids.map { person($0, $0.uppercased()) }
-        // p7 shares 3 stops with you, p1 shares 1, the rest 2.
-        let stops = [stop("a", "A", 20 * 60, [me, "p7"] + ids.dropLast()),
-                     stop("b", "B", 21 * 60, [me, "p7", "p2", "p3", "p4", "p5", "p6"]),
-                     stop("c", "C", 22 * 60, [me, "p7"])]
-        let d = SharedNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me, people: people, stops: stops)
-            .display(for: me)
-        let lanes = NightLanes(d)
-        XCTAssertEqual(lanes.lanes.count, 5)
-        XCTAssertEqual(lanes.lanes.first?.id, me)
-        XCTAssertTrue(lanes.lanes.contains { $0.id == "p7" }, "the person who shared the most stops gets a lane")
-        XCTAssertFalse(lanes.lanes.contains { $0.id == "p1" })
-        XCTAssertEqual(lanes.moreLabel, "+3 more")
-        XCTAssertEqual(Set(lanes.hidden.map(\.id)).count, 3)
+    func testEventKindsAndPeople() {
+        let d = diverging.display(for: me)
+        XCTAssertEqual(d.story(at: 1), [NightStoryEvent(kind: .arrived, people: [me], timeMinutes: 22 * 60 + 15)])
+        XCTAssertEqual(d.story(at: 2), [NightStoryEvent(kind: .left, people: [ben])])
+        XCTAssertEqual(d.story(at: 3), [NightStoryEvent(kind: .keptGoing, people: [sam])])
+        XCTAssertEqual(d.story(at: 4), [NightStoryEvent(kind: .joined, people: [maya])])
+        XCTAssertEqual(d.story(at: 9), [])
     }
 
-    func testSomeoneOnlyTaggedHasNoLaneButShowsOnTheStop() {
-        let night = SharedNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
-                                people: [person(me, "Me"), person(maya, "Maya", own: false)],
-                                stops: [stop("a", "Le Bain", 23 * 60, [me]),
-                                        stop("b", "Pacha", 60, [me, maya])])
+    func testPeopleWhoLeaveOrJoinTogetherShareALine() {
+        let mom = "u-mom", dad = "u-dad"
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-05", ownerId: me,
+                                 people: [person(me, "Riley"), person(mom, "Mom"), person(dad, "Dad"),
+                                          person(sam, "Sam"), person(ben, "Ben")],
+                                 stops: [stop("a", "Lucien", 19 * 60, [me, mom, dad]),
+                                         stop("b", "Pacha", 23 * 60, [me, sam, ben])])
+        let d = night.display(for: me)
+        XCTAssertEqual(lines(d, 0), [], "you were at the first stop")
+        XCTAssertEqual(lines(d, 1), ["Mom and Dad headed home", "Sam and Ben joined"])
+    }
+
+    func testTogetherAllNightHasNoStory() {
+        let d = together.display(for: me)
+        XCTAssertEqual(d.stops.indices.flatMap { d.story(at: $0) }, [])
+    }
+
+    func testEventText() {
+        XCTAssertEqual(NightStoryEvent(kind: .left, people: ["b"], timeMinutes: 65).text(names: ["Ben"]),
+                       "Ben headed home · 1:05 AM")
+        XCTAssertEqual(NightStoryEvent(kind: .arrived, people: ["m"]).text(names: ["You"]), "You got here")
+        XCTAssertEqual(NightStoryEvent(kind: .keptGoing, people: ["s"]).text(names: ["Sam"]), "Sam kept going")
+    }
+
+    func testSomeoneOnlyTaggedShowsOnTheStop() {
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
+                                 people: [person(me, "Me"), person(maya, "Maya", own: false)],
+                                 stops: [stop("a", "Le Bain", 23 * 60, [me]),
+                                         stop("b", "Pacha", 60, [me, maya])])
         let d = night.display(for: me)
         XCTAssertEqual(d.caption(for: d.stops[1]), "Maya and you")
-        XCTAssertEqual(NightLanes(d).lanes.map(\.id), [me])
+        XCTAssertEqual(lines(d, 1), ["Maya joined"])
+    }
+
+    func testFacesStackShowsFourThenMore() {
+        let ids = (1...6).map { "p\($0)" }
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
+                                 people: [person(me, "Me")] + ids.map { person($0, $0.uppercased()) },
+                                 stops: [stop("a", "A", 20 * 60, [me] + ids)])
+        let d = night.display(for: me)
+        let faces = d.faces(at: d.stops[0])
+        XCTAssertEqual(faces.shown.count, 4)
+        XCTAssertEqual(faces.shown.first?.isMe, true)
+        XCTAssertEqual(faces.more, 3)
     }
 
     // MARK: Two groups
 
     /// Dinner with Mom and Dad, then Pacha and Joe's Pizza with Sam and Ben.
-    private var twoGroups: SharedNight {
+    private var twoGroups: OverlapNight {
         let mom = "u-mom", dad = "u-dad"
-        return SharedNight(nightId: "n3", title: "Dad's birthday, then Pacha", date: "2026-12-05", ownerId: me,
+        return OverlapNight(nightId: "n3", title: "Dad's birthday, then Pacha", date: "2026-12-05", ownerId: me,
                            people: [person(me, "Riley"), person(mom, "Mom"), person(dad, "Dad"),
                                     person(sam, "Sam"), person(ben, "Ben")],
                            stops: [stop("g1", "Lucien", 19 * 60, [me, mom, dad], by: me),
@@ -293,8 +314,8 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(samView.title, "Pacha, then Joe's Pizza", "the title could name the other group")
         XCTAssertEqual(samView.stops.map(\.name), ["Pacha", "Joe's Pizza"])
         XCTAssertEqual(Set(samView.people.map(\.firstName)), ["Sam", "Riley", "Ben"])
-        XCTAssertFalse(samView.pathsAccessibilityText.contains("Mom"))
-        XCTAssertFalse(samView.pathsAccessibilityText.contains("Lucien"))
+        XCTAssertFalse(samView.stops.map { samView.accessibilityLabel(for: $0) }.joined().contains("Mom"))
+        XCTAssertFalse(samView.peopleLine.contains("Mom"))
 
         let momView = twoGroups.display(for: "u-mom")
         XCTAssertEqual(momView.stops.map(\.name), ["Lucien"])
@@ -304,7 +325,7 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertFalse(momView.peopleLine.contains("Sam"))
     }
 
-    func testAFriendGoingOnAloneStillShowsInTheirLane() {
+    func testAFriendGoingOnAloneStillShows() {
         let d = diverging.display(for: me)
         XCTAssertTrue(d.stops.contains { $0.name == "Joe's Pizza" })
         XCTAssertEqual(d.caption(for: d.stops[3]), "Just Sam")
@@ -322,9 +343,10 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertFalse(d.people.contains { $0.id == "u-secret" })
         XCTAssertFalse(d.stops.contains { $0.name == "Secret Bar" }, "no stops of their own")
         XCTAssertFalse(d.stops.contains { $0.peopleIds.contains("u-secret") })
-        XCTAssertFalse(d.pathsAccessibilityText.contains("Jordan"))
+        XCTAssertFalse(d.stops.map { d.accessibilityLabel(for: $0) }.joined().contains("Jordan"))
         XCTAssertFalse(d.peopleLine.contains("Jordan"))
-        XCTAssertFalse(NightLanes(d).lanes.contains { $0.id == "u-secret" }, "no lane")
+        XCTAssertFalse(d.stops.indices.flatMap { d.story(at: $0) }.contains { $0.people.contains("u-secret") },
+                       "never in the story")
         XCTAssertEqual(d.stops.map(\.name), diverging.display(for: me).stops.map(\.name))
     }
 
@@ -341,11 +363,13 @@ final class OverlappingNightsTests: XCTestCase {
 
     // MARK: Words
 
-    func testPathsReadAsText() {
+    func testEachStopReadsAsText() {
         let d = diverging.display(for: me)
-        XCTAssertEqual(d.pathLines.first, "You: Bar Pisellino, Le Bain, Pacha")
-        XCTAssertTrue(d.pathsAccessibilityText.contains("Sam: Dante, Bar Pisellino, Le Bain, Joe's Pizza."))
-        XCTAssertTrue(d.pathsAccessibilityText.hasSuffix("Maya: Pacha."))
+        XCTAssertEqual(d.accessibilityLabel(for: d.stops[4]), "Pacha, 1:15 AM, with Maya")
+        XCTAssertEqual(d.accessibilityLabel(for: d.stops[1]), "Bar Pisellino, 10:15 PM, with Sam and Ben")
+        XCTAssertEqual(d.accessibilityLabel(for: d.stops[3]), "Joe's Pizza, 12:50 AM, with Sam")
+        XCTAssertTrue(d.isMine(d.stops[1]))
+        XCTAssertFalse(d.isMine(d.stops[3]))
     }
 
     func testCaptionsAndNameLists() {
@@ -370,7 +394,7 @@ final class OverlappingNightsTests: XCTestCase {
     }
 
     func testMorningSuggestionsAreFriendsStopsYouWereTaggedAtButHaveNotLogged() {
-        let night = SharedNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
+        let night = OverlapNight(nightId: "n", title: "", date: "2026-12-11", ownerId: me,
                                 people: [person(me, "Me"), person(sam, "Sam Kim")],
                                 stops: [stop("a", "Le Bain", 23 * 60, [me, sam], by: me),
                                         stop("b", "Pacha", 23 * 60 + 40, [sam, me], by: sam),

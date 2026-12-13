@@ -183,3 +183,15 @@ Then also paste the same images in #design (C0CQ86CDH35) in the thread 179710797
 - FeatureFlags clash: #198 adds `struct FeatureFlags` (Engagement.swift); #200/#205 add `enum FeatureFlags` (FeatureFlags.swift). #208 unifies them by moving the static lets into the struct. Whichever merges second needs the same fix.
 - #194 (old test build) closed, superseded by #208.
 - Ben: no reply since the 7:30 status.
+
+## Update 00:55Z Dec 13
+- #185 fixed (ee1f7a4, CI green 476/758) and #200 fixed (c36ca06, CI via #207 green 498/772). Current sheets: shots/sheet-pr185-fixed.png, shots/sheet-pr200-fixed.png. OUTDATED: sheet-pr185-1/-2, sheet-pr200-*.
+- #208 test build green (c5619e9, 663/917). Noah's phone command: `cd ~/Developer/LoreLatest && git stash && git fetch && git checkout claude/test-latest && open LoreApp.xcodeproj`.
+- #208 renames the #200/#205 compile-time flags to `LaunchFlags` (a struct+enum merge didn't compile). The real PRs need this when #198 and #200 meet.
+- New from Noah (19:43–19:51):
+  - Bigger share-card photos plus the share card on the profile: mockups in mockups/cards-v2/ (agent). Hold Ben's OK on #185 until Noah picks one.
+  - Discover nights ("Tonight" card → Plan tonight: popular routes, map, who, send link): mockups in mockups/tonight/ (agent). Replaces Want to try, #198 trend cards, profile map.
+  - User-chosen cover photo per night: building (agent). Migration PR for Ben, app stacked on #191 (branch claude/cover-photo).
+  - Tap your profile photo to view or change it: building on #191 (agent).
+- Audit revised against Strava/Partiful/Beli/Letterboxd/BeReal (audit/AUDIT.md §6, new app-map.png). Old app-map image in Slack is outdated.
+- Outdated subway images posted in #design (group share card earlier version, night map, overview sheet). Correction posted in the thread.

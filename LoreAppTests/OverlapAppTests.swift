@@ -54,16 +54,17 @@ final class OverlapAppTests: XCTestCase {
 
     // MARK: Per-stop people → night_tags writes
 
-    func testOnlyPeopleNotAtEveryStopGetStopTags() {
+    func testEachStopGetsItsWholeListOfLoreUsers() {
         let sam = WhoIcon(lore: OverlapShots.sam), ben = WhoIcon(lore: OverlapShots.ben)
         let dev = WhoIcon(pending: "Dev")
         var plan = StopPeoplePlan(everyone: [sam.id, ben.id, dev.id], stopCount: 3)
         plan.left(ben.id, at: 2)
         plan.toggle(dev.id, at: 0)
         let writes = stopPeopleWrites(plan, icons: [sam, ben, dev], sortOrders: [2, 0, 1])
-        XCTAssertEqual(writes, [StopPeopleWrite(sortOrder: 2, userIds: [OverlapDemo.ben]),
-                                StopPeopleWrite(sortOrder: 0, userIds: [OverlapDemo.ben])],
-                       "Sam was everywhere (whole-night tag only); Dev isn't on Lore; the plan's order maps to sort_order")
+        XCTAssertEqual(writes, [StopPeopleWrite(sortOrder: 2, userIds: [OverlapDemo.sam, OverlapDemo.ben]),
+                                StopPeopleWrite(sortOrder: 0, userIds: [OverlapDemo.sam, OverlapDemo.ben]),
+                                StopPeopleWrite(sortOrder: 1, userIds: [OverlapDemo.sam])],
+                       "Dev isn't on Lore (he stays on the typed person); the plan's order maps to sort_order")
     }
 
     func testEveryoneEverywhereWritesNothing() {
@@ -143,6 +144,32 @@ final class OverlapAppTests: XCTestCase {
         service.failAdds = false
         await model.add([model.myStops[0]])
         XCTAssertEqual(model.state(of: model.myStops[0]), .added)
+    }
+
+    func testANightTheServerCantShowFallsBackToRankItToo() async {
+        let model = addModel(FakeOverlapService(nights: []))
+        await model.load()
+        XCTAssertTrue(model.fallbackToRankItToo, "shared_night answered nothing")
+    }
+
+    func testAStopAlreadyOnYourNightCountsAsAdded() async {
+        var night = OverlapDemo.samsNight
+        night.stops[1].isOnMyNight = true
+        night.stops[2].addStopId = "source-lebain"
+        let service = FakeOverlapService(nights: [night])
+        let model = addModel(service, night: night)
+        await model.load()
+        XCTAssertEqual(model.state(of: model.myStops[0]), .added)
+        await model.addAll()
+        XCTAssertEqual(service.added.map { $0.stopId }, ["source-lebain"], "sends the server's source stop")
+    }
+
+    func testANewNightIsLinkedOnlyWithTheFlagOn() {
+        let model = AppModel()
+        model.linkAfterSave(nightId: "n1")
+        XCTAssertFalse(model.willLink("n1"), "flag off: no link_my_night")
+        model.linkAfterSave(nightId: "n2", flag: true)
+        XCTAssertTrue(model.willLink("n2"))
     }
 
     func testMissingServerFunctionFallsBackToRankItToo() async {
@@ -248,25 +275,30 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(model.suggestions.isEmpty)
     }
 
-    // MARK: Decoding the server's shared night
+    // MARK: The server's shared night
 
-    func testSharedNightDecodes() throws {
+    func testThePayloadDecodesIntoTheScreensModel() throws {
         let json = """
-        {"night_id":"n1","title":"Fri","date":"2026-12-11","owner_id":"u1",
-         "people":[{"user_id":"u1","name":"Sam","rank_position":3,"ranked_count":20,"has_own_night":true},
+        {"night_id":"n1","title":"Fri","date":"2026-12-11","owner_id":"u1","partial":false,
+         "people":[{"user_id":"u1","name":"Sam","rank_position":3,"ranked":true,"has_own_night":true},
                    {"user_id":null,"is_private":true},
-                   {"user_id":"me","name":"Riley"}],
-         "stops":[{"id":"s1","name":"Dante","category":"Drinks","time_minutes":1260,"people":["u1","me"],"added_by":"u1"},
-                  {"id":"s2","name":"Kemi's place","category":"Other","area":"Bed-Stuy","people":["me"],"place_kind":"private"}]}
+                   {"user_id":"me","name":"Riley","is_me":true}],
+         "stops":[{"id":"g1","stop_id":"s1","name":"Dante","category":"Drinks","time_minutes":1260,
+                   "place_kind":"venue","people":["u1","me"],"mine":false,"add_source_stop_id":"s1","added_by":"u1"},
+                  {"id":"g2","stop_id":"s2","name":null,"area":"Bed-Stuy","place_kind":"private","people":["u1"],
+                   "mine":false,"added_by":"u1"}],
+         "lanes":[]}
         """
-        let night = try JSONDecoder().decode(SBSharedNight.self, from: Data(json.utf8)).toSharedNight(me: "ME")
+        let payload = try JSONDecoder().decode(SharedNightPayload.self, from: Data(json.utf8))
+        let night = OverlapNight(payload: payload, me: "me")
         XCTAssertEqual(night.people.map(\.isPrivateCopy), [false, true, false])
         XCTAssertTrue(night.people[2].isMe)
         XCTAssertEqual(night.people[0].rankChip, "#3")
         XCTAssertEqual(night.stops[0].category, .drinks)
-        XCTAssertTrue(night.stops[1].isPrivatePlace)
+        XCTAssertEqual(night.stops[0].addStopId, "s1")
+        XCTAssertEqual(night.stops[1].name, "A private place in Bed-Stuy")
         let display = night.display(for: "me")
         XCTAssertEqual(display.anonymousCount, 1)
-        XCTAssertEqual(display.stops.count, 2)
+        XCTAssertEqual(display.stops.map(\.name), ["A private place in Bed-Stuy", "Dante"])
     }
 }

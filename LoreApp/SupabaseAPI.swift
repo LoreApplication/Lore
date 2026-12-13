@@ -1672,6 +1672,12 @@ final class SupabaseAPI {
         try await call("/rest/v1/rpc/\(name)", method: "POST", body: body)
     }
 
+    /// Server ids of a night's stops by `sort_order`, for per-stop people (`set_stop_people`).
+    func serverStopIds(nightId: String) async throws -> [Int: String] {
+        guard SupabaseAPI.isUUID(nightId) else { return [:] }
+        return try await stopIdsBySortOrder(nightId: nightId)
+    }
+
     /// Who was at which stop: `night_tags` rows with `stop_id` set, one per person per stop
     /// (`sortOrder` is the stop's place in the night). Someone with any stop-level tag on a night
     /// was at only those stops. Returns a line to show when they didn't reach the server.

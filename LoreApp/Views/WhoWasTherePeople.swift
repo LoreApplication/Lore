@@ -138,7 +138,8 @@ struct WhoIconRow: View {
 
     private func tile(_ icon: WhoIcon) -> some View {
         Button { onRemove(icon) } label: {
-            VStack(spacing: Theme.spaceXS) {
+            // Leading, so the first circle sits on the screen's one left edge (the search field's).
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
                 PersonCircle(icon: icon, size: circleSize)
                     .overlay(alignment: .topTrailing) {
                         // A fixed size from the circle, not the body font: at accessibility sizes
@@ -152,11 +153,11 @@ struct WhoIconRow: View {
                 Text(icon.shortName)
                     .font(Theme.caption)
                     .foregroundColor(Theme.text)
-                    .multilineTextAlignment(.center)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 6)
-            .frame(width: columnWidth)
+            .frame(width: columnWidth, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -180,16 +181,16 @@ struct WhoFacesRow: View {
         WrapHStack(spacing: Theme.spaceSM) {
             ForEach(people) { person in
                 Button { onAdd(person) } label: {
-                    VStack(spacing: Theme.spaceXS) {
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
                         PersonCircle(icon: person.icon, size: circleSize, showsBadge: false)
                         Text(person.icon.shortName)
                             .font(Theme.caption)
                             .foregroundColor(Theme.text)
-                            .multilineTextAlignment(.center)
+                            .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.top, 6)
-                    .frame(width: columnWidth)
+                    .frame(width: columnWidth, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -208,8 +209,16 @@ struct WhoSearchField: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     var onSubmit: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static let placeholder = "Search friends or type a name"
+    /// At accessibility sizes the long prompt can't fit one line, and a text field's prompt
+    /// shrinks rather than wraps (CI screenshot who-selected-xl).
+    static let shortPlaceholder = "Search or add"
+
+    static func placeholder(at size: DynamicTypeSize) -> String {
+        size.isAccessibilitySize ? shortPlaceholder : placeholder
+    }
 
     var body: some View {
         HStack(spacing: Theme.spaceSM) {
@@ -217,7 +226,7 @@ struct WhoSearchField: View {
                 .foregroundColor(Theme.textSecondary)
                 .accessibilityHidden(true)
             TextField("", text: $text,
-                      prompt: Text(Self.placeholder).foregroundColor(Theme.textSecondary))
+                      prompt: Text(Self.placeholder(at: typeSize)).foregroundColor(Theme.textSecondary))
                 .textInputAutocapitalization(.words)
                 .autocorrectionDisabled()
                 .textContentType(.name)
@@ -379,6 +388,8 @@ struct BatchInviteView: View {
     /// Your display name, for the text's signature. Asked for on the first send.
     @State private var sender: String?
     @State private var askedSender = false
+    /// The circles grow with the text, as on "Who was there?" (`WhoIconMetrics`).
+    @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
 
     private var names: [String] { invitees.map(\.name) }
 
@@ -441,7 +452,7 @@ struct BatchInviteView: View {
         HStack(spacing: Theme.spaceSM) {
             PersonCircle(icon: WhoIcon(pending: person.name,
                                        invited: Self.showsInvited(person, result: status(i))),
-                         size: WhoIconMetrics.baseCircle)
+                         size: WhoIconMetrics.circleSize(scaled: scaledCircle))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)

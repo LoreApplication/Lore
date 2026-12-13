@@ -177,3 +177,9 @@ Then also paste the same images in #design (C0CQ86CDH35) in the thread 179710797
   - #205 simplification: remove the per-stop editor, add "New group from here", one add button, a verdict sentence, the linked moment
   - re-shots for #191, #185, #200
 - **Decision page** (Noah shares it with Ben): https://claude.ai/artifact/Kc6QcEi7Avr3QyuZU87i85
+
+## Update 00:35Z Dec 13
+- Test build for Noah's phone: `claude/test-latest` (#208, draft, DO NOT MERGE) = main + #179 #180 #184 #185 #187 #191 #200(+#183) #198 #205(+#204). CI run 49046216931.
+- FeatureFlags clash: #198 adds `struct FeatureFlags` (Engagement.swift); #200/#205 add `enum FeatureFlags` (FeatureFlags.swift). #208 unifies them by moving the static lets into the struct. Whichever merges second needs the same fix.
+- #194 (old test build) closed, superseded by #208.
+- Ben: no reply since the 7:30 status.

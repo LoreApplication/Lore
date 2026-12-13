@@ -200,7 +200,7 @@ struct ContactPicker: UIViewControllerRepresentable {
 /// can never open without its text (the BB-41 Share bug).
 struct WhoInviteDraft: Identifiable {
     let id = UUID()
-    /// The contact row it came from, or `WhoWasThereView.anyoneRow`.
+    /// The person it is for (their `whoKey`), or the pending row's token on Edit Night.
     let rowId: String
     let recipients: [String]
     let message: String

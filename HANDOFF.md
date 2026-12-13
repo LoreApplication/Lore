@@ -159,3 +159,6 @@ Then also paste the same images in #design (C0CQ86CDH35) in the thread 179710797
 - **Decision session:** DECISIONS.md, audit/, mockups/lore/. Noah wants every change decided WITH Ben, simplicity first, and changes over additions. The design rule is: ask "can it be better?" several times before building.
 - **Bug for the other session (#177 XL):** the feed card's Save pill breaks as "Sa / ve" at AX sizes. Logged in #bugs.
 - **Usage:** Noah's plan hit its 5-hour limit at 4:20 PM (reset 6:30 PM). Keep parallel agents modest.
+- **REAL screenshots:** also post `shots/sheet-pr<N>-*.png` into Ben's DM thread, one reply per PR. These are real CI renders from run 49042291954 (draft #202).
+  - #187, #179 and #184 look right; ask Ben for his OK on those.
+  - #191, #185 and #200 have XL bugs being fixed (see #bugs). Say "fix in progress" for those three.

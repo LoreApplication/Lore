@@ -108,7 +108,7 @@ struct EditNightView: View {
                     if let loose = photoIndex.unattached[eveningId], !loose.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             FieldLabel(label: "Night photos")
-                            PhotoStrip(urls: loose, size: 72)
+                            PhotoStrip(urls: loose, size: 72, cover: coverControl)
                         }
                     }
 
@@ -132,7 +132,8 @@ struct EditNightView: View {
                                 onRerank: { sid in rerank = .stop(sid) },
                                 savedPhotos: photoIndex.byStop,
                                 photosEnabled: nightIsOnServer,
-                                photoBlockers: photoBlockers
+                                photoBlockers: photoBlockers,
+                                cover: coverControl
                             )
                         }
                     }
@@ -282,9 +283,17 @@ struct EditNightView: View {
     @MainActor
     private func loadPhotos() async {
         guard nightIsOnServer, let ev = model.db.evenings[eveningId] else { return }
-        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
         photoIndex = index
+        await NightCoverStore.shared.load(nightIds: [eveningId])
+    }
+
+    /// "Set as cover" on a long press of a saved photo, or in its pager. Your own night only.
+    private var coverControl: NightCoverControl? {
+        guard nightIsOnServer, let photos = photoIndex.refsByNight[eveningId], !photos.isEmpty else { return nil }
+        return NightCoverControl.own(nightId: eveningId, photos: photos,
+                                     starredStopIds: photoIndex.starredStopIds[eveningId] ?? [])
     }
 
     /// Lore accounts tagged on this night, under the typed name. Read-only here.

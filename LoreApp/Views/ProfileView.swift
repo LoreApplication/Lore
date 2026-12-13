@@ -46,6 +46,9 @@ struct ProfileView: View {
     @State private var showPlaces = false
     /// People hidden from Your people with a long press. On this phone only, per user.
     @State private var hiddenPeople = HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden()
+    /// The server's tags on your nights (`night_tags`), for Your people: tags made on another
+    /// phone, or before this launch, aren't in the local library.
+    @State private var peopleTags: NightTagFetch = .idle
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
@@ -151,6 +154,14 @@ struct ProfileView: View {
         .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
         .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
+        .task(id: serverNightIds) {
+            guard fixture == nil, !serverNightIds.isEmpty else { return }
+            peopleTags = await NightTagFetch.load(nightIds: serverNightIds)
+        }
+        // Unhide in Settings (or a hide anywhere) shows here straight away.
+        .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
+            if fixture == nil { hiddenPeople = HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
@@ -179,7 +190,8 @@ struct ProfileView: View {
             case .wantToTry: WantToTryView(isPresented: shown)
             // Blocked users, follow requests, the Private account switch, Log out, Delete
             // account and the rest live in Settings.
-            case .settings: SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: shown)
+            case .settings: SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: shown,
+                                         everyone: profilePeople(profilePeopleNights(model.db, tags: peopleTags)))
             }
         }
         .sheet(item: Binding(
@@ -211,12 +223,12 @@ struct ProfileView: View {
 
     /// Your people: everyone you tagged or named on a night, minus the ones you hid.
     private var shownPeople: [ProfilePerson] {
-        profilePeople(profilePeopleNights(model.db), hidden: fixture == nil ? hiddenPeople : [])
+        profilePeople(profilePeopleNights(model.db, tags: peopleTags), hidden: fixture == nil ? hiddenPeople : [])
     }
 
     private func hidePerson(_ person: ProfilePerson) {
         guard fixture == nil else { return }
-        HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hide(person.id)
+        HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hide(person.id, name: person.name)
         withAnimation { hiddenPeople.insert(person.id.lowercased()) }
     }
 
@@ -241,7 +253,7 @@ struct ProfileView: View {
         if !people.isEmpty {
             SimpleSectionHeading(title: "Your people", count: people.count)
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXXL).padding(.bottom, Theme.spaceLG)
-            PeopleFaces(people: people, avatars: profilePeopleAvatars(model.db),
+            PeopleFaces(people: people, avatars: profilePeopleAvatars(model.db, tags: peopleTags),
                         onOpen: { personSheet = $0 }, onHide: hidePerson)
         }
         NightsView(model: model, photosByNight: photos, coverControls: coverControls,

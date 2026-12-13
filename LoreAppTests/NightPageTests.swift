@@ -22,6 +22,9 @@ final class NightPageTests: XCTestCase {
     }
 
     #if DEBUG
+    /// The lines keep a no-break space before each "·" (and in "2 more"); compared as plain spaces.
+    private func plain(_ s: String?) -> String? { s?.replacingOccurrences(of: "\u{00A0}", with: " ") }
+
     private func people(_ nightId: String, _ fixture: NightPageFixture, in db: AppDatabase) -> NightPeople {
         nightPeople(tagged: fixture.tagged.map { (name: $0.displayName ?? "", username: $0.username) },
                     withText: db.evenings[nightId]?.person ?? "")
@@ -34,8 +37,8 @@ final class NightPageTests: XCTestCase {
         let position = try XCTUnwrap(db.eveningRank.firstIndex(of: shown.nightId)) + 1
         let meta = nightPageMeta(date: db.evenings[shown.nightId]?.date ?? "", stopCount: 4, position: position,
                                  total: db.eveningRank.count, locale: Locale(identifier: "en_US"))
-        XCTAssertEqual(meta.full, "Sat, Oct 31 · 4 stops · your #1 of 24")
-        XCTAssertEqual(people(shown.nightId, shown.fixture, in: db).line, "You, Sam, Ben and Maya")
+        XCTAssertEqual(plain(meta.full), "Sat, Oct 31 · 4 stops · your #1 of 24")
+        XCTAssertEqual(plain(people(shown.nightId, shown.fixture, in: db).line), "You, Sam, Ben and Maya")
         XCTAssertEqual(nightVerdictLine(shown.fixture.sides), "Top 3 for all four of you")
         XCTAssertEqual(nightPageMenuItems(onServer: true, photoCount: shown.fixture.photos.count,
                                           coversAvailable: true, rerankEnabled: true),
@@ -51,7 +54,7 @@ final class NightPageTests: XCTestCase {
     func testTaggedNightHasPeopleButNoVerdict() {
         let db = NightPageShots.database
         let shown = NightPageShots.screen("night-page-tagged")
-        XCTAssertEqual(people(shown.nightId, shown.fixture, in: db).line, "You, Sam, Jess and 2 more")
+        XCTAssertEqual(plain(people(shown.nightId, shown.fixture, in: db).line), "You, Sam, Jess and 2 more")
         XCTAssertNil(nightVerdictLine(shown.fixture.sides), "Sam hasn't ranked it")
     }
 

@@ -6,6 +6,9 @@ import XCTest
 final class NightPageSimpleTests: XCTestCase {
     private let us = Locale(identifier: "en_US")
 
+    /// The lines keep a no-break space before each "·" (and in "2 more"); compared as plain spaces.
+    private func plain(_ s: String?) -> String? { s?.replacingOccurrences(of: "\u{00A0}", with: " ") }
+
     // MARK: Meta line
 
     func testDateWithWeekday() {
@@ -15,28 +18,28 @@ final class NightPageSimpleTests: XCTestCase {
 
     func testMetaLineForYourBestNight() {
         let meta = nightPageMeta(date: "2026-10-31", stopCount: 4, position: 1, total: 24, locale: us)
-        XCTAssertEqual(meta.lead, "Sat, Oct 31 · 4 stops")
+        XCTAssertEqual(plain(meta.lead), "Sat, Oct 31 · 4 stops")
         XCTAssertEqual(meta.rank, "your #1 of 24")
         XCTAssertTrue(meta.isFirst, "only the #1 is drawn in the accent")
-        XCTAssertEqual(meta.full, "Sat, Oct 31 · 4 stops · your #1 of 24")
+        XCTAssertEqual(plain(meta.full), "Sat, Oct 31 · 4 stops · your #1 of 24")
     }
 
     func testMetaLineForOtherNights() {
         let meta = nightPageMeta(date: "2026-12-06", stopCount: 1, position: 5, total: 24, locale: us)
-        XCTAssertEqual(meta.full, "Sun, Dec 6 · 1 stop · #5 of 24")
+        XCTAssertEqual(plain(meta.full), "Sun, Dec 6 · 1 stop · #5 of 24")
         XCTAssertFalse(meta.isFirst)
         let unranked = nightPageMeta(date: "2026-12-06", stopCount: 0, position: nil, total: 24, locale: us)
-        XCTAssertEqual(unranked.full, "Sun, Dec 6")
+        XCTAssertEqual(plain(unranked.full), "Sun, Dec 6")
         XCTAssertNil(unranked.rank)
     }
 
     func testStopMetaLineHasNoIcons() {
-        XCTAssertEqual(nightStopMeta(timeMinutes: 23 * 60 + 45, category: .club, subtype: nil, area: "Gowanus"),
+        XCTAssertEqual(plain(nightStopMeta(timeMinutes: 23 * 60 + 45, category: .club, subtype: nil, area: "Gowanus")),
                        "11:45 PM · Club · Gowanus")
-        XCTAssertEqual(nightStopMeta(timeMinutes: 22 * 60, category: .drinks, subtype: "Cocktail bar", area: nil),
+        XCTAssertEqual(plain(nightStopMeta(timeMinutes: 22 * 60, category: .drinks, subtype: "Cocktail bar", area: nil)),
                        "10 PM · Cocktail bar")
-        XCTAssertEqual(nightStopMeta(timeMinutes: nil, category: .dinner, subtype: " ", area: ""), "Dinner")
-        XCTAssertEqual(nightStopMeta(timeMinutes: 26 * 60 + 30, category: .dinner, subtype: nil, area: nil),
+        XCTAssertEqual(plain(nightStopMeta(timeMinutes: nil, category: .dinner, subtype: " ", area: "")), "Dinner")
+        XCTAssertEqual(plain(nightStopMeta(timeMinutes: 26 * 60 + 30, category: .dinner, subtype: nil, area: nil)),
                        "2:30 AM · Dinner", "after midnight wraps")
     }
 
@@ -48,20 +51,26 @@ final class NightPageSimpleTests: XCTestCase {
                                  withText: "Sam, Ben, Maya")
         XCTAssertEqual(people.names, ["You", "Sam", "Ben", "Maya"])
         XCTAssertEqual(people.taggedCount, 2)
-        XCTAssertEqual(people.line, "You, Sam, Ben and Maya")
+        XCTAssertEqual(plain(people.line), "You, Sam, Ben and Maya")
     }
 
     func testPeopleLineMatchesTypedUsernamesAndFullNames() {
         let people = nightPeople(tagged: [(name: "Sam Okafor", username: "samokafor")],
                                  withText: "samokafor & Sam Okafor")
         XCTAssertEqual(people.names, ["You", "Sam"])
-        XCTAssertEqual(people.line, "You and Sam")
+        XCTAssertEqual(plain(people.line), "You and Sam")
     }
 
     func testPeopleLineCountsUnnamedPeople() {
         let people = nightPeople(tagged: [], withText: "Jess, Theo +3")
-        XCTAssertEqual(people.line, "You, Jess, Theo and 3 more")
-        XCTAssertEqual(nightPeople(tagged: [], withText: "Sam, Priya and 2 more").line, "You, Sam, Priya and 2 more")
+        XCTAssertEqual(plain(people.line), "You, Jess, Theo and 3 more")
+        XCTAssertEqual(plain(nightPeople(tagged: [], withText: "Sam, Priya and 2 more").line), "You, Sam, Priya and 2 more")
+    }
+
+    func testLinesNeverBreakBeforeADot() {
+        XCTAssertFalse(nightStopMeta(timeMinutes: 23 * 60 + 45, category: .club, subtype: nil, area: "Gowanus")
+            .contains(" ·"), "a no-break space sits before each dot")
+        XCTAssertTrue(nightPeople(tagged: [], withText: "Jess +2").line?.contains("2\u{00A0}more") == true)
     }
 
     func testSoloNightHasNoPeopleLine() {

@@ -113,7 +113,7 @@ jobs:
   # `preview-screens/<run_id>` so they can be fetched with plain git. Only on this PR's branch.
   publish-screens:
     needs: build-and-test
-    if: always() && github.head_ref == 'claude/overlap-app-ci'
+    if: always() && github.head_ref == 'claude/overlap-simplify-ci'
     runs-on: ubuntu-latest
     permissions:
       contents: write

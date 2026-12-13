@@ -518,7 +518,7 @@ struct OverlapShotScreen: View {
         case "overlap-morning", "overlap-morning-added":
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    Text("Good morning, riley").font(Theme.display).foregroundColor(Theme.text)
+                    Text("Good morning, Riley").font(Theme.display).foregroundColor(Theme.text)
                     Text("Here's last night.").font(Theme.body).foregroundColor(Theme.textSecondary)
                     MorningSuggestionList(model: morning, meName: "riley", frozenBurst: OverlapShots.burst)
                 }

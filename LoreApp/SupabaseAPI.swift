@@ -1666,12 +1666,6 @@ final class SupabaseAPI {
 
     // MARK: Overlapping nights (behind `FeatureFlags.overlappingNights`)
 
-    /// Calls one of the overlapping-nights functions (`add_stop_to_my_night`,
-    /// `fetch_shared_night`). Throws `Err.isMissingFunction` until their migration is applied.
-    func overlapRPC(_ name: String, body: [String: Any]) async throws -> Data {
-        try await call("/rest/v1/rpc/\(name)", method: "POST", body: body)
-    }
-
     /// Server ids of a night's stops by `sort_order`, for per-stop people (`set_stop_people`).
     func serverStopIds(nightId: String) async throws -> [Int: String] {
         guard SupabaseAPI.isUUID(nightId) else { return [:] }

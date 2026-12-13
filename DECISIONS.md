@@ -13,6 +13,13 @@ Rule: every new piece names what it replaces. Bugs beat features. NYE scope is c
 - [ ] Is "the night with your people" (shared nights + group verdict + lore lines) Lore's identity, distinct from Beli's per-venue ranking?
 - [ ] Is the X factor loop right? Night drafts itself → tag friends (invite) → verdict → share card → new users.
 
+## 1b. Overlapping nights (the X factor's core)
+Design: `mockups/overlap/MODEL.md`, `www-A-route-faces.png`, `sheet-whowaswhere.png`, `card-group-A.png`.
+- [ ] Your night stays yours. People are tracked per stop (reusing `night_tags.stop_id`). "+ Add to my night" is the only new verb. Same-place, same-time stops link automatically between friends.
+- [ ] Display: **A, route with faces** (recommended) vs B, presence dots vs C, subway map. Noah found C too complex.
+- [ ] Replaces Rank it too's full-night copy and the Compare list. Existing copies are backfilled.
+- [ ] Build status: #204 migration (behind flag) and the overlap app branch (behind flag `overlappingNights`).
+
 ## 2. Simplify (audit top 5)
 - [ ] **Rank the night, not every stop.** Keep a star for the best stop. About 45% fewer taps. Reverses the earlier "stops always ranked" decision.
 - [ ] **Move "Who was there" onto the log screen**, above the stops.
@@ -21,6 +28,8 @@ Rule: every new piece names what it replaces. Bugs beat features. NYE scope is c
 - [ ] **One morning ask per night**, location permission asked in context, and "logged a night" pushes sent as a daily digest.
 
 ## 3. Open PRs
+- [ ] #201 engagement core migration: apply? Enable pg_cron, or use a scheduled Edge Function?
+- [ ] #198 spread rule: at most 2 posts per author in the top 10, or no more than 2 in a row? "People you might know" above the feed or after the 2nd night? Hint copy: "a few friends" or exact counts?
 - [ ] **#191 profile:** keep the reorganization; drop the taste-match ring, the badges row and the 4-tab bar?
 - [ ] **#198 feed:** keep only the per-author spread and the one-morning-prompt logic; close the rest (trends, hints, Stayed in, the trends setting)?
 - [ ] **Backend:** merge only `ranked_feed`, `suggested_follows` and `who_was_there_suggestions`; shelve the rest?

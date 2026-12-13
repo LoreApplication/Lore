@@ -25,6 +25,12 @@ final class ZZWhoSearchScreenshotTests: XCTestCase {
 
     func testWhoSearchScreens() throws {
         try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
+        // Signed out for the whole run, so the screens' loads (friends, your profile) never
+        // leave the process.
+        let keys = ["sb.access", "sb.refresh", "sb.uid"]
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        defer { for (k, v) in zip(keys, saved) { UserDefaults.standard.set(v, forKey: k) } }
         for name in ["who", "who-search", "who-add", "who-selected", "who-contacts", "who-invite-batch"] {
             try snap(name, settle: 1.0) { ScreenshotHarness(screen: name, auth: AuthModel()) }
         }

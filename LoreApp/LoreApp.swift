@@ -140,6 +140,7 @@ struct LoreApp: App {
 /// - `who-qr`: the QR code of an invite link with a claim token (behind `FeatureFlags.inviteQRCode`).
 /// - `who-invite-batch`: the invite step after saving: "Invite Priya Shah and Dev", Priya's
 ///   invite sent (paper plane, as on `who-people`) and Dev's next (clock).
+/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -244,6 +245,7 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {})
                     .padding(18)

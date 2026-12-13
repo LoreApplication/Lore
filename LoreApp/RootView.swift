@@ -6,6 +6,26 @@ enum ProfileDestination: Hashable { case nights, spots }
 
 enum AppTab: String { case feed, profile }
 
+/// The selected tab plus the screens pushed on top of it (Nights, Spots). One
+/// `NavigationStack(path:)` holds both tabs' roots, so the two must change together.
+struct TabNavigation: Equatable {
+    var tab: AppTab
+    var path: [ProfileDestination]
+
+    /// BB-42: a tab button pops to that tab's root and selects it, including the tab you're
+    /// already on (standard iOS). Just setting the tab left Nights or Spots on top: Feed swapped
+    /// the root underneath it and Profile did nothing.
+    static func afterTabTap(_ tapped: AppTab, from current: TabNavigation) -> TabNavigation {
+        var next = current
+        next.tab = tapped
+        next.path = []
+        return next
+    }
+
+    /// Where closing the add flow lands after a night was logged: Profile → Nights.
+    static let afterLoggingNight = TabNavigation(tab: .profile, path: [.nights])
+}
+
 /// True while `userId`, the account signed in when some work started, is still the signed-in
 /// account. Work started for an account that has since signed out must not write anything: a
 /// save would land under the next account, and a library load would refill its caches.
@@ -715,7 +735,7 @@ struct RootView: View {
                 // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
                 // Full-screen moments cover it: onboarding and the debrief are full-screen
                 // covers, and the add flow (logging, ranking, the reveal) is a sheet.
-                TabBarView(tab: $tab, onAdd: { showAddFlow = true })
+                TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true })
             }
         }
         .onChange(of: rankToo.request?.id) { _, id in
@@ -736,8 +756,7 @@ struct RootView: View {
             auth.prefillNightDate = nil
             if didLogNight {
                 didLogNight = false
-                tab = .profile
-                profilePath = [.nights]
+                apply(.afterLoggingNight)
             }
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
@@ -906,6 +925,17 @@ struct RootView: View {
     /// gone and anything that opens next (the add flow after onboarding, the morning debrief)
     /// goes first. Then only at a calm moment (`AlwaysLocationAsk.isCalmMoment`); otherwise the
     /// next trigger (a tab, coming back to Lore, a sheet closing) tries again.
+    /// A tab button: back to that tab's root (BB-42). Not an `.onChange(of: tab)`, because
+    /// closing the add flow sets the tab and pushes Nights together.
+    private func tapTab(_ tapped: AppTab) {
+        apply(TabNavigation.afterTabTap(tapped, from: TabNavigation(tab: tab, path: profilePath)))
+    }
+
+    private func apply(_ nav: TabNavigation) {
+        tab = nav.tab
+        profilePath = nav.path
+    }
+
     private func scheduleAlwaysAsk() {
         guard location.alwaysAskDue else { return }
         Task { @MainActor in
@@ -1121,7 +1151,9 @@ struct SyncBanner: View {
 }
 
 struct TabBarView: View {
-    @Binding var tab: AppTab
+    let tab: AppTab
+    /// Called with the tapped tab; RootView pops to that tab's root and selects it.
+    var onTab: (AppTab) -> Void
     var onAdd: () -> Void
 
     var body: some View {
@@ -1155,7 +1187,7 @@ struct TabBarView: View {
     }
 
     private func tabButton(_ t: AppTab, _ icon: String, _ label: String) -> some View {
-        Button(action: { tab = t }) {
+        Button(action: { onTab(t) }) {
             VStack(spacing: 3) {
                 Image(systemName: tab == t ? icon + ".fill" : icon)
                     .font(Theme.body)

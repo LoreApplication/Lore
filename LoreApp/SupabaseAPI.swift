@@ -1087,11 +1087,16 @@ final class SupabaseAPI {
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
         // Renew a token that is about to run out before using it, so the request doesn't have to
         // fail first. If the renewal fails, the request goes out as it was and the 401 path below
-        // still gets its one refresh and retry.
+        // still gets its one refresh and retry, unless the renewal was already tried and failed:
+        // one refresh try per request, so a refused token isn't sent twice.
         var rq = rq
+        var triedRenewal = false
         if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
-           Self.isExpiringSoon(old), await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
-            rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+           Self.isExpiringSoon(old) {
+            triedRenewal = true
+            if await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
+                rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+            }
         }
         let first = try await sendOnce(rq, upload: upload, label: label)
         // An access token lasts about an hour. When the server says it has expired, swap the
@@ -1101,7 +1106,8 @@ final class SupabaseAPI {
         guard let sentToken = accessToken,
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
-        guard await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
+        guard !triedRenewal,
+              await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)

@@ -675,19 +675,42 @@ public struct OverlapSuggestion: Equatable, Identifiable {
     public var text: String { "\(friendName) logged \(placeName). You too?" }
 }
 
-/// The stops of `night` someone else logged and tagged `meId` at, that aren't on your own night
-/// (`myStopNames`, compared without case). Private places count: you were tagged there.
+/// The stops of `night` someone else logged and tagged `meId` at, that aren't linked to your own
+/// night. Private places count: you were tagged there.
+///
+/// `autoLink` is Settings > Privacy > "Link my nights with friends automatically" (Ben's pick,
+/// Dec 13). On (the default), a place already on your night (`myStopNames`, compared without
+/// case) was linked automatically or deliberately left alone, so only stops you didn't log are
+/// asked about. Off, this is the ask-first flow: a place you logged too is asked about as well
+/// (Add links your stop to theirs), until it's linked.
 public func overlapSuggestions(_ night: OverlapNight, meId: String,
-                               myStopNames: Set<String>) -> [OverlapSuggestion] {
+                               myStopNames: Set<String>, autoLink: Bool = true) -> [OverlapSuggestion] {
     let me = meId.lowercased()
     let mine = Set(myStopNames.map { $0.lowercased() })
     let display = night.display(for: me)
     return display.stops.compactMap { stop in
         guard stop.peopleIds.contains(me),
               let by = stop.addedBy?.lowercased(), by != me,
-              !mine.contains(stop.name.lowercased()),
+              !stop.isOnMyNight,
+              !autoLink || !mine.contains(stop.name.lowercased()),
               let friend = display.person(by) else { return nil }
         return OverlapSuggestion(sourceNightId: night.nightId, stopId: stop.id, friendName: friend.firstName,
                                  placeName: stop.name, timeMinutes: stop.timeMinutes, date: night.date)
     }
+}
+
+// MARK: - Linking automatically (Ben's pick, Dec 13)
+
+/// Settings > Privacy: the switch for linking overlapping nights without asking.
+public enum AutoLinkNightsCopy {
+    public static let title = "Link my nights with friends automatically"
+    /// Under the switch. Says what on and off do, and that Leave is always there.
+    public static let footer = "When you and a friend log the same place around the same time, your nights link on their own. You can leave a shared night in one tap. Off: we ask you first."
+    /// The note after Leave, with Undo.
+    public static let left = "You left this shared night"
+    /// Leave's button.
+    public static let leave = "Leave"
+    public static let leaveHint = "Unlinks your night from your friends' nights"
+    /// A Leave that didn't reach the server: the shared night is back.
+    public static let leaveFailed = "Couldn't leave yet. Try again."
 }

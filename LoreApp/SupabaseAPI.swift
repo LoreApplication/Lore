@@ -4037,6 +4037,46 @@ extension SupabaseAPI {
               let n = try? JSONDecoder().decode(Int.self, from: data) else { return 0 }
         return n
     }
+
+    /// Leave on the shared night page (Ben's pick, Dec 13): unlinks every stop of your night from
+    /// friends' nights, and `link_my_night` never links it again. Returns how many stops it
+    /// unlinked, or nil while the server has no `leave_shared_night` yet.
+    func leaveSharedNight(nightId: String) async throws -> Int? {
+        guard SupabaseAPI.isUUID(nightId) else { return 0 }
+        do {
+            let data = try await call("/rest/v1/rpc/leave_shared_night", method: "POST", body: ["p_night": nightId])
+            return (try? JSONDecoder().decode(Int.self, from: data)) ?? 0
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
+    /// default on). Nil while the server has no such column yet.
+    func fetchAutoLinkNights() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "auto_link_nights"])
+            struct Row: Decodable { let auto_link_nights: Bool? }
+            return try decode([Row].self, data).first?.auto_link_nights ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Switches automatic linking for the signed-in account, and returns the value the server
+    /// ended on. Only your own row can change (RLS).
+    func setAutoLinkNights(_ on: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/users", method: "PATCH",
+                                  params: ["id": "eq.\(uid)", "select": "auto_link_nights"],
+                                  body: ["auto_link_nights": on], prefer: "return=representation")
+        struct Row: Decodable { let auto_link_nights: Bool? }
+        guard let saved = try decode([Row].self, data).first?.auto_link_nights else {
+            throw Err.api("Couldn't save that. Try again.")
+        }
+        return saved
+    }
 }
 
 // MARK: - Friend leaderboard

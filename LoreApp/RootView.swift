@@ -403,8 +403,12 @@ final class AppModel: ObservableObject {
     /// Links a just-saved night to friends' stops (`link_my_night`) and, if anything linked, sets
     /// the moment, once per night (never twice, even after a relaunch).
     @MainActor
+    /// With Settings > Privacy > "Link my nights with friends automatically" off, nothing links on
+    /// its own (the server checks too) and the morning asks first instead.
     func linkAndCelebrate(nightId: String, meId: String? = SupabaseAPI.shared.userId,
-                          seen: OverlapSeen = OverlapSeen()) async {
+                          seen: OverlapSeen = OverlapSeen(),
+                          autoLink: Bool = AutoLinkNightsModel.cachedValue()) async {
+        guard autoLink else { return }
         let linked = await overlapService.linkMyNight(nightId: nightId)
         guard linked > 0, let meId,
               let night = try? await overlapService.fetchSharedNight(nightId: nightId),

@@ -48,6 +48,10 @@ enum OverlapUI {
     /// The morning debrief's "Sam logged Bar Pisellino. You too? [Add]" lines.
     static func showsMorningSuggestions(flag: Bool = FeatureFlags.overlappingNights) -> Bool { flag }
 
+    /// Settings > Privacy > "Link my nights with friends automatically", and Leave on the shared
+    /// night page (Ben's pick, Dec 13).
+    static func showsAutoLinkSetting(flag: Bool = FeatureFlags.overlappingNights) -> Bool { flag }
+
     /// The line under "You've been added to a night" after an invite link is claimed.
     static func claimedNightMessage(flag: Bool = FeatureFlags.overlappingNights) -> String {
         flag ? "It's in your feed. Add it to your night when you're ready."
@@ -96,6 +100,10 @@ protocol OverlapService {
     /// Returns how many linked (0 on any failure).
     @discardableResult
     func linkMyNight(nightId: String) async -> Int
+    /// Leave on the shared night page: unlinks your night from friends' nights for good (it is
+    /// never linked automatically again). Returns how many stops it unlinked.
+    @discardableResult
+    func leaveSharedNight(nightId: String) async throws -> Int
 }
 
 enum OverlapServices {
@@ -217,6 +225,87 @@ struct LiveOverlapService: OverlapService {
 
     func linkMyNight(nightId: String) async -> Int {
         await SupabaseAPI.shared.linkMyNight(nightId: nightId)
+    }
+
+    func leaveSharedNight(nightId: String) async throws -> Int {
+        let n: Int?
+        do {
+            n = try await SupabaseAPI.shared.leaveSharedNight(nightId: nightId)
+        } catch {
+            throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
+        }
+        guard let n else { throw OverlapServiceError.missingFunction }
+        return n
+    }
+}
+
+// MARK: - Linking automatically: the setting (Ben's pick, Dec 13)
+
+/// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
+/// default on). On: a saved night links to friends' nights at the same place and time with no
+/// prompt (`link_my_night`), and Leave undoes it. Off: nothing links on its own and the morning
+/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, so the
+/// save path can check it without a network call.
+@MainActor
+final class AutoLinkNightsModel: ObservableObject {
+    static let storageKey = "overlap.autoLinkNights"
+
+    /// The value on this phone; on until the person turns it off.
+    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: storageKey) as? Bool ?? true
+    }
+
+    @Published private(set) var isOn: Bool
+    /// False while the server has no setting yet: the row shows, switched on and disabled.
+    @Published private(set) var available = true
+    @Published private(set) var saving = false
+    @Published private(set) var failure: String?
+    private let defaults: UserDefaults
+    private let fetch: () async throws -> Bool?
+    private let write: (Bool) async throws -> Bool
+
+    init(defaults: UserDefaults = .standard,
+         fetch: @escaping () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights() },
+         write: @escaping (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAutoLinkNights($0) }) {
+        self.defaults = defaults
+        self.fetch = fetch
+        self.write = write
+        isOn = Self.cachedValue(defaults)
+    }
+
+    func load() async {
+        do {
+            guard let value = try await fetch() else {
+                available = false
+                return
+            }
+            available = true
+            store(value)
+        } catch {
+            // Keep the value this phone last knew.
+        }
+    }
+
+    /// Optimistic: the switch moves at once; a failed save puts it back with a quiet line.
+    func set(_ on: Bool) async {
+        guard available, !saving, on != isOn else { return }
+        let before = isOn
+        store(on)
+        saving = true
+        failure = nil
+        defer { saving = false }
+        do {
+            let saved = try await write(on)
+            store(saved)
+        } catch {
+            store(before)
+            failure = "Couldn't save that. Try again."
+        }
+    }
+
+    private func store(_ value: Bool) {
+        isOn = value
+        defaults.set(value, forKey: Self.storageKey)
     }
 }
 
@@ -389,6 +478,57 @@ final class SharedNightModel: ObservableObject {
         let shown = night.display(for: meId)
         display = shown.hasLinkedFriends ? shown : nil
     }
+
+    // MARK: Leave (Ben's pick, Dec 13)
+
+    /// "You left this shared night · Undo", while Undo lasts.
+    @Published private(set) var leftMessage: String?
+    @Published private(set) var canUndoLeave = false
+    /// A Leave that didn't reach the server: the shared night is back, with this line.
+    @Published private(set) var note: String?
+    /// How long Undo stays before the Leave goes out.
+    var undoWindow: UInt64 = 4_000_000_000
+    var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
+    private var beforeLeave: SharedNightDisplay?
+    private var generation = 0
+
+    /// One tap, no confirm: the shared part of the page goes at once, with Undo; the write goes out
+    /// once the undo window has passed, retrying quietly.
+    func leave(nightId: String) async {
+        guard let shown = display else { return }
+        beforeLeave = shown
+        display = nil
+        note = nil
+        leftMessage = AutoLinkNightsCopy.left
+        canUndoLeave = true
+        generation += 1
+        let mine = generation
+        if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
+        guard mine == generation, canUndoLeave else { return }
+        canUndoLeave = false
+        do {
+            _ = try await overlapRetrying(delays: retryDelays) {
+                try await self.service.leaveSharedNight(nightId: nightId)
+            }
+            beforeLeave = nil
+        } catch {
+            // No dead end: the shared night comes back, and Leave is there again.
+            display = beforeLeave
+            beforeLeave = nil
+            leftMessage = nil
+            note = AutoLinkNightsCopy.leaveFailed
+        }
+    }
+
+    /// Undo before the Leave went out: nothing was written.
+    func undoLeave() {
+        guard canUndoLeave else { return }
+        generation += 1
+        canUndoLeave = false
+        leftMessage = nil
+        display = beforeLeave
+        beforeLeave = nil
+    }
 }
 
 // MARK: - Morning suggestions
@@ -428,11 +568,14 @@ final class MorningSuggestionsModel: ObservableObject {
 
     static func notMeKey(_ s: OverlapSuggestion) -> String { "not-me:" + s.stopId.lowercased() }
 
+    /// `autoLink` is the Settings switch: on, only stops you didn't log are asked about (the rest
+    /// linked on their own); off, places you logged too are asked about as well (ask first).
     func load(myNightId: String, myStopNames: [String], meId: String?,
+              autoLink: Bool = AutoLinkNightsModel.cachedValue(),
               flag: Bool = FeatureFlags.overlappingNights) async {
         guard OverlapUI.showsMorningSuggestions(flag: flag), let meId,
               let night = try? await service.fetchSharedNight(nightId: myNightId) else { return }
-        suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames))
+        suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames), autoLink: autoLink)
             .filter { !seen.contains(Self.notMeKey($0)) }
     }
 
@@ -494,6 +637,9 @@ final class FakeOverlapService: OverlapService {
     var linkCount = 1
     /// Adds that fail before one goes through (quiet retries).
     var failAddsFirst = 0
+    /// Nights Leave went out for.
+    private(set) var left: [String] = []
+    var failLeaves = false
 
     init(nights: [OverlapNight] = []) {
         for n in nights { self.nights[n.nightId] = n }
@@ -524,6 +670,13 @@ final class FakeOverlapService: OverlapService {
     func linkMyNight(nightId: String) async -> Int {
         linked.append(nightId)
         return linkCount
+    }
+
+    func leaveSharedNight(nightId: String) async throws -> Int {
+        if missingFunctions { throw OverlapServiceError.missingFunction }
+        if failLeaves { throw OverlapServiceError.failed("offline") }
+        left.append(nightId)
+        return 2
     }
 }
 

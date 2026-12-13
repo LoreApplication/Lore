@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LoreCore
 
 /// A full-screen "memory" view of a single night: header + score, a photo
@@ -52,8 +53,12 @@ struct NightRecapView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         header(ev)
                         if OverlapUI.showsSharedSection(shared.display), let display = shared.display {
-                            SharedNightSection(display: display)
+                            SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting() ? {
+                                UIAccessibility.post(notification: .announcement, argument: AutoLinkNightsCopy.left)
+                                Task { await shared.leave(nightId: eveningId) }
+                            } : nil)
                         }
+                        SharedNightLeaveLine(model: shared)
                         if let line = nudge.message {
                             ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                            onMakePublic: { Task { await nudge.makePublic { id in

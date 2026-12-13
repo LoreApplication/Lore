@@ -29,7 +29,8 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 
 **nights / stops / night_photos**
 - You can read a night when it's yours, when you follow its owner, or when you're tagged on it (once friend-tagging exists). One function, `can_see_night`, decides this.
-- You can create and edit only your own nights, and you can't move a night to another user. Nobody can delete a night from the app.
+- You can create and edit only your own nights, and you can't move a night to another user. Nobody can delete from the table directly.
+- Two functions, once `20261213210000_leave_delete_night.sql` is applied. `delete_night(id)` deletes your own night and everything on it; friends' own copies stay, unlinked. `leave_night(id)` removes your tags from someone else's night and unlinks your copy. For a night that isn't yours, isn't there, or that you aren't on, both do nothing and answer the same way, so they reveal nothing.
 - You can add stops and photos only to your own nights. Stops and photos can't be edited or deleted from the app.
 
 **follows**

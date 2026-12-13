@@ -98,3 +98,14 @@ final class BatchInviteBadgeTests: XCTestCase {
         }
     }
 }
+
+/// The search field's prompt doesn't wrap, so at accessibility sizes it shrank to fit the long
+/// one (CI screenshot who-selected-xl). There it is short instead.
+final class WhoSearchFieldPromptTests: XCTestCase {
+    func testTheShortPromptAtAccessibilitySizes() {
+        XCTAssertEqual(WhoSearchField.placeholder(at: .large), "Search friends or type a name")
+        XCTAssertEqual(WhoSearchField.placeholder(at: .xxxLarge), "Search friends or type a name")
+        XCTAssertEqual(WhoSearchField.placeholder(at: .accessibility1), "Search or add")
+        XCTAssertEqual(WhoSearchField.placeholder(at: .accessibility5), "Search or add")
+    }
+}

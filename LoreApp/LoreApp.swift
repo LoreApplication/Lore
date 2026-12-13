@@ -112,6 +112,9 @@ struct LoreApp: App {
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `who`: "Who was there?" with "Find a friend".
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -175,6 +178,8 @@ struct ScreenshotHarness: View {
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
                     .padding(18)
+            case let name where name.hasPrefix("autodraft-"):
+                AutoDraftShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }

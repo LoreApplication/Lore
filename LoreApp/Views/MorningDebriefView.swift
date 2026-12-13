@@ -1,4 +1,6 @@
 import SwiftUI
+import Photos
+import CoreLocation
 import LoreCore
 
 struct MorningDebriefView: View {
@@ -9,6 +11,12 @@ struct MorningDebriefView: View {
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
     var onStartNight: () -> Void
+    /// "The night writes itself": last night drafted from the phone's visits and photos. When
+    /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
+    /// a recap.
+    var draft: AutoDraftModel? = nil
+    /// "Review and post": New night out, filled in from the draft.
+    var onOpenDraft: (FlowState) -> Void = { _ in }
 
     private var recentNight: Evening? {
         let cal = Calendar.current
@@ -44,7 +52,17 @@ struct MorningDebriefView: View {
                     greeting
                         .padding(.top, 20)
 
-                    if let night = recentNight { recap(night) } else { prompt }
+                    if let draft {
+                        NightDraftCard(draft: draft,
+                                       onReview: { flow in isPresented = false; onOpenDraft(flow) },
+                                       onNotANightOut: { isPresented = false },
+                                       onLogMyself: { isPresented = false; onStartNight() },
+                                       fallback: { prompt })
+                    } else if let night = recentNight {
+                        recap(night)
+                    } else {
+                        prompt
+                    }
                 }
                 .padding(Theme.spaceXL)
             }
@@ -428,3 +446,801 @@ struct MorningDebriefView: View {
         }
     }
 }
+
+// MARK: - The night writes itself
+
+/// Photo library access, as the morning draft sees it.
+enum DraftPhotoAccess: Equatable {
+    /// Never asked: the draft asks in context, the first time it would use photos.
+    case notAsked
+    /// All photos or a limited selection.
+    case allowed
+    /// Denied or restricted: the draft works from visits alone.
+    case denied
+}
+
+/// Where the morning draft reads the phone: visits, photos and nearby places. The app uses
+/// `DeviceNightDraftSources`; tests and screenshots pass fixtures, so nothing touches Core
+/// Location, PhotoKit or MapKit.
+@MainActor
+protocol NightDraftSources: AnyObject {
+    /// The phone's recent visits (`LocationManager.visitLog`), or none without location.
+    func visits() -> [DraftVisit]
+    var photoAccess: DraftPhotoAccess { get }
+    /// The photos taken in `window` (time and place only), or none without access.
+    func photos(in window: DateInterval) -> [DraftPhoto]
+    /// Shows iOS's photo prompt (only ever from the draft, in context).
+    func requestPhotoAccess() async -> DraftPhotoAccess
+    /// Places around a stop (`nearbyPlaces`).
+    func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate]
+    /// A street name for a stop no place matched ("W 13th St"), or nil.
+    func streetName(near latitude: Double, _ longitude: Double) async -> String?
+    /// A small square of the photo for the card.
+    func thumbnail(for photoId: String) async -> UIImage?
+    /// The photo, shrunk for upload, for the log flow.
+    func image(for photoId: String) async -> UIImage?
+}
+
+/// The morning draft for one night: it builds the stops (`NightDraftRules` in LoreCore), keeps
+/// the person's edits (Yes / No, Change, Remove) and turns what's left into the log flow's
+/// prefill (`makeFlow`). Everything stays on the phone until the night is posted.
+@MainActor
+final class AutoDraftModel: ObservableObject {
+    enum Phase: Equatable {
+        /// Reading visits and photos and looking up places.
+        case drafting
+        /// A draft to review.
+        case ready
+        /// Nothing sure enough to offer: the debrief shows the plain "Log last night" prompt.
+        case nothing
+    }
+
+    /// One stop on the card.
+    struct ReviewStop: Identifiable, Equatable {
+        let id: String
+        var name: String
+        var category: LoreCore.Category
+        var area: String?
+        var latitude: Double
+        var longitude: Double
+        let arrival: Date
+        let departure: Date
+        let fromVisit: Bool
+        /// The stop's photos, oldest first.
+        let photoIds: [String]
+        /// Solid on the card. Otherwise dashed with "Were you here?".
+        let isSure: Bool
+        /// "Were you here?" answered Yes, or the place was changed by hand.
+        var confirmed = false
+        /// Other places nearby, for "Change".
+        var alternatives: [DraftPlaceCandidate] = []
+
+        /// Goes into the log flow: sure, or confirmed.
+        var included: Bool { isSure || confirmed }
+        /// Still asking "Were you here?".
+        var asking: Bool { !isSure && !confirmed }
+    }
+
+    let nightDate: String
+    @Published private(set) var phase: Phase
+    @Published private(set) var stops: [ReviewStop]
+    @Published private(set) var photoAccess: DraftPhotoAccess
+    @Published private(set) var thumbnails: [String: UIImage]
+    /// True while "Review and post" loads the photos for the log flow.
+    @Published private(set) var opening = false
+    private(set) var fromVisits = false
+    private(set) var fromPhotos = false
+
+    private let sources: NightDraftSources
+    private let calendar: Calendar
+    private let now: () -> Date
+    private var built = false
+
+    init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+         now: @escaping () -> Date = Date.init) {
+        self.nightDate = nightDate
+        self.sources = sources
+        self.calendar = calendar
+        self.now = now
+        phase = .drafting
+        stops = []
+        photoAccess = sources.photoAccess
+        thumbnails = [:]
+    }
+
+    /// A finished draft, for screenshots and layout tests.
+    init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
+         thumbnails: [String: UIImage] = [:], calendar: Calendar = .current) {
+        self.nightDate = nightDate
+        self.sources = sources
+        self.calendar = calendar
+        now = Date.init
+        phase = readyStops.isEmpty ? .nothing : .ready
+        stops = readyStops
+        photoAccess = sources.photoAccess
+        self.thumbnails = thumbnails
+        fromVisits = readyStops.contains { $0.fromVisit }
+        fromPhotos = readyStops.contains { !$0.photoIds.isEmpty }
+        built = true
+    }
+
+    /// True when the phone has something to draft `nightDate` from (`hasDraftMaterial`): read
+    /// before the debrief comes up, without looking up any place.
+    static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+                            now: Date = Date()) -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: sources.photos(in: window),
+                                                   nightDate: nightDate, now: now, calendar: calendar)
+        return NightDraftRules.hasDraftMaterial(stops)
+    }
+
+    /// Builds the draft once (the card's `.task`).
+    func buildIfNeeded() async {
+        guard !built else { return }
+        built = true
+        await build()
+    }
+
+    /// Reads visits and photos, finds the stops, looks up each stop's place and decides whether
+    /// the draft is sure enough to offer (`NightDraftRules.assess`).
+    func build() async {
+        phase = .drafting
+        photoAccess = sources.photoAccess
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else {
+            phase = .nothing
+            return
+        }
+        let visits = sources.visits()
+        let photos = sources.photos(in: window)
+        // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
+        let candidates = Array(NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
+                                                              now: now(), calendar: calendar).prefix(8))
+        var matches: [DraftVenueMatch?] = []
+        for stop in candidates {
+            let places = await sources.places(near: stop.latitude, stop.longitude)
+            matches.append(NightDraftRules.pickVenue(for: stop, candidates: places))
+        }
+        let assessment = NightDraftRules.assess(candidates, matches: matches)
+        guard assessment.offers else {
+            stops = []
+            phase = .nothing
+            return
+        }
+        var review: [ReviewStop] = []
+        for (i, assessed) in assessment.stops.enumerated() {
+            let stop = assessed.stop
+            var name = assessed.match?.place.name
+            if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
+            review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
+                                     category: assessed.match?.place.category ?? .other,
+                                     area: assessed.match?.place.area,
+                                     latitude: assessed.match?.place.latitude ?? stop.latitude,
+                                     longitude: assessed.match?.place.longitude ?? stop.longitude,
+                                     arrival: stop.arrival, departure: stop.departure,
+                                     fromVisit: stop.source == .visit, photoIds: stop.photoIds,
+                                     isSure: assessed.isSure,
+                                     alternatives: assessed.match?.alternatives ?? []))
+        }
+        stops = review
+        fromVisits = review.contains { $0.fromVisit }
+        fromPhotos = review.contains { !$0.photoIds.isEmpty }
+        phase = .ready
+        await loadThumbnails()
+    }
+
+    /// A stop no place matched and no street name was found for.
+    static let unnamedStop = "A place you stopped"
+
+    // MARK: What the card shows
+
+    var includedStops: [ReviewStop] { stops.filter(\.included) }
+
+    /// Photos on the stops going into the log flow.
+    var photoIds: [String] { includedStops.flatMap(\.photoIds) }
+
+    /// "Le Bain 11 PM → Pacha 1:10 AM · 14 photos".
+    var summary: String {
+        NightDraftText.summary(stops: includedStops.map { (name: $0.name, arrival: $0.arrival) },
+                               photoCount: photoIds.count, calendar: calendar)
+    }
+
+    /// "Sat, Dec 12 · from your phone's visits and photos".
+    var sourceLine: String {
+        let source = NightDraftText.source(fromVisits: fromVisits, fromPhotos: fromPhotos)
+        guard let day = storedDayDate(nightDate, timeZone: calendar.timeZone) else { return source }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = storedDayCalendar(timeZone: calendar.timeZone)
+        f.timeZone = calendar.timeZone
+        f.dateFormat = "EEE, MMM d"
+        return "\(f.string(from: day)) · \(source)"
+    }
+
+    /// "11 PM" for a stop.
+    func time(of stop: ReviewStop) -> String { NightDraftText.time(stop.arrival, calendar: calendar) }
+
+    /// "Drinks · 1 h 55 min · 6 photos".
+    func meta(of stop: ReviewStop) -> String {
+        var parts: [String] = []
+        if stop.category != .other { parts.append(stop.category.label) }
+        if stop.fromVisit {
+            let length = NightDraftText.duration(stop.departure.timeIntervalSince(stop.arrival))
+            if !length.isEmpty { parts.append(length) }
+        }
+        let photos = NightDraftText.photoCount(stop.photoIds.count)
+        if !photos.isEmpty { parts.append(photos) }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Edits
+
+    /// "Were you here?": Yes keeps the stop, No takes it off.
+    func answer(_ id: String, wasThere: Bool) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        if wasThere { stops[i].confirmed = true } else { stops.remove(at: i) }
+    }
+
+    /// "Change": the stop becomes `place`; the old place goes back on the list.
+    func change(_ id: String, to place: DraftPlaceCandidate) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        let old = DraftPlaceCandidate(name: stops[i].name, category: stops[i].category,
+                                      latitude: stops[i].latitude, longitude: stops[i].longitude, area: stops[i].area)
+        stops[i].alternatives = [old] + stops[i].alternatives.filter { $0 != place }
+        stops[i].name = place.name
+        stops[i].category = place.category
+        stops[i].area = place.area
+        stops[i].latitude = place.latitude
+        stops[i].longitude = place.longitude
+        stops[i].confirmed = true
+    }
+
+    func remove(_ id: String) {
+        stops.removeAll { $0.id == id }
+    }
+
+    /// "Allow photos" on the card: iOS's prompt, then the draft again with photos.
+    func allowPhotos() async {
+        photoAccess = await sources.requestPhotoAccess()
+        if photoAccess == .allowed { await build() }
+    }
+
+    private func loadThumbnails() async {
+        for id in stops.flatMap(\.photoIds).prefix(Self.stripCount) where thumbnails[id] == nil {
+            if let image = await sources.thumbnail(for: id) { thumbnails[id] = image }
+        }
+    }
+
+    /// Thumbnails on the card; the rest show as "+N".
+    static let stripCount = 4
+
+    // MARK: Into the log flow
+
+    /// New night out, filled in: the night's date, a name ("Le Bain, then Pacha"), and each
+    /// stop kept on the card with its place, time and up to 6 photos. Nil with no stops left.
+    func makeFlow() async -> FlowState? {
+        let kept = includedStops
+        guard !kept.isEmpty else { return nil }
+        opening = true
+        defer { opening = false }
+        var flow = FlowState()
+        flow.date = nightDate
+        flow.title = NightDraftText.title(kept.map(\.name))
+        for stop in kept {
+            var photos: [UIImage] = []
+            for id in NightDraftRules.pickPhotos(stop.photoIds) {
+                if let image = await sources.image(for: id) { photos.append(image) }
+            }
+            flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
+                                        area: stop.area, pending: false,
+                                        timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
+                                        latitude: stop.latitude, longitude: stop.longitude, photos: photos))
+        }
+        return flow
+    }
+}
+
+/// The phone's own visits, photos and places.
+@MainActor
+final class DeviceNightDraftSources: NightDraftSources {
+    static let shared = DeviceNightDraftSources()
+
+    func visits() -> [DraftVisit] {
+        let location = LocationManager.shared
+        // A visit logged before location was turned off doesn't count.
+        guard location.hasPermission else { return [] }
+        return location.visitLog
+    }
+
+    var photoAccess: DraftPhotoAccess { Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
+    static func access(_ status: PHAuthorizationStatus) -> DraftPhotoAccess {
+        switch status {
+        case .notDetermined: return .notAsked
+        case .authorized, .limited: return .allowed
+        default: return .denied
+        }
+    }
+
+    func photos(in window: DateInterval) -> [DraftPhoto] {
+        guard photoAccess == .allowed else { return [] }
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@",
+                                        window.start as NSDate, window.end as NSDate)
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        options.fetchLimit = 500
+        var photos: [DraftPhoto] = []
+        PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
+            guard let taken = asset.creationDate else { return }
+            let coordinate = asset.location?.coordinate
+            photos.append(DraftPhoto(id: asset.localIdentifier, takenAt: taken,
+                                     latitude: coordinate?.latitude, longitude: coordinate?.longitude))
+        }
+        return photos
+    }
+
+    func requestPhotoAccess() async -> DraftPhotoAccess {
+        Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
+    }
+
+    func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+        await nearbyPlaces(latitude: latitude, longitude: longitude)
+    }
+
+    func streetName(near latitude: Double, _ longitude: Double) async -> String? {
+        let placemark = try? await CLGeocoder()
+            .reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude)).first
+        return placemark?.thoroughfare ?? placemark?.name
+    }
+
+    func thumbnail(for photoId: String) async -> UIImage? {
+        await image(photoId, size: CGSize(width: 240, height: 240), mode: .aspectFill)
+    }
+
+    func image(for photoId: String) async -> UIImage? {
+        let full = await image(photoId, size: CGSize(width: 1600, height: 1600), mode: .aspectFit)
+        return full?.preparedForUpload()
+    }
+
+    private func image(_ id: String, size: CGSize, mode: PHImageContentMode) async -> UIImage? {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        let options = PHImageRequestOptions()
+        // One answer (no low-quality first pass), from iCloud if need be.
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+        options.resizeMode = .fast
+        return await withCheckedContinuation { (cont: CheckedContinuation<UIImage?, Never>) in
+            let once = ResumeOnce()
+            PHImageManager.default().requestImage(for: asset, targetSize: size, contentMode: mode,
+                                                  options: options) { image, _ in
+                guard once.claim() else { return }
+                cont.resume(returning: image)
+            }
+        }
+    }
+}
+
+/// Makes sure a continuation is resumed once, whatever calls back.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func claim() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if done { return false }
+        done = true
+        return true
+    }
+}
+
+/// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
+/// here?"), the night's photos, the in-context photo ask, and Review and post. With nothing
+/// to offer it shows `fallback`, the plain "Log last night" prompt.
+struct NightDraftCard<Fallback: View>: View {
+    @ObservedObject var draft: AutoDraftModel
+    let onReview: (FlowState) -> Void
+    let onNotANightOut: () -> Void
+    let onLogMyself: () -> Void
+    @ViewBuilder let fallback: () -> Fallback
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static var title: String { "Your night's ready ✨" }
+    static var draftingTitle: String { "Drafting last night…" }
+    static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
+    static var photoAskTitle: String { "Add last night's photos?" }
+    static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
+    static var reviewAction: String { "Review and post" }
+
+    var body: some View {
+        Group {
+            switch draft.phase {
+            case .drafting: drafting
+            case .ready: ready
+            case .nothing: fallback()
+            }
+        }
+        .task { await draft.buildIfNeeded() }
+    }
+
+    private var drafting: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            ProgressView().accessibilityHidden(true)
+            Text(Self.draftingTitle)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(Self.privacyNote)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceXL).background(Theme.surface).cornerRadius(Theme.radiusLG)
+        .padding(.top, Theme.spaceXL)
+    }
+
+    @ViewBuilder
+    private var ready: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text(Self.title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if !draft.summary.isEmpty {
+                Text(draft.summary)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(draft.sourceLine)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, Theme.spaceMD)
+
+        VStack(spacing: Theme.spaceSM) {
+            ForEach(draft.stops) { stop in
+                DraftStopRow(draft: draft, stop: stop)
+            }
+        }
+        .padding(.top, Theme.spaceLG)
+
+        if !draft.photoIds.isEmpty { photoStrip.padding(.top, Theme.spaceLG) }
+        if draft.photoAccess == .notAsked { photoAsk.padding(.top, Theme.spaceLG) }
+
+        VStack(spacing: Theme.spaceXS) {
+            PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.reviewAction,
+                          disabled: draft.includedStops.isEmpty || draft.opening) {
+                Task { if let flow = await draft.makeFlow() { onReview(flow) } }
+            }
+            secondaryActions
+        }
+        .padding(.top, Theme.spaceXL)
+
+        Label {
+            Text(Self.privacyNote).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "lock.fill")
+        }
+        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        .padding(.top, Theme.spaceSM)
+    }
+
+    private var secondaryActions: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 0))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+        return layout {
+            secondary("Not a night out", action: onNotANightOut)
+            secondary("Log it myself", action: onLogMyself)
+        }
+    }
+
+    private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
+    /// The first photos, then "+N".
+    private var photoStrip: some View {
+        let ids = draft.photoIds
+        let shown = Array(ids.prefix(AutoDraftModel.stripCount))
+        let more = ids.count - shown.count
+        let tile: CGFloat = typeSize.isAccessibilitySize ? 88 : 64
+        return HStack(spacing: Theme.spaceSM) {
+            ForEach(shown, id: \.self) { id in
+                Group {
+                    if let image = draft.thumbnails[id] {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Theme.surface
+                    }
+                }
+                .frame(width: tile, height: tile)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            }
+            if more > 0 {
+                Text("+\(more)")
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .frame(width: tile, height: tile)
+                    .background(Theme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(NightDraftText.photoCount(ids.count))
+    }
+
+    /// Photos are asked for here, the first time the draft would use them.
+    private var photoAsk: some View {
+        HStack(alignment: .top, spacing: Theme.spaceMD) {
+            Image(systemName: "photo.on.rectangle")
+                .font(Theme.body).foregroundColor(Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(Theme.accentWash).clipShape(Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text(Self.photoAskTitle)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(Self.photoAskBody)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextLinkButton(title: "Allow photos") { Task { await draft.allowPhotos() } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceLG)
+        .background(Theme.surface).cornerRadius(Theme.radiusLG)
+    }
+}
+
+/// One stop on the draft: its time, place and photos, and "Change". A stop the draft isn't sure
+/// of is dashed and asks "Were you here?".
+struct DraftStopRow: View {
+    @ObservedObject var draft: AutoDraftModel
+    let stop: AutoDraftModel.ReviewStop
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceMD))
+        layout {
+            Text(draft.time(of: stop))
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .frame(minWidth: typeSize.isAccessibilitySize ? nil : 58, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(stop.name)
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Theme.spaceSM)
+                    changeMenu
+                }
+                let meta = draft.meta(of: stop)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if stop.asking { wereYouHere.padding(.top, Theme.spaceXS) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceMD)
+        .background(stop.asking ? Color.clear : Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.radiusMD)
+                .stroke(Theme.border, style: StrokeStyle(lineWidth: 1, dash: stop.asking ? [5, 4] : []))
+        )
+    }
+
+    /// The other places nearby, and Remove.
+    private var changeMenu: some View {
+        Menu {
+            ForEach(stop.alternatives, id: \.name) { place in
+                Button(place.name) { draft.change(stop.id, to: place) }
+            }
+            if !stop.alternatives.isEmpty { Divider() }
+            Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
+        } label: {
+            Text("Change")
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .minTapTarget(alignment: .trailing)
+        }
+        .accessibilityLabel("Change \(stop.name)")
+    }
+
+    private var wereYouHere: some View {
+        HStack(spacing: Theme.spaceSM) {
+            Text("Were you here?")
+                .font(Theme.caption).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { draft.answer(stop.id, wasThere: true) } label: {
+                Text("Yes").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                    .background(Theme.accent).clipShape(Capsule())
+                    .minTapTarget()
+            }
+            .accessibilityLabel("Yes, I was at \(stop.name)")
+            Button { draft.answer(stop.id, wasThere: false) } label: {
+                Text("No").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                    .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+                    .minTapTarget()
+            }
+            .accessibilityLabel("No, I wasn't at \(stop.name)")
+        }
+    }
+}
+
+#if DEBUG
+// MARK: - Screenshots (made-up night)
+
+/// Fixed visits, photos and places: nothing is read from the phone. Screenshots and tests.
+@MainActor
+final class FixtureNightDraftSources: NightDraftSources {
+    var visitList: [DraftVisit]
+    var photoList: [DraftPhoto]
+    var photoAccess: DraftPhotoAccess
+    /// What "Allow photos" grants.
+    var grants: DraftPhotoAccess
+    /// Places by the stop they're near (any place within 250 m of the stop counts).
+    var placeList: [DraftPlaceCandidate]
+    var images: [String: UIImage]
+    private(set) var photoAsks = 0
+
+    init(visits: [DraftVisit] = [], photos: [DraftPhoto] = [], photoAccess: DraftPhotoAccess = .allowed,
+         grants: DraftPhotoAccess = .allowed, places: [DraftPlaceCandidate] = [], images: [String: UIImage] = [:]) {
+        visitList = visits
+        photoList = photos
+        self.photoAccess = photoAccess
+        self.grants = grants
+        placeList = places
+        self.images = images
+    }
+
+    func visits() -> [DraftVisit] { visitList }
+    func photos(in window: DateInterval) -> [DraftPhoto] {
+        photoAccess == .allowed ? photoList.filter { window.contains($0.takenAt) } : []
+    }
+    func requestPhotoAccess() async -> DraftPhotoAccess {
+        photoAsks += 1
+        photoAccess = grants
+        return grants
+    }
+    func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+        placeList.filter { draftDistanceMeters(latitude, longitude, $0.latitude, $0.longitude) <= 250 }
+    }
+    func streetName(near latitude: Double, _ longitude: Double) async -> String? { "W 13th St" }
+    func thumbnail(for photoId: String) async -> UIImage? { images[photoId] }
+    func image(for photoId: String) async -> UIImage? { images[photoId] }
+}
+
+/// The made-up Saturday from the mockup (Dec 12): The Standard Grill for 18 minutes ("Were you
+/// here?"), Le Bain at 11 PM with 6 photos, Pacha at 1:10 AM with 8. No real people.
+@MainActor
+enum AutoDraftShots {
+    static let screens = ["autodraft-card", "autodraft-photo-ask", "autodraft-fallback", "autodraft-log"]
+    static let nightDate = "2026-12-12"
+
+    private static func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)) ?? Date()
+    }
+
+    static let leBain = DraftPlaceCandidate(name: "Le Bain", category: .club, latitude: 40.7410, longitude: -74.0080,
+                                           area: "New York, NY")
+    static let pacha = DraftPlaceCandidate(name: "Pacha", category: .club, latitude: 40.7630, longitude: -73.9970,
+                                          area: "New York, NY")
+
+    static func photoIds(_ prefix: String, _ count: Int) -> [String] { (0..<count).map { "\(prefix)-\($0)" } }
+
+    static func stops(withPhotos: Bool = true) -> [AutoDraftModel.ReviewStop] {
+        [AutoDraftModel.ReviewStop(id: "grill", name: "The Standard Grill", category: .dinner, area: "New York, NY",
+                                   latitude: 40.7408, longitude: -74.0078, arrival: at(12, 22, 5),
+                                   departure: at(12, 22, 23), fromVisit: true, photoIds: [], isSure: false),
+         AutoDraftModel.ReviewStop(id: "bain", name: leBain.name, category: leBain.category, area: leBain.area,
+                                   latitude: leBain.latitude, longitude: leBain.longitude, arrival: at(12, 23),
+                                   departure: at(13, 0, 55), fromVisit: true,
+                                   photoIds: withPhotos ? photoIds("bain", 6) : [], isSure: true,
+                                   alternatives: [DraftPlaceCandidate(name: "The Standard, High Line", category: .other,
+                                                                      latitude: 40.7409, longitude: -74.0081)]),
+         AutoDraftModel.ReviewStop(id: "pacha", name: pacha.name, category: pacha.category, area: pacha.area,
+                                   latitude: pacha.latitude, longitude: pacha.longitude, arrival: at(13, 1, 10),
+                                   departure: at(13, 3, 40), fromVisit: true,
+                                   photoIds: withPhotos ? photoIds("pacha", 8) : [], isSure: true)]
+    }
+
+    static var images: [String: UIImage] {
+        var all: [String: UIImage] = [:]
+        let warm: [(UIColor, UIColor)] = [(.systemPink, .systemPurple), (.systemOrange, .systemRed),
+                                          (.systemPurple, .systemIndigo), (.systemRed, .systemBrown)]
+        for (i, id) in (photoIds("bain", 6) + photoIds("pacha", 8)).enumerated() {
+            all[id] = photo(warm[i % warm.count].0, warm[i % warm.count].1)
+        }
+        return all
+    }
+
+    private static func photo(_ top: UIColor, _ bottom: UIColor) -> UIImage {
+        let size = CGSize(width: 400, height: 400)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let colors = [top.cgColor, bottom.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height),
+                                                 options: [])
+            }
+            UIColor.white.withAlphaComponent(0.8).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 250, y: 60, width: 80, height: 80))
+        }
+    }
+
+    /// The draft as the card shows it.
+    static func draft(photoAccess: DraftPhotoAccess = .allowed, withPhotos: Bool = true) -> AutoDraftModel {
+        let pictures = withPhotos ? Self.images : [:]
+        return AutoDraftModel(nightDate: nightDate, readyStops: stops(withPhotos: withPhotos),
+                              sources: FixtureNightDraftSources(photoAccess: photoAccess, images: pictures),
+                              thumbnails: pictures)
+    }
+
+    /// Nothing sure enough: the plain prompt.
+    static func fallback() -> AutoDraftModel {
+        AutoDraftModel(nightDate: nightDate, readyStops: [],
+                       sources: FixtureNightDraftSources(photoAccess: .denied))
+    }
+
+    /// New night out, filled in from the draft ("Review and post"), as `makeFlow` builds it.
+    static var flow: FlowState {
+        var flow = FlowState()
+        flow.date = nightDate
+        flow.title = NightDraftText.title([leBain.name, pacha.name])
+        let pictures = Self.images
+        flow.stops = [
+            StopDraft(tmpId: "shot-bain", name: leBain.name, category: leBain.category, area: leBain.area,
+                      timeMinutes: 23 * 60, latitude: leBain.latitude, longitude: leBain.longitude,
+                      photos: NightDraftRules.pickPhotos(photoIds("bain", 6)).compactMap { pictures[$0] }),
+            StopDraft(tmpId: "shot-pacha", name: pacha.name, category: pacha.category, area: pacha.area,
+                      timeMinutes: 70, latitude: pacha.latitude, longitude: pacha.longitude,
+                      photos: NightDraftRules.pickPhotos(photoIds("pacha", 8)).compactMap { pictures[$0] }),
+        ]
+        return flow
+    }
+}
+
+/// One auto-draft screen by name (`AutoDraftShots.screens`), on made-up data.
+struct AutoDraftShotScreen: View {
+    let name: String
+    @StateObject private var auth: AuthModel = {
+        let auth = AuthModel()
+        auth.currentUsername = "riley"
+        return auth
+    }()
+
+    var body: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "autodraft-card":
+            debrief(AutoDraftShots.draft())
+        case "autodraft-photo-ask":
+            debrief(AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false))
+        case "autodraft-fallback":
+            debrief(AutoDraftShots.fallback())
+        case "autodraft-log":
+            LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {})
+                .padding(AddFlowView.edgePadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(Theme.background)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func debrief(_ draft: AutoDraftModel) -> some View {
+        MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
+                           onEditNight: { _ in }, onStartNight: {}, draft: draft)
+    }
+}
+#endif

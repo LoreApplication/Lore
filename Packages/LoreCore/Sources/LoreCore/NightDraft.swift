@@ -1,0 +1,596 @@
+import Foundation
+
+// MARK: - The night writes itself (auto-draft)
+//
+// The morning after a night out, Lore drafts the night on the phone from the places it stopped
+// (CLVisit) and the evening's photos (time and place taken). The app reads Core Location,
+// PhotoKit and MapKit; everything that decides what the draft says lives here, with no device
+// APIs, so it can be tested with fixtures:
+//
+// 1. `NightVisitLog` keeps the phone's recent visits (upsert and prune).
+// 2. `NightDraftRules.window` is the night: 6 PM to 7 AM (`nightAfterMidnightEndHour`).
+// 3. `NightDraftRules.candidateStops` turns the night's visits and photos into stops: it leaves
+//    out where you slept, merges a stay that Core Location split in two, gives each photo to the
+//    stop it was taken at, and clusters located photos with no visit into stops of their own.
+// 4. `NightDraftRules.pickVenue` chooses the place for a stop from a nearby-places lookup.
+// 5. `NightDraftRules.assess` marks each stop sure or "Were you here?", and decides whether the
+//    draft is good enough to offer (`offers`).
+// 6. `NightDraftText` writes the card's lines ("Le Bain 11 PM → Pacha 1:10 AM · 14 photos").
+//
+// Nothing here is sent anywhere: the draft becomes a night only when the person posts it.
+
+/// A place the phone stopped at (one CLVisit), as the visit log keeps it.
+public struct DraftVisit: Codable, Equatable {
+    public var arrival: Date
+    /// Nil while the phone is still there (Core Location's arrival event).
+    public var departure: Date?
+    public var latitude: Double
+    public var longitude: Double
+
+    public init(arrival: Date, departure: Date?, latitude: Double, longitude: Double) {
+        self.arrival = arrival
+        self.departure = departure
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+}
+
+/// A photo from the photo library: when and (if the camera knew) where it was taken.
+public struct DraftPhoto: Equatable {
+    /// The library's id for it (PHAsset `localIdentifier`).
+    public let id: String
+    public let takenAt: Date
+    public let latitude: Double?
+    public let longitude: Double?
+
+    public init(id: String, takenAt: Date, latitude: Double? = nil, longitude: Double? = nil) {
+        self.id = id
+        self.takenAt = takenAt
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    var hasLocation: Bool { latitude != nil && longitude != nil }
+}
+
+/// One stop in a draft, before a place is chosen for it.
+public struct DraftStop: Equatable {
+    public enum Source: Equatable {
+        /// One or more visits (merged), plus any photos taken there.
+        case visit
+        /// A cluster of photos taken at one place, with no visit (location off, or Core Location
+        /// missed it).
+        case photos
+    }
+
+    public var source: Source
+    public var arrival: Date
+    public var departure: Date
+    public var latitude: Double
+    public var longitude: Double
+    /// The photos taken at this stop, oldest first.
+    public var photoIds: [String]
+
+    public init(source: Source, arrival: Date, departure: Date, latitude: Double, longitude: Double,
+                photoIds: [String] = []) {
+        self.source = source
+        self.arrival = arrival
+        self.departure = departure
+        self.latitude = latitude
+        self.longitude = longitude
+        self.photoIds = photoIds
+    }
+
+    /// How long the phone was there (for a photo cluster, first to last photo).
+    public var dwell: TimeInterval { departure.timeIntervalSince(arrival) }
+}
+
+/// A place a nearby-places lookup found around a stop.
+public struct DraftPlaceCandidate: Equatable {
+    public let name: String
+    public let category: Category
+    public let latitude: Double
+    public let longitude: Double
+    public let area: String?
+
+    public init(name: String, category: Category, latitude: Double, longitude: Double, area: String? = nil) {
+        self.name = name
+        self.category = category
+        self.latitude = latitude
+        self.longitude = longitude
+        self.area = area
+    }
+}
+
+/// The place chosen for a stop, how far it is from where the phone was, and the other places
+/// nearby for the stop's "Change" control.
+public struct DraftVenueMatch: Equatable {
+    public let place: DraftPlaceCandidate
+    public let distance: Double
+    /// Close enough to trust without asking (`NightDraftRules.strongMatchMeters`).
+    public let isStrong: Bool
+    /// The next best places, best first (at most `NightDraftRules.maxAlternatives`).
+    public let alternatives: [DraftPlaceCandidate]
+
+    public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate]) {
+        self.place = place
+        self.distance = distance
+        self.isStrong = isStrong
+        self.alternatives = alternatives
+    }
+}
+
+/// A stop with its place and whether the draft is sure of it.
+public struct AssessedDraftStop: Equatable {
+    public let stop: DraftStop
+    public let match: DraftVenueMatch?
+    /// Shown as a solid stop. Otherwise it's dashed, with "Were you here?" Yes / No.
+    public let isSure: Bool
+
+    public init(stop: DraftStop, match: DraftVenueMatch?, isSure: Bool) {
+        self.stop = stop
+        self.match = match
+        self.isSure = isSure
+    }
+}
+
+/// The draft's verdict on a night: its stops, and whether to offer it at all.
+public struct NightDraftAssessment: Equatable {
+    public let stops: [AssessedDraftStop]
+    /// True when at least one stop is sure. Otherwise the morning falls back to the plain
+    /// "Log last night" prompt.
+    public let offers: Bool
+
+    public init(stops: [AssessedDraftStop], offers: Bool) {
+        self.stops = stops
+        self.offers = offers
+    }
+}
+
+// MARK: - Distance
+
+/// Meters between two coordinates (haversine on a round Earth: plenty for "same bar or not").
+public func draftDistanceMeters(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+    let r = 6_371_000.0
+    let p1 = lat1 * .pi / 180, p2 = lat2 * .pi / 180
+    let dp = (lat2 - lat1) * .pi / 180
+    let dl = (lon2 - lon1) * .pi / 180
+    let a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
+    return 2 * r * atan2(sqrt(a), sqrt(max(0, 1 - a)))
+}
+
+// MARK: - The visit log
+
+/// The phone's recent visits, kept on the phone for the morning draft. Core Location reports a
+/// visit twice (on arrival, with no departure, then again on leaving), so a report for a visit
+/// already in the log updates it instead of adding a second one.
+public enum NightVisitLog {
+    /// How long a visit is kept. Two weeks, so the places you sleep at (see
+    /// `NightDraftRules.sleepPlaces`) are known even after a night or two away.
+    public static let keepFor: TimeInterval = 14 * 24 * 60 * 60
+    /// The most visits kept.
+    public static let maxCount = 300
+    /// Two reports are the same visit when they arrived within this long of each other...
+    public static let sameArrivalWithin: TimeInterval = 2 * 60
+    /// ...this close together.
+    public static let sameVisitMeters = 100.0
+
+    /// `log` with `visit` added, or the matching visit updated, and visits older than `keepFor`
+    /// (or past `maxCount`, oldest first) dropped. Oldest first.
+    public static func upsert(_ visit: DraftVisit, into log: [DraftVisit], now: Date) -> [DraftVisit] {
+        var result = log
+        if let i = result.firstIndex(where: { same($0, visit) }) {
+            // The departure report wins; an arrival report never takes a known departure away.
+            if let departure = visit.departure { result[i].departure = departure }
+        } else {
+            result.append(visit)
+        }
+        result = result.filter { now.timeIntervalSince($0.departure ?? $0.arrival) < keepFor }
+        result.sort { $0.arrival < $1.arrival }
+        if result.count > maxCount { result.removeFirst(result.count - maxCount) }
+        return result
+    }
+
+    static func same(_ a: DraftVisit, _ b: DraftVisit) -> Bool {
+        abs(a.arrival.timeIntervalSince(b.arrival)) <= sameArrivalWithin
+            && draftDistanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= sameVisitMeters
+    }
+}
+
+// MARK: - Rules
+
+public enum NightDraftRules {
+    /// The night starts at 6 PM (the "Out last night?" reminder's start)...
+    public static let nightStartHour = lastNightReminderNightStartHour
+    /// ...and a visit may have begun up to an hour before that (dinner at 5:30).
+    public static let earlyStartGrace: TimeInterval = 60 * 60
+    /// The draft is offered until 7 PM the day after (12 hours after the night ends).
+    public static let offerFor: TimeInterval = 12 * 60 * 60
+    /// A visit shorter than this is noise (a red light, a pickup).
+    public static let minVisitDwell: TimeInterval = 5 * 60
+    /// A visit at least this long is a sure stop when its place matches (the debrief's old
+    /// 25-minute rule). Shorter ones are "Were you here?".
+    public static let sureDwell: TimeInterval = 25 * 60
+    /// A visit within this distance of a place you sleep at is home, not a stop.
+    public static let homeMeters = 150.0
+    /// The hour that marks where you slept: a visit that covers 5 AM.
+    public static let sleepHour = 5
+    /// Back-to-back visits this close together, with no more than `mergeGap` between them, are
+    /// one stop (Core Location sometimes splits a long stay).
+    public static let mergeMeters = 100.0
+    public static let mergeGap: TimeInterval = 30 * 60
+    /// A located photo belongs to a stop within this distance...
+    public static let photoMeters = 200.0
+    /// ...taken while you were there, give or take this long.
+    public static let photoSlack: TimeInterval = 15 * 60
+    /// A photo with no location goes to the stop nearest in time, if within this long.
+    public static let unlocatedPhotoReach: TimeInterval = 45 * 60
+    /// Located photos with no visit cluster into a stop when they're this close together...
+    public static let photoClusterMeters = 100.0
+    /// ...and no more than this long apart...
+    public static let photoClusterGap: TimeInterval = 45 * 60
+    /// ...and there are at least this many of them.
+    public static let minPhotosForPhotoStop = 3
+    /// A place this close to the stop is a strong match.
+    public static let strongMatchMeters = 75.0
+    /// Places further than this from the stop aren't considered.
+    public static let maxMatchMeters = 250.0
+    /// How many other places the "Change" control offers.
+    public static let maxAlternatives = 5
+    /// The most photos a stop takes into the log flow (the stop photo cap).
+    public static let maxPhotosPerStop = 6
+
+    // MARK: The night
+
+    /// Night `nightDate` (yyyy-MM-dd, the evening): 6 PM that day to 7 AM the next, in
+    /// `calendar`'s time zone. Nil for a date that isn't one.
+    public static func window(nightDate: String, calendar: Calendar) -> DateInterval? {
+        guard let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
+              let start = calendar.date(bySettingHour: nightStartHour, minute: 0, second: 0, of: day),
+              let nextDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day)),
+              let end = calendar.date(bySettingHour: nightAfterMidnightEndHour, minute: 0, second: 0, of: nextDay),
+              end > start
+        else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    /// The night a morning draft at `now` is about: last night, once it's over (7 AM) and until
+    /// 7 PM. Nil the rest of the time (the night isn't over yet, or it's too late in the day).
+    public static func draftNight(now: Date, calendar: Calendar) -> String? {
+        let current = currentNightDate(now: now, calendar: calendar)
+        guard let currentDay = storedDayDate(current, timeZone: calendar.timeZone),
+              let previous = calendar.date(byAdding: .day, value: -1, to: currentDay) else { return nil }
+        let night = storedDayString(previous, timeZone: calendar.timeZone)
+        guard let window = window(nightDate: night, calendar: calendar),
+              now >= window.end, now < window.end.addingTimeInterval(offerFor) else { return nil }
+        return night
+    }
+
+    /// The night the morning debrief may offer a draft for at `now`, or nil: last night
+    /// (`draftNight`), when it isn't logged and the debrief hasn't already asked about it.
+    /// The app then checks the phone has something to draft it from (`hasDraftMaterial`).
+    public static func promptNight(now: Date, calendar: Calendar, loggedNightDates: Set<String>,
+                                   debriefShownNight: String?) -> String? {
+        guard let night = draftNight(now: now, calendar: calendar),
+              !loggedNightDates.contains(night), debriefShownNight != night else { return nil }
+        return night
+    }
+
+    // MARK: Home
+
+    /// Where you slept, from the visit log: every visit that covers 5 AM (`sleepHour`) on some
+    /// day. A visit with no departure yet runs until `now`.
+    public static func sleepPlaces(in log: [DraftVisit], now: Date, calendar: Calendar) -> [DraftVisit] {
+        log.filter { visit in
+            let end = visit.departure ?? now
+            guard end > visit.arrival,
+                  var mark = calendar.date(bySettingHour: sleepHour, minute: 0, second: 0, of: visit.arrival)
+            else { return false }
+            if mark < visit.arrival {
+                guard let next = calendar.date(byAdding: .day, value: 1, to: mark) else { return false }
+                mark = next
+            }
+            return mark <= end
+        }
+    }
+
+    // MARK: Stops
+
+    /// The night's visits as stops: those that overlap the night (and began no more than an hour
+    /// before it), at least `minVisitDwell` long, left before the night ended, and not where you
+    /// sleep; back-to-back visits at one place merged. Oldest first.
+    public static func nightVisits(_ log: [DraftVisit], nightDate: String, now: Date,
+                                   calendar: Calendar) -> [DraftStop] {
+        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        let homes = sleepPlaces(in: log, now: now, calendar: calendar)
+        let kept = log.filter { v in
+            // Still there at the end of the night, or no departure yet: where you slept.
+            guard let departure = v.departure, departure <= window.end else { return false }
+            guard v.arrival >= window.start.addingTimeInterval(-earlyStartGrace),
+                  v.arrival < window.end, departure > window.start,
+                  departure.timeIntervalSince(v.arrival) >= minVisitDwell else { return false }
+            return !homes.contains { h in
+                draftDistanceMeters(h.latitude, h.longitude, v.latitude, v.longitude) <= homeMeters
+            }
+        }
+        .sorted { $0.arrival < $1.arrival }
+        return merge(kept.map { v in
+            DraftStop(source: .visit, arrival: v.arrival, departure: v.departure ?? v.arrival,
+                      latitude: v.latitude, longitude: v.longitude)
+        })
+    }
+
+    /// Back-to-back stops at one place (within `mergeMeters`, no more than `mergeGap` apart) as
+    /// one: the earliest arrival, the latest departure, and the longer stay's coordinate.
+    /// `stops` oldest first.
+    public static func merge(_ stops: [DraftStop]) -> [DraftStop] {
+        var result: [DraftStop] = []
+        for stop in stops {
+            if var last = result.last,
+               stop.arrival.timeIntervalSince(last.departure) <= mergeGap,
+               draftDistanceMeters(last.latitude, last.longitude, stop.latitude, stop.longitude) <= mergeMeters {
+                if stop.dwell > last.dwell {
+                    last.latitude = stop.latitude
+                    last.longitude = stop.longitude
+                }
+                last.arrival = min(last.arrival, stop.arrival)
+                last.departure = max(last.departure, stop.departure)
+                last.photoIds += stop.photoIds
+                result[result.count - 1] = last
+            } else {
+                result.append(stop)
+            }
+        }
+        return result
+    }
+
+    /// The night's stops from its visits (`nightVisits`) and the photos taken during it:
+    /// - A located photo goes to the nearest stop within `photoMeters` that it was taken at
+    ///   (between arrival and departure, give or take `photoSlack`).
+    /// - Located photos with no stop cluster by place and time into photo stops of their own
+    ///   (at least `minPhotosForPhotoStop`).
+    /// - A photo with no location goes to the stop it was taken during, or the nearest in time
+    ///   within `unlocatedPhotoReach`.
+    /// Photos outside the night, and ones that fit no stop, are left out. Stops oldest first.
+    public static func candidateStops(visits log: [DraftVisit], photos: [DraftPhoto], nightDate: String,
+                                      now: Date, calendar: Calendar) -> [DraftStop] {
+        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        var stops = nightVisits(log, nightDate: nightDate, now: now, calendar: calendar)
+        let nightPhotos = photos
+            .filter { $0.takenAt >= window.start && $0.takenAt < window.end }
+            .sorted { $0.takenAt < $1.takenAt }
+
+        var leftover: [DraftPhoto] = []
+        for photo in nightPhotos where photo.hasLocation {
+            if let i = nearestStop(for: photo, in: stops) {
+                stops[i].photoIds.append(photo.id)
+            } else {
+                leftover.append(photo)
+            }
+        }
+        stops += photoClusters(leftover)
+        stops.sort { $0.arrival < $1.arrival }
+
+        for photo in nightPhotos where !photo.hasLocation {
+            if let i = stopInTime(for: photo.takenAt, in: stops) { stops[i].photoIds.append(photo.id) }
+        }
+        // Photos went in located first, then unlocated: put each stop's back in time order.
+        let order = Dictionary(nightPhotos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for i in stops.indices {
+            stops[i].photoIds.sort { (order[$0] ?? 0) < (order[$1] ?? 0) }
+        }
+        return stops
+    }
+
+    /// The stop a located photo was taken at: within `photoMeters`, during the stay (with
+    /// `photoSlack`), nearest first.
+    static func nearestStop(for photo: DraftPhoto, in stops: [DraftStop]) -> Int? {
+        guard let lat = photo.latitude, let lon = photo.longitude else { return nil }
+        var best: (index: Int, distance: Double)? = nil
+        for (i, stop) in stops.enumerated() {
+            guard photo.takenAt >= stop.arrival.addingTimeInterval(-photoSlack),
+                  photo.takenAt <= stop.departure.addingTimeInterval(photoSlack) else { continue }
+            let d = draftDistanceMeters(lat, lon, stop.latitude, stop.longitude)
+            guard d <= photoMeters else { continue }
+            if best == nil || d < best!.distance { best = (i, d) }
+        }
+        return best?.index
+    }
+
+    /// The stop a moment falls in (with `photoSlack`), or else the nearest in time within
+    /// `unlocatedPhotoReach`.
+    static func stopInTime(for time: Date, in stops: [DraftStop]) -> Int? {
+        if let i = stops.firstIndex(where: {
+            time >= $0.arrival.addingTimeInterval(-photoSlack) && time <= $0.departure.addingTimeInterval(photoSlack)
+        }) { return i }
+        var best: (index: Int, gap: TimeInterval)? = nil
+        for (i, stop) in stops.enumerated() {
+            let gap = time < stop.arrival ? stop.arrival.timeIntervalSince(time) : time.timeIntervalSince(stop.departure)
+            guard gap <= unlocatedPhotoReach else { continue }
+            if best == nil || gap < best!.gap { best = (i, gap) }
+        }
+        return best?.index
+    }
+
+    /// Located photos (oldest first) grouped by place and time: a photo joins the current group
+    /// when it's within `photoClusterMeters` of the group's center and `photoClusterGap` of its
+    /// last photo. Groups of at least `minPhotosForPhotoStop` become photo stops.
+    public static func photoClusters(_ photos: [DraftPhoto]) -> [DraftStop] {
+        var groups: [[DraftPhoto]] = []
+        for photo in photos.sorted(by: { $0.takenAt < $1.takenAt }) {
+            guard let lat = photo.latitude, let lon = photo.longitude else { continue }
+            if let last = groups.last, let tail = last.last,
+               photo.takenAt.timeIntervalSince(tail.takenAt) <= photoClusterGap {
+                let c = center(last)
+                if draftDistanceMeters(c.lat, c.lon, lat, lon) <= photoClusterMeters {
+                    groups[groups.count - 1].append(photo)
+                    continue
+                }
+            }
+            groups.append([photo])
+        }
+        return groups.filter { $0.count >= minPhotosForPhotoStop }.map { group in
+            let c = center(group)
+            return DraftStop(source: .photos, arrival: group.first!.takenAt, departure: group.last!.takenAt,
+                             latitude: c.lat, longitude: c.lon, photoIds: group.map(\.id))
+        }
+    }
+
+    private static func center(_ photos: [DraftPhoto]) -> (lat: Double, lon: Double) {
+        let located = photos.compactMap { p -> (Double, Double)? in
+            guard let lat = p.latitude, let lon = p.longitude else { return nil }
+            return (lat, lon)
+        }
+        guard !located.isEmpty else { return (0, 0) }
+        let n = Double(located.count)
+        return (located.reduce(0.0) { $0 + $1.0 } / n, located.reduce(0.0) { $0 + $1.1 } / n)
+    }
+
+    /// True when the phone has something worth drafting the night from: a visit stop long
+    /// enough to be sure of (`sureDwell`), or a photo stop. Checked before the debrief opens;
+    /// the places are looked up after (`assess` decides whether the draft is offered).
+    public static func hasDraftMaterial(_ stops: [DraftStop]) -> Bool {
+        stops.contains { $0.source == .photos || $0.dwell >= sureDwell }
+    }
+
+    // MARK: Places
+
+    /// How much a category is preferred for a stop on a night out, in meters taken off its
+    /// distance: bars and clubs most, then dinner and things to do; a coffee shop barely; an
+    /// unknown kind of place is pushed back.
+    static func categoryBonus(_ category: Category) -> Double {
+        switch category {
+        case .drinks, .club: return 40
+        case .dinner: return 30
+        case .activity: return 20
+        case .coffee: return 5
+        case .other: return -30
+        }
+    }
+
+    /// The place for `stop` from `candidates` (a nearby-places lookup around it): the closest,
+    /// after `categoryBonus`, of those within `maxMatchMeters`. Strong when it's within
+    /// `strongMatchMeters`. Nil when nothing is close enough.
+    public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate]) -> DraftVenueMatch? {
+        let scored = candidates.compactMap { place -> (place: DraftPlaceCandidate, distance: Double, score: Double)? in
+            let d = draftDistanceMeters(stop.latitude, stop.longitude, place.latitude, place.longitude)
+            guard d <= maxMatchMeters, !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            return (place, d, d - categoryBonus(place.category))
+        }
+        .sorted { $0.score != $1.score ? $0.score < $1.score : $0.place.name < $1.place.name }
+        guard let best = scored.first else { return nil }
+        var seen: Set<String> = [best.place.name.lowercased()]
+        var alternatives: [DraftPlaceCandidate] = []
+        for s in scored.dropFirst() where alternatives.count < maxAlternatives {
+            guard seen.insert(s.place.name.lowercased()).inserted else { continue }
+            alternatives.append(s.place)
+        }
+        return DraftVenueMatch(place: best.place, distance: best.distance,
+                               isStrong: best.distance <= strongMatchMeters, alternatives: alternatives)
+    }
+
+    // MARK: Confidence
+
+    /// Whether the draft is sure of a stop. A visit: at least `sureDwell` long and a strong place
+    /// match. A photo stop: a strong match (it already has `minPhotosForPhotoStop` photos).
+    /// Anything else is "Were you here?".
+    public static func isSure(_ stop: DraftStop, match: DraftVenueMatch?) -> Bool {
+        guard let match, match.isStrong else { return false }
+        switch stop.source {
+        case .visit: return stop.dwell >= sureDwell
+        case .photos: return stop.photoIds.count >= minPhotosForPhotoStop
+        }
+    }
+
+    /// Each stop with its place and confidence, and whether the draft is offered: at least one
+    /// sure stop. `matches` lines up with `stops` (nil where the lookup found nothing).
+    public static func assess(_ stops: [DraftStop], matches: [DraftVenueMatch?]) -> NightDraftAssessment {
+        let assessed = stops.enumerated().map { i, stop -> AssessedDraftStop in
+            let match = i < matches.count ? matches[i] : nil
+            return AssessedDraftStop(stop: stop, match: match, isSure: isSure(stop, match: match))
+        }
+        return NightDraftAssessment(stops: assessed, offers: assessed.contains { $0.isSure })
+    }
+
+    // MARK: Into the log flow
+
+    /// Minutes since midnight of `date` in `calendar`, rounded to the nearest 5 (a timeline time:
+    /// "11:00 PM", not "10:58 PM"). Wraps at midnight.
+    public static func timelineMinutes(_ date: Date, calendar: Calendar) -> Int {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        let minutes = (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        let rounded = Int((Double(minutes) / 5).rounded()) * 5
+        return rounded % (24 * 60)
+    }
+
+    /// Up to `max` of a stop's photos (oldest first), spread evenly across the stay: the first,
+    /// the last and evenly between.
+    public static func pickPhotos(_ ids: [String], max limit: Int = NightDraftRules.maxPhotosPerStop) -> [String] {
+        guard ids.count > limit else { return ids }
+        guard limit > 1 else { return limit == 1 ? [ids[0]] : [] }
+        let step = Double(ids.count - 1) / Double(limit - 1)
+        return (0..<limit).map { ids[Int((Double($0) * step).rounded())] }
+    }
+}
+
+// MARK: - Words
+
+/// The draft's lines, in Lore's voice. Times are on the 12-hour clock ("11 PM", "1:10 AM").
+public enum NightDraftText {
+    /// "11 PM", "1:10 AM", "12:05 AM": rounded to 5 minutes, like the time the stop gets on
+    /// the timeline (`NightDraftRules.timelineMinutes`), so the card and the log flow agree.
+    public static func time(_ date: Date, calendar: Calendar) -> String {
+        let total = NightDraftRules.timelineMinutes(date, calendar: calendar)
+        let hour = total / 60, minute = total % 60
+        let h12 = hour % 12 == 0 ? 12 : hour % 12
+        let suffix = hour < 12 ? "AM" : "PM"
+        let mm = minute < 10 ? "0\(minute)" : "\(minute)"
+        return minute == 0 ? "\(h12) \(suffix)" : "\(h12):\(mm) \(suffix)"
+    }
+
+    /// "14 photos", "1 photo", "" for none.
+    public static func photoCount(_ n: Int) -> String {
+        n <= 0 ? "" : (n == 1 ? "1 photo" : "\(n) photos")
+    }
+
+    /// "Le Bain 11 PM → Pacha 1:10 AM · 14 photos". Up to three stops; more show as "+2 more".
+    public static func summary(stops: [(name: String, arrival: Date)], photoCount n: Int,
+                               calendar: Calendar) -> String {
+        let shown = stops.prefix(3).map { "\($0.name) \(time($0.arrival, calendar: calendar))" }
+        var line = shown.joined(separator: " → ")
+        if stops.count > 3 { line += " +\(stops.count - 3) more" }
+        let photos = photoCount(n)
+        if !photos.isEmpty { line += line.isEmpty ? photos : " · \(photos)" }
+        return line
+    }
+
+    /// The night's suggested name: "Le Bain", "Le Bain, then Pacha", "Le Bain, Pacha, then
+    /// Gray's Papaya", "Le Bain, then Pacha and 2 more".
+    public static func title(_ names: [String]) -> String {
+        switch names.count {
+        case 0: return ""
+        case 1: return names[0]
+        case 2: return "\(names[0]), then \(names[1])"
+        case 3: return "\(names[0]), \(names[1]), then \(names[2])"
+        default: return "\(names[0]), then \(names[1]) and \(names.count - 2) more"
+        }
+    }
+
+    /// Where the draft came from, under its title: "from your phone's visits and photos".
+    public static func source(fromVisits: Bool, fromPhotos: Bool) -> String {
+        switch (fromVisits, fromPhotos) {
+        case (true, true): return "from your phone's visits and photos"
+        case (false, true): return "from your photos"
+        default: return "from your phone's visits"
+        }
+    }
+
+    /// How long a stop lasted: "18 min", "1 h", "1 h 55 min". Under a minute is "".
+    public static func duration(_ seconds: TimeInterval) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        guard minutes >= 1 else { return "" }
+        let h = minutes / 60, m = minutes % 60
+        if h == 0 { return "\(m) min" }
+        return m == 0 ? "\(h) h" : "\(h) h \(m) min"
+    }
+}

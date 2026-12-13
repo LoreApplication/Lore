@@ -728,6 +728,11 @@ private struct SBErrorCode: Codable { let code: String? }
 /// `error_code` (`{"code":422,"error_code":"user_already_exists","msg":"User already registered"}`).
 private struct SBAuthErrorCode: Codable { let error_code: String? }
 
+extension Notification.Name {
+    /// The server refused this phone's refresh token. `AuthModel` signs out and shows sign-in.
+    static let loreSessionRejected = Notification.Name("lore.sessionRejected")
+}
+
 // MARK: - Helpers
 
 func timeAgo(_ iso: String) -> String {
@@ -1085,7 +1090,7 @@ final class SupabaseAPI {
         // still gets its one refresh and retry.
         var rq = rq
         if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
-           Self.isExpiringSoon(old), await refreshSessionShared(), let renewed = accessToken, renewed != old {
+           Self.isExpiringSoon(old), await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
             rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
         }
         let first = try await sendOnce(rq, upload: upload, label: label)
@@ -1096,7 +1101,7 @@ final class SupabaseAPI {
         guard let sentToken = accessToken,
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
-        guard await refreshSessionShared(), let fresh = accessToken, fresh != sentToken else { return first }
+        guard await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)
@@ -1125,7 +1130,7 @@ final class SupabaseAPI {
     /// when the app comes to the front. Quiet on failure: the next request's 401 path retries.
     func refreshSessionIfExpiring() async {
         guard isLoggedIn, let token = accessToken, Self.isExpiringSoon(token) else { return }
-        _ = await refreshSessionShared()
+        _ = await refreshSessionShared(replacing: token)
     }
 
     /// True when a reply means the access token was rejected as expired or invalid. PostgREST
@@ -1146,18 +1151,31 @@ final class SupabaseAPI {
     private let refreshLock = NSLock()
     private var refreshTask: Task<Bool, Never>?
 
-    private func refreshSessionShared() async -> Bool {
-        let task: Task<Bool, Never> = refreshLock.withLock {
+    /// `stale` is the token the caller found expired or expiring. If the stored token has already
+    /// changed by the time this runs, someone else renewed it, so there is nothing to do and no
+    /// second refresh is spent.
+    private func refreshSessionShared(replacing stale: String? = nil) async -> Bool {
+        var alreadyRenewed = false
+        let started: Task<Bool, Never>? = refreshLock.withLock {
             if let running = refreshTask { return running }
-            let started = Task { [weak self] () -> Bool in
-                guard let self else { return false }
-                let before = self.accessToken
-                await self.refreshSession()
-                return self.accessToken != nil && self.accessToken != before
+            if let stale, let current = accessToken, current != stale {
+                alreadyRenewed = true
+                return nil
             }
-            refreshTask = started
-            return started
+            let new = Task { [weak self] () -> Bool in
+                guard let self else { return false }
+                let outcome = await self.refreshSession()
+                // The server refused the refresh token, and it is still this phone's session:
+                // the person has to sign in again. Posted once, however many requests waited.
+                if outcome == .rejected {
+                    NotificationCenter.default.post(name: .loreSessionRejected, object: nil)
+                }
+                return outcome == .renewed
+            }
+            refreshTask = new
+            return new
         }
+        guard let task = started else { return alreadyRenewed }
         let ok = await task.value
         refreshLock.withLock {
             if refreshTask == task { refreshTask = nil }
@@ -1641,18 +1659,66 @@ final class SupabaseAPI {
         return .failed(filesRemoved: filesRemoved)
     }
 
+    /// How a refresh attempt ended.
+    enum RefreshOutcome: Equatable {
+        /// A new session was stored.
+        case renewed
+        /// The server refused the refresh token (revoked, already used, unknown). Signing in again
+        /// is the only way forward.
+        case rejected
+        /// No answer, or trouble that may pass (offline, timeout, 429, 5xx, an unreadable reply).
+        /// The stored session is kept: being offline never signs anyone out.
+        case unavailable
+        /// The session changed while the refresh was running (log out, or another account signed
+        /// in), so the result was dropped.
+        case superseded
+    }
+
+    /// Tells a refused refresh token from a network or server problem. Auth answers a dead
+    /// refresh token with a 4xx (400 `invalid_grant`, 401, 403, 404); anything else is not a verdict
+    /// on the token.
+    static func refreshOutcome(forFailure error: Error) -> RefreshOutcome {
+        guard case let Err.http(status, _, _) = error else { return .unavailable }
+        let refused = (400..<500).contains(status) && status != 408 && status != 429
+        return refused ? .rejected : .unavailable
+    }
+
+    /// True while the stored session is still the one a refresh started with: the same refresh
+    /// token and the same account.
+    static func isSameSession(startedRefresh: String, startedUser: String,
+                              currentRefresh: String?, currentUser: String?) -> Bool {
+        currentRefresh == startedRefresh
+            && currentUser?.caseInsensitiveCompare(startedUser) == .orderedSame
+    }
+
     /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through
     /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
     /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
-    /// the original expired-session error.
-    private func refreshSession() async {
+    /// the original expired-session error. A reply that arrives after the person logged out or
+    /// switched accounts is dropped, never saved.
+    private func refreshSession() async -> RefreshOutcome {
         guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
-              let uid = userId, let username = storedUsername else { return }
-        guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
-                                         body: ["refresh_token": token], authd: false),
-              let auth = try? decode(SBAuthResponse.self, data),
-              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return }
+              let uid = userId, let username = storedUsername else { return .unavailable }
+        let data: Data
+        do {
+            data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                  body: ["refresh_token": token], authd: false)
+        } catch {
+            let outcome = Self.refreshOutcome(forFailure: error)
+            let same = Self.isSameSession(startedRefresh: token, startedUser: uid,
+                                          currentRefresh: UserDefaults.standard.string(forKey: kRefresh),
+                                          currentUser: userId)
+            return same ? outcome : .superseded
+        }
+        guard let auth = try? decode(SBAuthResponse.self, data),
+              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return .unavailable }
+        // Right before saving: still the same session? Otherwise this late reply would bring a
+        // logged-out or switched-away session back.
+        guard Self.isSameSession(startedRefresh: token, startedUser: uid,
+                                 currentRefresh: UserDefaults.standard.string(forKey: kRefresh),
+                                 currentUser: userId) else { return .superseded }
         save(auth, username: username)
+        return .renewed
     }
 
     // MARK: Nights + Stops

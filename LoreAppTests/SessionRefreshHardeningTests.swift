@@ -1,0 +1,209 @@
+import XCTest
+@testable import LoreApp
+
+/// #220 review fixes: one refresh for many requests, a late refresh reply never revives a logged-out
+/// or switched session, and only a refused refresh token (not being offline) signs anyone out.
+@MainActor
+final class SessionRefreshHardeningTests: XCTestCase {
+    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
+                        "push.deviceToken"]
+    private var saved: [String: Any] = [:]
+    private let uid = "11111111-1111-4111-8111-111111111111"
+    private let otherUid = "99999999-9999-4999-8999-999999999999"
+
+    override func setUp() async throws {
+        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
+        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)), forKey: "sb.access")
+        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
+        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        UserDefaults.standard.set("tester", forKey: "sb.username")
+        UserDefaults.standard.removeObject(forKey: "push.deviceToken")
+    }
+
+    override func tearDown() async throws {
+        StubNetwork.stop()
+        for k in keys {
+            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
+            else { UserDefaults.standard.removeObject(forKey: k) }
+        }
+    }
+
+    private func sessionJSON(access: String, refresh: String = "refresh-2") -> String {
+        #"{"access_token":"\#(access)","refresh_token":"\#(refresh)","user":{"id":"\#(uid)"}}"#
+    }
+
+    private func refreshCalls() -> Int {
+        StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count
+    }
+
+    /// Waits until the stub has seen the refresh request, so the test can act while it is in flight.
+    private func waitForRefreshToStart() async {
+        for _ in 0..<200 where refreshCalls() == 0 { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    // MARK: Single flight
+
+    func testSeveralRequestsWithAnExpiringTokenMakeExactlyOneRefresh() async throws {
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let session = sessionJSON(access: fresh)
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path.hasPrefix("/auth/v1/token") {
+                Thread.sleep(forTimeInterval: 0.3)   // slow enough that every request piles on
+                return (200, session)
+            }
+            return rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(fresh)"
+                ? (200, "[]") : (401, #"{"code":"PGRST301","message":"JWT expired"}"#)
+        }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<5 { group.addTask { _ = try await SupabaseAPI.shared.fetchMyNights() } }
+            try await group.waitForAll()
+        }
+        XCTAssertEqual(refreshCalls(), 1, "one refresh, however many requests waited for it")
+        let nights = StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }
+        XCTAssertEqual(nights.count, 5)
+        XCTAssertTrue(nights.allSatisfy { $0.auth == "Bearer \(fresh)" }, "every request used the new token")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
+    }
+
+    // MARK: A late reply must not bring a session back
+
+    func testRefreshFinishingAfterLogoutDoesNotSaveTheSession() async {
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let session = sessionJSON(access: fresh)
+        StubNetwork.start { rq in
+            if (rq.url?.path ?? "").hasPrefix("/auth/v1/token") {
+                Thread.sleep(forTimeInterval: 0.4)
+                return (200, session)
+            }
+            return (200, "[]")
+        }
+        let refresh = Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
+        await waitForRefreshToStart()
+        SupabaseAPI.shared.clearSession()          // the person logs out while it is in flight
+        await refresh.value
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, "the next launch must not open signed in")
+    }
+
+    func testRefreshFinishingAfterAnAccountSwitchKeepsTheNewAccount() async {
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let session = sessionJSON(access: fresh)
+        StubNetwork.start { rq in
+            if (rq.url?.path ?? "").hasPrefix("/auth/v1/token") {
+                Thread.sleep(forTimeInterval: 0.4)
+                return (200, session)
+            }
+            return (200, "[]")
+        }
+        let refresh = Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
+        await waitForRefreshToStart()
+        // Another account signs in on this phone while the first one's refresh is in flight.
+        UserDefaults.standard.set("other-access", forKey: "sb.access")
+        UserDefaults.standard.set("other-refresh", forKey: "sb.refresh")
+        UserDefaults.standard.set(otherUid, forKey: "sb.uid")
+        UserDefaults.standard.set("other", forKey: "sb.username")
+        await refresh.value
+        XCTAssertEqual(SupabaseAPI.shared.accessToken, "other-access")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "other-refresh")
+        XCTAssertEqual(SupabaseAPI.shared.userId, otherUid)
+    }
+
+    func testSameSessionCheck() {
+        XCTAssertTrue(SupabaseAPI.isSameSession(startedRefresh: "r", startedUser: "ABC",
+                                                currentRefresh: "r", currentUser: "abc"))
+        XCTAssertFalse(SupabaseAPI.isSameSession(startedRefresh: "r", startedUser: "abc",
+                                                 currentRefresh: nil, currentUser: nil), "logged out")
+        XCTAssertFalse(SupabaseAPI.isSameSession(startedRefresh: "r", startedUser: "abc",
+                                                 currentRefresh: "r2", currentUser: "abc"), "token changed")
+        XCTAssertFalse(SupabaseAPI.isSameSession(startedRefresh: "r", startedUser: "abc",
+                                                 currentRefresh: "r", currentUser: "xyz"), "other account")
+    }
+
+    // MARK: Rejected versus offline
+
+    func testOnlyARefusedRefreshTokenCountsAsRejected() {
+        func http(_ status: Int) -> Error { SupabaseAPI.Err.http(status: status, code: nil, message: "x") }
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(400)), .rejected, "invalid_grant")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(401)), .rejected)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(403)), .rejected)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(429)), .unavailable, "rate limited")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(408)), .unavailable, "timeout")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(500)), .unavailable)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(503)), .unavailable)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: URLError(.notConnectedToInternet)), .unavailable)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: URLError(.timedOut)), .unavailable)
+    }
+
+    private func expectRejectionNotification(inverted: Bool) -> XCTestExpectation {
+        let e = expectation(forNotification: .loreSessionRejected, object: nil)
+        e.isInverted = inverted
+        return e
+    }
+
+    func testRefusedRefreshTokenAnnouncesTheRejectionOnce() async {
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token")
+                ? (400, #"{"error":"invalid_grant","error_description":"Invalid Refresh Token: Refresh Token Not Found"}"#)
+                : (401, #"{"code":"PGRST301","message":"JWT expired"}"#)
+        }
+        let heard = expectRejectionNotification(inverted: false)
+        heard.expectedFulfillmentCount = 1
+        heard.assertForOverFulfill = true
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        await fulfillment(of: [heard], timeout: 2)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1",
+                       "the API leaves signing out to AuthModel")
+    }
+
+    func testServerTroubleOrRateLimitNeverSignsAnyoneOut() async {
+        for status in [429, 500, 503] {
+            StubNetwork.start { rq in
+                (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (status, "") : (200, "[]")
+            }
+            let quiet = expectRejectionNotification(inverted: true)
+            await SupabaseAPI.shared.refreshSessionIfExpiring()
+            await fulfillment(of: [quiet], timeout: 0.3)
+            XCTAssertTrue(SupabaseAPI.shared.isLoggedIn, "status \(status)")
+            XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1")
+            StubNetwork.stop()
+        }
+    }
+
+    func testRejectionForALoggedOutSessionIsNotAnnounced() async {
+        StubNetwork.start { rq in
+            if (rq.url?.path ?? "").hasPrefix("/auth/v1/token") {
+                Thread.sleep(forTimeInterval: 0.3)
+                return (400, #"{"error":"invalid_grant"}"#)
+            }
+            return (200, "[]")
+        }
+        let quiet = expectRejectionNotification(inverted: true)
+        let refresh = Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
+        await waitForRefreshToStart()
+        SupabaseAPI.shared.clearSession()
+        await refresh.value
+        await fulfillment(of: [quiet], timeout: 0.3)
+    }
+
+    func testAuthModelSignsOutWhenTheRefreshTokenIsRefused() async {
+        StubNetwork.start { _ in (400, #"{"error":"invalid_grant"}"#) }
+        let auth = AuthModel()
+        XCTAssertTrue(auth.isLoggedIn)
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        for _ in 0..<100 where auth.isLoggedIn { try? await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertFalse(auth.isLoggedIn, "sign-in is shown")
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+    }
+
+    func testAuthModelStaysSignedInWhenOffline() async {
+        StubNetwork.start { _ in (503, "") }
+        let auth = AuthModel()
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(auth.isLoggedIn)
+        XCTAssertTrue(SupabaseAPI.shared.isLoggedIn)
+    }
+}

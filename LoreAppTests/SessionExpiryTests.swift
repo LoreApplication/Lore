@@ -245,6 +245,8 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         let nights = StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }
         XCTAssertEqual(nights.count, 1, "no failed first try")
         XCTAssertEqual(nights.first?.auth, "Bearer \(fresh)")
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
+                       "exactly one refresh")
     }
 
     func testFailedRefreshStillGetsTheNormalErrorPath() async {
@@ -256,5 +258,9 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         do { _ = try await SupabaseAPI.shared.fetchMyNights(); XCTFail("should throw") }
         catch { /* sign-in is the caller's job; no crash, no loop */ }
         XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", "stored session untouched")
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
+                       "one refresh try, no loop")
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1,
+                       "the request is not retried when the refresh failed")
     }
 }

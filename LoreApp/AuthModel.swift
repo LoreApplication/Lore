@@ -22,9 +22,27 @@ final class AuthModel: ObservableObject {
     /// partway). LoginView shows it on the sign-up form, once.
     @Published var signUpNotice: String? = nil
 
+    private var rejectedSessionObserver: NSObjectProtocol?
+
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+        // A refresh the server refused (not an offline one) ends the session cleanly.
+        rejectedSessionObserver = NotificationCenter.default.addObserver(
+            forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.signOutAfterRejectedSession() }
+        }
+    }
+
+    deinit {
+        if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The refresh token was refused: sign out as log out does, so LoreApp shows sign-in.
+    @MainActor
+    func signOutAfterRejectedSession() {
+        guard isLoggedIn else { return }
+        logOut()
     }
 
     @MainActor

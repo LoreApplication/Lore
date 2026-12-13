@@ -319,7 +319,8 @@ Nothing else essential is missing. Logging, ranking, sharing, the feed, comments
 
 **Night page** (own or shared; opens from feed, You, push)
 - Header and people.
-- **Group verdict**: each person's rank; "Add yours" if you were there.
+- **Group verdict**: each person's rank; "Add yours" if you were there. Their ranks show once you add yours.
+- Overlapping nights link by default, with one-tap Leave (**decide with Ben**).
 - Route, photos from everyone, comments.
 - Share card.
 - ⋯ Edit (same form as Log), Re-rank, Delete.
@@ -333,8 +334,27 @@ Nothing else essential is missing. Logging, ranking, sharing, the feed, comments
 
 **Friend profile:** header, Follow, nights together, their nights.
 
+**Invites:** one link per night. It opens the night on the web without the app, and joining puts the night on their profile. This replaces the per-person texting step, the QR code, "ask a friend" and the phone form.
+
+**Streak (decide with Ben):** keep one weekly streak, shown only on the reveal, or none.
+
 **Settings:** Edit profile · Private account + Follow requests · Blocked · Notifications · Appearance · Help · Log out · Delete account.
 
 **Notifications (at most):** tagged you · verdict is in · friends went out (daily digest) · "Out last night?" (one per night).
 
 **Permissions:** notifications after the first follow; location after the first logged night (one explainer, one ask); contacts only from Find Friends or "who was there".
+
+
+---
+
+## 6. Checked against apps that work (added Dec 12, evening)
+
+| App | What it does | What it changes for Lore |
+|---|---|---|
+| **Strava** | Activities recorded together show as one feed post with one map and everyone listed. Overlap is detected automatically, anyone can leave the group, and a privacy setting controls it. A friend who didn't record can be added and gets the activity on their profile. | Confirms one shared night page and one card per night. **New:** link overlapping nights by default with one-tap Leave, instead of asking (decide with Ben; privacy). Added people get the night when they join (#197). |
+| **Partiful** | Guests open the invite link and RSVP without the app; seeing who's going builds hype. | **New:** one night link that opens on the web and shows who was there. It replaces the per-person texting loop, the QR code and "ask a friend" in the people-icons branch. |
+| **Beli** | A gut take (liked / fine / didn't), then "which was better?" until the place is placed, one restaurant at a time. Friends can be tagged in the rating. It sells weekly-streak restores. | Confirms ranking the night only, with people on the log screen. **Open:** one weekly streak on the reveal, or none (decide). Still skip Beli's map, leaderboards, match % and want-to-try. |
+| **Letterboxd** | "+" logs a film with date, rating and review in one sheet. The diary is the profile; year in review comes later. It has a watchlist. | Confirms the lore line as a field, not a step, and the nights list as the profile. Year in review stays a seasonal unlock. Lore still skips a watchlist: that's discovery, not your people. |
+| **BeReal** | One notification a day; you see friends' posts after you post. It goes quiet when a friend group stops posting. | Confirms at most one prompt a day. **New:** the group verdict unlocks when you add yours. Retention has to come from your people, not from the ping. |
+
+**Net change to the proposal:** no new screens. Three changes replace existing pieces: verdict-after-you-add (replaces showing Compare to anyone), overlaps link by default (replaces the add/link prompts), and the web night link (replaces 4 invite paths). Two items go to the decision session: default linking, and one streak or none.

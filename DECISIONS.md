@@ -55,3 +55,7 @@ Candidates:
 
 ## 7. Later list (post-launch)
 Crews and Best nights together, On this night, Lore drop (Live Activity), friend moment prompt, superlatives, song of the night, place picker extras (map mode, photo places, next stop).
+
+## Added after checking against Strava / Partiful / Beli / Letterboxd / BeReal (see audit/AUDIT.md §6)
+- **Overlapping nights link by default, with one-tap Leave** (as Strava groups activities), or ask first as #205 does now? Privacy: it needs a setting like Strava's.
+- **One weekly streak, shown only on the reveal** (Beli sells streak restores), or no streaks at all?

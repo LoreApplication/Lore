@@ -337,7 +337,9 @@ final class RankingEngineTests: XCTestCase {
         XCTAssertEqual(RankingEngine.recencyFactor(for: "2026-12-11", now: now, config: cfg), 0)
     }
 
-    func testAggregateForUsesHighlightWeight() {
+    /// The stop average (`stopAverage`, behind `nightScoreFromStopsWeight`) weighs a starred stop
+    /// by `highlightWeight`. Was a test of `aggregateFor`, which only the per-stop rank step used.
+    func testStopAverageUsesHighlightWeight() throws {
         var db = emptyDatabase()
         db.evenings["e"] = Evening(id: "e", title: "t", person: "p", date: "2026-12-01", stopIds: ["s1", "s2"])
         db.items["s1"] = Venue(id: "s1", name: "A", category: .dinner, eveningId: "e", bucket: .loved)
@@ -353,9 +355,10 @@ final class RankingEngineTests: XCTestCase {
         cfg.recencyWeight = 0; cfg.friendWeight = 0
         cfg.unhighlightedWeight = 1
         cfg.highlightWeight = 1
-        let even = aggregateFor("e", db, config: cfg)
+        let ev = try XCTUnwrap(db.evenings["e"])
+        let even = stopAverage(ev, scores: venueScoresFor(db, config: cfg), highlights: db.highlights, config: cfg)
         cfg.highlightWeight = 3
-        let heavy = aggregateFor("e", db, config: cfg)
+        let heavy = stopAverage(ev, scores: venueScoresFor(db, config: cfg), highlights: db.highlights, config: cfg)
         XCTAssertNotEqual(even, heavy)
         XCTAssertGreaterThan(heavy, even)
     }

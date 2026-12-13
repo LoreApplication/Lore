@@ -47,46 +47,24 @@ public func stopSummaryLines(stopIds: [String], items: [String: Venue],
     }
 }
 
-/// Words on the re-rank sheet (`RerankView`).
-/// `firstRank`: the item has no bucket yet, so it's being ranked, not re-ranked.
-/// `mustRank`: the sheet Edit Night opens after Save for a stop it just added. It has no close
-/// button; the stop gets ranked, or the sheet's "Remove this stop" drops it.
-/// `position` is the item's place now ("#3 of 12 in Dinner"); nil when it has none.
+/// Words on the re-rank sheet (`RerankView`). Only nights are ranked: a stop's star is its
+/// only signal, so there is no stop wording.
+/// `firstRank`: the night has no bucket yet, so it's being ranked, not re-ranked.
+/// `position` is the night's place now ("#3 of 12"); nil when it has none.
 public struct RerankCopy: Equatable {
     public let title: String
     public let subtitle: String
     public let hint: String
-    /// Tag on the item's card in the comparisons.
+    /// Tag on the night's card in the comparisons.
     public let newTag: String
 
-    public init(isNight: Bool, firstRank: Bool, mustRank: Bool, position: String?, nightTitle: String) {
-        let what = isNight ? "night" : "stop"
-        title = firstRank ? "Rank this \(what)" : "Re-rank this \(what)"
-
-        let place = position.map { "Now \($0)" } ?? (firstRank ? "Not ranked yet" : nil)
-        let from = isNight || nightTitle.isEmpty ? nil : "from \(nightTitle)"
-        let parts = [place, from].compactMap { $0 }
-        subtitle = parts.isEmpty ? "Rank this \(what) again" : parts.joined(separator: " · ")
-
+    public init(firstRank: Bool, position: String?) {
+        title = firstRank ? "Rank this night" : "Re-rank this night"
+        subtitle = position.map { "Now \($0)" } ?? (firstRank ? "Not ranked yet" : "Rank this night again")
         let pick = "Pick a bucket, then compare it with the others in it."
-        if mustRank {
-            hint = "\(pick) If you didn't mean to add this stop, remove it below."
-        } else if firstRank {
-            hint = pick
-        } else {
-            hint = "\(pick) Close to keep it where it is."
-        }
-
+        hint = firstRank ? pick : "\(pick) Close to keep it where it is."
         newTag = firstRank ? "new" : "re-rank"
     }
-}
-
-/// Weighted average of a night's stop scores. Starred stops count `highlightWeight`,
-/// others `unhighlightedWeight`.
-public func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: RankingConfig = .standard) -> Double {
-    guard let ev = work.evenings[eveningId] else { return 0 }
-    let scores = venueScoresFor(work, config: config)
-    return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
 }
 
 // MARK: - Reveal: rank and climb

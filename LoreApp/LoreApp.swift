@@ -151,6 +151,14 @@ struct LoreApp: App {
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
+/// - `rank-night`: the rank step for the made-up 3-stop night, on its only question set: the
+///   night's gut take (Loved it / Fine / Not great). Stops aren't ranked.
+/// - `rank-compare`: the same after "Loved it": "Which was better?" against a made-up night,
+///   with Undo / Skip / Too tough.
+/// - `reveal`: the reveal that follows the night ranking (#N, the night it moved past, Share the
+///   card / Done).
+///
+/// The rank and reveal screens rank against made-up nights held in memory: nothing is saved.
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -304,6 +312,12 @@ struct ScreenshotHarness: View {
                 CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
             case "feed-cards":
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
+            case "rank-night", "rank-compare":
+                ShotRankStep(compare: screen == "rank-compare", model: model)
+                    .padding(AddFlowView.edgePadding)
+            case "reveal":
+                RevealStepView(result: Self.demoReveal, onDone: {})
+                    .padding(AddFlowView.edgePadding)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -419,6 +433,37 @@ struct ScreenshotHarness: View {
                             area: "West Village", price: 2, timeMinutes: 22 * 60 + 30)
         flow.stops = [tacos, walk, bar]
         return flow
+    }()
+
+    /// Five made-up nights already ranked (3 Loved, 2 Fine), for the rank and reveal screens.
+    static let demoLibrary: AppDatabase = {
+        var db = emptyDatabase()
+        let nights: [(String, String, Bucket)] = [
+            ("Rooftop Fridays", "2026-11-21", .loved), ("Karaoke on 2nd Ave", "2026-11-14", .loved),
+            ("Birthday at Lucia's", "2026-10-30", .loved), ("Bowling, then dumplings", "2026-10-17", .fine),
+            ("Quiet one at the wine bar", "2026-10-03", .fine),
+        ]
+        for (i, n) in nights.enumerated() {
+            let id = "0de00000-0000-4000-8000-0000000001\(i)0"
+            db.evenings[id] = Evening(id: id, title: n.0, person: "", date: n.1, stopIds: [])
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = n.2
+        }
+        return db
+    }()
+
+    /// The reveal for the made-up night ranked Loved and placed after the first Loved night.
+    static let demoReveal: RevealResult = {
+        let s = RankSession(flow: demoNight, db: demoLibrary)
+        s.beginSearch(.loved)
+        var answers = 0
+        while !s.finished && answers < 10 {
+            // Better than every night but "Rooftop Fridays", so it lands at #2.
+            s.answerCompare(newIsBetter: s.compareCards()?.oppCard.title != "Rooftop Fridays")
+            answers += 1
+        }
+        return s.result ?? RevealResult(nightScore: 0, position: 1, total: 1, stops: [], person: "",
+                                        title: demoNight.title, bucket: .loved, showNightScore: false)
     }()
 
     private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
@@ -591,6 +636,21 @@ struct OverlapShotScreen: View {
             }
             .padding(18)
         }
+    }
+}
+
+/// The add flow's rank step for the made-up night, ranked against `demoLibrary` in memory.
+/// `compare` answers "Loved it" first, so the screen shows the first "Which was better?".
+private struct ShotRankStep: View {
+    let compare: Bool
+    @ObservedObject var model: AppModel
+    @State private var flow = ScreenshotHarness.demoNight
+    @StateObject private var session = RankSession(flow: ScreenshotHarness.demoNight,
+                                                   db: ScreenshotHarness.demoLibrary)
+
+    var body: some View {
+        RankStepView(flow: $flow, session: session, model: model)
+            .onAppear { if compare && session.mode == "eveningTriage" { session.beginSearch(.loved) } }
     }
 }
 

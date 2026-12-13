@@ -14,11 +14,10 @@ final class RevealScoreUnlockTests: XCTestCase {
         return flow
     }
 
-    /// Ranks the one stop and then the night, each into a bucket with nothing else in it,
-    /// so no comparison is asked and the session finishes.
+    /// Ranks the night into a bucket with nothing else in it, so no comparison is asked and the
+    /// session finishes. The stop isn't ranked.
     private func rankStraightThrough(_ s: RankSession, night bucket: Bucket) {
-        s.beginSearch(.loved)      // the stop
-        s.beginSearch(bucket)      // the night
+        s.beginSearch(bucket)
     }
 
     func testFirstNightEverShowsTheUnlockCardAtOneOfN() throws {

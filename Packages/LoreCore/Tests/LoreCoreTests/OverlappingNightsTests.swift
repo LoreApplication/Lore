@@ -407,11 +407,12 @@ final class OverlappingNightsTests: XCTestCase {
     // MARK: The moment
 
     func testTheMomentIsTheFirstStopYouSharedWithSomeoneWhoLoggedIt() {
-        XCTAssertEqual(diverging.display(for: me).moment?.text, "You, Sam and Ben were all at Bar Pisellino")
+        XCTAssertEqual(diverging.display(for: me).moment?.text, "You and Sam were both at Bar Pisellino",
+                       "always a pair: the first friend who logged it")
         var night = diverging
-        night.people[2].hasOwnNight = false
-        XCTAssertEqual(night.display(for: me).moment?.text, "You and Sam were both at Bar Pisellino",
-                       "Ben was only tagged: nothing of his linked")
+        night.people[1].hasOwnNight = false
+        XCTAssertEqual(night.display(for: me).moment?.text, "You and Ben were both at Bar Pisellino",
+                       "Sam was only tagged: nothing of his linked")
         let alone = OverlapNight(nightId: "x", title: "", date: "2026-12-11", ownerId: me,
                                  people: [person(me, "Riley"), person(maya, "Maya", own: false)],
                                  stops: [stop("a", "A", 60, [me, maya])])
@@ -419,7 +420,7 @@ final class OverlappingNightsTests: XCTestCase {
     }
 
     func testMomentText() {
-        let moment = OverlapMoment(me: person(me, "Riley"), friends: [person(sam, "Sam Kim")], place: "Le Bain")
+        let moment = OverlapMoment(me: person(me, "Riley"), friend: person(sam, "Sam Kim"), place: "Le Bain")
         XCTAssertEqual(moment.text, "You and Sam were both at Le Bain")
     }
 

@@ -447,35 +447,32 @@ public struct SharedRankRow: Identifiable, Equatable {
 // MARK: - The moment two nights link
 
 /// "You and Sam were both at Le Bain": shown once, when your night links with a friend's (after
-/// `link_my_night`, or after adding their stops).
+/// `link_my_night`, or after adding their stops). Always a pair: you and one friend.
 public struct OverlapMoment: Equatable {
     public let me: OverlapPerson
-    /// One or more friends who logged the same stop (their own night, or yours they added from).
-    public let friends: [OverlapPerson]
+    /// The friend who logged the same stop (their own night, or the one you added from).
+    public let friend: OverlapPerson
     public let place: String
 
-    public init(me: OverlapPerson, friends: [OverlapPerson], place: String) {
+    public init(me: OverlapPerson, friend: OverlapPerson, place: String) {
         self.me = me
-        self.friends = friends
+        self.friend = friend
         self.place = place
     }
 
-    /// "You and Sam were both at Le Bain", "You, Sam and Ben were all at Bar Pisellino".
-    public var text: String {
-        let names = friends.map(\.firstName)
-        if names.count <= 1 { return "You and \(names.first ?? "a friend") were both at \(place)" }
-        return "\(sharedNightNameList(["You"] + names)) were all at \(place)"
-    }
+    /// "You and Sam were both at Le Bain".
+    public var text: String { "You and \(friend.firstName) were both at \(place)" }
 }
 
 public extension SharedNightDisplay {
-    /// The first stop you shared with friends who logged it too (someone only tagged doesn't
-    /// count: nothing linked). Nil when there is none.
+    /// The first stop you shared with a friend who logged it too (someone only tagged doesn't
+    /// count: nothing linked), and the first such friend. Nil when there is none.
     var moment: OverlapMoment? {
         guard let me = people.first(where: \.isMe) else { return nil }
         for stop in stops where isMine(stop) {
-            let friends = people(at: stop).filter { !$0.isMe && $0.hasOwnNight }
-            if !friends.isEmpty { return OverlapMoment(me: me, friends: friends, place: stop.name) }
+            if let friend = people(at: stop).first(where: { !$0.isMe && $0.hasOwnNight }) {
+                return OverlapMoment(me: me, friend: friend, place: stop.name)
+            }
         }
         return nil
     }

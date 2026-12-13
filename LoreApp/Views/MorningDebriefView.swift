@@ -9,7 +9,7 @@ struct MorningDebriefView: View {
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
     var onStartNight: () -> Void
-    /// Overlapping nights (flag off): "Sam logged Pacha at 11:40 PM. You too?" under last night.
+    /// Overlapping nights (flag off): "Sam logged Bar Pisellino. You too? [Add]" under last night.
     @StateObject private var suggestions = MorningSuggestionsModel()
 
     private var recentNight: Evening? {
@@ -141,7 +141,7 @@ struct MorningDebriefView: View {
         }
         .padding(18).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
         if OverlapUI.showsMorningSuggestions() {
-            MorningSuggestionList(model: suggestions)
+            MorningSuggestionList(model: suggestions, meName: auth.currentUsername)
                 .padding(.top, Theme.spaceLG)
                 .task {
                     await suggestions.load(myNightId: night.id,

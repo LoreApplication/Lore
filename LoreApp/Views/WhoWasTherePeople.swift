@@ -449,7 +449,8 @@ struct BatchInviteView: View {
     }
 
     private func row(_ i: Int, _ person: PendingPerson) -> some View {
-        HStack(spacing: Theme.spaceSM) {
+        // Room for the badge, which sits a little past the circle's edge (CI who-invite-batch-xl).
+        HStack(spacing: Theme.spaceMD) {
             PersonCircle(icon: WhoIcon(pending: person.name,
                                        invited: Self.showsInvited(person, result: status(i))),
                          size: WhoIconMetrics.circleSize(scaled: scaledCircle))

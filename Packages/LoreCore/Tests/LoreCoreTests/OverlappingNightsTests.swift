@@ -75,7 +75,8 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertFalse(groups.remove("sam", from: .first), "still in the new group")
         XCTAssertTrue(groups.remove("ben", from: .first), "in no group now: off the night")
         XCTAssertTrue(groups.remove("sam", from: .second))
-        XCTAssertTrue(NightGroups().remove("x", from: .first) , "no split: off the night")
+        var oneGroup = NightGroups()
+        XCTAssertTrue(oneGroup.remove("x", from: .first), "no split: off the night")
     }
 
     func testUndoIsOneGroupAgainWithEveryoneStillOnTheNight() {

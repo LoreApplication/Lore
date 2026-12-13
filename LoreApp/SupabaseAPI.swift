@@ -1089,16 +1089,21 @@ final class SupabaseAPI {
         // fail first. If the renewal fails, the request goes out as it was and the 401 path below
         // still gets its one refresh and retry.
         var rq = rq
+        var renewalFailed = false
         if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
-           Self.isExpiringSoon(old), await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
-            rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+           Self.isExpiringSoon(old) {
+            if await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
+                rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+            } else {
+                renewalFailed = true   // already tried just now: the 401 path must not try again
+            }
         }
         let first = try await sendOnce(rq, upload: upload, label: label)
         // An access token lasts about an hour. When the server says it has expired, swap the
         // refresh token for a new session and try once more with the new token. Only requests
         // sent with the user's own token are retried, so the refresh call itself (sent with the
         // anon key) can never loop.
-        guard let sentToken = accessToken,
+        guard !renewalFailed, let sentToken = accessToken,
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
         guard await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }

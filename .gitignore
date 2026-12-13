@@ -31,3 +31,6 @@ GoogleService-Info.plist
 *.mobileprovision
 .env
 .lore-test-login.txt
+
+# Screenshots written by ScreenSnapshotTests (uploaded by CI as the "Screens" artifact)
+Screens/

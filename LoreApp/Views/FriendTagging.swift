@@ -96,6 +96,8 @@ struct FriendPicker: View {
     let title: String
     @Binding var selection: [SBFriend]
     var single = false
+    /// Preview only (#134 screenshots): shown instead of loading who you follow.
+    var previewFriends: [SBFriend]? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var friends: [SBFriend] = []
@@ -152,6 +154,11 @@ struct FriendPicker: View {
     }
 
     private func load() async {
+        if let previewFriends {
+            friends = previewFriends
+            loading = false
+            return
+        }
         loading = true
         do {
             friends = try await SupabaseAPI.shared.fetchTaggableFriends()

@@ -31,7 +31,18 @@ final class LeaderboardModel: ObservableObject {
         Leaderboard.standings(people: people, tallies: tallies, metric: metric)
     }
 
+    /// Preview only (#134 screenshots): a loaded board that never asks the server.
+    private var fixed = false
+    func fillForPreview(people: [LeaderboardPerson], tallies: [String: LeaderboardTally]) {
+        fixed = true
+        self.people = people
+        self.tallies = tallies
+        hasLoaded = true
+        failed = false
+    }
+
     func load() async {
+        guard !fixed else { return }
         loadCount += 1
         let call = loadCount
         let api = SupabaseAPI.shared

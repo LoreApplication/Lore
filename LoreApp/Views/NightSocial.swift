@@ -131,6 +131,8 @@ struct CommentByline: View {
 struct NightCommentsView: View {
     @Binding var post: FeedPost
     @Binding var isPresented: Bool
+    /// Preview only (#165 screenshots): shown instead of loading from the server.
+    var preview: [SBNightComment]? = nil
 
     @State private var comments: [SBNightComment] = []
     @State private var loading = true
@@ -381,6 +383,12 @@ struct NightCommentsView: View {
 
     @MainActor
     private func load() async {
+        if let preview {
+            comments = preview
+            loading = false
+            loadFailed = false
+            return
+        }
         loading = true
         loadFailed = false
         do {

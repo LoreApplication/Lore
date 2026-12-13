@@ -51,6 +51,17 @@ struct FindFriendsView: View {
     /// Row id for the invite that isn't tied to a contact.
     private static let anyoneRow = "anyone"
 
+    init(syncContactsOnAppear: Bool = false) {
+        self.syncContactsOnAppear = syncContactsOnAppear
+    }
+
+    /// For the UI preview's screenshots only: opens with `previewQuery` typed and `previewResults`
+    /// as the search returned them. The app always opens with an empty box.
+    init(previewQuery: String, previewResults: [SBProfile]) {
+        _query = State(initialValue: previewQuery)
+        _results = State(initialValue: previewResults)
+    }
+
     var body: some View {
         ScrollView {
             // Lazy, because the invite list can run to a whole address book.

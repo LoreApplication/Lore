@@ -10,6 +10,9 @@ struct SpotDetailView: View {
     @Binding var isPresented: Bool
 
     @State private var recapId: String? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The category icon's circle grows with the text beside it.
+    @ScaledMetric(relativeTo: .title2) private var iconCircle: CGFloat = 40
 
     /// All venue instances that share this place's name (one per night visited).
     private var visits: [Venue] {
@@ -58,23 +61,30 @@ struct SpotDetailView: View {
 
     // MARK: Header
 
+    /// At accessibility sizes the category icon (which grows with the text) sits above the name,
+    /// so the name has the whole width. Beside it, "Bar Pisellino" wrapped a word per line.
+    static func iconAboveName(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+        let nameRow = Self.iconAboveName(at: typeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 8) {
+            nameRow {
                 Image(systemName: spot.category.icon)
-                    .font(.system(size: 16))
+                    .scaledFont(size: 16)
                     .foregroundColor(Theme.accent)
-                    .frame(width: 40, height: 40)
+                    .frame(width: iconCircle, height: iconCircle)
                     .background(Theme.accentWash)
                     .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(spot.name)
-                        .font(.system(size: 24, weight: .bold, design: .serif))
+                        .scaledFont(size: 24, weight: .bold, design: .serif)
                         .foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(spot.category.label + (spot.subtype != nil ? " · \(spot.subtype!)" : ""))
-                        .font(.system(size: 12.5))
+                        .scaledFont(size: 12.5)
                         .foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if spot.area != nil || spot.price != nil {
@@ -85,7 +95,7 @@ struct SpotDetailView: View {
                     Image(systemName: "mappin.and.ellipse")
                     Text("Open in Maps")
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .scaledFont(size: 13, weight: .semibold)
                 .foregroundColor(Theme.accent)
             }
             .padding(.top, 2)
@@ -94,8 +104,14 @@ struct SpotDetailView: View {
 
     // MARK: Stats
 
+    /// Three tiles side by side, or one under the other at accessibility sizes, where a
+    /// third of the width can't hold "average" at that size.
+    static func statsStack(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     private var stats: some View {
-        HStack(spacing: 10) {
+        let layout = Self.statsStack(at: typeSize)
+            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             ForEach(Self.statTiles(visits: visits.count, best: bestScore, average: avgScore,
                                    scoresVisible: model.stopScoresVisible), id: \.label) { tile in
                 statTile(value: tile.value, label: tile.label)
@@ -127,8 +143,10 @@ struct SpotDetailView: View {
 
     private func statTile(value: String, label: String) -> some View {
         VStack(spacing: 3) {
-            Text(value).font(.system(size: 22, weight: .bold, design: .serif)).foregroundColor(Theme.accent)
-            Text(label).font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+            Text(value).scaledFont(size: 22, weight: .bold, design: .serif).foregroundColor(Theme.accent)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).scaledFont(size: 11).foregroundColor(Theme.textSecondary)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
@@ -148,15 +166,16 @@ struct SpotDetailView: View {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(ev.title)
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundColor(Theme.text).lineLimit(1)
+                                    .scaledFont(size: 14.5, weight: .semibold)
+                                    .foregroundColor(Theme.text).lineLimit(Self.rowLineLimit(at: typeSize))
                                 Text(revealSubtitle(dateLabel: formatDateLabel(ev.date), person: ev.person))
-                                    .font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
+                                    .scaledFont(size: 12).foregroundColor(Theme.textSecondary)
+                                    .lineLimit(Self.rowLineLimit(at: typeSize))
                             }
                             Spacer(minLength: 0)
                             ScorePill(Self.visitPill(v, model: model), small: true)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                                .scaledFont(size: 11).foregroundColor(Theme.textSecondary)
                         }
                         .padding(12)
                         .background(Theme.surface)
@@ -168,6 +187,10 @@ struct SpotDetailView: View {
             }
         }
     }
+
+    /// A night row's title and date stay on one line up to the largest standard size; at the
+    /// accessibility sizes one line holds a word or two, so they wrap instead of cutting off.
+    static func rowLineLimit(at size: DynamicTypeSize) -> Int? { size.isAccessibilitySize ? nil : 1 }
 }
 
 private struct IdStr: Identifiable { let value: String; var id: String { value } }

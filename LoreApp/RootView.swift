@@ -392,9 +392,9 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         justAdded = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
-            nightsAwaitingInsert.insert(addedId)
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
+            nightsAwaitingInsert.insert(addedId)
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
             let server = editNightServer

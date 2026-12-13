@@ -687,7 +687,7 @@ struct ShareCardEditor: View {
 }
 
 /// Carries an image into and out of a detached task. UIImage is immutable once made.
-private struct SendableImage: @unchecked Sendable {
+struct SendableImage: @unchecked Sendable {
     let image: UIImage?
 }
 

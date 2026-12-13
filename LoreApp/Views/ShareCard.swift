@@ -759,6 +759,8 @@ struct ShareCardHeader: View {
     let dayLine: String
     let title: String
     let withLine: String?
+    /// False leaves "Lore" off the top: the card on a profile, where the app is already Lore.
+    var showsWordmark: Bool = true
 
     /// The title's type size in mockup pixels, and how far it may shrink.
     static let titleSize: CGFloat = 100
@@ -771,15 +773,17 @@ struct ShareCardHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The wordmark: "Lore" in the display serif, no heart.
-            Text("Lore")
-                .font(.system(size: px(68), weight: .semibold, design: .serif))
-                .foregroundColor(CardInk.cream)
-                .fixedSize()
+            if showsWordmark {
+                Text("Lore")
+                    .font(.system(size: px(68), weight: .semibold, design: .serif))
+                    .foregroundColor(CardInk.cream)
+                    .fixedSize()
+            }
             Text(dayLine)
                 .font(.system(size: px(28), weight: .medium))
                 .foregroundColor(CardInk.creamMuted)
                 .lineLimit(1)
-                .padding(.top, px(9))
+                .padding(.top, showsWordmark ? px(9) : 0)
                 .fixedSize(horizontal: false, vertical: true)
             Text(title)
                 .font(Self.titleFont(Self.titleSize))
@@ -842,6 +846,9 @@ struct ShareCardView: View {
     /// The main photo's background from `NightBackdrop.make`, made once per main photo by the
     /// caller. nil leaves the plain night colour behind the photos.
     var backdrop: UIImage? = nil
+    /// False leaves off the "Lore" wordmark: the card on a profile, where the app is already
+    /// Lore. The exported card always has it.
+    var showsWordmark: Bool = true
 
     /// The most photos a card holds.
     static let maxPhotos = CardLayout.maxPhotos
@@ -1039,7 +1046,8 @@ struct ShareCardView: View {
     static let headerFrame = CGRect(x: 70, y: 186, width: 680, height: 440)
 
     private var header: some View {
-        ShareCardHeader(dayLine: data.dayLine, title: data.title, withLine: withLine(data.person))
+        ShareCardHeader(dayLine: data.dayLine, title: data.title, withLine: withLine(data.person),
+                        showsWordmark: showsWordmark)
             .frame(width: px(Self.headerFrame.width), height: px(Self.headerFrame.height), alignment: .topLeading)
             .offset(x: px(Self.headerFrame.minX), y: px(Self.headerFrame.minY))
     }

@@ -7,16 +7,18 @@ import LoreCore
 // with `-LoreShotScreen <name>` like the rest of `ScreenshotHarness`. Made-up people and places,
 // drawn placeholder photos (written to a temporary folder), and no network calls.
 //
-// - `profile-own-top`: Riley Park's Profile: header (two follow requests: the gear's dot),
-//   stats strip, #1 hero, badges, Nights.
+// - `profile-own-top`: Riley Park's Profile (round 3): "lore." and the gear (two follow
+//   requests: its dot), avatar, name, "24 nights · N people · 5 badges", Your #1 night as its
+//   card, Your people, Your nights.
 // - `profile-own-top-dark`: the same in dark mode.
 // - `profile-own-cover`: `profile-own-top` with the #1 night's cover set to its second photo
 //   (Los Tacos), so the hero shows that photo, not the first one added.
-// - `profile-own-scrolled`: scrolled down Nights to #5, the tab bar pinned under the header.
+// - `profile-own-scrolled`: scrolled down Your nights to #5 (Your people above it).
 // - `profile-own-spots`: the Spots tab.
 // - `profile-own-stats`: the Stats tab.
 // - `profile-empty-own`: Dana Kim, a new account: the empty #1 frame and Get started.
-// - `profile-friend`: Sam Okafor's profile: Together card, their #1, Nights with a tagged night.
+// - `profile-friend`: Sam Okafor's profile: Following, Sam's #1 night as its card.
+// - `profile-friend-scrolled`: the same, scrolled to "You & Sam" and Sam's nights.
 // - `profile-friend-private`: Jordan Reyes-Castillo, private and not followed.
 // - `profile-empty-friend`: Lee Tran, followed, with no nights yet.
 // - `profile-avatar-viewer`: Riley's avatar tapped: their photo full screen, with Change photo
@@ -25,9 +27,12 @@ import LoreCore
 //   to look at only.
 
 enum ProfileShots {
-    static let screens = ["profile-own-top", "profile-own-top-dark", "profile-own-cover", "profile-own-scrolled", "profile-own-spots",
-                          "profile-own-stats", "profile-empty-own", "profile-friend", "profile-friend-private",
-                          "profile-empty-friend", "profile-avatar-viewer", "profile-avatar-viewer-friend"]
+    // Spots and Stats are hidden on the simplified Profile (`ProfileFlags.showsTabs`), so
+    // `profile-own-spots` and `profile-own-stats` are left out while it's off.
+    static let screens: [String] = ["profile-own-top", "profile-own-top-dark", "profile-own-cover", "profile-own-scrolled"]
+        + (ProfileFlags.showsTabs ? ["profile-own-spots", "profile-own-stats"] : [])
+        + ["profile-empty-own", "profile-friend", "profile-friend-scrolled", "profile-friend-private",
+           "profile-empty-friend", "profile-avatar-viewer", "profile-avatar-viewer-friend"]
 
     static let rileyId = "0de00000-0000-4000-8000-0000000000c1"
     static let samId = "0de00000-0000-4000-8000-0000000000c2"
@@ -338,6 +343,27 @@ struct CoverPagerShot: View {
     }
 }
 
+/// The `feed-cards` screen: the app header, then the round 3 feed cards, as the feed lays them
+/// out. Nothing loads; likes and comments aren't sent anywhere.
+struct FeedCardsShot: View {
+    @State var posts: [FeedPost]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HeaderView(tab: .feed)
+            ScrollView {
+                LazyVStack(spacing: Theme.spaceXXL) {
+                    ForEach($posts) { $post in
+                        FeedPostCard(post: $post, showScore: true)
+                    }
+                }
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+            }
+            TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
+        }
+    }
+}
+
 /// One profile screenshot screen. `ScreenshotHarness` opens it for any `profile-` name.
 struct ProfileShotScreen: View {
     let name: String
@@ -369,6 +395,7 @@ struct ProfileShotScreen: View {
         .sheet(isPresented: $showFriend) {
             NavigationStack {
                 FriendProfileView(ref: friendRef, fixture: friendFixture)
+                    .environment(\.nightScoresVisible, model.nightScoresVisible)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button("Done") { showFriend = false }.foregroundColor(Theme.accent)
@@ -400,6 +427,8 @@ struct ProfileShotScreen: View {
                 post(ScreenshotHarness.tapOwnAvatarNotification, after: 0.8)
             case "profile-avatar-viewer-friend":
                 post(ScreenshotHarness.tapFriendAvatarNotification, after: 1.5)
+            case "profile-friend-scrolled":
+                post(ScreenshotHarness.scrollFriendProfileNotification, after: 1.5)
             default: break
             }
         }

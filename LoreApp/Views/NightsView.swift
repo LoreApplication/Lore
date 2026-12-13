@@ -14,6 +14,10 @@ struct NightsView: View {
     var social: [String: NightSocialCounts] = [:]
     /// False on screenshot screens, whose made-up dates would bring up last week's recap.
     var showsWeekRecap: Bool = true
+    /// The simplified Profile (round 3): "Your nights" with "Best first ▾", then one row per
+    /// night (rank, cover, title, one meta line, score). Share, Edit and Re-rank are on a long
+    /// press; a tap opens the night.
+    var simple: Bool = false
     @State private var editingId: String? = nil
     @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
@@ -69,12 +73,19 @@ struct NightsView: View {
                     WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: $showWeekRecap)
                 }
             }
-            if let meta = profileListMeta(nightCount: rows.count) {
+            if simple {
+                SimpleSectionHeading(title: "Your nights", count: rows.count) {
+                    NightsSortMenu(order: $order, onSearch: { showSearch = true })
+                }
+            } else if let meta = profileListMeta(nightCount: rows.count) {
                 NightsListMeta(text: meta, order: $order, onSearch: { showSearch = true })
             }
             if !showScores && !rows.isEmpty {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
             }
+            if simple {
+                simpleRows(showScores: showScores, scores: scores)
+            } else {
             ForEach(listed) { item in
                 let ev = item.ev
                 let counts = social[ev.id.lowercased()]
@@ -95,8 +106,10 @@ struct NightsView: View {
                     .id(ProfileScrollID.night(ev.id))
                 StopPhotoRetryBanner(nightId: ev.id)
             }
+            }
         }
-        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .padding(.horizontal, simple ? Theme.pageEdge : Theme.spaceLG)
+        .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
         .task(id: serverNightIds) {
             guard !serverNightIds.isEmpty else { return }
             tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
@@ -150,6 +163,35 @@ struct NightsView: View {
     }
 
     @State private var shareNightId: String? = nil
+
+    /// The simplified list's rows, with Share, Edit and Re-rank on a long press.
+    @ViewBuilder
+    private func simpleRows(showScores: Bool, scores: [String: Double]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(listed) { item in
+                let ev = item.ev
+                SimpleNightRow(rank: item.rank, coverURL: photosByNight[ev.id]?.first, title: ev.title,
+                               meta: nightRowMeta(person: ev.person, date: ev.date),
+                               score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
+                                                     bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
+                               fresh: model.justAdded == ev.id)
+                    .onTapGesture { recapId = ev.id }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens the night's recap")
+                    .contextMenu {
+                        Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
+                        if model.rerankEnabled {
+                            Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
+                        }
+                    }
+                    .accessibilityAction(named: "Share") { prepareShare(ev) }
+                    .accessibilityAction(named: "Edit night") { editingId = ev.id }
+                    .id(ProfileScrollID.night(ev.id))
+                StopPhotoRetryBanner(nightId: ev.id)
+            }
+        }
+    }
 
     private func prepareShare(_ ev: Evening) {
         preparingShare = true

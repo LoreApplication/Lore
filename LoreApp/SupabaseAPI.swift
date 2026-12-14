@@ -4734,6 +4734,8 @@ extension SupabaseAPI {
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
     }
+}
+
 // MARK: - Explore v1 (behind `LaunchFlags.exploreTab`)
 
 /// Your people's public posted nights for the Explore map, with who posted each.

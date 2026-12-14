@@ -8,7 +8,98 @@ These are mockups only: no app code and no PR. They're for Noah's ask to make br
 
 iPhone 393×852 @3x, light and dark. The look matches #214 (round 3 profile and feed card): one 24 pt left edge, serif only for names and headlines, at most one accent action per screen. Gelasio stands in for New York and Inter stands in for SF.
 
-## Sheets
+## Update, rounds 4–6: Fire is map-first, and a 5-slot tab bar
+
+Noah on the list version of Fire (R1–R3 below): "make this wayyyy more interesting, I like the map layout". Fire is now **the map**. Search lives on Fire as a floating bar, and the tab bar has 5 slots so the + is centered.
+
+### New sheets
+
+| Sheet | Frames, left to right |
+|---|---|
+| `sheet-fire-map.png` | Peek (dark, the hero) · a friend's route tapped · a crowd route tapped (no names) · zoomed into Williamsburg (venue pins, your own scores) · search typed on the map · peek (light) · route (light) |
+| `sheet-fire-map-states.png` | Sheet positions: peek · half · full. Time control: Tonight · This weekend · This month (the heat moves). Then half (light). |
+| `sheet-fire-map-cold-start.png` | Today's data (Lore picks drawn as gold routes, your own nights as thin lines) · a Lore pick tapped · brand new user · today (light) |
+| `sheet-fire-map-rounds.png` | R3 (the list) · R4 · R5 · R6 (final) |
+| `sheet-tabbar-options.png` | **A:** Fire map, then the Search tab · **B:** Fire map with the search bar, then Activity (dark and light) |
+
+### Fire, final (R6)
+
+- **The page is a dark, moody map** of Manhattan below Midtown, the East River and North Brooklyn. It's drawn by hand: no tiles, no map style, nothing branded. Light mode exists, but dark is the hero.
+- **Heat:** hot places glow as soft pools, so a neighborhood lights up ("Williamsburg is on fire tonight"). Zooming in turns the pools into venue pins with names. Your own spots show your score, as in the profile's Map of places.
+- **Routes, not places** (the same idea as Tonight):
+  - Your people's public nights are rose lines, with the person's avatar at the first stop.
+  - Crowd routes are dotted amber lines. They are never named and never shown with a face.
+  - Tapping a route lights it up with numbered stops 1–2–3 and dims the rest. The bottom card then shows the night (title, who, score, stops) and one accent action, **Try this night**: #214's share. It's an idea, not a plan.
+- **One floating search bar** ("Search people, places, nights"). It opens the same people-first search over the map: Recent and People you may know before typing, then People / Your nights / Places. The header magnifiers from R3 are gone.
+- **Sheet:** peek / half / full.
+  - **Peek:** the time control plus one serif line ("Williamsburg is on fire tonight").
+  - **Half:** Hot right now cards, then Your people out.
+  - **Full:** the list (Hot right now ranked, Your people out, This week).
+- **Time:** **Tonight · This weekend · This month** sits in the sheet's header, not floating, and the heat animates between them.
+- **Map moments instead of trend cards:** one pulsing label ("Rooftops up this week", or "Greenpoint is new this month").
+- **One playful thing:** the weekly **♛ Hottest block** crown on the map. The "city pulse" meter was cut in R6.
+
+**Why a full-screen map with a bottom card works here when Tonight R3 rejected it:** Tonight is for *sending*. Who and Send had to stay visible, and a drag hid them. Fire is for *browsing*: there's nothing to finish, the map *is* the content, and the one action (Try this night) appears only after you tap a route.
+
+### Rounds 4–6 ("way more interesting, still simple and beautiful")
+
+**R4: map-first, everything on.**
+- Heat for the weekend, 3 friend routes, a crowd route and a Lore pick, all numbered.
+- Two pulse labels, the crown, a floating Tonight/Weekend/Month control, an "NYC pulse" meter, 3 floating map buttons (locate, list, people), and the sheet at half.
+
+*Problems:* 9 floating pieces, numbered pins everywhere so nothing reads, and three playful ideas competing (pulse, crown, trends).
+
+**R5: layers by zoom.**
+- Numbers only on a tapped route.
+- Venue pins only when zoomed.
+- The floating buttons are gone, and the sheet starts at peek.
+
+*Problems:* still 3 floating pieces (search, time control, pulse meter), and the peek line was a stat ("2 of your people are out · 3 hot routes").
+
+**R6: final.**
+- **One floating piece** (search). The time control moved into the sheet header.
+- The pulse meter is cut, and only the crown stays.
+- The peek is one serif line.
+- Your avatar sits only on your people's routes.
+- Crowd routes are dotted and never named.
+
+Floating chrome went **9 → 3 → 1**, and accent actions on the resting map went from 0 to 0 (the + aside; Try this night appears only once a route is picked).
+
+### Tab bar: two options with 5 slots and the + centered
+
+- **A. Feed · Fire · + · Search · Profile** (Noah's idea). Search is its own tab, so Fire has no floating bar (`t04`, `t05`).
+- **B. Feed · Fire · + · Activity · Profile** (Instagram's old Home · Explore · + · Activity · Profile). Search is the floating bar on Fire's map. **Activity** is a new, calm inbox (`t02`):
+  - Two groups: Today and This week.
+  - One row per event: avatar, text, and a thumbnail (or one grey pill).
+  - The events: follow requests, being added to a night, likes, comments, shared-night photos, the verdict ("Halloween is a top 3 night for all four of you"), "Rank yours?", and new followers.
+  - A small dot on the tab when there's something new.
+  - Today none of this exists in the app; these only arrive as push notifications.
+
+**Recommendation: B.**
+- Search is an action, not a destination, and Fire already carries the bar. A Search tab would be a second way into the same screen.
+- Lore has no place to see who liked, tagged or added to your nights, and B gives it one.
+- With A, the people-first search is one tap closer from the Feed. With B, you open it through Fire (one extra tap).
+
+### Data needs for the map (read-only checks only, Dec 14)
+
+| Layer | Data | Privacy rule | Computable today? |
+|---|---|---|---|
+| Heat (tonight / weekend / month) | Ben's `popular_spots` with time windows: `p_since` and `p_until`. Plus a `heat_cells(p_lat, p_lng, p_window)` aggregate: distinct people per ~500 m cell (geohash6), strength in 3 buckets | ≥ 5 different people per place or cell, ≥ 2 of them people you don't follow. Public nights on public accounts only. A night counts only once it's ≥ 3 h old (no "right now"). No homes (Tonight's rule: real POIs only; repeated overnight stops dropped). Opted-out users are left out. | **No.** Nothing reaches 5 people (8 users, 5 nights). The cold start shows the city mood instead. |
+| Crowd routes | `hot_routes(p_lat, p_lng, p_window)`: Tonight's proposed `popular_routes` aggregate (ordered 2–4 stops), from the same pg_cron job | ≥ 5 people, ≥ 2 not followed, counts bucketed 5+/10+/20+, never named, no face | **No** (not built) |
+| Your people's routes | Public nights of people you follow (`ranked_feed` and nights/stops with coordinates) | What you can already read. Private co-attendees are left out. | **Yes.** `ranked_feed` is live, and 8 of 10 stops have coordinates. |
+| Your own nights (cold start) | On the device | Only you | **Yes** |
+| Your scores on zoom | On the device (`PlacesMapView` data) | Only you | **Yes** |
+| Lore picks | A bundled JSON per city (places and 2–3 stop routes) | Editorial | **Yes**, once someone writes it |
+| Crown, pulse labels | Derived from the heat and trend aggregates | Same thresholds as Trends (≥ 20 people and ≥ 40 nights per window) | **No** |
+| Activity (option B) | A new read-only `my_activity(p_limit)` RPC over existing tables: `night_likes`, `night_comments`, `night_tags`, `follows`, `follow_requests`, plus #227's contributions and verdict | The rows you already get as push | **Yes**, the tables exist. The RPC is new. |
+
+**Code impact (adds to the estimate below):**
+- `FireView` becomes a `MapKit` map with custom overlays (heat as an `MKOverlayRenderer` or SwiftUI `Canvas`, routes as `MapPolyline`) and a 3-detent sheet (`presentationDetents`).
+- The search screen is presented from Fire's bar.
+- `AppTab` gains `activity`, with a new `ActivityView` (B) or `search` (A). `HeaderView` drops the magnifier.
+- The map style is Apple's own muted or dark `MapKit` style, recoloured. The drawing in these mockups only stands in for it.
+
+## Sheets (rounds 1–3)
 
 | Sheet | Frames, left to right |
 |---|---|
@@ -27,11 +118,11 @@ The dashed outlines and the black tips are mockup notes, not UI.
 
 ## The final flow
 
-### Tab bar
+### Tab bar (superseded by the 5-slot options above)
 
 **Feed · Fire · + · Profile.** There are four equal slots. The + stays the only accent control. Fire uses the flame glyph, outlined when the tab isn't selected and filled when it is. See open question N1 about where the + sits.
 
-### Headers
+### Headers (superseded: B moves search to Fire's floating bar)
 
 - Feed and Fire: "lore." plus **one grey magnifier**.
 - Profile: "lore." plus the gear, unchanged.
@@ -71,7 +162,7 @@ The dashed outlines and the black tips are mockup notes, not UI.
   - New: one grey line when you share a night ("You were both on Karaoke till close"), because you can already see that night.
 - The *logging* step "Who was there?" keeps tap = select. Opening profiles there would fight with tagging.
 
-### Fire: ideas, never plans
+### Fire R3, the list version (superseded by the map, R6)
 
 Fire opens on **"Hot this week"**, with the city as quiet text ("New York ▾"). The modules come in this order:
 

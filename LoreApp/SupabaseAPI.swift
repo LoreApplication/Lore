@@ -3481,7 +3481,7 @@ extension SupabaseAPI {
     /// a block either way gives zeros. An id that isn't a server account id (a sample profile)
     /// is `.empty` without a request. Throws `Err.isMissingFunction` until that migration is
     /// applied.
-    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStats {
+    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStatsRow {
         guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
         guard UUID(uuidString: id) != nil else { return .empty }
         let data = try await call("/rest/v1/rpc/together_stats", method: "POST",

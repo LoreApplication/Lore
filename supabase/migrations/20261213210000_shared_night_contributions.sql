@@ -9,7 +9,8 @@
 --
 -- NOT APPLIED. Ben's side applies it by hand, as postgres, after his OK. Nothing in the app or
 -- CI runs this file. Safe to re-run: every object is created if missing or replaced. It drops
--- no table, column or policy, and changes no existing policy, grant or function.
+-- no table, column or existing policy, and changes no existing policy, grant or function. It adds
+-- one policy on night_photos (blocks_hide_night_photo_authors, Dec 13 security fix).
 --
 -- Rules (the app's copy of them is LoreCore/SharedNightContributions.swift):
 --   * Additive only. Nobody edits what someone else added. The night's owner can remove any
@@ -20,9 +21,12 @@
 --     test compare_night uses). A missing stop and a contributed line are for tagged people;
 --     the owner already edits their own night (and writes their own line on it, nights.lore_line,
 --     claude/lore-line).
---   * Who can see: exactly who can see the night. The owner and tagged people always; followers
---     only while the night is public and the owner's account is visible to them. Contributions
---     by someone blocked with the viewer are left out for that viewer.
+--   * Who can see: exactly who can read the night (lore_private.caller_can_read_night, #201):
+--     the owner always; anyone else, tagged or a follower, only while the night is public, the
+--     owner's account is visible to them and there is no block. Being tagged alone is not
+--     enough. Contributions by someone blocked with the viewer are left out for that viewer,
+--     and so are their photos in night_photos itself (blocks_hide_night_photo_authors).
+--   * Adding needs that read check too: someone tagged who can't read the night adds nothing.
 --   * Caps: 30 photos, 10 stops and one line per person per night.
 --
 -- Why functions and no new table policies: night_photos has a RESTRICTIVE insert guard on live
@@ -56,6 +60,31 @@
 -- your own folder) and already show to whoever can see that night (lore_night_photos_select reads
 -- folder[2]). add_shared_night_photo only accepts a URL in that folder.
 --
+-- SECURITY FIXES PER BEN'S REVIEW (Dec 13). No function signature or return shape changed.
+--   1. shared_night_role still answers "may this person add?" (owner or tagged), so the owner
+--      keeps seeing every contribution. A new read check sits beside it:
+--      lore_private.caller_can_read_night (#201) for the signed-in caller, and
+--      lore_private.shared_night_can_read(night, uid), the same rule for a given user id, where
+--      auth.uid() is null (push targets, digest). shared_night_contributions returns null unless
+--      the caller can read the night, tagged or not: a tagged person on a private night, or on a
+--      private account's night they don't follow, or across a block, gets nothing (no
+--      owner_line, photos, lines or stops).
+--   2. add_shared_night_photo, set_shared_night_line, add_shared_night_stop and
+--      send_verdict_nudge require the same read check before writing. verdict_nudge_candidates
+--      (who a nudge reaches, and the nudgeable count) keeps only people who can read the night.
+--   3. push_targets_for_verdict_nudge: only for a public night the recipient can read (as
+--      push_targets_for_night / _for_tag: visibility = 'public', and a private account's night
+--      only for its followers), never across a block with the sender, never from a private
+--      sender the recipient doesn't follow; ranked_by names only people the recipient may see.
+--   4. push_targets_for_shared_night_digest: a recipient gets a night (and its title) only when
+--      shared_night_can_read(night, recipient): public, owner or a follower for a private
+--      account, no block.
+--   5. night_photos gets a restrictive SELECT policy, blocks_hide_night_photo_authors: a photo
+--      whose author is blocked either way with the reader is hidden (live
+--      blocks_hide_night_photos checks only the night's owner). Storage already hides the
+--      author's folder (lore_blocks_hide_night_photos reads folder[1]).
+--   Preconditions: lore_private.caller_can_read_night (#201) and public.friend_profiles_can_view.
+--
 -- ORDER FOR BEN
 --   1. Apply this file (any time; the app works without it and hides the shared-night pieces).
 --   2. Redeploy push-notify from this PR (it learns the verdict_nudge and night_digest kinds).
@@ -81,6 +110,12 @@ begin
   end if;
   if to_regprocedure('public.can_see_night(uuid)') is null then
     raise exception 'public.can_see_night is missing (20261208050000_rls_policies.sql)';
+  end if;
+  if to_regprocedure('lore_private.caller_can_read_night(uuid)') is null then
+    raise exception 'lore_private.caller_can_read_night is missing: apply #201 (20261212200000_engagement_core.sql) first';
+  end if;
+  if to_regprocedure('public.friend_profiles_can_view(uuid)') is null then
+    raise exception 'public.friend_profiles_can_view is missing (20261208120000_friend_profiles.sql)';
   end if;
   if not exists (select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'nights'
@@ -172,6 +207,17 @@ grant all on public.night_lines, public.night_stop_additions, public.verdict_nud
 create index if not exists night_photos_night_id_created_at_idx
   on public.night_photos (night_id, created_at);
 
+-- Dec 13 security fix: photos now have authors other than the night's owner, and live
+-- blocks_hide_night_photos checks only the owner (night_blocked_for). This hides a photo from
+-- anyone blocked either way with its author. Restrictive: it only narrows what the other
+-- SELECT policies allow. Your own photos always pass.
+drop policy if exists blocks_hide_night_photo_authors on public.night_photos;
+create policy blocks_hide_night_photo_authors on public.night_photos
+  as restrictive
+  for select to authenticated
+  using (user_id = (select auth.uid())
+         or not lore_private.block_between((select auth.uid()), user_id));
+
 
 -- 2. Helpers ------------------------------------------------------------------------------------
 
@@ -196,6 +242,42 @@ as $$
          end
   from (select 1) one
   left join public.nights n on n.id = p_night_id
+$$;
+
+-- Can user p_uid read night p_night_id? The same rule as #201's caller_can_read_night (the four
+-- live SELECT policies on nights and-ed), for a given user instead of auth.uid(), so the push
+-- targets and the digest can ask it for each recipient (auth.uid() is null there):
+--   the owner; or a public night, no block either way with the owner, the owner's account
+--   visible (not private, or p_uid follows them), and p_uid follows the owner or is tagged on it.
+-- The pgTAP file checks it against caller_can_read_night for every fixture user and night.
+create or replace function lore_private.shared_night_can_read(p_night_id uuid, p_uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $$
+  select exists (
+    select 1
+    from public.nights n
+    join public.users o on o.id = n.user_id
+    where n.id = p_night_id
+      and p_uid is not null
+      and (
+        n.user_id = p_uid
+        or (
+          n.visibility = 'public'
+          and not lore_private.block_between(p_uid, n.user_id)
+          and (not o.is_private
+               or exists (select 1 from public.follows f
+                          where f.follower_id = p_uid and f.following_id = n.user_id))
+          and (exists (select 1 from public.follows f
+                       where f.follower_id = p_uid and f.following_id = n.user_id)
+               or exists (select 1 from public.night_tags t
+                          where t.night_id = n.id and t.tagged_user_id = p_uid))
+        )
+      )
+  )
 $$;
 
 -- "Sam Okafor", else the username.
@@ -229,6 +311,8 @@ $$;
 
 revoke all on function lore_private.shared_night_role(uuid, uuid) from public, anon, authenticated;
 revoke all on function lore_private.shared_night_name(uuid) from public, anon, authenticated;
+revoke all on function lore_private.shared_night_can_read(uuid, uuid) from public, anon, authenticated;
+grant execute on function lore_private.shared_night_can_read(uuid, uuid) to service_role;
 revoke all on function lore_private.shared_night_has_ranked(uuid, uuid) from public, anon, authenticated;
 grant execute on function lore_private.shared_night_role(uuid, uuid) to service_role;
 grant execute on function lore_private.shared_night_name(uuid) to service_role;
@@ -265,18 +349,15 @@ begin
     return null;
   end if;
 
-  v_role := lore_private.shared_night_role(p_night_id, v_uid);
-  if v_role is null then
-    -- A follower: only a public night, by an account they may see, with no block between them.
-    if v_night.visibility is distinct from 'public'
-       or lore_private.block_between(v_uid, v_night.user_id)
-       or not public.can_see_night(p_night_id)
-       or (to_regprocedure('public.friend_profiles_can_view(uuid)') is not null
-           and not public.friend_profiles_can_view(v_night.user_id)) then
-      return null;
-    end if;
-    v_role := 'viewer';
+  -- Dec 13 security fix: everyone but the owner must be able to read the night, tagged or not
+  -- (a tag alone used to be enough, so a tagged person saw a private night's or a private
+  -- account's owner_line, photos, lines and stops). caller_can_read_night is #201's: the live
+  -- nights SELECT policies and-ed (followed or tagged, no block, the owner's account visible,
+  -- public). It is true for the owner.
+  if not lore_private.caller_can_read_night(p_night_id) then
+    return null;
   end if;
+  v_role := coalesce(lore_private.shared_night_role(p_night_id, v_uid), 'viewer');
 
   return jsonb_build_object(
     'night_id', v_night.id,
@@ -347,7 +428,8 @@ declare
   v_role text := lore_private.shared_night_role(p_night_id, auth.uid());
   v_id   uuid;
 begin
-  if v_role is null then
+  -- Dec 13 security fix: on the night, and able to read it (caller_can_read_night).
+  if v_role is null or not lore_private.caller_can_read_night(p_night_id) then
     raise exception 'not_on_this_night' using errcode = '42501';
   end if;
   if p_url is null or char_length(p_url) > 600
@@ -380,7 +462,9 @@ declare
   v_body text := btrim(regexp_replace(coalesce(p_body, ''), '[\r\n]+', ' ', 'g'));
   v_id   uuid;
 begin
-  if lore_private.shared_night_role(p_night_id, v_uid) is distinct from 'tagged' then
+  -- Dec 13 security fix: tagged, and able to read the night (caller_can_read_night).
+  if lore_private.shared_night_role(p_night_id, v_uid) is distinct from 'tagged'
+     or not lore_private.caller_can_read_night(p_night_id) then
     raise exception 'not_tagged_on_this_night' using errcode = '42501';
   end if;
   if v_body = '' then
@@ -415,7 +499,9 @@ declare
   v_area text := nullif(btrim(coalesce(p_area, '')), '');
   v_id   uuid;
 begin
-  if lore_private.shared_night_role(p_night_id, v_uid) is distinct from 'tagged' then
+  -- Dec 13 security fix: tagged, and able to read the night (caller_can_read_night).
+  if lore_private.shared_night_role(p_night_id, v_uid) is distinct from 'tagged'
+     or not lore_private.caller_can_read_night(p_night_id) then
     raise exception 'not_tagged_on_this_night' using errcode = '42501';
   end if;
   if v_name = '' or char_length(v_name) > 80 or char_length(coalesce(v_area, '')) > 80
@@ -477,7 +563,7 @@ $$;
 -- 5. Verdict nudge ------------------------------------------------------------------------------
 
 -- Who a nudge from p_from on night p_night_id would reach: the owner and tagged people (no
--- blocks, as shared_night_role), minus p_from, who haven't ranked it, haven't had a nudge for it
+-- blocks, as shared_night_role) who can read the night (shared_night_can_read, Dec 13), minus p_from, who haven't ranked it, haven't had a nudge for it
 -- from anyone, haven't muted nudges (this night or all), and have no block with p_from.
 create or replace function lore_private.verdict_nudge_candidates(p_night_id uuid, p_from uuid)
 returns table (user_id uuid)
@@ -494,6 +580,7 @@ as $$
   ) p
   where p.uid <> p_from
     and lore_private.shared_night_role(p_night_id, p.uid) is not null
+    and lore_private.shared_night_can_read(p_night_id, p.uid)
     and not lore_private.block_between(p.uid, p_from)
     and not lore_private.shared_night_has_ranked(p_night_id, p.uid)
     and not exists (select 1 from public.verdict_nudges v
@@ -519,7 +606,9 @@ declare
   v_uid uuid := auth.uid();
   v_n   integer := 0;
 begin
-  if lore_private.shared_night_role(p_night_id, v_uid) is null then
+  -- Dec 13 security fix: on the night, and able to read it (caller_can_read_night).
+  if lore_private.shared_night_role(p_night_id, v_uid) is null
+     or not lore_private.caller_can_read_night(p_night_id) then
     raise exception 'not_on_this_night' using errcode = '42501';
   end if;
   if not lore_private.shared_night_has_ranked(p_night_id, v_uid) then
@@ -608,6 +697,10 @@ as $$
            ) r
            where r.uid <> v.to_user
              and not lore_private.block_between(r.uid, v.to_user)
+             -- Dec 13: never a private account the recipient doesn't follow.
+             and (not coalesce((select ru.is_private from public.users ru where ru.id = r.uid), false)
+                  or exists (select 1 from public.follows f
+                             where f.follower_id = v.to_user and f.following_id = r.uid))
            order by r.ord, r.at
            limit 3
          )
@@ -622,6 +715,15 @@ as $$
     limit 5
   ) d
   where v.id = p_nudge_id
+    -- Dec 13 security fix, as push_targets_for_night / _for_tag: a public night only, one the
+    -- recipient can read (a private account's night only for its followers, no block with its
+    -- owner), no block with the sender, and never a private sender the recipient doesn't follow.
+    and n.visibility = 'public'
+    and lore_private.shared_night_can_read(n.id, v.to_user)
+    and not lore_private.block_between(v.from_user, v.to_user)
+    and (not u.is_private
+         or exists (select 1 from public.follows f
+                    where f.follower_id = v.to_user and f.following_id = v.from_user))
     -- Muted, or ranked, since it was sent: say nothing.
     and not exists (select 1 from public.verdict_nudge_mutes m
                     where m.user_id = v.to_user and (m.night_id is null or m.night_id = v.night_id))
@@ -668,6 +770,10 @@ as $$
       select t.tagged_user_id from public.night_tags t where t.night_id = v.night_id
     ) r
     where lore_private.shared_night_role(v.night_id, r.uid) is not null
+      -- Dec 13 security fix: the title goes only to someone who can read the night: public,
+      -- and for a private account the owner or a follower, no block. auth.uid() is null here,
+      -- so the recipient's own id is checked.
+      and lore_private.shared_night_can_read(v.night_id, r.uid)
   ),
   per_night as (
     select r.uid, r.night_id,
@@ -816,6 +922,13 @@ begin
   if has_table_privilege('authenticated', 'public.night_lines', 'SELECT')
      or has_table_privilege('authenticated', 'public.verdict_nudges', 'SELECT') then
     raise exception 'Self-test: the new tables must have no client grants';
+  end if;
+  if not exists (select 1 from pg_policy where polname = 'blocks_hide_night_photo_authors'
+                 and polrelid = 'public.night_photos'::regclass and not polpermissive) then
+    raise exception 'Self-test: blocks_hide_night_photo_authors is missing or not restrictive';
+  end if;
+  if has_function_privilege('authenticated', 'lore_private.shared_night_can_read(uuid, uuid)', 'EXECUTE') then
+    raise exception 'Self-test: the app must not call shared_night_can_read for another user';
   end if;
   if public.shared_night_contributions(gen_random_uuid()) is not null then
     raise exception 'Self-test: shared_night_contributions answered for nobody';

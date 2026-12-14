@@ -7,7 +7,8 @@
 -- NOT APPLIED. Ben applies the migration by hand; this file only tests it.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
--- supabase/migrations is applied there:
+-- supabase/migrations is applied there, with #201 (20261212200000_engagement_core.sql: its
+-- caller_can_read_night) before the migration this file tests:
 --     supabase test db
 --     or  pg_prove -d "$DB_URL" supabase/tests/shared_night_contributions.sql
 -- It is one transaction: it inserts throwaway users, nights, tags, photos and device tokens, and
@@ -24,8 +25,16 @@
 --   fay    ...-a000-00000005e005  follows the owner, not tagged
 --   zed    ...-a000-00000005e006  a stranger
 --   bo     ...-a000-00000005e007  tagged, but the owner has blocked bo
+--   pip    ...-a000-00000005e008  a private account; maya follows pip, sam and zed don't
+--   gus    ...-a000-00000005e009  follows the owner, but the owner has blocked gus
 -- Nights  ...-b000-00000005e001 Halloween (owner), ...-b000-00000005e003 ben's copy,
---         ...-b000-00000005e009 a private night of the owner's, sam tagged
+--         ...-b000-00000005e009 a private night of the owner's, sam and maya tagged,
+--         ...-b000-00000005e008 Pip's birthday (public night, private account), sam, maya and
+--         zed tagged, ranked by pip; ...-b000-00000005e00a sam's ranked copy of it
+--
+-- Section 9 (Dec 13, Ben's review) tries the leaks: a tagged person on a private night or on a
+-- private account's night they don't follow, a blocked follower, a blocked photo author, and
+-- the nudge and digest push titles.
 
 begin;
 
@@ -33,38 +42,63 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(55);
+select plan(88);
 
 insert into auth.users (id, email)
 select ('00000000-0000-4000-a000-00000005e00' || i)::uuid, 'sn-' || i || '@test.local'
-from generate_series(1, 7) i;
+from generate_series(1, 9) i;
+
+-- users_require_invite (live) refuses a public.users row without an invites row for it. An
+-- invite chain, as on live: the owner's invite (from nobody: the first account), then the
+-- owner's row, then everyone else invited by the owner.
+insert into public.invites (id, inviter_id, invitee_id, code_used)
+values ('00000000-0000-4000-e000-00000005e001', null, '00000000-0000-4000-a000-00000005e001', 'SN-TEST-ROOT');
+insert into public.users (id, username, display_name)
+values ('00000000-0000-4000-a000-00000005e001', 'test_sn_owner', 'Riley Owner')
+on conflict (id) do nothing;
+insert into public.invites (id, inviter_id, invitee_id, code_used)
+select ('00000000-0000-4000-e000-00000005e00' || i)::uuid, '00000000-0000-4000-a000-00000005e001',
+       ('00000000-0000-4000-a000-00000005e00' || i)::uuid, 'SN-TEST'
+from generate_series(2, 9) i;
 
 insert into public.users (id, username, display_name)
-values ('00000000-0000-4000-a000-00000005e001', 'test_sn_owner', 'Riley Owner'),
-       ('00000000-0000-4000-a000-00000005e002', 'test_sn_sam', 'Sam Okafor'),
+values ('00000000-0000-4000-a000-00000005e002', 'test_sn_sam', 'Sam Okafor'),
        ('00000000-0000-4000-a000-00000005e003', 'test_sn_ben', 'Ben Ito'),
        ('00000000-0000-4000-a000-00000005e004', 'test_sn_maya', ''),
        ('00000000-0000-4000-a000-00000005e005', 'test_sn_fay', 'Fay'),
        ('00000000-0000-4000-a000-00000005e006', 'test_sn_zed', 'Zed'),
-       ('00000000-0000-4000-a000-00000005e007', 'test_sn_bo', 'Bo')
+       ('00000000-0000-4000-a000-00000005e007', 'test_sn_bo', 'Bo'),
+       ('00000000-0000-4000-a000-00000005e008', 'test_sn_pip', 'Pip Lane'),
+       ('00000000-0000-4000-a000-00000005e009', 'test_sn_gus', 'Gus')
 on conflict (id) do nothing;
+update public.users set is_private = true where id = '00000000-0000-4000-a000-00000005e008';
 
 insert into public.nights (id, user_id, title, person, date, bucket, rank_index, visibility, tagged_from_night_id)
 values ('00000000-0000-4000-b000-00000005e001', '00000000-0000-4000-a000-00000005e001', 'Halloween', '', '2026-10-31', 'loved', 0, 'public', null),
        ('00000000-0000-4000-b000-00000005e003', '00000000-0000-4000-a000-00000005e003', 'Halloween', '', '2026-10-31', 'loved', 2, 'public', '00000000-0000-4000-b000-00000005e001'),
-       ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e001', 'Quiet one', '', '2026-11-02', 'fine', 1, 'private', null);
+       ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e001', 'Quiet one', '', '2026-11-02', 'fine', 1, 'private', null),
+       ('00000000-0000-4000-b000-00000005e008', '00000000-0000-4000-a000-00000005e008', 'Pip''s birthday', '', '2026-11-07', 'loved', 0, 'public', null);
+insert into public.nights (id, user_id, title, person, date, bucket, rank_index, visibility, tagged_from_night_id)
+values ('00000000-0000-4000-b000-00000005e00a', '00000000-0000-4000-a000-00000005e002', 'Pip''s birthday', '', '2026-11-07', 'fine', 3, 'public', '00000000-0000-4000-b000-00000005e008');
 
 insert into public.night_tags (night_id, tagged_user_id, tagged_by)
 values ('00000000-0000-4000-b000-00000005e001', '00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e001'),
        ('00000000-0000-4000-b000-00000005e001', '00000000-0000-4000-a000-00000005e003', '00000000-0000-4000-a000-00000005e001'),
        ('00000000-0000-4000-b000-00000005e001', '00000000-0000-4000-a000-00000005e004', '00000000-0000-4000-a000-00000005e001'),
        ('00000000-0000-4000-b000-00000005e001', '00000000-0000-4000-a000-00000005e007', '00000000-0000-4000-a000-00000005e001'),
-       ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e001');
+       ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e001'),
+       ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e004', '00000000-0000-4000-a000-00000005e001'),
+       ('00000000-0000-4000-b000-00000005e008', '00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e008'),
+       ('00000000-0000-4000-b000-00000005e008', '00000000-0000-4000-a000-00000005e004', '00000000-0000-4000-a000-00000005e008'),
+       ('00000000-0000-4000-b000-00000005e008', '00000000-0000-4000-a000-00000005e006', '00000000-0000-4000-a000-00000005e008');
 
 insert into public.follows (follower_id, following_id)
-values ('00000000-0000-4000-a000-00000005e005', '00000000-0000-4000-a000-00000005e001');
+values ('00000000-0000-4000-a000-00000005e005', '00000000-0000-4000-a000-00000005e001'),
+       ('00000000-0000-4000-a000-00000005e004', '00000000-0000-4000-a000-00000005e008'),   -- maya follows pip
+       ('00000000-0000-4000-a000-00000005e009', '00000000-0000-4000-a000-00000005e001');   -- gus follows the owner
 insert into public.blocks (blocker_id, blocked_id)
-values ('00000000-0000-4000-a000-00000005e001', '00000000-0000-4000-a000-00000005e007');
+values ('00000000-0000-4000-a000-00000005e001', '00000000-0000-4000-a000-00000005e007'),
+       ('00000000-0000-4000-a000-00000005e001', '00000000-0000-4000-a000-00000005e009');   -- the owner blocks gus
 
 insert into public.night_photos (id, night_id, user_id, url)
 values ('00000000-0000-4000-d000-00000005e011', '00000000-0000-4000-b000-00000005e001',
@@ -73,7 +107,9 @@ values ('00000000-0000-4000-d000-00000005e011', '00000000-0000-4000-b000-0000000
 insert into public.device_tokens (token, user_id, environment)
 values (repeat('a1', 32), '00000000-0000-4000-a000-00000005e001', 'sandbox'),
        (repeat('b2', 32), '00000000-0000-4000-a000-00000005e004', 'sandbox'),
-       (repeat('c3', 32), '00000000-0000-4000-a000-00000005e002', 'sandbox');
+       (repeat('c3', 32), '00000000-0000-4000-a000-00000005e002', 'sandbox'),
+       (repeat('d4', 32), '00000000-0000-4000-a000-00000005e006', 'sandbox'),
+       (repeat('e5', 32), '00000000-0000-4000-a000-00000005e008', 'sandbox');
 
 create temp table outcome (step text primary key, refused boolean, state text, n int, val text) on commit drop;
 grant all on outcome to authenticated;
@@ -245,7 +281,8 @@ select pg_temp.as_user('fay private', '00000000-0000-4000-a000-00000005e005',
 select ok(pg_temp.val('fay private') is null, '5: a follower gets nothing on a private night');
 select pg_temp.as_user('sam private', '00000000-0000-4000-a000-00000005e002',
   $q$select public.shared_night_contributions('00000000-0000-4000-b000-00000005e009')::text$q$);
-select is(pg_temp.val('sam private')::jsonb ->> 'role', 'tagged', '5: someone tagged still sees a private night''s page');
+select ok(pg_temp.val('sam private') is null,
+          '5: someone tagged gets nothing on a private night (Dec 13: a tag alone is not enough)');
 
 -- Maya blocks Sam: she no longer sees what he added; the owner still does.
 insert into public.blocks (blocker_id, blocked_id)
@@ -332,6 +369,176 @@ select is((select d.photos || '/' || d.lines
 select is((select count(*)::int
            from public.push_targets_for_shared_night_digest(now() + interval '1 hour', now() + interval '2 hours')),
           0, '8: nothing outside the window');
+
+-- 9. Security fixes per Ben's review (Dec 13) ------------------------------------------------------
+-- 9a. Reading: a tag alone is not enough.
+select pg_temp.as_user('sam reads pip', '00000000-0000-4000-a000-00000005e002',
+  $q$select public.shared_night_contributions('00000000-0000-4000-b000-00000005e008')::text$q$);
+select ok(pg_temp.val('sam reads pip') is null,
+          '9a: tagged on a private account''s night he doesn''t follow: nothing (no owner_line, photos, lines, stops)');
+select pg_temp.as_user('maya reads pip', '00000000-0000-4000-a000-00000005e004',
+  $q$select public.shared_night_contributions('00000000-0000-4000-b000-00000005e008')::text$q$);
+select is(pg_temp.val('maya reads pip')::jsonb ->> 'role', 'tagged',
+          '9a: tagged and following the private account: she reads it as tagged');
+select pg_temp.as_user('gus reads', '00000000-0000-4000-a000-00000005e009',
+  $q$select public.shared_night_contributions('00000000-0000-4000-b000-00000005e001')::text$q$);
+select ok(pg_temp.val('gus reads') is null, '9a: a follower the owner blocked gets nothing');
+-- The owner still sees contributions on their private night (shared_night_role is unchanged):
+-- a line Sam added while the night was public.
+insert into public.night_lines (night_id, user_id, body)
+values ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e002', 'from before it went private');
+select pg_temp.as_user('owner reads private', '00000000-0000-4000-a000-00000005e001',
+  $q$select public.shared_night_contributions('00000000-0000-4000-b000-00000005e009')::text$q$);
+select is(pg_temp.val('owner reads private')::jsonb -> 'lines' -> 0 ->> 'body', 'from before it went private',
+          '9a: the owner still sees what tagged people added to their private night');
+
+-- shared_night_can_read (for push targets, where auth.uid() is null) answers exactly as #201's
+-- caller_can_read_night for every user and night here.
+create temp table can_read_check (uid uuid, night uuid, by_uid boolean, by_caller boolean) on commit drop;
+do $$
+declare
+  u uuid;
+  n uuid;
+begin
+  for u in select id from public.users where username like 'test_sn_%' loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+    for n in select id from public.nights where id::text like '00000000-0000-4000-b000-00000005e00%' loop
+      insert into can_read_check values (u, n, lore_private.shared_night_can_read(n, u),
+                                         lore_private.caller_can_read_night(n));
+    end loop;
+  end loop;
+  perform set_config('request.jwt.claims', '', true);
+end $$;
+select is((select count(*)::int from can_read_check where by_uid is distinct from by_caller), 0,
+          '9a: shared_night_can_read(night, user) = caller_can_read_night(night) as that user, for all 9 x 5');
+select ok((select count(*) filter (where by_uid) > 0 and count(*) filter (where not by_uid) > 0 from can_read_check),
+          '9a: ... and the fixture has both answers');
+
+-- 9b. Writes need the read check too.
+select pg_temp.as_user('sam photo private', '00000000-0000-4000-a000-00000005e002',
+  format($q$select public.add_shared_night_photo('00000000-0000-4000-b000-00000005e009', %L)$q$,
+         pg_temp.url('00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-b000-00000005e009', 'p.jpg')));
+select is(pg_temp.state('sam photo private'), '42501', '9b: tagged on a private night: no photo');
+select pg_temp.as_user('sam line private', '00000000-0000-4000-a000-00000005e002',
+  $q$select public.set_shared_night_line('00000000-0000-4000-b000-00000005e009', 'sneaky')$q$);
+select is(pg_temp.state('sam line private'), '42501', '9b: tagged on a private night: no line');
+select pg_temp.as_user('sam stop private', '00000000-0000-4000-a000-00000005e002',
+  $q$select public.add_shared_night_stop('00000000-0000-4000-b000-00000005e009', 'Somewhere')$q$);
+select is(pg_temp.state('sam stop private'), '42501', '9b: tagged on a private night: no stop');
+select pg_temp.as_user('sam photo pip', '00000000-0000-4000-a000-00000005e002',
+  format($q$select public.add_shared_night_photo('00000000-0000-4000-b000-00000005e008', %L)$q$,
+         pg_temp.url('00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-b000-00000005e008', 'p.jpg')));
+select is(pg_temp.state('sam photo pip'), '42501', '9b: tagged on a private account''s night he doesn''t follow: no photo');
+select pg_temp.as_user('sam line pip', '00000000-0000-4000-a000-00000005e002',
+  $q$select public.set_shared_night_line('00000000-0000-4000-b000-00000005e008', 'sneaky')$q$);
+select is(pg_temp.state('sam line pip'), '42501', '9b: ... no line');
+select pg_temp.as_user('sam stop pip', '00000000-0000-4000-a000-00000005e002',
+  $q$select public.add_shared_night_stop('00000000-0000-4000-b000-00000005e008', 'Somewhere')$q$);
+select is(pg_temp.state('sam stop pip'), '42501', '9b: ... no stop');
+select ok(not exists (select 1 from public.night_photos where user_id = '00000000-0000-4000-a000-00000005e002'
+                        and night_id in ('00000000-0000-4000-b000-00000005e008', '00000000-0000-4000-b000-00000005e009'))
+          and not exists (select 1 from public.night_lines where user_id = '00000000-0000-4000-a000-00000005e002'
+                            and night_id = '00000000-0000-4000-b000-00000005e008' and body = 'sneaky')
+          and not exists (select 1 from public.night_stop_additions where user_id = '00000000-0000-4000-a000-00000005e002'),
+          '9b: nothing was written');
+-- Sam ranked his own copy of Pip's night, so only the read check stops his nudge.
+select pg_temp.as_user('sam nudges pip', '00000000-0000-4000-a000-00000005e002',
+  $q$select public.send_verdict_nudge('00000000-0000-4000-b000-00000005e008')$q$);
+select is(pg_temp.state('sam nudges pip'), '42501', '9b: a ranked, tagged person who can''t read the night can''t nudge');
+select pg_temp.as_user('maya line pip', '00000000-0000-4000-a000-00000005e004',
+  $q$select public.set_shared_night_line('00000000-0000-4000-b000-00000005e008', 'happy birthday Pip')$q$);
+select ok(not (select refused from outcome where step = 'maya line pip'),
+          '9b: tagged and following the private account: her line is saved');
+-- Pip's nudge reaches Maya, not Zed (tagged, can't read it); Sam has ranked.
+-- (Maya muted all nudges in section 7; she unmutes them first.)
+select pg_temp.as_user('maya unmutes all', '00000000-0000-4000-a000-00000005e004',
+  $q$select public.set_verdict_nudges_muted(null, false)$q$);
+select pg_temp.as_user('pip nudges', '00000000-0000-4000-a000-00000005e008',
+  $q$select public.send_verdict_nudge('00000000-0000-4000-b000-00000005e008')$q$);
+select is(pg_temp.val('pip nudges'), '1', '9b: a nudge reaches only people who can read the night (Maya, not Zed)');
+
+-- 9c. Nudge push: never a title the recipient can't read, never across a block.
+-- Rows written straight to the table (as before this fix, or before the night changed).
+insert into public.verdict_nudges (night_id, to_user, from_user) values
+  ('00000000-0000-4000-b000-00000005e009', '00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e001'),
+  ('00000000-0000-4000-b000-00000005e008', '00000000-0000-4000-a000-00000005e006', '00000000-0000-4000-a000-00000005e008');
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e009'
+                and to_user = '00000000-0000-4000-a000-00000005e002'))),
+          0, '9c: no nudge push (no title) for a private night');
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e008'
+                and to_user = '00000000-0000-4000-a000-00000005e006'))),
+          0, '9c: no nudge push for a private account''s night the recipient doesn''t follow');
+select is((select array_agg(t.night_title) from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e008'
+                and to_user = '00000000-0000-4000-a000-00000005e004')) t),
+          array['Pip''s birthday'], '9c: a follower of the private account gets it');
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e001'
+                and to_user = '00000000-0000-4000-a000-00000005e002'))),
+          1, '9c: Sam''s Halloween nudge from Ben goes out');
+insert into public.blocks (blocker_id, blocked_id)
+values ('00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e003');
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e001'
+                and to_user = '00000000-0000-4000-a000-00000005e002'))),
+          0, '9c: ... not after Sam blocks Ben, the sender');
+delete from public.blocks where blocker_id = '00000000-0000-4000-a000-00000005e002';
+update public.users set is_private = true where id = '00000000-0000-4000-a000-00000005e003';
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e001'
+                and to_user = '00000000-0000-4000-a000-00000005e002'))),
+          0, '9c: ... nor when Ben is a private account Sam doesn''t follow');
+update public.users set is_private = false where id = '00000000-0000-4000-a000-00000005e003';
+update public.nights set visibility = 'private' where id = '00000000-0000-4000-b000-00000005e001';
+select is((select count(*)::int from public.push_targets_for_verdict_nudge(
+             (select id from public.verdict_nudges where night_id = '00000000-0000-4000-b000-00000005e001'
+                and to_user = '00000000-0000-4000-a000-00000005e002'))),
+          0, '9c: ... nor once the night is private');
+update public.nights set visibility = 'public' where id = '00000000-0000-4000-b000-00000005e001';
+
+-- 9d. Digest: a title only to people who can read the night. In the window: Maya's line on
+-- Pip's night (9b) and Sam's line on the owner's private night (9a).
+select ok(not exists (select 1 from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+                      where d.user_id = '00000000-0000-4000-a000-00000005e006'),
+          '9d: Zed (tagged on Pip''s night, doesn''t follow Pip) gets no digest at all');
+select ok(not exists (select 1 from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+                      where d.night_title in ('Quiet one', 'Pip''s birthday')
+                        and d.user_id not in ('00000000-0000-4000-a000-00000005e001', '00000000-0000-4000-a000-00000005e008')),
+          '9d: no one but the owners gets the private night''s or the private account''s title');
+select is((select d.more_nights from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+           where d.user_id = '00000000-0000-4000-a000-00000005e002'),
+          0, '9d: Sam''s digest doesn''t count Pip''s night either (more_nights 0)');
+select is((select d.night_title from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+           where d.user_id = '00000000-0000-4000-a000-00000005e008'),
+          'Pip''s birthday', '9d: Pip, the owner, gets Maya''s line');
+select is((select d.more_nights from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour') d
+           where d.user_id = '00000000-0000-4000-a000-00000005e004'),
+          0, '9d: Maya (tagged on the private night) isn''t told about it');
+
+-- 9e. night_photos itself hides a blocked author's photos (blocks_hide_night_photo_authors).
+select pg_temp.as_user('fay photos', '00000000-0000-4000-a000-00000005e005',
+  $q$select count(*) from public.night_photos where night_id = '00000000-0000-4000-b000-00000005e001'$q$);
+select is(pg_temp.val('fay photos'), '2', '9e: a follower reads both Halloween photos from the table');
+insert into public.blocks (blocker_id, blocked_id)
+values ('00000000-0000-4000-a000-00000005e005', '00000000-0000-4000-a000-00000005e002');
+select pg_temp.as_user('fay photos blocked', '00000000-0000-4000-a000-00000005e005',
+  $q$select count(*) from public.night_photos where night_id = '00000000-0000-4000-b000-00000005e001'$q$);
+select is(pg_temp.val('fay photos blocked'), '1', '9e: after she blocks Sam, his photo row is hidden from her');
+select pg_temp.as_user('sam own photos', '00000000-0000-4000-a000-00000005e002',
+  $q$select count(*) from public.night_photos where user_id = '00000000-0000-4000-a000-00000005e002'$q$);
+select is(pg_temp.val('sam own photos'), '1', '9e: Sam still reads his own');
+delete from public.blocks where blocker_id = '00000000-0000-4000-a000-00000005e005';
+insert into public.blocks (blocker_id, blocked_id)
+values ('00000000-0000-4000-a000-00000005e002', '00000000-0000-4000-a000-00000005e005');
+select pg_temp.as_user('fay photos blocked by author', '00000000-0000-4000-a000-00000005e005',
+  $q$select count(*) from public.night_photos where night_id = '00000000-0000-4000-b000-00000005e001'$q$);
+select is(pg_temp.val('fay photos blocked by author'), '1', '9e: and when Sam blocks her, the other way');
+delete from public.blocks where blocker_id = '00000000-0000-4000-a000-00000005e002';
+select ok(exists (select 1 from pg_policy where polname = 'blocks_hide_night_photo_authors'
+                  and polrelid = 'public.night_photos'::regclass and not polpermissive),
+          '9e: blocks_hide_night_photo_authors is restrictive');
 
 select * from finish();
 rollback;

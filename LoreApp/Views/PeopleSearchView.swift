@@ -1,0 +1,670 @@
+import SwiftUI
+import LoreCore
+
+// The one search (Explore v1, mockups/people-search "Search: one screen, people first"; behind
+// `LaunchFlags.exploreTab`). People first, by real name or username; then your nights; then
+// places. Before typing: Recent and People you may know. Contacts and invites are quiet rows
+// inside it (they replace the Find friends sheet). It opens from Explore's floating bar, and in a
+// sheet from onboarding and the empty feed.
+
+struct PeopleSearchView: View {
+    /// Your nights and places, searched on the phone.
+    var nights: [SearchNight] = []
+    var places: [SearchPlace] = []
+    /// Starts on the contacts list (asking for access if it hasn't been asked).
+    var startWithContacts = false
+    /// Drawn without its own close control (Explore's overlay has Cancel in the bar).
+    var onClose: () -> Void
+    var onNight: ((String) -> Void)? = nil
+    var onPlace: ((SearchPlace) -> Void)? = nil
+    /// Screenshot fixtures: skip the network and show these.
+    var fixture: PeopleSearchFixture? = nil
+
+    @State private var query = ""
+    @FocusState private var focused: Bool
+    @State private var results: [SearchPerson] = []
+    @State private var searching = false
+    @State private var searchFailed = false
+    @State private var showAllPeople = false
+    @State private var searchTask: Task<Void, Never>? = nil
+    @State private var suggestions: [SearchPerson] = []
+    @State private var suggestionsLoaded = false
+    @State private var recent: [RecentSearch] = []
+    @State private var following: Set<String> = []
+    @State private var requested: Set<String> = []
+    @State private var followBusy: Set<String> = []
+    @State private var confirmUnfollow: UnfollowPrompt?
+    @State private var failure: String?
+    // Contacts
+    @State private var contactsOpen = false
+    @State private var contactState: ContactPermission = .notDetermined
+    @State private var syncing = false
+    @State private var contactMatches: [SearchPerson] = []
+    @State private var invitable: [DeviceContact] = []
+    @State private var invited: Set<String> = []
+    // Invites
+    @State private var inviteDraft: SearchInviteDraft?
+    @State private var inviteNote: String?
+    @ObservedObject private var blocks = BlockList.shared
+
+    private var trimmed: String { PeopleSearch.cleaned(query) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            searchBar
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let failure {
+                        Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
+                            .padding(.horizontal, 24).padding(.top, 8)
+                    }
+                    if contactsOpen {
+                        contactsSection
+                    } else if trimmed.isEmpty {
+                        beforeTyping
+                    } else {
+                        typed
+                    }
+                }
+                .padding(.bottom, 40)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .friendProfileHost()
+        .unfollowConfirmation($confirmUnfollow) { prompt in
+            runFollow(prompt.userId) {
+                try await SupabaseAPI.shared.unfollow(prompt.userId)
+                return .none
+            }
+        }
+        .sheet(item: $inviteDraft) { draft in
+            if draft.viaMessages {
+                MessageComposer(recipients: draft.contact.map { [$0.phone] } ?? [], message: draft.message) { outcome in
+                    inviteDraft = nil
+                    if outcome == .sent, let c = draft.contact { invited.insert(c.id) }
+                }
+                .ignoresSafeArea()
+            } else {
+                ShareSheet(items: [draft.message])
+            }
+        }
+        .onChange(of: query) { _, q in runSearch(q) }
+        .onChange(of: blocks.ids) { _, _ in
+            results.removeAll { blocks.contains($0.id) }
+            suggestions.removeAll { blocks.contains($0.id) }
+            contactMatches.removeAll { blocks.contains($0.id) }
+            recent = RecentSearchStore.load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+            guard let change = followStateChange(note) else { return }
+            setState(change.state, for: change.userId)
+        }
+        .task { await start() }
+    }
+
+    // MARK: Bar
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
+                    .accessibilityHidden(true)
+                TextField(ExplorePeekCopy.searchPlaceholder, text: $query)
+                    .font(Theme.body)
+                    .foregroundColor(Theme.text)
+                    .focused($focused)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.search)
+                    .onSubmit { if trimmed.count >= PeopleSearch.minimumQueryLength { remember(.query(trimmed)) } }
+                if !query.isEmpty {
+                    Button(action: { query = "" }) {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                    }
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .background(Theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Button("Cancel") {
+                focused = false
+                onClose()
+            }
+            .font(Theme.body)
+            .foregroundColor(Theme.text)
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+    }
+
+    // MARK: Before typing
+
+    @ViewBuilder private var beforeTyping: some View {
+        let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty
+        if coldStart {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Find the people you go out with")
+                    .font(Theme.title).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("See their nights on your map and in your feed.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                PrimaryButton(title: "Check my contacts") { openContacts() }
+                    .padding(.top, 8)
+            }
+            .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 12)
+            inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
+        } else {
+            if !recent.isEmpty {
+                header("Recent", trailing: "Clear") {
+                    RecentSearchStore.clear()
+                    recent = []
+                }
+                ForEach(recent) { recentRow($0) }
+            }
+            if !suggestions.isEmpty {
+                header("People you may know")
+                ForEach(suggestions) { personRow($0, highlight: nil) }
+            }
+            contactsRow
+            inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
+        }
+    }
+
+    @ViewBuilder private func recentRow(_ item: RecentSearch) -> some View {
+        switch item {
+        case .person(let id, let username, let displayName, let avatarURL):
+            let person = SearchPerson(id: id, username: username, displayName: displayName, avatarURL: avatarURL)
+            ProfileLink(ref: FriendRef(id: id, username: username, displayName: displayName, avatarURL: avatarURL)) {
+                rowShell {
+                    AvatarView(url: avatarURL, initial: person.initial, size: 40,
+                               bg: Color(uiColor: ExploreInk.face(for: id)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(person.name).font(.system(.body, design: .serif, weight: .semibold))
+                            .foregroundColor(Theme.text)
+                        Text("@\(username)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        case .query(let q):
+            Button(action: { query = q }) {
+                rowShell {
+                    iconTile("magnifyingglass")
+                    Text(q).font(Theme.body).foregroundColor(Theme.text)
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(.plain)
+        case .place(let name, let meta, let lat, let lng):
+            Button(action: {
+                let c = (lat != nil && lng != nil) ? ExploreCoordinate(latitude: lat!, longitude: lng!) : nil
+                openPlace(SearchPlace(id: "recent:" + name, name: name, category: meta, coordinate: c))
+            }) {
+                rowShell {
+                    iconTile("mappin.and.ellipse")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
+                        Text(meta).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: Typed
+
+    @ViewBuilder private var typed: some View {
+        let people = PeopleSearch.rank(results, query: trimmed, following: following,
+                                       excluding: SupabaseAPI.shared.blockedIds)
+        let myNights = LocalSearch.nights(nights, query: trimmed)
+        let myPlaces = LocalSearch.places(places, query: trimmed)
+        if !people.isEmpty {
+            header("People")
+            let shown = showAllPeople ? people : Array(people.prefix(PeopleSearch.peopleShown))
+            ForEach(shown) { personRow($0, highlight: trimmed) }
+            if !showAllPeople && people.count > PeopleSearch.peopleShown {
+                Button(action: { showAllPeople = true }) {
+                    Text("See all \(people.count) people")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 24).padding(.vertical, 10)
+                }
+            }
+        }
+        if !myNights.isEmpty {
+            header("Your nights")
+            ForEach(myNights) { night in
+                Button(action: {
+                    remember(.query(trimmed))
+                    onNight?(night.id)
+                }) {
+                    rowShell {
+                        iconTile("moon.stars")
+                        VStack(alignment: .leading, spacing: 2) {
+                            highlighted(night.title, query: trimmed)
+                                .font(.system(.body, design: .serif, weight: .semibold))
+                            Text(nightLine(night)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(onNight == nil)
+            }
+        }
+        if !myPlaces.isEmpty {
+            header("Places")
+            ForEach(myPlaces) { place in
+                Button(action: { openPlace(place) }) {
+                    rowShell {
+                        iconTile("mappin.and.ellipse")
+                        VStack(alignment: .leading, spacing: 2) {
+                            highlighted(place.name, query: trimmed)
+                                .font(.system(.body, design: .serif, weight: .semibold))
+                            Text(place.metaLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        if searching && people.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+        } else if people.isEmpty && myNights.isEmpty && myPlaces.isEmpty {
+            noResults
+        }
+    }
+
+    private func nightLine(_ n: SearchNight) -> String {
+        var parts: [String] = []
+        let with = n.person.trimmingCharacters(in: .whitespaces)
+        if !with.isEmpty { parts.append("with \(with)") }
+        let date = formatDateLabel(n.date)
+        if !date.isEmpty { parts.append(date) }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var noResults: some View {
+        let name = trimmed
+        VStack(alignment: .leading, spacing: 6) {
+            Text(searchFailed ? "Couldn't search right now." : "No one called \u{201C}\(name)\u{201D} on Lore yet")
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if searchFailed {
+                Button("Try again") { runSearch(query) }
+                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+            }
+        }
+        .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
+        if !searchFailed {
+            inviteRow(title: "Invite \(name) to Lore", detail: "Sends your invite link", contact: nil)
+            contactsRow
+        }
+    }
+
+    // MARK: Contacts
+
+    private var contactsRow: some View {
+        Button(action: openContacts) {
+            rowShell {
+                iconTile("person.crop.rectangle")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Friends from your contacts").font(Theme.body).foregroundColor(Theme.text)
+                    Text("Matched privately, never posted").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var contactsSection: some View {
+        Button(action: { contactsOpen = false }) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                Text("Search")
+            }
+            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+            .padding(.horizontal, 24).padding(.vertical, 8)
+        }
+        Text("Matched privately. Lore never posts or keeps your contacts.")
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .padding(.horizontal, 24).padding(.bottom, 8)
+            .fixedSize(horizontal: false, vertical: true)
+        switch contactState {
+        case .notDetermined:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Find friends already on Lore, and invite the ones who aren't.")
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                PrimaryButton(title: "Check my contacts") { Task { await requestAndSync() } }
+            }
+            .padding(.horizontal, 24).padding(.vertical, 12)
+        case .denied:
+            Text("Contact access is off. Turn it on in Settings → Lore → Contacts.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .padding(.horizontal, 24).padding(.vertical, 12)
+                .fixedSize(horizontal: false, vertical: true)
+        case .granted:
+            if syncing {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+            } else {
+                if !contactMatches.isEmpty {
+                    header("On Lore")
+                    ForEach(contactMatches) { personRow($0, highlight: nil) }
+                }
+                if !invitable.isEmpty {
+                    header("Not on Lore yet")
+                    ForEach(invitable) { contact in
+                        inviteRow(title: contact.name, detail: nil, contact: contact)
+                    }
+                }
+                if contactMatches.isEmpty && invitable.isEmpty {
+                    Text("None of your contacts are on Lore yet.")
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .padding(.horizontal, 24).padding(.vertical, 12)
+                }
+            }
+        }
+    }
+
+    // MARK: Rows
+
+    private func personRow(_ p: SearchPerson, highlight: String?) -> some View {
+        HStack(spacing: 12) {
+            ProfileLink(ref: FriendRef(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL)) {
+                HStack(spacing: 12) {
+                    AvatarView(url: p.avatarURL, initial: p.initial, size: 40,
+                               bg: Color(uiColor: ExploreInk.face(for: p.id)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        highlighted(p.name, query: highlight)
+                            .font(.system(.body, design: .serif, weight: .semibold))
+                        Text(personLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .simultaneousGesture(TapGesture().onEnded {
+                remember(.person(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL))
+            })
+            FollowPill(state: state(for: p.id), busy: followBusy.contains(p.id)) { toggleFollow(p) }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 9)
+    }
+
+    private func personLine(_ p: SearchPerson) -> String {
+        var parts = ["@\(p.username)"]
+        if following.contains(p.id) {
+            parts.append("Following")
+        } else if let reason = p.reason, !reason.isEmpty {
+            parts.append(reason)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func inviteRow(title: String, detail: String?, contact: DeviceContact?) -> some View {
+        let done = contact.map { invited.contains($0.id) } ?? false
+        return Button(action: { invite(contact) }) {
+            rowShell {
+                iconTile(contact == nil ? "envelope" : "person")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.body).foregroundColor(Theme.text)
+                    if let detail { Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary) }
+                    if contact == nil, let inviteNote {
+                        Text(inviteNote).font(Theme.caption).foregroundColor(Theme.accent)
+                    }
+                }
+                Spacer(minLength: 0)
+                if contact != nil {
+                    Text(done ? "Invited" : "Invite")
+                        .font(Theme.caption.weight(.semibold))
+                        .foregroundColor(Theme.textSecondary)
+                        .fixedSize()
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(done)
+    }
+
+    private func rowShell<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 12, content: content)
+            .padding(.horizontal, 24).padding(.vertical, 9)
+            .contentShape(Rectangle())
+    }
+
+    private func iconTile(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(Theme.body)
+            .foregroundColor(Theme.textSecondary)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(width: 40, height: 40)
+            .background(Theme.surface)
+            .clipShape(Circle())
+            .accessibilityHidden(true)
+    }
+
+    private func header(_ title: String, trailing: String? = nil, action: (() -> Void)? = nil) -> some View {
+        HStack {
+            Text(title).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            Spacer()
+            if let trailing, let action {
+                Button(trailing, action: action).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The matched letters in the accent.
+    private func highlighted(_ text: String, query: String?) -> Text {
+        guard let query, let r = PeopleSearch.highlight(in: text, query: query) else {
+            return Text(text).foregroundColor(Theme.text)
+        }
+        return Text(String(text[..<r.lowerBound])).foregroundColor(Theme.text)
+            + Text(String(text[r])).foregroundColor(Theme.accent)
+            + Text(String(text[r.upperBound...])).foregroundColor(Theme.text)
+    }
+
+    // MARK: Loading
+
+    private func start() async {
+        recent = RecentSearchStore.load()
+        contactState = ContactSync.permissionStatus()
+        if let fixture {
+            recent = fixture.recent
+            suggestions = fixture.suggestions
+            suggestionsLoaded = true
+            results = fixture.results
+            following = fixture.following
+            query = fixture.query
+            return
+        }
+        if startWithContacts { openContacts() } else { focused = true }
+        let rows = (try? await SupabaseAPI.shared.fetchSuggestedFollows(limit: 8)) ?? []
+        suggestions = rows.filter { !SupabaseAPI.shared.isBlocked($0.userId) }.map {
+            SearchPerson(id: $0.userId, username: $0.username, displayName: $0.displayName,
+                         avatarURL: $0.avatarUrl, reason: $0.reason)
+        }
+        suggestionsLoaded = true
+    }
+
+    private func runSearch(_ q: String) {
+        guard fixture == nil else { return }
+        searchTask?.cancel()
+        showAllPeople = false
+        searchFailed = false
+        let cleaned = PeopleSearch.cleaned(q)
+        guard cleaned.count >= PeopleSearch.minimumQueryLength else { results = []; searching = false; return }
+        searching = true
+        searchTask = Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            do {
+                let rows = try await SupabaseAPI.shared.searchUsers(cleaned)
+                guard !Task.isCancelled else { return }
+                results = rows.map { SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName,
+                                                  avatarURL: $0.avatarUrl) }
+                let ids = rows.map(\.id)
+                following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
+                requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])
+            } catch {
+                if !Task.isCancelled { searchFailed = true; results = [] }
+            }
+            if !Task.isCancelled { searching = false }
+        }
+    }
+
+    private func remember(_ item: RecentSearch) {
+        guard fixture == nil else { return }
+        RecentSearchStore.add(item)
+    }
+
+    private func openPlace(_ place: SearchPlace) {
+        remember(.place(name: place.name, meta: place.metaLine, latitude: place.coordinate?.latitude,
+                        longitude: place.coordinate?.longitude))
+        onPlace?(place)
+    }
+
+    private func openContacts() {
+        contactsOpen = true
+        focused = false
+        contactState = ContactSync.permissionStatus()
+        if contactState == .granted {
+            Task { await syncContacts() }
+        } else if contactState == .notDetermined {
+            Task { await requestAndSync() }
+        }
+    }
+
+    private func requestAndSync() async {
+        let granted = await ContactSync.requestAccess()
+        contactState = granted ? .granted : .denied
+        if granted { await syncContacts() }
+    }
+
+    private func syncContacts() async {
+        syncing = true
+        defer { syncing = false }
+        let contacts = await ContactSync.fetchContacts()
+        do {
+            let matches = try await SupabaseAPI.shared.matchContacts(phones: ContactSync.normalizedPhones(of: contacts))
+            contactMatches = matches.map {
+                SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName,
+                             avatarURL: $0.avatarUrl, reason: "In your contacts")
+            }
+            let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone
+            invitable = ContactSync.invitableContacts(contacts, matches: matches, myPhone: mine)
+            let ids = matches.map(\.id)
+            following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
+            requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])
+        } catch {
+            failure = plainMessage(error, fallback: "Couldn't check your contacts. Try again.")
+            invitable = contacts
+        }
+    }
+
+    private func invite(_ contact: DeviceContact?) {
+        guard inviteDraft == nil else { return }
+        inviteNote = nil
+        Task {
+            var code = SupabaseAPI.shared.myInviteCode
+            if code == nil { code = await SupabaseAPI.shared.fetchMyInviteCode() }
+            switch inviteShareAction(code: code) {
+            case .failed(let text):
+                inviteNote = text
+            case .share(let message):
+                inviteDraft = SearchInviteDraft(contact: contact, message: message,
+                                                viaMessages: contact != nil && MessageComposer.canSendText)
+            }
+        }
+    }
+
+    // MARK: Following
+
+    private func state(for id: String) -> FollowState {
+        if following.contains(id) { return .following }
+        return requested.contains(id) ? .requested : .none
+    }
+
+    private func setState(_ s: FollowState, for id: String) {
+        if s == .following { following.insert(id) } else { following.remove(id) }
+        if s == .requested { requested.insert(id) } else { requested.remove(id) }
+    }
+
+    private func toggleFollow(_ p: SearchPerson) {
+        guard fixture == nil, !followBusy.contains(p.id) else { return }
+        switch state(for: p.id) {
+        case .following:
+            followBusy.insert(p.id)
+            Task { @MainActor in
+                let isPrivate = await accountIsPrivate(p.id)
+                followBusy.remove(p.id)
+                if unfollowNeedsConfirm(state: state(for: p.id), isPrivate: isPrivate) {
+                    confirmUnfollow = UnfollowPrompt(userId: p.id, username: p.username, isPrivate: isPrivate)
+                } else if state(for: p.id) == .following {
+                    runFollow(p.id) {
+                        try await SupabaseAPI.shared.unfollow(p.id)
+                        return .none
+                    }
+                }
+            }
+        case .requested:
+            runFollow(p.id) { try await SupabaseAPI.shared.cancelFollowRequest(to: p.id) }
+        case .none:
+            runFollow(p.id) { try await SupabaseAPI.shared.follow(p.id) }
+        }
+    }
+
+    private func runFollow(_ id: String, _ work: @escaping () async throws -> FollowState) {
+        guard !followBusy.contains(id) else { return }
+        followBusy.insert(id)
+        Task { @MainActor in
+            do {
+                setState(try await work(), for: id)
+                failure = nil
+            } catch {
+                failure = followFailureMessage(error)
+            }
+            followBusy.remove(id)
+        }
+    }
+}
+
+/// An invite on its way out.
+struct SearchInviteDraft: Identifiable {
+    let id = UUID()
+    let contact: DeviceContact?
+    let message: String
+    let viaMessages: Bool
+}
+
+/// Made-up search state for PR screenshots. Nothing goes over the network with it.
+struct PeopleSearchFixture {
+    var query = ""
+    var recent: [RecentSearch] = []
+    var suggestions: [SearchPerson] = []
+    var results: [SearchPerson] = []
+    var following: Set<String> = []
+}
+
+/// The search in its own sheet: from onboarding ("Find friends first") and the empty feed.
+struct PeopleSearchSheet: View {
+    var startWithContacts = false
+    var nights: [SearchNight] = []
+    var places: [SearchPlace] = []
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PeopleSearchView(nights: nights, places: places, startWithContacts: startWithContacts,
+                         onClose: { dismiss() })
+    }
+}

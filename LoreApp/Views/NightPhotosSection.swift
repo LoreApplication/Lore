@@ -54,6 +54,7 @@ struct NightPhotosSection: View {
                         .opacity(room == 0 || loading ? 0.5 : 1)
                     }
                     .disabled(room == 0 || loading)
+                    .accessibilityIdentifier("photos.add")
 
                     ForEach(Array(images.enumerated()), id: \.offset) { i, img in
                         ZStack(alignment: .topTrailing) {

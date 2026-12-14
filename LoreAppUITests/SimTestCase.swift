@@ -72,6 +72,7 @@ class SimTestCase: XCTestCase {
         let failed = (testRun?.failureCount ?? 0) > 0 || (testRun?.unexpectedExceptionCount ?? 0) > 0
         if failed {
             saveScreenshot(named: "failure", into: outDir)
+            describeScreen("at failure")
             FileManager.default.createFile(atPath: outDir.appendingPathComponent("FAILED").path, contents: Data())
             log("FAILED")
         }
@@ -272,6 +273,25 @@ class SimTestCase: XCTestCase {
         return count
     }
 
+    /// Logs what is on screen (type, identifier, label) from one snapshot, for failure reports.
+    func describeScreen(_ why: String, limit: Int = 80) {
+        guard app.state == .runningForeground, let root = try? app.snapshot() else {
+            log("screen (\(why)): app not answering, state \(app.state.rawValue)")
+            return
+        }
+        var lines: [String] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            if lines.count >= limit { return }
+            if node.elementType == .keyboard { return }
+            if !node.label.isEmpty || !node.identifier.isEmpty {
+                lines.append("  \(node.elementType.rawValue) id=\(node.identifier) \"\(node.label)\" @\(Int(node.frame.minX)),\(Int(node.frame.minY))")
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        log("screen (\(why)):\n" + lines.joined(separator: "\n"))
+    }
+
     /// Identifiers and labels of the buttons on screen now, from one snapshot.
     func buttonNames() -> Set<String> {
         guard let root = try? app.snapshot() else { return [] }
@@ -312,6 +332,20 @@ class SimTestCase: XCTestCase {
         let name = what ?? (element.label.isEmpty ? element.identifier : element.label)
         element.tap()
         log("tap \(name)")
+    }
+
+    /// For controls that animate in (the ranking cards): waits a moment for the transition to end
+    /// instead of scrolling, then taps the middle of the control.
+    func tapWhenSettled(_ element: XCUIElement, _ what: String) {
+        wait(element)
+        for _ in 0..<6 where !element.isHittable { Thread.sleep(forTimeInterval: 0.5) }
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            log("(coordinate tap: not hittable after 3 s)")
+        }
+        log("tap \(what)")
     }
 
     func tap(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -367,11 +401,11 @@ class SimTestCase: XCTestCase {
             }
             if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
-                tap(button(pick), "gut take \(pick)")
+                tapWhenSettled(button(pick), "gut take \(pick)")
                 answers += 1
             } else if names.contains("rank.compare.new") && names.contains("rank.compare.other") {
                 let pick = (preferNew || answers % 3 == 0) ? "rank.compare.new" : "rank.compare.other"
-                tap(button(pick), "compare \(pick)")
+                tapWhenSettled(button(pick), "compare \(pick)")
                 answers += 1
             } else {
                 handleSystemAlerts()

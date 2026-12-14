@@ -26,13 +26,16 @@ extension SimTestCase {
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library
     /// permission needed: Lore uses the out-of-process picker).
     func addPhotos(toStop index: Int, count: Int) {
-        let tiles = app.buttons.matching(NSPredicate(format: "label == %@", "Add"))
+        let tiles = app.buttons.matching(NSPredicate(format: "identifier == %@", "photos.add"))
         wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
         tap(tiles.element(boundBy: index), "photos for stop \(index + 1)")
-        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Photo"))
+        // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
+        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
+                                                     "Photo", "Image"))
         if !photos.firstMatch.waitForExistence(timeout: 20) {
-            handleSystemAlerts()
-            wait(photos.firstMatch, "a photo in the picker", timeout: 15)
+            handleSystemAlerts(force: true)
+            describeScreen("photo picker")
+            wait(photos.firstMatch, "a photo in the picker", timeout: 20)
         }
         for i in 0..<count {
             let photo = photos.element(boundBy: i)
@@ -274,6 +277,22 @@ final class OfflineMidLogTests: SimTestCase {
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(text(containing: "Couldn't save your like").exists, "Back online, writes work")
         shot("back-online")
+
+        // Back online, does the night logged offline reach the server? The banner said "Try
+        // again", but nothing retries it. Recorded as a finding in steps.log, not a failure.
+        goToTab("profile")
+        let nightsTile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Nights logged")).firstMatch
+        tap(nightsTile, "Nights logged")
+        wait(text(containing: "Offline night"), "the offline night in the list")
+        tap(button("Edit night"), "Edit night on the offline night")
+        let phoneOnly = text(containing: "only exists on this phone")
+        if exists(phoneOnly, within: 8) {
+            log("FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)")
+        } else {
+            log("offline night reached the server after reconnecting")
+        }
+        shot("offline-night-after-reconnect")
+        tap(button("Cancel"))
     }
 }
 

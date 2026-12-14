@@ -12,15 +12,15 @@ final class SingleLineTextTests: XCTestCase {
     }
 
     func testNewlineBecomesASpace() {
-        XCTAssertEqual(singleLineText("Rooftop\ntill sunrise"), "WV Holiday Bar Crawl")
+        XCTAssertEqual(singleLineText("WV Holiday\nBar Crawl"), "WV Holiday Bar Crawl")
     }
 
     func testCarriageReturnBecomesASpace() {
-        XCTAssertEqual(singleLineText("Rooftop\rtill sunrise"), "WV Holiday Bar Crawl")
+        XCTAssertEqual(singleLineText("WV Holiday\rBar Crawl"), "WV Holiday Bar Crawl")
     }
 
     func testCRLFBecomesOneSpace() {
-        XCTAssertEqual(singleLineText("Rooftop\r\ntill sunrise"), "WV Holiday Bar Crawl")
+        XCTAssertEqual(singleLineText("WV Holiday\r\nBar Crawl"), "WV Holiday Bar Crawl")
     }
 
     func testOtherLineSeparatorsBecomeASpace() {

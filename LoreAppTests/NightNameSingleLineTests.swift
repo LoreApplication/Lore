@@ -36,7 +36,7 @@ final class NightNameSingleLineTests: XCTestCase {
         let server = FakeServer()
         m.editNightServer = server
 
-        m.updateNight(eveningId: night, title: "  Rooftop\ntill\r\nsunrise\n", person: "Sam\rand Jo ",
+        m.updateNight(eveningId: night, title: "  WV Holiday\nBar\r\nCrawl\n", person: "Sam\rand Jo ",
                       date: "2026-12-01", stops: [])
         await m.serverWritesDone()
 
@@ -94,7 +94,7 @@ final class NightNameRequestBodyTests: XCTestCase {
 
     func testUpdateNightSendsNoNewline() async throws {
         let box = captureNightWrites()
-        try await SupabaseAPI.shared.updateNight(id: night, title: "Rooftop\ntill\r\nsunrise",
+        try await SupabaseAPI.shared.updateNight(id: night, title: "WV Holiday\nBar\r\nCrawl",
                                                  person: "\nSam\r", date: "2026-12-01")
         let b = try XCTUnwrap(box.all.first)
         XCTAssertEqual(b["title"] as? String, "WV Holiday Bar Crawl")

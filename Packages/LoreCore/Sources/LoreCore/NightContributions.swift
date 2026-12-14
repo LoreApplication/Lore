@@ -256,15 +256,16 @@ public func showsAddYours(_ contributions: NightContributions?) -> Bool {
     return !c.iHaveAdded
 }
 
-/// The banner's line under "You were there. Add yours".
+/// The banner's line under "You were there. Add yours". An invitation, never "yours is missing"
+/// (docs/emotion-guardrails.md, Who was there / shared night).
 public func addYoursLine(_ contributions: NightContributions, ownerName: String) -> String {
     let others = Set(contributions.photos.filter { !$0.mine }.map { $0.userId.lowercased() })
         .union(contributions.lines.filter { !$0.mine }.map { $0.userId.lowercased() })
     let owner = firstWord(ownerName)
     if others.count > 1 {
-        return "Others added their side. Yours is missing."
+        return "It's filling in. What do you remember?"
     }
-    return owner.isEmpty ? "Your side of the night is missing." : "\(owner) started it. Your side is missing."
+    return owner.isEmpty ? "What do you remember?" : "\(owner) started it. What do you remember?"
 }
 
 /// What a tagged person can add, in the sheet's order.

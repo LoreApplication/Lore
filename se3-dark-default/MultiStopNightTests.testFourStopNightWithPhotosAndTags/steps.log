@@ -1,0 +1,90 @@
+    0.1s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-default
+   62.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  101.9s slow: 39.1 s found the feed's top night (Dumplings, then dancing)
+  109.5s tap + Log a night
+  117.2s tap field e.g. Tacos and a long walk
+  126.4s type "Four stop Friday"
+  138.6s tap field 
+  143.2s type "Ramen House"
+  149.6s tap add stop Ramen House
+  160.3s tap field 
+  162.8s type "Corner Bar"
+  166.8s tap add stop Corner Bar
+  184.6s slow: 7.5 s found "log.stopSearch" TextField
+  187.4s tap field 
+  189.6s type "Jazz Cellar"
+  194.4s tap add stop Jazz Cellar
+  204.1s tap field 
+  215.2s type "Bagel Place"
+  225.5s slow: 10.2 s found Button (First Match)
+  229.1s tap add stop Bagel Place
+  234.3s slow: 5.2 s found stop Bagel Place on the timeline
+  234.6s probe four-stops: 166 elements, snapshot 0.3 s
+  234.9s screenshot 01-four-stops
+  246.6s slow: 8.8 s scrolling to "photos.add" Button
+  248.0s tap photos for stop 1
+  317.9s screen (photo picker):
+  2 id= "Lore" @0,0
+  21 id=PUPickerUnavailableView "" @0,56
+  9 id= "Cancel" @20,60
+  36 id= "In progress" @171,359
+  48 id= "Loading..." @153,399
+  341.9s FAIL: Timed out after 20 s waiting for a photo in the picker
+  342.1s screenshot failure
+  343.5s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,146
+  43 id=AdditionalDimmingOverlay "" @-120,531
+  1 id=PXGSingleViewLayout-Group "" @0,146
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,264
+  48 id= "Learn More…" @82,264
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,264
+  48 id= "Learn More…" @82,264
+  1 id=photos_sectioned_layout "" @0,308
+  1 id=PXAssetsSectionLayout-Group "" @0,308
+  1 id=PXZoomablePhotosLayout-Group "" @0,308
+  1 id=PXGZoomLayout-Group "" @0,308
+  1 id=PXGDecoratingLayout-Group "" @0,308
+  1 id=PXGGridLayout-Group "Photo, December 14, 1:42 AM, Photo, December 14, 1:42 AM, Photo, December 14, 1:42 AM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM, Photo, August 08, 2012, 6:52 PM, Photo, March 13, 2011, 12:17 AM, Photo, October 09, 2009, 9:09 PM" @0,308
+  43 id=PXGGridLayout-Info "Photo, December 14, 1:42 AM" @0,308
+  43 id=PXGGridLayout-Info "Photo, December 14, 1:42 AM" @125,308
+  43 id=PXGGridLayout-Info "Photo, December 14, 1:42 AM" @251,308
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,434
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @125,434
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @251,434
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 6:52 PM" @0,559
+  43 id=PXGGridLayout-Info "Photo, March 13, 2011, 12:17 AM" @125,559
+  43 id=PXGGridLayout-Info "Photo, October 09, 2009, 9:09 PM" @251,559
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,308
+  1 id= "Vertical scroll bar, 2 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 2 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  24 id=Toolbar "Toolbar" @0,581
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @138,599
+  48 id= " Location Is Included" @123,617
+  343.5s FAILED
+  343.5s hangs: 2026-12-14T01:53:36.304Z main thread blocked 54.2 s
+2026-12-14T01:54:44.015Z main thread blocked 26.4 s
+2026-12-14T01:56:56.702Z main thread blocked 8.8 s
+2026-12-14T01:57:06.974Z main thread blocked 7.8 s
+2026-12-14T01:58:49.919Z main thread blocked 6.4 s
+2026-12-14T01:58:57.762Z main thread blocked 10.7 s
+

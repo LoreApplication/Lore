@@ -1,0 +1,20 @@
+    0.6s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-dark-default
+   14.7s launch scenario=private args=-LoreFakeServer private -settings.appearance dark
+   15.9s system alert "“Lore” would like to access your Contacts.": tapped Continue
+   20.2s tap tab profile
+   32.0s slow: 6.6 s scrolling to "Private account" Switch
+   32.5s probe private-on: 170 elements, snapshot 0.3 s
+   32.6s screenshot 01-private-on
+   36.5s tap Follow requests
+   39.2s probe requests: 55 elements, snapshot 0.2 s
+   39.3s screenshot 02-requests
+   44.9s tap Accept
+   45.9s probe request-accepted: 46 elements, snapshot 0.2 s
+   46.0s screenshot 03-request-accepted
+   52.9s tap Done
+   59.2s flip Private account from 1
+   60.5s probe private-off: 169 elements, snapshot 0.2 s
+   60.6s screenshot 04-private-off
+   64.6s flip Private account from 0
+   65.1s probe private-again: 169 elements, snapshot 0.2 s
+   65.2s screenshot 05-private-again

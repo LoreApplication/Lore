@@ -1,0 +1,32 @@
+    0.1s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-dark-default
+   13.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+   16.2s probe feed-location-denied: 129 elements, snapshot 0.3 s
+   16.3s screenshot 01-feed-location-denied
+   23.1s tap Find Friends
+   32.9s slow: 9.8 s found Button (First Match)
+   35.8s tap Sync contacts
+   66.5s FAIL: Timed out after 30 s waiting for the contacts-off message
+   93.8s screenshot failure
+   94.1s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Find Friends "" @0,46
+  48 id= "Find Friends" @138,57
+  1 id= "Done" @290,50
+  9 id= "Done" @290,50
+  48 id= "Search by username…" @28,124
+  49 id= "Search by username…" @28,124
+  43 id=person.2.fill "person.2.fill" @17,179
+  48 id= "SUGGESTED FROM CONTACTS" @41,178
+  43 id=person.crop.circle.badge.questionmark "person.crop.circle.badge.questionmark" @161,229
+  48 id= "Find friends already on Lore from your contacts, and invite the ones who aren't." @33,282
+  9 id= "Sync contacts" @111,336
+  48 id= "Your contacts are matched privately and never posted." @29,389
+  43 id=envelope.fill "Get Mail" @17,451
+  48 id= "INVITE TO LORE" @39,449
+  9 id= "Share your invite, Invite code ALEXFAKE9" @16,480
+  43 id=square.and.arrow.up "Share" @27,488
+  48 id= "Share your invite" @66,480
+  48 id= "Invite code ALEXFAKE9" @66,503
+  1 id= "Vertical scroll bar, 1 page" @342,100
+  1 id= "Vertical scroll bar, 1 page" @342,100
+   94.1s FAILED

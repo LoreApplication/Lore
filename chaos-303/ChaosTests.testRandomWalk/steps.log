@@ -1,0 +1,54 @@
+    1.7s start ChaosTests.testRandomWalk cell=chaos-303
+    1.7s chaos seed=303 minutes=10.0 scenario=empty
+   15.3s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   17.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   21.4s 1: swipe up
+   23.2s 2: tap 43 "Love" id=heart @48,691
+   27.0s 3: back (swipe down)
+   28.3s 4: tap 9 "Feed" id=tab.feed @85,772
+   31.3s 5: swipe up
+   34.6s 6: swipe down
+   36.8s 7: tap 9 "Photo 1 of 1" id= @97,736
+   39.4s 8: tap 9 "newbie" id= @117,329
+   43.0s 9: tap 9 "Done" id= @340,97
+   45.7s 10: swipe down
+   47.1s 11: swipe left
+   48.7s 12: swipe left
+   51.9s 13: tap 43 "person.badge.plus" id=person.badge.plus @282,230
+   56.1s 14: tap 9 "Done" id= @340,97
+   65.9s 15: tap 43 "Share" id=square.and.arrow.up @351,178
+   66.2s FAIL: HANG at step 16: the app's watchdog saw the main thread blocked: 2026-12-14T02:31:02.454Z main thread blocked 6.0 s
+
+   69.1s screenshot failure
+   70.6s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  21 id=UIActivityContentView "" @0,85
+  43 id=text.cursor "insert text" @27,96
+  9 id=header.closeButton "close" @337,89
+  1 id=LP.CaptionBar.BottomCaption "Join me on Lore — log your nights out and see your friends' too.
+
+Sign up with my invite code: NEWBIEFAKE9 https://loreapplication.github.io/Lore/invite.html?code=NEWBIEFAKE9" @106,119
+  1 id=shareSheet.activity.contentView "" @0,69
+  32 id=activityCollectionView "" @0,69
+  75 id=shareCell "" @20,176
+  48 id=cellTitleLabel "Reminders" @20,266
+  48 id=cellTitleLabel "Apple Inc" @20,266
+  43 id=activityImageView "" @28,192
+  75 id=shareCell "" @110,176
+  48 id=cellTitleLabel "More" @110,266
+  48 id=cellTitleLabel "Apple Inc" @110,266
+  43 id=activityImageView "" @118,192
+  75 id=actionGroupCell "" @20,298
+  48 id=cellTitleLabel "Copy" @20,388
+  48 id=cellTitleLabel "Apple Inc" @20,388
+  43 id=activityImageView "" @39,327
+  75 id=actionGroupCell "" @110,298
+  48 id=cellTitleLabel "Save to Files" @110,388
+  48 id=cellTitleLabel "Apple Inc" @110,388
+  43 id=activityImageView "" @129,327
+  1 id=collectionView.footerView "" @27,297
+   70.6s FAILED
+   70.6s hangs: 2026-12-14T02:31:02.454Z main thread blocked 6.0 s
+

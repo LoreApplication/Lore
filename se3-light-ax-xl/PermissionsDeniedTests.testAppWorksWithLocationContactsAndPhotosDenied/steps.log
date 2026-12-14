@@ -1,0 +1,72 @@
+    0.1s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-light-ax-xl
+   12.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   15.9s probe feed-location-denied: 89 elements, snapshot 0.3 s
+   16.0s screenshot 01-feed-location-denied
+   19.9s tap Find Friends
+   31.7s slow: 11.8 s found Button (First Match)
+   41.5s tap Sync contacts
+   47.6s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+   49.2s slow: 7.8 s found the contacts-off message
+   49.4s probe contacts-denied: 53 elements, snapshot 0.2 s
+   49.5s screenshot 02-contacts-denied
+   52.9s tap Done
+   54.9s tap + Log a night
+   62.6s tap field e.g. Tacos and a long walk
+   69.0s type "Denied night"
+   82.8s slow: 6.9 s found "log.stopSearch" TextField
+   84.3s tap field 
+   86.7s type "Taco Spot"
+   90.8s tap add stop Taco Spot
+  100.8s slow: 6.0 s scrolling to "photos.add" Button
+  102.3s tap photos for stop 1
+  125.7s screen (photo picker):
+  2 id= "Lore" @0,0
+  21 id=PUPickerUnavailableView "" @0,56
+  9 id= "Cancel" @20,60
+  36 id= "In progress" @152,328
+  48 id= "Loading..." @113,406
+  152.0s FAIL: Timed out after 20 s waiting for a photo in the picker
+  152.5s screenshot failure
+  156.1s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,146
+  43 id=AdditionalDimmingOverlay "" @-120,531
+  1 id=PXGSingleViewLayout-Group "" @0,146
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id=photos_sectioned_layout "" @0,702
+  1 id=PXAssetsSectionLayout-Group "" @0,702
+  1 id=PXZoomablePhotosLayout-Group "" @0,702
+  1 id=PXGZoomLayout-Group "" @0,702
+  1 id=PXGDecoratingLayout-Group "" @0,702
+  1 id=PXGGridLayout-Group "" @0,702
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,702
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @126,594
+  48 id= " Location Is Included" @105,617
+  156.1s FAILED
+  156.1s hangs: 2026-12-14T02:08:19.585Z main thread blocked 6.3 s
+2026-12-14T02:10:17.718Z main thread blocked 7.3 s
+

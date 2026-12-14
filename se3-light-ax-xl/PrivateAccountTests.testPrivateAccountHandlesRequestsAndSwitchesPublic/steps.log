@@ -1,0 +1,26 @@
+    0.2s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-ax-xl
+   12.8s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   37.3s tap tab profile
+   53.3s slow: 14.4 s scrolling to "Private account" Switch
+   53.9s probe private-on: 170 elements, snapshot 0.2 s
+   54.0s screenshot 01-private-on
+   63.3s slow: 7.3 s scrolling to "Follow requests, 2 people are waiting on you" Button
+   70.7s tap Follow requests
+   83.5s slow: 12.8 s found Omar's request
+   85.0s probe requests: 55 elements, snapshot 0.2 s
+   85.2s screenshot 02-requests
+   93.7s slow: 8.6 s found Button (First Match)
+  100.4s tap Accept
+  102.3s probe request-accepted: 46 elements, snapshot 0.3 s
+  102.5s screenshot 03-request-accepted
+  107.7s tap Done
+  132.7s flip Private account from 1
+  135.3s probe private-off: 169 elements, snapshot 0.3 s
+  135.5s screenshot 04-private-off
+  140.0s flip Private account from 0
+  140.5s probe private-again: 169 elements, snapshot 0.2 s
+  142.2s screenshot 05-private-again
+  142.2s hangs: 2026-12-14T02:11:04.532Z main thread blocked 20.3 s
+2026-12-14T02:11:59.573Z main thread blocked 6.7 s
+2026-12-14T02:12:45.282Z main thread blocked 7.5 s
+

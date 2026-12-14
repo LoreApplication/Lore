@@ -1,0 +1,47 @@
+    0.3s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-ax-xl
+   16.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   19.3s tap Sign up instead
+   23.9s tap field you@email.com
+   26.6s type "casey@fake.lore"
+   34.3s slow: 5.1 s scrolling to "From a friend" TextField
+   35.4s tap field From a friend
+   37.3s type "LOREFAKE"
+   45.4s slow: 5.1 s scrolling to "yourname" TextView
+   46.4s tap field yourname
+   49.3s type "casey"
+   57.3s slow: 5.3 s scrolling to "Password" SecureTextField
+   58.1s tap field Password
+   61.5s type "lorefake1"
+   61.7s probe sign-up-filled: 110 elements, snapshot 0.2 s
+   61.9s screenshot 01-sign-up-filled
+   65.6s tap Sign up
+   69.0s probe onboarding: 34 elements, snapshot 1.3 s
+   69.1s screenshot 02-onboarding
+   76.0s slow: 5.4 s scrolling to "Log last night →" Button
+   77.3s tap Log last night →
+   81.9s tap field e.g. Tacos and a long walk
+   83.9s type "First night out"
+   89.6s tap field 
+   91.9s type "Taco Spot"
+   94.4s tap add stop Taco Spot
+  100.3s tap field 
+  103.1s type "Corner Bar"
+  105.9s tap add stop Corner Bar
+  107.6s probe first-night-filled: 134 elements, snapshot 0.3 s
+  107.8s screenshot 03-first-night-filled
+  115.6s slow: 6.0 s scrolling to "Rank this night →" Button
+  129.4s slow: 9.2 s scrolling to "Rank this night →" Button
+  133.5s tap Rank this night
+  170.1s tap gut take rank.bucket.loved
+  176.6s tap gut take rank.bucket.loved
+  181.9s tap gut take rank.bucket.loved
+  182.2s ranking done after 3 answers
+  184.5s reveal: #1, Loved it, Your first ranked night
+  186.3s probe reveal: 33 elements, snapshot 0.2 s
+  186.5s screenshot 04-reveal
+  191.8s tap Done
+  200.5s tap Skip
+  203.0s probe nights-after-first-night: 53 elements, snapshot 0.2 s
+  203.1s screenshot 05-nights-after-first-night
+  203.2s hangs: 2026-12-14T02:07:13.218Z main thread blocked 5.3 s
+

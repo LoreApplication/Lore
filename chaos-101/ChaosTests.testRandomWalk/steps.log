@@ -1,0 +1,20 @@
+    0.4s start ChaosTests.testRandomWalk cell=chaos-101
+    0.4s chaos seed=101 minutes=10.0 scenario=power
+    6.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+    7.0s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+    8.2s 1: swipe up
+    9.7s 2: swipe down
+   10.8s 3: tap 9 "Save a stop to Want to try" id= @347,501
+   14.0s 4: back (swipe down)
+   16.1s 5: tap 9 "maya · with Leo, Dec 13 · 2h" id= @107,341
+   18.1s 6: tap 9 "J" id= @51,759
+   21.4s 7: tap 9 "" id= @345,496
+   26.8s 8: back (swipe down)
+   28.2s 9: tap 43 "Share" id=square.and.arrow.up @351,178
+   31.7s 10: tap 75 "Reminders" id=shareCell @61,236
+   35.1s 11: swipe left
+   39.1s FAIL: BLANK SCREEN at step 12
+   39.6s screenshot failure
+   40.1s screen (at failure):
+  2 id= "Lore" @0,0
+   40.1s FAILED

@@ -1,0 +1,55 @@
+    1.7s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-default
+   33.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+   34.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   38.4s tap + Log a night
+   50.0s slow: 8.6 s found "e.g. Tacos and a long walk" TextField
+   56.6s tap field e.g. Tacos and a long walk
+   61.9s type "Offline night"
+   71.7s tap field 
+   74.8s type "Wine Bar"
+   82.9s tap add stop Wine Bar
+   85.0s network: OFFLINE
+   91.2s tap field 
+   95.2s type "Slice Shop"
+  103.5s tap add stop Slice Shop
+  110.6s slow: 7.0 s found stop Slice Shop on the timeline
+  110.8s probe logging-offline: 134 elements, snapshot 0.2 s
+  111.1s screenshot 01-logging-offline
+  116.7s tap Rank this night
+  122.6s tap gut take rank.bucket.loved
+  127.8s tap compare rank.compare.new
+  131.2s tap gut take rank.bucket.loved
+  134.9s tap compare rank.compare.new
+  150.0s tap compare rank.compare.new
+  159.1s tap gut take rank.bucket.loved
+  163.3s tap compare rank.compare.new
+  169.7s tap compare rank.compare.new
+  170.0s ranking done after 8 answers
+  175.1s reveal: #1, Loved it, Your new best night, out of 9
+  178.0s tap Done
+  181.8s tap Skip
+  212.6s probe offline-banner: 165 elements, snapshot 14.4 s
+  241.6s screenshot 02-offline-banner
+  241.6s network: online
+  247.5s tap dismiss the banner
+  260.6s tap tab feed
+  269.0s slow: 8.4 s found the feed's top night (Dumplings, then dancing)
+  356.0s slow: 76.2 s scrolling to "Like night" Button
+  362.8s tap Like, back online
+  369.9s slow: 7.1 s found the like to stick
+  381.0s probe back-online: 172 elements, snapshot 0.7 s
+  381.7s screenshot 03-back-online
+  394.1s tap tab profile
+  397.9s tap Nights logged
+  409.3s tap Edit night on the offline night
+  417.5s FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)
+  418.3s probe offline-night-after-reconnect: 98 elements, snapshot 0.8 s
+  418.5s screenshot 04-offline-night-after-reconnect
+  423.5s tap Cancel
+  423.7s hangs: 2026-12-14T01:57:50.909Z main thread blocked 12.8 s
+2026-12-14T01:58:54.950Z main thread blocked 10.4 s
+2026-12-14T01:59:44.939Z main thread blocked 45.6 s
+2026-12-14T02:00:57.630Z main thread blocked 6.8 s
+2026-12-14T02:01:07.922Z main thread blocked 10.4 s
+2026-12-14T02:01:35.501Z main thread blocked 6.0 s
+

@@ -37,7 +37,10 @@ struct ImportNightsView: View {
         VStack(spacing: 0) {
             // A kept night that didn't save says so here: this screen covers the main one's banner.
             if let message = model.syncMessage {
-                SyncBanner(message: message) { model.syncMessage = nil }
+                SyncBanner(message: message,
+                           onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
+                    model.syncMessage = nil
+                }
             }
             screen
                 .padding(AddFlowView.edgePadding)

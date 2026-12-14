@@ -1768,6 +1768,7 @@ final class SupabaseAPI {
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
             if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
+            NightTagQueue.shared.stage(tags, nightId: id)
             throw Err.api("Not signed in, so this night was not saved to the server.")
         }
         var missing = false
@@ -1786,7 +1787,14 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
             if let source = taggedFromNightId, SupabaseAPI.isUUID(source) { nb["tagged_from_night_id"] = source }
-            missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            do {
+                missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            } catch let error as Err where error.isUniqueViolation {
+                // Sent again after a try whose reply never arrived: the night made it last time.
+                // Its id is a UUID made on this phone, so it can't be someone else's night. The row
+                // there is as it was then, so bring it up to date with edits made since.
+                try await updateNight(id: id, title: title, person: person, date: date)
+            }
             nightSaved = true
             if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
                 warnings.append(w)
@@ -1847,6 +1855,8 @@ final class SupabaseAPI {
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
+            // No night to tag yet: the tags wait here for it to be sent again.
+            if !nightSaved { NightTagQueue.shared.stage(tags, nightId: id) }
             let reason = !isServerUUID(id) ? Self.notOnServer
                 : nightSaved ? "This stop didn't save, so its photos have nothing to attach to."
                 : "This night didn't save to the server, so its photos can't attach."

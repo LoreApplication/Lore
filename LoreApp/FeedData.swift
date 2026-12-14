@@ -40,7 +40,7 @@ struct FeedPost: Identifiable {
     var avatarURL: String? = nil
     /// How long ago the night was posted ("2h").
     let when: String
-    /// The night's own date ("Dec 5").
+    /// The night's own date ("Dec 5", or "Dec 5, 2025" for another year).
     var dateLabel: String? = nil
     /// The same date with the year ("Dec 5, 2026"), for the share card.
     var shareDateLabel: String? = nil
@@ -78,7 +78,7 @@ let ACTIVITY_TYPES = ["Concert", "Sporting event", "Comedy", "Theater", "Movie",
 // MARK: - Supabase → FeedPost conversion
 
 extension SBNight {
-    func toFeedPost() -> FeedPost {
+    func toFeedPost(now: Date = Date()) -> FeedPost {
         let sc = score ?? 0
         let sorted = (stops ?? []).sorted { ($0.sortOrder ?? 0) < ($1.sortOrder ?? 0) }
         let photos = nightPhotos ?? []
@@ -104,7 +104,7 @@ extension SBNight {
         }
         return FeedPost(id: id, who: who, initials: initial,
                         avatarURL: users?.avatarUrl,
-                        when: timeAgo(createdAt), dateLabel: formatDateLabel(date), shareDateLabel: formatShareCardDate(date),
+                        when: timeAgo(createdAt), dateLabel: formatNightDate(date, now: now), shareDateLabel: formatShareCardDate(date),
                         title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,

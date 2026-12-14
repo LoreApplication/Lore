@@ -1,12 +1,15 @@
 -- supabase/tests/compare_night_tagged.sql
 --
 -- pgTAP tests for public.compare_night as defined by
--- supabase/migrations/20261210150000_compare_night_private_anon.sql, which is
--- 20261209230000_compare_night_tagged.sql plus anonymous rows for private copies
--- (both need #132, 20261209214700_private_nights.sql, applied first).
+-- supabase/held/20261210150000_compare_night_private_anon.sql, which is
+-- 20261210220651_compare_night_tagged.sql plus anonymous rows for private copies
+-- (both need #132, 20261210205340_private_nights.sql, applied first).
+-- That file is held (not live, not replayed by the CLI) until an app build with
+-- #145 ships, so apply it by hand before running this suite.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after
--- every file in supabase/migrations is applied there:
+-- every file in supabase/migrations is applied there, then
+-- supabase/held/20261210150000_compare_night_private_anon.sql:
 --     supabase test db                   (runs every file in supabase/tests)
 --     or  pg_prove -d "$DB_URL" supabase/tests/compare_night_tagged.sql
 --     or  psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/compare_night_tagged.sql

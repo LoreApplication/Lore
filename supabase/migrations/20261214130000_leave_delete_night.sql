@@ -138,9 +138,9 @@
 --   drop trigger if exists left_no_tag on public.night_tags;
 --   drop trigger if exists stops_respect_night_leave on public.stops;
 --   drop trigger if exists nights_respect_leave on public.nights;
---   then put back link_my_night (20261214040000, section 1),
---   claim_pending_night_tag (20261212190000, section 3) and the push_night_tags
---   trigger (20261209060000), and only after that
+--   then put back link_my_night (20261214031345, section 1),
+--   claim_pending_night_tag (20261213225931, section 3) and the push_night_tags
+--   trigger (20261210210002), and only after that
 --   drop table if exists lore_private.night_leave_links, lore_private.night_leaves;
 --
 -- If one of those three files is ever run again, run this one again after it. The
@@ -706,7 +706,7 @@ revoke all on function lore_private.night_tags_respect_leave() from public, anon
 revoke all on function lore_private.stops_respect_night_leave() from public, anon, authenticated;
 revoke all on function lore_private.nights_respect_leave() from public, anon, authenticated;
 
--- The same trigger as 20261209060000_push_webhooks.sql, except for the tags
+-- The same trigger as 20261210210002_push_webhooks.sql, except for the tags
 -- rejoin_night puts back. Clients can't set lore.rejoining.
 do $$
 begin

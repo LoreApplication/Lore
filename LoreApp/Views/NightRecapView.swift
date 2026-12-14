@@ -18,6 +18,7 @@ struct NightRecapView: View {
     @State private var confirmDelete = false
     @State private var deleting = false
     @State private var deleteError: String? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The friend's night you left, if this one was your copy of it: offers the way back.
@@ -70,7 +71,7 @@ struct NightRecapView: View {
                     .padding(.bottom, 24)
                 } else {
                     Text("This night is no longer available.")
-                        .font(.system(size: 14)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .padding(40)
                 }
             }
@@ -120,13 +121,18 @@ struct NightRecapView: View {
     // MARK: Header
 
     private func header(_ ev: Evening) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        // At accessibility text sizes the pill goes under the name, which keeps the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceMD))
+        return layout {
             VStack(alignment: .leading, spacing: 4) {
-                Text(formatDateLabel(ev.date).uppercased())
-                    .font(.system(size: 11.5, weight: .bold)).tracking(1.4)
+                Text(formatNightDate(ev.date).uppercased())
+                    .font(Theme.caption).fontWeight(.bold).tracking(1.4)
                     .foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(ev.title)
-                    .font(.system(size: 26, weight: .bold, design: .serif))
+                    .font(Theme.score).fontWeight(.bold)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if withLine(ev.person) != nil {
@@ -135,9 +141,20 @@ struct NightRecapView: View {
                         .font(Theme.caption)
                 }
             }
-            Spacer(minLength: 8)
-            ScorePill(score: model.eveningScores[ev.id], band: bandForScore(model.eveningScores[ev.id]))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ScorePill(Self.pill(ev.id, model: model))
         }
+    }
+
+    /// Loved / Fine / Meh until night scores unlock, as on the night's card in Nights.
+    static func pill(_ nightId: String, model: AppModel) -> ScorePillContent {
+        .night(score: model.eveningScores[nightId], bucket: model.db.eveningBucket[nightId],
+               scoresVisible: model.nightScoresVisible)
+    }
+
+    /// The share card's number: none until night scores unlock, as when sharing from Nights.
+    static func shareScore(_ nightId: String, model: AppModel) -> Double? {
+        model.nightScoresVisible ? model.eveningScores[nightId] : nil
     }
 
     // MARK: Photo gallery
@@ -173,7 +190,7 @@ struct NightRecapView: View {
                 .padding(.bottom, 8)
             if orderedStops.isEmpty {
                 Text("No stops on this night.")
-                    .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { pos, v in
                     RecapStopRow(
@@ -195,11 +212,7 @@ struct NightRecapView: View {
             if compareSourceId != nil {
                 TextLinkButton(title: "Compare with friends") { showCompare = true }
             }
-            Button(action: { showEdit = true }) {
-                Text("Edit night")
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundColor(Theme.accent)
-            }
+            TextLinkButton(title: "Edit night") { showEdit = true }
             // Your copy of a friend's night: take yourself off theirs. Yours stays.
             if RankedCopies.source(of: eveningId) != nil {
                 quietButton("Leave your friend's night") { confirmLeave = true }
@@ -243,7 +256,7 @@ struct NightRecapView: View {
     private var shareData: ShareCardData {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
-            score: model.eveningScores[eveningId],
+            score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
             photoURLs: photoURLs
@@ -259,14 +272,21 @@ struct NightRecapView: View {
 
 // MARK: - One read-only timeline row
 
-private struct RecapStopRow: View {
+/// Internal, not private, so tests can measure it.
+struct RecapStopRow: View {
     let venue: Venue
     let isFirst: Bool
     let isLast: Bool
     let highlight: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // At accessibility text sizes the kind of place and the time go on their own lines, so
+        // the name keeps the card's full width.
+        let stacked = typeSize.isAccessibilitySize
+        let details = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
+            : AnyLayout(HStackLayout(spacing: 6))
+        return HStack(alignment: .top, spacing: 10) {
             // Vertical rail with a node
             VStack(spacing: 0) {
                 Rectangle()
@@ -288,28 +308,32 @@ private struct RecapStopRow: View {
             .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
+                details {
                     Link(destination: mapsURL(venue.name)) {
                         HStack(spacing: 4) {
                             Text(venue.name)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(Theme.body).fontWeight(.semibold)
                                 .foregroundColor(Theme.text)
-                                .lineLimit(1)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(stacked ? nil : 1)
+                                .fixedSize(horizontal: false, vertical: true)
                             Image(systemName: "mappin.and.ellipse")
-                                .font(.system(size: 10.5))
+                                .font(Theme.caption)
                                 .foregroundColor(Theme.accent)
                         }
                     }
                     if let st = venue.subtype {
-                        Text("· \(st)").font(.system(size: 12)).foregroundColor(Theme.textSecondary).lineLimit(1)
+                        Text(stacked ? st : "· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .lineLimit(stacked ? nil : 1)
                     }
                     if highlight {
-                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundColor(Theme.fine)
+                        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
                     }
-                    Spacer(minLength: 4)
+                    if !stacked { Spacer(minLength: 4) }
                     if let t = venue.timeMinutes {
                         Text(timeLabel(t))
-                            .font(.system(size: 12.5, weight: .semibold, design: .serif))
+                            .font(.system(.caption, design: .serif, weight: .semibold))
+                            .fixedSize()
                             .foregroundColor(Theme.accent)
                             .monospacedDigit()
                     }
@@ -318,6 +342,7 @@ private struct RecapStopRow: View {
                     PlaceMeta(area: venue.area, price: venue.price, compact: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Theme.surface)
             .cornerRadius(12)

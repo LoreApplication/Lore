@@ -12,6 +12,34 @@ public struct RankedItem: Equatable {
     }
 }
 
+/// Extra rules for one insert, used by the capped log flow (`LogRanker`). The defaults change
+/// nothing, so `beginInsert(id:bucket:)` behaves exactly as before.
+public struct InsertLimits: Equatable {
+    /// Ids the new item must go below (it lost to each, e.g. in tonight's showdown). Ignored for
+    /// an id outside the new item's bucket span: when bands and a showdown disagree, bands win.
+    public var below: [String]
+    /// Ids the new item must go above (it beat each).
+    public var above: [String]
+    /// Most answers for this insert. Nil uses `config.maxComparisonsPerInsert`. 0 asks nothing.
+    public var maxAnswers: Int?
+    /// Index (into the list without the new item) to ask about first. The next questions gallop
+    /// away from it (1, 2, 4 rows) in the answer's direction until an answer turns back, then halve.
+    public var startNear: Int?
+    /// When the cap (or running out of opponents) ends the insert with the window still open,
+    /// place the item in the middle of the window and mark it estimated, instead of at the best
+    /// slot still allowed.
+    public var estimateWhenCapped: Bool
+
+    public init(below: [String] = [], above: [String] = [], maxAnswers: Int? = nil,
+                startNear: Int? = nil, estimateWhenCapped: Bool = false) {
+        self.below = below
+        self.above = above
+        self.maxAnswers = maxAnswers
+        self.startNear = startNear
+        self.estimateWhenCapped = estimateWhenCapped
+    }
+}
+
 /// What the ranking UI should show next.
 public enum RankStep: Equatable {
     case needsChoice(newId: String, opponentId: String, comparisonIndex: Int)
@@ -38,6 +66,14 @@ public struct RankingEngine {
         var answers: Int = 0
         var hadDirectionalAnswer = false
         var placedAt: Int?
+        var limits = InsertLimits()
+        /// Galloping: the row to ask about next (nil = the middle of the window).
+        var target: Int?
+        var gallopStep = 1
+        /// -1 after "new is better", +1 after "opponent is better", 0 before any answer.
+        var gallopDir = 0
+        /// Placed in the middle of a window the answers never closed.
+        var estimated = false
     }
 
     private struct Snapshot: Equatable {
@@ -55,6 +91,20 @@ public struct RankingEngine {
         return items[o].id
     }
 
+    /// True when the last insert ended on its cap with the window still open and
+    /// `estimateWhenCapped` placed it in the middle ("~#12").
+    public var lastInsertEstimated: Bool { session?.estimated ?? false }
+
+    /// Answers given so far in the insert in progress (or the one just placed).
+    public var answerCount: Int { session?.answers ?? 0 }
+
+    /// While a question is open: the insert indices the new item can still take, best first
+    /// (`lo...hi`). Position `lo + 1` is the best it can still land, `hi + 1` the worst.
+    public var liveRange: ClosedRange<Int>? {
+        guard let s = session, s.placedAt == nil else { return nil }
+        return s.lo...max(s.lo, s.hi)
+    }
+
     public init(items: [RankedItem] = [], config: RankingConfig = .standard) {
         self.items = items
         self.config = config
@@ -63,6 +113,10 @@ public struct RankingEngine {
     // MARK: Insert
 
     public mutating func beginInsert(id: String, bucket: Bucket) -> RankStep {
+        beginInsert(id: id, bucket: bucket, limits: InsertLimits())
+    }
+
+    public mutating func beginInsert(id: String, bucket: Bucket, limits: InsertLimits) -> RankStep {
         history = []
         session = nil
         let before = items
@@ -74,9 +128,29 @@ public struct RankingEngine {
             items.remove(at: existing)
         }
 
-        let (start, end) = Self.bucketRange(items, bucket)
-        var s = Session(newId: id, bucket: bucket, itemsBefore: before, lo: start, hi: end)
+        let (bandStart, bandEnd) = Self.bucketRange(items, bucket)
+        var start = bandStart, end = bandEnd
+        for other in limits.below {
+            if let i = items.firstIndex(where: { $0.id == other }), i >= bandStart, i < bandEnd {
+                start = max(start, i + 1)
+            }
+        }
+        for other in limits.above {
+            if let i = items.firstIndex(where: { $0.id == other }), i >= bandStart, i < bandEnd {
+                end = min(end, i)
+            }
+        }
+        // Constraints that contradict each other are dropped: the band alone decides.
+        if start > end { start = bandStart; end = bandEnd }
 
+        var s = Session(newId: id, bucket: bucket, itemsBefore: before, lo: start, hi: end)
+        s.limits = limits
+        s.target = limits.startNear
+
+        if limits.maxAnswers == 0, start < end {
+            return limits.estimateWhenCapped ? place(&s, at: Self.middle(start, end), estimated: true)
+                                             : place(&s, at: start)
+        }
         guard start < end, let first = pickOpponent(s) else {
             return place(&s, at: start)
         }
@@ -117,9 +191,11 @@ public struct RankingEngine {
         case .better:
             s.hi = opp
             s.hadDirectionalAnswer = true
+            steer(&s, from: opp, direction: -1)
         case .worse:
             s.lo = opp + 1
             s.hadDirectionalAnswer = true
+            steer(&s, from: opp, direction: 1)
         case .skip:
             s.skipped.insert(opp)
         case .tooTough:
@@ -128,8 +204,12 @@ public struct RankingEngine {
         }
 
         let next = pickOpponent(s)
-        let capped = config.maxComparisonsPerInsert > 0 && s.answers >= config.maxComparisonsPerInsert
+        let cap = s.limits.maxAnswers ?? (config.maxComparisonsPerInsert > 0 ? config.maxComparisonsPerInsert : nil)
+        let capped = cap.map { s.answers >= $0 } ?? false
         if s.lo >= s.hi || next == nil || capped {
+            if s.lo < s.hi && s.limits.estimateWhenCapped {
+                return place(&s, at: Self.middle(s.lo, s.hi), estimated: true)
+            }
             return place(&s, at: s.hadDirectionalAnswer ? s.lo : s.hi)
         }
         s.opponentIndex = next
@@ -137,10 +217,11 @@ public struct RankingEngine {
         return question(s)
     }
 
-    private mutating func place(_ s: inout Session, at index: Int) -> RankStep {
+    private mutating func place(_ s: inout Session, at index: Int, estimated: Bool = false) -> RankStep {
         let i = min(max(index, 0), items.count)
         items.insert(RankedItem(id: s.newId, bucket: s.bucket), at: i)
         s.placedAt = i
+        s.estimated = estimated
         session = s
         return .placed(index: i)
     }
@@ -157,14 +238,36 @@ public struct RankingEngine {
         return .placed(index: i)
     }
 
-    /// Middle unskipped row of the new item's own bucket inside `[lo, hi)`.
-    /// Rows of other buckets inside a non-contiguous span are never asked about.
+    /// The middle insert slot of an open window `lo...hi` (rounded toward the worse slot, so an
+    /// estimate isn't biased up).
+    static func middle(_ lo: Int, _ hi: Int) -> Int { lo + (hi - lo + 1) / 2 }
+
+    /// Galloping: after an answer in the same direction as the last one (or the first answer),
+    /// the next question is `step` rows further that way and the step doubles. An answer that
+    /// turns back means the slot is bracketed: halve from then on.
+    private func steer(_ s: inout Session, from opp: Int, direction: Int) {
+        guard s.target != nil else { return }
+        if s.gallopDir == 0 || s.gallopDir == direction {
+            s.gallopDir = direction
+            s.target = opp + direction * s.gallopStep
+            s.gallopStep *= 2
+        } else {
+            s.target = nil
+        }
+    }
+
+    /// Unskipped row of the new item's own bucket inside `[lo, hi)`: the middle one, or while
+    /// galloping the one nearest the target. Rows of other buckets inside a non-contiguous span
+    /// are never asked about.
     private func pickOpponent(_ s: Session) -> Int? {
         guard s.lo < s.hi else { return nil }
         let candidates = (s.lo..<s.hi).filter {
             $0 < items.count && items[$0].bucket == s.bucket && !s.skipped.contains($0)
         }
         guard !candidates.isEmpty else { return nil }
+        if let t = s.target {
+            return candidates.min { abs($0 - t) != abs($1 - t) ? abs($0 - t) < abs($1 - t) : $0 < $1 }
+        }
         return candidates[candidates.count / 2]
     }
 

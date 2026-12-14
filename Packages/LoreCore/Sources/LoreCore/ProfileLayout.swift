@@ -89,22 +89,25 @@ public func profileListMeta(nightCount: Int) -> String? {
 public struct ProfileStatCell: Equatable {
     public let value: String
     public let label: String
+    /// The streak cell draws a flame before its number.
+    public let flame: Bool
     /// What VoiceOver reads for the cell.
     public let accessibilityLabel: String
 
-    public init(value: String, label: String, accessibilityLabel: String) {
+    public init(value: String, label: String, flame: Bool = false, accessibilityLabel: String) {
         self.value = value
         self.label = label
+        self.flame = flame
         self.accessibilityLabel = accessibilityLabel
     }
 }
 
-/// Nights, Spots and Best night. No streak: it shows only on the reveal (docs/emotion-guardrails.md).
-/// The best night's number shows only once night scores are unlocked; until then, and with no
-/// scored night, it is an em dash.
-public func profileStatsStrip(nightCount: Int, spotCount: Int, best: Double?,
-                              scoresVisible: Bool) -> [ProfileStatCell] {
+/// Nights, Spots, Best night and Week streak. The best night's number shows only once night
+/// scores are unlocked; until then, and with no scored night, it is an em dash.
+public func profileStatsStrip(nightCount: Int, spotCount: Int, best: Double?, scoresVisible: Bool,
+                              currentStreak: Int?) -> [ProfileStatCell] {
     let bestText = scoresVisible ? best.map { String(format: "%.1f", $0) } : nil
+    let streak = currentStreak.flatMap { $0 > 0 ? $0 : nil }
     return [
         ProfileStatCell(value: "\(nightCount)", label: nightCount == 1 ? "Night" : "Nights",
                         accessibilityLabel: "\(nightCount) \(nightCount == 1 ? "night" : "nights")"),
@@ -112,6 +115,8 @@ public func profileStatsStrip(nightCount: Int, spotCount: Int, best: Double?,
                         accessibilityLabel: "\(spotCount) \(spotCount == 1 ? "spot" : "spots")"),
         ProfileStatCell(value: bestText ?? "—", label: "Best night",
                         accessibilityLabel: bestText.map { "Best night, score \($0)" } ?? "Best night, none yet"),
+        ProfileStatCell(value: streak.map { "\($0)" } ?? "—", label: "Week streak", flame: true,
+                        accessibilityLabel: streak.map { "\($0) week streak" } ?? "No week streak yet"),
     ]
 }
 

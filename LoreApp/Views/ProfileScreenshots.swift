@@ -227,7 +227,7 @@ enum ProfileShots {
                 BadgeProgress(kind: .onARoll, value: 5, tier: .silver, nextThreshold: 10),
             ],
             followingCount: 6, photosByNight: photos, social: social,
-            nightCount: 24, spotCount: 61)
+            nightCount: 24, spotCount: 61, currentStreak: 5)
     }
 
     static let danaFixture = ProfileFixture(displayName: "Dana Kim", username: "danakim",

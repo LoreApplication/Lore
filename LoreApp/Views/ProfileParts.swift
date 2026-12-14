@@ -78,8 +78,8 @@ func settingsButtonLabel(followRequests count: Int) -> String {
 
 // MARK: - Stats strip
 
-/// Nights, Spots and Best night on one line. At accessibility sizes a grid, two to a row,
-/// where three across would cut the labels.
+/// Nights, Spots, Best night and Week streak on one line. At accessibility sizes a 2 x 2 grid,
+/// where four across would cut the labels.
 struct ProfileStatsStrip: View {
     let cells: [ProfileStatCell]
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -118,10 +118,15 @@ struct ProfileStatsStrip: View {
 
     private func cell(_ c: ProfileStatCell) -> some View {
         VStack(spacing: 1) {
-            Text(c.value)
-                .font(Theme.title).foregroundColor(Theme.text)
-                .monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.6)
+            HStack(spacing: 3) {
+                if c.flame {
+                    Image(systemName: "flame").font(Theme.body).foregroundColor(Theme.accent)
+                }
+                Text(c.value)
+                    .font(Theme.title).foregroundColor(Theme.text)
+                    .monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
             Text(c.label)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -134,7 +139,7 @@ struct ProfileStatsStrip: View {
     }
 }
 
-/// The stats strip is a grid, two to a row, at accessibility sizes; one line otherwise.
+/// The stats strip is a 2 x 2 grid at accessibility sizes, one line otherwise.
 func profileStatsStripIsGrid(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
@@ -557,8 +562,7 @@ struct ProfilePhoto: View {
     }
 }
 
-/// Under a night card: a heart once someone has liked it (never how many: docs/emotion-guardrails.md,
-/// Profile), the comment count, and the card's own actions on the trailing edge.
+/// Under a night card: likes, comments, and the card's own actions on the trailing edge.
 struct NightCardFooter<Actions: View>: View {
     let rank: Int?
     let likes: Int
@@ -576,14 +580,15 @@ struct NightCardFooter<Actions: View>: View {
                     NightRankColumn(rank: rank).hidden().accessibilityHidden(true)
                 }
                 HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: likes > 0 ? "heart.fill" : "heart")
+                    Image(systemName: "heart")
+                    Text("\(likes)").monospacedDigit()
                     Image(systemName: "bubble.left").padding(.leading, Theme.spaceXS)
                     Text("\(comments)").monospacedDigit()
                 }
                 .font(Theme.caption.weight(.semibold))
                 .foregroundColor(Theme.textSecondary)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel((likes > 0 ? "Liked, " : "")
+                .accessibilityLabel("\(likes) \(likes == 1 ? "like" : "likes"), "
                                     + "\(comments) \(comments == 1 ? "comment" : "comments")")
                 Spacer(minLength: 0)
                 actions()

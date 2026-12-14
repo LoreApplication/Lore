@@ -82,13 +82,13 @@ enum EngagementShots {
 
     static let people: [SuggestedFollow] = [
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c1", username: "kemi", displayName: "Kemi",
-                        tier: "out_together", reason: "You were out together 3×", mutualCount: 4, score: 360),
+                        tier: 1, reason: "You were out together 3×", mutualCount: 4, score: 360),
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c2", username: "nora", displayName: "Nora",
-                        tier: "out_with_friends", reason: "Out with Sam and Ben 2×", mutualCount: 2, score: 240),
+                        tier: 2, reason: "Out with Sam and Ben 2×", mutualCount: 2, score: 240),
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c3", username: "hana", displayName: "Hana",
-                        tier: "mutual", reason: nil, mutualCount: 14, score: 114),
+                        tier: 3, reason: "", mutualCount: 14, score: 114),
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c4", username: "diego", displayName: "Diego",
-                        tier: "mutual", reason: nil, mutualCount: 6, score: 106),
+                        tier: 3, reason: "", mutualCount: 6, score: 106),
     ]
 
     /// Diego and Maya are contacts; Maya has no mutual friends, so she goes last.

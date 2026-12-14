@@ -580,7 +580,7 @@ public struct FeatureFlags: Equatable, Sendable {
 
 // Models and pure helpers for the engagement core RPCs: the relevance-ranked feed,
 // suggested follows and "Who was there?" suggestions
-// (supabase/migrations/20261212200000_engagement_core.sql). The server applies every
+// (supabase/migrations/20261213235415_engagement_core.sql). The server applies every
 // privacy rule; these types only read what it sends.
 
 // MARK: - Suggested follows (`suggested_follows`)

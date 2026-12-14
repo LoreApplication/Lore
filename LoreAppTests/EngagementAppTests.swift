@@ -2,9 +2,6 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// LoreCore (#201) and the app both have a `SuggestedFollow`; these tests mean the app's.
-private typealias SuggestedFollow = AppSuggestedFollow
-
 /// The engagement features' app side: the feed falls back when the relevance feed is missing,
 /// suggestions fall back to contacts, decoding of the contract's rows, the phone's stores (nights
 /// in, hint dismissals, the trends setting) and the streak a night in keeps. Offline: a fake
@@ -144,6 +141,69 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertEqual(same.nights.map(\.id), ["11", "12", "13"])
     }
 
+    // MARK: Feed: the relevance feed on main's pager (merge of main's #231 feed pager)
+
+    func testMissingRelevanceFeedHandsOverToMainsPager() async throws {
+        let fake = FakeEngagementService()   // every function missing
+        var cursor = EngagementFeedLoader.Cursor()
+        // One person's past nights fill the first page: main's pager reads on for someone else's.
+        let size = SupabaseAPI.feedPageSize
+        let rows = nights(size, prefix: "a", authors: ["a"]) + nights(size, prefix: "b", authors: ["b"])
+        var asked: [Int] = []
+        let first = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a", "b"], service: fake,
+            newest: { _, offset in asked.append(offset); return Array(rows.dropFirst(offset).prefix(size)) },
+            isBlocked: { _ in false })
+        XCTAssertEqual(fake.rankedOffsets, [0])
+        XCTAssertEqual(cursor.source, .newest)
+        XCTAssertEqual(asked, [0, size], "read on past the page of one person's nights")
+        XCTAssertEqual(first.prefix(3).map(\.userId), ["a", "a", "b"], "never more than 2 in a row")
+        // The next load goes straight to the pager: the relevance feed isn't asked again.
+        _ = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a", "b"], service: fake,
+            newest: { _, offset in Array(rows.dropFirst(offset).prefix(size)) }, isBlocked: { _ in false })
+        XCTAssertEqual(fake.rankedOffsets, [0])
+    }
+
+    func testShortRankedPageThenNewestFromTheTop() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success(nights(5).map { RankedFeedNight(night: $0, score: 0.5) })
+        var cursor = EngagementFeedLoader.Cursor()
+        let ranked = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a"], service: fake,
+            newest: { _, _ in XCTFail("not yet"); return [] }, isBlocked: { _ in false })
+        XCTAssertEqual(ranked.count, 5)
+        XCTAssertEqual(cursor.source, .newest)
+        XCTAssertTrue(cursor.hasMore)
+        var asked: [Int] = []
+        let older = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a"], service: fake,
+            newest: { _, offset in asked.append(offset); return self.nights(3, prefix: "o") },
+            isBlocked: { _ in false })
+        XCTAssertEqual(asked, [0])
+        XCTAssertEqual(older.count, 3)
+        XCTAssertFalse(cursor.hasMore)
+        // Following nobody: nothing older once the relevance feed ends.
+        var alone = EngagementFeedLoader.Cursor()
+        _ = try await EngagementFeedLoader.next(&alone, followedIds: [], service: fake,
+                                                newest: { _, _ in [] }, isBlocked: { _ in false })
+        XCTAssertFalse(alone.hasMore)
+    }
+
+    func testFullRankedPagesKeepPagingRanked() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success(nights(SupabaseAPI.feedPageSize).map { RankedFeedNight(night: $0, score: 0.5) })
+        var cursor = EngagementFeedLoader.Cursor()
+        for _ in 0..<2 {
+            _ = try await EngagementFeedLoader.next(
+                &cursor, followedIds: ["a"], service: fake,
+                newest: { _, _ in XCTFail("not newest"); return [] }, isBlocked: { _ in false })
+        }
+        XCTAssertEqual(fake.rankedOffsets, [0, SupabaseAPI.feedPageSize])
+        XCTAssertEqual(cursor.source, .ranked)
+        XCTAssertTrue(cursor.hasMore)
+    }
+
     func testBlockedAuthorsLeaveTheRankedPage() async throws {
         let fake = FakeEngagementService()
         fake.ranked = .success([night("1", by: "a"), night("2", by: "blocked")].map { RankedFeedNight(night: $0, score: 1) })
@@ -179,8 +239,9 @@ final class EngagementAppTests: XCTestCase {
     func testSuggestionsMergeServerTiersWithContacts() async {
         let fake = FakeEngagementService()
         fake.suggestions = .success([
-            SuggestedFollow(userId: "m", username: "m", tier: "mutual", mutualCount: 3, score: 103),
-            SuggestedFollow(userId: "t", username: "t", tier: "out_together", reason: "You were out together 2×",
+            // main's suggested_follows rows (#201): tier 3 mutual friends, tier 1 out together.
+            SuggestedFollow(userId: "m", username: "m", tier: 3, reason: "", mutualCount: 3, score: 103),
+            SuggestedFollow(userId: "t", username: "t", tier: 1, reason: "You were out together 2×",
                             score: 340),
         ])
         let result = await EngagementSuggestions.load(service: fake, contacts: [profile("c"), profile("m")],
@@ -219,11 +280,12 @@ final class EngagementAppTests: XCTestCase {
             from: Data(#"{"show":true,"friend_count":2,"night_date":"2026-12-11"}"#.utf8))
         XCTAssertEqual(prompt, WereYouOutPromptInfo(show: true, friendCount: 2, nightDate: "2026-12-11"))
         let rows = try JSONDecoder().decode([SuggestedFollow].self, from: Data("""
-        [{"user_id":"u1","username":"kemi","display_name":"Kemi","avatar_url":null,"tier":"out_together",
+        [{"user_id":"u1","username":"kemi","display_name":"Kemi","avatar_url":null,"tier":1,
           "reason":"You were out together 3×","mutual_count":4,"score":360.5}]
         """.utf8))
         XCTAssertEqual(rows.first?.profile.id, "u1")
         XCTAssertEqual(rows.first?.mergeInput.mutualCount, 4)
+        XCTAssertEqual(rows.first?.mergeInput.tier, "out_together")
     }
 
     // MARK: Stores

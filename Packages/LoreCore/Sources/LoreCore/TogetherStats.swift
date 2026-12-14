@@ -1,7 +1,7 @@
 import Foundation
 
 /// What `together_stats(other_user)` returns for a friend profile's "Together" card
-/// (supabase/migrations/20261212180000_together_stats.sql): how many nights out you shared
+/// (supabase/migrations/20261213225918_together_stats.sql): how many nights out you shared
 /// with this person, how many places you have both rated, how many of those you put in the
 /// same band, and up to three places you both loved, in your own spelling.
 ///

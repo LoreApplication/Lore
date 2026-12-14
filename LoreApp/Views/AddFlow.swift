@@ -45,15 +45,16 @@ struct AddFlowView: View {
                 LogNightView(flow: $flow, auth: auth, draft: draft, onClose: { isPresented = false })
             case "rank":
                 if let session = rankSession {
-                    // "Rank it too" opens straight on ranking, so it needs its own way out.
+                    // "Rank it too" and a suggested past night open straight on ranking, so they
+                    // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                                 onClose: opensOnRanking ? closeFlow : nil)
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,
                                  onRetry: { model.loadLibraryForRanking() },
                                  onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
-                                 onClose: flow.taggedFromNightId == nil ? nil : closeFlow)
+                                 onClose: opensOnRanking ? closeFlow : nil)
                 }
             case "reveal":
                 if let result = flow.result {
@@ -124,6 +125,8 @@ struct AddFlowView: View {
 
     /// From the rank step's wait, back to the night's details, kept as they were.
     private func backToDetails() { flow.phase = "log" }
+
+    private var opensOnRanking: Bool { flow.taggedFromNightId != nil || flow.isImport }
 
     /// Leaves without saving (nothing is committed before ranking finishes).
     private func closeFlow() { isPresented = false }
@@ -517,11 +520,16 @@ struct WhoWasThereView: View {
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
             // Only when Contacts is already on: this screen never asks for it ("From Contacts"
             // needs no permission).
-            if contacts.isEmpty, ContactSync.permissionStatus() == .granted {
-                contacts = await ContactSync.fetchContacts().map {
-                    WhoContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones)
-                }
-            }
+            if contacts.isEmpty { contacts = await Self.readableContacts() }
+        }
+    }
+
+    /// Your contacts, or only the ones you picked under iOS 18's limited access. Empty when
+    /// Contacts is off. Never asks.
+    static func readableContacts(from source: ContactSource = ContactSource()) async -> [WhoContact] {
+        guard source.status().canRead else { return [] }
+        return await source.fetch().map {
+            WhoContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones)
         }
     }
 
@@ -784,12 +792,13 @@ func whoPastNightsLine(_ nights: Int) -> String {
     "On \(nights) of your nights"
 }
 
-/// e.g. "Noah's Friday night"
+/// e.g. "Noah's Friday night". Usernames are lowercase, so the first letter is raised.
 func autoTitle(date: String, username: String) -> String {
     let weekday = isoDate(date).map { d -> String in
         let f = DateFormatter(); f.dateFormat = "EEEE"; return f.string(from: d)
     } ?? "night"
-    let name = username.trimmingCharacters(in: .whitespaces)
+    let typed = username.trimmingCharacters(in: .whitespaces)
+    let name = typed.prefix(1).uppercased() + typed.dropFirst()
     let possessive = name.isEmpty ? "Your" : (name.hasSuffix("s") ? "\(name)'" : "\(name)'s")
     return "\(possessive) \(weekday) night"
 }
@@ -1184,9 +1193,10 @@ final class LogDraftSession: ObservableObject {
         self.store = store
     }
 
-    /// Only a new night keeps a draft: not "Rank it too", and nothing that starts past logging.
+    /// Only a new night keeps a draft: not "Rank it too", not a suggested past night (it would
+    /// replace a night you're in the middle of logging), and nothing that starts past logging.
     static func keepsDraft(_ flow: FlowState) -> Bool {
-        flow.taggedFromNightId == nil && flow.phase == "log"
+        flow.taggedFromNightId == nil && !flow.isImport && flow.phase == "log"
     }
 
     /// Called once, when New night out first appears. Applies Morning debrief's date, then puts

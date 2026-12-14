@@ -719,6 +719,34 @@ struct NameOnlyLinkCard: View {
     let onPrimary: () -> Void
     let onSecondary: () -> Void
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 40
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The buttons line up under the text beside the circle, except at accessibility sizes,
+    /// where they start at the card's edge so the words have the whole width.
+    static func buttonsIndent(hasIcon: Bool, circle: CGFloat, accessibilitySize: Bool) -> CGFloat {
+        hasIcon && !accessibilitySize ? circle + Theme.spaceMD : 0
+    }
+
+    private var primaryButton: some View {
+        Button(action: onPrimary) {
+            Text(primary).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize()
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                .overlay(Capsule().stroke(Theme.text, lineWidth: 1.5))
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var secondaryButton: some View {
+        Button(action: onSecondary) {
+            Text(secondary).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                .fixedSize()
+                .padding(.horizontal, Theme.spaceSM)
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -737,22 +765,20 @@ struct NameOnlyLinkCard: View {
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
-            HStack(spacing: Theme.spaceSM) {
-                Button(action: onPrimary) {
-                    Text(primary).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
-                        .overlay(Capsule().stroke(Theme.text, lineWidth: 1.5))
-                        .minTapTarget(alignment: .leading)
+            // Side by side when they fit on one line each; stacked otherwise (XL), never broken
+            // mid-word ("Some-one else" at XL in the first render).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) {
+                    primaryButton
+                    secondaryButton
                 }
-                .buttonStyle(.plain)
-                Button(action: onSecondary) {
-                    Text(secondary).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                        .padding(.horizontal, Theme.spaceSM)
-                        .minTapTarget(alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    primaryButton
+                    secondaryButton
                 }
-                .buttonStyle(.plain)
             }
-            .padding(.leading, icon == nil ? 0 : min(circle, 64) + Theme.spaceMD)
+            .padding(.leading, Self.buttonsIndent(hasIcon: icon != nil, circle: min(circle, 64),
+                                                  accessibilitySize: typeSize.isAccessibilitySize))
         }
         .padding(Theme.spaceMD + 2)
         .frame(maxWidth: .infinity, alignment: .leading)

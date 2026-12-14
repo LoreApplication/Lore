@@ -613,7 +613,7 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertNil(flow.taggedFromNightId)
 
         XCTAssertEqual(FlowState(importing: importCard(title: " "), username: "maya", editFirst: false).title,
-                       "maya's Saturday night", "a cleared name gets the usual one")
+                       "Maya's Saturday night", "a cleared name gets the usual one")
         XCTAssertEqual(FlowState(importing: importCard(title: " Two\nbars "), username: "", editFirst: true).phase, "log")
         XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "", editFirst: false).title, "Two bars")
     }
@@ -640,6 +640,16 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(session.work.eveningRank, [night.id])
     }
 
+    /// Usernames are lowercase, and a night's name starts with a capital.
+    func testTheUsualNameStartsWithACapital() {
+        func name(_ username: String) -> String { autoTitle(date: "2026-12-05", username: username) }
+        XCTAssertEqual(name("sam"), "Sam's Saturday night")
+        XCTAssertEqual(name(" james "), "James' Saturday night")
+        XCTAssertEqual(name("jordanLee"), "JordanLee's Saturday night", "only the first letter changes")
+        XCTAssertEqual(name("_sam"), "_sam's Saturday night")
+        XCTAssertEqual(name(""), "Your Saturday night")
+    }
+
     /// Edit first must not replace a night the person is in the middle of logging.
     func testASuggestedNightNeverBecomesTheDraft() {
         XCTAssertFalse(LogDraftSession.keepsDraft(FlowState(importing: importCard(), username: "", editFirst: true)))
@@ -651,7 +661,7 @@ final class NightImportModelTests: XCTestCase {
 
     private func cardView(_ card: ImportCard) -> some View {
         XLLayoutProbe.flowPage(
-            ImportCardView(card: card, defaultTitle: "maya's Saturday night", title: .constant(""),
+            ImportCardView(card: card, defaultTitle: "Maya's Saturday night", title: .constant(""),
                            onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
                            onEdit: {}, onSkip: {}, onClose: {}))
     }

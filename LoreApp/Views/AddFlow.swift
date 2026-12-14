@@ -368,12 +368,13 @@ struct WhoWasThereView: View {
     }
 }
 
-/// e.g. "Noah's Friday night"
+/// e.g. "Noah's Friday night". Usernames are lowercase, so the first letter is raised.
 func autoTitle(date: String, username: String) -> String {
     let weekday = isoDate(date).map { d -> String in
         let f = DateFormatter(); f.dateFormat = "EEEE"; return f.string(from: d)
     } ?? "night"
-    let name = username.trimmingCharacters(in: .whitespaces)
+    let typed = username.trimmingCharacters(in: .whitespaces)
+    let name = typed.prefix(1).uppercased() + typed.dropFirst()
     let possessive = name.isEmpty ? "Your" : (name.hasSuffix("s") ? "\(name)'" : "\(name)'s")
     return "\(possessive) \(weekday) night"
 }

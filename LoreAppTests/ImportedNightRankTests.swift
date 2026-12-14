@@ -362,7 +362,7 @@ final class ImportedNightRankTests: XCTestCase {
                         photoCount: 2, eventTitle: nil)
         })
         card.setTake("Westlight", .meh)
-        let view = ImportCardView(card: card, defaultTitle: "sam's Friday night", title: .constant(""),
+        let view = ImportCardView(card: card, defaultTitle: "Sam's Friday night", title: .constant(""),
                                   onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
                                   onEdit: {}, onSkip: {}, onClose: {})
         for size in [DynamicTypeSize.large, .accessibility3] {

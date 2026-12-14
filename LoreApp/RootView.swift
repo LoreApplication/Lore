@@ -798,9 +798,9 @@ struct RootView: View {
     /// over another sheet.
     @State private var addFlowOnScreen = false
     @State private var showDebrief = false
-    /// The detected place and night the open debrief asks about, set when it's presented
-    /// (the rule stops giving them out once the debrief has asked).
-    @State private var debriefVisit: (place: String, night: String)? = nil
+    /// "The night writes itself": last night's draft, when the open debrief shows one. Set when
+    /// the debrief is presented (`presentDebrief`).
+    @State private var debriefDraft: AutoDraftModel? = nil
     @State private var showOnboarding = false
     /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
     @State private var logLastNightAfterOnboarding = false
@@ -901,21 +901,27 @@ struct RootView: View {
         #endif
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
+            debriefDraft = nil
             scheduleAlwaysAsk()
         }) {
             MorningDebriefView(
                 model: model, auth: auth,
                 isPresented: $showDebrief,
-                detectedPlace: debriefVisit?.place,
                 onEditNight: { id in debriefEditId = id },
                 onStartNight: {
-                    // The night of the detected visit the debrief asked about; otherwise last night.
-                    if let night = debriefVisit?.night {
+                    // "Log it myself" on a draft: that night, empty. Otherwise last night.
+                    if let night = debriefDraft?.nightDate {
                         auth.prefillNightDate = night
                         showAddFlow = true
                     } else {
                         openAddFlowForLastNight()
                     }
+                },
+                draft: debriefDraft,
+                onOpenDraft: { flow in
+                    // "Review and post": New night out, filled in from the draft.
+                    addPrefill = flow
+                    showAddFlow = true
                 }
             )
         }
@@ -982,9 +988,11 @@ struct RootView: View {
             if due { scheduleAlwaysAsk() }
         }
         .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
-        // Someone joined from one of your night links: once your nights are in, see whether
-        // they're the name-only person on your other nights (asked of you only).
+        // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
         .onChange(of: model.serverLibraryApplied) { _, applied in
+            if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
+            // Someone joined from one of your night links: is it the name-only person on your
+            // other nights? (Asked of you only.)
             if applied { Task { await model.refreshJoinedOffers() } }
         }
         // Friend profiles (sheets opened from anywhere) read your library from here.
@@ -1029,15 +1037,15 @@ struct RootView: View {
             case .feedNight:
                 tab = .feed
                 feedReload += 1
-            // The "Out last night?" reminder: the morning debrief when a detected visit
-            // belongs to that night, otherwise start logging that night.
+            // The "Out last night?" reminder: the morning debrief when the phone can draft that
+            // night (`autoDraftNight`), otherwise start logging that night.
             case .logLastNight(let nightDate):
-                let location = LocationManager.shared
+                let draftNight = autoDraftNight()
                 let destination = LastNightReminderScheduler.destination(
                     nightDate: nightDate, loggedNightDates: loggedNightDates,
                     debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
-                    locationAuthorized: location.hasPermission,
-                    visitNightDate: location.pendingVisitNightDate)
+                    locationAuthorized: draftNight != nil,
+                    visitNightDate: draftNight)
                 switch destination {
                 case .morningDebrief:
                     // Not when it's already up (opening Lore brought it) or can't go over these.
@@ -1179,15 +1187,32 @@ struct RootView: View {
         presentDebrief()
     }
 
-    /// Shows the debrief. When it asks about a detected visit, that night is recorded as
-    /// asked and its "Out last night?" reminder dropped (pending or delivered), so the night
-    /// gets one ask: neither the reminder nor this cover comes back for it.
+    /// Shows the debrief. When the phone can draft last night (`autoDraftNight`), the debrief
+    /// shows the draft, and that night is recorded as asked with its "Out last night?" reminder
+    /// dropped (pending or delivered): one morning prompt, and neither the reminder nor this
+    /// cover comes back for that night. The draft replaces the old "Looks like you were at …".
     private func presentDebrief() {
-        let location = LocationManager.shared
-        debriefVisit = LastNightReminderScheduler.beginDebrief(
-            visit: location.pendingVisit, now: Date(), calendar: .current,
-            loggedNightDates: loggedNightDates, locationAuthorized: location.hasPermission)
+        if let night = autoDraftNight() {
+            LastNightReminderScheduler.debriefAsked(nightDate: night)
+            debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)
+        } else {
+            debriefDraft = nil
+        }
         showDebrief = true
+    }
+
+    /// The night the morning debrief can draft ("the night writes itself"), or nil: last night,
+    /// over and not logged, not already asked about (`NightDraftRules.promptNight`), with
+    /// something on the phone to draft it from: a long enough visit, or photos taken at one
+    /// place (`AutoDraftModel.hasMaterial`). Without location or photos it's nil, and the plain
+    /// "Out last night?" reminder asks instead. Only once your nights have loaded: before that
+    /// a night you already logged would look unlogged and get drafted again.
+    @MainActor
+    private func autoDraftNight() -> String? {
+        guard model.serverLibraryApplied, let night = NightDraftRules.promptNight(
+            now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight()) else { return nil }
+        return AutoDraftModel.hasMaterial(nightDate: night, sources: DeviceNightDraftSources.shared) ? night : nil
     }
 
     /// The nights (evenings) already logged, for the reminder.
@@ -1240,30 +1265,12 @@ struct RootView: View {
         UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
-    /// The detected visit (place and night) the debrief can ask about, or nil. One rule
-    /// (`lastNightPrompt` in LoreCore) decides, the same one that routes the "Out last night?"
-    /// reminder: location permission, a fresh visit for that night, that night not logged,
-    /// and the debrief not already asked about it (from the reminder's tap or an earlier
-    /// open). The visit's night must also be over (`nightIsOver`): a visit from earlier today
-    /// belongs to tonight, so it waits for the morning. A logged night still gets the
-    /// debrief's recap through `shouldShowDebrief`; this only decides whether the visit can ask.
-    @MainActor
-    private var currentDebriefVisit: (place: String, night: String)? {
-        let location = LocationManager.shared
-        return LastNightReminderScheduler.debriefVisit(
-            location.pendingVisit, now: Date(), calendar: .current,
-            loggedNightDates: loggedNightDates,
-            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
-            locationAuthorized: location.hasPermission)
-    }
-
-    /// Only surface the morning debrief when there's something to debrief — a
-    /// night logged today or yesterday, or a location visit we detected (and that
-    /// the debrief hasn't already asked about; see `currentDebriefVisit`) — so it
-    /// never becomes a daily full-screen nag on quiet days.
+    /// Only surface the morning debrief when there's something to debrief — last night to
+    /// draft (`autoDraftNight`), or a night logged today or yesterday — so it never becomes a
+    /// daily full-screen nag on quiet days.
     @MainActor
     private func shouldShowDebrief() -> Bool {
-        if currentDebriefVisit != nil { return true }
+        if autoDraftNight() != nil { return true }
         let cal = Calendar.current
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]

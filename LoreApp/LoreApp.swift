@@ -153,6 +153,9 @@ struct LoreApp: App {
 /// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
 /// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
 ///   the Theo from your other 2 nights?" (Link · Someone else).
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -389,6 +392,8 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
+            case let name where name.hasPrefix("autodraft-"):
+                AutoDraftShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }

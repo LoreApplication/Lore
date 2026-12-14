@@ -89,11 +89,10 @@ struct ModerationMenu: View {
         Image(systemName: "ellipsis")
             .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
-            .frame(width: 30, height: 30)
-            .background(circled ? Theme.background : Color.clear)
-            .clipShape(Circle())
+            .roundGlyph(filled: circled)
             // The feed card's ••• gets the full 44 pt.
-            .frame(width: onShare == nil && onTry == nil ? 34 : 44, height: onShare == nil && onTry == nil ? 34 : 44)
+            .frame(minWidth: onShare == nil && onTry == nil ? 34 : 44,
+                   minHeight: onShare == nil && onTry == nil ? 34 : 44)
             .contentShape(Rectangle())
     }
 
@@ -312,7 +311,7 @@ struct BlockedUsersView: View {
                     } else {
                         VStack(spacing: Theme.spaceSM) {
                             Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
-                            Text("You haven't blocked anyone. Use the menu on a night or in Find Friends if you need to.")
+                            Text("You haven't blocked anyone. Use the menu on a night or in Find friends if you need to.")
                                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }

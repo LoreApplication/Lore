@@ -69,9 +69,24 @@ final class NightContributionsTests: XCTestCase {
         XCTAssertFalse(showsAddYours(NightContributions(nightId: "n", ownerId: "o", role: .owner)))
         XCTAssertFalse(showsAddYours(NightContributions(nightId: "n", ownerId: "o", role: .viewer)))
         XCTAssertFalse(showsAddYours(nil), "before the migration, or while loading: nothing")
-        XCTAssertEqual(addYoursLine(fresh, ownerName: "Sam Okafor"), "Sam started it. Your side is missing.")
+        XCTAssertEqual(addYoursLine(fresh, ownerName: "Sam Okafor"), "Sam started it. What do you remember?")
         XCTAssertEqual(AddYoursItem.allCases.map(\.title), ["Photos", "Your line", "A stop we missed"])
         XCTAssertTrue(addYoursFootnote(ownerName: "Sam Okafor").contains("Sam can remove anything on it"))
+    }
+
+    /// The Add yours line invites; it never says your side is missing (docs/emotion-guardrails.md).
+    func testAddYoursLineInvitesAndNeverSaysMissing() {
+        let fresh = NightContributions(nightId: "n", ownerId: "o", role: .tagged)
+        let others = NightContributions(nightId: "n", ownerId: "o", role: .tagged, lines: [
+            NightContribLine(id: "a", userId: "sam", name: "Sam", body: "x", mine: false),
+            NightContribLine(id: "b", userId: "ben", name: "Ben", body: "y", mine: false),
+        ])
+        XCTAssertEqual(addYoursLine(others, ownerName: "Sam Okafor"), "It's filling in. What do you remember?")
+        XCTAssertEqual(addYoursLine(fresh, ownerName: ""), "What do you remember?")
+        for line in [addYoursLine(fresh, ownerName: "Sam Okafor"), addYoursLine(fresh, ownerName: ""),
+                     addYoursLine(others, ownerName: "Sam Okafor")] {
+            XCTAssertFalse(line.lowercased().contains("missing"), line)
+        }
     }
 
     func testTheLineIsOneLineAndCapped() {

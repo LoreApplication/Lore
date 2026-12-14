@@ -15,39 +15,30 @@ struct RankedFeedNight {
     var score: Double?
 }
 
-/// The app's suggested-follow row, by a name tests can reach: LoreCore (#201, main) also has a
-/// `SuggestedFollow` (the `suggested_follows` RPC's row), so a file importing both needs this.
-typealias AppSuggestedFollow = SuggestedFollow
-
-/// One row of `get_suggested_follows`.
-struct SuggestedFollow: Decodable, Equatable, Identifiable {
-    let userId: String
-    let username: String
-    var displayName: String? = nil
-    var avatarUrl: String? = nil
-    var tier: String? = nil
-    var reason: String? = nil
-    var mutualCount: Int? = nil
-    var score: Double? = nil
-
-    var id: String { userId }
-
-    enum CodingKeys: String, CodingKey {
-        case username, tier, reason, score
-        case userId = "user_id"
-        case displayName = "display_name"
-        case avatarUrl = "avatar_url"
-        case mutualCount = "mutual_count"
-    }
-
+/// A `suggested_follows` row is main's `LoreCore.SuggestedFollow` (#201): tier 1 out together /
+/// tagged you, 2 out with your friends, 3 mutual friends, 4 contacts. This is how the feed's
+/// cards and the merge with contacts read it.
+extension LoreCore.SuggestedFollow {
     /// The card's person, the way the rest of the feed's people are shown.
     var profile: SBProfile {
         SBProfile(id: userId, username: username, phone: nil, displayName: displayName, bio: nil,
                   avatarUrl: avatarUrl, tasteTags: nil, inviteCode: nil)
     }
 
+    /// The tier's name, as `SuggestionTier(server:mutualCount:)` reads it.
+    var tierName: String? {
+        switch tier {
+        case 1: return "out_together"
+        case 2: return "out_with_friends"
+        case 3: return "mutual"
+        case 4: return "contacts"
+        default: return nil
+        }
+    }
+
     var mergeInput: SuggestionInput {
-        SuggestionInput(userId: userId, tier: tier, mutualCount: mutualCount ?? 0, score: score ?? 0, reason: reason)
+        SuggestionInput(userId: userId, tier: tierName, mutualCount: mutualCount, score: score,
+                        reason: reason.isEmpty ? nil : reason)
     }
 }
 
@@ -299,6 +290,52 @@ enum EngagementFeedLoader {
         guard let order = feedAuthorSpread(nights.map(\.userId), after: previousAuthors) else { return nights }
         return order.map { nights[$0] }
     }
+
+    /// Main's newest-first pager (#231): spreads runs across pages and reads on when one person's
+    /// past nights fill a page.
+    static func newestPager() -> FeedPager<SBNight> {
+        FeedPager(pageSize: SupabaseAPI.feedPageSize, id: { $0.id.lowercased() },
+                  author: { $0.userId.lowercased() })
+    }
+
+    /// Where the feed has got to: the relevance feed and its offset while it lasts, then main's
+    /// newest-first pager.
+    struct Cursor {
+        var source: FeedSource = .ranked
+        var rankedOffset = 0
+        var pager = EngagementFeedLoader.newestPager()
+        /// There are nights still to load.
+        var hasMore = true
+    }
+
+    /// The next nights to show: this PR's relevance feed layered on main's feed pager. Ranked
+    /// pages come from the server already spread (and are kept to two in a row across the seam
+    /// with `previousAuthors`); a short page ends it. When the function is missing, or once it
+    /// has ended, main's pager carries on newest first from the top, and the feed drops nights
+    /// it already shows.
+    static func next(_ cursor: inout Cursor, followedIds: [String], service: any EngagementService,
+                     newest: ([String], Int) async throws -> [SBNight],
+                     previousAuthors: [String] = [],
+                     isBlocked: (String?) -> Bool = { SupabaseAPI.shared.isBlocked($0) }) async throws -> [SBNight] {
+        if cursor.source == .ranked {
+            do {
+                let rows = try await service.fetchRankedFeed(offset: cursor.rankedOffset)
+                cursor.rankedOffset += rows.count
+                if rows.count < SupabaseAPI.feedPageSize {
+                    cursor.source = .newest
+                    cursor.hasMore = !followedIds.isEmpty
+                }
+                return spread(rows.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
+            } catch let error where isMissingEngagementFunction(error) {
+                cursor.source = .newest
+            }
+        }
+        var pager = cursor.pager
+        let nights = try await pager.load { try await newest(followedIds, $0) }
+        cursor.pager = pager
+        cursor.hasMore = pager.hasMore
+        return nights
+    }
 }
 
 // MARK: - Suggested follows
@@ -466,7 +503,7 @@ extension LastNightReminderScheduler {
 /// the add flow dated to a night, and the Stayed-in sheet.
 final class EngagementRouter: ObservableObject {
     static let shared = EngagementRouter()
-    /// Open the add flow dated to this night ("I was out → Log it", "Out too? Log your night").
+    /// Open the add flow dated to this night ("I was out → Log it", "Log a night").
     @Published var logNight: String? = nil
     /// Open the Stayed-in sheet for this night.
     @Published var stayedIn: String? = nil
@@ -480,17 +517,15 @@ struct StayedInRequest: Identifiable, Equatable {
 
 extension View {
     /// RootView's side of `EngagementRouter`: opens the add flow dated to a night, and the
-    /// Stayed-in sheet (with the logged nights, for the streak).
-    func engagementRoutes(showAddFlow: Binding<Bool>, auth: AuthModel,
-                          loggedNightDates: @escaping () -> [String]) -> some View {
-        modifier(EngagementRoutes(showAddFlow: showAddFlow, auth: auth, loggedNightDates: loggedNightDates))
+    /// Stayed-in sheet.
+    func engagementRoutes(showAddFlow: Binding<Bool>, auth: AuthModel) -> some View {
+        modifier(EngagementRoutes(showAddFlow: showAddFlow, auth: auth))
     }
 }
 
 private struct EngagementRoutes: ViewModifier {
     @Binding var showAddFlow: Bool
     @ObservedObject var auth: AuthModel
-    let loggedNightDates: () -> [String]
     @ObservedObject private var router = EngagementRouter.shared
     @State private var stayedIn: StayedInRequest? = nil
 
@@ -515,8 +550,7 @@ private struct EngagementRoutes: ViewModifier {
                 }
             }
             .sheet(item: $stayedIn) { request in
-                StayedInSheet(nightDate: request.nightDate, loggedNightDates: loggedNightDates(),
-                              onClose: { stayedIn = nil })
+                StayedInSheet(nightDate: request.nightDate, onClose: { stayedIn = nil })
             }
     }
 }

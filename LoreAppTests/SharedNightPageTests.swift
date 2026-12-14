@@ -271,7 +271,7 @@ final class SharedNightPageTests: XCTestCase {
 
         let tagged = try XCTUnwrap(NightPageShots.screen("night-page-add-yours").fixture.contributions)
         XCTAssertTrue(showsAddYours(tagged))
-        XCTAssertEqual(addYoursLine(tagged, ownerName: "Sam Okafor"), "Sam started it. Your side is missing.")
+        XCTAssertEqual(addYoursLine(tagged, ownerName: "Sam Okafor"), "Sam started it. What do you remember?")
 
         let waiting = try XCTUnwrap(groupVerdict(NightPageShots.screen("night-page-waiting").fixture.sides))
         XCTAssertEqual(verdictWaitingLine(waiting), "Waiting on Sam, Ben and Maya")

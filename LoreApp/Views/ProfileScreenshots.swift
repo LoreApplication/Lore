@@ -243,7 +243,7 @@ enum ProfileShots {
                 BadgeProgress(kind: .onARoll, value: 5, tier: .silver, nextThreshold: 10),
             ],
             followingCount: 6, photosByNight: photos, social: social,
-            nightCount: 24, spotCount: 61, currentStreak: 5)
+            nightCount: 24, spotCount: 61)
     }
 
     static let danaFixture = ProfileFixture(displayName: "Dana Kim", username: "danakim",
@@ -388,7 +388,7 @@ struct TryShotScreen: View {
         case "night-menu-own": OwnNightMenuShot()
         case "try-route-card": RouteCardShot()
         case "settings-privacy":
-            SettingsView(auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
+            SettingsView(model: AppModel(), auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
                          isPresented: .constant(true), everyone: TryShots.people)
         case "hidden-people":
             HiddenPeopleView(everyone: TryShots.people, isPresented: .constant(true),
@@ -501,17 +501,25 @@ struct OwnNightMenuShot: View {
     }
 }
 
-/// `try-route-card`: the link's preview card, at its real size, and the line that goes with it.
+/// `try-route-card`: the text that's shared, and the link's preview card at its real size (it
+/// goes with the link once Ben's `NightLink` and the night page are live).
 struct RouteCardShot: View {
+    static var message: TryThisNight.Message {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let friday9pm = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!
+        return TryThisNight.message(title: TryShots.route.title, stops: TryShots.route.stops.map(\.name),
+                                    nightLink: nil, isPublic: true, at: friday9pm, calendar: calendar)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            Text(TryThisNight.tonightLine).font(Theme.body).foregroundColor(Theme.text)
+            Text(Self.message.text).font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
             RoutePreviewCard(route: TryShots.route)
                 .scaleEffect(345 / RoutePreviewCard.size.width, anchor: .topLeading)
                 .frame(width: 345, height: RoutePreviewCard.size.height * 345 / RoutePreviewCard.size.width,
                        alignment: .topLeading)
-            Text(TryThisNight.link(nightId: TryShots.route.nightId))
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
             Spacer(minLength: 0)
         }
         .padding(Theme.pageEdge)

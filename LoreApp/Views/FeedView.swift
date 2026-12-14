@@ -17,8 +17,10 @@ struct FeedView: View {
     /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
     /// the feed pages over a single, fixed set of people.
     @State private var followedIds: [String] = []
-    /// Rows the server has returned so far, which is the next page's `offset`.
-    @State private var nextOffset = 0
+    /// Where the feed has got to on the server: the relevance feed while it lasts, then main's
+    /// pager with the nights waiting for someone else's to go between them, so a run of past
+    /// nights from one person can't fill the feed (`EngagementFeedLoader.Cursor`).
+    @State private var cursor = EngagementFeedLoader.Cursor()
     @State private var hasMore = false
     /// Bumped by every page-0 load, so a response that arrives after a newer load
     /// started can tell it is stale and drop itself.
@@ -39,8 +41,6 @@ struct FeedView: View {
     @State private var showAllSuggested = false
     /// Engagement calls (live, or a fake in tests and screenshots).
     @Environment(\.engagementService) private var engagement
-    /// Where the next page comes from: the relevance feed, or newest first (`EngagementFeedLoader`).
-    @State private var feedSource: FeedSource = .ranked
     /// Hint cards from the server, before dismissals and the trends setting are applied.
     @State private var hints: [EngagementHint] = []
     @State private var dismissedHints: Set<String> = []
@@ -62,6 +62,10 @@ struct FeedView: View {
         self.showScores = showScores
         self.joinedOffers = joinedOffers
         self.onAnswerJoined = onAnswerJoined
+    }
+
+    static func newPager() -> FeedPager<SBNight> {
+        EngagementFeedLoader.newestPager()
     }
 
     /// Shown instead of a feed when there is no stored session.
@@ -185,7 +189,7 @@ struct FeedView: View {
             } else {
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
-                    .navigationTitle("Find Friends")
+                    .navigationTitle("Find friends")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
@@ -233,7 +237,7 @@ struct FeedView: View {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
-                    Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
+                    Text("Find friends").font(Theme.caption).fontWeight(.semibold)
                 }
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
@@ -296,7 +300,8 @@ struct FeedView: View {
     /// before (`EngagementSuggestions`).
     private func loadSuggested() async {
         var contacts: [SBProfile] = []
-        if ContactSync.permissionStatus() == .granted {
+        // Contacts-based suggestions if already permitted (main's canRead: full or limited access).
+        if ContactSync.permissionStatus().canRead {
             let phones = await ContactSync.fetchNormalizedPhones()
             contacts = (try? await SupabaseAPI.shared.matchContacts(phones: phones)) ?? []
         }
@@ -364,15 +369,14 @@ struct FeedView: View {
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            // The relevance feed, or newest first when it's missing.
-            let page = try await EngagementFeedLoader.page(
-                source: .ranked, offset: 0, followedIds: ids, service: engagement,
+            // The relevance feed while it lasts (this PR), then main's newest-first pager.
+            var fresh = EngagementFeedLoader.Cursor()
+            let nights = try await EngagementFeedLoader.next(
+                &fresh, followedIds: ids, service: engagement,
                 newest: { try await api.fetchFeed(followedIds: $0, offset: $1) })
-            let nights = page.nights
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            var seen = Set<String>()
-            posts = nights.filter { seen.insert($0.id).inserted }.map { night in
+            posts = nights.map { night in
                 var post = night.toFeedPost()
                 if let old = previous[post.id] {
                     post.likes = old.likes
@@ -382,9 +386,8 @@ struct FeedView: View {
                 return post
             }
             followedIds = ids
-            nextOffset = page.nextOffset
-            feedSource = page.nextSource
-            hasMore = page.hasMore
+            cursor = fresh
+            hasMore = fresh.hasMore
             loadError = nil
             loadMoreFailed = false
         } catch {
@@ -461,25 +464,29 @@ struct FeedView: View {
     @MainActor
     private func appendNextPage(generation gen: Int) async {
         do {
+            // Works on a copy, so a load that is stale or fails leaves the feed where it was.
+            // When the relevance feed hands over to newest first, the first newest pages can be
+            // nights already on screen. Those are dropped, and a load that adds nothing goes on
+            // (nothing new at the bottom would trigger the next one) until something lands or
+            // the feed ends.
+            let people = followedIds
+            var next = cursor
             var added = 0
-            // A night posted since the last page pushes every later row down one, so the
-            // next offset can return rows that are already on screen. Those are dropped.
-            // A page of nothing but repeats adds no new last card to trigger the next
-            // load, so keep going until something lands or the feed ends.
             repeat {
-                let page = try await EngagementFeedLoader.page(
-                    source: feedSource, offset: nextOffset, followedIds: followedIds, service: engagement,
+                let nights = try await EngagementFeedLoader.next(
+                    &next, followedIds: people, service: engagement,
                     newest: { try await SupabaseAPI.shared.fetchFeed(followedIds: $0, offset: $1) },
                     previousAuthors: posts.suffix(feedSpreadMaxRun).map { $0.ownerId ?? "" })
                 guard gen == generation, !Task.isCancelled else { return }
                 var seen = Set(posts.map { $0.id })
-                let fresh = page.nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
+                let fresh = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
                 posts.append(contentsOf: fresh)
                 added = fresh.count
-                nextOffset = page.nextOffset
-                feedSource = page.nextSource
-                hasMore = page.hasMore
-            } while added == 0 && hasMore
+            } while added == 0 && next.hasMore
+            // Someone blocked while this loaded.
+            hideBlocked()
+            cursor = next
+            hasMore = next.hasMore
         } catch {
             // A refresh that replaced this load has already reset the paging state.
             guard gen == generation, !Task.isCancelled else { return }
@@ -528,8 +535,7 @@ extension FeedView {
         if !FeatureFlags.current.hintCards && !FeatureFlags.current.wereYouOut {
             EmptyView()
         } else if let info = wereYouOut {
-            WereYouOutCard(friendCount: info.friendCount,
-                           onOut: { answerWereYouOut(.out) },
+            WereYouOutCard(onOut: { answerWereYouOut(.out) },
                            onStayedIn: { answerWereYouOut(.stayedIn) },
                            onNotThisTime: { answerWereYouOut(.notThisTime) })
                 .transition(.opacity)
@@ -715,6 +721,7 @@ struct FeedPostCard: View {
     @State private var showCompare = false
     /// "+ Add to my night" (overlapping nights, behind the flag).
     @State private var showAddToMyNight = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The night's photos full screen, from a tap on the cover.
@@ -761,7 +768,12 @@ struct FeedPostCard: View {
                 .padding(.top, Theme.spaceSM)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceLG) {
+            // At accessibility text sizes the score goes under the title, so the title keeps the
+            // card's width (main's XL fix for the feed card).
+            let titleRow = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
+            titleRow {
                 Text(post.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
@@ -898,6 +910,28 @@ struct FeedPostCard: View {
     }
 }
 
+/// "jordan · with Alex" on a feed card. When the two don't fit one line, "with Alex" moves to the
+/// next one and the dot goes, so it never hangs after the name.
+struct FeedByline: View {
+    let who: String
+    let person: String
+    /// One space at body size, scaled with the text.
+    @ScaledMetric(relativeTo: .body) private var gap: CGFloat = 4.5
+
+    var body: some View {
+        ItineraryLine.RouteFlow(joins: [.glue, .dot], gap: gap) {
+            Text(who).fontWeight(.bold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let with = withLine(person) {
+                ItineraryLine.glyph(Text("·").foregroundColor(Theme.textSecondary))
+                Text(with).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(Theme.body)
+    }
+}
+
 /// Friends tagged on a night: small avatars and usernames. Takes its colour from the
 /// caller's foreground style.
 struct FeedTaggedRow: View {
@@ -1020,13 +1054,13 @@ struct ItineraryLine: View {
     /// subview slot so the flow's subviews keep alternating part, separator, part.
     @ViewBuilder private func separator(_ join: RouteFlow.Join) -> some View {
         switch join {
-        case .arrow: glyph(Text("→").foregroundColor(Theme.textSecondary))
-        case .dot: glyph(Text("·").foregroundColor(Theme.accent))
+        case .arrow: Self.glyph(Text("→").foregroundColor(Theme.textSecondary))
+        case .dot: Self.glyph(Text("·").foregroundColor(Theme.accent))
         case .glue, .space: Color.clear.frame(width: 0, height: 0)
         }
     }
 
-    private func glyph(_ text: Text) -> some View {
+    static func glyph(_ text: Text) -> some View {
         text.fixedSize()
             // A dot the layout leaves off (at a wrap) is given no room, and clipping makes sure
             // none of it shows.
@@ -1691,12 +1725,9 @@ struct ExampleFeedPostCard: View {
 
     private var whoAndDate: some View {
         VStack(alignment: .leading, spacing: 1) {
-            (Text(post.who).fontWeight(.bold) +
-             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                .font(Theme.body).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            FeedByline(who: post.who, person: post.person)
+            ChoiceCardView.MetaLine(line: post.dateLine)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
     }
 

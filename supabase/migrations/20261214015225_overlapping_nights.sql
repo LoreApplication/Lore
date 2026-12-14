@@ -46,7 +46,8 @@
 --        venue stops joins a friend's posted stop with the same LoreCore placeKey
 --        and start times within 90 minutes on the same night date. Friends =
 --        mutual follows, or tagged either way on either night. Never across a
---        block, never with private ("Only me") nights, never private places.
+--        block, never with private ("Only me") nights, never private places, and
+--        only when each side can see the other's account (Dec 13 security fix).
 --        It never merges two existing groups, so a stop someone was taken out of
 --        (set_stop_people) is not linked back.
 --    The app can't write linked_group_id itself: authenticated has no UPDATE on
@@ -97,6 +98,26 @@
 --    set_stop_people(p_stop uuid, p_people uuid[]) -> uuid[] (people at the stop)
 --    shared_night(p_night uuid) -> jsonb (null when the night is missing or the
 --      caller can't read it; same answer for both). Shape in section 9.
+--
+-- Security fixes per Ben's review (Dec 13). No signature or return shape changed.
+--    * link_my_night: the friends set includes anyone tagged on the caller's night,
+--      and anyone can tag a private account they don't follow. The function reads
+--      that person's stops as its owner, so a venue/time match linked them (count 1,
+--      linked_group_id set) and told the caller where that private account was.
+--      Now a friend's night is a candidate only when
+--      public.friend_profiles_can_view(friend) (next to the block check), and, for a
+--      private caller, only when the friend follows the caller (so a private
+--      account's own save never links them into a stranger's group either).
+--    * set_stop_people: the people it returns, and the linked stops it takes out
+--      of the group, are limited to owners the caller can see (no block either way,
+--      friend_profiles_can_view), as shared_night names people. It used to return
+--      every linked stop's owner id.
+--    * Audited, no change needed: add_stop_to_my_night and shared_night gate on
+--      lore_private.caller_can_read_night (blocks, private nights, private accounts,
+--      tagged callers included) and shared_night names people only through
+--      friend_profiles_can_view; leave_shared_night touches only the caller's own
+--      night and returns only its own count. The auto-link path is link_my_night
+--      itself (the app calls it after a save; there is no trigger).
 -- ---------------------------------------------------------------------------
 
 begin;
@@ -509,6 +530,7 @@ as $$
 declare
   v_uid   uuid := auth.uid();
   v_night public.nights%rowtype;
+  v_me_private boolean;
   r       record;
   v_mine  uuid;
   v_their uuid;
@@ -529,6 +551,9 @@ begin
      or exists (select 1 from lore_private.left_shared_nights l where l.night_id = p_night) then
     return 0;
   end if;
+
+  -- Dec 13 security fix (Ben's review): see the theirs CTE below.
+  v_me_private := coalesce((select u.is_private from public.users u where u.id = v_uid), false);
 
   -- Two friends saving the same night at once don't race.
   perform pg_advisory_xact_lock(hashtextextended('lore.link_night:' || v_night.date, 0));
@@ -561,6 +586,19 @@ begin
         and n.user_id <> v_uid
         and n.visibility = 'public'
         and not lore_private.block_between(v_uid, n.user_id)
+        -- Dec 13 security fix (Ben's review). The friends set includes anyone the caller
+        -- tagged, and anyone can tag a private account they don't follow; this function
+        -- reads that person's stops as its owner, so a venue/time match used to link them
+        -- (count 1, linked_group_id set) and tell the caller where a private account was.
+        -- Both sides must be able to see each other's account:
+        --   * the caller may see the friend (not a private account they don't follow), and
+        --   * the friend may see the caller (a private caller is linked only with their
+        --     followers), so a private account's own save never links them into the group
+        --     of someone who can't see them (set_stop_people would hand that person its id).
+        and public.friend_profiles_can_view(n.user_id)
+        and (not v_me_private
+             or exists (select 1 from public.follows f
+                        where f.follower_id = n.user_id and f.following_id = v_uid))
         -- Section 4b: never auto-link to a friend with the setting off, or to a night they left.
         and coalesce((select u.auto_link_nights from public.users u where u.id = n.user_id), true)
         and not exists (select 1 from lore_private.left_shared_nights l where l.night_id = n.id)
@@ -669,7 +707,10 @@ begin
   where not (w = any(v_tagged))
   on conflict on constraint night_tags_one_per_person do nothing;
 
-  -- Removed people who were here through a linked stop of their own.
+  -- Removed people who were here through a linked stop of their own. Only people the
+  -- caller can see (no block either way, not a private account they don't follow): the
+  -- app never shows the others, so it can't list them, and leaving them out must not
+  -- take them out of the group (Dec 13 security fix).
   if v_stop.linked_group_id is not null then
     update public.stops s
     set linked_group_id = gen_random_uuid()
@@ -678,7 +719,9 @@ begin
       and s.linked_group_id = v_stop.linked_group_id
       and s.id <> p_stop
       and n.user_id <> v_uid
-      and not (n.user_id = any(v_want));
+      and not (n.user_id = any(v_want))
+      and not lore_private.block_between(v_uid, n.user_id)
+      and public.friend_profiles_can_view(n.user_id);
   end if;
 
   return array(
@@ -692,10 +735,14 @@ begin
                                  where t2.night_id = v_night and t2.tagged_user_id = t.tagged_user_id
                                    and t2.stop_id is not null)))
       union
+      -- Dec 13 security fix: a linked stop's owner is named only when the caller can see
+      -- them (as shared_night names people), never across a block or a private account.
       select n.user_id
       from public.stops s join public.nights n on n.id = s.night_id
       where v_stop.linked_group_id is not null
         and s.linked_group_id = v_stop.linked_group_id and n.user_id <> v_uid
+        and not lore_private.block_between(v_uid, n.user_id)
+        and public.friend_profiles_can_view(n.user_id)
     ) x
     order by x.uid);
 end $$;

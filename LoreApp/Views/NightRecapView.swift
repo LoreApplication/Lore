@@ -235,6 +235,17 @@ struct NightRecapView: View {
         }
     }
 
+    /// Loved / Fine / Meh until night scores unlock, as on the night's card in Nights.
+    static func pill(_ nightId: String, model: AppModel) -> ScorePillContent {
+        .night(score: model.eveningScores[nightId], bucket: model.db.eveningBucket[nightId],
+               scoresVisible: model.nightScoresVisible)
+    }
+
+    /// The share card's number: none until night scores unlock, as when sharing from Nights.
+    static func shareScore(_ nightId: String, model: AppModel) -> Double? {
+        model.nightScoresVisible ? model.eveningScores[nightId] : nil
+    }
+
     // MARK: Page
 
     private func page(_ ev: Evening) -> some View {
@@ -563,8 +574,7 @@ struct NightRecapView: View {
         let card = sharePhotos
         return ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
-            // Hidden until night scores unlock, like the Nights tab's card: the band label instead.
-            score: model.nightScoresVisible ? model.eveningScores[eveningId] : nil,
+            score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: card.urls, photoStops: card.stops,
@@ -667,7 +677,8 @@ private struct NightPagePhoto: View {
 }
 
 /// One stop: its name (the star on the highlight) and one grey line. A tap opens it in Maps.
-private struct NightPageStopRow: View {
+/// Internal, not private, so tests can measure it.
+struct NightPageStopRow: View {
     let venue: Venue
     let highlight: Bool
 

@@ -20,6 +20,7 @@ struct ScorePill: View {
     var small: Bool = false
     /// When true the number is replaced by the band label (Loved it / It was fine / Not great).
     var hidden: Bool = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         pill.accessibilityLabel(accessibilityText)
     }
@@ -49,12 +50,37 @@ struct ScorePill: View {
             Text(Self.text(score: score, band: band, hidden: false))
                 .font(Theme.score)
                 .foregroundColor(band.color)
+                // At accessibility sizes the number is wider than the minimum, so it needs its own
+                // room at the sides.
+                .padding(.horizontal, typeSize.isAccessibilitySize ? Theme.spaceSM : 0)
                 .frame(minWidth: small ? 40 : 50)
                 .padding(.vertical, small ? 3 : 6)
                 .background(band.color.opacity(0.08))
                 .cornerRadius(Theme.radiusMD)
         }
     }
+}
+
+/// The round background behind a small icon button on a card. It grows at accessibility text
+/// sizes, so the circle never cuts the icon off.
+private struct RoundGlyph: ViewModifier {
+    let filled: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var side: CGFloat {
+        guard filled, typeSize.isAccessibilitySize else { return 30 }
+        return typeSize >= .accessibility4 ? 66 : 56
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: side, height: side)
+            .background(filled ? Theme.background : Color.clear, in: Circle())
+    }
+}
+
+extension View {
+    func roundGlyph(filled: Bool = true) -> some View { modifier(RoundGlyph(filled: filled)) }
 }
 
 /// What a `ScorePill` is given, worked out apart from the view so tests can read it.
@@ -660,14 +686,26 @@ struct FieldLabel: View {
 struct ProgressDots: View {
     let done: Int
     let total: Int
+    /// The colour of a segment not reached yet. `border` by default; a tinted card passes a
+    /// stronger one, since `border` all but disappears on `accentWash` in dark mode.
+    var emptyColor: Color = Theme.border
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(i < done ? Theme.accent : Theme.border)
+                    .fill(i < done ? Theme.accent : emptyColor)
                     .frame(height: 3.5)
             }
         }
+    }
+}
+
+/// The back arrow or X in a step header. Its circle has a fixed size, so the icon stops growing
+/// with the text size before it spills out of the circle.
+struct StepHeaderIcon: View {
+    let systemName: String
+    var body: some View {
+        Image(systemName: systemName).dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -682,7 +720,7 @@ struct StepHeader: View {
                 if let onBack = onBack {
                     Button(action: onBack) {
                         // 34pt circle, 44pt tap area (Apple's minimum).
-                        Image(systemName: "arrow.left").foregroundColor(Theme.text)
+                        StepHeaderIcon(systemName: "arrow.left").foregroundColor(Theme.text)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -691,7 +729,7 @@ struct StepHeader: View {
                 Spacer()
                 if let onClose = onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").foregroundColor(Theme.textSecondary)
+                        StepHeaderIcon(systemName: "xmark").foregroundColor(Theme.textSecondary)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -702,8 +740,13 @@ struct StepHeader: View {
             Text(title)
                 .font(Theme.display)
                 .foregroundColor(Theme.text)
+                .accessibilityAddTraits(.isHeader)
             if let sub = sub {
-                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Group {
+                    // "Stop 1 of 3 · Dinner" wraps between its parts, never leaving a dot at a line's end.
+                    if sub.contains(" · ") { ChoiceCardView.MetaLine(line: sub) } else { Text(sub) }
+                }
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.bottom, 14)

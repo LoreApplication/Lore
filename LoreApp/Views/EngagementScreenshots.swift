@@ -82,13 +82,13 @@ enum EngagementShots {
 
     static let people: [SuggestedFollow] = [
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c1", username: "kemi", displayName: "Kemi",
-                        tier: "out_together", reason: "You were out together 3×", mutualCount: 4, score: 360),
+                        tier: 1, reason: "You were out together 3×", mutualCount: 4, score: 360),
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c2", username: "nora", displayName: "Nora",
-                        tier: "out_with_friends", reason: "Out with Sam and Ben 2×", mutualCount: 2, score: 240),
+                        tier: 2, reason: "Out with Sam and Ben 2×", mutualCount: 2, score: 240),
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c3", username: "hana", displayName: "Hana",
-                        tier: "mutual", reason: nil, mutualCount: 14, score: 114),
+                        tier: 3, reason: "", mutualCount: 14, score: 114),
         SuggestedFollow(userId: "0de00000-0000-4000-8000-0000000000c4", username: "diego", displayName: "Diego",
-                        tier: "mutual", reason: nil, mutualCount: 6, score: 106),
+                        tier: 3, reason: "", mutualCount: 6, score: 106),
     ]
 
     /// Diego and Maya are contacts; Maya has no mutual friends, so she goes last.
@@ -126,9 +126,6 @@ enum EngagementShots {
                             nightDate: r.5, nightId: id, likes: 2 + i)
         }
     }()
-
-    /// Logged nights and nights in for the Stayed-in confirmation: five weeks out, then a night in.
-    static let loggedDates = ["2026-11-03", "2026-11-10", "2026-11-18", "2026-11-24", "2026-12-05"]
 }
 
 /// One engagement screenshot screen.
@@ -150,12 +147,9 @@ struct EngagementShotScreen: View {
         case "engage-feed": feed(wereYouOut: false)
         case "engage-were-you-out": feed(wereYouOut: true)
         case "engage-stayed-in":
-            StayedInSheet(nightDate: "2026-12-11", loggedNightDates: EngagementShots.loggedDates, onClose: {},
-                          initialKinds: [.movieTV, .takeout])
+            StayedInSheet(nightDate: "2026-12-11", onClose: {}, initialKinds: [.movieTV, .takeout])
         case "engage-stayed-in-done":
-            StayedInConfirmationView(nightDate: "2026-12-11", kinds: [.movieTV, .takeout],
-                                     loggedNightDates: EngagementShots.loggedDates, onDone: {},
-                                     nightsInDates: ["2026-12-11"])
+            StayedInConfirmationView(nightDate: "2026-12-11", kinds: [.movieTV, .takeout], onDone: {})
                 .background(Theme.background.ignoresSafeArea())
         case "engage-suggested":
             ScrollView {
@@ -209,7 +203,7 @@ struct EngagementShotScreen: View {
         return ScrollView {
             VStack(spacing: Theme.spaceMD) {
                 if wereYouOut {
-                    WereYouOutCard(friendCount: 3, now: EngagementShotScreen.saturdayMorning,
+                    WereYouOutCard(now: EngagementShotScreen.saturdayMorning,
                                    onOut: {}, onStayedIn: {}, onNotThisTime: {})
                 } else if pick.lead != nil {
                     FriendsOutHintCard(friendCount: 3, onOpen: {}, onDismiss: {})

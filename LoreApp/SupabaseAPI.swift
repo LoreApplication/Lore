@@ -694,10 +694,13 @@ private struct SBErrorBody: Decodable {
 
     /// The server's own words, or nil when the body had none.
     var serverText: String? { error_description ?? msg ?? message ?? error }
-    var display: String { serverText ?? "Something went wrong." }
+    var display: String { serverText ?? Self.somethingWentWrong }
+    static let somethingWentWrong = "Something went wrong. Try again."
 
     /// A short plain sentence for a Supabase Auth error, from its error code or, when the reply
-    /// has none, its text. Falls back to the server's text, then "Something went wrong."
+    /// has none, its text. Falls back to the server's text, then "Something went wrong. Try again."
+    /// When the server itself failed (5xx) its text ("Database error saving new user") is for us,
+    /// not the person signing up.
     func authDisplay(status: Int) -> String {
         let codeText = (error_code ?? code ?? "").lowercased()
         let text = (serverText ?? "").lowercased()
@@ -734,7 +737,7 @@ private struct SBErrorBody: Decodable {
             || has("rate limit", "too many requests", "for security purposes, you can only request this") {
             return "Too many tries. Wait a minute and try again."
         }
-        return display
+        return status >= 500 ? Self.somethingWentWrong : display
     }
 }
 
@@ -845,13 +848,16 @@ let unfinishedSignUpNotice =
 /// on the server. The stored session is cleared, so the person is on the login screen again.
 let signInUnfinishedMessage = "Couldn't finish logging in. Try again."
 
+/// Wording from docs/copy-review-empty-states-errors.md.
+let usernameTakenMessage = "That username's taken. Try another."
+
 /// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
 func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
     switch availability {
     case .available:
         return nil
     case .taken:
-        return "Username '\(username)' is already taken."
+        return usernameTakenMessage
     case .unreadable:
         return "We couldn't check that username. Nothing was created. Try again."
     }
@@ -1081,7 +1087,7 @@ final class SupabaseAPI {
     static func errorMessage(path: String, status: Int, body: Data) -> String {
         guard let parsed = try? JSONDecoder().decode(SBErrorBody.self, from: body) else {
             return path.hasPrefix("/auth/v1/") ? (status == 429 ? "Too many tries. Wait a minute and try again."
-                                                                 : "Something went wrong.")
+                                                                 : SBErrorBody.somethingWentWrong)
                                                : "HTTP \(status)"
         }
         return path.hasPrefix("/auth/v1/") ? parsed.authDisplay(status: status) : parsed.display
@@ -1315,7 +1321,7 @@ final class SupabaseAPI {
             await revokeSession(token)
             if let e = error as? Err {
                 if case .api = e { throw e }
-                if e.isUniqueViolation { throw Err.api("Username '\(username)' is already taken.") }
+                if e.isUniqueViolation { throw Err.api(usernameTakenMessage) }
             }
             throw Err.api(signUpUnfinishedMessage)
         }
@@ -1798,6 +1804,7 @@ final class SupabaseAPI {
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
             if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
+            NightTagQueue.shared.stage(tags, nightId: id)
             throw Err.api("Not signed in, so this night was not saved to the server.")
         }
         var missing = false
@@ -1816,7 +1823,14 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
             if let source = taggedFromNightId, SupabaseAPI.isUUID(source) { nb["tagged_from_night_id"] = source }
-            missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            do {
+                missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            } catch let error as Err where error.isUniqueViolation {
+                // Sent again after a try whose reply never arrived: the night made it last time.
+                // Its id is a UUID made on this phone, so it can't be someone else's night. The row
+                // there is as it was then, so bring it up to date with edits made since.
+                try await updateNight(id: id, title: title, person: person, date: date)
+            }
             nightSaved = true
             if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
                 warnings.append(w)
@@ -1877,6 +1891,8 @@ final class SupabaseAPI {
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
+            // No night to tag yet: the tags wait here for it to be sent again.
+            if !nightSaved { NightTagQueue.shared.stage(tags, nightId: id) }
             let reason = !isServerUUID(id) ? Self.notOnServer
                 : nightSaved ? "This stop didn't save, so its photos have nothing to attach to."
                 : "This night didn't save to the server, so its photos can't attach."
@@ -4645,97 +4661,6 @@ extension SupabaseAPI {
     }
 }
 
-// MARK: - Pending night tags (20261212190000_pending_night_tags.sql)
-
-/// One of your own `pending_night_tags` rows: someone you added to a night who hasn't joined yet.
-struct SBPendingNightTag: Decodable, Equatable {
-    let displayName: String
-    let token: String
-    var expiresAt: String? = nil
-    enum CodingKeys: String, CodingKey {
-        case token
-        case displayName = "display_name"
-        case expiresAt = "expires_at"
-    }
-}
-
-/// `claim_pending_night_tag`'s one row.
-struct SBNightClaim: Decodable, Equatable {
-    let status: String
-    let nightId: String?
-    let nightTitle: String?
-    enum CodingKeys: String, CodingKey {
-        case status
-        case nightId = "night_id"
-        case nightTitle = "night_title"
-    }
-}
-
-extension SupabaseAPI {
-    /// Adds someone who isn't on Lore to one of your nights and returns their claim token. The
-    /// server makes the token (the app can't choose one). `phoneHash` is `PhoneHash.sha256Hex`
-    /// of their E.164 number, never the number. Throws `Err.missingTable` until the migration
-    /// is applied; callers then send the plain invite link.
-    func createPendingNightTag(nightId: String, displayName: String, phoneHash: String?) async throws -> String {
-        guard isLoggedIn else { throw Err.api("Not signed in.") }
-        var body: [String: Any] = ["night_id": nightId, "display_name": displayName]
-        if let phoneHash { body["phone_hash"] = phoneHash }
-        let data = try await call("/rest/v1/pending_night_tags", method: "POST",
-                                  params: ["select": "display_name,token"], body: body,
-                                  prefer: "return=representation")
-        guard let raw = try decode([SBPendingNightTag].self, data).first?.token,
-              let token = Invite.normalizedClaimToken(raw) else {
-            throw Err.api("Couldn't make an invite link. Try again.")
-        }
-        return token
-    }
-
-    /// Takes someone off a night before they joined. Best effort: a row left behind expires.
-    func deletePendingNightTag(token: String) async {
-        guard isLoggedIn, let t = Invite.normalizedClaimToken(token) else { return }
-        _ = try? await call("/rest/v1/pending_night_tags", method: "DELETE",
-                            params: ["token": "eq.\(t)"], prefer: "return=minimal")
-    }
-
-    /// People you added to this night who haven't joined yet (unclaimed), oldest first. Empty
-    /// when there are none, on any error, or before the migration is applied.
-    func fetchPendingNightTags(nightId: String) async -> [SBPendingNightTag] {
-        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return [] }
-        do {
-            let data = try await call("/rest/v1/pending_night_tags",
-                                      params: ["night_id": "eq.\(nightId)", "claimed_at": "is.null",
-                                               "select": "display_name,token,expires_at",
-                                               "order": "created_at.asc"])
-            let now = Date()
-            return try decode([SBPendingNightTag].self, data).filter { row in
-                guard let s = row.expiresAt, let d = Self.parseTimestamp(s) else { return true }
-                return d > now
-            }
-        } catch {
-            return []
-        }
-    }
-
-    /// Claims an invite link's night for the signed-in user. Throws `Err.isMissingFunction`
-    /// until the migration is applied (the caller keeps the token for later).
-    func claimPendingNightTag(token: String) async throws -> NightClaimStatus {
-        guard isLoggedIn else { throw Err.api("Not signed in.") }
-        guard let t = Invite.normalizedClaimToken(token) else { return .refused }
-        let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
-        guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
-        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle)
-    }
-
-    /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.
-    static func parseTimestamp(_ s: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: s)
-    }
-}
-
 // MARK: - Explore v1 (behind `LaunchFlags.exploreTab`)
 
 /// Your people's public posted nights for the Explore map, with who posted each.
@@ -4825,6 +4750,97 @@ extension SupabaseAPI {
     private func rpcRows<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async -> [T] {
         guard let data = try? await call("/rest/v1/rpc/\(name)", method: "POST", body: body) else { return [] }
         return ExploreServerData.rows(T.self, from: data)
+    }
+}
+
+// MARK: - Pending night tags (20261212190000_pending_night_tags.sql)
+
+/// One of your own `pending_night_tags` rows: someone you added to a night who hasn't joined yet.
+struct SBPendingNightTag: Decodable, Equatable {
+    let displayName: String
+    let token: String
+    var expiresAt: String? = nil
+    enum CodingKeys: String, CodingKey {
+        case token
+        case displayName = "display_name"
+        case expiresAt = "expires_at"
+    }
+}
+
+/// `claim_pending_night_tag`'s one row.
+struct SBNightClaim: Decodable, Equatable {
+    let status: String
+    let nightId: String?
+    let nightTitle: String?
+    enum CodingKeys: String, CodingKey {
+        case status
+        case nightId = "night_id"
+        case nightTitle = "night_title"
+    }
+}
+
+extension SupabaseAPI {
+    /// Adds someone who isn't on Lore to one of your nights and returns their claim token. The
+    /// server makes the token (the app can't choose one). `phoneHash` is `PhoneHash.sha256Hex`
+    /// of their E.164 number, never the number. Throws `Err.missingTable` until the migration
+    /// is applied; callers then send the plain invite link.
+    func createPendingNightTag(nightId: String, displayName: String, phoneHash: String?) async throws -> String {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        var body: [String: Any] = ["night_id": nightId, "display_name": displayName]
+        if let phoneHash { body["phone_hash"] = phoneHash }
+        let data = try await call("/rest/v1/pending_night_tags", method: "POST",
+                                  params: ["select": "display_name,token"], body: body,
+                                  prefer: "return=representation")
+        guard let raw = try decode([SBPendingNightTag].self, data).first?.token,
+              let token = Invite.normalizedClaimToken(raw) else {
+            throw Err.api("Couldn't make an invite link. Try again.")
+        }
+        return token
+    }
+
+    /// Takes someone off a night before they joined. Best effort: a row left behind expires.
+    func deletePendingNightTag(token: String) async {
+        guard isLoggedIn, let t = Invite.normalizedClaimToken(token) else { return }
+        _ = try? await call("/rest/v1/pending_night_tags", method: "DELETE",
+                            params: ["token": "eq.\(t)"], prefer: "return=minimal")
+    }
+
+    /// People you added to this night who haven't joined yet (unclaimed), oldest first. Empty
+    /// when there are none, on any error, or before the migration is applied.
+    func fetchPendingNightTags(nightId: String) async -> [SBPendingNightTag] {
+        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return [] }
+        do {
+            let data = try await call("/rest/v1/pending_night_tags",
+                                      params: ["night_id": "eq.\(nightId)", "claimed_at": "is.null",
+                                               "select": "display_name,token,expires_at",
+                                               "order": "created_at.asc"])
+            let now = Date()
+            return try decode([SBPendingNightTag].self, data).filter { row in
+                guard let s = row.expiresAt, let d = Self.parseTimestamp(s) else { return true }
+                return d > now
+            }
+        } catch {
+            return []
+        }
+    }
+
+    /// Claims an invite link's night for the signed-in user. Throws `Err.isMissingFunction`
+    /// until the migration is applied (the caller keeps the token for later).
+    func claimPendingNightTag(token: String) async throws -> NightClaimStatus {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let t = Invite.normalizedClaimToken(token) else { return .refused }
+        let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
+        guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
+        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle)
+    }
+
+    /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.
+    static func parseTimestamp(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
     }
 }
 

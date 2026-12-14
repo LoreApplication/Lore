@@ -139,9 +139,9 @@ struct LoreApp: App {
 ///   Follow) and one not on Lore (on the night by name, with their number).
 /// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
 ///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
-/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
-/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
-///   fakes: see `OverlapShots.screens`.
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
@@ -149,15 +149,9 @@ struct LoreApp: App {
 ///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
 /// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
 ///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
-/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
-///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
-///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
-/// - `rank-night`, `rank-compare`: the rank step for the made-up 3-stop night (#213, rank-fun R3):
-///   it opens on the first stop's gut take (Loved it / Good / Meh).
-/// - `reveal`: the Saved reveal (#N of your nights, Done).
-/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
-///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
-///   draft (`AutoDraftShots.screens`).
+/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
+/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
+///   fakes: see `OverlapShots.screens`.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
 ///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
 /// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
@@ -169,8 +163,9 @@ struct LoreApp: App {
 /// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
 /// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
 ///   the Theo from your other 2 nights?" (Link · Someone else).
-///
-/// The rank and reveal screens rank against made-up nights held in memory: nothing is saved.
+/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
+///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
+///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -262,7 +257,7 @@ struct ScreenshotHarness: View {
         ])
     }
     private static var nopInvitees: [PendingPerson] {
-        [PendingPerson(name: "Kemi Adeyemi", phone: "+15552010019"), PendingPerson(name: "Theo")]
+        [PendingPerson(name: "Kemi Adeyemi", phone: "(555) 201-0019"), PendingPerson(name: "Theo")]
     }
     private static var nopJoined: JoinedLinkOffer {
         let plan = nopPlan
@@ -359,6 +354,8 @@ struct ScreenshotHarness: View {
                                 friends: Self.demoFriends, contacts: Self.demoContacts,
                                 query: screen == "who-search" ? "je" : (screen == "who-add" ? "Theo" : ""))
                     .padding(18)
+            case "cover-pager", "cover-pager-set":
+                CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
             case "who-selected":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
@@ -380,18 +377,10 @@ struct ScreenshotHarness: View {
                     .padding(18)
             case let name where name.hasPrefix("overlap-"):
                 OverlapShotScreen(name: name)
-            case "cover-pager", "cover-pager-set":
-                CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
-            case "feed-cards":
-                FeedCardsShot(posts: Self.demoFeedWithCovers)
-            case "rank-night", "rank-compare":
-                ShotRankStep(compare: screen == "rank-compare", model: model)
-                    .padding(AddFlowView.edgePadding)
-            case "reveal":
-                RevealStepView(result: Self.demoReveal, onDone: {})
-                    .padding(AddFlowView.edgePadding)
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
+            case "feed-cards":
+                FeedCardsShot(posts: Self.demoFeedWithCovers)
             case "name-only-search", "name-only-first":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: "Last call at Smalls",
@@ -429,11 +418,11 @@ struct ScreenshotHarness: View {
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
-                } else if ProfileShots.tryScreens.contains(screen) {
-                    TryShotScreen(name: screen, auth: auth)
                 } else if screen.hasPrefix("night-page") {
                     // The round 3 night page (`NightPageShots.screens`, NightRecapView.swift).
                     NightPageShot(name: screen)
+                } else if ProfileShots.tryScreens.contains(screen) {
+                    TryShotScreen(name: screen, auth: auth)
                 } else {
                     EmptyView()
                 }
@@ -542,41 +531,6 @@ struct ScreenshotHarness: View {
                             area: "West Village", price: 2, timeMinutes: 22 * 60 + 30)
         flow.stops = [tacos, walk, bar]
         return flow
-    }()
-
-    /// Five made-up nights already ranked (3 Loved, 2 Fine), for the rank and reveal screens.
-    static let demoLibrary: AppDatabase = {
-        var db = emptyDatabase()
-        let nights: [(String, String, Bucket)] = [
-            ("Rooftop Fridays", "2026-11-21", .loved), ("Karaoke on 2nd Ave", "2026-11-14", .loved),
-            ("Birthday at Lucia's", "2026-10-30", .loved), ("Bowling, then dumplings", "2026-10-17", .fine),
-            ("Quiet one at the wine bar", "2026-10-03", .fine),
-        ]
-        for (i, n) in nights.enumerated() {
-            let id = "0de00000-0000-4000-8000-0000000001\(i)0"
-            db.evenings[id] = Evening(id: id, title: n.0, person: "", date: n.1, stopIds: [])
-            db.eveningRank.append(id)
-            db.eveningBucket[id] = n.2
-        }
-        return db
-    }()
-
-    /// The Saved reveal for the made-up night (#213, rank-fun R3): every stop "Loved it", and the
-    /// night better than every night but "Rooftop Fridays".
-    static let demoReveal: RevealResult = {
-        let s = RankSession(flow: demoNight, db: demoLibrary)
-        var answers = 0
-        while !s.finished && answers < 20 {
-            if s.mode == "triage" || s.mode == "eveningTriage" {
-                s.beginSearch(.loved)
-            } else {
-                s.answerCompare(newIsBetter: s.compareCards()?.oppCard.title != "Rooftop Fridays")
-            }
-            answers += 1
-        }
-        return s.result ?? RevealResult(nightScore: 0, position: 1, total: 1, aggregate: 0, stops: [],
-                                        person: "", title: demoNight.title, bucket: .loved,
-                                        showNightScore: false, showStopScores: false)
     }()
 
     private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
@@ -749,21 +703,6 @@ struct OverlapShotScreen: View {
             }
             .padding(18)
         }
-    }
-}
-
-/// The add flow's rank step for the made-up night, ranked against `demoLibrary` in memory.
-/// `compare` answers "Loved it" first, so the screen shows the first "Which was better?".
-private struct ShotRankStep: View {
-    let compare: Bool
-    @ObservedObject var model: AppModel
-    @State private var flow = ScreenshotHarness.demoNight
-    @StateObject private var session = RankSession(flow: ScreenshotHarness.demoNight,
-                                                   db: ScreenshotHarness.demoLibrary)
-
-    var body: some View {
-        RankStepView(flow: $flow, session: session, model: model)
-            .onAppear { if compare && session.mode == "eveningTriage" { session.beginSearch(.loved) } }
     }
 }
 

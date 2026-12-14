@@ -29,11 +29,81 @@ public enum TryThisNight {
     public static let weekendLine = "this, this weekend? 👀"
     public static let nyeLine = "this, for NYE? 🥂"
 
-    /// The night's web link: the invite page with `?night=<id>`.
-    // TODO(Ben): invite.html needs a route view for `?night=` (title, first names, map, stops and
-    // times, "Get the app"; no photos or scores). Until then the page shows the plain invite.
+    /// The night's web link: the invite page with `?night=<id>`, nothing after the `#`.
+    /// Not what Try this night shares: its link comes from Ben's `NightLink.url(for:blockedIds:)`
+    /// (`ben/night-screen`, #245), passed to `message(nightLink:)`. One link format, Ben's.
     public static func link(nightId: String) -> String {
         "\(Invite.baseURL)?night=\(nightId.lowercased())"
+    }
+
+    /// Whether the invite page can show a night (`invite.html?night=`, Ben's #225 on gh-pages).
+    /// Until it's published the shared text goes without a link. Flip to true when #225 merges.
+    public static let nightPageIsLive = false
+
+    /// What "Try this night" shares: one line with the night's title, its stops and the question,
+    /// and the night's link when there is one.
+    public struct Message: Equatable {
+        /// "Rooftop till sunrise: Westlight → Maison Premiere → Union Pool. This, tonight? 👀",
+        /// then a Pick's note on its own line when there is one.
+        public let text: String
+        /// The night's link: only for a public night, and only once the night page is live. Nil
+        /// otherwise.
+        public let link: String?
+
+        public init(text: String, link: String?) {
+            self.text = text
+            self.link = link
+        }
+
+        /// The text with the link on its last line, for anywhere that takes one string.
+        public var combined: String {
+            link.map { text + "\n" + $0 } ?? text
+        }
+    }
+
+    /// The one builder for what "Try this night" shares, from a night's ••• (profile, feed) and
+    /// from Explore. It names the night and its places, never the person whose night it was.
+    /// - `title`: the night's title. Blank leaves it out ("Westlight → Union Pool. This, tonight? 👀").
+    /// - `stops`: the stop names in the night's order. Blank names are dropped.
+    /// - `nightLink`: the night's link from Ben's `NightLink.url(for:blockedIds:)`, or nil (not
+    ///   landed yet, an Explore Pick, a sample night): no link. This builds only the text.
+    /// - `isPublic`: only a public night gets the link.
+    /// - `note`: an Explore Pick's loose times ("Music around 9, a late plate after 11").
+    /// - The question follows `line(at:calendar:)` (tonight, this weekend, NYE), capitalized.
+    public static func message(title: String, stops: [String], nightLink: String?, isPublic: Bool,
+                               note: String? = nil, at date: Date, calendar: Calendar = .current,
+                               nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> Message {
+        var name = oneLine(title)
+        while name.hasSuffix(":") { name = String(name.dropLast()).trimmingCharacters(in: .whitespaces) }
+        let places = cleanStops(stops)
+        let route = places.joined(separator: " → ")
+        let what: String
+        switch (name.isEmpty, route.isEmpty) {
+        case (false, false): what = name + ": " + route
+        case (false, true): what = name
+        case (true, false): what = route
+        case (true, true): what = ""
+        }
+        let question = capitalizedFirst(line(at: date, calendar: calendar))
+        var lines = [what.isEmpty ? question : what + ". " + question]
+        if let note = note.map({ oneLine($0) }), !note.isEmpty { lines.append(note) }
+        let link = nightLink?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let shared = isPublic && nightPageIsLive && !link.isEmpty ? link : nil
+        return Message(text: lines.joined(separator: "\n"), link: shared)
+    }
+
+    /// Newlines and runs of spaces become one space; trimmed.
+    static func oneLine(_ s: String) -> String {
+        s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+    }
+
+    static func cleanStops(_ stops: [String]) -> [String] {
+        stops.map(oneLine).filter { !$0.isEmpty }
+    }
+
+    static func capitalizedFirst(_ s: String) -> String {
+        guard let first = s.first else { return s }
+        return first.uppercased() + s.dropFirst()
     }
 
     /// Whether a night's ••• offers "Try this night".

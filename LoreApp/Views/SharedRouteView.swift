@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// The shared route (behind `FeatureFlags.overlappingNights`, off): today's route list, with a
+// The shared route (behind `LaunchFlags.overlappingNights`, off): today's route list, with a
 // small stack of the faces that were at each stop and, between stops, one grey line of story
 // ("You got here · 10:15 PM", "Ben headed home", "Maya joined"). Stops you weren't at are
 // indented and grey ("Sam kept going"). No lines, no per-person colours to learn. When everyone

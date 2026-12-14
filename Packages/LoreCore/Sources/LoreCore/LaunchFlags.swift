@@ -1,12 +1,10 @@
 import Foundation
 
-/// Features that are built but switched off. Flip one here to turn it on everywhere.
-public enum FeatureFlags {
-    /// "Show a QR code" of someone's invite link on "Add by name" (Who was there?).
-    public static let inviteQRCode = false
-    /// "Ask <friend> to invite them" on "Add by name": a share-sheet text to a Lore user already
-    /// on the night, asking them to pass the invite link on.
-    public static let askFriendToInvite = false
+/// Compile-time switches for work that is merged but not launched yet, so main stays shippable.
+/// #205's overlapping nights stay off. #200's QR code and ask-a-friend flags went with the add
+/// sheet they lived in (the Who was there search replaced it). Named `LaunchFlags` because #198
+/// defines `FeatureFlags` (a struct).
+public enum LaunchFlags {
     /// Overlapping nights: "New group from here" on Who was there?, one "Add the 2 stops I was at"
     /// on a friend's night (in place of Rank it too), the shared night's verdict line and route with
     /// faces, the "both at Le Bain" moment, morning "You too?" lines and the group share card. Needs the

@@ -1,7 +1,7 @@
 import XCTest
 @testable import LoreCore
 
-/// Overlapping nights (behind `FeatureFlags.overlappingNights`): "New group from here" while
+/// Overlapping nights (behind `LaunchFlags.overlappingNights`): "New group from here" while
 /// logging, what a viewer sees of a shared night, the rank rule and verdict, "paths differ?", the
 /// story between stops and the "both at Le Bain" moment.
 final class OverlappingNightsTests: XCTestCase {
@@ -454,6 +454,6 @@ final class OverlappingNightsTests: XCTestCase {
     }
 
     func testTheFlagIsOff() {
-        XCTAssertFalse(FeatureFlags.overlappingNights)
+        XCTAssertFalse(LaunchFlags.overlappingNights)
     }
 }

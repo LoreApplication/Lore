@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// Overlapping nights' screens (behind `FeatureFlags.overlappingNights`, off). Each person's path
+// Overlapping nights' screens (behind `LaunchFlags.overlappingNights`, off). Each person's path
 // comes from their own night, so the screens ask for very little: "New group from here" while
 // logging, ONE add button on a friend's night, a verdict line on your night page, a one-line
 // "You too?" in the morning, and a small moment when two nights link. The route with faces and
@@ -111,16 +111,17 @@ extension StopPeopleDraft {
 /// The night's stops under "Who was there?", with a quiet divider between each pair: "New group
 /// from here". The divider is the same add menu as the + circle: picking how to add someone
 /// starts the new group at that stop and opens that picker for it.
-struct NewGroupStops<AddMenu: View>: View {
+struct NewGroupStops: View {
     let stops: [StopPeopleDraft]
-    /// The add menu's buttons for a new group starting at stop `index`.
-    @ViewBuilder let addMenu: (_ index: Int) -> AddMenu
+    /// Starts a new group at stop `index`; Who was there's search then adds to it.
+    let onNewGroup: (_ index: Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
                 if index > 0 {
-                    Menu { addMenu(index) } label: { NewGroupLine(title: "New group from here", systemImage: "plus") }
+                    Button { onNewGroup(index) } label: { NewGroupLine(title: "New group from here", systemImage: "plus") }
+                        .buttonStyle(.plain)
                         .accessibilityLabel("New group from \(stop.name)")
                         .accessibilityHint("Adds who was there from \(stop.name) on")
                 }

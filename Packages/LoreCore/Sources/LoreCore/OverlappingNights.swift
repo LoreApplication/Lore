@@ -1,6 +1,6 @@
 import Foundation
 
-// Overlapping nights (behind `FeatureFlags.overlappingNights`, off): each person keeps their own
+// Overlapping nights (behind `LaunchFlags.overlappingNights`, off): each person keeps their own
 // copy of a night, and the copies that share a place and a time link up. Each person's path comes
 // from their own night, so the person logging only ever says one thing: when the night became a
 // different group ("New group from here", `NightGroups`). This file is the pure part: that split,

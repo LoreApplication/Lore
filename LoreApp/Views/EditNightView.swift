@@ -5,6 +5,7 @@ struct EditNightView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var title: String = ""
     @State private var person: String = ""
@@ -71,25 +72,28 @@ struct EditNightView: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
-                        DatePicker("", selection: Binding(
-                            get: { isoDate(date) ?? Date() },
-                            set: { date = isoString($0) }
-                        ), displayedComponents: .date)
+                        // Like the logging screen's pill: no future days, and VoiceOver says "When".
+                        DatePicker(NightDate.accessibilityLabel, selection: NightDate.selection($date),
+                                   in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
                     }
 
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Ranking")
-                            HStack(spacing: 10) {
+                            // At accessibility sizes the button goes under the rank, so neither is cut off.
+                            let large = typeSize.isAccessibilitySize
+                            let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                : AnyLayout(HStackLayout(spacing: 10))
+                            row {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(nightRankLine)
                                         .font(Theme.title)
                                         .foregroundColor(Theme.text)
-                                    Text(nightBandLine)
+                                    ChoiceCardView.MetaLine(line: nightBandLine)
                                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 }
-                                Spacer(minLength: 8)
+                                if !large { Spacer(minLength: 8) }
                                 Button(action: { rerank = .night(eveningId) }) {
                                     HStack(spacing: 5) {
                                         Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
@@ -98,9 +102,10 @@ struct EditNightView: View {
                                     .foregroundColor(Theme.onAccent)
                                     .padding(.horizontal, 13).padding(.vertical, 8)
                                     .background(Theme.accent)
-                                    .clipShape(Capsule())
+                                    .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD)) : AnyShape(Capsule()))
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))

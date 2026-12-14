@@ -1,7 +1,7 @@
 import Foundation
 import LoreCore
 
-// Overlapping nights, app side (behind `FeatureFlags.overlappingNights`, off). The server work goes
+// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, off). The server work goes
 // through `OverlapService`, so screens, tests and screenshots can run on fakes with no network.
 // The pure rules (who was at each stop, what a viewer sees, the story, the rank rule) are in LoreCore's
 // OverlappingNights.swift.
@@ -21,7 +21,7 @@ enum OverlapUI {
         case addToMyNight
     }
 
-    static func taggedNightLink(ranked: Bool, flag: Bool = FeatureFlags.overlappingNights) -> TaggedNightLink {
+    static func taggedNightLink(ranked: Bool, flag: Bool = LaunchFlags.overlappingNights) -> TaggedNightLink {
         if ranked { return .compare }
         return flag ? .addToMyNight : .rankItToo
     }
@@ -36,24 +36,24 @@ enum OverlapUI {
     }
 
     /// "New group from here" between the stops on "Who was there?": only with two stops or more.
-    static func offersNewGroup(stopCount: Int, flag: Bool = FeatureFlags.overlappingNights) -> Bool {
+    static func offersNewGroup(stopCount: Int, flag: Bool = LaunchFlags.overlappingNights) -> Bool {
         flag && stopCount >= 2
     }
 
     /// The night page's verdict line, faces and route with faces: only for a night with linked friends.
-    static func showsSharedSection(_ display: SharedNightDisplay?, flag: Bool = FeatureFlags.overlappingNights) -> Bool {
+    static func showsSharedSection(_ display: SharedNightDisplay?, flag: Bool = LaunchFlags.overlappingNights) -> Bool {
         flag && (display?.hasLinkedFriends ?? false)
     }
 
     /// The morning debrief's "Sam logged Bar Pisellino. You too? [Add]" lines.
-    static func showsMorningSuggestions(flag: Bool = FeatureFlags.overlappingNights) -> Bool { flag }
+    static func showsMorningSuggestions(flag: Bool = LaunchFlags.overlappingNights) -> Bool { flag }
 
     /// Settings > Privacy > "Link my nights with friends automatically", and Leave on the shared
     /// night page (Ben's pick, Dec 13).
-    static func showsAutoLinkSetting(flag: Bool = FeatureFlags.overlappingNights) -> Bool { flag }
+    static func showsAutoLinkSetting(flag: Bool = LaunchFlags.overlappingNights) -> Bool { flag }
 
     /// The line under "You've been added to a night" after an invite link is claimed.
-    static func claimedNightMessage(flag: Bool = FeatureFlags.overlappingNights) -> String {
+    static func claimedNightMessage(flag: Bool = LaunchFlags.overlappingNights) -> String {
         flag ? "It's in your feed. Add it to your night when you're ready."
              : "It's in your feed. Rank it too when you're ready."
     }
@@ -474,7 +474,7 @@ final class SharedNightModel: ObservableObject {
         display = preloaded
     }
 
-    func load(nightId: String, meId: String?, flag: Bool = FeatureFlags.overlappingNights) async {
+    func load(nightId: String, meId: String?, flag: Bool = LaunchFlags.overlappingNights) async {
         guard flag, let meId else { display = nil; return }
         guard let night = try? await service.fetchSharedNight(nightId: nightId) else { return }
         let shown = night.display(for: meId)
@@ -574,7 +574,7 @@ final class MorningSuggestionsModel: ObservableObject {
     /// linked on their own); off, places you logged too are asked about as well (ask first).
     func load(myNightId: String, myStopNames: [String], meId: String?,
               autoLink: Bool = AutoLinkNightsModel.cachedValue(),
-              flag: Bool = FeatureFlags.overlappingNights) async {
+              flag: Bool = LaunchFlags.overlappingNights) async {
         guard OverlapUI.showsMorningSuggestions(flag: flag), let meId,
               let night = try? await service.fetchSharedNight(nightId: myNightId) else { return }
         suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames), autoLink: autoLink)

@@ -4,7 +4,7 @@
 // Nothing here reads the environment or the network: secrets, the clock,
 // sending and deleting are passed in.
 
-export type Kind = "friend_night" | "night_tag" | "test";
+export type Kind = "friend_night" | "night_tag" | "verdict_nudge" | "night_digest" | "test";
 export type Alert = { title: string; body?: string };
 
 /** One device to notify, as the push_targets functions return it. */
@@ -15,6 +15,16 @@ export type Target = {
   actor: string; // username of whoever logged the night or did the tagging
   night_id: string;
   night_title: string;
+  /** Verdict nudge: first names of who ranked the night (push_targets_for_verdict_nudge). */
+  ranked_by?: string[] | null;
+  /** Daily digest (push_targets_for_shared_night_digest): what others added to the night. */
+  photos?: number;
+  lines?: number;
+  stops?: number;
+  /** How many more people (after `actor`) added something to it. */
+  others?: number;
+  /** Other nights with something new, not named in this push. */
+  more_nights?: number;
 };
 
 export type Summary = {
@@ -33,6 +43,8 @@ export const HEX_TOKEN = /^[0-9a-f]{32,512}$/;
 export const DEFAULT_BUNDLE_ID = "com.noahbutler.LoreApp";
 /** The shortest PUSH_WEBHOOK_SECRET accepted. Shorter (or unset) refuses every call. */
 export const MIN_SECRET_LENGTH = 16;
+/** The longest digest window accepted (the job sends at most 48 hours; a minute of slack). */
+export const MAX_DIGEST_WINDOW_MS = (48 * 60 + 1) * 60 * 1000;
 
 // --- The gate ---
 
@@ -64,6 +76,8 @@ export type Parsed =
   | { kind: "test"; userId: string }
   | { kind: "night"; id: string }
   | { kind: "tag"; id: string }
+  | { kind: "nudge"; id: string }
+  | { kind: "digest"; since: string; until: string }
   | { kind: "ignore"; reason: string }
   | { kind: "invalid"; reason: string };
 
@@ -86,10 +100,26 @@ export function parsePayload(payload: unknown): Parsed {
       : { kind: "invalid", reason: "user_id must be a user's uuid" };
   }
 
+  // The daily digest (lore_private.send_shared_night_digest, pg_cron):
+  // {"type":"DIGEST","since":"<ISO>","until":"<ISO>"}, at most two days apart.
+  if (p.type === "DIGEST") {
+    const since = typeof p.since === "string" ? Date.parse(p.since) : NaN;
+    const until = typeof p.until === "string" ? Date.parse(p.until) : NaN;
+    if (!Number.isFinite(since) || !Number.isFinite(until) || until <= since ||
+      until - since > MAX_DIGEST_WINDOW_MS) {
+      return { kind: "invalid", reason: "since and until must be times at most 48 hours apart" };
+    }
+    return {
+      kind: "digest",
+      since: new Date(since).toISOString(),
+      until: new Date(until).toISOString(),
+    };
+  }
+
   if (p.type !== "INSERT" || p.schema !== "public") {
     return { kind: "ignore", reason: "not an insert into public" };
   }
-  if (p.table !== "nights" && p.table !== "night_tags") {
+  if (p.table !== "nights" && p.table !== "night_tags" && p.table !== "verdict_nudges") {
     return { kind: "ignore", reason: "table not handled" };
   }
   const record = p.record as Record<string, unknown> | null | undefined;
@@ -97,6 +127,7 @@ export function parsePayload(payload: unknown): Parsed {
   if (typeof id !== "string" || !UUID.test(id)) {
     return { kind: "invalid", reason: "record.id must be a uuid" };
   }
+  if (p.table === "verdict_nudges") return { kind: "nudge", id };
   return p.table === "nights" ? { kind: "night", id } : { kind: "tag", id };
 }
 
@@ -108,6 +139,8 @@ export type Handlers = {
   sendTest: (userId: string) => Promise<Summary>;
   notifyNight: (id: string) => Promise<Summary>;
   notifyTag: (id: string) => Promise<Summary>;
+  notifyNudge: (id: string) => Promise<Summary>;
+  notifyDigest: (since: string, until: string) => Promise<Summary>;
   /** Keeps background work alive after the response (EdgeRuntime.waitUntil). */
   background: (work: Promise<unknown>) => void;
   log?: (line: string) => void;
@@ -149,6 +182,22 @@ export async function handleRequest(req: Request, h: Handlers): Promise<Response
         );
         return json({ accepted: true }, 202);
       }
+      case "nudge":
+      case "digest": {
+        const work = parsed.kind === "nudge"
+          ? h.notifyNudge(parsed.id)
+          : h.notifyDigest(parsed.since, parsed.until);
+        const what = parsed.kind === "nudge"
+          ? { table: "verdict_nudges", id: parsed.id }
+          : { digest: { since: parsed.since, until: parsed.until } };
+        const log = h.log ?? console.log;
+        h.background(
+          work
+            .then((summary) => log(JSON.stringify({ ...what, ...summary })))
+            .catch((e) => logError("push-notify failed", e)),
+        );
+        return json({ accepted: true }, 202);
+      }
     }
   } catch (e) {
     logError("push-notify failed", e);
@@ -179,6 +228,46 @@ export function nightAlert(t: Target): Alert {
 
 export function tagAlert(t: Target): Alert {
   return { title: `${who(t)} tagged you in a night`, body: clip(t.night_title) };
+}
+
+/** "Sam", "Sam and Ben", "Sam, Ben and Maya". */
+export function joinNames(names: string[]): string {
+  const n = names.map((x) => clip(x, 30)).filter((x): x is string => !!x);
+  if (n.length <= 1) return n[0] ?? "";
+  return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+}
+
+function countPhrase(n: number | undefined, one: string, many: string): string | undefined {
+  if (!n || n <= 0) return undefined;
+  return n === 1 ? `a ${one}` : `${n} ${many}`;
+}
+
+/** The verdict nudge. Friendly and dry; nobody else learns who was nudged. */
+export function nudgeAlert(t: Target): Alert {
+  const title = clip(t.night_title, 60) ?? "Your night";
+  const names = joinNames(t.ranked_by ?? []);
+  return {
+    title: `${title}'s verdict is waiting on you`,
+    body: names ? `${names} ranked it. Where does it land for you?` : "Where does it land for you?",
+  };
+}
+
+/** The daily digest of what others added to a night you were on. */
+export function digestAlert(t: Target): Alert {
+  const who = clip(t.actor, 40) ?? "Someone";
+  const others = t.others ?? 0;
+  const people = others > 0 ? `${who} and ${others === 1 ? "1 other" : `${others} others`}` : who;
+  const title = clip(t.night_title, 60) ?? "your night";
+  const parts = [
+    countPhrase(t.photos, "photo", "photos"),
+    countPhrase(t.lines, "line", "lines"),
+    countPhrase(t.stops, "stop", "stops"),
+  ].filter((x): x is string => !!x);
+  let body = parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  body = body ? body[0].toUpperCase() + body.slice(1) : "";
+  const more = t.more_nights ?? 0;
+  if (more > 0) body += `${body ? " · " : ""}${more === 1 ? "1 more night" : `${more} more nights`}`;
+  return { title: `${people} added to ${title}`, body: body || undefined };
 }
 
 export function testAlert(): Alert {
@@ -214,7 +303,10 @@ export function buildApnsRequest(
     "apns-expiration": String(opts.nowSeconds + 24 * 60 * 60),
     "content-type": "application/json",
   };
-  const body: Record<string, unknown> = { aps: { alert, sound: "default" }, type: kind };
+  const aps: Record<string, unknown> = { alert, sound: "default" };
+  // The app registers this category with "Mute nudges for this night" and "Mute all nudges".
+  if (kind === "verdict_nudge") aps.category = "VERDICT_NUDGE";
+  const body: Record<string, unknown> = { aps, type: kind };
   if (t.night_id) {
     // One visible notification per night: if two ever do arrive for the same
     // night, the later replaces the earlier.

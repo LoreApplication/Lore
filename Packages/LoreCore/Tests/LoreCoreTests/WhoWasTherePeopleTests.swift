@@ -1,8 +1,8 @@
 import XCTest
 @testable import LoreCore
 
-/// "Who was there?" as icons: the people model (tags and typed names), phone numbers typed on
-/// the add sheet, the invite text that carries a night's claim token, and the invite step.
+/// "Who was there?" as icons: the people model (tags and typed names), phone numbers, the
+/// invite text that carries a night's claim token, and the invite step.
 final class WhoWasTherePeopleTests: XCTestCase {
 
     private let sam = SBFriend(id: "sam-id", username: "sam.k", displayName: "Sam", avatarUrl: nil)
@@ -131,55 +131,6 @@ final class WhoWasTherePeopleTests: XCTestCase {
         XCTAssertFalse(PhoneNumber.same("", "+15552010001"))
     }
 
-    // MARK: The phone sheet
-
-    func testYourOwnNumberIsRefused() {
-        let people = WhoPeople(person: "", tagged: [])
-        XCTAssertEqual(phoneAddCheck(name: "Me", phone: "(555) 201-0007", myPhone: "+15552010007",
-                                     people: people, addedPhones: []),
-                       .problem("That's your own number. Add someone else's."))
-        XCTAssertEqual(phoneAddCheck(name: "Me", phone: "555 201 0007", myPhone: "5552010007",
-                                     people: people, addedPhones: []),
-                       .problem("That's your own number. Add someone else's."),
-                       "an unverified profile number stored without +1 still matches")
-    }
-
-    func testTwoNumbersInARowAndTheSameOneTwice() {
-        var people = WhoPeople(person: "", tagged: [sam])
-        guard case .ok(let n1, let p1) = phoneAddCheck(name: " Priya ", phone: "(555) 201-0001", myPhone: "+15552010007",
-                                                     people: people, addedPhones: []) else {
-            return XCTFail("first add refused")
-        }
-        XCTAssertEqual(n1, "Priya")
-        XCTAssertEqual(p1, "+15552010001")
-        people.addPending(n1)
-        guard case .ok(let n2, let p2) = phoneAddCheck(name: "Dev", phone: "555-201-0002", myPhone: "+15552010007",
-                                                     people: people, addedPhones: [p1]) else {
-            return XCTFail("second add refused")
-        }
-        XCTAssertEqual([n2, p2], ["Dev", "+15552010002"])
-        people.addPending(n2)
-        XCTAssertEqual(people.person, "Sam, Priya and Dev")
-
-        XCTAssertEqual(phoneAddCheck(name: "Dee", phone: "1 555 201 0002", myPhone: nil,
-                                     people: people, addedPhones: [p1, p2]),
-                       .problem("That number is already on this night."))
-        XCTAssertEqual(phoneAddCheck(name: "priya", phone: "555 201 0003", myPhone: nil,
-                                     people: people, addedPhones: [p1, p2]),
-                       .problem("priya is already on this night. Add a last name or initial to tell them apart."))
-    }
-
-    func testMissingNameOrNumber() {
-        let people = WhoPeople(person: "", tagged: [])
-        XCTAssertEqual(phoneAddCheck(name: " ", phone: "5552010001", myPhone: nil, people: people, addedPhones: []),
-                       .problem("Add their name."))
-        XCTAssertEqual(phoneAddCheck(name: "Dev", phone: "", myPhone: nil, people: people, addedPhones: []),
-                       .problem("Add their phone number."))
-        if case .ok = phoneAddCheck(name: "Dev", phone: "555 201", myPhone: nil, people: people, addedPhones: []) {
-            XCTFail("a short number was accepted")
-        }
-    }
-
     // MARK: The link and the text
 
     private let token = "0123456789abcdef0123456789abcdef"
@@ -203,73 +154,49 @@ final class WhoWasTherePeopleTests: XCTestCase {
         XCTAssertNil(Invite.claimToken(from: URL(string: "lore://invite/AB12CD?t=\(String(repeating: "g", count: 32))")!))
     }
 
-    func testTheInviteNamesTheNightAndCarriesTheToken() {
-        guard case .share(let message) = pendingInviteAction(code: "AB12CD", name: "Priya",
+    func testTheNightTextCarriesTheToken() {
+        guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah Butler",
                                                              nightTitle: "Friday at Trick Dog",
                                                              claimToken: token) else {
             return XCTFail("expected a share")
         }
-        XCTAssertTrue(message.hasPrefix("Hey Priya! I added you to Friday at Trick Dog on Lore — join to see it and rank it too: "))
-        XCTAssertTrue(message.contains("invite.html?code=AB12CD&t=\(token)"))
-        XCTAssertTrue(message.contains("Sign up with my invite code: AB12CD"))
+        XCTAssertEqual(message, "Noah just logged “Friday at Trick Dog” and you were there 👀 Add your photos and your take: "
+                       + "https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)")
     }
 
-    func testWithoutATokenItIsTheInviteFromBefore() {
-        XCTAssertEqual(pendingInviteAction(code: "AB12CD", name: "Maya", nightTitle: "Friday", claimToken: nil),
-                       contactInviteAction(code: "AB12CD", name: "Maya"))
-        guard case .share(let message) = pendingInviteAction(code: "AB12CD", name: "Maya", nightTitle: "Friday",
+    func testWithoutATokenTheNightTextHasThePlainLink() {
+        guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: "",
                                                              claimToken: nil) else { return XCTFail() }
+        XCTAssertEqual(message, "Noah just logged a night you were at 👀 Add your photos and your take: "
+                       + "https://loreapplication.github.io/Lore/invite.html?code=AB12CD")
         XCTAssertFalse(message.contains("&t="))
     }
 
     func testNoCodeNoInvite() {
-        XCTAssertEqual(pendingInviteAction(code: nil, name: "Priya", nightTitle: "Friday", claimToken: token),
+        XCTAssertEqual(pendingInviteAction(code: nil, senderName: "Noah", nightTitle: "Friday", claimToken: token),
                        .failed(inviteCodeMissingMessage))
-        XCTAssertEqual(askFriendToInviteMessage(name: "Jordan", code: " ", claimToken: token),
+        XCTAssertEqual(pendingInviteAction(code: " ", senderName: "Noah", nightTitle: "Friday", claimToken: token),
                        .failed(inviteCodeMissingMessage))
     }
 
-    func testAnUntitledNight() {
-        guard case .share(let message) = pendingInviteAction(code: "C", name: "", nightTitle: " ",
-                                                             claimToken: token) else { return XCTFail() }
-        XCTAssertTrue(message.hasPrefix("I added you to a night on Lore"))
-    }
-
-    func testAskAFriendToPassItOn() {
-        XCTAssertEqual(askFriendToInviteMessage(name: "Jordan", code: "AB12CD", claimToken: token),
-                       .share(message: "Can you invite Jordan to Lore? https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)"))
+    func testPendingInviteTitle() {
         XCTAssertEqual(pendingInviteTitle("Priya"), "Text Priya an invite")
+        XCTAssertEqual(pendingInviteTitle(" "), "Text them an invite")
     }
 
-    // MARK: Adding by name
-
-    func testFriendsMatchingWhatWasTyped() {
-        let sammy = SBFriend(id: "s2", username: "sammy", displayName: "Big Sammy", avatarUrl: nil)
-        let friends = [jo, sammy, sam]
-        XCTAssertEqual(friendsMatching("sa", in: friends).map(\.id), ["s2", "sam-id"])
-        XCTAssertEqual(friendsMatching("Sammy", in: friends).map(\.id), ["s2"])
-        XCTAssertEqual(friendsMatching("s", in: friends), [], "one letter is too little")
-        XCTAssertEqual(friendsMatching("JO_", in: friends).map(\.id), ["jo-id"])
-    }
-
-    func testContactLookupAndConfirmLine() {
-        XCTAssertEqual(contactNameLookup(matches: 0), .noMatch)
-        XCTAssertEqual(contactNameLookup(matches: 1), .one)
-        XCTAssertEqual(contactNameLookup(matches: 4), .several)
-        XCTAssertEqual(contactConfirmLine(name: "Jordan Lee", phone: "5551234567"),
-                       "Jordan Lee · (555) 123-4567 — use this?")
-        XCTAssertEqual(contactConfirmLine(name: "Jordan Lee", phone: "+44 20 7946 0958"),
-                       "Jordan Lee · +442079460958 — use this?")
-        XCTAssertEqual(contactConfirmLine(name: "Jordan", phone: "ext 12"), "Jordan · ext 12 — use this?")
-        XCTAssertEqual(contactConfirmLine(name: "Jordan", phone: nil), "Jordan — use this?")
+    func testDisplayPhone() {
+        XCTAssertEqual(displayPhone("5551234567"), "(555) 123-4567")
+        XCTAssertEqual(displayPhone("+44 20 7946 0958"), "+442079460958")
+        XCTAssertEqual(displayPhone("ext 12"), "ext 12")
     }
 
     // MARK: The invite step
 
     func testBatchTitle() {
-        XCTAssertEqual(batchInviteTitle(["Jordan"]), "Invite Jordan")
-        XCTAssertEqual(batchInviteTitle(["Jordan", "Lee"]), "Invite Jordan and Lee")
-        XCTAssertEqual(batchInviteTitle(["A", "B", "C"]), "Invite A, B and C")
+        XCTAssertEqual(batchInviteTitle(["Jess"]), "Send the night to Jess")
+        XCTAssertEqual(batchInviteTitle(["Jess Tran", "Theo"]), "Send the night to Jess and Theo", "first names")
+        XCTAssertEqual(batchInviteTitle(["A", "B", "C"]), "Send the night to A, B and C", "never shortened")
+        XCTAssertEqual(batchInviteTitle([]), "Send the night")
     }
 
     func testOneTextPerPersonInTurn() {
@@ -305,20 +232,5 @@ final class WhoWasTherePeopleTests: XCTestCase {
             XCTAssertEqual(nightClaimStatus(status: s, nightTitle: "x"), .refused, s)
             XCTAssertNil(nightClaimNotice(nightClaimStatus(status: s, nightTitle: "x")))
         }
-    }
-
-    // MARK: Feature flags
-
-    func testQRCodeAndAskAFriendAreOffByDefault() {
-        XCTAssertFalse(FeatureFlags.inviteQRCode)
-        XCTAssertFalse(FeatureFlags.askFriendToInvite)
-        XCTAssertEqual(addPersonOptions(friendsOnNight: true), [.typeNumber, .shareLink, .nameOnly])
-    }
-
-    func testTheFlagsTurnTheExtraOptionsOn() {
-        XCTAssertEqual(addPersonOptions(friendsOnNight: true, qrCode: true, askFriend: true),
-                       [.typeNumber, .shareLink, .qrCode, .askFriend, .nameOnly])
-        XCTAssertEqual(addPersonOptions(friendsOnNight: false, qrCode: false, askFriend: true),
-                       [.typeNumber, .shareLink, .nameOnly], "no Lore user on the night to ask")
     }
 }

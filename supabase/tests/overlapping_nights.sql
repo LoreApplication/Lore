@@ -3,7 +3,9 @@
 -- pgTAP tests for supabase/migrations/20261212210000_overlapping_nights.sql:
 -- shared_night, add_stop_to_my_night, link_my_night, set_stop_people, private
 -- places, the linked_group_id guard, the Rank it too backfill, and (Dec 13) the
--- auto_link_nights setting and leave_shared_night.
+-- auto_link_nights setting and leave_shared_night, and (Dec 13, Ben's review) section 15:
+-- link_my_night never links a private account the caller doesn't follow, or anyone across
+-- a block, and set_stop_people never names a linked owner the caller can't see.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after
 -- every file in supabase/migrations is applied there (with #201's
@@ -35,7 +37,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(90);
+select plan(102);
 
 -- People ---------------------------------------------------------------------------------
 insert into auth.users (id, email)
@@ -447,6 +449,119 @@ select lives_ok($$select public.link_my_night('00000000-0000-4000-b000-000000000
 reset role;
 select is((select count(*)::int from public.stops where night_id = '00000000-0000-4000-b000-000000000702'
            and linked_group_id is not null), 0, 'after Leave, Sam''s save doesn''t link Rae''s night back');
+
+-- 15. Security fixes (Ben's review, Dec 13) -------------------------------------------------------------------------
+-- Before the fix, link_my_night read the stops of anyone tagged on the caller's night as its
+-- owner, so tagging a private account you don't follow and saving told you (count 1,
+-- linked_group_id set) whether they were at the same place at the same time.
+--   Ava (7e1, public). Pri (7e2, private; Ava doesn't follow her). Pal (7e3, private; Ava
+--   follows her). Bo (7e4, public; mutual follows with Ava, then blocks her).
+--   Each pair logs the same bar within 10 minutes on its own date, and Ava tags the other.
+insert into auth.users (id, email)
+select ('00000000-0000-4000-a000-000000000' || x)::uuid, 'ovlsec' || x || '@test.local'
+from unnest(array['7e1', '7e2', '7e3', '7e4']) x
+on conflict (id) do nothing;
+-- users_require_invite refuses a public.users row without an invites row for it.
+insert into public.invites (id, inviter_id, invitee_id, code_used)
+select ('00000000-0000-4000-e000-' || right(u.id::text, 12))::uuid, null, u.id, 'OVERLAP-TEST'
+from auth.users u
+where u.email like 'ovlsec%@test.local'
+  and not exists (select 1 from public.invites i where i.invitee_id = u.id);
+insert into public.users (id, username, display_name) values
+  ('00000000-0000-4000-a000-0000000007e1', 'ovl_ava', 'Ava'),
+  ('00000000-0000-4000-a000-0000000007e2', 'ovl_pri', 'Pri'),
+  ('00000000-0000-4000-a000-0000000007e3', 'ovl_pal', 'Pal'),
+  ('00000000-0000-4000-a000-0000000007e4', 'ovl_bo',  'Bo')
+  on conflict (id) do nothing;
+update public.users set is_private = true
+where id in ('00000000-0000-4000-a000-0000000007e2', '00000000-0000-4000-a000-0000000007e3');
+insert into public.follows (follower_id, following_id) values
+  ('00000000-0000-4000-a000-0000000007e1', '00000000-0000-4000-a000-0000000007e3'),   -- Ava follows Pal
+  ('00000000-0000-4000-a000-0000000007e1', '00000000-0000-4000-a000-0000000007e4'),   -- Ava and Bo: mutual
+  ('00000000-0000-4000-a000-0000000007e4', '00000000-0000-4000-a000-0000000007e1')
+  on conflict do nothing;
+insert into public.nights (id, user_id, title, person, date, visibility) values
+  ('00000000-0000-4000-b000-0000000007e1', '00000000-0000-4000-a000-0000000007e1', 'Ava 5th', '', '2026-12-05', 'public'),
+  ('00000000-0000-4000-b000-0000000007e2', '00000000-0000-4000-a000-0000000007e2', 'Pri 5th', '', '2026-12-05', 'public'),
+  ('00000000-0000-4000-b000-0000000007e3', '00000000-0000-4000-a000-0000000007e1', 'Ava 6th', '', '2026-12-06', 'public'),
+  ('00000000-0000-4000-b000-0000000007e4', '00000000-0000-4000-a000-0000000007e3', 'Pal 6th', '', '2026-12-06', 'public'),
+  ('00000000-0000-4000-b000-0000000007e5', '00000000-0000-4000-a000-0000000007e1', 'Ava 7th', '', '2026-12-07', 'public'),
+  ('00000000-0000-4000-b000-0000000007e6', '00000000-0000-4000-a000-0000000007e4', 'Bo 7th',  '', '2026-12-07', 'public');
+insert into public.stops (id, night_id, name, category, area, sort_order, time_minutes, latitude, longitude) values
+  ('00000000-0000-4000-c000-0000000007e1', '00000000-0000-4000-b000-0000000007e1', 'Attaboy',     'Drinks', 'LES',      0, 1320, 40.71901, -73.99101),
+  ('00000000-0000-4000-c000-0000000007e2', '00000000-0000-4000-b000-0000000007e2', 'Attaboy',     'Drinks', 'LES',      0, 1330, 40.71901, -73.99101),
+  ('00000000-0000-4000-c000-0000000007e3', '00000000-0000-4000-b000-0000000007e3', 'Bemelmans',   'Drinks', 'UES',      0, 1320, 40.77401, -73.96301),
+  ('00000000-0000-4000-c000-0000000007e4', '00000000-0000-4000-b000-0000000007e4', 'Bemelmans',   'Drinks', 'UES',      0, 1325, 40.77401, -73.96301),
+  ('00000000-0000-4000-c000-0000000007e5', '00000000-0000-4000-b000-0000000007e5', 'Clandestino', 'Drinks', 'LES',      0, 1320, 40.71401, -73.98901),
+  ('00000000-0000-4000-c000-0000000007e6', '00000000-0000-4000-b000-0000000007e6', 'Clandestino', 'Drinks', 'LES',      0, 1325, 40.71401, -73.98901);
+-- Ava tags each of them on her own night (tags before the block: the live guard refuses a
+-- tag across a block). Bo also tags Ava on his.
+insert into public.night_tags (night_id, tagged_user_id, tagged_by) values
+  ('00000000-0000-4000-b000-0000000007e1', '00000000-0000-4000-a000-0000000007e2', '00000000-0000-4000-a000-0000000007e1'),
+  ('00000000-0000-4000-b000-0000000007e3', '00000000-0000-4000-a000-0000000007e3', '00000000-0000-4000-a000-0000000007e1'),
+  ('00000000-0000-4000-b000-0000000007e5', '00000000-0000-4000-a000-0000000007e4', '00000000-0000-4000-a000-0000000007e1'),
+  ('00000000-0000-4000-b000-0000000007e6', '00000000-0000-4000-a000-0000000007e1', '00000000-0000-4000-a000-0000000007e4');
+insert into public.blocks (blocker_id, blocked_id) values
+  ('00000000-0000-4000-a000-0000000007e4', '00000000-0000-4000-a000-0000000007e1');  -- Bo blocks Ava
+
+-- A private account the caller tagged but doesn't follow: no link, no linked_group_id.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000007e1","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-0000000007e1'), 0,
+          '15: Ava tagged Pri (a private account she doesn''t follow): her save links nothing');
+reset role;
+select ok((select bool_and(linked_group_id is null) from public.stops
+           where id in ('00000000-0000-4000-c000-0000000007e1', '00000000-0000-4000-c000-0000000007e2')),
+          '15: ... and neither Attaboy stop has a linked_group_id (nothing tells Ava where Pri was)');
+-- The other side: Pri's own save must not link her into the group of Ava, who can't see her.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000007e2","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-0000000007e2'), 0,
+          '15: Pri''s own save doesn''t link her with Ava, who doesn''t follow her');
+reset role;
+select ok((select bool_and(linked_group_id is null) from public.stops
+           where id in ('00000000-0000-4000-c000-0000000007e1', '00000000-0000-4000-c000-0000000007e2')),
+          '15: ... still no linked_group_id on either side');
+
+-- A private account the caller does follow still links.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000007e1","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-0000000007e3'), 1,
+          '15: Ava follows Pal (private): her save links her Bemelmans with Pal''s');
+reset role;
+select ok((select linked_group_id from public.stops where id = '00000000-0000-4000-c000-0000000007e3') is not null
+          and (select linked_group_id from public.stops where id = '00000000-0000-4000-c000-0000000007e3')
+              = (select linked_group_id from public.stops where id = '00000000-0000-4000-c000-0000000007e4'),
+          '15: ... and the two stops share a group');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000007e1","role":"authenticated"}';
+select is(public.set_stop_people('00000000-0000-4000-c000-0000000007e3', array['00000000-0000-4000-a000-0000000007e3']::uuid[]),
+          array['00000000-0000-4000-a000-0000000007e3']::uuid[],
+          '15: set_stop_people still names Pal (Ava can see her)');
+
+-- A blocked person never gets linked, from either side.
+select is(public.link_my_night('00000000-0000-4000-b000-0000000007e5'), 0,
+          '15: Bo blocked Ava (mutual follows, tagged both ways): Ava''s save links nothing');
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000007e4","role":"authenticated"}';
+select is(public.link_my_night('00000000-0000-4000-b000-0000000007e6'), 0,
+          '15: ... and neither does Bo''s');
+reset role;
+select ok((select bool_and(linked_group_id is null) from public.stops
+           where id in ('00000000-0000-4000-c000-0000000007e5', '00000000-0000-4000-c000-0000000007e6')),
+          '15: ... no linked_group_id on either Clandestino stop');
+
+-- set_stop_people never names a linked owner the caller can't see. A link that already
+-- exists (made before this fix) between Ava's Attaboy and Pri's:
+update public.stops set linked_group_id = '00000000-0000-4000-c000-0000000007e2'
+where id in ('00000000-0000-4000-c000-0000000007e1', '00000000-0000-4000-c000-0000000007e2');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-0000000007e1","role":"authenticated"}';
+select is(public.set_stop_people('00000000-0000-4000-c000-0000000007e1', '{}'::uuid[]), '{}'::uuid[],
+          '15: set_stop_people doesn''t return Pri''s id (a private account Ava doesn''t follow)');
+reset role;
+select is((select linked_group_id from public.stops where id = '00000000-0000-4000-c000-0000000007e2'),
+          '00000000-0000-4000-c000-0000000007e2'::uuid,
+          '15: ... and leaving out someone she can''t see doesn''t take them out of the group');
 
 -- 14. Signed out -------------------------------------------------------------------------------------------------
 set local role authenticated;

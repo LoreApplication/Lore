@@ -48,6 +48,15 @@ struct SBProfileSlim: Codable {
     }
 }
 
+/// One page of `SupabaseAPI.fetchRankedFeed(offset:)`.
+struct RankedFeedPage {
+    let nights: [SBNight]
+    /// `feed_score` by night id (lowercased). Empty when `isRanked` is false.
+    let scores: [String: Double]
+    /// False when the server has no `ranked_feed` yet and this is the chronological page.
+    let isRanked: Bool
+}
+
 /// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
 /// profile, and is nil when the reader isn't allowed to see that user.
 struct SBNightTag: Codable {
@@ -676,10 +685,13 @@ private struct SBErrorBody: Decodable {
 
     /// The server's own words, or nil when the body had none.
     var serverText: String? { error_description ?? msg ?? message ?? error }
-    var display: String { serverText ?? "Something went wrong." }
+    var display: String { serverText ?? Self.somethingWentWrong }
+    static let somethingWentWrong = "Something went wrong. Try again."
 
     /// A short plain sentence for a Supabase Auth error, from its error code or, when the reply
-    /// has none, its text. Falls back to the server's text, then "Something went wrong."
+    /// has none, its text. Falls back to the server's text, then "Something went wrong. Try again."
+    /// When the server itself failed (5xx) its text ("Database error saving new user") is for us,
+    /// not the person signing up.
     func authDisplay(status: Int) -> String {
         let codeText = (error_code ?? code ?? "").lowercased()
         let text = (serverText ?? "").lowercased()
@@ -716,7 +728,7 @@ private struct SBErrorBody: Decodable {
             || has("rate limit", "too many requests", "for security purposes, you can only request this") {
             return "Too many tries. Wait a minute and try again."
         }
-        return display
+        return status >= 500 ? Self.somethingWentWrong : display
     }
 }
 
@@ -827,13 +839,16 @@ let unfinishedSignUpNotice =
 /// on the server. The stored session is cleared, so the person is on the login screen again.
 let signInUnfinishedMessage = "Couldn't finish logging in. Try again."
 
+/// Wording from docs/copy-review-empty-states-errors.md.
+let usernameTakenMessage = "That username's taken. Try another."
+
 /// `nil` only when the name is free. Otherwise the sentence to show, and sign-up stops.
 func usernameAvailabilityMessage(_ availability: UsernameAvailability, username: String) -> String? {
     switch availability {
     case .available:
         return nil
     case .taken:
-        return "Username '\(username)' is already taken."
+        return usernameTakenMessage
     case .unreadable:
         return "We couldn't check that username. Nothing was created. Try again."
     }
@@ -1063,7 +1078,7 @@ final class SupabaseAPI {
     static func errorMessage(path: String, status: Int, body: Data) -> String {
         guard let parsed = try? JSONDecoder().decode(SBErrorBody.self, from: body) else {
             return path.hasPrefix("/auth/v1/") ? (status == 429 ? "Too many tries. Wait a minute and try again."
-                                                                 : "Something went wrong.")
+                                                                 : SBErrorBody.somethingWentWrong)
                                                : "HTTP \(status)"
         }
         return path.hasPrefix("/auth/v1/") ? parsed.authDisplay(status: status) : parsed.display
@@ -1297,7 +1312,7 @@ final class SupabaseAPI {
             await revokeSession(token)
             if let e = error as? Err {
                 if case .api = e { throw e }
-                if e.isUniqueViolation { throw Err.api("Username '\(username)' is already taken.") }
+                if e.isUniqueViolation { throw Err.api(usernameTakenMessage) }
             }
             throw Err.api(signUpUnfinishedMessage)
         }
@@ -1664,7 +1679,7 @@ final class SupabaseAPI {
         }
     }
 
-    // MARK: Overlapping nights (behind `FeatureFlags.overlappingNights`)
+    // MARK: Overlapping nights (behind `LaunchFlags.overlappingNights`)
 
     /// Server ids of a night's stops by `sort_order`, for per-stop people (`set_stop_people`).
     func serverStopIds(nightId: String) async throws -> [Int: String] {
@@ -1780,6 +1795,7 @@ final class SupabaseAPI {
         guard let uid = userId else {
             await StopPhotoUploads.shared.fail(staged, reason: "Sign in again to upload these photos.")
             if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
+            NightTagQueue.shared.stage(tags, nightId: id)
             throw Err.api("Not signed in, so this night was not saved to the server.")
         }
         var missing = false
@@ -1798,7 +1814,14 @@ final class SupabaseAPI {
             if let r = rankIndex { nb["rank_index"] = r }
             // Your own ranking of a night a friend tagged you in; compare_night() joins on it.
             if let source = taggedFromNightId, SupabaseAPI.isUUID(source) { nb["tagged_from_night_id"] = source }
-            missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            do {
+                missing = try await writeWithRankingFallback("/rest/v1/nights", method: "POST", body: nb)
+            } catch let error as Err where error.isUniqueViolation {
+                // Sent again after a try whose reply never arrived: the night made it last time.
+                // Its id is a UUID made on this phone, so it can't be someone else's night. The row
+                // there is as it was then, so bring it up to date with edits made since.
+                try await updateNight(id: id, title: title, person: person, date: date)
+            }
             nightSaved = true
             if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
                 warnings.append(w)
@@ -1859,6 +1882,8 @@ final class SupabaseAPI {
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
+            // No night to tag yet: the tags wait here for it to be sent again.
+            if !nightSaved { NightTagQueue.shared.stage(tags, nightId: id) }
             let reason = !isServerUUID(id) ? Self.notOnServer
                 : nightSaved ? "This stop didn't save, so its photos have nothing to attach to."
                 : "This night didn't save to the server, so its photos can't attach."
@@ -2072,6 +2097,90 @@ final class SupabaseAPI {
                     SBPhotoRow(url: resolved[$0.url] ?? $0.url, stopId: $0.stopId)
                 }
             }
+        }
+    }
+
+    // MARK: Engagement core (ranked feed, suggested follows, who was there)
+
+    /// One page of the relevance-ranked feed from `ranked_feed`
+    /// (supabase/migrations/20261212200000_engagement_core.sql), as the same `SBNight`s the
+    /// chronological feed gives (author names and signed photo URLs filled the same way).
+    ///
+    /// - Ranked (`isRanked`): nights by people you follow from the last 30 days, at most 300,
+    ///   best first; `scores` holds each night's `feed_score` (keys lowercased). The server
+    ///   applies the same RLS as today's feed. A page shorter than `feedPageSize` means the
+    ///   ranked nights are used up: to keep scrolling, page on with
+    ///   `fetchFeed(followedIds:offset:)` and drop nights already shown (by id).
+    /// - Not ranked: until the migration is applied (`Err.isMissingFunction`), this is exactly
+    ///   today's chronological page, `fetchFeed(followedIds: fetchFollowedIds(), offset:)`.
+    func fetchRankedFeed(offset: Int) async throws -> RankedFeedPage {
+        guard isLoggedIn else { return RankedFeedPage(nights: [], scores: [:], isRanked: false) }
+        do {
+            let data = try await call("/rest/v1/rpc/ranked_feed", method: "POST",
+                                      body: ["p_offset": max(offset, 0), "p_limit": SupabaseAPI.feedPageSize])
+            var nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
+            for i in nights.indices {
+                nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
+            }
+            let rows = (try? JSONDecoder().decode([RankedFeedScore].self, from: data)) ?? []
+            var scores: [String: Double] = [:]
+            for row in rows where scores[row.id.lowercased()] == nil { scores[row.id.lowercased()] = row.feedScore }
+            await enrichFeed(&nights)
+            return RankedFeedPage(nights: nights, scores: scores, isRanked: true)
+        } catch let error as Err where error.isMissingFunction {
+            let followed = try await fetchFollowedIds()
+            return RankedFeedPage(nights: try await fetchFeed(followedIds: followed, offset: offset),
+                                  scores: [:], isRanked: false)
+        }
+    }
+
+    /// Suggested follows from `suggested_follows` (tiers 1-3; the server re-checks follows,
+    /// blocks, pending requests and dismissals). Merge contact matches with LoreCore
+    /// `mergingContactMatches`. Empty until the migration is applied.
+    func fetchSuggestedFollows(limit: Int = 30) async throws -> [SuggestedFollow] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/rpc/suggested_follows", method: "POST",
+                                      body: ["p_limit": min(max(limit, 1), 50)])
+            return try decode([SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
+
+    /// Hides a suggested follow (the × on its card) for 90 days. False while the server has no
+    /// dismissals table (the card can still be hidden for the session).
+    @discardableResult
+    func dismissSuggestedFollow(_ userId: String) async throws -> Bool {
+        guard isLoggedIn, SupabaseAPI.isUUID(userId) else { return false }
+        do {
+            // Delete first, so dismissing again after the 90 days restarts them.
+            _ = try await call("/rest/v1/follow_suggestion_dismissals", method: "DELETE",
+                               params: ["candidate_id": "eq.\(userId)"])
+            _ = try await call("/rest/v1/follow_suggestion_dismissals", method: "POST",
+                               body: ["candidate_id": userId], prefer: "return=minimal")
+            return true
+        } catch Err.missingTable(_) {
+            return false
+        }
+    }
+
+    /// "Who was there?" suggestions from `who_was_there_suggestions`: people you often go out
+    /// with ("Out 6×"), then people usually out with anyone in `with` ("with Sam"), then mutual
+    /// follows ("Mutual"). Only people you follow; never blocked; never anyone in `with`.
+    /// Ids that aren't server ids (typed names) are not sent. Empty until the migration is
+    /// applied.
+    func fetchWhoWasThereSuggestions(with ids: [String], limit: Int = 12) async throws -> [WhoWasThereSuggestion] {
+        guard isLoggedIn else { return [] }
+        var seen = Set<String>()
+        let withIds = ids.filter { SupabaseAPI.isUUID($0) && seen.insert($0.lowercased()).inserted }
+        do {
+            let data = try await call("/rest/v1/rpc/who_was_there_suggestions", method: "POST",
+                                      body: ["p_with": withIds, "p_limit": min(max(limit, 1), 50)] as [String: Any])
+            return try decode([WhoWasThereSuggestion].self, data)
+                .filter { !isBlocked($0.userId) && !seen.contains($0.userId.lowercased()) }
+        } catch let error as Err where error.isMissingFunction {
+            return []
         }
     }
 
@@ -3391,6 +3500,23 @@ extension SupabaseAPI {
     /// follow comes back empty.
     func fetchNights(of userId: String, offset: Int) async throws -> [SBNight] {
         try await fetchFeed(followedIds: [userId], offset: offset)
+    }
+
+    /// The friend profile's "Together" numbers with this person, from `together_stats`
+    /// (supabase/migrations/20261212180000_together_stats.sql). The server applies the privacy
+    /// rules: a private account you don't follow only counts your own nights that tag them, and
+    /// a block either way gives zeros. An id that isn't a server account id (a sample profile)
+    /// is `.empty` without a request. Throws `Err.isMissingFunction` until that migration is
+    /// applied.
+    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStats {
+        guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
+        guard UUID(uuidString: id) != nil else { return .empty }
+        let data = try await call("/rest/v1/rpc/together_stats", method: "POST",
+                                  body: ["other_user": id])
+        guard let stats = togetherStats(fromRPCBody: data) else {
+            throw Err.api("Couldn't load what you've done together. Try again.")
+        }
+        return stats
     }
 
     /// Which of these accounts the signed-in user has asked to follow and is still waiting

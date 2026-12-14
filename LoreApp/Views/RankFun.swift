@@ -774,11 +774,12 @@ struct RankClimbView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
-                        .overlay(alignment: .trailing) {
+                        // Pinned to the headline's bottom, so it only rises into the space above.
+                        .overlay(alignment: .bottomTrailing) {
                             // None at accessibility sizes, where the headline wraps into that space.
                             if p.isNewNumberOne && !reduceMotion && !typeSize.isAccessibilitySize {
                                 RankInkConfetti(progress: confetti)
-                                    .frame(width: 170, height: 110)
+                                    .frame(width: 170, height: 90)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -905,14 +906,15 @@ struct RankInkConfetti: View, Animatable {
         Canvas { ctx, size in
             let t = CGFloat(min(max(progress, 0), 1))
             // Bursts from the left edge of its frame (just after the headline) out to the right.
-            let origin = CGPoint(x: size.width * 0.08, y: size.height * 0.55)
+            let origin = CGPoint(x: size.width * 0.08, y: size.height * 0.75)
             var state: UInt64 = 0x9E3779B97F4A7C15
             func next() -> CGFloat {
                 state = state &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat((state >> 33) % 10_000) / 10_000
             }
             for k in 0..<26 {
-                let angle = (next() - 0.5) * .pi * 1.1
+                // Out to the right and up (never down onto the line below the headline).
+                let angle = -0.55 * .pi + next() * 0.65 * .pi
                 let dist = (14 + next() * size.width * 0.78) * t
                 let p = CGPoint(x: origin.x + cos(angle) * dist, y: origin.y + sin(angle) * dist * 0.75)
                 guard p.x > 0, p.x < size.width, p.y > 0, p.y < size.height else { continue }

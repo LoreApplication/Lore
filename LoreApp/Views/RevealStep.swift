@@ -650,11 +650,12 @@ struct RevealStepView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .overlay(alignment: .trailing) {
+            // Pinned to the headline's bottom, so it only rises into the space above.
+            .overlay(alignment: .bottomTrailing) {
                 // None at accessibility sizes, where the headline wraps into that space.
                 if !still && !typeSize.isAccessibilitySize {
                     RankInkConfetti(progress: confetti)
-                        .frame(width: 110, height: 100)
+                        .frame(width: 110, height: 90)
                         .allowsHitTesting(false)
                 }
             }

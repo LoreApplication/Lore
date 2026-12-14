@@ -224,14 +224,10 @@ public struct HintDismissals: Equatable, Sendable {
 
 // MARK: - Copy
 
-/// "A friend" for one, "A few friends" for more. Never a name, never an exact count.
-public func friendsWentOutLead(friendCount: Int) -> String {
-    friendCount == 1 ? "A friend" : "A few friends"
-}
-
-/// The friends-went-out hint card's line.
+/// The friends'-nights hint card's line. Warm and about their stories: never "went out" next to
+/// a question about you, never a name, never a count (docs/emotion-guardrails.md, Feed).
 public func friendsOutHintTitle(friendCount: Int) -> String {
-    friendCount == 1 ? "A friend went out last night" : "A few friends went out last night 👀"
+    friendCount == 1 ? "A fresh story from last night" : "Fresh stories from last night"
 }
 
 /// Under it: what a tap does.
@@ -239,11 +235,9 @@ public func friendsOutHintSubtitle(friendCount: Int) -> String {
     friendCount == 1 ? "Tap to see their night" : "Tap to see their nights"
 }
 
-/// "Were you out?" card: the headline, then the question.
-public func wereYouOutTitle(friendCount: Int) -> String {
-    "\(friendsWentOutLead(friendCount: friendCount)) went out last night."
-}
-public let wereYouOutQuestion = "Were you out?"
+/// "Were you out?" card: the question, then a warm line. About you only: no friends, no count.
+public let wereYouOutTitle = "Were you out last night?"
+public let wereYouOutLine = "Every kind of night counts."
 
 /// "Saturday morning" over the card: today's weekday and part of the day.
 public func promptDayLabel(now: Date, calendar: Calendar) -> String {
@@ -427,15 +421,10 @@ public struct StayedInConfirmation: Equatable, Sendable {
     public let detail: String?
 }
 
-/// "Recharged. Your streak's safe ✨" only when there is a streak to keep (ALGORITHMS.md §4);
-/// otherwise "Recharged. Nights in count too."
-public func stayedInConfirmation(streak: Int) -> StayedInConfirmation {
-    guard streak > 0 else {
-        return StayedInConfirmation(title: "Recharged.", subtitle: "Nights in count too.", detail: nil)
-    }
-    let weeks = streak == 1 ? "1-week" : "\(streak)-week"
-    return StayedInConfirmation(title: "Recharged.", subtitle: "Your streak's safe ✨",
-                                detail: "A night in keeps this week going. Still a \(weeks) streak.")
+/// "Recharged. Nights in count too." No streak here: it shows only on the reveal, and a night in
+/// is never framed as saving one (docs/emotion-guardrails.md, Streak).
+public func stayedInConfirmation() -> StayedInConfirmation {
+    StayedInConfirmation(title: "Recharged.", subtitle: "Nights in count too.", detail: nil)
 }
 
 /// "Only you can see this."

@@ -218,23 +218,30 @@ final class EngagementTests: XCTestCase {
 
     // MARK: Copy
 
-    func testWereYouOutWordingOneVersusMany() {
-        XCTAssertEqual(wereYouOutTitle(friendCount: 1), "A friend went out last night.")
-        XCTAssertEqual(wereYouOutTitle(friendCount: 2), "A few friends went out last night.")
-        XCTAssertEqual(wereYouOutTitle(friendCount: 9), "A few friends went out last night.")
-        XCTAssertEqual(wereYouOutQuestion, "Were you out?")
+    /// "Were you out?" is about you only: no friends and no count (docs/emotion-guardrails.md, Feed).
+    func testWereYouOutWording() {
+        XCTAssertEqual(wereYouOutTitle, "Were you out last night?")
+        XCTAssertEqual(wereYouOutLine, "Every kind of night counts.")
+        for text in [wereYouOutTitle, wereYouOutLine] {
+            XCTAssertFalse(text.lowercased().contains("friend"), text)
+        }
     }
 
+    /// Friends' nights are warm stories, not "they went out" (no 👀, no "went out").
     func testFriendsOutHintWording() {
-        XCTAssertEqual(friendsOutHintTitle(friendCount: 1), "A friend went out last night")
-        XCTAssertEqual(friendsOutHintTitle(friendCount: 3), "A few friends went out last night 👀")
+        XCTAssertEqual(friendsOutHintTitle(friendCount: 1), "A fresh story from last night")
+        XCTAssertEqual(friendsOutHintTitle(friendCount: 3), "Fresh stories from last night")
         XCTAssertEqual(friendsOutHintSubtitle(friendCount: 1), "Tap to see their night")
         XCTAssertEqual(friendsOutHintSubtitle(friendCount: 4), "Tap to see their nights")
+        for n in 1...12 {
+            XCTAssertFalse(friendsOutHintTitle(friendCount: n).contains("went out"))
+            XCTAssertFalse(friendsOutHintTitle(friendCount: n).contains("👀"))
+        }
     }
 
     func testNoCopyCarriesACount() {
         for n in 1...12 {
-            for text in [wereYouOutTitle(friendCount: n), friendsOutHintTitle(friendCount: n)] {
+            for text in [wereYouOutTitle, friendsOutHintTitle(friendCount: n)] {
                 XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), text)
             }
         }
@@ -351,14 +358,14 @@ final class EngagementTests: XCTestCase {
                        ["🎬 Movie/TV", "🍝 Cooked", "🥡 Takeout", "🎮 Games", "👯 Friends over", "😴 Early night"])
     }
 
-    func testConfirmationOnlySaysStreakSafeWithAStreak() {
-        let five = stayedInConfirmation(streak: 5)
-        XCTAssertEqual(five.title, "Recharged.")
-        XCTAssertEqual(five.subtitle, "Your streak's safe ✨")
-        XCTAssertEqual(five.detail, "A night in keeps this week going. Still a 5-week streak.")
-        let none = stayedInConfirmation(streak: 0)
-        XCTAssertEqual(none.subtitle, "Nights in count too.")
-        XCTAssertNil(none.detail)
+    /// No streak on the Stayed-in confirmation: it shows only on the reveal, and a night in is
+    /// never framed as saving one (docs/emotion-guardrails.md, Streak).
+    func testConfirmationHasNoStreak() {
+        let copy = stayedInConfirmation()
+        XCTAssertEqual(copy.title, "Recharged.")
+        XCTAssertEqual(copy.subtitle, "Nights in count too.")
+        XCTAssertNil(copy.detail)
+        XCTAssertFalse((copy.title + copy.subtitle).lowercased().contains("streak"))
     }
 
     // MARK: Suggested follows

@@ -462,7 +462,7 @@ extension LastNightReminderScheduler {
 /// the add flow dated to a night, and the Stayed-in sheet.
 final class EngagementRouter: ObservableObject {
     static let shared = EngagementRouter()
-    /// Open the add flow dated to this night ("I was out → Log it", "Out too? Log your night").
+    /// Open the add flow dated to this night ("I was out → Log it", "Log a night").
     @Published var logNight: String? = nil
     /// Open the Stayed-in sheet for this night.
     @Published var stayedIn: String? = nil
@@ -476,17 +476,15 @@ struct StayedInRequest: Identifiable, Equatable {
 
 extension View {
     /// RootView's side of `EngagementRouter`: opens the add flow dated to a night, and the
-    /// Stayed-in sheet (with the logged nights, for the streak).
-    func engagementRoutes(showAddFlow: Binding<Bool>, auth: AuthModel,
-                          loggedNightDates: @escaping () -> [String]) -> some View {
-        modifier(EngagementRoutes(showAddFlow: showAddFlow, auth: auth, loggedNightDates: loggedNightDates))
+    /// Stayed-in sheet.
+    func engagementRoutes(showAddFlow: Binding<Bool>, auth: AuthModel) -> some View {
+        modifier(EngagementRoutes(showAddFlow: showAddFlow, auth: auth))
     }
 }
 
 private struct EngagementRoutes: ViewModifier {
     @Binding var showAddFlow: Bool
     @ObservedObject var auth: AuthModel
-    let loggedNightDates: () -> [String]
     @ObservedObject private var router = EngagementRouter.shared
     @State private var stayedIn: StayedInRequest? = nil
 
@@ -511,8 +509,7 @@ private struct EngagementRoutes: ViewModifier {
                 }
             }
             .sheet(item: $stayedIn) { request in
-                StayedInSheet(nightDate: request.nightDate, loggedNightDates: loggedNightDates(),
-                              onClose: { stayedIn = nil })
+                StayedInSheet(nightDate: request.nightDate, onClose: { stayedIn = nil })
             }
     }
 }

@@ -513,8 +513,7 @@ extension FeedView {
         if !FeatureFlags.current.hintCards && !FeatureFlags.current.wereYouOut {
             EmptyView()
         } else if let info = wereYouOut {
-            WereYouOutCard(friendCount: info.friendCount,
-                           onOut: { answerWereYouOut(.out) },
+            WereYouOutCard(onOut: { answerWereYouOut(.out) },
                            onStayedIn: { answerWereYouOut(.stayedIn) },
                            onNotThisTime: { answerWereYouOut(.notThisTime) })
                 .transition(.opacity)

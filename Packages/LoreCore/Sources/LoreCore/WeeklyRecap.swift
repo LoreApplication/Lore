@@ -173,42 +173,6 @@ private func recapStreakWeeks(_ dates: [String], through end: Date) -> Set<Date>
         .compactMap { cal.dateInterval(of: .weekOfYear, for: $0)?.start })
 }
 
-/// What a week in the streak strip shows.
-public enum StreakWeekMark: Equatable, Sendable {
-    /// A night out: a filled flame.
-    case out
-    /// Only a night in: a moon. It keeps the streak without adding to it.
-    case stayedIn
-    /// Neither.
-    case none
-}
-
-/// One week in the strip: its Monday ("yyyy-MM-dd") and its mark.
-public struct StreakWeek: Equatable, Sendable {
-    public let start: String
-    public let mark: StreakWeekMark
-    public init(start: String, mark: StreakWeekMark) {
-        self.start = start
-        self.mark = mark
-    }
-}
-
-/// The last `count` Monday-to-Sunday weeks up to the one holding `through`, oldest first, for the
-/// Stayed-in confirmation's strip. Same weeks and cut-off as `recapWeekStreak`.
-public func streakWeeks(nightDates: [String], nightsInDates: [String], through: String,
-                        count: Int = 6) -> [StreakWeek] {
-    let cal = recapCalendar
-    guard count > 0, let end = recapStreakDay(through),
-          let last = cal.dateInterval(of: .weekOfYear, for: end)?.start else { return [] }
-    let outWeeks = recapStreakWeeks(nightDates, through: end)
-    let inWeeks = recapStreakWeeks(nightsInDates, through: end)
-    return (0..<count).reversed().compactMap { back in
-        guard let week = cal.date(byAdding: .weekOfYear, value: -back, to: last) else { return nil }
-        let mark: StreakWeekMark = outWeeks.contains(week) ? .out : inWeeks.contains(week) ? .stayedIn : .none
-        return StreakWeek(start: recapDay.string(from: week), mark: mark)
-    }
-}
-
 /// "Sam, Priya and 2 more" for the recap's "Out with" line.
 public func recapPeopleLine(_ people: [String], shown: Int = 3) -> String {
     switch people.count {

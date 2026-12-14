@@ -744,9 +744,8 @@ struct RootView: View {
         }
         #endif
         // "I was out → Log it" and "Stayed in" (feed, add flow): the add flow dated to that night,
-        // and the Stayed-in sheet with your nights for the streak.
-        .engagementRoutes(showAddFlow: $showAddFlow, auth: auth,
-                          loggedNightDates: { model.db.evenings.values.map(\.date) })
+        // and the Stayed-in sheet.
+        .engagementRoutes(showAddFlow: $showAddFlow, auth: auth)
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
             scheduleAlwaysAsk()

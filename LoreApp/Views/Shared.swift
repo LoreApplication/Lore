@@ -661,6 +661,7 @@ struct StepHeader: View {
             Text(title)
                 .font(Theme.display)
                 .foregroundColor(Theme.text)
+                .accessibilityAddTraits(.isHeader)
             if let sub = sub {
                 Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
             }

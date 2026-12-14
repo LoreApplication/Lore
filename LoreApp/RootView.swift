@@ -60,7 +60,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var serverLibraryApplied = false
     /// Nights whose first save failed: they exist only on this phone, so a reload must not
     /// replace `db` while there are any.
-    private var unsavedNights: Set<String> = []
+    /// "Add past nights" counts its own here, so it never says one of these is in your rankings.
+    @Published private(set) var unsavedNights: Set<String> = []
     /// Whether a library load may start. Tests swap in a fake so no stored session is needed.
     var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
@@ -830,6 +831,9 @@ struct RootView: View {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                 markMorningDebriefShown()
                 showOnboarding = true
+            } else if ImportResumeStore().take() {
+                // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
+                showPastNights = true
             } else {
                 presentMorningDebriefIfNeeded()
             }
@@ -1122,17 +1126,19 @@ struct SyncBanner: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 0) {
             Text(message)
                 .font(Theme.caption).foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.leading, .vertical], 12)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(Theme.caption).bold().foregroundColor(Theme.accent)
+                    .minTapTarget()
             }
             .accessibilityLabel("Dismiss")
         }
-        .padding(12)
         .background(Theme.accentWash)
         .cornerRadius(10)
         .padding(.horizontal, 14)

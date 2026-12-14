@@ -10,10 +10,12 @@ struct ImportNightsView: View {
     @Binding var isPresented: Bool
     /// Called each time a night is kept and ranked.
     var onKept: () -> Void = {}
-    @StateObject private var imports = NightImportModel()
+    @StateObject private var imports: NightImportModel
     /// The kept night on its way through the add flow.
     @State private var ranking: RankingNight? = nil
     @State private var didLogNight = false
+    /// Nights that hadn't saved before this screen opened, so it counts only its own.
+    @State private var unsavedBefore: Set<String> = []
     @Environment(\.scenePhase) private var scenePhase
 
     private struct RankingNight: Identifiable {
@@ -21,19 +23,78 @@ struct ImportNightsView: View {
         let flow: FlowState
     }
 
+    /// `imports` is the phone's calendar and photos unless a test passes fakes.
+    init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, onKept: @escaping () -> Void = {},
+         imports: NightImportModel? = nil) {
+        self.model = model
+        self.auth = auth
+        _isPresented = isPresented
+        self.onKept = onKept
+        _imports = StateObject(wrappedValue: imports ?? NightImportModel())
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            // A kept night that didn't save says so here: this screen covers the main one's banner.
+            if let message = model.syncMessage {
+                SyncBanner(message: message) { model.syncMessage = nil }
+            }
+            screen
+                .padding(AddFlowView.edgePadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .onAppear {
+            unsavedBefore = model.unsavedNights
+            imports.loggedDates = { [weak model] in
+                LastNightReminderScheduler.loggedNightDates(model?.db.evenings.values.map { $0 } ?? [],
+                                                            calendar: .current)
+            }
+        }
+        // Back from iOS Settings, where access may have been turned on.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            ImportResumeStore().clear()
+            imports.refreshAccess()
+        }
+        // VoiceOver starts at the top of the new screen, not on a button that has gone.
+        .onChange(of: imports.phase.screenId) { _, _ in
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        }
+        .onChange(of: model.serverLibraryApplied) { _, applied in
+            // Not once this night has been ranked here: then it's logged because of that.
+            guard applied, !didLogNight, imports.cardIsLogged else { return }
+            ranking = nil
+            Task { await imports.passOverLogged() }
+        }
+        .sheet(item: $ranking, onDismiss: {
+            // Closed before ranking finished: nothing was saved, and the card is still here.
+            guard didLogNight else { return }
+            didLogNight = false
+            onKept()
+            Task { await imports.kept() }
+        }) { night in
+            AddFlowView(model: model, auth: auth,
+                        isPresented: Binding(get: { ranking != nil }, set: { if !$0 { ranking = nil } }),
+                        didLogNight: $didLogNight, prefill: night.flow)
+        }
+    }
+
+    private var screen: some View {
         Group {
             switch imports.phase {
             case .sources:
                 ImportSourcesView(calendar: imports.calendarAccess, photos: imports.photoAccess,
                                   onCalendar: { Task { await imports.askForCalendar() } },
                                   onPhotos: { Task { await imports.askForPhotos() } },
+                                  onSettings: { ImportResumeStore().leftForSettings() },
                                   onFind: { Task { await imports.scan() } },
                                   onClose: close)
             case .working:
                 VStack(alignment: .leading, spacing: 0) {
                     StepHeader(title: ImportSourcesView.title, sub: "Looking for your nights…", onClose: close)
                     ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                        .accessibilityLabel("Looking for your nights")
                     Spacer(minLength: 0)
                 }
             case .card(let card):
@@ -51,13 +112,25 @@ struct ImportNightsView: View {
             case .lookupFailed:
                 message(title: "Couldn't look up places",
                         detail: "Check your connection and try again. This night will still be here.") {
-                    PrimaryButton(title: "Try again") { Task { await imports.retry() } }
+                    VStack(spacing: Theme.spaceSM) {
+                        PrimaryButton(title: "Try again") { Task { await imports.retry() } }
+                        if imports.canTryAnother {
+                            TextLinkButton(title: "Try a different night") {
+                                Task { await imports.tryAnother() }
+                            }
+                        }
+                    }
                 }
             case .done:
-                message(title: Self.doneTitle(kept: imports.keptCount),
-                        detail: Self.doneDetail(kept: imports.keptCount)) {
+                message(title: Self.doneTitle(kept: imports.keptCount, hasSkipped: imports.hasSkipped),
+                        detail: Self.doneDetail(kept: imports.keptCount, unsaved: unsavedHere,
+                                                hasSkipped: imports.hasSkipped)) {
                     VStack(spacing: Theme.spaceSM) {
                         PrimaryButton(title: "Done", action: close)
+                        if let more = Self.moreSources(calendar: imports.calendarAccess,
+                                                       photos: imports.photoAccess) {
+                            TextLinkButton(title: more) { imports.showSources() }
+                        }
                         if imports.hasSkipped {
                             TextLinkButton(title: "Show skipped nights again") {
                                 Task { await imports.showSkippedAgain() }
@@ -67,38 +140,22 @@ struct ImportNightsView: View {
                 }
             }
         }
-        .padding(AddFlowView.edgePadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.background.ignoresSafeArea())
-        .onAppear {
-            imports.loggedDates = { [weak model] in
-                LastNightReminderScheduler.loggedNightDates(model?.db.evenings.values.map { $0 } ?? [],
-                                                            calendar: .current)
-            }
-        }
-        // Back from iOS Settings, where access may have been turned on.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { imports.refreshAccess() }
-        }
-        .sheet(item: $ranking, onDismiss: {
-            // Closed before ranking finished: nothing was saved, and the card is still here.
-            guard didLogNight else { return }
-            didLogNight = false
-            onKept()
-            Task { await imports.kept() }
-        }) { night in
-            AddFlowView(model: model, auth: auth,
-                        isPresented: Binding(get: { ranking != nil }, set: { if !$0 { ranking = nil } }),
-                        didLogNight: $didLogNight, prefill: night.flow)
-        }
     }
 
+    /// Nights kept here that didn't reach Lore.
+    private var unsavedHere: Int { model.unsavedNights.subtracting(unsavedBefore).count }
+
     private func rank(_ card: ImportCard, editFirst: Bool) {
+        // A second tap before the sheet is up would start the night over.
+        guard ranking == nil else { return }
         ranking = RankingNight(flow: FlowState(importing: card, username: auth.currentUsername,
                                                editFirst: editFirst))
     }
 
-    private func close() { isPresented = false }
+    private func close() {
+        ImportResumeStore().clear()
+        isPresented = false
+    }
 
     private func message<Actions: View>(title: String, detail: String,
                                         @ViewBuilder actions: () -> Actions) -> some View {
@@ -115,13 +172,37 @@ struct ImportNightsView: View {
         }
     }
 
-    static func doneTitle(kept: Int) -> String { kept == 0 ? "Nothing to suggest" : "All caught up" }
-    static func doneDetail(kept: Int) -> String {
-        switch kept {
-        case 0: return "No more past nights to suggest. You can log any night yourself with the + button."
-        case 1: return "You added 1 night. It's in your rankings."
-        default: return "You added \(kept) nights. They're in your rankings."
+    static func doneTitle(kept: Int, hasSkipped: Bool = false) -> String {
+        kept == 0 && !hasSkipped ? "Nothing to suggest" : "All caught up"
+    }
+
+    /// `unsaved` of the `kept` nights didn't reach Lore. They're gone when the app closes, and
+    /// then they can be suggested again.
+    static func doneDetail(kept: Int, unsaved: Int = 0, hasSkipped: Bool = false) -> String {
+        let saved = max(0, kept - unsaved)
+        var lines: [String] = []
+        switch saved {
+        case 0 where unsaved > 0: break
+        case 0:
+            lines.append(hasSkipped ? "No more past nights to suggest." : "Lore didn't find any nights out this time.")
+            lines.append("You can log any night yourself with the + button.")
+        case 1: lines.append("You added 1 night. It's in your rankings.")
+        default: lines.append("You added \(saved) nights. They're in your rankings.")
         }
+        if unsaved == 1 {
+            lines.append("1 night didn't save. Close and reopen Lore, then add it here again.")
+        } else if unsaved > 1 {
+            lines.append("\(unsaved) nights didn't save. Close and reopen Lore, then add them here again.")
+        }
+        return lines.joined(separator: " ")
+    }
+
+    /// The link on the last screen when a source is off or only partly shared. Nil when Lore
+    /// already looked at everything.
+    static func moreSources(calendar: ImportAccess, photos: ImportAccess) -> String? {
+        if !calendar.canRead { return "Add your calendar" }
+        if !photos.canRead { return "Add your photos" }
+        return photos == .limited ? "Share more photos" : nil
     }
 }
 
@@ -138,6 +219,8 @@ struct ImportSourcesView: View {
     let photos: ImportAccess
     let onCalendar: () -> Void
     let onPhotos: () -> Void
+    /// Called as a Settings button opens iOS Settings.
+    var onSettings: () -> Void = {}
     let onFind: () -> Void
     let onClose: () -> Void
     @Environment(\.openURL) private var openURL
@@ -154,6 +237,11 @@ struct ImportSourcesView: View {
                         detail: "When and where you took photos at night. Lore doesn't open the pictures.",
                         access: photos, ask: onPhotos)
                 }
+                if !canFind {
+                    Text(Self.eitherNote)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(Self.privacyNote)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -161,8 +249,21 @@ struct ImportSourcesView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, Theme.spaceLG)
         } actions: {
-            PrimaryButton(title: "Find my nights →", disabled: calendar != .allowed && photos != .allowed,
-                          action: onFind)
+            PrimaryButton(title: "Find my nights →", disabled: !canFind, action: onFind)
+        }
+    }
+
+    private var canFind: Bool { calendar.canRead || photos.canRead }
+
+    /// Why the button is off, and that leaving is fine.
+    static let eitherNote = "Turn on either one to start. You can also do this later from Settings in your profile."
+
+    /// A source's line, by what Lore can read of it.
+    static func sourceLine(_ detail: String, access: ImportAccess) -> String {
+        switch access {
+        case .denied: return "Off for Lore. Turn it on in the Settings app."
+        case .limited: return "On for the photos you picked. Share more in the Settings app to find more nights."
+        case .notAsked, .allowed: return detail
         }
     }
 
@@ -176,7 +277,7 @@ struct ImportSourcesView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                Text(access == .denied ? "Off for Lore. Turn it on in the Settings app." : detail)
+                Text(Self.sourceLine(detail, access: access))
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -189,15 +290,21 @@ struct ImportSourcesView: View {
             case .notAsked:
                 pill("Allow", label: "Allow \(title)", action: ask)
             case .denied:
-                pill("Settings", label: "Open Settings to allow \(title)") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
+                pill("Settings", label: "Open Settings to allow \(title)", action: openSettings)
+            case .limited:
+                pill("Settings", label: "Open Settings to share more photos", action: openSettings)
             }
         }
         .padding(Theme.spaceLG)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        onSettings()
+        openURL(url)
     }
 
     private func pill(_ title: String, label: String, action: @escaping () -> Void) -> some View {

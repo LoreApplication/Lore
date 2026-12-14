@@ -143,9 +143,57 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(CalendarEventReader.access(.writeOnly), .notAsked, "adding events isn't reading them")
         XCTAssertEqual(CalendarEventReader.access(.denied), .denied)
         XCTAssertEqual(CalendarEventReader.access(.restricted), .denied)
-        XCTAssertEqual(PhotoLibraryReader.access(.limited), .allowed)
+        // Was `.allowed`, so the screen said "On" to someone who had shared a few photos.
+        XCTAssertEqual(PhotoLibraryReader.access(.limited), .limited)
+        XCTAssertEqual(PhotoLibraryReader.access(.authorized), .allowed)
         XCTAssertEqual(PhotoLibraryReader.access(.notDetermined), .notAsked)
         XCTAssertEqual(PhotoLibraryReader.access(.denied), .denied)
+        XCTAssertEqual([ImportAccess.notAsked, .allowed, .denied, .limited].map(\.canRead), [false, true, false, true])
+    }
+
+    func testAFewSharedPhotosAreReadAndTheScreenSaysItsOnlyThose() async throws {
+        let library = FakePhotos(.limited, photos(5, 21, at: dante))
+        let m = model(FakeCalendar(.denied), library, places(dante))
+        XCTAssertTrue(m.canScan)
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+        let line = ImportSourcesView.sourceLine("detail", access: .limited)
+        XCTAssertTrue(line.contains("the photos you picked"), line)
+        XCTAssertEqual(ImportSourcesView.sourceLine("detail", access: .allowed), "detail")
+    }
+
+    /// "Add events only" can't be read, and once asked, Allow would do nothing.
+    func testCalendarStillUnreadableAfterAskingOffersSettings() async {
+        let calendar = FakeCalendar(.notAsked)
+        calendar.answer = .notAsked
+        let m = model(calendar, FakePhotos(.denied), places(dante))
+        m.refreshAccess()
+        XCTAssertEqual(m.calendarAccess, .notAsked, "not asked yet, so Allow still works")
+        await m.askForCalendar()
+        XCTAssertEqual(m.calendarAccess, .denied)
+        m.refreshAccess()
+        XCTAssertEqual(m.calendarAccess, .denied)
+        calendar.access = .allowed
+        m.refreshAccess()
+        XCTAssertEqual(m.calendarAccess, .allowed, "turned on in Settings")
+    }
+
+    /// iOS closes the app when access changes in Settings. The next launch picks up here, once.
+    func testComingBackFromSettingsReopensOnceAndOnlySoon() {
+        let left = at(13, 12)
+        func resume(_ user: String? = "user-a") -> ImportResumeStore {
+            ImportResumeStore(defaults: defaults, userId: { user })
+        }
+        XCTAssertFalse(resume().take(now: left), "never left for Settings")
+        resume().leftForSettings(now: left)
+        XCTAssertFalse(resume("user-b").take(now: left.addingTimeInterval(60)), "another account")
+        XCTAssertTrue(resume().take(now: left.addingTimeInterval(60)))
+        XCTAssertFalse(resume().take(now: left.addingTimeInterval(61)), "only once")
+        resume().leftForSettings(now: left)
+        XCTAssertFalse(resume().take(now: left.addingTimeInterval(ImportResumeStore.window + 1)), "too long ago")
+        resume().leftForSettings(now: left)
+        resume().clear()
+        XCTAssertFalse(resume().take(now: left.addingTimeInterval(60)), "came back without being closed")
     }
 
     /// Without these strings iOS closes the app when it asks.
@@ -220,6 +268,68 @@ final class NightImportModelTests: XCTestCase {
         maps.offline = false
         await m.retry()
         XCTAssertEqual(try card(m).date, "2026-12-05")
+    }
+
+    /// One night Apple Maps can't look up must not hold up every night behind it.
+    func testANightThatKeepsFailingCanWait() async throws {
+        let maps = places(dante)
+        maps.offline = true
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)), maps)
+        await m.scan()
+        XCTAssertEqual(m.phase, .lookupFailed)
+        XCTAssertTrue(m.canTryAnother)
+        maps.offline = false
+        await m.tryAnother()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+        await m.skip()
+        XCTAssertEqual(try card(m).date, "2026-12-08", "the night that failed comes back last")
+        XCTAssertFalse(m.canTryAnother, "no other night is waiting")
+    }
+
+    /// Your nights can finish loading while a card is up. Keeping it then would log it twice.
+    func testACardForANightThatTurnsOutLoggedIsPassedOver() async throws {
+        var logged: Set<String> = []
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)),
+                      places(dante))
+        m.loggedDates = { logged }
+        await m.scan()
+        await m.passOverLogged()
+        XCTAssertEqual(try card(m).date, "2026-12-08", "not logged, so it stays")
+        logged = ["2026-12-08"]
+        XCTAssertTrue(m.cardIsLogged)
+        await m.passOverLogged()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+        XCTAssertTrue(store().dates.isEmpty, "passed over, not skipped")
+        XCTAssertEqual(m.keptCount, 0)
+    }
+
+    /// The last screen leads back to a source that's still off, and the next look reads it.
+    func testTheLastScreenGoesBackToTheSources() async throws {
+        let library = FakePhotos(.notAsked, photos(5, 21, at: dante))
+        let m = model(FakeCalendar(.allowed), library, places(dante))
+        await m.scan()
+        XCTAssertEqual(m.phase, .done)
+        XCTAssertEqual(ImportNightsView.moreSources(calendar: m.calendarAccess, photos: m.photoAccess), "Add your photos")
+        m.showSources()
+        XCTAssertEqual(m.phase, .sources)
+        await m.askForPhotos()
+        await m.scan()
+        XCTAssertEqual(try card(m).date, "2026-12-05")
+        XCTAssertNil(ImportNightsView.moreSources(calendar: .allowed, photos: .allowed))
+        XCTAssertEqual(ImportNightsView.moreSources(calendar: .denied, photos: .allowed), "Add your calendar")
+        XCTAssertEqual(ImportNightsView.moreSources(calendar: .allowed, photos: .limited), "Share more photos")
+    }
+
+    /// VoiceOver moves to the top for a new night, not on every change to this one.
+    func testEditingACardIsStillTheSameScreen() async throws {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)),
+                      places(dante))
+        await m.scan()
+        let first = m.phase.screenId
+        m.setTitle("Friday dinner")
+        XCTAssertEqual(m.phase.screenId, first)
+        await m.skip()
+        XCTAssertNotEqual(m.phase.screenId, first)
     }
 
     /// The event's own name stays on the phone: only the place in its location is looked up.
@@ -346,6 +456,15 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(ImportCardView.dateLine("2026-12-05"), "Saturday, Dec 5, 2026")
         XCTAssertEqual(ImportCardView.stopLine(importCard().stops[0]), "8 PM · 3 photos")
         XCTAssertEqual(ImportNightsView.doneDetail(kept: 1), "You added 1 night. It's in your rankings.")
+        // A night that didn't save is never counted as being in your rankings.
+        XCTAssertEqual(ImportNightsView.doneDetail(kept: 3, unsaved: 1),
+                       "You added 2 nights. They're in your rankings. 1 night didn't save. Close and reopen Lore, then add it here again.")
+        let none = ImportNightsView.doneDetail(kept: 1, unsaved: 1)
+        XCTAssertFalse(none.contains("rankings"), none)
+        // Finding nothing and skipping everything read differently.
+        XCTAssertEqual(ImportNightsView.doneTitle(kept: 0), "Nothing to suggest")
+        XCTAssertEqual(ImportNightsView.doneTitle(kept: 0, hasSkipped: true), "All caught up")
+        XCTAssertNotEqual(ImportNightsView.doneDetail(kept: 0), ImportNightsView.doneDetail(kept: 0, hasSkipped: true))
         XCTAssertTrue(ImportSourcesView.privacyNote.contains("Apple Maps"), "says what leaves the phone")
         XCTAssertEqual(OnboardingView.pastNightsAction, "Add past nights")
     }

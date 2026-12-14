@@ -12,6 +12,10 @@ import LoreCore
 /// Whether Lore may read a source.
 enum ImportAccess: Equatable {
     case notAsked, allowed, denied
+    /// Photos only: "Select Photos". Lore sees just the photos picked, so it finds less.
+    case limited
+
+    var canRead: Bool { self == .allowed || self == .limited }
 }
 
 /// The calendar, or a test's fake.
@@ -82,8 +86,8 @@ struct PhotoLibraryReader: ImportPhotoReading {
 
     static func access(_ status: PHAuthorizationStatus) -> ImportAccess {
         switch status {
-        // "Selected Photos" works too: it just finds less.
-        case .authorized, .limited: return .allowed
+        case .authorized: return .allowed
+        case .limited: return .limited
         case .notDetermined: return .notAsked
         default: return .denied
         }
@@ -126,6 +130,28 @@ struct SkippedNightStore {
     func clear() { defaults.removeObject(forKey: key) }
 }
 
+/// Brings "Add past nights" back after a trip to iOS Settings. iOS closes an app when its
+/// calendar or photo access changes there, so the next launch would land on the feed.
+/// Per account, and only for a short while.
+struct ImportResumeStore {
+    static let window: TimeInterval = 30 * 60
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var key: String { "lore.import.resume.\(userId() ?? "")" }
+
+    /// The Settings button was tapped.
+    func leftForSettings(now: Date = Date()) { defaults.set(now, forKey: key) }
+    /// Back without being closed, or the screen was closed: nothing to bring back.
+    func clear() { defaults.removeObject(forKey: key) }
+    /// Whether to reopen the screen. Answers yes once.
+    func take(now: Date = Date()) -> Bool {
+        guard let left = defaults.object(forKey: key) as? Date else { return false }
+        clear()
+        return (0...Self.window).contains(now.timeIntervalSince(left))
+    }
+}
+
 // MARK: - The review
 
 /// A suggested night with its places, as shown on the card. The person can change or remove
@@ -158,6 +184,17 @@ final class NightImportModel: ObservableObject {
         /// Places couldn't be looked up. The night is still first in line.
         case lookupFailed
         case done
+
+        /// Changes when a different screen or night shows, not when a card is edited.
+        var screenId: String {
+            switch self {
+            case .sources: return "sources"
+            case .working: return "working"
+            case .card(let card): return "card-\(card.date)"
+            case .lookupFailed: return "lookupFailed"
+            case .done: return "done"
+            }
+        }
     }
 
     @Published private(set) var phase: Phase = .sources
@@ -188,16 +225,36 @@ final class NightImportModel: ObservableObject {
         photoAccess = photos.access
     }
 
-    var canScan: Bool { calendarAccess == .allowed || photoAccess == .allowed }
+    var canScan: Bool { calendarAccess.canRead || photoAccess.canRead }
     var hasSkipped: Bool { !skipped.dates.isEmpty }
+    /// More than one night is waiting, so a night whose places can't be looked up can wait.
+    var canTryAnother: Bool { queue.count > 1 }
+    /// The calendar was asked for from this screen.
+    private var askedForCalendar = false
 
-    func askForCalendar() async { calendarAccess = await calendar.requestAccess() }
+    func askForCalendar() async {
+        let answer = await calendar.requestAccess()
+        askedForCalendar = true
+        calendarAccess = afterAsking(answer)
+    }
     func askForPhotos() async { photoAccess = await photos.requestAccess() }
 
     /// Back from iOS Settings, where either may have changed.
     func refreshAccess() {
-        calendarAccess = calendar.access
+        calendarAccess = afterAsking(calendar.access)
         photoAccess = photos.access
+    }
+
+    /// "Add events only" still can't be read after asking, and iOS may not ask again. Then the
+    /// way on is Settings, not an Allow button that does nothing.
+    private func afterAsking(_ access: ImportAccess) -> ImportAccess {
+        askedForCalendar && access == .notAsked ? .denied : access
+    }
+
+    /// From the last screen back to the sources, to turn on another one and look again.
+    func showSources() {
+        guard phase == .done else { return }
+        phase = .sources
     }
 
     /// Reads the allowed sources and shows the first night. Nothing leaves the phone in the scan;
@@ -207,8 +264,8 @@ final class NightImportModel: ObservableObject {
         phase = .working
         let end = now()
         let start = end.addingTimeInterval(-Double(NightImportConfig.standard.lookBackDays) * 86_400)
-        let events = calendarAccess == .allowed ? await calendar.events(from: start, to: end) : []
-        let taken = photoAccess == .allowed ? await photos.photos(from: start, to: end) : []
+        let events = calendarAccess.canRead ? await calendar.events(from: start, to: end) : []
+        let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
         let excluded = loggedDates().union(skipped.dates)
         queue = await Task.detached(priority: .userInitiated) {
             suggestNights(photos: taken, events: events, excludedDates: excluded, now: end)
@@ -219,6 +276,27 @@ final class NightImportModel: ObservableObject {
     /// Tries the same night again after a failed lookup.
     func retry() async {
         guard phase == .lookupFailed else { return }
+        await showNext()
+    }
+
+    /// Goes on to another night after a failed lookup. The one that failed comes back last, so it
+    /// can't hold up the rest and isn't lost.
+    func tryAnother() async {
+        guard phase == .lookupFailed, canTryAnother else { return }
+        queue.append(queue.removeFirst())
+        await showNext()
+    }
+
+    /// The night on the card turned out to be logged already.
+    var cardIsLogged: Bool {
+        guard case .card(let card) = phase else { return false }
+        return loggedDates().contains(card.date)
+    }
+
+    /// Your nights finished loading after the card came up. If its night is among them, moves on:
+    /// keeping it would log the night twice.
+    func passOverLogged() async {
+        guard cardIsLogged else { return }
         await showNext()
     }
 

@@ -1,5 +1,7 @@
 # Emotion audit, Dec 13 2026
 
+> **Update, Dec 14 (Ben):** the friend leaderboard and profile streaks are allowed, and like counts are undecided. Findings that call for cutting them (M2, M5, P1's profile part, P5 and the like-count rows) are superseded by [emotion-guardrails.md](emotion-guardrails.md). The data-farm finding (sign-up checkpoints) stays only as a checkpoint-count note.
+
 This audit checks current `main` (fb68402), the open Noah-side UI PRs and the `claude/handoff` mockups against [emotion-guardrails.md](emotion-guardrails.md). PR line numbers are at each PR's head as of today. Stacked PRs repeat their base's lines (#216 contains #185, #191 and #212), so each finding is listed once, under the PR that adds it.
 
 **Severity**

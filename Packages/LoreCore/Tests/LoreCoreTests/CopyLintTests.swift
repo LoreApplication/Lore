@@ -133,6 +133,26 @@ final class CopyLintTests: XCTestCase {
                       + violations.joined(separator: "\n"))
     }
 
+    /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard, the "Top x% in NYC"
+    /// rank and profile streaks are allowed. The banned list must never block that copy, and
+    /// the guardrail doc must keep saying so.
+    func testLeaderboardRankAndStreakCopyIsAllowed() throws {
+        let allowed = ["Friend leaderboard", "Top 12% in NYC", "You're in the top 5% of nights out in NYC",
+                       "3-week streak", "Week streak", "Most nights in a month"]
+        for line in allowed {
+            let text = Self.normalized(line)
+            for phrase in Self.bannedPhrases {
+                XCTAssertFalse(text.contains(phrase), "\"\(line)\" is allowed copy but matches \"\(phrase)\"")
+            }
+        }
+        let doc = try String(contentsOf: Self.repoRoot.appendingPathComponent("docs/emotion-guardrails.md"), encoding: .utf8)
+        XCTAssertTrue(doc.contains("friend leaderboard"), "the guardrail doc must say the leaderboard stays")
+        XCTAssertTrue(doc.contains("Top x% in NYC"), "the guardrail doc must mention the NYC percentile rank")
+        XCTAssertTrue(doc.contains("New data type"), "the guardrail doc must require flagging new data types")
+        XCTAssertFalse(doc.lowercased().contains("data farm"), "the data-farm rule was dropped on Dec 14")
+        XCTAssertFalse(doc.lowercased().contains("no hidden data collection"), "the hidden-collection rule was dropped on Dec 14")
+    }
+
     /// The lint only means something if it reads the real copy.
     func testLintReadsTheAppCopy() {
         let paths = Set(Self.copyFiles.map(\.path))

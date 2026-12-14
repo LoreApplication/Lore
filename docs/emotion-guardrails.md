@@ -4,7 +4,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 **The loop:** nostalgia for the nights that happened, plus anticipation of the next one. Anything that turns a night out into homework, a grade, a contest or a fear of missing out breaks the loop.
 
-**And Lore must never feel like a data farm.** Lore asks for the minimum, at the moment it helps, and never takes what it didn't say it takes (see "Data and permissions").
+**Lore is honest about its data.** Lore may collect the data that makes it work and grow, and whatever it collects, the privacy policy and the App Store privacy labels say so accurately before it ships (see "Data and permissions"). Ben's call, Dec 14.
 
 **How it's enforced**
 1. **This doc**, pointed to from AGENTS.md, for every agent and every PR that changes UI or copy.
@@ -30,13 +30,13 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Reveal
 - **Evoke:** pride and identity ("this is my kind of night"). **Avoid:** feeling graded.
-- The rank is only against your own nights ("#2 of your nights"), never against friends or the city.
+- The rank is against your own nights ("#2 of your nights"). Friend and city ranks live on the leaderboard and profile, not here.
 - Low nights get warm copy. Lead with the night, not the rank. "#14 of your 14 nights" or "your worst night" never shows. A Meh night is still a story.
 - The climb card and "New #1" celebrate. Nothing on the reveal says how far you fell.
 
 ### Feed
 - **Evoke:** warm belonging. **Avoid:** envy and FOMO.
-- No like counts. Show who: "Sam liked it", "Sam and 2 others".
+- Like counts: undecided (Ben, Dec 14). Leave them as they are on main until he decides. Naming who ("Sam liked it", "Sam and 2 others") is always fine.
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
@@ -44,10 +44,11 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).
-- No like counts on profile night cards.
-- Badges celebrate what you did ("Night owl"). They never rank you against others ("top 10%", "more than Sam").
+- Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
+- Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
+- The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
+- Streaks live on the **profile only** (Ben, Dec 14): not in the weekly recap, the share image or Year in Review.
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
-- Friend leaderboards don't belong on Lore (cut Dec 12).
 
 ### Map / Tonight / explore
 - **Evoke:** anticipation. **Avoid:** pressure and creepiness.
@@ -78,13 +79,14 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Streak
 - **Evoke:** gentle momentum. **Avoid:** shame.
 - Weeks, not days: nobody goes out every night (already true).
-- Shown only on the reveal, and only from 2 weeks in a row ("3-week streak · A night logged every week").
+- Shown on the reveal, from 2 weeks in a row ("3-week streak · A night logged every week"), and on the profile. Not in the weekly recap, the share image, Year in Review or the feed (Ben, Dec 14).
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
-- No streak pushes, and no streak on the profile, the feed or a share card.
+- No streak pushes, and no streak on the feed or a share card.
 
 ### Data and permissions
-- **Evoke:** trust ("it only asks for what helps me"). **Avoid:** feeling mined.
-- Ask for the minimum, with as few checkpoints as possible between install and the feed. Every screen and every permission before the feed counts.
+- **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.
+- Lore may collect as much as it needs to make the product better (Ben, Dec 14). Keep the checkpoints between install and the feed few: every screen and every permission before the feed counts.
+- **Disclosure must match collection.** Before any PR that collects a new kind of data ships, the privacy policy (`docs/privacy-policy.md` and the live page) and the App Store privacy labels (`docs/app-store.md`) are updated to say so. The PR description flags it as **New data type: <what>** so the policy can be updated. Nothing is collected that those documents don't describe.
 - Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up.
   - Contacts: in Find Friends or Who was there.
   - Photos: when adding photos. The picker needs no permission.
@@ -92,16 +94,16 @@ Every Lore feature should make people feel the right thing and never the wrong o
   - Notifications: from the feed card (already true).
 - Don't ask for what Lore can get another way. Age comes from Apple's Declared Age Range: a one-tap system sheet, with no birthday typed, stored only as an age band.
 - No age-based recommendation weighting. Suggestions use behavior signals only: who you go out with, where you go, what you rank.
-- No hidden data collection, and no inferring sensitive traits (health, religion, sexuality, politics, finances) from nights or places.
+- Don't infer sensitive traits (health, religion, sexuality, politics, finances) from nights or places.
 
 ## Review checklist
 
 Run these on any new screen, card, push or line of copy before it ships:
 
 1. **Would this make someone who stayed in feel bad?** If so, cut it or reword it.
-2. **Does it compare a person to anyone but their own past self?** Only own-night ranks, no follower or like counts, and no "more than Sam".
+2. **Does it compare a person to anyone but their own past self?** Own-night ranks, the friend leaderboard and the "Top x% in NYC" rank are fine. No follower counts, and no "more than Sam".
 3. **Does it show anything live or near-live** (where someone is, "right now", "out tonight") or a stranger below the thresholds?
-4. **Does this ask for anything we don't strictly need right now?** That includes a permission outside its moment, a field that could be optional, or an empty field that looks like a failure.
+4. **Does this ask for a permission outside its moment, or an empty field that looks like a failure?** And if it collects a new kind of data, are the privacy policy and App Store labels updated and the PR flagged "New data type"?
 5. **Does it tell someone what they missed, lost, weren't part of, or were removed from?**
 6. **Is there pressure** (urgency, scarcity, countdowns, guilt) where an invitation would do?
 7. **Is it the push of the day?** If not, it belongs in Activity.

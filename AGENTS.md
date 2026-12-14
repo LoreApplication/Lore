@@ -13,7 +13,7 @@ These rules apply to every AI coding agent on this repo: Claude Code, Cursor / G
 
 ## Emotion guardrails (required on every UI or copy change)
 
-Every UI and copy change follows [docs/emotion-guardrails.md](docs/emotion-guardrails.md): the right emotion per feature, never the wrong one (no guilt, FOMO, follower or like counts, live locations, or nagging pushes). Screenshot audits check against it, and `CopyLintTests` (LoreCore) fails on banned phrases. For a justified exception, add an allowlist entry with a reason instead of rewording the test.
+Every UI and copy change follows [docs/emotion-guardrails.md](docs/emotion-guardrails.md): the right emotion per feature, never the wrong one (no guilt, FOMO, follower counts, live locations, or nagging pushes; any new kind of data collected must be flagged in the PR as "New data type" and added to the privacy policy and App Store privacy labels). Screenshot audits check against it, and `CopyLintTests` (LoreCore) fails on banned phrases. For a justified exception, add an allowlist entry with a reason instead of rewording the test.
 
 ## How to run the tests
 

@@ -61,6 +61,13 @@ struct TimelineSection: View {
     }
 }
 
+/// The stop icon's circle on the timeline rail: 30 pt at the default text size, growing with
+/// the text up to 48 (`IconInCircle`).
+enum TimelineNodeMetrics {
+    static let base: CGFloat = 30
+    static let cap: CGFloat = 48
+}
+
 private struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
@@ -72,6 +79,8 @@ private struct TimelineStopCard: View {
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
     var onRerank: (() -> Void)? = nil
+    /// 1 at the default text size (the rail is as wide as its node).
+    @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -80,20 +89,16 @@ private struct TimelineStopCard: View {
                 Rectangle()
                     .fill(isFirst ? Color.clear : Theme.border)
                     .frame(width: 2, height: 14)
-                Circle()
-                    .fill(stop.highlight ? Theme.accentWash : Theme.accentWash)
-                    .frame(width: 30, height: 30)
-                    .overlay(
-                        Image(systemName: stop.category.icon)
-                            .font(Theme.caption)
-                            .foregroundColor(stop.highlight ? Theme.accent : Theme.accent)
-                    )
+                // Grows with the text (capped), the icon sized from the circle: a caption-size
+                // icon in a fixed 30 pt circle spilled out at XL.
+                IconInCircle(systemName: stop.category.icon, base: TimelineNodeMetrics.base, cap: TimelineNodeMetrics.cap,
+                             fill: Theme.accentWash, tint: Theme.accent)
                 Rectangle()
                     .fill(isLast ? Color.clear : Theme.border)
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
-            .frame(width: 30)
+            .frame(width: IconCircleMetrics.circle(base: TimelineNodeMetrics.base, scale: nodeScale, cap: TimelineNodeMetrics.cap))
 
             // Stop card
             VStack(alignment: .leading, spacing: 6) {
@@ -167,6 +172,12 @@ private struct TimelineStopCard: View {
                     } else {
                         NightPhotosSection(images: $stop.photos, maxCount: 6,
                                            alreadySaved: savedPhotos.count, thumbSize: 56)
+                        if stop.photosInLibrary > 0 {
+                            // Quiet: the stop took its 6, the rest are still on the phone.
+                            Text(NightDraftText.moreInLibrary(stop.photosInLibrary))
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

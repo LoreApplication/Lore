@@ -23,6 +23,9 @@ struct NightPhotosSection: View {
 
     private var tile: CGFloat { thumbSize * min(max(textScale, 1), 1.5) }
 
+    /// The Add tile's text and icon: the accent, or secondary text once it says "Full".
+    static func tileInk(full: Bool) -> Color { full ? Theme.textSecondary : Theme.accent }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack {
@@ -47,11 +50,13 @@ struct NightPhotosSection: View {
                         // The tile stops growing before the text does; shrink the last bit to fit.
                         .minimumScaleFactor(0.5)
                         .padding(Theme.spaceXS)
-                        .foregroundColor(Theme.accent)
+                        // "Full" is secondary text at full strength, not the accent at half
+                        // opacity (that was 2.3:1): it reads at 4.5:1 or better on the wash.
+                        .foregroundColor(Self.tileInk(full: room == 0))
                         .frame(width: tile, height: tile)
                         .background(Theme.accentWash)
                         .cornerRadius(Theme.radiusMD)
-                        .opacity(room == 0 || loading ? 0.5 : 1)
+                        .opacity(loading ? 0.5 : 1)
                     }
                     .disabled(room == 0 || loading)
 

@@ -24,7 +24,7 @@ final class FirstFiveXLTests: XCTestCase {
             date: "2026-12-05", nightId: "n", rankedNights: 4)
         let first = RevealResult(
             nightScore: 7.0, position: 1, total: 1, aggregate: 7.0,
-            stops: [], person: "Maya", title: "Tacos and a long walk", bucket: .loved,
+            stops: [], person: "Maya", title: "Rooftop till sunrise", bucket: .loved,
             showNightScore: false, showStopScores: false,
             climb: nil, date: "2026-12-08", nightId: "n", rankedNights: 1)
         for r in [locked, first] {
@@ -44,7 +44,7 @@ final class FirstFiveXLTests: XCTestCase {
     func testFirstRevealButtonsFollowTheCardAtLargestText() {
         let first = RevealResult(
             nightScore: 7.0, position: 1, total: 1, aggregate: 7.0,
-            stops: [], person: "Maya", title: "Tacos and a long walk", bucket: .loved,
+            stops: [], person: "Maya", title: "Rooftop till sunrise", bucket: .loved,
             showNightScore: false, showStopScores: false,
             climb: nil, date: "2026-12-08", nightId: "n", rankedNights: 1)
         RevealLayoutProbe.assertButtonsScrollWithContent(

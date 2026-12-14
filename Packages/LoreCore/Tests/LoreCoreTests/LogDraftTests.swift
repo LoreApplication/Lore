@@ -12,7 +12,7 @@ final class LogDraftTests: XCTestCase {
     }
 
     func testANameIsContent() {
-        XCTAssertTrue(LogDraftRules.hasContent(title: "Tacos and a long walk", stopCount: 0,
+        XCTAssertTrue(LogDraftRules.hasContent(title: "Rooftop till sunrise", stopCount: 0,
                                                date: "2026-12-10", startDate: "2026-12-10"))
     }
 
@@ -90,7 +90,7 @@ final class LogDraftTests: XCTestCase {
     /// Every field the screen sets survives the trip to disk and back.
     func testDraftRoundTripsThroughJSON() throws {
         let draft = LogDraft(
-            ownerId: "user-a", title: "Tacos and a long walk", date: "2026-12-06",
+            ownerId: "user-a", title: "Rooftop till sunrise", date: "2026-12-06",
             stops: [
                 LogDraftStop(tmpId: "t1", name: "Los Tacos No. 1", category: .dinner, highlight: true,
                              subtype: "Tacos", area: "Chelsea", price: 1, timeMinutes: 19 * 60 + 30,

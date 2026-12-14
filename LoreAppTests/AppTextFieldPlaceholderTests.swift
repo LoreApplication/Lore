@@ -2,7 +2,7 @@ import XCTest
 import SwiftUI
 @testable import LoreApp
 
-/// Regression test for #134's XL check: the night-name placeholder ("e.g. Tacos and a long walk")
+/// Regression test for #134's XL check: the night-name placeholder ("e.g. Rooftop till sunrise")
 /// was cut off at accessibility text sizes, because UIKit's placeholder stays one line tall.
 /// AppTextField now draws its placeholder as wrapping SwiftUI Text, so an empty field grows to
 /// fit it at XL, and stays exactly one line tall at the default size.
@@ -13,7 +13,7 @@ final class AppTextFieldPlaceholderTests: XCTestCase {
     private let width: CGFloat = 393 - 36
 
     private func height(text: String, wraps: Bool, size: DynamicTypeSize) -> CGFloat {
-        let field = AppTextField(placeholder: "e.g. Tacos and a long walk", text: .constant(text), wraps: wraps)
+        let field = AppTextField(placeholder: "e.g. Rooftop till sunrise", text: .constant(text), wraps: wraps)
             .environment(\.dynamicTypeSize, size)
         let host = UIHostingController(rootView: field)
         return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height

@@ -8,7 +8,7 @@ final class RevealScoreUnlockTests: XCTestCase {
 
     private func firstNightFlow() -> FlowState {
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "Rooftop till sunrise"
         flow.date = "2026-12-08"
         flow.stops = [StopDraft(tmpId: "t1", name: "Los Tacos No. 1", category: .dinner)]
         return flow

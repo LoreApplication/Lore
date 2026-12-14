@@ -7,20 +7,20 @@ import XCTest
 final class SingleLineTextTests: XCTestCase {
 
     func testPlainTextIsUnchanged() {
-        XCTAssertEqual(singleLineText("Tacos and a long walk"), "Tacos and a long walk")
+        XCTAssertEqual(singleLineText("Rooftop till sunrise"), "Rooftop till sunrise")
         XCTAssertEqual(singleLineText(""), "")
     }
 
     func testNewlineBecomesASpace() {
-        XCTAssertEqual(singleLineText("Tacos\nand a long walk"), "Tacos and a long walk")
+        XCTAssertEqual(singleLineText("Rooftop\ntill sunrise"), "Rooftop till sunrise")
     }
 
     func testCarriageReturnBecomesASpace() {
-        XCTAssertEqual(singleLineText("Tacos\rand a long walk"), "Tacos and a long walk")
+        XCTAssertEqual(singleLineText("Rooftop\rtill sunrise"), "Rooftop till sunrise")
     }
 
     func testCRLFBecomesOneSpace() {
-        XCTAssertEqual(singleLineText("Tacos\r\nand a long walk"), "Tacos and a long walk")
+        XCTAssertEqual(singleLineText("Rooftop\r\ntill sunrise"), "Rooftop till sunrise")
     }
 
     func testOtherLineSeparatorsBecomeASpace() {

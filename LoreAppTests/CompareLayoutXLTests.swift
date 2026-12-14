@@ -13,11 +13,11 @@ final class CompareLayoutXLTests: XCTestCase {
 
     private let sides = [CompareSide(name: "noah", position: 1, bucket: .loved, isMe: true),
                          CompareSide(name: "Sam", position: 4, bucket: .fine, isMe: false),
-                         CompareSide(name: "Priya", position: nil, bucket: nil, isMe: false)]
+                         CompareSide(name: "Nia", position: nil, bucket: nil, isMe: false)]
 
     private func page(share: Bool) -> some View {
         XLLayoutProbe.flowPage(
-            CompareLayout(title: "Tacos and a long walk", subtitle: "Dec 6 · you and Sam and Priya were there",
+            CompareLayout(title: "Rooftop till sunrise", subtitle: "Dec 6 · you and Sam and Nia were there",
                           onClose: {}, onShare: share ? {} : nil) {
                 CompareCards(sides: sides)
             })

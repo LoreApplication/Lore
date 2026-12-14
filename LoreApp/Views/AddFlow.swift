@@ -167,7 +167,7 @@ struct LogNightView: View {
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Name the night (optional)")
-                    AppTextField(placeholder: "e.g. Tacos and a long walk", text: $flow.title, wraps: true)
+                    AppTextField(placeholder: "e.g. Rooftop till sunrise", text: $flow.title, wraps: true)
                 }
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {

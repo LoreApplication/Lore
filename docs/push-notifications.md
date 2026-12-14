@@ -20,8 +20,8 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 
 | Event | Who is notified | What they see |
 |---|---|---|
-| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / Tacos and a long walk |
-| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / Tacos and a long walk |
+| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / Rooftop till sunrise |
+| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / Rooftop till sunrise |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
 - **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).

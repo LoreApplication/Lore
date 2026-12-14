@@ -95,7 +95,7 @@ struct OnboardingView: View {
         }
     }
 
-    private static let exampleNight = Evening(id: "example", title: "Tacos and a long walk",
+    private static let exampleNight = Evening(id: "example", title: "Rooftop till sunrise",
                                               person: "Maya", date: "May 3",
                                               stopIds: ["example-1", "example-2"])
 

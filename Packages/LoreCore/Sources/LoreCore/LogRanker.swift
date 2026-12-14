@@ -126,6 +126,9 @@ public struct LogRanker {
     /// Tonight's stops in route order.
     public let stops: [LogRankStop]
     public let nightId: String
+    /// No ranked spots and no ranked nights before tonight: the first log. Nothing to compare
+    /// against, so only tonight's showdown asks anything, and the log ends on "Your first #1!".
+    public let isFirstLog: Bool
 
     /// Gut takes so far, by stop id.
     public private(set) var bands: [String: Bucket] = [:]
@@ -167,7 +170,9 @@ public struct LogRanker {
         self.stops = stops
         self.nightId = nightId
         self.lists = lists
-        self.nights = nights.filter { $0.id != nightId }
+        let others = nights.filter { $0.id != nightId }
+        self.nights = others
+        isFirstLog = others.isEmpty && lists.values.allSatisfy { $0.isEmpty }
         self.config = config
         self.caps = caps
         step = stops.isEmpty ? .nightGut : .gut(stop: 0)

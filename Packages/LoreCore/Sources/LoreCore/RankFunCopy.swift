@@ -119,6 +119,16 @@ public enum RankFunCopy {
 
     public static let autoAdvanceHint = "Moves on by itself. Tap anywhere to skip."
 
+    /// The first log's reveal: nothing to compare against yet, so it celebrates the start.
+    public static let firstLogTitle = "Your first #1!"
+    public static let firstLogSub = "Your lists start tonight. Every night you log climbs from here."
+
+    /// A climb screen is worth showing only when there's something to climb past: not on the
+    /// first log (the reveal celebrates instead), and not for a spot alone in its list.
+    public static func showsClimb(_ p: SpotPlacement, firstLog: Bool) -> Bool {
+        !firstLog && p.total > 1
+    }
+
     /// Beside the big "#2" on the Saved reveal.
     public static func savedRankSub(total: Int) -> String { total <= 1 ? "Your first night" : "of your nights" }
 

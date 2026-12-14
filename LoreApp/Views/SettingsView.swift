@@ -182,6 +182,15 @@ struct SettingsView: View {
 
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
+            // Include my nights in anonymous trends (on unless turned off), with what it means.
+            // Off until it ships (`FeatureFlags.anonymousTrends`).
+            if FeatureFlags.current.anonymousTrends {
+                NavigationLink {
+                    AnonymousTrendsView()
+                } label: {
+                    rowLabel("Anonymous trends", icon: "chart.line.uptrend.xyaxis")
+                }
+            }
             navRow("Hidden from your people", icon: "eye.slash") { showHiddenPeople = true }
         } footer: {
             footer("Hiding someone only changes Your people on your profile. No one is told.")

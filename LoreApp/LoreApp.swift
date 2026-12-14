@@ -149,6 +149,7 @@ struct LoreApp: App {
 ///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
 /// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
 ///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
+/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -294,6 +295,7 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,

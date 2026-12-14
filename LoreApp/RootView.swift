@@ -861,6 +861,9 @@ struct RootView: View {
             showAddFlow = true
         }
         #endif
+        // "I was out → Log it" and "Stayed in" (feed, add flow): the add flow dated to that night,
+        // and the Stayed-in sheet.
+        .engagementRoutes(showAddFlow: $showAddFlow, auth: auth)
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
             debriefDraft = nil
@@ -1136,8 +1139,8 @@ struct RootView: View {
 
     /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
     private var morningDebriefKey: String? {
-        guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
-        return "lastDebriefDate.\(uid)"
+        // Shared with "Were you out?" (`MorningPromptLog`): one morning prompt a day.
+        MorningPromptLog.debriefKey(userId: SupabaseAPI.shared.userId)
     }
 
     /// Calendar day in the device timezone, so "today" matches the user's local midnight.

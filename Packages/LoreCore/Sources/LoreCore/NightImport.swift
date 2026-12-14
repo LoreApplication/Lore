@@ -1,0 +1,749 @@
+import Foundation
+
+// Onboarding imports: past nights suggested from calendar events and photo locations
+// (docs/onboarding-imports-plan.md). Everything here runs on the phone and is pure, so it is
+// tested with `swift test`. The app reads EventKit and PhotoKit into `ImportEvent` and
+// `ImportPhoto`, and asks Apple Maps for `ImportPlace` candidates.
+
+// MARK: - What comes in
+
+/// When and where a photo was taken. Never the picture.
+public struct ImportPhoto: Equatable, Sendable {
+    public let id: String
+    public let takenAt: Date
+    public let latitude: Double
+    public let longitude: Double
+    /// Meters. Nil or negative when the phone didn't say.
+    public let accuracy: Double?
+
+    public init(id: String, takenAt: Date, latitude: Double, longitude: Double, accuracy: Double? = nil) {
+        self.id = id
+        self.takenAt = takenAt
+        self.latitude = latitude
+        self.longitude = longitude
+        self.accuracy = accuracy
+    }
+
+    var spot: ImportSpot { ImportSpot(latitude: latitude, longitude: longitude) }
+}
+
+/// A calendar event. Cancelled and declined events are left out before this.
+public struct ImportEvent: Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let startsAt: Date
+    public let endsAt: Date
+    public let isAllDay: Bool
+    /// The event's location field, as typed or as Calendar filled it in (name, then address).
+    public let location: String
+    public let latitude: Double?
+    public let longitude: Double?
+
+    public init(id: String, title: String, startsAt: Date, endsAt: Date, isAllDay: Bool = false,
+                location: String, latitude: Double? = nil, longitude: Double? = nil) {
+        self.id = id
+        self.title = title
+        self.startsAt = startsAt
+        self.endsAt = endsAt
+        self.isAllDay = isAllDay
+        self.location = location
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    var spot: ImportSpot? {
+        guard let latitude, let longitude else { return nil }
+        let spot = ImportSpot(latitude: latitude, longitude: longitude)
+        return spot.isReal ? spot : nil
+    }
+}
+
+/// A point on the map.
+public struct ImportSpot: Equatable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+
+    public init(latitude: Double, longitude: Double) {
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    /// On the map, and not 0,0, which is what a missing location looks like.
+    var isReal: Bool {
+        abs(latitude) <= 90 && abs(longitude) <= 180 && !(latitude == 0 && longitude == 0)
+    }
+
+    func isWithin(_ meters: Double, of other: ImportSpot) -> Bool {
+        // A degree of latitude is about 111 km. Rules out most pairs without the full sum.
+        guard abs(latitude - other.latitude) * 110_000 <= meters else { return false }
+        return distanceMeters(latitude, longitude, other.latitude, other.longitude) <= meters
+    }
+}
+
+/// A real place from Apple Maps that a suggested stop might be.
+public struct ImportPlace: Equatable, Sendable {
+    public let name: String
+    public let category: Category
+    public let subtype: String?
+    /// "New York, NY" or "Paris, France" (`placeAreaLabel`).
+    public let area: String?
+    public let latitude: Double
+    public let longitude: Double
+
+    public init(name: String, category: Category, subtype: String? = nil, area: String? = nil,
+                latitude: Double, longitude: Double) {
+        self.name = name
+        self.category = category
+        self.subtype = subtype
+        self.area = area
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    var spot: ImportSpot { ImportSpot(latitude: latitude, longitude: longitude) }
+}
+
+// MARK: - The numbers
+
+public struct NightImportConfig: Equatable, Sendable {
+    /// Looking back (`NightLookback`): start with this many months, and go back this many more
+    /// each time fewer than `enoughNights` have turned up.
+    public var lookbackStepMonths = 3
+    public var enoughNights = 5
+    /// Stop at whichever comes first: this far back, or this many nights in one pass.
+    public var maxLookbackMonths = 24
+    public var maxNights = 30
+    /// Most stops on one suggested night: the ones with the most photos (calendar stops first).
+    public var maxStopsPerNight = 6
+    /// Nothing before 5 PM is part of a night.
+    public var eveningStartHour = 17
+    /// An event that starts at or after this hour, after midnight, isn't a night out.
+    public var lastEventStartHour = 4
+    /// A longer event is a trip or a block of time, not a stop.
+    public var maxEventHours = 12.0
+    /// Photos this close to a group's middle are the same stop.
+    public var sameStopMeters = 120.0
+    /// A stop needs this many photos. One could be taken walking past.
+    public var minPhotosPerStop = 2
+    /// Photos with a vaguer location than this can't be matched to a place.
+    public var maxPhotoAccuracyMeters = 200.0
+    /// An event and a photo stop this close are the same stop.
+    public var sameEventMeters = 150.0
+    /// A photo stop is matched only to places this close.
+    public var maxPlaceMeters = 120.0
+    /// A calendar event with coordinates is matched only to places this close to them.
+    public var maxEventPlaceMeters = 400.0
+    /// Other nearby places offered under "Change place".
+    public var maxAlternatives = 4
+    /// A spot (this wide) with photos on this many nights, and this share of all photo nights,
+    /// is taken to be home.
+    public var homeMeters = 150.0
+    public var homeMinNights = 5
+    public var homeMinShare = 0.2
+    /// The size of a city and its surroundings. An event that names no city and has no
+    /// coordinates is matched only to places this close to where the person was.
+    public var cityMeters = 35_000.0
+    /// An event with no coordinates was wherever the photo closest to it in time was taken, if
+    /// that's within this long of it.
+    public var nearbyPhotoHours = 24.0
+
+    public static let standard = NightImportConfig()
+    public init() {}
+}
+
+/// Meters between two coordinates (great circle).
+public func distanceMeters(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+    let rad = Double.pi / 180
+    let dLat = (lat2 - lat1) * rad
+    let dLon = (lon2 - lon1) * rad
+    let a = sin(dLat / 2) * sin(dLat / 2)
+        + cos(lat1 * rad) * cos(lat2 * rad) * sin(dLon / 2) * sin(dLon / 2)
+    return 2 * 6_371_000 * asin(min(1, a.squareRoot()))
+}
+
+// MARK: - What comes out of the scan
+
+/// A stop before it has a place: a group of photos, a calendar event, or both.
+public struct SuggestedStop: Equatable, Identifiable, Sendable {
+    public let id: String
+    public var arrivedAt: Date
+    public var photoCount: Int
+    /// The place named in the event's location, to look up. Nil for photos only.
+    public var placeHint: String?
+    /// The city in the event's location ("Austin, TX"), to look the place up in.
+    public var city: String?
+    /// The event's name, shown on the card and offered as the night's name.
+    public var eventTitle: String?
+    public var latitude: Double?
+    public var longitude: Double?
+    /// Where to look for a place given only by name: around where the person was.
+    public var near: ImportSpot?
+    /// The local time the stop is read in.
+    public var timeZone: TimeZone
+}
+
+public struct SuggestedNight: Equatable, Identifiable, Sendable {
+    /// The stored night date ("yyyy-MM-dd"). One suggestion per date.
+    public let date: String
+    /// In the order they happened.
+    public let stops: [SuggestedStop]
+    public var id: String { date }
+
+    public init(date: String, stops: [SuggestedStop]) {
+        self.date = date
+        self.stops = stops
+    }
+}
+
+/// The past nights worth suggesting, newest first, as far back as `maxLookbackMonths`. How many of
+/// them to show is up to `NightLookback`. `excludedDates` are nights already logged or skipped.
+/// Tonight is never suggested: it isn't over. `timeZone` is the phone's, for events that don't say
+/// where they were.
+public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excludedDates: Set<String>,
+                          now: Date, timeZone: TimeZone = .current,
+                          config: NightImportConfig = .standard) -> [SuggestedNight] {
+    let earliest = lookbackStart(months: config.maxLookbackMonths, now: now, timeZone: timeZone)
+    let local = LocalCalendars()
+
+    func night(of date: Date, _ calendar: Calendar) -> String? {
+        guard date <= now else { return nil }
+        let night = visitNightDate(arrivedAt: date, calendar: calendar)
+        return night >= earliest && nightIsOver(night, now: now, calendar: calendar) ? night : nil
+    }
+
+    // Home is worked out from every photo night, logged and skipped ones included.
+    let placed = photos.filter { isPlaced($0, config: config) }
+    var photosByNight: [String: [ImportPhoto]] = [:]
+    for p in placed {
+        let calendar = local.at(p.spot)
+        guard isNightHour(p.takenAt, calendar: calendar, config: config),
+              let n = night(of: p.takenAt, calendar) else { continue }
+        photosByNight[n, default: []].append(p)
+    }
+    let homes = likelyHomes(photosByNight, config: config)
+
+    var stops: [String: [SuggestedStop]] = [:]
+    for (n, taken) in photosByNight where !excludedDates.contains(n) {
+        let away = taken.filter { p in !homes.contains { $0.isWithin(config.homeMeters, of: p.spot) } }
+        let found = photoStops(away, config: config)
+        if !found.isEmpty { stops[n] = found }
+    }
+
+    let whereabouts = Whereabouts(placed, config: config)
+    let usual = usualSpot(photosByNight, events: events, config: config) ?? importCity(in: timeZone)
+    let phone = storedDayCalendar(timeZone: timeZone)
+    for e in events where e.endsAt <= now {
+        // Where it was: its own coordinates, or where a photo was taken around then. With
+        // neither, it's read in the phone's time and looked up where the person usually is.
+        let there = e.spot ?? whereabouts.around(e.startsAt)
+        let calendar = there.map(local.at) ?? phone
+        guard let hint = venueHint(for: e, calendar: calendar, config: config),
+              let n = night(of: e.startsAt, calendar), !excludedDates.contains(n) else { continue }
+        let stop = SuggestedStop(id: "event-\(e.id)", arrivedAt: e.startsAt, photoCount: 0, placeHint: hint,
+                                 city: placeCity(inLocation: e.location), eventTitle: e.title,
+                                 latitude: e.spot?.latitude, longitude: e.spot?.longitude,
+                                 near: there ?? usual, timeZone: calendar.timeZone)
+        stops[n] = adding(stop, to: stops[n] ?? [], config: config)
+    }
+
+    let nights = stops.map { date, found in
+        // Most certain first, to cut; then back in the order they happened.
+        let kept = found.sorted {
+            let a = $0.placeHint != nil, b = $1.placeHint != nil
+            if a != b { return a }
+            if $0.photoCount != $1.photoCount { return $0.photoCount > $1.photoCount }
+            return $0.arrivedAt < $1.arrivedAt
+        }.prefix(config.maxStopsPerNight)
+        return SuggestedNight(date: date, stops: kept.sorted { $0.arrivedAt < $1.arrivedAt })
+    }
+    return nights.sorted { $0.date > $1.date }
+}
+
+// MARK: - How far back to look
+
+/// The first night in a look back of `months` ("yyyy-MM-dd").
+func lookbackStart(months: Int, now: Date, timeZone: TimeZone) -> String {
+    let start = storedDayCalendar(timeZone: timeZone).date(byAdding: .month, value: -months, to: now) ?? now
+    return storedDayString(start, timeZone: timeZone)
+}
+
+/// Hands out the suggested nights a few months at a time, newest first. It starts with the past
+/// `lookbackStepMonths`, and goes that much further back for as long as fewer than `enoughNights`
+/// have turned up. It stops at `maxLookbackMonths` or `maxNights`, whichever comes first.
+public struct NightLookback: Equatable, Sendable {
+    /// How far back it has looked so far.
+    public private(set) var months = 0
+    /// Nights not handed out yet, newest first.
+    private var older: [SuggestedNight]
+    private let now: Date
+    private let timeZone: TimeZone
+    private let config: NightImportConfig
+
+    /// `nights` is everything from `suggestNights`.
+    public init(_ nights: [SuggestedNight], now: Date, timeZone: TimeZone = .current,
+                config: NightImportConfig = .standard) {
+        older = nights.sorted { $0.date > $1.date }
+        self.now = now
+        self.timeZone = timeZone
+        self.config = config
+    }
+
+    /// There are nights it hasn't handed out.
+    public var hasOlder: Bool { !older.isEmpty }
+
+    /// The next nights, when `shown` have turned up so far in this pass. Empty when that's enough
+    /// or there are no more. Ask again when these run out: a night whose places can't be named
+    /// isn't shown, so it hasn't turned up.
+    public mutating func next(shown: Int) -> [SuggestedNight] {
+        guard shown < min(config.enoughNights, config.maxNights) else { return [] }
+        while shown + reachable < config.enoughNights, months < config.maxLookbackMonths {
+            months = min(months + max(1, config.lookbackStepMonths), config.maxLookbackMonths)
+        }
+        let out = Array(older.prefix(min(reachable, config.maxNights - shown)))
+        older.removeFirst(out.count)
+        return out
+    }
+
+    /// How many of `older` are within `months`.
+    private var reachable: Int {
+        let start = lookbackStart(months: months, now: now, timeZone: timeZone)
+        return older.firstIndex { $0.date < start } ?? older.count
+    }
+}
+
+/// "the past 3 months", "the past year", "the past 2 years"
+public func lookbackLabel(months: Int) -> String {
+    if months == 1 { return "the past month" }
+    if months == 12 { return "the past year" }
+    return months > 0 && months % 12 == 0 ? "the past \(months / 12) years" : "the past \(months) months"
+}
+
+// MARK: - Where and when it was
+
+/// Calendars for the places in one scan. Each photo and event is read in the local time of where
+/// it happened, so 9 PM in Lisbon is an evening whatever time zone the phone is in now.
+private final class LocalCalendars {
+    private var bySquare: [String: Calendar] = [:]
+
+    /// Kept per tenth of a degree: a library has many photos of few places.
+    func at(_ spot: ImportSpot) -> Calendar {
+        let key = "\(Int((spot.latitude * 10).rounded()))|\(Int((spot.longitude * 10).rounded()))"
+        if let known = bySquare[key] { return known }
+        let zone = localTimeZone(latitude: spot.latitude, longitude: spot.longitude)
+        let calendar = storedDayCalendar(timeZone: zone)
+        bySquare[key] = calendar
+        return calendar
+    }
+}
+
+/// Finds where the person was at a moment, from the photo taken closest to it in time.
+private struct Whereabouts {
+    private let photos: [ImportPhoto]
+    private let reach: TimeInterval
+
+    init(_ photos: [ImportPhoto], config: NightImportConfig) {
+        self.photos = photos.sorted { $0.takenAt < $1.takenAt }
+        reach = config.nearbyPhotoHours * 3600
+    }
+
+    func around(_ date: Date) -> ImportSpot? {
+        var low = 0, high = photos.count
+        while low < high {
+            let mid = (low + high) / 2
+            if photos[mid].takenAt < date { low = mid + 1 } else { high = mid }
+        }
+        func gap(_ p: ImportPhoto) -> TimeInterval { abs(p.takenAt.timeIntervalSince(date)) }
+        let closest = [low - 1, low].filter(photos.indices.contains).map { photos[$0] }
+            .min { gap($0) < gap($1) }
+        guard let closest, gap(closest) <= reach else { return nil }
+        return closest.spot
+    }
+}
+
+/// The city with photos on the most nights, or with the most located events when there are no
+/// photos to go by.
+private func usualSpot(_ photosByNight: [String: [ImportPhoto]], events: [ImportEvent],
+                       config: NightImportConfig) -> ImportSpot? {
+    var seen = photosByNight.mapValues { $0.map(\.spot) }
+    if seen.isEmpty {
+        for e in events { if let spot = e.spot { seen[e.id] = [spot] } }
+    }
+    let cities = groupedSpots(seen, within: config.cityMeters)
+    let most = cities.map(\.nights.count).max()
+    return cities.first { $0.nights.count == most }?.spot
+}
+
+/// Spots within `meters` of each other as one, with the nights they were seen on.
+private func groupedSpots(_ spotsByNight: [String: [ImportSpot]],
+                          within meters: Double) -> [(spot: ImportSpot, nights: Set<String>)] {
+    var groups: [(spot: ImportSpot, nights: Set<String>)] = []
+    for (night, spots) in spotsByNight.sorted(by: { $0.key < $1.key }) {
+        for spot in spots {
+            if let i = groups.firstIndex(where: { $0.spot.isWithin(meters, of: spot) }) {
+                groups[i].nights.insert(night)
+            } else {
+                groups.append((spot, [night]))
+            }
+        }
+    }
+    return groups
+}
+
+// MARK: - Photos into stops
+
+/// Has a location, and one good enough to match.
+private func isPlaced(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
+    if let accuracy = p.accuracy, accuracy > config.maxPhotoAccuracyMeters { return false }
+    return p.spot.isReal
+}
+
+/// From 5 PM to 7 AM.
+private func isNightHour(_ date: Date, calendar: Calendar, config: NightImportConfig) -> Bool {
+    let hour = calendar.component(.hour, from: date)
+    return hour >= config.eveningStartHour || hour < nightAfterMidnightEndHour
+}
+
+/// Photos taken around one spot.
+private struct PhotoGroup {
+    let firstId: String
+    let start: Date
+    var count = 0
+    var latitude = 0.0
+    var longitude = 0.0
+
+    init(_ p: ImportPhoto) {
+        firstId = p.id
+        start = p.takenAt
+        add(count: 1, latitude: p.latitude, longitude: p.longitude)
+    }
+
+    /// Keeps the running middle of the group.
+    mutating func add(count n: Int, latitude lat: Double, longitude lon: Double) {
+        let total = Double(count + n)
+        latitude = (latitude * Double(count) + lat * Double(n)) / total
+        longitude = (longitude * Double(count) + lon * Double(n)) / total
+        count += n
+    }
+}
+
+/// One night's photos as stops, in time order. Photos near the current group join it, going
+/// somewhere else starts a new one, and coming back to a spot adds to its first stop.
+func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) -> [SuggestedStop] {
+    let ordered = photos.sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
+    var runs: [PhotoGroup] = []
+    for p in ordered {
+        if let last = runs.last,
+           distanceMeters(last.latitude, last.longitude, p.latitude, p.longitude) <= config.sameStopMeters {
+            runs[runs.count - 1].add(count: 1, latitude: p.latitude, longitude: p.longitude)
+        } else {
+            runs.append(PhotoGroup(p))
+        }
+    }
+    var spots: [PhotoGroup] = []
+    for run in runs {
+        if let i = spots.firstIndex(where: {
+            distanceMeters($0.latitude, $0.longitude, run.latitude, run.longitude) <= config.sameStopMeters
+        }) {
+            spots[i].add(count: run.count, latitude: run.latitude, longitude: run.longitude)
+        } else {
+            spots.append(run)
+        }
+    }
+    return spots.filter { $0.count >= config.minPhotosPerStop }.map {
+        SuggestedStop(id: "photo-\($0.firstId)", arrivedAt: $0.start, photoCount: $0.count,
+                      latitude: $0.latitude, longitude: $0.longitude,
+                      timeZone: localTimeZone(latitude: $0.latitude, longitude: $0.longitude))
+    }
+}
+
+/// Spots that look like home: photos there on many nights, and on a good share of all of them.
+func likelyHomes(_ photosByNight: [String: [ImportPhoto]],
+                 config: NightImportConfig = .standard) -> [ImportSpot] {
+    let needed = max(Double(config.homeMinNights), config.homeMinShare * Double(photosByNight.count))
+    return groupedSpots(photosByNight.mapValues { $0.map(\.spot) }, within: config.homeMeters)
+        .filter { Double($0.nights.count) >= needed }
+        .map(\.spot)
+}
+
+// MARK: - Calendar events into stops
+
+/// The place to look up for an event, or nil when it isn't an evening at a place: wrong hours,
+/// no place, a call, a street address (often someone's home), or something private.
+func venueHint(for e: ImportEvent, calendar: Calendar, config: NightImportConfig = .standard) -> String? {
+    guard !e.isAllDay, e.endsAt >= e.startsAt,
+          e.endsAt.timeIntervalSince(e.startsAt) <= config.maxEventHours * 3600 else { return nil }
+    let hour = calendar.component(.hour, from: e.startsAt)
+    guard hour >= config.eveningStartHour || hour < config.lastEventStartHour else { return nil }
+    guard !isPrivateOrTravel(e.title), !isPrivateOrTravel(e.location) else { return nil }
+    return placeName(inLocation: e.location)
+}
+
+/// A location field in parts, split at commas and line breaks.
+private func locationParts(_ location: String) -> [String] {
+    location.split(whereSeparator: { $0.isNewline || $0 == "," || $0 == ";" })
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+}
+
+/// The place named at the start of a location field: "Dante" from "Dante, 79-81 MacDougal St, …"
+/// or from Calendar's two lines. Nil for a call, an address with no name, or nothing.
+func placeName(inLocation location: String) -> String? {
+    let lower = location.lowercased()
+    guard !lower.contains("://"), !lower.contains("www."), !lower.contains("meet.google"),
+          !lower.contains("zoom.us") else { return nil }
+    let name = locationParts(location).first ?? ""
+    guard name.contains(where: \.isLetter) else { return nil }
+    let words = nameWords(name)
+    guard !words.isEmpty, words != ["home"], words != ["my", "place"] else { return nil }
+    let online: Set<String> = ["zoom", "webex", "facetime", "skype", "online", "virtual", "remote", "tbd", "tba"]
+    let homes: Set<String> = ["apt", "apartment"]
+    guard online.isDisjoint(with: words), homes.isDisjoint(with: words),
+          !lower.contains("microsoft teams"), !lower.contains("google meet"),
+          !lower.contains("phone call"), !lower.contains("conference room"),
+          !lower.contains("meeting room") else { return nil }
+    return isStreetAddress(words) ? nil : name
+}
+
+/// The city in a location field: "New York, NY" from "Dante, 79-81 MacDougal St, New York, NY 10012",
+/// "Austin, TX" from "Mohawk, Austin, TX". Street addresses, postcodes and anything that reads like
+/// a note ("ask for Sam") are left out. Nil when there's only a name.
+func placeCity(inLocation location: String) -> String? {
+    let names = locationParts(location).dropFirst().compactMap { part -> String? in
+        guard !isStreetAddress(nameWords(part)) else { return nil }
+        // "NY 10012" and "75004 Paris" without the postcode.
+        let words = part.split(separator: " ").filter { !$0.contains(where: \.isNumber) }
+        guard (1...3).contains(words.count), words.allSatisfy({ $0.first?.isUppercase == true }) else { return nil }
+        return words.joined(separator: " ")
+    }
+    return names.isEmpty ? nil : names.joined(separator: ", ")
+}
+
+/// "79-81 MacDougal St", but not "230 Fifth" (a rooftop bar) or "11 Howard" (a hotel). Where the
+/// street comes first, the number is often last: "Via Roma 12".
+private func isStreetAddress(_ words: [String]) -> Bool {
+    let startsWithNumber = words.first?.first?.isNumber == true
+    let endsWithNumber = words.last?.first?.isNumber == true
+    let abroad: Set<String> = ["rue", "via", "calle", "carrer", "rua", "avenida", "viale", "platz", "strasse"]
+    if startsWithNumber || endsWithNumber,
+       words.contains(where: { abroad.contains($0) || $0.hasSuffix("strasse") || $0.hasSuffix("straße") }) {
+        return true
+    }
+    let streets: Set<String> = ["st", "street", "ave", "avenue", "blvd", "boulevard", "rd", "road", "dr", "drive",
+                                "pl", "place", "ln", "lane", "ct", "court", "pkwy", "parkway", "broadway",
+                                "bowery", "terrace", "sq", "square", "way"]
+    return startsWithNumber && !streets.isDisjoint(with: words.dropFirst())
+}
+
+/// Appointments and travel that shouldn't come back as a night out. "Terminal" isn't here:
+/// Terminal 5 is a music venue.
+private func isPrivateOrTravel(_ text: String) -> Bool {
+    let out: Set<String> = ["dentist", "doctor", "dr", "therapy", "therapist", "appointment", "appt", "medical",
+                            "hospital", "clinic", "surgery", "funeral", "shiva", "flight", "airport", "jfk",
+                            "lga", "ewr", "amtrak", "airbnb", "checkin", "checkout"]
+    let words = nameWords(text)
+    // "Check in" and "check-out" on a trip.
+    let checks = zip(words, words.dropFirst()).contains { $0 == "check" && ($1 == "in" || $1 == "out") }
+    return checks || !out.isDisjoint(with: words)
+}
+
+/// Adds an event's stop to its night. One at a photo stop joins it: the event says what the place
+/// is called and when the night got there.
+private func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImportConfig) -> [SuggestedStop] {
+    var next = stops
+    if let lat = event.latitude, let lon = event.longitude,
+       let i = next.firstIndex(where: { s in
+           guard s.placeHint == nil, let sLat = s.latitude, let sLon = s.longitude else { return false }
+           return distanceMeters(lat, lon, sLat, sLon) <= config.sameEventMeters
+       }) {
+        next[i].arrivedAt = event.arrivedAt
+        next[i].placeHint = event.placeHint
+        next[i].city = event.city
+        next[i].near = event.near
+        next[i].eventTitle = event.eventTitle
+    } else {
+        next.append(event)
+    }
+    return next
+}
+
+// MARK: - Stops into places
+
+/// A suggested stop with the place it most likely was, and others it could have been.
+public struct MatchedStop: Equatable, Identifiable, Sendable {
+    public let id: String
+    public var place: ImportPlace
+    /// Other places close by, best first. Never includes `place`.
+    public var alternatives: [ImportPlace]
+    public var arrivedAt: Date
+    public var photoCount: Int
+    public var eventTitle: String?
+    /// The local time `timeMinutes` is in.
+    public let timeZone: TimeZone
+
+    /// `timeZone` is the place's own unless the stop was read in another one.
+    public init(id: String, place: ImportPlace, alternatives: [ImportPlace], arrivedAt: Date,
+                photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil) {
+        self.id = id
+        self.place = place
+        self.alternatives = alternatives
+        self.arrivedAt = arrivedAt
+        self.photoCount = photoCount
+        self.eventTitle = eventTitle
+        self.timeZone = timeZone ?? localTimeZone(latitude: place.latitude, longitude: place.longitude)
+    }
+
+    /// Swaps in another place. The old one becomes an alternative, so the change can be undone.
+    public mutating func change(to other: ImportPlace) {
+        guard let i = alternatives.firstIndex(of: other) else { return }
+        alternatives[i] = place
+        place = other
+    }
+
+    /// Minutes since midnight for the night's timeline, rounded down to a quarter hour. Down, so
+    /// 11:55 PM and 6:55 AM never round into another part of the night.
+    public func timeMinutes() -> Int {
+        let c = storedDayCalendar(timeZone: timeZone).dateComponents([.hour, .minute], from: arrivedAt)
+        return (c.hour ?? 0) * 60 + ((c.minute ?? 0) / 15) * 15
+    }
+}
+
+/// The night's name from the calendar: the first event's, on one line. Nil when no stop came from an
+/// event with a name.
+public func suggestedNightName(_ stops: [MatchedStop]) -> String? {
+    stops.lazy.compactMap(\.eventTitle).map(singleLineText).first { !$0.isEmpty }
+}
+
+/// The place for a stop from what Apple Maps returned, or nil when nothing fits. The place an
+/// event names wins; photos fall back to what is nearby.
+public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace],
+                      config: NightImportConfig = .standard) -> MatchedStop? {
+    var ranked: [ImportPlace] = []
+    if let hint = stop.placeHint {
+        ranked = placesNamed(hint, for: stop, in: candidates, config: config)
+    }
+    if stop.photoCount > 0, let lat = stop.latitude, let lon = stop.longitude {
+        let nearby = placesNear(latitude: lat, longitude: lon, in: candidates, config: config)
+        ranked += nearby.filter { !ranked.contains($0) }
+    }
+    guard let best = ranked.first else { return nil }
+    return MatchedStop(id: stop.id, place: best,
+                       alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
+                       arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
+                       timeZone: stop.timeZone)
+}
+
+/// Places within reach of a photo stop, likeliest first: close, and somewhere people go at night.
+/// `Other` (shops, banks, hotels) is never guessed from a photo.
+func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace],
+                config: NightImportConfig = .standard) -> [ImportPlace] {
+    func penalty(_ c: Category) -> Double {
+        switch c {
+        case .dinner, .drinks, .club: return 0
+        case .activity: return 20
+        case .coffee: return 50
+        case .other: return .infinity
+        }
+    }
+    return candidates.compactMap { place -> (place: ImportPlace, cost: Double)? in
+        let d = distanceMeters(latitude, longitude, place.latitude, place.longitude)
+        guard d <= config.maxPlaceMeters, place.category != .other else { return nil }
+        return (place, d + penalty(place.category))
+    }
+    .sorted { ($0.cost, $0.place.name) < ($1.cost, $1.place.name) }
+    .map(\.place)
+}
+
+/// Places with the event's name, where the event was. With coordinates, the closest to them.
+/// Without, the ones in the city the event names, or else around where the person was, in Apple's
+/// order. The same name in some other city is never taken.
+func placesNamed(_ hint: String, for stop: SuggestedStop, in candidates: [ImportPlace],
+                 config: NightImportConfig = .standard) -> [ImportPlace] {
+    let named = candidates.filter { placeNamesMatch(hint, $0.name) }
+    if let latitude = stop.latitude, let longitude = stop.longitude {
+        return named
+            .map { (place: $0, d: distanceMeters(latitude, longitude, $0.latitude, $0.longitude)) }
+            .filter { $0.d <= config.maxEventPlaceMeters }
+            .sorted { $0.d < $1.d }
+            .map(\.place)
+    }
+    let city = locationParts(stop.city ?? "")
+    let inCity = named.filter { place in
+        guard let placeCity = locationParts(place.area ?? "").first else { return false }
+        return city.contains { nameWords($0) == nameWords(placeCity) }
+    }
+    if !inCity.isEmpty { return inCity }
+    // "New York, NY" for a bar Apple Maps puts in "Brooklyn, NY" is fine. "Austin, TX" isn't.
+    let state = city.first(where: isStateCode)
+    return named.filter { place in
+        guard let near = stop.near, near.isWithin(config.cityMeters, of: place.spot) else { return false }
+        guard let state, let placeState = locationParts(place.area ?? "").first(where: isStateCode) else { return true }
+        return state == placeState
+    }
+}
+
+/// "NY", "TX", "ON"
+private func isStateCode(_ part: String) -> Bool {
+    part.count == 2 && part.allSatisfy(\.isUppercase)
+}
+
+/// True when two names are the same place: one holds every word of the other ("Dante" and "Dante
+/// NYC"), or they share most words. Case, accents, punctuation and filler words are ignored.
+func placeNamesMatch(_ a: String, _ b: String) -> Bool {
+    let x = tellingWords(a)
+    let y = tellingWords(b)
+    guard !x.isEmpty, !y.isEmpty else { return false }
+    if x.isSubset(of: y) || y.isSubset(of: x) { return true }
+    let allA = Set(nameWords(a)), allB = Set(nameWords(b))
+    if allA.isSubset(of: allB) || allB.isSubset(of: allA) { return true }
+    return Double(x.intersection(y).count) / Double(x.union(y).count) > 0.5
+}
+
+/// The words that tell a place apart. "New York" says little in "Joe's of New York", but in "New York
+/// Bar" (in Tokyo) it's the name: without it, every bar would match.
+private func tellingWords(_ name: String) -> Set<String> {
+    let words = Set(nameWords(name)).subtracting(["the", "a", "an", "at", "and", "of"])
+    let rest = words.subtracting(["nyc", "ny", "new", "york"])
+    let kinds: Set<String> = ["bar", "cafe", "restaurant", "club", "lounge", "grill", "pub", "hotel"]
+    return !rest.isEmpty && rest.isSubset(of: kinds) ? words : rest
+}
+
+/// "Joe's Café" is ["joes", "cafe"].
+private func nameWords(_ s: String) -> [String] {
+    s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        .replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
+        .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        .map(String.init)
+}
+
+/// Stops that turned out to be the same place become one: an event and the photos from it, or
+/// two groups of photos from one big room. Keeps the earlier arrival. In time order.
+public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig = .standard) -> [MatchedStop] {
+    var out: [MatchedStop] = []
+    for s in stops.sorted(by: { $0.arrivedAt < $1.arrivedAt }) {
+        if let i = out.firstIndex(where: {
+            $0.place.name == s.place.name
+                && distanceMeters($0.place.latitude, $0.place.longitude,
+                                  s.place.latitude, s.place.longitude) <= config.sameEventMeters
+        }) {
+            out[i].photoCount += s.photoCount
+            out[i].eventTitle = out[i].eventTitle ?? s.eventTitle
+        } else {
+            out.append(s)
+        }
+    }
+    return out
+}
+
+// MARK: - Place names
+
+/// The line under a place's name: "New York, NY", "Toronto, ON", "Paris, France". In the US, Canada
+/// and Australia people say the state; elsewhere the country says more than the region ("Paris,
+/// Île-de-France"). A city named like its region or country is said once.
+public func placeAreaLabel(city: String?, region: String?, country: String?, countryCode: String?) -> String? {
+    let saysRegion = countryCode.map { ["US", "CA", "AU"].contains($0.uppercased()) } ?? true
+    var parts: [String] = []
+    for part in [city, saysRegion ? region ?? country : country ?? region] {
+        guard let part, !part.isEmpty, !parts.contains(part) else { continue }
+        parts.append(part)
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+}

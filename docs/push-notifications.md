@@ -135,7 +135,7 @@ Besides pushes, the app sets one local notification itself (`LastNightReminderSc
 ## Things to know
 
 - **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
-- **No rate limit.** Someone who logs five nights in a row sends their followers five notifications.
+- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214060000_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
 - **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
@@ -181,7 +181,7 @@ Each of these needs new server work. None of the data or functions below exist o
 |---|---|
 | At most two non-transactional pushes a week; Friday or Saturday, not both; inactivity once per period | Today there are none, so this only matters once any of the proposed pushes ship. Adopt it as the cap. |
 | Batch joins; de-duplicate invite accepted and joined | Would apply to the proposed pushes. Today's two already de-duplicate: a tagged follower gets only the tag push, and `apns-collapse-id` is `night-<id>`. |
-| Local time, quiet hours | None. Pushes go out when the event happens. "No rate limit" under Things to know still applies. |
+| Local time, quiet hours | None. Pushes go out when the event happens. "Almost no rate limit" under Things to know still applies. |
 | Respect opt-outs | iOS Settings only. No per-type switch. |
 | 90-character cap after substitution | Not enforced (title clipped at 140). |
 | Only claims backed by real events | Holds for the two that exist. |

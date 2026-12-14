@@ -17,11 +17,15 @@ import LoreCore
 // - `profile-friend`: Sam Okafor's profile: Together card, their #1, Nights with a tagged night.
 // - `profile-friend-private`: Jordan Reyes-Castillo, private and not followed.
 // - `profile-empty-friend`: Lee Tran, followed, with no nights yet.
+// - `profile-avatar-viewer`: Riley's avatar tapped: their photo full screen, with Change photo
+//   and Edit profile along the bottom.
+// - `profile-avatar-viewer-friend`: Sam's avatar tapped on his profile: his photo full screen,
+//   to look at only.
 
 enum ProfileShots {
     static let screens = ["profile-own-top", "profile-own-top-dark", "profile-own-scrolled", "profile-own-spots",
                           "profile-own-stats", "profile-empty-own", "profile-friend", "profile-friend-private",
-                          "profile-empty-friend"]
+                          "profile-empty-friend", "profile-avatar-viewer", "profile-avatar-viewer-friend"]
 
     static let rileyId = "0de00000-0000-4000-8000-0000000000c1"
     static let samId = "0de00000-0000-4000-8000-0000000000c2"
@@ -50,6 +54,40 @@ enum ProfileShots {
         }
         return out
     }()
+
+    /// Placeholder profile photos: a head-and-shoulders silhouette on a warm gradient, written
+    /// once as JPEGs like `photos`.
+    static let avatars: [String: String] = {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("lore-profile-shots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var out: [String: String] = [:]
+        for (name, hue) in [("riley", CGFloat(0.97)), ("sam", CGFloat(0.58))] {
+            let url = dir.appendingPathComponent("avatar-\(name).jpg")
+            if !FileManager.default.fileExists(atPath: url.path),
+               let data = portrait(hue: hue).jpegData(compressionQuality: 0.85) {
+                try? data.write(to: url)
+            }
+            out[name] = url.absoluteString
+        }
+        return out
+    }()
+
+    private static func portrait(hue: CGFloat) -> UIImage {
+        let size = CGSize(width: 800, height: 800)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            let colors = [UIColor(hue: hue, saturation: 0.45, brightness: 0.85, alpha: 1).cgColor,
+                          UIColor(hue: hue, saturation: 0.7, brightness: 0.35, alpha: 1).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: 800), options: [])
+            }
+            cg.setFillColor(UIColor(white: 1, alpha: 0.85).cgColor)
+            cg.fillEllipse(in: CGRect(x: 270, y: 170, width: 260, height: 260))
+            cg.fillEllipse(in: CGRect(x: 150, y: 470, width: 500, height: 460))
+        }
+    }
 
     private static func bokeh(hue: CGFloat, seed: CGFloat, index: Int) -> UIImage {
         let size = CGSize(width: 600, height: 600)
@@ -187,7 +225,7 @@ enum ProfileShots {
                 BadgeProgress(kind: .onARoll, value: 5, tier: .silver, nextThreshold: 10),
             ],
             followingCount: 6, photosByNight: photos, social: social,
-            nightCount: 24, spotCount: 61, currentStreak: 5)
+            nightCount: 24, spotCount: 61)
     }
 
     static let danaFixture = ProfileFixture(displayName: "Dana Kim", username: "danakim",
@@ -196,11 +234,13 @@ enum ProfileShots {
     // MARK: Friends
 
     private static func profile(_ id: String, _ username: String, _ name: String, bio: String? = nil,
-                                tags: [String] = [], isPrivate: Bool = false, following: Bool) -> SBFriendProfile {
+                                tags: [String] = [], isPrivate: Bool = false, following: Bool,
+                                avatarURL: String? = nil) -> SBFriendProfile {
         let json: [String: Any] = [
             "id": id, "username": username, "display_name": name, "bio": bio.map { $0 as Any } ?? NSNull(),
             "taste_tags": tags, "is_private": isPrivate, "i_follow": following,
             "i_requested": false, "requested_me": false,
+            "avatar_url": avatarURL.map { $0 as Any } ?? NSNull(),
         ]
         let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
         return try! JSONDecoder().decode(SBFriendProfile.self, from: data)
@@ -261,6 +301,14 @@ enum ProfileShots {
                                       stops: [("Spot \(i)", "Drinks", "Brooklyn", 21 * 60, false, nil)]))
         }
         return FriendProfileFixture(profile: profile(samId, "samokafor", "Sam Okafor", following: true), nights: nights)
+    }
+
+    /// Sam with a profile photo, for `profile-avatar-viewer-friend`.
+    static var samWithPhotoFixture: FriendProfileFixture {
+        let sam = samFixture
+        return FriendProfileFixture(profile: profile(samId, "samokafor", "Sam Okafor", following: true,
+                                                     avatarURL: avatars["sam"]),
+                                    nights: sam.nights, moreToLoad: sam.moreToLoad)
     }
 
     static let jordanFixture = FriendProfileFixture(profile: profile(
@@ -327,14 +375,30 @@ struct ProfileShotScreen: View {
             if isFriend {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
             }
+            // simctl can't tap: the same notifications the avatar buttons' DEBUG hooks listen for.
+            switch name {
+            case "profile-avatar-viewer":
+                post(ScreenshotHarness.tapOwnAvatarNotification, after: 0.8)
+            case "profile-avatar-viewer-friend":
+                post(ScreenshotHarness.tapFriendAvatarNotification, after: 1.5)
+            default: break
+            }
+        }
+    }
+
+    private func post(_ notification: Notification.Name, after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            NotificationCenter.default.post(name: notification, object: nil)
         }
     }
 
     /// `profile-own-top` has two follow requests waiting, so the gear shows its dot.
+    /// `profile-avatar-viewer` has a profile photo to open.
     private var fixture: ProfileFixture {
         if isDana { return ProfileShots.danaFixture }
         var riley = ProfileShots.rileyFixture
         if name == "profile-own-top" { riley.followRequests = 2 }
+        if name == "profile-avatar-viewer" { riley.avatarURL = ProfileShots.avatars["riley"] }
         return riley
     }
 
@@ -350,6 +414,7 @@ struct ProfileShotScreen: View {
         switch name {
         case "profile-friend-private": return ProfileShots.jordanFixture
         case "profile-empty-friend": return ProfileShots.leeFixture
+        case "profile-avatar-viewer-friend": return ProfileShots.samWithPhotoFixture
         default: return ProfileShots.samFixture
         }
     }

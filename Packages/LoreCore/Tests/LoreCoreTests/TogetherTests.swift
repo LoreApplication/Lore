@@ -113,6 +113,30 @@ final class TogetherTests: XCTestCase {
         XCTAssertEqual(match.bothLoved, ["Dante"])
     }
 
+    /// "You both loved …" came out in a different order on each render: the phone's list of
+    /// your spots is a dictionary's values. The order is now most visits first, then by name.
+    func testBothLovedIsMostVisitedFirstThenByName() {
+        let theirs = [spot("Insa", nil, .loved), spot("Dante", nil, .loved), spot("Lucien", nil, .loved),
+                      spot("Bar Lucia", nil, .loved), spot("Dante", nil, .loved)]
+        let mine = [spot("Lucien", nil, .loved), spot("Insa", nil, .loved), spot("Dante", nil, .loved),
+                    spot("bar lucia", nil, .loved), spot("Lucien", nil, .loved), spot("Lucien", nil, .loved)]
+        // Lucien 3 + 1, Dante 1 + 2, then Bar Lucia and Insa at 2 each, by name.
+        let expected = ["Lucien", "Dante", "bar lucia", "Insa"]
+        XCTAssertEqual(tasteMatch(mine: mine, theirs: theirs).bothLoved, expected)
+        // Every order of the same spots gives the same line.
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<50 {
+            let match = tasteMatch(mine: mine.shuffled(using: &rng), theirs: theirs.shuffled(using: &rng))
+            XCTAssertEqual(match.bothLoved, expected)
+        }
+    }
+
+    func testSortedBothLovedBreaksTiesByName() {
+        XCTAssertEqual(sortedBothLoved([("Insa", 2), ("Dante", 2), ("Lucien", 5), ("Café Lucía", 2)]),
+                       ["Lucien", "Café Lucía", "Dante", "Insa"])
+        XCTAssertEqual(sortedBothLoved([]), [])
+    }
+
     func testUnrankedSpotsAreSkipped() {
         let mine = [spot("Dante", nil, nil), spot("Lucien", nil, .loved)]
         let theirs = [spot("Dante", nil, .loved), spot("Lucien", nil, nil)]

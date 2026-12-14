@@ -320,6 +320,16 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             result.spotImages = s.stopImages
             return page(AnyView(RevealStepView(result: result, onDone: {})))
         }
+        // The first log: no history, so only tonight's showdown, then "Your first #1!".
+        for (name, still) in [("rank-first-log", false), ("rank-first-log-reduce-motion", true)] {
+            try snap(name, settle: 1.0) { () -> AnyView in
+                let s = self.rankSession(steps: 4, empty: true)
+                var result = s.result!
+                result.spotImages = s.stopImages
+                return page(AnyView(RevealStepView(result: result, onDone: {},
+                                                   reduceMotionOverride: still ? true : nil)))
+            }
+        }
         try snap("rank-cap-estimate", settle: 0.8) { () -> AnyView in
             let s = self.capSession()
             let climb = s.climbs.last!
@@ -337,7 +347,14 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
     /// The README's night (named "Jazz at midnight, pizza at 3" here): Lucien (Good), Dante and Insa (Loved it). Insa takes the showdown,
     /// Lucien lands under Joe's Pizza, Dante lands #2, Insa is the new #1, and the night lands
     /// #2 after 2 face-offs: 11 taps.
-    private func rankSession(steps: Int) -> RankSession {
+    private func rankSession(steps: Int, empty: Bool = false) -> RankSession {
+        if empty {
+            // The first log: the same night with no history. Gut takes, then the showdown.
+            let s = RankSession(flow: rankFlow(), db: emptyDatabase())
+            s.beginSearch(.fine); s.beginSearch(.loved); s.beginSearch(.loved)
+            if steps > 3 { s.answerCompare(newIsBetter: true) }
+            return s
+        }
         var db = emptyDatabase()
         let night0 = "shot-n0"
         func add(_ id: String, _ name: String, _ cat: LoreCore.Category, _ bucket: Bucket, area: String) {
@@ -365,18 +382,7 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             db.eveningRank.append(id)
             db.eveningBucket[id] = n.2
         }
-        var flow = FlowState()
-        flow.title = "Jazz at midnight, pizza at 3"
-        flow.date = "2026-12-12"
-        var lucien = StopDraft(tmpId: "shot-t1", name: "Lucien", category: .dinner, area: "East Village",
-                               timeMinutes: 19 * 60 + 30)
-        lucien.photos = [bokeh(.systemPink, UIColor(red: 0.25, green: 0.05, blue: 0.1, alpha: 1))]
-        var dante = StopDraft(tmpId: "shot-t2", name: "Dante", category: .drinks, area: "West Village",
-                              timeMinutes: 22 * 60)
-        dante.photos = [bokeh(.systemOrange, UIColor(red: 0.2, green: 0.08, blue: 0.02, alpha: 1))]
-        let insa = StopDraft(tmpId: "shot-t3", name: "Insa", category: .drinks, area: "Gowanus",
-                             timeMinutes: 23 * 60 + 45)
-        flow.stops = [lucien, dante, insa]
+        let flow = rankFlow()
 
         let s = RankSession(flow: flow, db: db)
         s.stopImages["shot-pisellino"] = bokeh(.systemYellow, UIColor(red: 0.15, green: 0.12, blue: 0.02, alpha: 1))
@@ -399,6 +405,23 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         ]
         for a in actions.prefix(steps) { a(s) }
         return s
+    }
+
+    /// Tonight: Lucien (dinner, photo), Dante (drinks, photo), Insa (drinks, no photo).
+    private func rankFlow() -> FlowState {
+        var flow = FlowState()
+        flow.title = "Jazz at midnight, pizza at 3"
+        flow.date = "2026-12-12"
+        var lucien = StopDraft(tmpId: "shot-t1", name: "Lucien", category: .dinner, area: "East Village",
+                               timeMinutes: 19 * 60 + 30)
+        lucien.photos = [bokeh(.systemPink, UIColor(red: 0.25, green: 0.05, blue: 0.1, alpha: 1))]
+        var dante = StopDraft(tmpId: "shot-t2", name: "Dante", category: .drinks, area: "West Village",
+                              timeMinutes: 22 * 60)
+        dante.photos = [bokeh(.systemOrange, UIColor(red: 0.2, green: 0.08, blue: 0.02, alpha: 1))]
+        let insa = StopDraft(tmpId: "shot-t3", name: "Insa", category: .drinks, area: "Gowanus",
+                             timeMinutes: 23 * 60 + 45)
+        flow.stops = [lucien, dante, insa]
+        return flow
     }
 
     /// One stop against 60 drinks spots, 3 face-offs: the cap leaves a window, so it's estimated.

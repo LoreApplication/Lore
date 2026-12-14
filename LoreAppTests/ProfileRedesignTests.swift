@@ -148,7 +148,7 @@ final class ProfileRedesignTests: XCTestCase {
     private let pageWidth = XLLayoutProbe.phone.width - 2 * Theme.spaceLG
 
     private var stripCells: [ProfileStatCell] {
-        profileStatsStrip(nightCount: 24, spotCount: 61, best: 9.4, scoresVisible: true, currentStreak: 5)
+        profileStatsStrip(nightCount: 24, spotCount: 61, best: 9.4, scoresVisible: true)
     }
 
     func testPiecesFitThePageAtAccessibility3() {
@@ -172,7 +172,7 @@ final class ProfileRedesignTests: XCTestCase {
         }
     }
 
-    /// The stats strip goes 2 x 2 at accessibility sizes: taller than one line of four.
+    /// The stats strip goes two to a row at accessibility sizes: taller than one line of three.
     func testStatsStripIsTwoRowsAtAccessibilitySizes() {
         let row = XLLayoutProbe.fittingSize(ProfileStatsStrip(cells: stripCells), width: pageWidth, size: .large)
         let grid = XLLayoutProbe.fittingSize(ProfileStatsStrip(cells: stripCells), width: pageWidth, size: .accessibility1)

@@ -222,7 +222,7 @@ struct NightCard: View {
     var body: some View {
         let stops = ev.stopIds.compactMap { sid in db.items[sid].map { venue in (id: sid, venue: venue) } }
         NightCardLayout(
-            rank: rank, title: ev.title, person: ev.person, dateLabel: formatDateLabel(ev.date),
+            rank: rank, title: ev.title, person: ev.person, dateLabel: formatNightDate(ev.date),
             tagged: tagged,
             start: stops.first?.venue.timeMinutes,
             stops: stops.map { RouteStop(name: keepingNumbersWithLabels($0.venue.name),
@@ -327,14 +327,21 @@ struct NightCardLayout<Footer: View>: View {
                 .font(Theme.title)
                 .foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            (withLine(person) == nil
-                ? Text(dateLabel).foregroundColor(Theme.textSecondary)
-                : Text("with ").foregroundColor(Theme.textSecondary) +
-                  Text(person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                  Text(" · \(dateLabel)").foregroundColor(Theme.textSecondary))
-                .font(Theme.caption)
-                .fixedSize(horizontal: false, vertical: true)
+            dateLine
         }
+    }
+
+    /// "with Sam · Dec 5". The date moves to its own line, without the dot, when both don't fit.
+    private var dateLine: some View {
+        let with = withLine(person)
+        var segments = [Text(dateLabel).foregroundColor(Theme.textSecondary)]
+        if with != nil {
+            segments.insert(Text("with ").foregroundColor(Theme.textSecondary) +
+                            Text(person).foregroundColor(Theme.accent).fontWeight(.semibold), at: 0)
+        }
+        return ChoiceCardView.MetaLine(segments: segments,
+                                       spokenLabel: [with, dateLabel].compactMap { $0 }.joined(separator: ", "))
+            .font(Theme.caption)
     }
 
     /// Tagged friends and the route.
@@ -347,6 +354,15 @@ struct NightCardLayout<Footer: View>: View {
                 RouteLine(start: start, stops: stops).padding(.top, 6)
             }
         }
+    }
+}
+
+/// The share or edit icon on a night card. Its circle has a fixed size (30pt), so the icon stops
+/// growing with the text before it spills out (see `StepHeaderIcon`).
+struct NightCardIcon: View {
+    let systemName: String
+    var body: some View {
+        StepHeaderIcon(systemName: systemName).font(Theme.caption).fontWeight(.semibold)
     }
 }
 
@@ -372,7 +388,7 @@ struct NightRankColumn: View {
     /// Rose for every trophy. It was accent, secondary ink, then `border` for third place,
     /// which is a hairline color (about 1.3:1 on a card) and left the #3 trophy nearly
     /// invisible. The three were a fade, not gold, silver and bronze, so they now match the
-    /// #1 trophy (4.9:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
+    /// #1 trophy (4.8:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
     /// the order of the list says which.
     static func trophyColor(rank: Int) -> Color? {
         (1...3).contains(rank) ? Theme.accent : nil

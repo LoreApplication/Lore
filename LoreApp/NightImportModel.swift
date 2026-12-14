@@ -210,17 +210,20 @@ final class NightImportModel: ObservableObject {
     private let places: ImportPlaceSearching
     private let skipped: SkippedNightStore
     private let now: () -> Date
+    /// The phone's, for events that don't say where they were.
+    private let timeZone: TimeZone
     /// Nights already logged. Read each time, so a library that loads late still counts.
     var loggedDates: () -> Set<String> = { [] }
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init, timeZone: TimeZone = .current) {
         self.calendar = calendar
         self.photos = photos
         self.places = places ?? AppleMapsImportPlaces()
         self.skipped = skipped
         self.now = now
+        self.timeZone = timeZone
         calendarAccess = calendar.access
         photoAccess = photos.access
     }
@@ -263,12 +266,17 @@ final class NightImportModel: ObservableObject {
         guard canScan, phase != .working else { return }
         phase = .working
         let end = now()
-        let start = end.addingTimeInterval(-Double(NightImportConfig.standard.lookBackDays) * 86_400)
+        let months = NightImportConfig.standard.maxLookbackMonths
+        // A day more, so the first night is whole in any time zone.
+        let start = storedDayCalendar(timeZone: timeZone)
+            .date(byAdding: DateComponents(month: -months, day: -1), to: end) ?? end
         let events = calendarAccess.canRead ? await calendar.events(from: start, to: end) : []
         let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
         let excluded = loggedDates().union(skipped.dates)
+        let zone = timeZone
         queue = await Task.detached(priority: .userInitiated) {
-            suggestNights(photos: taken, events: events, excludedDates: excluded, now: end)
+            Array(suggestNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone)
+                .prefix(NightImportConfig.standard.maxNights))
         }.value
         await showNext()
     }
@@ -369,7 +377,9 @@ final class NightImportModel: ObservableObject {
         var found: [MatchedStop] = []
         for stop in night.stops {
             var candidates: [ImportPlace] = []
-            if let hint = stop.placeHint { candidates += try await places.places(named: hint) }
+            if let hint = stop.placeHint {
+                candidates += try await places.places(named: hint, city: stop.city, near: stop.near)
+            }
             if stop.photoCount > 0, let lat = stop.latitude, let lng = stop.longitude {
                 candidates += try await places.places(nearLatitude: lat, longitude: lng)
             }

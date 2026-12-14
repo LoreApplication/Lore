@@ -45,16 +45,19 @@ final class NightImportModelTests: XCTestCase {
         struct Offline: Error {}
         var all: [ImportPlace] = []
         var offline = false
+        /// What was looked up by name, with its city.
         private(set) var names: [String] = []
+        private(set) var near: [ImportSpot?] = []
         private(set) var spots = 0
         func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
             if offline { throw Offline() }
             spots += 1
             return all
         }
-        func places(named name: String) async throws -> [ImportPlace] {
+        func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] {
             if offline { throw Offline() }
-            names.append(name)
+            names.append([name, city].compactMap { $0 }.joined(separator: ", "))
+            self.near.append(near)
             return all
         }
     }
@@ -81,8 +84,11 @@ final class NightImportModelTests: XCTestCase {
         super.tearDown()
     }
 
+    private let newYork = TimeZone(identifier: "America/New_York")!
+
     private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-        nightImportCalendar().date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        storedDayCalendar(timeZone: newYork)
+            .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
     private func photos(_ day: Int, _ hour: Int, at p: ImportPlace) -> [ImportPhoto] {
         (0..<3).map { ImportPhoto(id: "\(day)-\(hour)-\($0)", takenAt: at(day, hour, $0 * 5),
@@ -97,7 +103,8 @@ final class NightImportModelTests: XCTestCase {
     private func model(_ calendar: FakeCalendar = FakeCalendar(.denied), _ library: FakePhotos = FakePhotos(.denied),
                        _ places: FakePlaces) -> NightImportModel {
         let now = at(13, 12)
-        return NightImportModel(calendar: calendar, photos: library, places: places, skipped: store(), now: { now })
+        return NightImportModel(calendar: calendar, photos: library, places: places, skipped: store(), now: { now },
+                                timeZone: newYork)
     }
     private func places(_ all: ImportPlace...) -> FakePlaces {
         let p = FakePlaces()
@@ -341,6 +348,27 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(maps.names, ["Dante"])
         XCTAssertEqual(maps.spots, 0)
         XCTAssertEqual(try card(m).reason, "Sarah's birthday")
+    }
+
+    /// A dinner on a trip is looked up in its own city, and its place says where that is.
+    func testATripIsLookedUpInItsOwnCity() async throws {
+        let mohawk = ImportPlace(name: "Mohawk", category: .drinks, subtype: "Bar", area: "Austin, TX",
+                                 latitude: 30.2696, longitude: -97.7365)
+        let maps = places(mohawk)
+        let m = model(FakeCalendar(.allowed, [event("Friday dinner", 4, location: "Mohawk, 912 Red River St, Austin, TX 78701")]),
+                      FakePhotos(.denied), maps)
+        await m.scan()
+        XCTAssertEqual(maps.names, ["Mohawk, Austin, TX"], "never the street or the event's name")
+        XCTAssertEqual(try card(m).stops.map(\.place), [mohawk])
+    }
+
+    func testThePlaceSearchStaysAroundWhereYouWereUnlessACityIsNamed() {
+        let austin = ImportSpot(latitude: 30.27, longitude: -97.74)
+        let around = AppleMapsImportPlaces.request(named: "Mohawk", city: nil, near: austin)
+        XCTAssertEqual(around.naturalLanguageQuery, "Mohawk")
+        XCTAssertEqual(around.region.center.latitude, 30.27, accuracy: 0.001)
+        let named = AppleMapsImportPlaces.request(named: "Mohawk", city: "Austin, TX", near: nil)
+        XCTAssertEqual(named.naturalLanguageQuery, "Mohawk, Austin, TX")
     }
 
     func testAnEventAndItsPhotosAreOneStop() async throws {

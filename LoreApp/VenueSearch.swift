@@ -84,8 +84,8 @@ private func mapCategory(_ poi: MKPointOfInterestCategory?) -> (Category, String
 }
 
 private func areaString(from placemark: CLPlacemark) -> String? {
-    let parts = [placemark.locality, placemark.administrativeArea].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    placeAreaLabel(city: placemark.locality, region: placemark.administrativeArea,
+                   country: placemark.country, countryCode: placemark.isoCountryCode)
 }
 
 private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchCompletion? = nil) -> PlaceResult {
@@ -144,11 +144,11 @@ private func firstMapItem(_ request: MKLocalSearch.Request) async -> MKMapItem? 
 protocol ImportPlaceSearching {
     /// Places people go at night around a spot.
     func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace]
-    /// Places with this name in the New York area.
-    func places(named name: String) async throws -> [ImportPlace]
+    /// Places with this name: in `city` when the event names one, otherwise around `near`.
+    func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace]
 }
 
-/// Apple Maps. Gets a coordinate or a place name, never photos, times or event names.
+/// Apple Maps. Gets a coordinate, or a place's name and city, never photos, times or event names.
 @MainActor
 struct AppleMapsImportPlaces: ImportPlaceSearching {
     struct TimedOut: Error {}
@@ -167,15 +167,22 @@ struct AppleMapsImportPlaces: ImportPlaceSearching {
         return try await find(MKLocalSearch(request: request))
     }
 
-    func places(named name: String) async throws -> [ImportPlace] {
-        let config = NightImportConfig.standard
+    func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] {
+        try await find(MKLocalSearch(request: Self.request(named: name, city: city, near: near)))
+    }
+
+    /// The city goes in the words, so a dinner in Austin isn't looked up around home.
+    static func request(named name: String, city: String?, near: ImportSpot?) -> MKLocalSearch.Request {
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = name
+        request.naturalLanguageQuery = [name, city].compactMap { $0 }.joined(separator: ", ")
         request.resultTypes = .pointOfInterest
-        request.region = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: config.regionLatitude, longitude: config.regionLongitude),
-            latitudinalMeters: config.regionMeters * 2, longitudinalMeters: config.regionMeters * 2)
-        return try await find(MKLocalSearch(request: request))
+        if city == nil, let near {
+            let across = NightImportConfig.standard.cityMeters * 2
+            request.region = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: near.latitude, longitude: near.longitude),
+                latitudinalMeters: across, longitudinalMeters: across)
+        }
+        return request
     }
 
     /// Every match, or none when Apple found nothing. Throws when it couldn't look (offline, too

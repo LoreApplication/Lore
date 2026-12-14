@@ -1,10 +1,11 @@
 import XCTest
 @testable import LoreCore
 
-/// Clustering and matching for onboarding imports. Made-up photos and events; real New York
-/// places, as the app's own examples use.
+/// Clustering and matching for onboarding imports. Made-up photos and events at real places. Trips
+/// and time zones are in NightImportTripTests; how far back to look is in NightLookbackTests.
 final class NightImportTests: XCTestCase {
-    private let cal = nightImportCalendar()
+    private let newYork = TimeZone(identifier: "America/New_York")!
+    private var cal: Calendar { storedDayCalendar(timeZone: newYork) }
 
     // Two spots about 1.6 km apart, and one 60 m from the first.
     private let dante = (lat: 40.7288, lon: -74.0018)
@@ -35,7 +36,7 @@ final class NightImportTests: XCTestCase {
     }
     private func suggest(_ p: [ImportPhoto] = [], _ e: [ImportEvent] = [],
                          excluding: Set<String> = []) -> [SuggestedNight] {
-        suggestNights(photos: p, events: e, excludedDates: excluding, now: now)
+        suggestNights(photos: p, events: e, excludedDates: excluding, now: now, timeZone: newYork)
     }
     private func place(_ name: String, _ category: LoreCore.Category = .drinks,
                        _ spot: (lat: Double, lon: Double)) -> ImportPlace {
@@ -60,12 +61,14 @@ final class NightImportTests: XCTestCase {
     }
 
     /// The phone being in another time zone now must not move a New York night.
-    func testHoursAreNewYorkHours() {
+    func testHoursAreTheHoursWhereThePhotoWasTaken() {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
         // 00:30 UTC on the 6th is 7:30 PM on the 5th in New York.
         let t = utc.date(from: DateComponents(year: 2026, month: 12, day: 6, hour: 0, minute: 30))!
-        XCTAssertEqual(suggest(photos(2, from: t, dante, prefix: "a")).map(\.date), ["2026-12-05"])
+        let found = suggestNights(photos: photos(2, from: t, dante, prefix: "a"), events: [], excludedDates: [],
+                                  now: now, timeZone: TimeZone(identifier: "Asia/Tokyo")!)
+        XCTAssertEqual(found.map(\.date), ["2026-12-05"])
     }
 
     func testDaytimePhotosAreLeftOut() {
@@ -77,8 +80,8 @@ final class NightImportTests: XCTestCase {
         XCTAssertTrue(suggest([photo("a", at(12, 5, 21), dante)]).isEmpty)
     }
 
-    func testPhotosOutsideNewYorkAreLeftOut() {
-        XCTAssertTrue(suggest(photos(3, from: at(12, 5, 21), (lat: 37.7749, lon: -122.4194), prefix: "sf")).isEmpty)
+    /// 0,0 is what a missing location looks like.
+    func testPhotosWithNoRealLocationAreLeftOut() {
         XCTAssertTrue(suggest(photos(3, from: at(12, 5, 21), (lat: 0, lon: 0), prefix: "zero")).isEmpty)
     }
 
@@ -89,12 +92,13 @@ final class NightImportTests: XCTestCase {
         XCTAssertEqual(suggest(unknown).count, 1)
     }
 
-    func testTonightTheFutureAndOverAYearAgoAreLeftOut() {
+    func testTonightAndOverTwoYearsAgoAreLeftOut() {
         XCTAssertTrue(suggest(photos(2, from: at(12, 13, 11), dante, prefix: "t")).isEmpty)
         let lateTonight = suggestNights(photos: photos(2, from: at(12, 13, 20), dante, prefix: "t"), events: [],
-                                        excludedDates: [], now: at(12, 13, 23))
+                                        excludedDates: [], now: at(12, 13, 23), timeZone: newYork)
         XCTAssertTrue(lateTonight.isEmpty, "tonight isn't over")
-        XCTAssertTrue(suggest(photos(2, from: at(12, 1, 21, year: 2025), dante, prefix: "o")).isEmpty)
+        XCTAssertTrue(suggest(photos(2, from: at(12, 12, 21, year: 2024), dante, prefix: "o")).isEmpty)
+        XCTAssertEqual(suggest(photos(2, from: at(12, 14, 21, year: 2024), dante, prefix: "o")).count, 1)
     }
 
     func testLoggedAndSkippedNightsAreLeftOut() {
@@ -102,15 +106,9 @@ final class NightImportTests: XCTestCase {
         XCTAssertEqual(suggest(p, excluding: ["2026-12-05"]).map(\.date), ["2026-12-08"])
     }
 
-    func testNightsAreNewestFirstAndCapped() {
-        let p = (1...9).flatMap { d in
-            // A different place each night, so none of them looks like home.
-            photos(2, from: at(12, d, 21), (lat: 40.70 + Double(d) * 0.005, lon: -73.98), prefix: "n\(d)-")
-        }
-        var config = NightImportConfig()
-        config.maxNights = 3
-        let found = suggestNights(photos: p, events: [], excludedDates: [], now: now, config: config)
-        XCTAssertEqual(found.map(\.date), ["2026-12-09", "2026-12-08", "2026-12-07"])
+    func testNightsAreNewestFirst() {
+        let p = [8, 5, 9].flatMap { photos(2, from: at(12, $0, 21), dante, prefix: "n\($0)-") }
+        XCTAssertEqual(suggest(p).map(\.date), ["2026-12-09", "2026-12-08", "2026-12-05"])
     }
 
     // MARK: Clustering
@@ -195,7 +193,8 @@ final class NightImportTests: XCTestCase {
             ("a flight", event("Flight to Austin", evening, location: "Gate 12")),
             ("a therapist", event("Therapy", evening, location: "Union Square Wellness")),
             ("a hospital", event("Visit", evening, location: "Lenox Hill Hospital")),
-            ("another city", event(evening, location: "Tartine", spot: (lat: 37.7614, lon: -122.4241))),
+            ("a hotel stay", event("Check in: The Hoxton", evening, location: "The Hoxton")),
+            ("an address abroad", event(evening, location: "Via Roma 12, Florence")),
             ("still to come", event(at(12, 20, 19), location: "Dante")),
         ]
         for (why, e) in out { XCTAssertTrue(suggest([], [e]).isEmpty, why) }
@@ -271,9 +270,7 @@ final class NightImportTests: XCTestCase {
         XCTAssertNil(matchStop(eventStop("Dante"), candidates: [wrong]), "no match is dropped, not guessed")
     }
 
-    func testAnEventIsNotMatchedOutsideNewYorkOrFarFromItsOwnCoordinates() {
-        let austin = place("Dante", .drinks, (lat: 30.2672, lon: -97.7431))
-        XCTAssertNil(matchStop(eventStop("Dante"), candidates: [austin]))
+    func testAnEventWithCoordinatesTakesTheBranchClosestToThem() {
         let otherBranch = place("Dante", .drinks, westlight)
         let here = place("Dante", .drinks, nearDante)
         XCTAssertEqual(matchStop(eventStop("Dante", spot: dante), candidates: [otherBranch, here])?.place, here)
@@ -294,6 +291,8 @@ final class NightImportTests: XCTestCase {
         XCTAssertTrue(placeNamesMatch("Dante 79-81 MacDougal St", "Dante"))
         XCTAssertFalse(placeNamesMatch("Bar Pisellino", "Bar Pitti"))
         XCTAssertFalse(placeNamesMatch("New York", "The New York"), "only filler words say nothing")
+        XCTAssertFalse(placeNamesMatch("New York Bar", "Dive Bar"), "a bar in Tokyo, not every bar")
+        XCTAssertTrue(placeNamesMatch("New York Bar", "New York Bar Tokyo"))
         XCTAssertFalse(placeNamesMatch("", "Dante"))
     }
 
@@ -314,6 +313,15 @@ final class NightImportTests: XCTestCase {
         XCTAssertEqual(s.place, a)
         s.change(to: place("Never offered", .drinks, dante))
         XCTAssertEqual(s.place, a)
+    }
+
+    func testTheNightIsNamedAfterItsFirstEvent() {
+        let p = place("Dante", .drinks, dante)
+        let photosOnly = matched("1", p, at(12, 5, 19), photos: 3)
+        XCTAssertNil(suggestedNightName([photosOnly]))
+        XCTAssertNil(suggestedNightName([photosOnly, matched("2", p, at(12, 5, 20), title: "  ")]))
+        XCTAssertEqual(suggestedNightName([photosOnly, matched("2", p, at(12, 5, 20), title: " Rooftop\nbirthday "),
+                                           matched("3", p, at(12, 5, 22), title: "Jazz")]), "Rooftop birthday")
     }
 
     func testTheSamePlaceTwiceIsOneStop() {

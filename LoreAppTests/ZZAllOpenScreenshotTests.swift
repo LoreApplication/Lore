@@ -42,6 +42,12 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             try harness(name, settle: 1.0, variants: withDarkXL)
         }
 
+        // #244: name-only people (one Theo, linked once, asked when he joins).
+        for name in ["name-only-search", "name-only-first", "name-only-link", "name-only-linked",
+                     "name-only-ask", "name-only-ask-sheet", "name-only-joined"] {
+            try harness(name, settle: name == "name-only-ask-sheet" ? 2.5 : 1.0, variants: withDarkXL)
+        }
+
         // #191: the profile redesign (the dark variant covers `profile-own-top-dark`).
         for name in ProfileShots.screens where !name.hasSuffix("-dark") {
             try harness(name, settle: name.contains("friend") || name.contains("scrolled") ? 2.5 : 1.5)

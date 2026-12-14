@@ -559,6 +559,7 @@ struct RevealStepView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The big "#2", scaled with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var rankSize: CGFloat = 60
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
     var reduceMotionOverride: Bool? = nil
     @State private var confetti: Double = 0
@@ -597,22 +598,17 @@ struct RevealStepView: View {
             header
             if result.isFirstLog { firstLogRow } else { rankRow }
             if let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
-                HStack(spacing: Theme.spaceSM) {
-                    Label(streak, systemImage: "flame")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Theme.accentWash).clipShape(Capsule())
-                        .fixedSize()
-                    Text(RankFunCopy.streakSub).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                // The chip and its line side by side; the line goes under the chip when they don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceSM) { streakChip(streak); streakLine.fixedSize() }
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        streakChip(streak)
+                        streakLine.fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .accessibilityElement(children: .combine)
             }
 
-            // First night ever, and every night until scores unlock (design/v3 First5Reveal).
-            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
-                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
-            }
 
             if !result.spots.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -622,6 +618,12 @@ struct RevealStepView: View {
                     ForEach(result.spots) { spot in spotRow(spot) }
                 }
                 .padding(.top, Theme.spaceSM)
+            }
+
+            // First night ever, and every night until scores unlock (design/v3 First5Reveal). Under
+            // tonight's spots, so the rank, the streak and the spots come first.
+            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
+                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
             }
 
             if result.taps > 0 {
@@ -665,6 +667,18 @@ struct RevealStepView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func streakChip(_ streak: String) -> some View {
+        Label(streak, systemImage: "flame")
+            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Theme.accentWash).clipShape(Capsule())
+            .fixedSize()
+    }
+
+    private var streakLine: some View {
+        Text(RankFunCopy.streakSub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+    }
+
     /// "#2" big, with "of your nights" and "Great night · 9.1" beside it.
     private var rankRow: some View {
         let label = result.bucket.map(RankFunCopy.nightBand)
@@ -699,7 +713,9 @@ struct RevealStepView: View {
                 .font(.system(.title3, design: .serif))
                 .foregroundColor(isNewOne ? Theme.accent : Theme.textSecondary)
                 .frame(minWidth: 26)
-            RankThumb(category: spot.category, image: result.spotImages[spot.id], url: nil)
+            if !typeSize.isAccessibilitySize {
+                RankThumb(category: spot.category, image: result.spotImages[spot.id], url: nil)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(spot.name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)

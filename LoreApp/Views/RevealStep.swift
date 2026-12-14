@@ -53,7 +53,7 @@ struct RankStepView: View {
     }
 
     /// The new night's stops, each with the draft it was logged from (`draftsForStops`).
-    static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [MatchedStop] {
+    static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [RevealMatchedStop] {
         let work = session.work
         guard let ev = work.evenings[session.eveningId] else { return [] }
         // Same list commit sends to syncNight, so the offset is the stop's sort_order.
@@ -74,7 +74,7 @@ struct RankStepView: View {
 
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
     @MainActor
-    private func stageStopPhotos(_ matched: [MatchedStop]) {
+    private func stageStopPhotos(_ matched: [RevealMatchedStop]) {
         var groups: [StopPhotoGroup] = []
         for m in matched {
             let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
@@ -88,7 +88,7 @@ struct RankStepView: View {
 }
 
 /// One of a new night's stops and the draft it was logged from.
-struct MatchedStop {
+struct RevealMatchedStop {
     /// The stop's place in `stopIds`: its `sort_order`, and its index in `RevealResult.stops`.
     let order: Int
     let venue: Venue
@@ -99,22 +99,22 @@ struct MatchedStop {
 /// venues from the drafts without keeping `tmpId`, so each is matched back by name + time, then
 /// category and star. A draft is used once, so two identical stops don't share photos. A venue
 /// with no draft left is skipped.
-func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String>) -> [MatchedStop] {
+func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String>) -> [RevealMatchedStop] {
     var drafts = drafts
-    var out: [MatchedStop] = []
+    var out: [RevealMatchedStop] = []
     for (order, v) in venues.enumerated() {
         let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
         let starred = highlights.contains(v.id)
         guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
                 ?? same.first else { continue }
-        out.append(MatchedStop(order: order, venue: v, draft: drafts.remove(at: pick)))
+        out.append(RevealMatchedStop(order: order, venue: v, draft: drafts.remove(at: pick)))
     }
     return out
 }
 
 /// The photos for the reveal's share card: each stop's photos in stop order, then the night's
 /// other photos (the order the Nights tab's card uses).
-func revealPhotos(_ matched: [MatchedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
+func revealPhotos(_ matched: [RevealMatchedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
     matched.sorted { $0.order < $1.order }
         .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0, stop: m.order) } }
         + nightPhotos.map { RevealPhoto(image: $0, stop: nil) }

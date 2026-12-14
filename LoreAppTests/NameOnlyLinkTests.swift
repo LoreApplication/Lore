@@ -171,6 +171,24 @@ final class NameOnlyLinkTests: XCTestCase {
         XCTAssertEqual(NameOnlyLinkCard.buttonsIndent(hasIcon: false, circle: 40, accessibilitySize: false), 0)
     }
 
+    /// Regression (Ben's #244 review): the clock badge covered the "L" of Theo Lam's "TL" (read
+    /// as "TI") and nicked Kemi's "KA". With a badge the initials move up and left, and the
+    /// badge is smaller, so two serif capitals stay clear of it at every circle size.
+    func testTheBadgeClearsTwoInitials() {
+        for circle in [CGFloat(44), 56, 64, 88] {
+            let type = WhoIconMetrics.initialsSize(circle: circle)
+            let shift = WhoIconMetrics.initialsOffset(circle: circle, badged: true)
+            // Two capitals: about 0.62 of the type size wide each, 0.7 of it tall.
+            let right = circle / 2 + type * 0.62 + shift
+            let bottom = circle / 2 + type * 0.35 + shift
+            let side = WhoIconMetrics.badgeSize(circle: circle)
+            let center = circle - side / 2
+            let gap = ((center - right) * (center - right) + (center - bottom) * (center - bottom)).squareRoot() - side / 2
+            XCTAssertGreaterThan(gap, 1, "badge clear of the initials at \(circle)")
+            XCTAssertEqual(WhoIconMetrics.initialsOffset(circle: circle, badged: false), 0)
+        }
+    }
+
     func testAnswersAreKeptAndCapped() {
         let store = NameOnlyAnswerStore(defaults: defaults)
         store.answer("a")

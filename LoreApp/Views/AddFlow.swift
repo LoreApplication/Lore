@@ -410,6 +410,7 @@ struct WhoWasThereView: View {
     @State private var linked: WhoLinked?
     /// Plans answered "Someone else" on this screen.
     @State private var declinedLinks: Set<String> = []
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
@@ -713,7 +714,8 @@ struct WhoWasThereView: View {
             .accessibilityLabel("Undo the link")
             Spacer(minLength: 0)
         }
-        .padding(.vertical, -Theme.spaceSM)
+        // At XL it needs its own room above the search field (Ben's #244 review).
+        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
     }
 
     private func remove(_ icon: WhoIcon) {

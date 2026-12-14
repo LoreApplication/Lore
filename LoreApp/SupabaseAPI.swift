@@ -4163,3 +4163,37 @@ extension SupabaseAPI {
         }
     }
 }
+
+// MARK: - Popular spots
+
+/// One `popular_spots(p_lat, p_lng, p_limit)` row: a place, and nothing about who logged it.
+struct SBPopularSpot: Decodable, Equatable {
+    let name: String
+    let area: String?
+    let category: String?
+    let latitude: Double
+    let longitude: Double
+
+    var spot: PopularSpot? {
+        PopularSpot(name: name, category: category, area: area, latitude: latitude, longitude: longitude)
+    }
+}
+
+extension SupabaseAPI {
+    /// Places within 25 km that at least five other people have logged, most popular first, for
+    /// the first-run "Been to any of these?" grid. The coordinate can be the phone's or a chosen
+    /// city's; only two decimals of it are sent. Empty while the server has no popular_spots
+    /// function, and where not enough people have logged the same places.
+    func fetchPopularSpots(latitude: Double, longitude: Double, limit: Int = 12) async throws -> [PopularSpot] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/rpc/popular_spots", method: "POST",
+                                      body: ["p_lat": coarseCoordinate(latitude),
+                                             "p_lng": coarseCoordinate(longitude),
+                                             "p_limit": limit] as [String: Any])
+            return uniquePopularSpots(try decode([SBPopularSpot].self, data).compactMap { $0.spot })
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
+}

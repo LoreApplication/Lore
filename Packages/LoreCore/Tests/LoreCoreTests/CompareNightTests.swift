@@ -24,7 +24,7 @@ final class CompareNightTests: XCTestCase {
 
     func testUnranked() {
         XCTAssertEqual(compareVerdict(me: side("You", nil, me: true), friend: side("Sam", .loved)),
-                       "You haven't ranked yet.")
+                       "Rank it to see how you compare.")
         XCTAssertEqual(compareVerdict(me: side("You", .loved, me: true), friend: side("Sam", nil)),
                        "Sam hasn't ranked yet.")
     }

@@ -233,6 +233,13 @@ Rules: one primary accent action per screen; tap the thing, not a button; one �
 - #208 test build 8e69881 GREEN (723/1013). It now includes #218 too. Everything from the overnight plan is built.
 - Next: Ben's decisions (decision page), Noah's answers (friend badges query? bio/taste tags?), then the merge order in DECISIONS.md. Remaining cuts: close #198 except author spread + arbitration; who-was-there on the log screen; shared night verdict SQL (Ben).
 
+## SLACK RULES (Noah, Dec 13: "communicate in Slack effectively")
+- Ben's Build bot already posts a full summary in #merges for every merge. Our merge posts are ONE line (PR → sha, why it was OK to merge), or none if Build covered it.
+- Every ask from Ben gets a reply in the same channel within one check-in: owner + ETA, then a follow-up when done. Use threads for follow-ups where possible.
+- Right channel: DB/migrations → #database; screenshots for OK → #design (fix reports → #bugs); merges → #merges; status/claims/asks → #tasklist. Never #human-decisions.
+- Before posting, read the channel since the last check, so we never post stale state (Dec 13 9:00 PM: we asked Ben to apply #204/#227 after he already had).
+- Short: only what's new or needed. No restating what Ben's side already posted.
+
 ## COST RULES (Noah, Dec 13): cut wake-ups; instructions are re-read on every one
 - Agents must NOT open new "[DO NOT MERGE] CI check" PRs. Run CI by merging the branch into claude/test-latest (#208) and pushing; read the result from #208's run.
 - The main session acts only on agent final reports; reply in one line to in-between CI notices and do nothing else.

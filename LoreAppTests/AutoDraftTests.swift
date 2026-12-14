@@ -89,7 +89,7 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.sourceLine, "Sat, Dec 12 · from your phone's visits and photos")
         XCTAssertEqual(draft.stops[1].alternatives.map(\.name), ["The Standard, High Line"])
         XCTAssertEqual(draft.meta(of: draft.stops[1]), "Club · 1 h 57 min · 6 photos")
-        XCTAssertEqual(draft.thumbnails.count, AutoDraftModel.stripCount, "the card's first photos are loaded")
+        XCTAssertEqual(draft.thumbnails.count, AutoDraftModel.stripCount + 1, "every square the strip can show is loaded")
     }
 
     func testOnlyShortOrUnmatchedStopsFallBackToThePlainPrompt() async {
@@ -289,6 +289,34 @@ final class AutoDraftTests: XCTestCase {
         window.isHidden = true
         window.rootViewController = nil
         XCTAssertGreaterThan(heights.max() ?? 0, 852, "the whole draft is there to scroll to")
+    }
+
+    /// Regression (first screenshot run): the photo strip's fixed 64pt (88pt at XL) tiles made
+    /// the card wider than the screen, so at accessibility sizes every line was cut off at both
+    /// edges. The card now fits the screen's column at every text size.
+    func testTheDraftCardFitsTheScreenWidth() {
+        let column: CGFloat = 393 - 2 * Theme.spaceXL
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
+            for draft in [AutoDraftShots.draft(), AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false)] {
+                let card = VStack(alignment: .leading, spacing: 0) {
+                    NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {}, onLogMyself: {},
+                                   fallback: { EmptyView() })
+                }
+                .environment(\.dynamicTypeSize, size)
+                let fitted = UIHostingController(rootView: card)
+                    .sizeThatFits(in: CGSize(width: column, height: .greatestFiniteMagnitude))
+                XCTAssertLessThanOrEqual(fitted.width, column + 0.5, "\(size): the card is wider than the screen")
+            }
+        }
+    }
+
+    func testPhotoStripSquares() {
+        XCTAssertTrue(AutoDraftModel.stripTiles(photoCount: 14, accessibilitySize: false) == (4, 10, 0))
+        XCTAssertTrue(AutoDraftModel.stripTiles(photoCount: 5, accessibilitySize: false) == (5, 0, 0))
+        XCTAssertTrue(AutoDraftModel.stripTiles(photoCount: 2, accessibilitySize: false) == (2, 0, 3),
+                      "a few photos keep their size, with empty squares after them")
+        XCTAssertTrue(AutoDraftModel.stripTiles(photoCount: 14, accessibilitySize: true) == (2, 12, 0))
+        XCTAssertTrue(AutoDraftModel.stripTiles(photoCount: 3, accessibilitySize: true) == (3, 0, 0))
     }
 
     func testScreenshotFixturesMatchTheBrief() async {

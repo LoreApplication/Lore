@@ -705,13 +705,23 @@ final class AutoDraftModel: ObservableObject {
     }
 
     private func loadThumbnails() async {
-        for id in stops.flatMap(\.photoIds).prefix(Self.stripCount) where thumbnails[id] == nil {
+        // Every square the strip can show: four thumbnails and "+N", or five thumbnails.
+        for id in includedStops.flatMap(\.photoIds).prefix(Self.stripCount + 1) where thumbnails[id] == nil {
             if let image = await sources.thumbnail(for: id) { thumbnails[id] = image }
         }
     }
 
-    /// Thumbnails on the card; the rest show as "+N".
+    /// Thumbnails loaded for the card; the rest show as "+N".
     static let stripCount = 4
+
+    /// The photo strip's squares: `photos` thumbnails, a "+N" square for the rest (`more`), and
+    /// `blanks` empty squares so every square is the same size: five squares a row, three at
+    /// accessibility text sizes.
+    static func stripTiles(photoCount: Int, accessibilitySize: Bool) -> (photos: Int, more: Int, blanks: Int) {
+        let slots = accessibilitySize ? 3 : stripCount + 1
+        guard photoCount > slots else { return (photoCount, 0, max(0, slots - photoCount)) }
+        return (slots - 1, photoCount - (slots - 1), 0)
+    }
 
     // MARK: Into the log flow
 
@@ -942,34 +952,48 @@ struct NightDraftCard<Fallback: View>: View {
         }
     }
 
-    /// The first photos, then "+N".
+    /// The first photos, then "+N", as equal squares that share the row's width: fixed tiles were
+    /// wider than the screen (and pushed the whole card off both edges at large text sizes).
+    /// Fewer, bigger tiles at accessibility sizes.
     private var photoStrip: some View {
         let ids = draft.photoIds
-        let shown = Array(ids.prefix(AutoDraftModel.stripCount))
-        let more = ids.count - shown.count
-        let tile: CGFloat = typeSize.isAccessibilitySize ? 88 : 64
+        let tiles = AutoDraftModel.stripTiles(photoCount: ids.count, accessibilitySize: typeSize.isAccessibilitySize)
+        let shown = Array(ids.prefix(tiles.photos))
         return HStack(spacing: Theme.spaceSM) {
             ForEach(shown, id: \.self) { id in
-                Group {
+                square {
                     if let image = draft.thumbnails[id] {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
                         Theme.surface
                     }
                 }
-                .frame(width: tile, height: tile)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
             }
-            if more > 0 {
-                Text("+\(more)")
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .frame(width: tile, height: tile)
-                    .background(Theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            if tiles.more > 0 {
+                square {
+                    Text("+\(tiles.more)")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .minimumScaleFactor(0.5).lineLimit(1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.surface)
+                }
+            }
+            // Empty squares keep the tiles the same size when there are only a few photos.
+            ForEach(0..<tiles.blanks, id: \.self) { _ in
+                Color.clear.aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(NightDraftText.photoCount(ids.count))
+    }
+
+    /// A square that takes an equal share of the row.
+    private func square<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay(content())
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
     }
 
     /// Photos are asked for here, the first time the draft would use them.
@@ -1049,16 +1073,30 @@ struct DraftStopRow: View {
         } label: {
             Text("Change")
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .fixedSize()
                 .minTapTarget(alignment: .trailing)
+                // The 44pt tap area reaches into the row's padding instead of pushing the line
+                // under the name down.
+                .padding(.vertical, -Theme.spaceMD)
         }
         .accessibilityLabel("Change \(stop.name)")
     }
 
+    /// The question, then Yes and No; at accessibility sizes the buttons go under the question.
     private var wereYouHere: some View {
-        HStack(spacing: Theme.spaceSM) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+        return layout {
             Text("Were you here?")
                 .font(Theme.caption).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Theme.spaceSM) { yesNo }
+        }
+    }
+
+    @ViewBuilder
+    private var yesNo: some View {
             Button { draft.answer(stop.id, wasThere: true) } label: {
                 Text("Yes").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
                     .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
@@ -1073,7 +1111,6 @@ struct DraftStopRow: View {
                     .minTapTarget()
             }
             .accessibilityLabel("No, I wasn't at \(stop.name)")
-        }
     }
 }
 

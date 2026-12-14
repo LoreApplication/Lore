@@ -19,6 +19,9 @@ struct StopDraft: Identifiable {
     var longitude: Double? = nil
     /// Photos picked for this stop, already shrunk for upload (at most 6).
     var photos: [UIImage] = []
+    /// Photos from the phone that didn't fit under the cap (a drafted night's stop with more than
+    /// 6): shown as "+2 more in your library". Never uploaded.
+    var photosInLibrary: Int = 0
     var id: String { tmpId }
 }
 

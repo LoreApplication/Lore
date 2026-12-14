@@ -158,6 +158,9 @@ struct LoreApp: App {
 ///   with Undo / Skip / Too tough.
 /// - `reveal`: the reveal that follows the night ranking (#N, the night it moved past, Share the
 ///   card / Done).
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
 ///
 /// The rank and reveal screens rank against made-up nights held in memory: nothing is saved.
 ///
@@ -340,6 +343,8 @@ struct ScreenshotHarness: View {
             case "reveal":
                 RevealStepView(result: Self.demoReveal, onDone: {})
                     .padding(AddFlowView.edgePadding)
+            case let name where name.hasPrefix("autodraft-"):
+                AutoDraftShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }

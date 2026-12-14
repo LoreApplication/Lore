@@ -17,8 +17,8 @@ iPhone 393×852 @3x, light and dark. The look matches #200: serif title, one lef
 ## The 5 rules
 
 1. **No duplicates in your own world.** Typing "Theo" finds the Theo on your own past nights ("Theo · On 3 of your nights"), matching case, accents and spacing ("theo", "Théo"). Picking him reuses him. There's one Theo per name in your nights, and a new one is never made while yours matches exactly.
-2. **Upgrade once, sync everywhere.** When you add Theo Lam from contacts, or tag his account, one card asks "Link Theo on 3 other nights?", naming the nights. **Link** makes every one of them Theo Lam: a tag for an account, or a waiting invite (the #197 `pending_night_tags` row, no text sent) for a contact. **Not him** dismisses it. Undo is there afterwards.
-3. **When Theo joins:** he opens his link from one night and signs up, and the claim tags him there (#197). Only on your phone, a card on the feed asks "Is this the Theo from your other 2 nights?". You choose Link or Not him. Nothing links on its own, and Theo is never asked.
+2. **Upgrade once, sync everywhere.** When you add Theo Lam from contacts, or tag his account, one card asks "Link Theo on 3 other nights?", naming the nights. **Link** makes every one of them Theo Lam: a tag for an account, or a waiting invite (the #197 `pending_night_tags` row, no text sent) for a contact. **Someone else** dismisses it. Undo is there afterwards.
+3. **When Theo joins:** he opens his link from one night and signs up, and the claim tags him there (#197). Only on your phone, a card on the feed asks "Is this the Theo from your other 2 nights?". You choose Link or Someone else. Nothing links on its own, and Theo is never asked.
 4. **Ask a friend, not a server.** When someone with only a name is on a night with friends you tagged, the "Send the night" step shows one quiet link: "Ask Sam for Theo's number". It opens the share sheet with a short message for Sam. Sam is the friend who has been out with Theo most on your nights. Nothing is looked up anywhere.
 5. **Last resort, stated plainly.** Search order: people you follow → your contacts → your own name-only people ("From your nights") → "Add 'Theo' as just a name", a smaller last row. It shows when nothing matches, or (from 3 letters) when no result has exactly that name. It never shows while a Theo from your own nights matches exactly.
 
@@ -41,7 +41,7 @@ Every match runs only over **your own nights**, on your phone. Lore never scans 
 
 **R3 (final):**
 - "Add 'Theo' as just a name" is a small, quiet last row. Your own Theo is a normal result under "From your nights", and "Recent" is renamed to say where he comes from.
-- Linking is one card with two buttons, Link and Not him, naming the nights so you can tell. Undo follows.
+- Linking is one card with two buttons, Link and Someone else, naming the nights so you can tell. Undo follows.
 - Joined is the same two-button card. It names the night he joined from and asks one question.
 - "Ask Sam" is a text link under Theo, not a button.
 

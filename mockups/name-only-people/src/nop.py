@@ -179,7 +179,7 @@ def s3_link(theme):
     inner = (face_row([("Sam", "lore"), ("Nia", "lore"), ("Theo Lam", "name")])
              + '<div class="card"><div class="t">Link Theo on 3 other nights?</div>'
                '<div class="d">Karaoke for Kemi, Rooftop till sunrise and 1 more.</div>'
-               '<div class="btns"><div class="b1">Link</div><div class="b2">Not him</div></div></div>'
+               '<div class="btns"><div class="b1">Link</div><div class="b2">Someone else</div></div></div>'
              + field(None) + from_contacts())
     return page(theme, who(inner, save_on=True))
 
@@ -222,7 +222,7 @@ def s7_joined(theme):
             f'<div class="card" style="margin-top:8px"><div style="display:flex;gap:12px;align-items:center">{circ("Theo Lam", "lore", 40)}'
             '<div><div class="t">Theo Lam joined from Karaoke for Kemi</div>'
             '<div class="d">Is this the Theo from your other 2 nights?</div></div></div>'
-            '<div class="btns" style="margin-left:52px"><div class="b1">Link</div><div class="b2">Not him</div></div></div>'
+            '<div class="btns" style="margin-left:52px"><div class="b1">Link</div><div class="b2">Someone else</div></div></div>'
             f'<div class="post"><div class="img"></div><div class="meta"><div style="font-family:{SERIF};font-weight:700;font-size:20px">Last call at Smalls</div>'
             '<div class="d" style="font-size:13px;color:var(--text2);margin-top:2px">Nia Brooks · with Sam and Dev</div></div></div></div>'
             '<div class="tabs"><div class="tab on" style="left:28px">Feed</div><div class="plus">+</div><div class="tab" style="right:28px">Profile</div></div>')

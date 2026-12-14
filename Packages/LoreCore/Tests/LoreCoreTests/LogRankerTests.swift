@@ -440,6 +440,10 @@ final class LogRankerTests: XCTestCase {
         XCTAssertFalse(first.isNewNumberOne, "a first spot isn't a new #1: no confetti")
         XCTAssertEqual(RankFunCopy.landsSub(name: "Lucien", first), "Your first dinner spot")
         XCTAssertNil(RankFunCopy.pill(first))
+        XCTAssertEqual(RankFunCopy.savedSpotLine(first), "Your first dinner spot · Good")
+        let firstOfTwo = SpotPlacement(stopId: "l", category: LoreCore.Category.dinner, bucket: .fine, index: 0,
+                                       total: 2, estimated: false, faceOffs: 0, firstInList: true)
+        XCTAssertEqual(RankFunCopy.savedSpotLine(firstOfTwo), "#1 of 2 dinner spots · Good")
 
         XCTAssertEqual(RankFunCopy.beatLine(["Los Tacos No. 1", "Smalls", "Nom Wah"]), "Beat Los Tacos No. 1 and Smalls")
         XCTAssertNil(RankFunCopy.beatLine([]))

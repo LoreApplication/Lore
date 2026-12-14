@@ -75,6 +75,18 @@ public struct SpotPlacement: Equatable {
     /// The list had no other ranked spot.
     public let firstInList: Bool
 
+    public init(stopId: String, category: Category, bucket: Bucket, index: Int, total: Int,
+                estimated: Bool, faceOffs: Int, firstInList: Bool) {
+        self.stopId = stopId
+        self.category = category
+        self.bucket = bucket
+        self.index = index
+        self.total = total
+        self.estimated = estimated
+        self.faceOffs = faceOffs
+        self.firstInList = firstInList
+    }
+
     public var position: Int { index + 1 }
     /// A new #1 of a list that already had spots. Only this gets confetti.
     public var isNewNumberOne: Bool { index == 0 && !firstInList }
@@ -87,6 +99,13 @@ public struct NightPlacement: Equatable {
     public let bucket: Bucket
     public let estimated: Bool
 
+    public init(index: Int, total: Int, bucket: Bucket, estimated: Bool) {
+        self.index = index
+        self.total = total
+        self.bucket = bucket
+        self.estimated = estimated
+    }
+
     public var position: Int { index + 1 }
 }
 
@@ -94,6 +113,11 @@ public struct NightPlacement: Equatable {
 public struct ShowdownResult: Equatable {
     public let above: String
     public let below: String
+
+    public init(above: String, below: String) {
+        self.above = above
+        self.below = below
+    }
 }
 
 public struct LogRanker {

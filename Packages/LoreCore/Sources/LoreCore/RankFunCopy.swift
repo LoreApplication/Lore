@@ -126,10 +126,11 @@ public enum RankFunCopy {
     public static func streak(weeks: Int) -> String? { weeks >= 2 ? "\(weeks)-week streak" : nil }
     public static let streakSub = "A night logged every week"
 
-    /// A row of tonight's spots on the Saved reveal.
+    /// A row of tonight's spots on the Saved reveal. `firstInList` there means the list was empty
+    /// before tonight: "Your first" only while it is the list's only spot.
     public static func savedSpotLine(_ p: SpotPlacement) -> String {
         let noun = spotNoun(p.category, count: p.total)
-        if p.firstInList { return "Your first \(spotNoun(p.category, count: 1)) · \(spotBand(p.bucket))" }
+        if p.firstInList && p.total == 1 { return "Your first \(spotNoun(p.category, count: 1)) · \(spotBand(p.bucket))" }
         if p.isNewNumberOne { return "of \(p.total) \(noun)" }
         return "\(rankText(p)) of \(p.total) \(noun) · \(spotBand(p.bucket))"
     }

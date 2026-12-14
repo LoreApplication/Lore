@@ -531,11 +531,15 @@ final class RankSession: ObservableObject {
             return RevealSpot(id: stop.id, name: work.items[stop.id]?.name ?? "", category: stop.category,
                               placement: now)
         }
-        return spots.enumerated().sorted { a, b in
-            a.element.placement.position != b.element.placement.position
-                ? a.element.placement.position < b.element.placement.position
-                : a.offset < b.offset
-        }.map(\.element)
+        // Best rank first; ties keep route order (a stable sort by position).
+        let ordered: [(offset: Int, spot: RevealSpot)] = spots.enumerated().map { (offset: $0.offset, spot: $0.element) }
+        let sorted = ordered.sorted { (a: (offset: Int, spot: RevealSpot), b: (offset: Int, spot: RevealSpot)) -> Bool in
+            let pa = a.spot.placement.position
+            let pb = b.spot.placement.position
+            if pa != pb { return pa < pb }
+            return a.offset < b.offset
+        }
+        return sorted.map { $0.spot }
     }
 
     /// Loads saved photos for the face-off cards (history spots and nights). Never in tests:

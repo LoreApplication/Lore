@@ -1,6 +1,6 @@
 -- supabase/tests/explore_v2.sql
 --
--- pgTAP tests for supabase/migrations/20261214041133_explore_v2_data.sql:
+-- pgTAP tests for supabase/migrations/20261214045056_explore_v2_data.sql:
 -- popular_spots, heat_cells, hot_routes, trend_lines and the job that feeds them.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every

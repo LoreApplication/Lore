@@ -2,7 +2,7 @@
 
 Four read-only RPCs for the Explore map: popular spots, heat, crowd routes and trends. Each returns **no rows** until enough real people are behind an answer, then starts by itself. There is no flag and no app release. An empty answer means "show the Picks here".
 
-**Status: not applied.** Migration: `supabase/migrations/20261214041133_explore_v2_data.sql`. Tests: `supabase/tests/explore_v2.sql`. Ben applies it by hand. Until then, a call fails as a missing function; treat that as empty, as `Err.isMissingFunction` does for the other RPCs.
+**Status: not applied.** Migration: `supabase/migrations/20261214045056_explore_v2_data.sql`. Tests: `supabase/tests/explore_v2.sql`. Ben applies it by hand. Until then, a call fails as a missing function; treat that as empty, as `Err.isMissingFunction` does for the other RPCs.
 
 Call them as a signed-in user: `POST /rest/v1/rpc/<name>` with the parameters as JSON. Send the coordinate rounded to 2 decimals. It isn't stored. No user, or a coordinate off the map, gets `[]`.
 

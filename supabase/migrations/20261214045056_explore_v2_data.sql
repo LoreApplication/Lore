@@ -1,4 +1,4 @@
--- 20261214041133_explore_v2_data.sql
+-- 20261214045056_explore_v2_data.sql
 --
 -- Explore (the map tab), version 2 data: popular spots, heat, crowd routes, trends.
 -- For Noah's side, with examples: docs/explore-v2-data.md.
@@ -179,7 +179,7 @@ create table if not exists lore_private.explore_visits (
 create index if not exists explore_visits_lat_lng_idx on lore_private.explore_visits (lat, lng);
 create index if not exists explore_visits_happened_at_idx on lore_private.explore_visits (happened_at);
 comment on table lore_private.explore_visits is
-  'Stops that may count toward the Explore aggregates, rebuilt by lore_private.refresh_explore(). Read only through the RPCs in 20261214041133_explore_v2_data.sql.';
+  'Stops that may count toward the Explore aggregates, rebuilt by lore_private.refresh_explore(). Read only through the RPCs in 20261214045056_explore_v2_data.sql.';
 
 -- One row per run of 2 to 4 back-to-back stops on one night, recent nights only.
 create table if not exists lore_private.explore_routes (

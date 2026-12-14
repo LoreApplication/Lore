@@ -260,6 +260,11 @@ struct ContactPickRow: View {
 
     private var title: String { result.account?.shownName ?? result.contact.title }
 
+    /// A Lore account's circle, drawn as on the rest of the screen (`PersonCircle`).
+    static func loreIcon(_ result: ContactPickResult) -> WhoIcon? {
+        result.account.map { WhoIcon(lore: $0) }
+    }
+
     private var caption: String {
         switch result.outcome {
         case .tag(let friend, _):
@@ -274,8 +279,11 @@ struct ContactPickRow: View {
 
     @ViewBuilder private var avatar: some View {
         let size = min(avatarSize, 52)
-        if let friend = result.account {
-            FriendAvatar(friend: friend, size: size)
+        if let icon = Self.loreIcon(result) {
+            // The same circle as everywhere else on "Who was there?": their photo, else their
+            // initial in accent on the accent wash. (It was FriendAvatar's grey circle with a
+            // white initial, 1.6:1: CI who-contacts.)
+            PersonCircle(icon: icon, size: size, showsBadge: false)
         } else {
             // Not a Lore avatar: this person isn't on Lore yet.
             Text(String(result.contact.title.first(where: { $0.isLetter }) ?? "#").uppercased())

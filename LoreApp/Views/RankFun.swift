@@ -488,6 +488,7 @@ struct RankShowdownView: View {
     var initialWinnerIsRight: Bool? = nil
     @State private var winnerIsRight: Bool? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -500,11 +501,18 @@ struct RankShowdownView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(RankFunCopy.showdownSub(bucket)).font(Theme.body).foregroundColor(Theme.textSecondary)
                 }
-                HStack(spacing: Theme.spaceMD) {
-                    card(left, isRight: false)
-                    card(right, isRight: true)
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: Theme.spaceMD) {
+                        card(left, isRight: false)
+                        card(right, isRight: true)
+                    }
+                } else {
+                    HStack(spacing: Theme.spaceMD) {
+                        card(left, isRight: false)
+                        card(right, isRight: true)
+                    }
+                    .padding(.top, Theme.spaceSM)
                 }
-                .padding(.top, Theme.spaceSM)
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
                     .disabled(winner != nil)
             }
@@ -519,7 +527,7 @@ struct RankShowdownView: View {
         let lost = winner != nil && !won
         return Button(action: { pick(isRight) }) {
             RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil))
-                .aspectRatio(0.62, contentMode: .fit)
+                .aspectRatio(typeSize.isAccessibilitySize ? 1.3 : 0.62, contentMode: .fit)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .stroke(Theme.accent, lineWidth: won ? 3 : 0)
@@ -542,8 +550,9 @@ struct RankShowdownView: View {
                 .opacity(lost ? 0.55 : 1)
                 .shadow(color: Theme.accent.opacity(won ? 0.25 : 0), radius: 14, y: 6)
         }
+        // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
+        // ignores a second tap.
         .buttonStyle(.plain)
-        .disabled(winner != nil)
         .accessibilityLabel("\(v.name), \(sub(v))")
         .accessibilityHint("Tap if it was better")
     }
@@ -615,6 +624,7 @@ struct RankCompareView: View {
     let onSkip: () -> Void
     let onTooTough: () -> Void
     let onUndo: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -630,12 +640,21 @@ struct RankCompareView: View {
                         .background(Theme.accentWash).clipShape(Capsule())
                 }
                 if let night = nightChip { nightBandRow(night) }
-                HStack(spacing: Theme.spaceMD) {
-                    pickCard(newCard, isNew: true)
-                    pickCard(oppCard, isNew: false)
+                // Side by side; stacked at accessibility text sizes, where two columns squeeze the
+                // names into hyphenated scraps.
+                if typeSize.isAccessibilitySize {
+                    VStack(spacing: Theme.spaceMD) {
+                        pickCard(newCard, isNew: true)
+                        pickCard(oppCard, isNew: false)
+                    }
+                } else {
+                    HStack(spacing: Theme.spaceMD) {
+                        pickCard(newCard, isNew: true)
+                        pickCard(oppCard, isNew: false)
+                    }
+                    .overlay { VsDisc() }
+                    .padding(.top, Theme.spaceSM)
                 }
-                .overlay { VsDisc() }
-                .padding(.top, Theme.spaceSM)
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
             }
         }
@@ -643,7 +662,7 @@ struct RankCompareView: View {
 
     private func pickCard(_ card: RankCardModel, isNew: Bool) -> some View {
         Button(action: { onPick(isNew) }) {
-            RankPhotoCard(card: card).aspectRatio(0.62, contentMode: .fit)
+            RankPhotoCard(card: card).aspectRatio(typeSize.isAccessibilitySize ? 1.3 : 0.62, contentMode: .fit)
         }
         .buttonStyle(.plain)
         .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -737,6 +756,7 @@ struct RankClimbView: View {
     @State private var timer: Double = 0
     @State private var finished = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
     static let autoAdvanceSeconds: Double = 1.2
@@ -807,7 +827,9 @@ struct RankClimbView: View {
                 .font(.system(.title3, design: .serif))
                 .foregroundColor(row.isNew ? Theme.accent : Theme.textSecondary)
                 .frame(minWidth: 26)
-            RankThumb(category: row.category, image: images[row.id], url: urls[row.id])
+            if !typeSize.isAccessibilitySize {
+                RankThumb(category: row.category, image: images[row.id], url: urls[row.id])
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.name).font(.system(.body, design: .serif, weight: .semibold))
                     .foregroundColor(Theme.text)
@@ -878,33 +900,33 @@ struct RankInkConfetti: View, Animatable {
     var body: some View {
         Canvas { ctx, size in
             let t = CGFloat(min(max(progress, 0), 1))
-            let origin = CGPoint(x: size.width * 0.3, y: size.height * 0.55)
+            let origin = CGPoint(x: size.width * 0.32, y: size.height * 0.5)
             var state: UInt64 = 0x9E3779B97F4A7C15
             func next() -> CGFloat {
                 state = state &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat((state >> 33) % 10_000) / 10_000
             }
-            for k in 0..<22 {
+            for k in 0..<34 {
                 let angle = next() * .pi * 2
-                let dist = (60 + next() * size.width * 0.55) * t
-                let p = CGPoint(x: origin.x + cos(angle) * dist * 1.4, y: origin.y + sin(angle) * dist * 0.5)
+                let dist = (36 + next() * size.width * 0.42) * t
+                let p = CGPoint(x: origin.x + cos(angle) * dist * 1.3, y: origin.y + sin(angle) * dist * 0.55)
                 guard p.x > 0, p.x < size.width, p.y > 0, p.y < size.height else { continue }
                 let color = k % 3 == 0 ? Theme.accent : Theme.text
                 var path = Path()
                 switch k % 4 {
                 case 0:   // a short line
                     path.move(to: p)
-                    path.addLine(to: CGPoint(x: p.x + cos(angle) * 6, y: p.y + sin(angle) * 6))
-                    ctx.stroke(path, with: .color(color), lineWidth: 1.3)
+                    path.addLine(to: CGPoint(x: p.x + cos(angle) * 9, y: p.y + sin(angle) * 9))
+                    ctx.stroke(path, with: .color(color), lineWidth: 1.5)
                 case 1:   // a squiggle
                     path.move(to: p)
-                    path.addCurve(to: CGPoint(x: p.x + 10, y: p.y - 2),
-                                  control1: CGPoint(x: p.x + 3, y: p.y - 7), control2: CGPoint(x: p.x + 7, y: p.y + 5))
-                    ctx.stroke(path, with: .color(color), lineWidth: 1.2)
+                    path.addCurve(to: CGPoint(x: p.x + 14, y: p.y - 3),
+                                  control1: CGPoint(x: p.x + 4, y: p.y - 10), control2: CGPoint(x: p.x + 10, y: p.y + 7))
+                    ctx.stroke(path, with: .color(color), lineWidth: 1.4)
                 case 2:   // a plus
-                    path.move(to: CGPoint(x: p.x - 3, y: p.y)); path.addLine(to: CGPoint(x: p.x + 3, y: p.y))
-                    path.move(to: CGPoint(x: p.x, y: p.y - 3)); path.addLine(to: CGPoint(x: p.x, y: p.y + 3))
-                    ctx.stroke(path, with: .color(color), lineWidth: 1.2)
+                    path.move(to: CGPoint(x: p.x - 4, y: p.y)); path.addLine(to: CGPoint(x: p.x + 4, y: p.y))
+                    path.move(to: CGPoint(x: p.x, y: p.y - 4)); path.addLine(to: CGPoint(x: p.x, y: p.y + 4))
+                    ctx.stroke(path, with: .color(color), lineWidth: 1.4)
                 default:  // a dot ring
                     ctx.stroke(Path(ellipseIn: CGRect(x: p.x - 2.5, y: p.y - 2.5, width: 5, height: 5)),
                                with: .color(color), lineWidth: 1)

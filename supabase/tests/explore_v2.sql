@@ -29,7 +29,7 @@ set local search_path = public, extensions;
 set local lock_timeout = '5s';
 set local client_min_messages = warning;
 
-select plan(90);
+select plan(109);
 
 -- Fixture -------------------------------------------------------------------------------
 create temp table person (who text primary key, id uuid) on commit drop;
@@ -70,40 +70,55 @@ from unnest(array[
   'Spot two', 'Spot three', 'Spot repeat', 'Spot private night', 'Spot private account',
   'Spot opted out', 'Spot v blocked', 'Spot blocked v', 'Spot with v', 'Spot fresh',
   'Spot aged', 'Spot late stop', 'Sam''s place', 'Spot other', 'Spot last stop',
-  'Spot known', 'Spot six', 'Spot old', 'Spot after midnight'
+  'Spot known', 'Spot six', 'Spot old', 'Spot after midnight', 'Spot pals',
+  'Spot pals again', 'Spot five'
 ]) with ordinality as x(nm, i);
 
 -- Routes: 'Four 1' to 'Four 4' and so on.
 insert into spot (spot_name, lat, lng)
 select x.nm || ' ' || j, 47.00012 + (x.i - 8) * 0.008, -30.00012 + j * 0.006
 from unnest(array['Two', 'Four', 'Tri', 'Half', 'Five', 'Ten', 'Twice', 'Gap', 'Priv', 'Acct',
-                  'Opt', 'Blk', 'Blk2', 'New', 'Day']) with ordinality as x(nm, i)
+                  'Opt', 'Blk', 'Blk2', 'New', 'Day', 'Pals', 'Again', 'Own']) with ordinality as x(nm, i)
 cross join generate_series(1, 4) as j;
 insert into spot (spot_name, lat, lng) values ('My place', 47.00012, -29.95);
 
 -- A night at these spots, in order, 8:30 PM on. p_ago: how long ago it was logged.
+-- p_copy_of: the night this one is a "Rank it too" copy of. Returns the night's id.
 create function pg_temp.night(p_who text, p_spots text[], p_days integer default 5,
                               p_ago interval default '3 days', p_visibility text default 'public',
-                              p_stops_ago interval default null)
-returns void
+                              p_stops_ago interval default null, p_copy_of uuid default null)
+returns uuid
 language plpgsql
 as $f$
 declare
   v_id uuid := gen_random_uuid();
 begin
-  insert into public.nights (id, user_id, title, person, date, visibility, created_at)
+  insert into public.nights (id, user_id, title, person, date, visibility, created_at, tagged_from_night_id)
   values (v_id, (select p.id from pg_temp.person p where p.who = p_who), 'Explore test night', '',
           to_char((now() at time zone 'America/New_York')::date - p_days, 'YYYY-MM-DD'),
-          p_visibility, now() - p_ago);
+          p_visibility, now() - p_ago, p_copy_of);
   insert into public.stops (id, night_id, name, category, area, highlight, sort_order, time_minutes,
                             latitude, longitude, created_at)
   select gen_random_uuid(), v_id, sp.spot_name, sp.category, sp.area, false, x.i::integer - 1,
          1200 + 30 * x.i::integer, sp.lat, sp.lng, now() - coalesce(p_stops_ago, p_ago)
   from unnest(p_spots) with ordinality as x(nm, i)
   join pg_temp.spot sp on sp.spot_name = x.nm;
+  return v_id;
 end $f$;
 
--- Popular spots and heat. One-stop nights; a1 and a2 are everywhere.
+-- Three friends out together: a1 logs the night, a2 and a3 rank the same one.
+create function pg_temp.pals(p_spots text[], p_days integer) returns void
+language plpgsql
+as $f$
+declare
+  v_first uuid := pg_temp.night('a1', p_spots, p_days);
+begin
+  perform pg_temp.night('a2', p_spots, p_days, p_copy_of => v_first);
+  perform pg_temp.night('a3', p_spots, p_days, p_copy_of => v_first);
+end $f$;
+
+-- Popular spots and heat. One-stop nights; a1 and a2 are everywhere. Every night is an
+-- outing of its own, except the two "pals" spots.
 do $$
 declare
   s text;
@@ -137,19 +152,26 @@ begin
   perform pg_temp.night('a1', array['Spot known'], d) from generate_series(5, 7) as d;
   perform pg_temp.night('a' || i, array['Spot known']) from generate_series(2, 12) as i;
   perform pg_temp.night('a' || i, array['Spot six']) from generate_series(1, 6) as i;
+  -- Five people, and farther from 45, -30 than 'Spot aged', which has three.
+  perform pg_temp.night('a' || i, array['Spot five']) from generate_series(1, 5) as i;
+  -- Three friends on one night out, and three friends on two.
+  perform pg_temp.pals(array['Spot pals'], 5);
+  perform pg_temp.pals(array['Spot pals again'], 5);
+  perform pg_temp.pals(array['Spot pals again'], 6);
   -- Logged at 1:30 AM under that day's date: the night before.
   perform pg_temp.night('a1', array['Spot after midnight'], p_days => 5, p_ago => now()
     - (((now() at time zone 'America/New_York')::date - 5 + time '01:30') at time zone 'America/New_York'));
 end $$;
 
--- Routes.
+-- Routes. A route needs two dates, so every set but 'Pals' and 'Own' has them: what hides
+-- it is then the rule it is there for.
 do $$
 declare
   s text;
 begin
   foreach s in array array['Two', 'Four', 'Twice', 'Twice', 'Priv', 'Acct', 'Opt', 'Blk', 'Blk2', 'New', 'Day'] loop
-    perform pg_temp.night('a1', array[s || ' 1', s || ' 2', s || ' 3', s || ' 4']);
-    perform pg_temp.night('a2', array[s || ' 1', s || ' 2', s || ' 3', s || ' 4']);
+    perform pg_temp.night('a1', array[s || ' 1', s || ' 2', s || ' 3', s || ' 4'], 5);
+    perform pg_temp.night('a2', array[s || ' 1', s || ' 2', s || ' 3', s || ' 4'], 6);
   end loop;
   perform pg_temp.night('a3', array['Four 1', 'Four 2', 'Four 3', 'Four 4']);
   perform pg_temp.night('a3', array['Priv 1', 'Priv 2', 'Priv 3', 'Priv 4'], p_visibility => 'private');
@@ -159,18 +181,24 @@ begin
   perform pg_temp.night('b2', array['Blk2 1', 'Blk2 2', 'Blk2 3', 'Blk2 4']);
   perform pg_temp.night('a3', array['New 1', 'New 2', 'New 3', 'New 4'], p_ago => '20 hours');
   perform pg_temp.night('a3', array['Day 1', 'Day 2', 'Day 3', 'Day 4'], p_ago => '26 hours');
-  perform pg_temp.night('a' || i, array['Tri 1', 'Tri 2', 'Tri 3']) from generate_series(1, 3) as i;
+  perform pg_temp.night('a' || i, array['Tri 1', 'Tri 2', 'Tri 3'], 5 + i % 2) from generate_series(1, 3) as i;
   -- Three people did the route; two more went to its first stop.
-  perform pg_temp.night('a' || i, array['Half 1', 'Half 2', 'Half 3']) from generate_series(1, 3) as i;
+  perform pg_temp.night('a' || i, array['Half 1', 'Half 2', 'Half 3'], 5 + i % 2) from generate_series(1, 3) as i;
   perform pg_temp.night('a' || i, array['Half 1']) from generate_series(4, 5) as i;
-  perform pg_temp.night('a' || i, array['Five 1', 'Five 2', 'Five 3']) from generate_series(1, 5) as i;
-  perform pg_temp.night('a' || i, array['Ten 1', 'Ten 2']) from generate_series(1, 10) as i;
-  perform pg_temp.night('a' || i, array['Gap 1', 'My place', 'Gap 2']) from generate_series(1, 5) as i;
+  perform pg_temp.night('a' || i, array['Five 1', 'Five 2', 'Five 3'], 5 + i % 2) from generate_series(1, 5) as i;
+  perform pg_temp.night('a' || i, array['Ten 1', 'Ten 2'], 5 + i % 2) from generate_series(1, 10) as i;
+  perform pg_temp.night('a' || i, array['Gap 1', 'My place', 'Gap 2'], 5 + i % 2) from generate_series(1, 5) as i;
+  -- Three friends: one night out, the same three on two dates, and one night out that
+  -- each of them logged on their own.
+  perform pg_temp.pals(array['Pals 1', 'Pals 2', 'Pals 3', 'Pals 4'], 5);
+  perform pg_temp.pals(array['Again 1', 'Again 2', 'Again 3', 'Again 4'], 5);
+  perform pg_temp.pals(array['Again 1', 'Again 2', 'Again 3', 'Again 4'], 12);
+  perform pg_temp.night('a' || i, array['Own 1', 'Own 2', 'Own 3', 'Own 4'], 5) from generate_series(1, 3) as i;
 end $$;
 
 -- Trends. a1 to a20 go out twice this week and twice the week before: exactly 20 people
 -- and 40 nights on each side. Every night is at places of its own. People this week and
--- the week before: Club 6 / 0, Dinner 9 / 5, Coffee 4 / 0, Activity 10 / 9, Drinks 20 / 20.
+-- the week before: Club 6 / 2, Dinner 9 / 5, Coffee 4 / 0, Activity 10 / 9, Drinks 20 / 20.
 -- Clubs are the only stops in Newtown.
 do $$
 declare
@@ -187,7 +215,7 @@ begin
     from unnest(array['Drinks', 'Club', 'Dinner', 'Coffee', 'Activity']) as c(cat);
 
     v_spots := array['Drinks'];
-    if r.k = 1 and r.i <= 6 then v_spots := v_spots || 'Club'::text; end if;
+    if (r.k = 1 and r.i <= 6) or (r.k = 3 and r.i <= 2) then v_spots := v_spots || 'Club'::text; end if;
     if (r.k = 1 and r.i <= 9) or (r.k = 3 and r.i <= 5) then v_spots := v_spots || 'Dinner'::text; end if;
     if r.k = 1 and r.i <= 4 then v_spots := v_spots || 'Coffee'::text; end if;
     if (r.k = 1 and r.i <= 10) or (r.k = 3 and r.i <= 9) then v_spots := v_spots || 'Activity'::text; end if;
@@ -261,6 +289,11 @@ begin
   insert into after_midnight
   select v.happened_at from lore_private.explore_visits v where v.spot_name = 'Spot after midnight';
 
+  -- Two places where each person wrote an area of their own.
+  update lore_private.explore_visits v set spot_area = 'Area of ' || p.who
+  from public.nights n join pg_temp.person p on p.id = n.user_id
+  where n.id = v.night_id and v.spot_name in ('Spot aged', 'Four 3');
+
   perform pg_temp.ask('pop v', 'v', 'public.popular_spots(45, -30, 30)');
   perform pg_temp.ask('pop w', 'w', 'public.popular_spots(45, -30, 30)');
   perform pg_temp.ask('pop named', 'v', 'public.popular_spots(p_lat => 45, p_lng => -30, p_limit => 1)');
@@ -277,6 +310,8 @@ begin
 
   perform pg_temp.ask('routes v', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
   perform pg_temp.ask('routes w', 'w', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  -- 'Four 2' is inside this circle and 'Four 1', which is never shown, is outside it.
+  perform pg_temp.ask('routes edge', 'v', 'public.hot_routes(46.952, -29.982, ''month'', 0.5, 30)');
   perform pg_temp.ask('routes tonight', 'v', 'public.hot_routes(47, -30, ''tonight'', 10, 30)');
   perform pg_temp.ask('routes nobody', null, 'public.hot_routes(47, -30, ''month'', 10, 30)');
 
@@ -318,18 +353,82 @@ begin
   perform pg_temp.ask('pop flipped', 'v', 'public.popular_spots(45, -30, 30)');
   perform pg_temp.ask('heat flipped', 'v', 'public.heat_cells(45, -30, ''month'')');
   update public.nights set visibility = 'public' where id = v_flip;
+
+  -- The friend group rule: off at 1, stricter at 3, still 2 when its rows are gone.
+  update public.algo_params set value = 1 where key in ('min_outings', 'route_min_dates');
+  perform pg_temp.ask('pop pals 1', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('heat pals 1', 'v', 'public.heat_cells(45, -30, ''month'')');
+  perform pg_temp.ask('routes pals 1', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  update public.algo_params set value = 3 where key in ('min_outings', 'route_min_dates');
+  perform pg_temp.ask('pop pals 3', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('heat pals 3', 'v', 'public.heat_cells(45, -30, ''month'')');
+  perform pg_temp.ask('routes pals 3', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  delete from public.algo_params where key in ('min_outings', 'route_min_dates');
+  perform pg_temp.ask('pop pals gone', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('heat pals gone', 'v', 'public.heat_cells(45, -30, ''month'')');
+  perform pg_temp.ask('routes pals gone', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  insert into public.algo_params (key, value) values ('min_outings', 2), ('route_min_dates', 2);
+
+  -- Ages are cut at the whole hour: a second short of 3 (24) hours before it, then on it.
+  update lore_private.explore_visits set settled_at = date_trunc('hour', now(), 'UTC') - interval '3 hours' + interval '1 second'
+  where spot_name = 'Spot aged';
+  update lore_private.explore_routes set settled_at = date_trunc('hour', now(), 'UTC') - interval '24 hours' + interval '1 second'
+  where night_id in (select v.night_id from lore_private.explore_visits v where v.spot_name = 'Day 1');
+  perform pg_temp.ask('pop hour early', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('routes hour early', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  update lore_private.explore_visits set settled_at = date_trunc('hour', now(), 'UTC') - interval '3 hours'
+  where spot_name = 'Spot aged';
+  update lore_private.explore_routes set settled_at = date_trunc('hour', now(), 'UTC') - interval '24 hours'
+  where night_id in (select v.night_id from lore_private.explore_visits v where v.spot_name = 'Day 1');
+  perform pg_temp.ask('pop hour', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('routes hour', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+
+  -- A deleted night counts no more at once, with its stored rows still there.
+  select n.id into v_flip from public.nights n join public.stops s on s.night_id = n.id
+  where s.name = 'Spot aged' and n.user_id = (select p.id from pg_temp.person p where p.who = 'a3');
+  delete from public.nights where id = v_flip;
+  perform pg_temp.ask('pop deleted', 'v', 'public.popular_spots(45, -30, 30)');
+
+  -- A third person at a club the week before.
+  update public.algo_params set value = 20 where key = 'trend_min_people';
+  update lore_private.explore_visits set spot_category = 'Club', spot_area = 'Newtown, ZZ' where spot_name = 'Drinks 3-3';
+  perform pg_temp.ask('trends three before', 'v', 'public.trend_lines(50, -30)');
+  update lore_private.explore_visits set spot_category = 'Drinks', spot_area = 'Oldtown, ZZ' where spot_name = 'Drinks 3-3';
+
+  -- The job last ran 48 hours ago, then 47.
+  update lore_private.explore_visits set refreshed_at = now() - interval '48 hours';
+  update lore_private.explore_routes set refreshed_at = now() - interval '48 hours';
+  perform pg_temp.ask('stale', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('stale', 'v', 'public.heat_cells(45, -30, ''month'')');
+  perform pg_temp.ask('stale', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  perform pg_temp.ask('stale', 'v', 'public.trend_lines(50, -30)');
+  update lore_private.explore_visits set refreshed_at = now() - interval '47 hours';
+  update lore_private.explore_routes set refreshed_at = now() - interval '47 hours';
+  perform pg_temp.ask('pop not stale', 'v', 'public.popular_spots(45, -30, 30)');
+  perform pg_temp.ask('heat not stale', 'v', 'public.heat_cells(45, -30, ''month'')');
+  perform pg_temp.ask('routes not stale', 'v', 'public.hot_routes(47, -30, ''month'', 10, 30)');
+  perform pg_temp.ask('trends not stale', 'v', 'public.trend_lines(50, -30)');
 end $$;
 
 -- Windows. The stored times are moved to just inside and just outside each window, so
--- the answer doesn't depend on the day these tests run.
+-- the answer doesn't depend on the day these tests run. A route needs two dates, so on the
+-- weekend a2's runs go a day later than the rest. Tonight has one date, so there the rule
+-- is off: what hides the routes is that it's tonight.
 do $$
 declare
-  w text;
+  w       text;
+  v_a2    uuid := (select p.id from pg_temp.person p where p.who = 'a2');
+  v_later interval;
 begin
   foreach w in array array['tonight', 'weekend'] loop
+    update public.algo_params set value = case when w = 'tonight' then 1 else 2 end where key = 'route_min_dates';
+    v_later := case when w = 'tonight' then interval '0' else interval '1 day' end;
+
     update lore_private.explore_visits set happened_at = (select x.starts_at from lore_private.explore_window(w) x);
     update lore_private.explore_routes r set starts_at = x.starts_at, ends_at = x.starts_at
     from lore_private.explore_window(w) x;
+    update lore_private.explore_routes r set starts_at = r.starts_at + v_later, ends_at = r.ends_at + v_later
+    from public.nights n where n.id = r.night_id and n.user_id = v_a2;
     perform pg_temp.ask('heat in ' || w, 'v', format('public.heat_cells(45, -30, %L)', w));
     perform pg_temp.ask('pop in ' || w, 'v', format('public.popular_spots(45, -30, 30, %L)', w));
     perform pg_temp.ask('routes in ' || w, 'v', format('public.hot_routes(47, -30, %L, 10, 30)', w));
@@ -338,6 +437,8 @@ begin
     set happened_at = (select x.starts_at from lore_private.explore_window(w) x) - interval '1 minute';
     update lore_private.explore_routes r set starts_at = x.starts_at - interval '1 minute', ends_at = x.starts_at
     from lore_private.explore_window(w) x;
+    update lore_private.explore_routes r set starts_at = r.starts_at + v_later, ends_at = r.ends_at + v_later
+    from public.nights n where n.id = r.night_id and n.user_id = v_a2;
     perform pg_temp.ask('before ' || w, 'v', format('public.heat_cells(45, -30, %L)', w));
     perform pg_temp.ask('before ' || w, 'v', format('public.popular_spots(45, -30, 30, %L)', w));
     perform pg_temp.ask('before ' || w, 'v', format('public.hot_routes(47, -30, %L, 10, 30)', w));
@@ -375,7 +476,7 @@ begin
 end $$;
 
 
--- 0. Grants and columns (14) ---------------------------------------------------------------
+-- 0. Grants, columns and the job (16) ---------------------------------------------------------------
 select ok(r.yes, '0: ' || r.who || ' is refused ' || r.what) from refused r order by r.who, r.what;
 select is((select count(*)::integer from pg_proc p
            where p.pronamespace = 'public'::regnamespace
@@ -400,6 +501,12 @@ select is((select count(*)::integer from pg_class c
            where c.oid in ('lore_private.explore_visits'::regclass, 'lore_private.explore_routes'::regclass)
              and c.relrowsecurity and not exists (select 1 from pg_policy p where p.polrelid = c.oid)), 2,
           '0: both tables have RLS on and no policy');
+select is((select count(*)::integer from pg_constraint c where c.contype = 'f'
+           and c.conrelid in ('lore_private.explore_visits'::regclass, 'lore_private.explore_routes'::regclass)), 0,
+          '0: neither table has a foreign key, so the job locks no nights');
+select ok((select p.prosrc like '%''set statement_timeout = ''''10min''''; select lore_private.refresh_explore()''%'
+           from pg_proc p where p.oid = 'lore_private.schedule_explore_refresh()'::regprocedure),
+          '0: the pg_cron command sets its own time limit');
 
 -- 1. Nothing about people (3) ------------------------------------------------------------------
 select is((select count(*)::integer from got g join person p on g.r::text like '%' || p.id || '%'), 0,
@@ -411,7 +518,7 @@ select is((select count(*)::integer from got g
            where g.r::text like '%test_explore_%' or g.r::text like '%Explore test night%'), 0,
           '1: no username or night title appears in any answer');
 
--- 2. popular_spots (23) ----------------------------------------------------------------------------
+-- 2. popular_spots (28) ----------------------------------------------------------------------------
 select ok(not pg_temp.shown('pop v', 'Spot two'), '2: two people: nothing');
 select ok(pg_temp.shown('pop v', 'Spot three'), '2: three people: a row');
 select ok(not pg_temp.shown('pop v', 'Spot repeat'), '2: four logs by two people: nothing');
@@ -436,7 +543,18 @@ select is((select g.r from got g where g.step = 'pop v' and g.r ->> 'name' = 'Sp
                              'latitude', 44.98, 'longitude', -30.06),
           '2: the place, with coordinates to 3 decimals');
 select is((select g.r ->> 'name' from got g where g.step = 'pop named' and g.pos = 1), 'Spot known',
-          '2: the old three-argument call works, most people first');
+          '2: the old three-argument call works, busiest bucket first');
+select is((select array_agg(g.r ->> 'name' order by g.pos) from got g
+           where g.step = 'pop v' and g.r ->> 'name' in ('Spot five', 'Spot aged', 'Spot six', 'Spot known')),
+          array['Spot known', 'Spot six', 'Spot aged', 'Spot five'],
+          '2: inside a bucket the nearest is first, even with fewer people');
+select ok(not pg_temp.shown('pop v', 'Spot pals') and pg_temp.shown('pop v', 'Spot pals again'),
+          '2: three friends on one night out: nothing; the same three on two: a row');
+select is((select g.r -> 'area' from got g where g.step = 'pop v' and g.r ->> 'name' = 'Spot aged'), 'null'::jsonb,
+          '2: an area only one person wrote isn''t shown');
+select ok(not pg_temp.shown('pop hour early', 'Spot aged') and pg_temp.shown('pop hour', 'Spot aged'),
+          '2: the 3 hours are cut at the whole hour');
+select ok(not pg_temp.shown('pop deleted', 'Spot aged'), '2: a deleted night stops counting at once');
 select ok(pg_temp.shown('pop v', 'Spot old') and not pg_temp.shown('pop month', 'Spot old')
           and pg_temp.shown('pop month', 'Spot three'), '2: month leaves out a night from 40 days ago; no window keeps it');
 select is(pg_temp.rows_in('pop nobody') + pg_temp.rows_in('pop bad place') + pg_temp.rows_in('pop far'), 0,
@@ -446,7 +564,7 @@ select ok(not pg_temp.shown('pop low', 'Spot two') and not pg_temp.shown('pop lo
 select ok(not pg_temp.shown('pop high', 'Spot three') and not pg_temp.shown('pop flipped', 'Spot three'),
           '2: algo_params can raise it; a night switched to private stops counting at once');
 
--- 3. heat_cells (17) -----------------------------------------------------------------------------------
+-- 3. heat_cells (18) -----------------------------------------------------------------------------------
 select is(pg_temp.heat('heat v', 'Spot two'), null, '3: two people: no cell');
 select is(pg_temp.heat('heat v', 'Spot three'), 1, '3: three people: strength 1');
 select is(pg_temp.heat('heat v', 'Spot six'), 2, '3: six people: strength 2');
@@ -473,8 +591,10 @@ select ok(pg_temp.heat('heat low', 'Spot two') is null and pg_temp.heat('heat lo
           and pg_temp.heat('heat low', 'Spot three') = 1, '3: algo_params can''t lower the floors or the strength cuts');
 select is(pg_temp.heat('heat high', 'Spot three'), null, '3: algo_params can raise the 3');
 select is(pg_temp.heat('heat flipped', 'Spot three'), null, '3: a night switched to private stops counting at once');
+select ok(pg_temp.heat('heat v', 'Spot pals') is null and pg_temp.heat('heat v', 'Spot pals again') = 1,
+          '3: three friends on one night out: no cell; the same three on two: strength 1');
 
--- 4. hot_routes (16) --------------------------------------------------------------------------------------
+-- 4. hot_routes (21) --------------------------------------------------------------------------------------
 select is(pg_temp.routes('routes v', 'Two'), 'none', '4: two people: nothing');
 select is(pg_temp.routes('routes v', 'Four'), 'Four 2>Four 3 3+',
           '4: three people, four stops: shown without the first and last stop');
@@ -503,8 +623,19 @@ select is(pg_temp.routes('routes low', 'Two') || ' ' || pg_temp.routes('routes l
           || pg_temp.routes('routes low', 'New') || ' ' || pg_temp.routes('routes low', 'Ten'),
           'none Four 2>Four 3 3+ none Ten 1>Ten 2 10+', '4: algo_params can''t lower the people, the ends, the delay or the buckets');
 select is(pg_temp.routes('routes high', 'Four'), 'none', '4: algo_params can raise the 3');
+select is(pg_temp.routes('routes edge', 'Four'), 'Four 2>Four 3 3+',
+          '4: the circle is measured from the first stop shown, so it can''t locate a hidden one');
+select is(pg_temp.routes('routes v', 'Pals') || ' ' || pg_temp.routes('routes v', 'Own'), 'none none',
+          '4: three friends on one date: nothing, as copies or each with a night of their own');
+select is(pg_temp.routes('routes v', 'Again'), 'Again 2>Again 3 3+', '4: the same three on two dates: a route');
+select is((select jsonb_agg(e.s -> 'area' order by e.o)
+           from got g cross join lateral jsonb_array_elements(g.r -> 'stops') with ordinality as e(s, o)
+           where g.step = 'routes v' and g.r -> 'stops' -> 0 ->> 'name' = 'Four 2'),
+          '["Testville, ZZ", null]'::jsonb, '4: an area only one person wrote isn''t shown');
+select is(pg_temp.routes('routes hour early', 'Day') || ' ' || pg_temp.routes('routes hour', 'Day'), 'none Day 2>Day 3 3+',
+          '4: the 24 hours are cut at the whole hour');
 
--- 5. trend_lines (6) ------------------------------------------------------------------------------------------
+-- 5. trend_lines (7) ------------------------------------------------------------------------------------------
 select is((select jsonb_agg(g.r order by g.pos) from got g where g.step = 'trends v'),
           '[{"period": "week", "kind": "area", "label": "Newtown, ZZ", "direction": "new", "strength": 3},
             {"period": "week", "kind": "category", "label": "Club", "direction": "new", "strength": 3},
@@ -517,8 +648,11 @@ select is(pg_temp.rows_in('trends 19 people'), 0, '5: 19 people: nothing, though
 select is(pg_temp.rows_in('trends 39 nights'), 0, '5: 39 nights: nothing, though algo_params says 0');
 select is(pg_temp.rows_in('trends high'), 0, '5: algo_params can raise the 20');
 select is(pg_temp.rows_in('trends nobody'), 0, '5: nothing without a user id');
+select is((select string_agg((g.r ->> 'label') || ' ' || (g.r ->> 'direction'), ', ' order by g.pos)
+           from got g where g.step = 'trends three before'),
+          'Newtown, ZZ up, Club up, Dinner up', '5: new with two people the week before (above), up with three');
 
--- 6. Windows, times and homes (11) -------------------------------------------------------------------------------
+-- 6. Windows, times, homes, the friend group rule and a dead job (16) -------------------------------------------------
 select ok(pg_temp.heat('heat in tonight', 'Spot three') = 1 and pg_temp.shown('pop in tonight', 'Spot three'),
           '6: heat and popular spots answer for tonight');
 select ok(pg_temp.heat('heat in weekend', 'Spot three') = 1 and pg_temp.shown('pop in weekend', 'Spot three')
@@ -534,7 +668,7 @@ select is((select tstzrange(x.starts_at, x.ends_at) from lore_private.explore_wi
 select is((select tstzrange(x.starts_at, x.ends_at) from lore_private.explore_window('weekend', '2026-12-21 01:00-05') x),
           tstzrange('2026-12-18 18:00-05', '2026-12-21 06:00-05'), '6: early Monday is still the weekend');
 select is((select tstzrange(x.starts_at, x.ends_at) from lore_private.explore_window('month', '2026-12-31 12:00-05') x),
-          tstzrange('2026-12-01 12:00-05', '2026-12-31 12:00-05'), '6: month is the last 30 days');
+          tstzrange('2026-12-01 00:00-05', '2026-12-31 12:00-05'), '6: month is the last 30 days, from midnight');
 select throws_ok($$select * from lore_private.explore_window('now')$$, '22023', null, '6: any other window is an error');
 select is((select t.happened_at from after_midnight t),
           ((now() at time zone 'America/New_York')::date - 6 + time '20:30') at time zone 'America/New_York',
@@ -546,6 +680,22 @@ select is((select string_agg(x.nm, ', ' order by x.ord)
            where not lore_private.explore_homelike(x.nm)),
           'House of Yes, 230 Fifth, Pete''s Candy Store, The Rooftop at Pier 17, 169 Bar',
           '6: home-like names');
+select ok(pg_temp.shown('pop pals 1', 'Spot pals') and pg_temp.heat('heat pals 1', 'Spot pals') = 1
+          and pg_temp.routes('routes pals 1', 'Pals') = 'Pals 2>Pals 3 3+'
+          and pg_temp.routes('routes pals 1', 'Own') = 'Own 2>Own 3 3+',
+          '6: min_outings and route_min_dates at 1 turn the friend group rule off');
+select ok(not pg_temp.shown('pop pals 3', 'Spot pals again') and pg_temp.heat('heat pals 3', 'Spot pals again') is null
+          and pg_temp.routes('routes pals 3', 'Again') = 'none' and pg_temp.shown('pop pals 3', 'Spot three'),
+          '6: ... and at 3 make it stricter');
+select ok(not pg_temp.shown('pop pals gone', 'Spot pals') and pg_temp.shown('pop pals gone', 'Spot pals again')
+          and pg_temp.heat('heat pals gone', 'Spot pals') is null and pg_temp.heat('heat pals gone', 'Spot pals again') = 1
+          and pg_temp.routes('routes pals gone', 'Pals') = 'none'
+          and pg_temp.routes('routes pals gone', 'Again') = 'Again 2>Again 3 3+',
+          '6: ... and without their rows it is still 2');
+select is(pg_temp.rows_in('stale'), 0, '6: all four are empty once the job hasn''t run for 48 hours');
+select ok(pg_temp.rows_in('pop not stale') > 0 and pg_temp.rows_in('heat not stale') > 0
+          and pg_temp.rows_in('routes not stale') > 0 and pg_temp.rows_in('trends not stale') = 3,
+          '6: ... and all four still answer at 47');
 
 select * from finish();
 

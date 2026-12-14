@@ -4,6 +4,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 **The loop:** nostalgia for the nights that happened, plus anticipation of the next one. Anything that turns a night out into homework, a grade, a contest or a fear of missing out breaks the loop.
 
+**And Lore must never feel like a data farm.** Lore asks for the minimum, at the moment it helps, and never takes what it didn't say it takes (see "Data and permissions").
+
 **How it's enforced**
 1. **This doc**, pointed to from AGENTS.md, for every agent and every PR that changes UI or copy.
 2. **Copy lint** (`Packages/LoreCore/Tests/LoreCoreTests/CopyLintTests.swift`, runs in CI). It fails on banned guilt and pressure phrases in any app string, push template or Localizable file, and on a follower count in a profile view. A justified exception goes in its allowlist with a reason.
@@ -80,6 +82,18 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
 - No streak pushes, and no streak on the profile, the feed or a share card.
 
+### Data and permissions
+- **Evoke:** trust ("it only asks for what helps me"). **Avoid:** feeling mined.
+- Ask for the minimum, with as few checkpoints as possible between install and the feed. Every screen and every permission before the feed counts.
+- Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up.
+  - Contacts: in Find Friends or Who was there.
+  - Photos: when adding photos. The picker needs no permission.
+  - Location: once a night is logged, to offer next time's morning draft.
+  - Notifications: from the feed card (already true).
+- Don't ask for what Lore can get another way. Age comes from Apple's Declared Age Range: a one-tap system sheet, with no birthday typed, stored only as an age band.
+- No age-based recommendation weighting. Suggestions use behavior signals only: who you go out with, where you go, what you rank.
+- No hidden data collection, and no inferring sensitive traits (health, religion, sexuality, politics, finances) from nights or places.
+
 ## Review checklist
 
 Run these on any new screen, card, push or line of copy before it ships:
@@ -87,7 +101,7 @@ Run these on any new screen, card, push or line of copy before it ships:
 1. **Would this make someone who stayed in feel bad?** If so, cut it or reword it.
 2. **Does it compare a person to anyone but their own past self?** Only own-night ranks, no follower or like counts, and no "more than Sam".
 3. **Does it show anything live or near-live** (where someone is, "right now", "out tonight") or a stranger below the thresholds?
-4. **Is anything required that could be optional**, or does an empty field look like a failure?
+4. **Does this ask for anything we don't strictly need right now?** That includes a permission outside its moment, a field that could be optional, or an empty field that looks like a failure.
 5. **Does it tell someone what they missed, lost, weren't part of, or were removed from?**
 6. **Is there pressure** (urgency, scarcity, countdowns, guilt) where an invitation would do?
 7. **Is it the push of the day?** If not, it belongs in Activity.
@@ -100,3 +114,4 @@ Run these on any new screen, card, push or line of copy before it ships:
 - **Push opt-outs** in the first week, and opens per push kind.
 - **Log abandonment:** opened + but no reveal, and median time to reveal (target under 60 s).
 - **Skip and Too tough rates** per face-off. A high rate means ranking feels like work.
+- **Sign-up funnel:** drop-off at each checkpoint before the feed, and the grant rate per permission ask, by where it was asked.

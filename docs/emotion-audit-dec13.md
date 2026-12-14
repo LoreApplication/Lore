@@ -15,6 +15,7 @@ This audit checks current `main` (fb68402), the open Noah-side UI PRs and the `c
 4. **BIG, mockup people-search:** the Tonight map's "3 friends out tonight" chip and friends' face pins under **Now** read as live locations.
 5. **BIG, #198 and #228:** guilt and FOMO copy. "A few friends went out last night 👀 … Were you out?" in #198, and "Others added their side. Yours is missing." in #228.
 6. **BIG, main:** the Friend leaderboard ranks you against friends. It was signed off to cut on Dec 12.
+7. **BIG, main (data farm):** location is asked at sign-up, with no context. After onboarding, the Always sheet and iOS's Always prompt follow. That's up to 5 checkpoints before the feed (see "Sign-up checkpoints").
 
 ## Current main
 
@@ -45,6 +46,26 @@ This audit checks current `main` (fb68402), the open Noah-side UI PRs and the `c
 - No follower counts anywhere.
 - The morning prompt fires only after a night out and cancels once the night is logged.
 - Streaks are counted in weeks.
+
+## Sign-up checkpoints on main (before the feed)
+
+Each screen or permission someone meets between "Sign up" and the feed, on a phone that grants location:
+
+| # | Checkpoint | Where | In context? | Suggested cut |
+|---|---|---|---|---|
+| 1 | The sign-up form: email, invite code, username, phone (optional) and password | `LoreApp/Views/LoginView.swift:46-77` | Yes, except phone | Drop the phone field here. Ask for it in Find Friends or when inviting, where it helps matching. Prefill the invite code from the invite link. |
+| 2 | **iOS location prompt (While Using)**, fired the moment the session starts | `LoreApp/LocationManager.swift:96-108` (`sessionDidStart` → `requestPermission`), called from `AuthModel.swift:44,59,145` and `LoreApp.swift:65` | **No.** It comes before the person has seen anything location does. | Don't ask at sign-up. Ask after the first logged night, with one line: "Want Lore to draft your next night out for you?" |
+| 3 | Onboarding cover ("Your nights out, ranked" · Log last night / Find friends first) | `LoreApp/Views/OnboardingView.swift`, shown from `RootView.swift:808-813` | Yes | Keep it as one screen, or make it the feed's empty state, so a new person lands on the feed with 0 extra screens. |
+| 4 | "Let Lore notice your nights out" sheet (Always) | `LoreApp/LocationManager.swift:286-288`, scheduled on onboarding dismiss (`RootView.swift:775-781`, `:909-935`) | Partly. It explains why, but it's the first calm moment after sign-up, not a moment it helps. | Only after the morning debrief has helped once, for example right after someone logs a debrief-drafted night. |
+| 5 | iOS location prompt (Always), from that sheet's Continue | `LocationManager.swift:144-148` | Follows #4 | As #4. |
+
+**Total today: 5 checkpoints, 3 of them permission asks.** With location denied, it's 3 (no Always sheet). **Target: 2 or fewer** (the form, and at most one welcome screen), with no permission before the feed.
+
+**Already in context:**
+- Notifications are asked from the feed card (`PushNotifications.swift:79`, only from its button).
+- Contacts are asked in Find Friends or Who was there (`ContactSync.swift:31`).
+- Photos use the system picker, which needs no permission.
+- No birthday or age is collected today. When age is needed, use Declared Age Range (see the guardrails).
 
 ## Open PRs
 

@@ -133,7 +133,7 @@ case "${1:-}" in
     build "$udid"
     run_tests "$udid" \
       -only-testing:LoreAppUITests/NewUserFirstNightTests \
-      -only-testing:LoreAppUITests/PowerUserTests
+      -only-testing:LoreAppUITests/OfflineMidLogTests
     ;;
   *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

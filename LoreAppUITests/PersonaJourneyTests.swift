@@ -102,9 +102,8 @@ final class NewUserFirstNightTests: SimTestCase {
         type(Seed.inviteCode, into: field("From a friend"))
         type("casey", into: field("yourname"))
         type(Seed.password, into: field("Password"))
-        dismissKeyboard()
         shot("sign-up-filled")
-        tap(button("Sign up"))
+        tap(button("Sign up"), "Sign up")
 
         let logLastNight = button("Log last night →")
         wait(logLastNight, "the first-run intro", timeout: 40)

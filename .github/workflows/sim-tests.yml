@@ -3,7 +3,8 @@
 # live Supabase: the fake answers every request on the phone, and FakeServerTests (in the normal
 # build-and-test job) fails if fake mode could reach the live base URL. See docs/sim-testing.md.
 #
-# - Pull requests into main: the smoke set (2 journeys) on iPhone 15, light, default text.
+# - Pull requests into main: the smoke set (new user's first night, offline mid-log) on
+#   iPhone 15, light, default text.
 #   Label a PR `sim-full` to also run the whole nightly matrix on it.
 # - Nightly (08:17 UTC = 3:17 AM ET) and workflow_dispatch: the full persona set on
 #   3 devices x 2 appearances x 2 text sizes = 12 cells, plus 3 chaos seeds x 10 minutes.
@@ -17,7 +18,7 @@
 #
 # Runner minutes (macOS; free on this public repo, but macOS jobs share a 5-job concurrency limit
 # with PR CI, hence max-parallel 4 and the overnight schedule):
-#   PR smoke:  about 12 min (build ~5, 2 journeys on 2 clones ~5, setup ~2).
+#   PR smoke:  about 15 min (build ~5, 2 journeys on one simulator ~8, setup ~2).
 #   Nightly:   build ~8 + 12 cells x ~12 + 3 chaos x ~16, about 200 min.
 #   Hard cap from the timeouts: 40 + 12 x 30 + 3 x 25 = 475 min (plus ~2 min of Linux to publish).
 
@@ -91,7 +92,7 @@ jobs:
         run: |
           scripts/sim-tests.sh test "${{ steps.sim.outputs.udid }}" \
             -only-testing:LoreAppUITests/NewUserFirstNightTests \
-            -only-testing:LoreAppUITests/PowerUserTests 2>&1 | tee sim.log
+            -only-testing:LoreAppUITests/OfflineMidLogTests 2>&1 | tee sim.log
 
       - name: Summary
         if: always()

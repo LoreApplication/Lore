@@ -121,7 +121,7 @@ Never point them at the live project.
 
 | When | What | Runner minutes |
 |---|---|---|
-| Every PR into main | Smoke: journeys 1 and 2, iPhone 15, light, default text | ~12 |
+| Every PR into main | Smoke: journeys 1 (new user) and 5 (offline), iPhone 15, light, default text | ~15 |
 | PR labelled `sim-full` | Also the nightly matrix | as nightly |
 | Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys on 2 parallel clones; plus 3 chaos seeds (101, 202, 303) x 10 min | ~200 (cap 475) |
 

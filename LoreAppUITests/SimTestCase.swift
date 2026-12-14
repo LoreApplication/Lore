@@ -291,33 +291,27 @@ class SimTestCase: XCTestCase {
         element.waitForExistence(timeout: timeout)
     }
 
-    /// Scrolls the frontmost scroll view until `element` can be tapped (up first, then back down).
+    /// Makes `element` tappable if it isn't: scrolls the content up a little (never down: a
+    /// downward swipe on a sheet closes it), then puts the keyboard away. XCTest's own tap also
+    /// scrolls an element inside a scroll view into view, so a tap after this usually lands.
     func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         wait(element, file: file, line: line)
         if element.isHittable { return }
-        // The keyboard covers the lower half of a form: put it away first, as a person would.
-        if app.keyboards.firstMatch.exists {
-            dismissKeyboard()
-            if element.isHittable { return }
-        }
         let started = Date()
         defer { noteSlow(started, "scrolling to \(element.description)") }
-        let scroller = app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app
-        for _ in 0..<10 where !element.isHittable {
-            scroller.swipeUp(velocity: .slow)
+        for _ in 0..<4 {
+            app.swipeUp(velocity: .slow)
+            if element.isHittable { return }
         }
-        for _ in 0..<14 where !element.isHittable {
-            scroller.swipeDown(velocity: .slow)
-        }
-        if !element.isHittable {
-            fail("\(element.description) never became tappable", file: file, line: line)
-        }
+        if app.keyboards.firstMatch.exists { dismissKeyboard() }
     }
 
     func tap(_ element: XCUIElement, _ what: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         reveal(element, file: file, line: line)
+        // Read the name before tapping: the tap may take the element away.
+        let name = what ?? (element.label.isEmpty ? element.identifier : element.label)
         element.tap()
-        log("tap \(what ?? (element.label.isEmpty ? element.identifier : element.label))")
+        log("tap \(name)")
     }
 
     func tap(_ text: String, file: StaticString = #filePath, line: UInt = #line) {

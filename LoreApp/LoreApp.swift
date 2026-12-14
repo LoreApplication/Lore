@@ -397,7 +397,7 @@ struct ScreenshotHarness: View {
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "Wrong bar, best night"
         flow.date = "2026-12-06"
         var tacos = StopDraft(tmpId: IDGen.next(), name: "Taco Spot", category: .dinner, area: "Chelsea",
                               price: 1, timeMinutes: 19 * 60 + 30)

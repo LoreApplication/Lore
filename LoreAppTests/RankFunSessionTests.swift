@@ -11,7 +11,7 @@ final class RankFunSessionTests: XCTestCase {
     /// Dinner: d1 (Loved), d2 (Good). One Great night, n1.
     private func library() -> AppDatabase {
         var db = emptyDatabase()
-        db.evenings["n1"] = Evening(id: "n1", title: "Tacos and a long walk", person: "", date: "2026-12-06",
+        db.evenings["n1"] = Evening(id: "n1", title: "Last call at Smalls", person: "", date: "2026-12-06",
                                     stopIds: ["d1", "d2"])
         db.items["d1"] = Venue(id: "d1", name: "Los Tacos No. 1", category: .dinner, eveningId: "n1", bucket: .loved)
         db.items["d2"] = Venue(id: "d2", name: "Joe's Pizza", category: .dinner, eveningId: "n1", bucket: .fine)
@@ -31,7 +31,7 @@ final class RankFunSessionTests: XCTestCase {
     /// Lucien (dinner, 7:30 PM), Dante (drinks, 10 PM), Insa (drinks, 11:45 PM), listed out of order.
     private func flow() -> FlowState {
         var f = FlowState()
-        f.title = "Late one at Insa"
+        f.title = "Jazz at midnight, pizza at 3"
         f.date = "2026-12-12"
         var insa = StopDraft(tmpId: "t3", name: "Insa", category: .drinks, timeMinutes: 23 * 60 + 45)
         insa.photos = [photo()]

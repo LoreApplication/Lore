@@ -313,7 +313,7 @@ final class ExploreHeatRenderer: MKOverlayRenderer {
         let r = rect(for: overlay.boundingMapRect)
         let center = CGPoint(x: r.midX, y: r.midY)
         let strength = min(max((overlay as? ExploreHeatCircle)?.strength ?? 1, 1), 3)
-        let a: CGFloat = [0.20, 0.30, 0.42][strength - 1]
+        let a: CGFloat = [0.34, 0.48, 0.62][strength - 1]
         let colors = [ExploreInk.heat.withAlphaComponent(a).cgColor,
                       ExploreInk.heat.withAlphaComponent(a * 0.4).cgColor,
                       ExploreInk.heat.withAlphaComponent(0).cgColor] as CFArray

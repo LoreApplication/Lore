@@ -23,6 +23,8 @@
 --   actor_display_name  text
 --   actor_avatar_url    text
 --   night_id            uuid         null for follower and follow_request
+--   night_owner_id      uuid         the night's owner (null for follower and follow_request), so the
+--                                    app opens comments on someone else's night with the right owner
 --   night_title         text         null for follower and follow_request
 --   detail              text         comment: the first 140 characters of the comment;
 --                                    photos: how many; line: the line; stop: the stop's name;
@@ -45,6 +47,11 @@
 -- left out. So is anything the caller did.
 --
 -- Privacy
+--   * Contributions (photos, lines, stops) show only while the contributor is still on the night,
+--     by the rule the night page uses (lore_private.shared_night_role: photos any role, lines and
+--     stops 'tagged'). Untagging doesn't delete a contribution, so without this check a removed or
+--     blocked contributor's name, line, stop and photo count would keep showing here.
+--   * Verdict nudges from a private account the caller doesn't follow are left out, as the push is.
 --   * No signed-in user: no rows. anon cannot execute it.
 --   * Blocks: nothing from anyone the caller blocked or who blocked the caller
 --     (lore_private.block_between), even events from before the block.
@@ -81,6 +88,9 @@ begin
   if to_regprocedure('lore_private.block_between(uuid, uuid)') is null then
     raise exception 'lore_private.block_between is missing (20261208091000_report_block.sql). Nothing was changed.';
   end if;
+  if to_regprocedure('lore_private.shared_night_role(uuid, uuid)') is null then
+    raise exception 'lore_private.shared_night_role is missing: apply #227 (20261213210000_shared_night_contributions.sql) first. Nothing was changed.';
+  end if;
   if to_regprocedure('lore_private.caller_can_read_night(uuid)') is null then
     raise exception 'lore_private.caller_can_read_night is missing: apply #201 (20261212200000_engagement_core.sql) first. Nothing was changed.';
   end if;
@@ -99,6 +109,7 @@ returns table (
   actor_display_name text,
   actor_avatar_url text,
   night_id uuid,
+  night_owner_id uuid,
   night_title text,
   detail text
 )
@@ -127,7 +138,7 @@ as $$
   events as (
     -- Likes on the caller's nights.
     select 'like:' || l.id::text as id, 'like'::text as kind, l.created_at, l.user_id as actor_id,
-           n.id as night_id, n.title as night_title, null::text as detail
+           n.id as night_id, n.user_id as night_owner_id, n.title as night_title, null::text as detail
     from me
     join public.nights n on n.user_id = me.uid
     join public.night_likes l on l.night_id = n.id
@@ -136,7 +147,7 @@ as $$
     union all
     -- Comments on the caller's nights.
     select 'comment:' || c.id::text, 'comment', c.created_at, c.user_id,
-           n.id, n.title, left(c.body, 140)
+           n.id, n.user_id, n.title, left(c.body, 140)
     from me
     join public.nights n on n.user_id = me.uid
     join public.night_comments c on c.night_id = n.id
@@ -144,12 +155,12 @@ as $$
 
     union all
     -- Tags on someone else's night: one row per night, the first tag.
-    select x.id, x.kind, x.created_at, x.actor_id, x.night_id, x.night_title, x.detail
+    select x.id, x.kind, x.created_at, x.actor_id, x.night_id, x.night_owner_id, x.night_title, x.detail
     from (
       select distinct on (t.night_id)
              'tag:' || t.night_id::text as id, 'tag'::text as kind, t.created_at,
              coalesce(t.tagged_by, n.user_id) as actor_id,
-             n.id as night_id, n.title as night_title, null::text as detail
+             n.id as night_id, n.user_id as night_owner_id, n.title as night_title, null::text as detail
       from me
       join public.night_tags t on t.tagged_user_id = me.uid
       join public.nights n on n.id = t.night_id
@@ -163,42 +174,51 @@ as $$
     -- Photos someone else added to a shared night, per person, night and (UTC) day.
     select 'photos:' || p.night_id::text || ':' || p.user_id::text || ':'
              || to_char(date_trunc('day', p.created_at at time zone 'UTC'), 'YYYY-MM-DD'),
-           'photos', max(p.created_at), p.user_id, s.id, s.title, count(*)::text
+           'photos', max(p.created_at), p.user_id, s.id, s.user_id, s.title, count(*)::text
     from me
     join shared s on true
     join public.night_photos p on p.night_id = s.id
     where p.user_id <> me.uid
       and p.user_id <> s.user_id
+      -- Only people still on the night, as the night page: untagged or blocked contributors are hidden.
+      and lore_private.shared_night_role(s.id, p.user_id) is not null
       and (p_before is null or p.created_at < p_before)
-    group by p.night_id, p.user_id, s.id, s.title,
+    group by p.night_id, p.user_id, s.id, s.user_id, s.title,
              date_trunc('day', p.created_at at time zone 'UTC')
 
     union all
     -- Someone's line on a shared night.
-    select 'line:' || nl.id::text, 'line', nl.created_at, nl.user_id, s.id, s.title, nl.body
+    select 'line:' || nl.id::text, 'line', nl.created_at, nl.user_id, s.id, s.user_id, s.title, nl.body
     from me
     join shared s on true
     join public.night_lines nl on nl.night_id = s.id
     where nl.user_id <> me.uid
       and nl.user_id <> s.user_id
+      and lore_private.shared_night_role(s.id, nl.user_id) = 'tagged'
 
     union all
     -- A missing stop someone added to a shared night.
-    select 'stop:' || a.id::text, 'stop', a.created_at, a.user_id, s.id, s.title, a.name
+    select 'stop:' || a.id::text, 'stop', a.created_at, a.user_id, s.id, s.user_id, s.title, a.name
     from me
     join shared s on true
     join public.night_stop_additions a on a.night_id = s.id
     where a.user_id <> me.uid
       and a.user_id <> s.user_id
+      and lore_private.shared_night_role(s.id, a.user_id) = 'tagged'
 
     union all
     -- A verdict nudge to the caller, unless muted for that night or for every night.
-    select 'nudge:' || v.id::text, 'nudge', v.created_at, v.from_user, n.id, n.title, null
+    select 'nudge:' || v.id::text, 'nudge', v.created_at, v.from_user, n.id, n.user_id, n.title, null
     from me
     join public.verdict_nudges v on v.to_user = me.uid
     join public.nights n on n.id = v.night_id
+    join public.users su on su.id = v.from_user
     where v.from_user <> me.uid
       and lore_private.caller_can_read_night(n.id)
+      -- As the nudge push: never a private account the caller doesn't follow.
+      and (not coalesce(su.is_private, false)
+           or exists (select 1 from public.follows sf
+                      where sf.follower_id = me.uid and sf.following_id = v.from_user))
       and not exists (select 1
                       from public.verdict_nudge_mutes m
                       where m.user_id = me.uid
@@ -207,7 +227,7 @@ as $$
     union all
     -- New followers.
     select 'follower:' || f.follower_id::text, 'follower', f.created_at, f.follower_id,
-           null::uuid, null::text, null::text
+           null::uuid, null::uuid, null::text, null::text
     from me
     join public.follows f on f.following_id = me.uid
     where f.follower_id <> me.uid
@@ -215,14 +235,14 @@ as $$
     union all
     -- Follow requests waiting for the caller.
     select 'follow_request:' || r.requester_id::text, 'follow_request', r.created_at,
-           r.requester_id, null::uuid, null::text, null::text
+           r.requester_id, null::uuid, null::uuid, null::text, null::text
     from me
     join public.follow_requests r on r.target_id = me.uid
     where r.requester_id <> me.uid
   )
   select e.id, e.kind, e.created_at, e.actor_id,
          u.username, u.display_name, u.avatar_url,
-         e.night_id, e.night_title, e.detail
+         e.night_id, e.night_owner_id, e.night_title, e.detail
   from me
   join events e on true
   join public.users u on u.id = e.actor_id

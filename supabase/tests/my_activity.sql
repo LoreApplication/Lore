@@ -28,13 +28,17 @@
 --   4  e  'Rooftop till sunrise'           private   e tags a
 --   5  a  'Oysters, then a secret disco'   private   a's own private night: b likes it
 --   6  b  'Birthday that ended on a ferry' public    tags a; b nudges a; a muted nudges here
+--
+-- Contributors are tagged as the night page requires: b on night 1, e and d on night 2. c is not
+-- tagged, and b (night 2's owner) blocks d, so neither shows in a's Activity. d, a private
+-- account a doesn't follow, also nudges a: hidden, as the push refuses it.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(31);
+select plan(37);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-0000000009a1', 'ma-a@test.local'),
@@ -91,7 +95,12 @@ insert into public.night_tags (night_id, tagged_user_id, tagged_by, stop_id, cre
   ('00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009b1', '00000000-0000-4000-c000-000000000921', now() - interval '6 days'),
   ('00000000-0000-4000-b000-000000000903', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009d1', null,                                   now() - interval '7 days'),
   ('00000000-0000-4000-b000-000000000904', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009e1', null,                                   now() - interval '6 days'),
-  ('00000000-0000-4000-b000-000000000906', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009b1', null,                                   now() - interval '4 days');
+  ('00000000-0000-4000-b000-000000000906', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009b1', null,                                   now() - interval '4 days'),
+  -- Contributors must still be on the night (lore_private.shared_night_role): b is tagged on a's
+  -- night 1; e and d are tagged on b's night 2. c is deliberately NOT tagged anywhere.
+  ('00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009b1', '00000000-0000-4000-a000-0000000009a1', null,                                   now() - interval '8 days'),
+  ('00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009e1', '00000000-0000-4000-a000-0000000009b1', null,                                   now() - interval '6 days'),
+  ('00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009d1', '00000000-0000-4000-a000-0000000009b1', null,                                   now() - interval '6 days');
 
 insert into public.night_likes (id, night_id, user_id, created_at) values
   ('00000000-0000-4000-d000-000000000901', '00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009b1', now() - interval '5 hours'),
@@ -121,6 +130,23 @@ insert into public.night_photos (night_id, user_id, url, created_at) values
 insert into public.night_stop_additions (id, night_id, user_id, name, created_at) values
   ('00000000-0000-4000-d000-000000000931', '00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009b1', 'Owner stop', now() - interval '45 minutes'),
   ('00000000-0000-4000-d000-000000000932', '00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009e1', 'Insa', now() - interval '40 minutes');
+-- c is not tagged on a's night 1 (untagging or never tagged; contributions stay in the tables):
+-- c's photo, line and stop there must not show in a's Activity.
+insert into public.night_photos (night_id, user_id, url, created_at) values
+  ('00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009c1', 'test/c/1.jpg', now() - interval '55 minutes');
+insert into public.night_lines (id, night_id, user_id, body, created_at) values
+  ('00000000-0000-4000-d000-000000000923', '00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009c1', 'Untagged line', now() - interval '54 minutes');
+insert into public.night_stop_additions (id, night_id, user_id, name, created_at) values
+  ('00000000-0000-4000-d000-000000000933', '00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009c1', 'Untagged stop', now() - interval '53 minutes');
+-- d is tagged on b's night 2 and contributes there; b (the owner) blocks d below. a is not
+-- blocked by or blocking d, but the night page hides d's contributions, so Activity must too.
+insert into public.night_photos (night_id, user_id, url, created_at) values
+  ('00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009d1', 'test/d/1.jpg', now() - interval '52 minutes');
+insert into public.night_lines (id, night_id, user_id, body, created_at) values
+  ('00000000-0000-4000-d000-000000000924', '00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009d1', 'Blocked-by-owner line', now() - interval '51 minutes');
+insert into public.night_stop_additions (id, night_id, user_id, name, created_at) values
+  ('00000000-0000-4000-d000-000000000934', '00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009d1', 'Blocked-by-owner stop', now() - interval '50 minutes');
+
 -- A line on e's private night 4 (a is tagged but can't read it): not shown.
 insert into public.night_lines (id, night_id, user_id, body, created_at) values
   ('00000000-0000-4000-d000-000000000922', '00000000-0000-4000-b000-000000000904', '00000000-0000-4000-a000-0000000009b1', 'hidden', now() - interval '30 minutes');
@@ -129,11 +155,15 @@ insert into public.night_lines (id, night_id, user_id, body, created_at) values
 insert into public.verdict_nudges (id, night_id, to_user, from_user, created_at) values
   ('00000000-0000-4000-d000-000000000941', '00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009b1', now() - interval '20 minutes'),
   ('00000000-0000-4000-d000-000000000942', '00000000-0000-4000-b000-000000000906', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009b1', now() - interval '10 minutes');
+-- d (a private account a doesn't follow) nudges a on a's night 1: the push refuses it, so Activity hides it.
+insert into public.verdict_nudges (id, night_id, to_user, from_user, created_at) values
+  ('00000000-0000-4000-d000-000000000943', '00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009d1', now() - interval '15 minutes');
 insert into public.verdict_nudge_mutes (user_id, night_id) values
   ('00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-b000-000000000906');
 
--- Blocks last: a blocks f; g blocks a. (The block trigger drops their follows of a.)
+-- Blocks last: a blocks f; g blocks a; b blocks d. (The block trigger drops their follows of a.)
 insert into public.blocks (blocker_id, blocked_id) values
+  ('00000000-0000-4000-a000-0000000009b1', '00000000-0000-4000-a000-0000000009d1'),
   ('00000000-0000-4000-a000-0000000009a1', '00000000-0000-4000-a000-0000000009f1'),
   ('00000000-0000-4000-a000-000000000991', '00000000-0000-4000-a000-0000000009a1');
 -- f's like, comment and follow were made before the block. g (who blocked a) likes a's night
@@ -143,7 +173,7 @@ insert into public.night_likes (night_id, user_id, created_at) values
 
 create temp table got (call text, id text, kind text, created_at timestamptz, actor_id uuid,
                        actor_username text, actor_display_name text, actor_avatar_url text,
-                       night_id uuid, night_title text, detail text) on commit drop;
+                       night_id uuid, night_owner_id uuid, night_title text, detail text) on commit drop;
 grant all on got to authenticated;
 
 -- SET LOCAL (not set_config) so nothing but TAP lines is printed.
@@ -238,9 +268,19 @@ select is((select detail from got where call = 'a' and kind = 'line'), 'Best wro
 select is((select array_agg(detail order by detail) from got where call = 'a' and kind = 'stop'), array['Insa'],
           '3: e''s added stop on b''s night a is tagged on; b''s own stop on b''s night is not a contribution');
 
+select is((select count(*)::int from got where call = 'a' and actor_id = '00000000-0000-4000-a000-0000000009c1'
+           and kind in ('photos', 'line', 'stop')), 0,
+          '3: an untagged contributor (c) shows no photos, line or stop on a''s night');
+select is((select count(*)::int from got where call = 'a' and actor_id = '00000000-0000-4000-a000-0000000009d1'
+           and kind in ('photos', 'line', 'stop')), 0,
+          '3: a contributor the night''s owner blocked (d) shows no photos, line or stop');
+
 -- 4. Nudges, followers and requests -------------------------------------------------------
 select is((select count(*)::int from got where call = 'a' and kind = 'nudge'), 1,
           '4: one nudge; the one on a night a muted is left out');
+select is((select count(*)::int from got where call = 'a' and kind = 'nudge'
+           and actor_id = '00000000-0000-4000-a000-0000000009d1'), 0,
+          '4: a nudge from a private account a doesn''t follow is left out, as the push is');
 select is((select night_id from got where call = 'a' and kind = 'nudge'),
           '00000000-0000-4000-b000-000000000902'::uuid, '4: the nudge is for night 2');
 select is((select array_agg(actor_username order by actor_username) from got where call = 'a' and kind = 'follower'),
@@ -250,6 +290,16 @@ select is((select array_agg(actor_username) from got where call = 'a' and kind =
 select ok((select bool_and(night_id is null and night_title is null) from got
            where call = 'a' and kind in ('follower', 'follow_request')),
           '4: followers and requests carry no night');
+
+-- night_owner_id: who owns the night, so the app can open comments with the right owner.
+select is((select night_owner_id from got where call = 'a' and kind = 'tag'
+           and night_id = '00000000-0000-4000-b000-000000000902'),
+          '00000000-0000-4000-a000-0000000009b1'::uuid, '4: a tag on b''s night carries b as the night''s owner');
+select is((select night_owner_id from got where call = 'a' and kind = 'like'
+           and night_id = '00000000-0000-4000-b000-000000000901' limit 1),
+          '00000000-0000-4000-a000-0000000009a1'::uuid, '4: a like on a''s own night carries a as the owner');
+select ok((select bool_and(night_owner_id is null) from got where call = 'a' and kind in ('follower', 'follow_request')),
+          '4: followers and requests carry no owner');
 
 -- 5. Order and paging ------------------------------------------------------------------------
 select ok((select bool_and(prev is null or prev >= created_at)

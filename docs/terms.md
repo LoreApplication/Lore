@@ -9,7 +9,7 @@
 By creating an account or using Lore, you agree to these Terms and to the Privacy Policy. If you don't agree, don't use the app.
 
 ## 2. Eligibility & accounts
-- You must be at least 13 to use Lore.
+- You must be at least 18 to use Lore.
 - Signup is invite-only; don't share or misuse invite codes.
 - Give accurate account information. You're responsible for activity on your account and for keeping your login secure.
 
@@ -57,7 +57,7 @@ From the Consultant draft's `[LAWYER]` notes and the audit. They are questions, 
 | # | Question | What the repo shows |
 |---|---|---|
 | T1 | Acceptance flow: is it enforceable? | The signup screen says "By signing up, you agree to the Terms and Privacy Policy. Lore has no tolerance for objectionable content or abusive users.", with both linked (`LoginView.swift`). There's no checkbox. |
-| T2 | Eligibility: minimum age, territory, account rules. | 13+, no age check in the app. The app works in any city; nothing limits it to New York or the US. |
+| T2 | Eligibility: minimum age, territory, account rules. | 18+ (Ben, Dec 13), checked at sign up with Apple's Declared Age Range, or an "I'm 18 or older" tap when it can't answer. The app works in any city; nothing limits it to New York or the US. |
 | T3 | Content license: scope, duration, deletion, sublicensing. | Unchanged from the existing text. |
 | T4 | Moderation: process, response commitment, appeals, objectionable-content rules, copyright (DMCA) notice procedure. | Reports go to `public.reports`, read by hand in the Supabase dashboard (`docs/report-block.md`). "Within 24 hours" is a promise someone has to keep (see the review checklist in `docs/app-store.md`). There are no appeals and no DMCA agent. Comments and profile pages can't be reported in the app today. |
 | T5 | Sharing: link access controls and consent for people shown or tagged. | Nights can't be shared as web links; only the share card image. The app only offers people you follow for tagging, but the server checks blocks only, not follows (`night_tags` insert policy and `night_tags_block_guard`). The tagged person can't remove a tag in the app. |

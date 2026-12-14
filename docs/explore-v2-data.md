@@ -1,0 +1,120 @@
+# Explore v2 data
+
+Four read-only RPCs for the Explore map: popular spots, heat, crowd routes and trends. Each returns **no rows** until enough real people are behind an answer, then starts by itself. There is no flag and no app release. An empty answer means "show the Picks here".
+
+**Status: not applied.** Migration: `supabase/migrations/20261214041133_explore_v2_data.sql`. Tests: `supabase/tests/explore_v2.sql`. Ben applies it by hand. Until then, a call fails as a missing function; treat that as empty, as `Err.isMissingFunction` does for the other RPCs.
+
+Call them as a signed-in user: `POST /rest/v1/rpc/<name>` with the parameters as JSON. Send the coordinate rounded to 2 decimals. It isn't stored. No user, or a coordinate off the map, gets `[]`.
+
+## Windows
+
+`p_window` is one of these, always in New York time. Anything else is an error (`22023`).
+
+| Value | Covers |
+|---|---|
+| `tonight` | 5 PM to 7 AM. Until 7 AM it's still last night, as in the app. From 7 AM it's the coming evening, so it's empty until that evening's nights are 3 hours old. |
+| `weekend` | Friday 6 PM to Monday 6 AM: the one in progress, else the last one. |
+| `month` | The last 30 days. |
+
+## `popular_spots(p_lat, p_lng, p_limit = 12, p_window = null)`
+
+Places within 25 km, most people first. `p_limit` is at most 30. With no `p_window` it covers all time, for the first-run grid. The three-argument call from `ben/popular-spots` still works.
+
+**Starts at:** 3 different people at the same place.
+
+```json
+{"name": "Westlight", "area": "Brooklyn, NY", "category": "Drinks", "latitude": 40.722, "longitude": -73.957}
+```
+
+`area` can be null. The coordinate has 3 decimals, so a `placeKey` built from it doesn't match the key of a logged stop (4 decimals). If the first-run grid needs to match them, look the place up in MapKit by name when it's picked.
+
+## `heat_cells(p_lat, p_lng, p_window, p_radius_km = 10, p_limit = 300)`
+
+Squares of about 500 m, strongest first. The squares are fixed on the map. The radius is at most 25 km and `p_limit` at most 500.
+
+**Starts at:** 3 different people in the same square.
+
+```json
+{"latitude": 40.718, "longitude": -73.957, "strength": 2}
+```
+
+The coordinate is the square's centre. `strength` is 1 (3 or more people), 2 (6 or more) or 3 (12 or more).
+
+## `hot_routes(p_lat, p_lng, p_window, p_radius_km = 10, p_limit = 10)`
+
+2 to 4 stops that different people did back to back in one night. Busiest bucket first. The route starts inside the radius (at most 25 km). `p_limit` is at most 30.
+
+**Starts at:** 3 different people on the same stops in the same order. The first and last stop are dropped unless 5 people went to that place in the window. So 3 people on four stops give the middle two, and 3 people on three stops give nothing. `tonight` always returns `[]`.
+
+```json
+{
+  "stops": [
+    {"name": "Lilia", "area": "Brooklyn, NY", "category": "Dinner", "latitude": 40.718, "longitude": -73.952},
+    {"name": "Union Pool", "area": "Brooklyn, NY", "category": "Drinks", "latitude": 40.715, "longitude": -73.952}
+  ],
+  "people_bucket": "3+"
+}
+```
+
+`stops` is in order. `people_bucket` is `3+`, `10+` or `20+`. A piece of a longer route isn't listed on its own unless it's in a busier bucket.
+
+## `trend_lines(p_lat, p_lng, p_limit = 6)`
+
+What is rising within 25 km, strongest first. `p_limit` is at most 20.
+
+```json
+{"period": "week", "kind": "category", "label": "Club", "direction": "up", "strength": 2}
+```
+
+| Column | Values |
+|---|---|
+| `period` | `week`: the last 7 days against the 7 before. `month`: the last 30 against the 30 before. |
+| `kind` | `category` (Dinner, Drinks, Club, Activity, Coffee) or `area` |
+| `label` | The category, or the area as the app stores it ("Brooklyn, NY") |
+| `direction` | `up`, or `new` when nobody went in the period before |
+| `strength` | For `up`: 1 (up 15%), 2 (up 50%) or 3 (doubled). `new` is always 3. |
+
+**Starts at:** 20 different people and 40 nights around you, in **both** periods compared. A night and its "Rank it too" copies are one night. Then a line needs 5 people behind it. `up` compares shares (people who went to clubs / everyone out), so a busy week doesn't lift every line, and also needs 3 more people than before.
+
+Word them without numbers, as in the mockups: "Clubs are up this week", "Greenpoint is new this month". **Areas are cities or boroughs today**, because `stops.area` holds "Brooklyn, NY". Saving `placemark.subLocality` in the app would give real neighborhoods with no change here. There is no rooftop category and no weekday trend ("Thursday is the new Friday").
+
+## What counts
+
+- **Different people, never logs.** You are never one of them, so 3 means 3 others.
+- **Only public nights on public accounts.** Private accounts don't count, even if you follow them.
+- **Blocks,** either way, take that person out for you.
+- **`users.share_in_trends` off** takes that person out for everyone.
+- Those three are checked on every call, so a change counts at once. A new or edited stop counts after the next hourly refresh.
+- **At least 3 hours old; 24 hours for routes.** Age runs from the latest of: when the night was logged, when any stop was added, and the last stop's time. A stop's own time is the night's date plus `time_minutes`. A stop with no time counts as 8 PM.
+- **Answers hold no ids, names of people, dates or counts.** Coordinates are rounded to 3 decimals (about 100 m).
+
+## No homes
+
+A stop is left out when any of these is true:
+
+- it has no coordinates, or is a private place (`place_kind`)
+- its category is Other, which is what the app gives anything it can't place
+- it has a name like "Home", "Sam's place", "House party" or "123 Main St"
+- someone ended 3 or more nights there, until 10 different people have logged it. Private nights are read for this one check. They can only hide a place, never add to one.
+
+Some real places are lost this way: hotels, music venues and bowling alleys come back from Apple Maps as Other, a bar called "Rosie's Place" reads as a home, and a new favorite can wait until 10 people know it.
+
+What can still get through: a home typed under an ordinary name with a category like Drinks, matched by Apple Maps to a place nearby, that 3 public accounts logged before anyone ended three nights there.
+
+## Tuning
+
+The numbers are rows in `algo_params`. The minimums can be raised there; a lower value is ignored.
+
+| Key | Value |
+|---|---|
+| `popular_min_people`, `heat_min_people`, `route_min_people` | 3 |
+| `heat_min_age_hours` (popular spots, heat and trends) / `route_delay_hours` | 3 / 24 |
+| `route_endpoint_min_people` | 5 |
+| `heat_strength_2_people` / `heat_strength_3_people` | 6 / 12 |
+| `route_bucket_2_people` / `route_bucket_3_people` | 10 / 20 |
+| `trend_min_people` / `trend_min_nights` / `trend_item_min_people` | 20 / 40 / 5 |
+| `trend_min_rise` | 1.15 |
+| `trend_strength_2_rise` / `trend_strength_3_rise` (no floor) | 1.5 / 2 |
+| `explore_refresh_interval_minutes` | 60. After a change, run `select lore_private.schedule_explore_refresh();` |
+
+pg_cron runs `lore_private.refresh_explore()` as the job `explore-v2-refresh`. It rebuilds two tables in `lore_private` that no app role can read.

@@ -89,6 +89,7 @@ failure reproduces: `LORE_CHAOS_SEED`, `LORE_CHAOS_MINUTES`, `LORE_CHAOS_SCENARI
 
 ```sh
 scripts/sim-tests.sh smoke              # makes "Lore Sim iPhone 15", builds, runs the 2 smoke journeys
+WORKERS=2 scripts/sim-tests.sh test "$UDID"   # split over 2 simulator clones (needs a machine with cores to spare)
 ```
 
 Or step by step:
@@ -127,7 +128,7 @@ Never point them at the live project.
 |---|---|---|
 | Every PR into main | Smoke: journeys 1 (new user) and 5 (offline), iPhone 15, light, default text | ~15 |
 | PR labelled `sim-full` | Also the nightly matrix | as nightly |
-| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys on 2 parallel clones; plus 3 chaos seeds (101, 202, 303) x 10 min. At most 3 cells + 1 chaos job at a time, so PR CI keeps a macOS slot | ~300, ~2 h wall clock (cap 655) |
+| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys, one simulator per cell (cells run in parallel on separate runners); plus 3 chaos seeds (101, 202, 303) x 10 min. At most 3 cells + 1 chaos job at a time, so PR CI keeps a macOS slot | ~360, ~2.5 h wall clock (cap 655) |
 
 A device the installed iOS runtime can't run falls back to the nearest current one (SE → 16e,
 15 → 16, 15 Pro Max → 16 Pro Max); the job log says which.

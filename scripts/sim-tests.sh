@@ -9,7 +9,7 @@
 # Environment for `test` (passed to the tests as TEST_RUNNER_*):
 #   LORE_APPEARANCE=light|dark  LORE_TEXT_SIZE=default|ax-xl|ax-xxxl  LORE_CELL=<name>
 #   LORE_SIM_OUT=<dir> (default SimResults)  LORE_CHAOS_SEED  LORE_CHAOS_MINUTES  LORE_CHAOS_SCENARIO
-#   WORKERS=2 (parallel simulator clones)  DERIVED_DATA_PATH=DerivedData  XCTESTRUN=<file> (use built products)
+#   WORKERS=1 (2+ splits the tests over parallel simulator clones)  DERIVED_DATA_PATH=DerivedData  XCTESTRUN=<file> (use built products)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -103,7 +103,7 @@ run_tests() {
   else
     source_args=(-project LoreApp.xcodeproj -scheme LoreSimTests -derivedDataPath "$DERIVED_DATA_PATH")
   fi
-  local workers="${WORKERS:-2}"
+  local workers="${WORKERS:-1}"
   local parallel=(-parallel-testing-enabled NO)
   if [ "$workers" -gt 1 ]; then
     parallel=(-parallel-testing-enabled YES -parallel-testing-worker-count "$workers")

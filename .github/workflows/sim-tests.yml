@@ -8,8 +8,9 @@
 #   Label a PR `sim-full` to also run the whole nightly matrix on it.
 # - Nightly (08:17 UTC = 3:17 AM ET) and workflow_dispatch: the full persona set on
 #   3 devices x 2 appearances x 2 text sizes = 12 cells, plus 3 chaos seeds x 10 minutes.
-#   One build is shared by every cell (test-without-building); each cell also runs its journeys
-#   on 2 parallel simulator clones (-parallel-testing-enabled).
+#   One build is shared by every cell (test-without-building), and the cells run in parallel on
+#   separate runners. scripts/sim-tests.sh can also split a cell over simulator clones
+#   (-parallel-testing-enabled, WORKERS=2), which is too heavy for a 3-core hosted runner.
 #
 # Results go to git (artifact downloads are blocked in some review sandboxes): steps.log for every
 # test, everything (failure screenshot, step log, app errors, hangs) for failing tests, and the
@@ -19,7 +20,7 @@
 # Runner minutes (macOS; free on this public repo, but macOS jobs share a 5-job concurrency limit
 # with PR CI, hence at most 3 persona cells + 1 chaos job at once, and the overnight schedule):
 #   PR smoke:  about 15 min (build ~5, 2 journeys on one simulator ~8, setup ~2).
-#   Nightly:   build ~8 + 12 cells x ~20 + 3 chaos x ~16, about 300 min (~2 h wall clock).
+#   Nightly:   build ~8 + 12 cells x ~25 + 3 chaos x ~16, about 360 min (~2.5 h wall clock).
 #   Hard cap from the timeouts: 40 + 12 x 45 + 3 x 25 = 655 min (plus ~2 min of Linux to publish).
 
 name: Sim tests
@@ -169,7 +170,10 @@ jobs:
       LORE_CELL: ${{ matrix.device.short }}-${{ matrix.appearance }}-${{ matrix.text }}
       LORE_APPEARANCE: ${{ matrix.appearance }}
       LORE_TEXT_SIZE: ${{ matrix.text }}
-      WORKERS: '2'
+      # One simulator per cell: two clones on a 3-core runner made every step several times slower
+      # and XCTest timed out reading the screen. Parallelism comes from the 12-way matrix fan-out;
+      # WORKERS=2 turns on xcodebuild's parallel clones on bigger machines (Ben's Mac).
+      WORKERS: '1'
     steps:
       - uses: actions/checkout@v4
 

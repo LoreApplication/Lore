@@ -32,9 +32,20 @@ extension SimTestCase {
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
         let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
                                                      "PXGGridLayout-Info", "Photo,"))
-        if !photos.firstMatch.waitForExistence(timeout: 20) {
+        if !photos.firstMatch.waitForExistence(timeout: 15) {
             handleSystemAlerts(force: true)
             describeScreen("photo picker")
+            // At large text iOS's "Private Access to Photos" header pushes the grid off screen:
+            // close the header, then scroll the picker.
+            if let close = app.buttons.matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex
+                .first(where: { $0.isHittable && $0.frame.minY > 100 && $0.frame.minY < 400 }) {
+                close.tap()
+                log("closed the picker's Private Access header")
+            }
+            let grid = app.scrollViews["photosView_content_scroll_view"]
+            for _ in 0..<4 where !photos.firstMatch.exists {
+                (grid.exists ? grid : app).swipeUp(velocity: .default)
+            }
             wait(photos.firstMatch, "a photo in the picker", timeout: 20)
         }
         for i in 0..<count {

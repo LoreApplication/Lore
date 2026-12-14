@@ -194,7 +194,12 @@ class SimTestCase: XCTestCase {
         // Every query costs an accessibility snapshot; springboard needn't be asked every loop.
         guard force || Date().timeIntervalSince(lastAlertCheck) > 3 else { return false }
         lastAlertCheck = Date()
-        let alert = springboard.alerts.firstMatch
+        // Most prompts are springboard alerts; since iOS 18 the contacts prompt is its own process.
+        var alert = springboard.alerts.firstMatch
+        if !alert.exists {
+            let contactsPrompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
+            alert = contactsPrompt.alerts.firstMatch
+        }
         guard alert.exists else { return false }
         let labels = alert.buttons.allElementsBoundByIndex.map(\.label)
         let allow = ["Allow While Using App", "Allow", "OK", "Continue", "Allow Full Access", "Share All Contacts"]

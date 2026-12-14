@@ -44,7 +44,7 @@ The coordinate is the square's centre. `strength` is 1 (3 or more people), 2 (6 
 
 2 to 4 stops that different people did back to back in one night. Busiest bucket first. The first stop returned is inside the radius (at most 25 km). A stop that was left out never affects that. `p_limit` is at most 30.
 
-**Starts at:** 3 different people on the same stops in the same order, on at least 2 different dates. The first and last stop are dropped unless 5 people went to that place in the window. So 3 people on four stops give the middle two, and 3 people on three stops give nothing. `tonight` always returns `[]`.
+**Starts at:** 3 different people on the same stops in the same order, on at least 2 different dates and 2 outings (see "Friend groups"). The first and last stop are dropped unless 5 people went to that place in the window. So 3 people on four stops give the middle two, and 3 people on three stops give nothing. `tonight` always returns `[]`.
 
 ```json
 {
@@ -93,12 +93,14 @@ Word them without numbers, as in the mockups: "Clubs are up this week", "Greenpo
 
 Three friends who rank the same night are 3 different people, but one night out isn't a crowd. So there is a second minimum:
 
-- **Routes** need 2 different dates (New York time, and until 7 AM it's still the night before).
-- **Popular spots and heat** need 2 outings. A night and its "Rank it too" copies are one outing.
+- **Routes** need 2 different dates (New York time, and until 7 AM it's still the night before), and 2 outings.
+- **Popular spots and heat** need 2 outings.
+
+A night and its "Rank it too" copies are one outing. They are also one date, even when the night was logged at 1:30 AM and the copies the next day: a copy that keeps its original's date goes by when the original was logged.
 
 **This is a cautious default that Ben hasn't decided on yet.** To turn it off, set `route_min_dates` and `min_outings` to 1 in `algo_params`. No new migration is needed.
 
-It doesn't catch everything. Three friends who each log the same evening as their own night are 3 outings, so they can make a popular spot or heat, though not a route. The same goes for copies whose original night was deleted. Trends need 40 nights, with copies counted once, and have no extra rule.
+It doesn't catch everything. Three friends who each log the same evening as their own night are 3 outings, so they can make a popular spot or heat, though usually not a route. They make a route only if their nights also fall on 2 dates, for example when one of them logs it the next day and leaves the date on that day. The same goes for copies whose original night was deleted. Trends need 40 nights, with copies counted once, and have no extra rule.
 
 ## No homes
 
@@ -120,7 +122,7 @@ The numbers are rows in `algo_params`. The minimums can be raised there; a lower
 | Key | Value |
 |---|---|
 | `popular_min_people`, `heat_min_people`, `route_min_people` | 3 |
-| `route_min_dates` (routes) / `min_outings` (popular spots and heat) | 2 / 2 |
+| `route_min_dates` (routes: dates, and outings) / `min_outings` (popular spots and heat) | 2 / 2 |
 | `heat_min_age_hours` (popular spots, heat and trends) / `route_delay_hours` | 3 / 24 |
 | `route_endpoint_min_people` | 5 |
 | `heat_strength_2_people` / `heat_strength_3_people` (also the buckets `popular_spots` is sorted by) | 6 / 12 |

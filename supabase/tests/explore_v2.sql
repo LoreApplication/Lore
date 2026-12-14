@@ -29,7 +29,7 @@ set local search_path = public, extensions;
 set local lock_timeout = '5s';
 set local client_min_messages = warning;
 
-select plan(109);
+select plan(110);
 
 -- Fixture -------------------------------------------------------------------------------
 create temp table person (who text primary key, id uuid) on commit drop;
@@ -78,7 +78,7 @@ from unnest(array[
 insert into spot (spot_name, lat, lng)
 select x.nm || ' ' || j, 47.00012 + (x.i - 8) * 0.008, -30.00012 + j * 0.006
 from unnest(array['Two', 'Four', 'Tri', 'Half', 'Five', 'Ten', 'Twice', 'Gap', 'Priv', 'Acct',
-                  'Opt', 'Blk', 'Blk2', 'New', 'Day', 'Pals', 'Again', 'Own']) with ordinality as x(nm, i)
+                  'Opt', 'Blk', 'Blk2', 'New', 'Day', 'Pals', 'Again', 'Own', 'Late']) with ordinality as x(nm, i)
 cross join generate_series(1, 4) as j;
 insert into spot (spot_name, lat, lng) values ('My place', 47.00012, -29.95);
 
@@ -163,11 +163,12 @@ begin
     - (((now() at time zone 'America/New_York')::date - 5 + time '01:30') at time zone 'America/New_York'));
 end $$;
 
--- Routes. A route needs two dates, so every set but 'Pals' and 'Own' has them: what hides
--- it is then the rule it is there for.
+-- Routes. A route needs two dates, so every set but 'Pals', 'Own' and 'Late' has them: what
+-- hides it is then the rule it is there for.
 do $$
 declare
-  s text;
+  s      text;
+  v_late uuid;
 begin
   foreach s in array array['Two', 'Four', 'Twice', 'Twice', 'Priv', 'Acct', 'Opt', 'Blk', 'Blk2', 'New', 'Day'] loop
     perform pg_temp.night('a1', array[s || ' 1', s || ' 2', s || ' 3', s || ' 4'], 5);
@@ -194,6 +195,11 @@ begin
   perform pg_temp.pals(array['Again 1', 'Again 2', 'Again 3', 'Again 4'], 5);
   perform pg_temp.pals(array['Again 1', 'Again 2', 'Again 3', 'Again 4'], 12);
   perform pg_temp.night('a' || i, array['Own 1', 'Own 2', 'Own 3', 'Own 4'], 5) from generate_series(1, 3) as i;
+  -- One night out again: logged at 1:30 AM on the way home, and ranked by the other two later.
+  v_late := pg_temp.night('a1', array['Late 1', 'Late 2', 'Late 3', 'Late 4'], 5, now()
+    - (((now() at time zone 'America/New_York')::date - 5 + time '01:30') at time zone 'America/New_York'));
+  perform pg_temp.night('a2', array['Late 1', 'Late 2', 'Late 3', 'Late 4'], 5, p_copy_of => v_late);
+  perform pg_temp.night('a3', array['Late 1', 'Late 2', 'Late 3', 'Late 4'], 5, p_copy_of => v_late);
 end $$;
 
 -- Trends. a1 to a20 go out twice this week and twice the week before: exactly 20 people
@@ -594,7 +600,7 @@ select is(pg_temp.heat('heat flipped', 'Spot three'), null, '3: a night switched
 select ok(pg_temp.heat('heat v', 'Spot pals') is null and pg_temp.heat('heat v', 'Spot pals again') = 1,
           '3: three friends on one night out: no cell; the same three on two: strength 1');
 
--- 4. hot_routes (21) --------------------------------------------------------------------------------------
+-- 4. hot_routes (22) --------------------------------------------------------------------------------------
 select is(pg_temp.routes('routes v', 'Two'), 'none', '4: two people: nothing');
 select is(pg_temp.routes('routes v', 'Four'), 'Four 2>Four 3 3+',
           '4: three people, four stops: shown without the first and last stop');
@@ -627,6 +633,8 @@ select is(pg_temp.routes('routes edge', 'Four'), 'Four 2>Four 3 3+',
           '4: the circle is measured from the first stop shown, so it can''t locate a hidden one');
 select is(pg_temp.routes('routes v', 'Pals') || ' ' || pg_temp.routes('routes v', 'Own'), 'none none',
           '4: three friends on one date: nothing, as copies or each with a night of their own');
+select is(pg_temp.routes('routes v', 'Late'), 'none',
+          '4: a night logged at 1:30 AM and its copies from later on are one date');
 select is(pg_temp.routes('routes v', 'Again'), 'Again 2>Again 3 3+', '4: the same three on two dates: a route');
 select is((select jsonb_agg(e.s -> 'area' order by e.o)
            from got g cross join lateral jsonb_array_elements(g.r -> 'stops') with ordinality as e(s, o)

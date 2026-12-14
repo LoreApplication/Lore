@@ -32,9 +32,9 @@
 --   * Different people are counted, never logs. The caller is never one of them, so
 --     a minimum of 3 means 3 OTHER people.
 --   * One friend group's night isn't a crowd. A route needs its people on
---     route_min_dates (2) different dates. A popular spot or heat cell needs
---     min_outings (2) outings: a night and its "Rank it too" copies are one. A cautious
---     default, Ben's to decide: set both keys to 1 to turn the rule off.
+--     route_min_dates (2) different dates and as many outings. A popular spot or heat
+--     cell needs min_outings (2) outings. A night and its "Rank it too" copies are one
+--     outing. A cautious default, Ben's to decide: set both keys to 1 to turn it off.
 --   * Only public nights on public accounts. Checked again on every call, so a night
 --     or account that goes private, a deleted night, an opt-out and a block all
 --     count at once, not at the next refresh.
@@ -60,8 +60,10 @@
 -- Which timestamp
 --   A stop happened at: its night's date plus stops.time_minutes, New York time
 --   (before 7 AM is the night before, as in the app; no time means 8 PM, the app's
---   default). Windows use this. Someone can log a night long before or after it, so
---   age uses a second one, settled_at: the latest of nights.created_at, every
+--   default). A night logged before 7 AM under that day's date is the night before. A
+--   "Rank it too" copy with its original's date goes by when the original was logged, so
+--   both are on one date. Windows use this. Someone can log a night long before or after
+--   it, so age uses a second one, settled_at: the latest of nights.created_at, every
 --   stops.created_at on the night and every stop's time. A night counts once
 --   settled_at is heat_min_age_hours (3) old; for crowd routes, route_delay_hours (24).
 --   Both cutoffs are whole hours, so it can take up to an hour more.
@@ -138,7 +140,7 @@ insert into public.algo_params (key, value, later_value, note) values
   ('heat_strength_2_people',           6,    6,    'Heat: people for strength 2; also a sort bucket of popular spots. Below 6 is treated as 6'),
   ('heat_strength_3_people',           12,   12,   'Heat: people for strength 3; also a sort bucket of popular spots. Below 12 is treated as 12'),
   ('route_min_people',                 3,    3,    'Crowd routes: different people per route. Below 3 is treated as 3'),
-  ('route_min_dates',                  2,    2,    'Crowd routes: different dates behind a route, New York time. 1 turns this off'),
+  ('route_min_dates',                  2,    2,    'Crowd routes: different dates behind a route, New York time, and as many different outings. 1 turns this off'),
   ('route_endpoint_min_people',        5,    5,    'Crowd routes: people at the first or last stop before it is shown. Below 5 is treated as 5'),
   ('route_delay_hours',                24,   24,   'Crowd routes: a night counts once it is this old. Below 24 is treated as 24'),
   ('route_bucket_2_people',            10,   10,   'Crowd routes: people for the 10+ label. Below 10 is treated as 10'),
@@ -347,8 +349,9 @@ as $$
         <= power(p_radius_km / 111.2, 2)
     and v.refreshed_at > now() - interval '48 hours'
     and v.settled_at <= date_trunc('hour', now(), 'UTC') - p_min_age_hours::double precision * interval '1 hour'
-    and (p_from is null or v.happened_at >= p_from)
-    and (p_to is null or v.happened_at < p_to);
+    -- Not "p_from is null or ...": that could not use the index on happened_at.
+    and v.happened_at >= coalesce(p_from, '-infinity'::timestamptz)
+    and v.happened_at <  coalesce(p_to, 'infinity'::timestamptz);
 $$;
 
 
@@ -379,12 +382,16 @@ begin
            n.visibility = 'public'
              and exists (select 1 from lore_private.explore_people(null) pe where pe.person = n.user_id) as countable,
            -- Logged before 7 AM under that day's date: it is about the night before
-           -- (LoreCore nightOfDate).
-           case when (n.created_at at time zone 'America/New_York')::date = d.day
-                 and extract(hour from n.created_at at time zone 'America/New_York') < 7
+           -- (LoreCore nightOfDate). A "Rank it too" copy keeps its original's date, so it
+           -- goes by when the original was logged. By its own, one night could be two dates.
+           case when l.logged_local::date = d.day and extract(hour from l.logged_local) < 7
                 then d.day - 1 else d.day end as night_day
     from public.nights n
+    left join public.nights src on src.id = n.tagged_from_night_id and src.date = n.date
     cross join lateral (select lore_private.safe_date(n.date::text) as day) d
+    cross join lateral (
+      select coalesce(src.created_at, n.created_at) at time zone 'America/New_York' as logged_local
+    ) l
   ),
   timed as (
     select s.id as stop_id, ni.night_id, ni.person, ni.countable, ni.logged_at,
@@ -702,6 +709,7 @@ begin
   -- come and go as the circle moved, and give that stop away.
   with runs as (
     select r.place_ids, n.user_id as person,
+           coalesce(n.tagged_from_night_id, n.id) as outing,   -- as in explore_near
            -- The date of the night out: until 7 AM it is still the day before.
            ((r.starts_at at time zone 'America/New_York') - interval '7 hours')::date as night_out
     from lore_private.explore_routes r
@@ -721,6 +729,7 @@ begin
     group by ru.place_ids
     having count(distinct ru.person) >= v_min
        and count(distinct ru.night_out) >= v_dates   -- not just one group's night out
+       and count(distinct ru.outing) >= v_dates
   ),
   -- The same window, delay and people as the routes. 75 km past the radius too, so it has
   -- every stop of the routes that start in the circle.
@@ -777,6 +786,7 @@ begin
     group by tr.place_ids
     having count(distinct ru.person) >= v_min
        and count(distinct ru.night_out) >= v_dates
+       and count(distinct ru.outing) >= v_dates
   ),
   drawn as (
     select gr.path, gr.grade,
@@ -802,7 +812,7 @@ begin
 end $$;
 
 comment on function public.hot_routes(double precision, double precision, text, double precision, integer) is
-  'Runs of 2 to 4 stops that at least 3 other people did back to back, on at least 2 different dates, from the next day on. Nothing for tonight. Never exact counts or people. See docs/explore-v2-data.md.';
+  'Runs of 2 to 4 stops that at least 3 other people did back to back, on at least 2 different dates and outings, from the next day on. Nothing for tonight. Never exact counts or people. See docs/explore-v2-data.md.';
 
 
 -- 10. trend_lines -----------------------------------------------------------------

@@ -87,6 +87,16 @@ final class PastNightDotsXLTests: XCTestCase {
                               has: ["Now #2 of 12 in Drinks, from Night 1"], "re-rank sheet")
     }
 
+    /// A past night's date in the feed can carry a year, which makes its line long.
+    func testTheFeedCard() throws {
+        var post = FeedPost(id: "p", who: "maya", initials: "M", when: "10h", title: "Holiday drinks", person: "", score: 8,
+                            stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Bar", highlight: false, repeatCount: 1)],
+                            rankContext: "a great night", comments: 0)
+        post.dateLabel = "Dec 19, 2025"
+        try assertNoPlainDots(FeedPostCard(post: .constant(post)), has: ["Dec 19, 2025, 10h"], "feed card")
+        try assertNoPlainDots(ExampleFeedPostCard(), has: [], "example feed card")
+    }
+
     /// The reveal's header is centered, so each row of its date line is too.
     func testACenteredLineCentersEachRow() throws {
         let line = ChoiceCardView.MetaFlow(gap: 4, centered: true) {

@@ -613,7 +613,8 @@ struct FeedPostCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     FeedByline(who: post.who, person: post.person)
                         .multilineTextAlignment(.leading)
-                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    ChoiceCardView.MetaLine(line: post.dateLine)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.leading)
                 }
             }
@@ -1349,8 +1350,8 @@ struct ExampleFeedPostCard: View {
     private var whoAndDate: some View {
         VStack(alignment: .leading, spacing: 1) {
             FeedByline(who: post.who, person: post.person)
-            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ChoiceCardView.MetaLine(line: post.dateLine)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
     }
 

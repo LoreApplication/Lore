@@ -477,6 +477,45 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(c.title, "Village night")
     }
 
+    /// One bad bar on a great night: its take is its own, and goes into the flow with it.
+    func testAStopCanHaveItsOwnTake() async throws {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 20, at: dante) + photos(5, 23, at: westlight)
+                                                        + photos(8, 21, at: dante)),
+                      places(dante, reggio, westlight))
+        await m.scan()
+        m.setTake(try card(m).stops[0].id, .meh)
+        await m.skip()
+        XCTAssertTrue(try card(m).takes.isEmpty, "a take belongs to its own card")
+        let ids = try card(m).stops.map(\.id)
+        m.setTake(ids[0], .meh)
+        m.setTake("gone", .meh)
+        XCTAssertEqual(try card(m).takes, [ids[0]: .meh])
+        m.change(ids[0], to: reggio)
+        XCTAssertEqual(try card(m).takes, [ids[0]: .meh], "changing the place corrects Lore's guess, not the take")
+        for editFirst in [true, false] {
+            let flow = FlowState(importing: try card(m), username: "", editFirst: editFirst)
+            XCTAssertEqual(flow.stops.map(\.take), [.meh, nil])
+        }
+        m.setTake(ids[0], nil)
+        XCTAssertTrue(try card(m).takes.isEmpty, "back to the same as the night")
+        m.setTake(ids[1], .fine)
+        m.removeStop(ids[1])
+        XCTAssertTrue(try card(m).takes.isEmpty, "it goes with its stop")
+    }
+
+    /// "You can re-rank any night from Nights." comes after a last card, so not when there were none.
+    func testTheLastScreenKnowsWhetherThereWereCards() async {
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), places(dante))
+        await m.scan()
+        await m.skip()
+        XCTAssertEqual(m.phase, .done)
+        XCTAssertTrue(m.showedCard)
+        let none = model(FakeCalendar(.denied), FakePhotos(.allowed), places(dante))
+        await none.scan()
+        XCTAssertEqual(none.phase, .done)
+        XCTAssertFalse(none.showedCard)
+    }
+
     // MARK: The night's name
 
     /// The calendar's name is filled in, ready to change. Photos alone have no name to give.
@@ -553,10 +592,12 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "", editFirst: false).title, "Two bars")
     }
 
-    /// A kept night is saved only with every stop, and the night, ranked.
-    func testEveryStopOfAKeptNightIsRanked() throws {
+    /// "Rank every stop" is the full ranking: it finishes only with every stop, and the night,
+    /// ranked. (One take for the night is the usual way: ImportedNightRankTests.)
+    func testRankEveryStopRanksEveryStopOfAKeptNight() throws {
         let flow = FlowState(importing: importCard(), username: "maya", editFirst: false)
         let session = RankSession(flow: flow, db: AppDatabase())
+        session.rankEveryStop()
         XCTAssertEqual(session.progress.total, 3)
         session.beginSearch(.loved)
         XCTAssertFalse(session.finished)
@@ -585,8 +626,8 @@ final class NightImportModelTests: XCTestCase {
     private func cardView(_ card: ImportCard) -> some View {
         XLLayoutProbe.flowPage(
             ImportCardView(card: card, defaultTitle: "maya's Saturday night", title: .constant(""),
-                           onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onKeep: {}, onEdit: {}, onSkip: {},
-                           onClose: {}))
+                           onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
+                           onEdit: {}, onSkip: {}, onClose: {}))
     }
     private var sources: some View {
         XLLayoutProbe.flowPage(ImportSourcesView(calendar: .denied, photos: .notAsked, onCalendar: {}, onPhotos: {},

@@ -161,6 +161,8 @@ struct ImportCard: Equatable, Identifiable {
     var stops: [MatchedStop]
     /// Starts as the calendar event's name, when there is one. Empty: the night gets the usual name.
     var title: String
+    /// Takes picked for single stops, by stop id. A stop that isn't here copies the night's.
+    private(set) var takes: [String: Bucket] = [:]
     var id: String { date }
 
     init(date: String, stops: [MatchedStop]) {
@@ -176,7 +178,15 @@ struct ImportCard: Equatable, Identifiable {
     mutating func removeStop(_ id: String) {
         let fromCalendar = namedFromCalendar
         stops.removeAll { $0.id == id }
+        takes[id] = nil
         if fromCalendar { title = suggestedNightName(stops) ?? "" }
+    }
+
+    /// Gives one stop its own take, for the one bad bar on a great night. Nil goes back to the
+    /// night's. It stays when the place is changed: that corrects Lore's guess, not the take.
+    mutating func setTake(_ id: String, _ take: Bucket?) {
+        guard stops.contains(where: { $0.id == id }) else { return }
+        takes[id] = take
     }
 
     var photoCount: Int { stops.reduce(0) { $0 + $1.photoCount } }
@@ -219,6 +229,8 @@ final class NightImportModel: ObservableObject {
     @Published private(set) var photoAccess: ImportAccess
     /// Nights kept and ranked since this screen opened.
     @Published private(set) var keptCount = 0
+    /// At least one night has been on a card, so the last screen comes after one.
+    @Published private(set) var showedCard = false
 
     /// Nights not shown yet, newest first. The one on the card is first.
     private var queue: [SuggestedNight] = []
@@ -367,6 +379,7 @@ final class NightImportModel: ObservableObject {
 
     func setTitle(_ title: String) { edit { $0.title = title } }
     func removeStop(_ id: String) { edit { $0.removeStop(id) } }
+    func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func change(_ id: String, to place: ImportPlace) {
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
@@ -401,6 +414,7 @@ final class NightImportModel: ObservableObject {
                 let stops = try await match(night)
                 if !stops.isEmpty {
                     turnedUp += 1
+                    showedCard = true
                     phase = .card(ImportCard(date: night.date, stops: stops))
                     return
                 }
@@ -433,7 +447,8 @@ final class NightImportModel: ObservableObject {
 
 extension FlowState {
     /// A kept suggestion as a night to rank, through the same flow and save as any other night.
-    /// `editFirst` opens New night out filled in; otherwise it starts at ranking.
+    /// `editFirst` opens New night out filled in; otherwise it starts at ranking. Either way the
+    /// ranking asks for one take for the whole night (`RankSession.oneTake`).
     init(importing card: ImportCard, username: String, editFirst: Bool) {
         self.init()
         isImport = true
@@ -444,7 +459,7 @@ extension FlowState {
         stops = card.stops.map { s in
             StopDraft(tmpId: IDGen.next(), name: s.place.name, category: s.place.category,
                       subtype: s.place.subtype, area: s.place.area, timeMinutes: s.timeMinutes(),
-                      latitude: s.place.latitude, longitude: s.place.longitude)
+                      latitude: s.place.latitude, longitude: s.place.longitude, take: card.takes[s.id])
         }
     }
 }

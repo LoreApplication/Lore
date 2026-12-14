@@ -1,8 +1,8 @@
 # Onboarding imports: plan
 
-A new Lore account starts empty, and scores don't show until 10 nights are ranked. Beli gets past this by suggesting places you've probably already been. Lore can do the same for nights: read the calendar and photo library on the phone, suggest likely past nights, and let the person keep or skip each one. A kept night is a normal night, with every stop ranked.
+A new Lore account starts empty, and scores don't show until 10 nights are ranked. Beli gets past this by suggesting places you've probably already been. Lore can do the same for nights: read the calendar and photo library on the phone, suggest likely past nights, and let the person keep or skip each one. A kept night is a normal night, with every stop ranked. It takes one gut take and at most two comparisons.
 
-**Status:** phase 1 is built in the PR that adds this file, with Ben's answers from Dec 13. The app works without any database change. One migration, `20261214060000_batch_past_night_pushes.sql`, keeps a run of past nights from sending a push each. It is written but not applied.
+**Status:** phase 1 and the lighter ranking are built in the PR that adds this file, with Ben's answers from Dec 13. The app works without any database change. One migration, `20261214060000_batch_past_night_pushes.sql`, keeps a run of past nights from sending a push each. It is written but not applied.
 
 ## The flow
 
@@ -15,11 +15,28 @@ A new Lore account starts empty, and scores don't show until 10 nights are ranke
 4. **Review, one night at a time, newest first.** The card shows the date, the stops with times, and why it's suggested ("6 photos", or the calendar event's name). On the card you can:
    - name the night. The name of its calendar event is filled in, and the card says followers will see it. A night from photos alone gets the same default name as a logged night;
    - change a stop to another place nearby, or remove it;
+   - give one stop its own take, for the one bad bar on a great night. Otherwise it says "Same take as the night";
    - **Keep and rank →**, **Edit first** (opens New night out, filled in), or **Skip**.
-5. **Rank.** Keep opens the existing rank step: your take on each stop, comparisons, then the night as a whole, then the reveal. Closing partway saves nothing and the card is still there.
-6. **Next card**, until there are none. If older nights are left, the last screen offers "Look further back". Skipped nights don't come back unless you tap "Show skipped nights again".
+5. **Rank.** One gut take for the night, then up to two comparisons, then the reveal (see "Ranking a past night"). Closing partway saves nothing and the card is still there.
+6. **Next card**, until there are none. If older nights are left, the last screen offers "Look further back". Skipped nights don't come back unless you tap "Show skipped nights again". After the last card it also says "You can re-rank any night from Nights."
 
-Nothing is kept in bulk. Every stop has to be ranked, and only the person can do that.
+Nothing is kept in bulk. Each night needs a take, and only the person can give it.
+
+## Ranking a past night
+
+Ranked like a new night, ten three-stop nights are 40 gut takes plus comparisons. Ben chose a lighter way for past nights. Nights you log yourself are ranked as before.
+
+1. **One gut take for the night:** Loved it, It was fine or Not great.
+2. **Up to two "Which was better?" comparisons**, against other nights with the same take. With only one such night there is one comparison, and with none there are none.
+3. **The stops copy the night's take.** Each lands in the middle of that group in its category, with no questions. A stop given its own take on the card keeps it.
+
+**Rank every stop** is a link on the gut take step. It opens the full ranking: a take and comparisons for each stop, then the night. A take picked on the card is marked "your pick" on its stop.
+
+Two comparisons can't place a night exactly in a long list. It goes in the middle of the places its answers leave open, so beating two nights doesn't make it your best ever. The same goes for copied stops: their group is yours, their place in it is a guess.
+
+**Changing it later** works as for any night: press and hold it on Nights and tap Re-rank, or open Edit night, which has Re-rank for the night and for each stop. Re-ranking has no limit on comparisons. Re-ranking the night doesn't change its stops' takes.
+
+The number 2 is `maxComparisonsPerImportedNight` in `RankingConfig`, next to the general `maxComparisonsPerInsert` (0, no limit). `RankSession.oneTake` runs the flow, and `placeStopInMiddle` in `LoreCore` places the stops.
 
 ## Sources
 
@@ -81,7 +98,7 @@ All of this is in `NightImport.swift` in `LoreCore`. The numbers are in `NightIm
 
 ## Data model
 
-No new tables or columns. Kept nights go through `RankSession` and `AppModel.commit`, the same path as a logged night, so `syncNight` saves each stop together with its rank.
+No new tables or columns. Kept nights go through `RankSession` and `AppModel.commit`, the same path as a logged night, so `syncNight` saves each stop together with its rank, a copied take included. Nothing marks a copied take as copied.
 
 ## Pushes and the feed
 
@@ -101,10 +118,9 @@ Until that file is applied, every past night sends its own push wherever push we
 
 ## Phases
 
-**Phase 1 (this PR).** Both sources, anywhere in the world, the review cards, ranking through the existing flow, the three entry points, the spread feed, the push migration, tests.
+**Phase 1 (this PR).** Both sources, anywhere in the world, the review cards, one take per night with up to two comparisons, the three entry points, the spread feed, the push migration, tests.
 
 **Phase 2**
-- A lighter way to rank a past night, if Ben wants one.
 - Photo thumbnails on the card, and an offer to attach those photos to their stops.
 - A Get started row on Profile that opens imports.
 
@@ -124,6 +140,6 @@ Until that file is applied, every past night sends its own push wherever push we
 1. **Pushes and the feed.** Same as new nights, but a bulk upload must not clog the feed, and pushes are batched.
 2. **Where it shows.** After Find friends in onboarding, in Settings, and on an empty Nights.
 3. **Trips count.** Suggest nights anywhere.
-4. **Ranking effort.** Not decided. A proposal is with Ben; nothing is built.
+4. **Ranking effort.** One gut take per night plus up to two comparisons, with a Rank every stop link.
 5. **Event names** are filled in as the night's name, and can be changed.
 6. **How far back.** Start with 3 months, then 3 more for as long as fewer than 5 nights turn up, to 24 months or 30 nights.

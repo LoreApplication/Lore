@@ -24,22 +24,27 @@ struct RankStepView: View {
                 title: "How did it stack up?",
                 sub: session.stage == "venue"
                     ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
-                    : "Now the night as a whole",
+                    : session.oneTake ? "The night as a whole" : "Now the night as a whole",
                 onClose: onClose
             )
-            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
+            // One take is one step, so there is no progress to show.
+            if !session.oneTake {
+                ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
+            }
 
             if session.mode == "triage" || session.mode == "eveningTriage" {
                 TriageCardView(
                     name: session.mode == "triage" ? session.curName : session.flowTitle,
                     isEvening: session.mode == "eveningTriage",
                     person: session.flowPerson,
-                    hint: session.mode == "eveningTriage" && !session.newStops.isEmpty
-                        ? (session.stopScoresVisible
-                            ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
-                            : "You've ranked the stops — but a night is more than its parts.")
-                        : nil,
-                    seed: session.mode == "eveningTriage" ? session.seedBucket : nil,
+                    hint: triageHint,
+                    // One take suggests nothing. In the full ranking, a take picked on the card is
+                    // marked on its stop.
+                    seed: session.oneTake ? nil
+                        : session.mode == "eveningTriage" ? session.seedBucket : session.curStopTake,
+                    seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
+                    linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
+                    onLink: { session.rankEveryStop() },
                     onPick: { b in session.beginSearch(b) }
                 )
             }
@@ -67,6 +72,17 @@ struct RankStepView: View {
                 flow.phase = "reveal"
             }
         }
+    }
+
+    /// On a suggested past night: ranks its stops one by one instead.
+    static let rankEveryStopAction = "Rank every stop"
+
+    private var triageHint: String? {
+        if session.oneTake { return session.sameTakeNote }
+        guard session.mode == "eveningTriage", !session.newStops.isEmpty else { return nil }
+        return session.stopScoresVisible
+            ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
+            : "You've ranked the stops — but a night is more than its parts."
     }
 
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
@@ -144,6 +160,9 @@ struct TriageCardView: View {
     let seed: Bucket?
     /// Tag shown beside the `seed` bucket ("current" when re-ranking).
     var seedLabel: String = "suggested"
+    /// A text link under the options, when there is one.
+    var linkTitle: String? = nil
+    var onLink: () -> Void = {}
     let onPick: (Bucket) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -212,6 +231,10 @@ struct TriageCardView: View {
 
             if let hint = hint, TriageCardView.hintBelowOptions(at: typeSize) {
                 hintView(hint).padding(.top, Theme.spaceLG)
+            }
+
+            if let linkTitle {
+                TextLinkButton(title: linkTitle, action: onLink).padding(.top, Theme.spaceMD)
             }
         }
         }

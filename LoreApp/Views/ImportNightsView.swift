@@ -107,6 +107,7 @@ struct ImportNightsView: View {
                                title: Binding(get: { card.title }, set: { imports.setTitle($0) }),
                                onChangeStop: { id, place in imports.change(id, to: place) },
                                onRemoveStop: { imports.removeStop($0) },
+                               onTake: { imports.setTake($0, $1) },
                                onKeep: { rank(card, editFirst: false) },
                                onEdit: { rank(card, editFirst: true) },
                                onSkip: { Task { await imports.skip() } },
@@ -129,7 +130,8 @@ struct ImportNightsView: View {
                 message(title: Self.doneTitle(kept: imports.keptCount, hasSkipped: imports.hasSkipped,
                                               hasOlder: imports.hasOlder),
                         detail: Self.doneDetail(kept: imports.keptCount, unsaved: unsavedHere,
-                                                hasSkipped: imports.hasSkipped, hasOlder: imports.hasOlder)) {
+                                                hasSkipped: imports.hasSkipped, hasOlder: imports.hasOlder),
+                        note: imports.showedCard ? Self.rerankNote : nil) {
                     VStack(spacing: Theme.spaceSM) {
                         PrimaryButton(title: "Done", action: close)
                         if imports.hasOlder {
@@ -167,14 +169,17 @@ struct ImportNightsView: View {
         isPresented = false
     }
 
-    private func message<Actions: View>(title: String, detail: String,
+    private func message<Actions: View>(title: String, detail: String, note: String? = nil,
                                         @ViewBuilder actions: () -> Actions) -> some View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: 0) {
                 StepHeader(title: title, onClose: close)
-                Text(detail)
-                    .font(Theme.body).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    Text(detail)
+                    if let note { Text(note) }
+                }
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } actions: {
@@ -183,6 +188,8 @@ struct ImportNightsView: View {
     }
 
     static let olderAction = "Look further back"
+    /// After the last card. A past night's place is rough, and this is where to fix it.
+    static let rerankNote = "You can re-rank any night from Nights."
 
     /// `hasOlder`: Lore stopped with older nights left, so this isn't the end of them.
     static func doneTitle(kept: Int, hasSkipped: Bool = false, hasOlder: Bool = false) -> String {
@@ -359,6 +366,8 @@ struct ImportCardView: View {
     static let keepAction = "Keep and rank →"
     static let editAction = "Edit first"
     static let skipAction = "Skip"
+    static let stopsNote = "These are best guesses. Use the dots to change or remove one. Every stop gets the take you give the night, unless you pick another here."
+    static let sameTake = "Same take as the night"
     static let calendarNameNote = "This is the name in your calendar. Your followers will see it, so change it if you like."
 
     let card: ImportCard
@@ -367,10 +376,13 @@ struct ImportCardView: View {
     @Binding var title: String
     let onChangeStop: (String, ImportPlace) -> Void
     let onRemoveStop: (String) -> Void
+    /// A stop's own take, or nil to copy the night's.
+    let onTake: (String, Bucket?) -> Void
     let onKeep: () -> Void
     let onEdit: () -> Void
     let onSkip: () -> Void
     let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScreenWithActions {
@@ -388,7 +400,7 @@ struct ImportCardView: View {
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text("These are best guesses. Use the dots to change or remove one.")
+                        Text(Self.stopsNote)
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(card.stops) { stopRow($0) }
@@ -442,6 +454,7 @@ struct ImportCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(Self.stopLine(stop)).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                takeMenu(stop)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu {
@@ -467,6 +480,33 @@ struct ImportCardView: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusMD)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+    }
+
+    /// The stop's take, and the menu that changes it.
+    private func takeMenu(_ stop: MatchedStop) -> some View {
+        let take = card.takes[stop.id]
+        let label = take.map { band(for: $0).label } ?? Self.sameTake
+        return Menu {
+            Picker("Your take", selection: Binding(get: { take }, set: { onTake(stop.id, $0) })) {
+                Text(Self.sameTake).tag(Bucket?.none)
+                ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
+                    Text(band(for: b).label).tag(Bucket?.some(b))
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: typeSize.isAccessibilitySize ? Theme.spaceSM : Theme.spaceXS) {
+                if let take { Circle().fill(band(for: take).color).frame(width: 9, height: 9) }
+                Text(label)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.down")
+            }
+            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+            .minTapTarget(alignment: .leading)
+        }
+        .accessibilityLabel("Your take on \(stop.place.name)")
+        .accessibilityValue(label)
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {

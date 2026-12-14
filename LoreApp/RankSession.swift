@@ -19,6 +19,8 @@ struct StopDraft: Identifiable {
     var longitude: Double? = nil
     /// Photos picked for this stop, already shrunk for upload (at most 6).
     var photos: [UIImage] = []
+    /// A suggested past night only: this stop's own take, picked on the card. Nil copies the night's.
+    var take: Bucket? = nil
     var id: String { tmpId }
 }
 
@@ -90,6 +92,12 @@ final class RankSession: ObservableObject {
     @Published var stage: String = "venue" // venue, evening
     @Published var stopIdx: Int = 0
     @Published var mode: String = "triage" // triage, compare, eveningTriage
+    /// A suggested past night: one gut take for the night, at most
+    /// `maxComparisonsPerImportedNight` comparisons, and no questions about its stops. False for
+    /// every other night, and after "Rank every stop".
+    @Published private(set) var oneTake = false
+    /// Stops with a take of their own, picked on the suggestion card. The rest copy the night's.
+    private var stopTakes: [String: Bucket] = [:]
     /// Bumped after every answer so the compare buttons refresh.
     @Published var revision: Int = 0
     private var engine: RankingEngine? = nil
@@ -131,6 +139,7 @@ final class RankSession: ObservableObject {
                                     timeMinutes: s.timeMinutes,
                                     latitude: s.latitude, longitude: s.longitude)
             if s.highlight { work.highlights.insert(id) }
+            if let take = s.take { stopTakes[id] = take }
             newStops.append((id, s.category))
             stopIds.append(id)
         }
@@ -138,7 +147,8 @@ final class RankSession: ObservableObject {
                                            loggedAt: Date())
         // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
         // go straight to the night, instead of a blank "Stop 1 of 0" card.
-        if newStops.isEmpty {
+        oneTake = flow.isImport
+        if newStops.isEmpty || oneTake {
             stage = "evening"
             mode = "eveningTriage"
         }
@@ -217,6 +227,37 @@ final class RankSession: ObservableObject {
         return (done, total)
     }
 
+    var canRankEveryStop: Bool { oneTake && mode == "eveningTriage" && !newStops.isEmpty }
+
+    /// "Rank every stop": leaves the one take for the full ranking, stop by stop, then the night.
+    /// Only before a take is given (or after undoing it), so there is nothing to put back.
+    func rankEveryStop() {
+        guard canRankEveryStop else { return }
+        oneTake = false
+        stopIdx = 0
+        stage = "venue"
+        mode = "triage"
+    }
+
+    /// The take picked on the card for the stop being ranked, if any.
+    var curStopTake: Bucket? { stage == "venue" ? stopTakes[curId] : nil }
+
+    /// What the night's take does to its stops: "Its stops get the same take, except Dante (Not great)."
+    var sameTakeNote: String? {
+        guard oneTake, !newStops.isEmpty else { return nil }
+        let one = newStops.count == 1
+        let own = newStops.compactMap { stop -> String? in
+            guard let take = stopTakes[stop.id], let name = work.items[stop.id]?.name else { return nil }
+            return "\(name) (\(band(for: take).label))"
+        }
+        guard let last = own.last else { return one ? "Its stop gets the same take." : "Its stops get the same take." }
+        let names = own.count == 1 ? last : "\(own.dropLast().joined(separator: ", ")) and \(last)"
+        if own.count == newStops.count {
+            return one ? "Its stop keeps its own take: \(names)." : "Its stops keep their own takes: \(names)."
+        }
+        return "Its stops get the same take, except \(names)."
+    }
+
     private func listFor() -> [String] {
         if stage == "venue" { return curCategory.flatMap { work.catRanks[$0] } ?? [] }
         return work.eveningRank
@@ -256,7 +297,7 @@ final class RankSession: ObservableObject {
         let current = rankedItems()
         bucketBeforeSearch = bucketOf(curId)
         setBucket(curId, bucket)
-        var e = RankingEngine(items: current, config: engineConfig)
+        var e = RankingEngine(items: current, config: oneTake ? engineConfig.forImportedNight : engineConfig)
         let step = e.beginInsert(id: curId, bucket: bucket)
         engine = e
         handle(step)
@@ -345,8 +386,17 @@ final class RankSession: ObservableObject {
                 mode = "eveningTriage"
             }
         } else {
+            if oneTake { placeStops() }
             finish()
         }
+    }
+
+    /// One take: each stop copies the night's, or keeps its own, in the middle of its group. Done
+    /// last, so undoing a comparison has no stops to take back.
+    private func placeStops() {
+        guard let take = work.eveningBucket[eveningId] else { return }
+        for stop in newStops { placeStopInMiddle(stop.id, bucket: stopTakes[stop.id] ?? take, in: &work) }
+        agg = aggregateFor(eveningId, work)
     }
 
     @Published var finished = false

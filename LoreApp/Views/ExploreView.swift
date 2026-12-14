@@ -182,7 +182,11 @@ struct ExploreView: View {
                     // Room at the bottom for the + that rises out of the tab bar.
                     .padding(.bottom, 26)
                     .background(GeometryReader { g in
-                        Color.clear.preference(key: ExplorePeekHeightKey.self, value: g.size.height + 19)
+                        // Measured directly (not through a preference), so the sheet always fits
+                        // the card or the peek, raised + included.
+                        Color.clear
+                            .onAppear { peekHeight = g.size.height + 19 }
+                            .onChange(of: g.size.height) { _, h in peekHeight = h + 19 }
                     })
                     if selected == nil && detent != .peek {
                         list.padding(.bottom, 24)
@@ -196,7 +200,6 @@ struct ExploreView: View {
         .background(Theme.background.opacity(0.97))
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 16, y: -2)
-        .onPreferenceChange(ExplorePeekHeightKey.self) { peekHeight = $0 }
         .gesture(DragGesture(minimumDistance: 8)
             .updating($drag) { v, state, _ in state = v.translation.height }
             .onEnded { v in settle(predicted: v.predictedEndTranslation.height, total: total) })
@@ -542,11 +545,6 @@ struct ExploreView: View {
                                    latitudeDelta: fit.latitudeDelta * 1.35, longitudeDelta: fit.longitudeDelta)
         fly(to: region, animated: animated)
     }
-}
-
-private struct ExplorePeekHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 190
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 struct ExploreShareItem: Identifiable {

@@ -85,6 +85,8 @@ private struct TimelineStopCard: View {
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
     var onRerank: (() -> Void)? = nil
+    /// 1 at the default text size (the rail is as wide as its node).
+    @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {

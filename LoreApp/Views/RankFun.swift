@@ -767,19 +767,23 @@ struct RankClimbView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                        headline(p)
-                            .font(Theme.display)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // The confetti bursts in the space after the headline, never over text.
+                        HStack(spacing: 0) {
+                            headline(p)
+                                .font(Theme.display)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .overlay(alignment: .trailing) {
+                            // None at accessibility sizes, where the headline wraps into that space.
+                            if p.isNewNumberOne && !reduceMotion && !typeSize.isAccessibilitySize {
+                                RankInkConfetti(progress: confetti)
+                                    .frame(width: 170, height: 110)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         Text(RankFunCopy.landsSub(name: climb.name, p))
                             .font(Theme.body).foregroundColor(Theme.textSecondary)
-                    }
-                    .overlay(alignment: .topLeading) {
-                        if p.isNewNumberOne && !reduceMotion {
-                            RankInkConfetti(progress: confetti)
-                                .frame(height: 140)
-                                .offset(y: -40)
-                                .allowsHitTesting(false)
-                        }
                     }
                     VStack(spacing: 2) {
                         ForEach(climb.rows) { row in rowView(row, p) }
@@ -889,7 +893,7 @@ struct RankClimbView: View {
 }
 
 /// About 250 ms of ink-line confetti for a new #1: short strokes, squiggles and sparkles that
-/// fly out from the headline and stay put. Only a new #1 gets it; Reduce Motion gets none.
+/// burst out from just after the headline and stay put, never over text. Only a new #1 gets it; Reduce Motion gets none.
 struct RankInkConfetti: View, Animatable {
     var progress: Double
     var animatableData: Double {
@@ -900,16 +904,17 @@ struct RankInkConfetti: View, Animatable {
     var body: some View {
         Canvas { ctx, size in
             let t = CGFloat(min(max(progress, 0), 1))
-            let origin = CGPoint(x: size.width * 0.32, y: size.height * 0.5)
+            // Bursts from the left edge of its frame (just after the headline) out to the right.
+            let origin = CGPoint(x: size.width * 0.08, y: size.height * 0.55)
             var state: UInt64 = 0x9E3779B97F4A7C15
             func next() -> CGFloat {
                 state = state &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat((state >> 33) % 10_000) / 10_000
             }
-            for k in 0..<34 {
-                let angle = next() * .pi * 2
-                let dist = (36 + next() * size.width * 0.42) * t
-                let p = CGPoint(x: origin.x + cos(angle) * dist * 1.3, y: origin.y + sin(angle) * dist * 0.55)
+            for k in 0..<26 {
+                let angle = (next() - 0.5) * .pi * 1.1
+                let dist = (14 + next() * size.width * 0.78) * t
+                let p = CGPoint(x: origin.x + cos(angle) * dist, y: origin.y + sin(angle) * dist * 0.75)
                 guard p.x > 0, p.x < size.width, p.y > 0, p.y < size.height else { continue }
                 let color = k % 3 == 0 ? Theme.accent : Theme.text
                 var path = Path()

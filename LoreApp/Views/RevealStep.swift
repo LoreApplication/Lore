@@ -642,10 +642,22 @@ struct RevealStepView: View {
     /// Ink-line confetti for about 250 ms; under Reduce Motion the headline alone, no confetti.
     private var firstLogRow: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            Text(RankFunCopy.firstLogTitle)
-                .font(.system(size: rankSize * 0.75, weight: .semibold, design: .serif))
-                .foregroundColor(Theme.accent)
-                .fixedSize(horizontal: false, vertical: true)
+            // The confetti bursts in the space after the headline, never over text.
+            HStack(spacing: 0) {
+                Text(RankFunCopy.firstLogTitle)
+                    .font(.system(size: rankSize * 0.6, weight: .semibold, design: .serif))
+                    .foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .overlay(alignment: .trailing) {
+                // None at accessibility sizes, where the headline wraps into that space.
+                if !still && !typeSize.isAccessibilitySize {
+                    RankInkConfetti(progress: confetti)
+                        .frame(width: 110, height: 100)
+                        .allowsHitTesting(false)
+                }
+            }
             if let bucket = result.bucket {
                 Text(RankFunCopy.nightBand(bucket)).font(Theme.body).fontWeight(.semibold)
                     .foregroundColor(band(for: bucket).color)
@@ -654,14 +666,6 @@ struct RevealStepView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, Theme.spaceSM)
-        .background(alignment: .topLeading) {
-            if !still {
-                RankInkConfetti(progress: confetti)
-                    .frame(height: 150)
-                    .offset(y: -50)
-                    .allowsHitTesting(false)
-            }
-        }
         .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
         .opacity(popped || still ? 1 : 0)
         .accessibilityElement(children: .combine)

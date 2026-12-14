@@ -155,13 +155,8 @@ struct WeeklyRecapCard: View {
                     Text(recapPeopleLine(recap.people)).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 }
             }
-            HStack {
-                Text("Lore").font(Theme.title).foregroundColor(Theme.text)
-                Spacer()
-                if let streak, streak >= 2 {
-                    Text("\(streak)-week streak").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-            }
+            // No streak here (#241): it shows on the reveal and the profile only.
+            Text("Lore").font(Theme.title).foregroundColor(Theme.text)
         }
         // Every line at its full height: squeezed for height (the sheet, large text), SwiftUI cut
         // the headline to "3 nights out, 7…" instead of wrapping it. The sheet scrolls instead.

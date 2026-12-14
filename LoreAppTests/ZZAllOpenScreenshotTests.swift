@@ -87,6 +87,10 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         // #246: 18+ at sign up. Apple's own age range sheet is system UI and can't be drawn here.
         try ageGateShots()
 
+        // #241 (Ben's Dec 14 picks): the profile's stats with streaks and "Top 5% in NYC", the
+        // friend leaderboard, the weekly recap with no streak, and Year in review's new tile.
+        try guardrailShots()
+
         // #184: Nights, Settings and the reveal.
         try snap("nights", settle: 1.0) { self.nights() }
         try snap("settings", settle: 1.0) { self.settings() }
@@ -297,6 +301,106 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             LoginView(auth: signUp()).overlay { AgeGateDialogView(dialog: .confirm, onChoose: { _ in }) }
         }
         try snap("age-under-18", settle: 1.0) { LoginView(auth: signUp(notice: AgeGate.under18Message)) }
+    }
+
+    // MARK: #241
+
+    private func guardrailShots() throws {
+        // Main's profile stats as #241 draws them (this branch's ProfileView is #191's): six tiles
+        // with the two streak tiles, the city rank row (fake bucket: Top 5%), and the
+        // leaderboard entry.
+        try snap("guardrail-profile-rank", settle: 0.8) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatRow {
+                        StatCard(icon: "heart", label: "Nights logged", value: "24")
+                        StatCard(icon: "mappin", label: "Spots ranked", value: "61")
+                    }
+                    StatRow {
+                        StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night", value: "7.8", accent: true)
+                        StatCard(icon: "trophy", label: "Top night", value: "9.4", sub: "Rooftop and ramen")
+                    }
+                    StatRow {
+                        StatCard(icon: "flame", label: "Weeks in a row", value: "5")
+                        StatCard(icon: "flame", label: "Longest weekly streak", value: "8")
+                    }
+                    CityRankRow(bucket: .top5)
+                    HStack(spacing: Theme.spaceSM) {
+                        Image(systemName: "trophy").foregroundColor(Theme.accent)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Friend leaderboard")
+                                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            Text("See who's logged the most nights")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    }
+                    .padding(Theme.spaceMD)
+                    .background(Theme.surface)
+                    .cornerRadius(Theme.radiusMD)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                    .padding(.top, 4)
+                }
+                .padding(.horizontal, 16).padding(.top, 60)
+            }
+            .background(Theme.background)
+        }
+
+        try snap("guardrail-leaderboard", settle: 1.0) {
+            FriendLeaderboardView(isPresented: .constant(true), scoresVisible: true, nightsToUnlock: 0,
+                                  board: self.previewBoard())
+        }
+
+        let recap = WeeklyRecap(weekStart: "2026-11-30", weekEnd: "2026-12-06", nights: 3, stops: 7,
+                                best: RecapBest(title: "Rooftop and ramen", position: 1, total: 12),
+                                newSpots: ["Dante", "Lucien"], people: ["Sam", "Maya", "Jordan", "Mo"])
+        try snap("guardrail-weekly-recap", settle: 0.8) {
+            WeeklyRecapView(recap: recap, streak: 3, isPresented: .constant(true))
+        }
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "America/New_York")!
+        let review = YearReview(year: 2026, nights: self.yearNights(cal), now: Date(), calendar: cal)
+        try snap("guardrail-year-in-review", settle: 0.8) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    YearReviewContent(review: review, calendar: cal, showScores: true)
+                }
+                .padding(18).padding(.top, 40)
+            }
+            .background(Theme.background)
+        }
+    }
+
+    private func previewBoard() -> LeaderboardModel {
+        let people = [LeaderboardPerson(id: "me", username: "riley", displayName: "Riley", isMe: true),
+                      LeaderboardPerson(id: "f1", username: "sam", displayName: "Sam"),
+                      LeaderboardPerson(id: "f2", username: "maya_f", displayName: "Maya"),
+                      LeaderboardPerson(id: "f3", username: "jordan")]
+        let tallies = ["me": LeaderboardTally(nights: 24, scoredNights: 20, scoreSum: 156),
+                       "f1": LeaderboardTally(nights: 41, scoredNights: 38, scoreSum: 270),
+                       "f2": LeaderboardTally(nights: 17, scoredNights: 15, scoreSum: 108),
+                       "f3": LeaderboardTally(nights: 6, scoredNights: 6, scoreSum: 40)]
+        let board = LeaderboardModel()
+        board.fillForPreview(people: people, tallies: tallies)
+        return board
+    }
+
+    /// 24 nights across 2026, two or three a month, for Year in review.
+    private func yearNights(_ cal: Calendar) -> [StatNight] {
+        (0..<24).map { i in
+            let month = i % 12 + 1
+            let day = i < 12 ? 6 : 20
+            let date = String(format: "2026-%02d-%02d", month, day)
+            let stop = StatStop(name: i % 2 == 0 ? "Dante" : "Lucien", category: .dinner, subtype: nil,
+                                area: "West Village", highlight: i % 3 == 0, score: nil)
+            return StatNight(id: "y\(i)", nightId: "y\(i)", title: "Night \(i + 1)", person: "",
+                             date: date, day: cal.date(from: DateComponents(year: 2026, month: month, day: day)),
+                             score: 6 + Double(i % 4), stops: [stop])
+        }
     }
 
     private func rankFunShots() throws {

@@ -162,7 +162,12 @@ final class ShareCardNightModeTests: XCTestCase {
             StopDraft(tmpId: "t2", name: "Los Tacos No. 1", category: .dinner, timeMinutes: 19 * 60)
         ]
         let s = RankSession(flow: flow, db: emptyDatabase())
-        s.beginSearch(.loved)   // the night (stops aren't ranked)
+        // A gut take per stop (#213, rank-fun R3); an empty library asks nothing else.
+        var taps = 0
+        while !s.finished && taps < 10 {
+            s.beginSearch(.loved)
+            taps += 1
+        }
         let result = try XCTUnwrap(s.result)
         XCTAssertFalse(result.showNightScore, "a first night has scores locked")
 

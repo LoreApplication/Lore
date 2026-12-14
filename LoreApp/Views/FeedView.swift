@@ -52,8 +52,16 @@ struct FeedView: View {
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool) {
+    /// "Is this the Theo from your other 2 nights?" after someone joined from your link
+    /// (`AppModel.joinedOffers`), and what to do with the answer.
+    var joinedOffers: [JoinedLinkOffer] = []
+    var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
+
+    init(showScores: Bool, joinedOffers: [JoinedLinkOffer] = [],
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
+        self.joinedOffers = joinedOffers
+        self.onAnswerJoined = onAnswerJoined
     }
 
     /// Shown instead of a feed when there is no stored session.
@@ -76,6 +84,8 @@ struct FeedView: View {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
+            // Only you see this, about your own nights, and only you decide.
+            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
             if showsFirstRun {
                 firstRun
             } else {

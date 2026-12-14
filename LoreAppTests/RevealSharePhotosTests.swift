@@ -37,10 +37,15 @@ final class RevealSharePhotosTests: XCTestCase {
         return (flow, bar, tacos, night)
     }
 
-    /// Ranks the night (stops aren't ranked) into an empty bucket, so no comparison is asked.
+    /// Logs the night into an empty library: a gut take per stop (#213, rank-fun R3) and no
+    /// comparison, since there is nothing to compare against.
     private func finishedResult(_ flow: FlowState) throws -> (RankSession, RevealResult) {
         let s = RankSession(flow: flow, db: emptyDatabase())
-        s.beginSearch(.loved)   // the night
+        var taps = 0
+        while !s.finished && taps < 10 {
+            s.beginSearch(.loved)
+            taps += 1
+        }
         XCTAssertTrue(s.finished)
         return (s, try XCTUnwrap(s.result))
     }

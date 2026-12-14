@@ -465,6 +465,113 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Name-only people: one Theo, linked once
+
+    /// "Link Theo on 3 other nights?": every one of those nights' "Theo" becomes the account
+    /// (tagged, the name out of the "with" text) or the contact (a waiting invite row with the
+    /// number's hash, no text sent). The local nights change at once; the server writes follow.
+    /// Returns what Undo needs.
+    @discardableResult
+    func linkNameOnly(_ plan: NameOnlyLinkPlan, to target: NameOnlyTarget, phoneHash: String? = nil,
+                      answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                      writer: NameOnlyLinkWriter = .live) -> NameOnlyLinkUndo {
+        let changes = nameOnlyLinkChanges(plan, to: target, evenings: db.evenings, nightTags: db.nightTags)
+        let undo = NameOnlyLinkUndo(changes: changes)
+        undo.phoneHash = phoneHash
+        guard !changes.isEmpty else { return undo }
+        var next = db
+        for c in changes {
+            next.evenings[c.nightId]?.person = c.newPerson
+            if let f = c.tag { next.nightTags[c.nightId, default: []].append(NightTag(friend: f, stopId: nil)) }
+        }
+        db = next
+        localEditCount += 1
+        undo.writes = Task { @MainActor in
+            var out: [String] = []
+            for c in changes {
+                if c.newPerson != c.oldPerson, let w = await writer.person(c.nightId, c.newPerson) { out.append(w) }
+                if let f = c.tag, let w = await writer.tag(c.nightId, f.id) { out.append(w) }
+                if case .account = target { await writer.clearInvites(c.nightId, c.name) }
+                // The row carries the night's own spelling, so the claim tidies that name.
+                if case .contact = target, let token = await writer.invite(c.nightId, c.name, phoneHash) {
+                    undo.tokens.append(token)
+                    if let phoneHash { answers.recordInvite(nightId: c.nightId, phoneHash: phoneHash) }
+                }
+            }
+            self.report(out)
+        }
+        return undo
+    }
+
+    /// Undo after "Link": each night's "with" text goes back, and the tags and invite rows the
+    /// link made are taken back (after its writes have finished).
+    @discardableResult
+    func undoLinkNameOnly(_ undo: NameOnlyLinkUndo, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                          writer: NameOnlyLinkWriter = .live) -> Task<Void, Never>? {
+        guard !undo.changes.isEmpty else { return nil }
+        var next = db
+        for c in undo.changes {
+            next.evenings[c.nightId]?.person = c.oldPerson
+            if let f = c.tag { next.nightTags[c.nightId]?.removeAll { $0.friend.id == f.id && $0.stopId == nil } }
+        }
+        db = next
+        localEditCount += 1
+        return Task { @MainActor in
+            await undo.writes?.value
+            var out: [String] = []
+            for c in undo.changes where c.newPerson != c.oldPerson || c.tag != nil {
+                if let w = await writer.person(c.nightId, c.oldPerson) { out.append(w) }
+                if let f = c.tag { await writer.untag(c.nightId, f.id) }
+            }
+            for token in undo.tokens { await writer.uninvite(token) }
+            if let hash = undo.phoneHash, !undo.tokens.isEmpty {
+                for c in undo.changes { answers.forgetInvite(nightId: c.nightId, phoneHash: hash) }
+            }
+            self.report(out)
+        }
+    }
+
+    /// "Is this the Theo from your other 2 nights?": asked only of you, about your own nights.
+    @Published private(set) var joinedOffers: [JoinedLinkOffer] = []
+
+    /// Reads who joined from your links (your own claimed invite rows), tidies the night each
+    /// claimed (the name you gave them comes out of its "with" text, since the claim tagged them
+    /// there), and works out what to ask. Only once your nights are in.
+    @MainActor
+    func refreshJoinedOffers(claims: [ClaimedNightInvite]? = nil, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                             writer: NameOnlyLinkWriter = .live) async {
+        guard serverLibraryApplied || claims != nil else { return }
+        let found: [ClaimedNightInvite]
+        if let claims { found = claims } else { found = await SupabaseAPI.shared.fetchClaimedNightInvites() }
+        var next = db
+        var tidied: [(String, String)] = []
+        for c in found {
+            guard let e = next.evenings[c.nightId] else { continue }
+            let tagged = (next.nightTags[c.nightId] ?? []).map(\.friend)
+            guard tagged.contains(where: { $0.id == c.claimedBy }),
+                  let person = personAfterClaim(person: e.person, tagged: tagged, displayName: c.displayName) else { continue }
+            next.evenings[c.nightId]?.person = person
+            tidied.append((c.nightId, person))
+        }
+        if !tidied.isEmpty {
+            db = next
+            localEditCount += 1
+            var out: [String] = []
+            for (night, person) in tidied { if let w = await writer.person(night, person) { out.append(w) } }
+            report(out)
+        }
+        joinedOffers = joinedLinkOffers(claims: found, evenings: Array(db.evenings.values), nightTags: db.nightTags,
+                                        answered: answers.answered)
+    }
+
+    /// Link or Someone else. Either way it's never asked again.
+    func answerJoinedOffer(_ offer: JoinedLinkOffer, link: Bool, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                           writer: NameOnlyLinkWriter = .live) {
+        answers.answer(offer.id)
+        joinedOffers.removeAll { $0.id == offer.id }
+        if link { linkNameOnly(offer.plan, to: .account(offer.friend), writer: writer) }
+    }
+
     /// Saves a newly logged night. The local database changes right away; the server writes go
     /// through `rankWrites`, behind any re-rank or Edit Night write made before, and ahead of any
     /// made after (an Edit Night save of this night then finds it on the server). The night, its
@@ -806,7 +913,9 @@ struct RootView: View {
                         // Rebuilt when onboarding closes, so follows made there reach the feed.
                         case .feed:
                             ScrollView {
-                                FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
+                                FeedView(showScores: model.nightScoresVisible, joinedOffers: model.joinedOffers,
+                                         onAnswerJoined: { model.answerJoinedOffer($0, link: $1) })
+                                    .id("\(showOnboarding)-\(feedReload)")
                             }
                         // Profile is its own scroll view: its tab bar (Nights, Spots, Map, Stats)
                         // pins under the header as it scrolls.
@@ -978,6 +1087,9 @@ struct RootView: View {
         // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
         .onChange(of: model.serverLibraryApplied) { _, applied in
             if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
+            // Someone joined from one of your night links: is it the name-only person on your
+            // other nights? (Asked of you only.)
+            if applied { Task { await model.refreshJoinedOffers() } }
         }
         // A friend's profile shows their nights the way the feed does: numbers once your own
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
@@ -992,6 +1104,7 @@ struct RootView: View {
             case .active:
                 model.retryLoadIfNeeded()
                 if LaunchFlags.exploreTab { Task { await activity.refresh() } }
+                Task { await model.refreshJoinedOffers() }
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
                 scheduleAlwaysAsk()

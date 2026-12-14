@@ -1,0 +1,19 @@
+    1.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   86.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   91.2s tap Sign up instead
+  212.4s tap field you@email.com
+  237.1s type "casey@fake.lore"
+  240.4s tap field From a friend
+  242.0s type "LOREFAKE"
+  243.4s tap field yourname
+  244.9s type "casey"
+  641.4s FAIL: "Password" SecureTextField never became tappable
+  643.3s screenshot failure
+  643.3s FAILED
+  643.3s hangs: 2026-12-13T23:53:02.533Z main thread blocked 125.9 s
+2026-12-13T23:56:00.634Z main thread blocked 109.7 s
+2026-12-14T00:00:00.958Z main thread blocked 18.9 s
+2026-12-14T00:00:26.657Z main thread blocked 7.5 s
+2026-12-14T00:00:38.021Z main thread blocked 16.5 s
+2026-12-14T00:00:58.696Z main thread blocked 8.8 s
+

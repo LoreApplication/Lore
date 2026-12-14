@@ -1,0 +1,24 @@
+    2.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=smoke-iphone15-light-default
+   40.7s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   42.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   49.5s screenshot 01-feed
+  170.5s tap Like on the top night
+  197.7s scrolled the feed
+  198.1s screenshot 02-feed-scrolled
+  200.1s tap tab profile
+  201.2s screenshot 03-profile
+  309.6s tap Nights logged
+  464.2s FAIL: Timed out after 20 s waiting for the #1 night in the list
+  465.8s screenshot failure
+  465.9s FAILED
+  465.9s hangs: 2026-12-14T00:01:51.765Z main thread blocked 5.5 s
+2026-12-14T00:02:31.874Z main thread blocked 66.9 s
+2026-12-14T00:04:24.705Z main thread blocked 5.9 s
+2026-12-14T00:04:38.323Z main thread blocked 74.7 s
+2026-12-14T00:05:55.643Z main thread blocked 49.1 s
+2026-12-14T00:06:47.239Z main thread blocked 9.6 s
+2026-12-14T00:07:43.012Z main thread blocked 9.4 s
+2026-12-14T00:07:53.492Z main thread blocked 9.2 s
+2026-12-14T00:08:03.829Z main thread blocked 9.8 s
+2026-12-14T00:08:14.807Z main thread blocked 10.1 s
+

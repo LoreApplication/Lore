@@ -389,7 +389,7 @@ protocol EditNightServer {
 
 extension SupabaseAPI: EditNightServer {}
 
-/// Delete night and Leave this night (supabase/migrations/20261213210000_leave_delete_night.sql).
+/// Delete night and Leave this night (supabase/migrations/20261214130000_leave_delete_night.sql).
 /// `SupabaseAPI` in the app; tests swap in a fake.
 protocol NightExitServer {
     /// Deletes the signed-in user's own night and everything on it. Its files are removed by
@@ -397,8 +397,8 @@ protocol NightExitServer {
     func deleteNight(id: String) async throws
     /// Removes the files of nights already deleted. Never throws: what is left is tried again.
     func removeDeletedNightFiles() async
-    /// Takes the signed-in user off someone else's night: their tags go, and their own copy of it
-    /// stays but is no longer linked.
+    /// Takes the signed-in user off someone else's night: their tags go, and their own night there
+    /// stays but is no longer linked, and isn't linked again by itself.
     func leaveNight(id: String) async throws
 }
 

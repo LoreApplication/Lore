@@ -89,6 +89,18 @@ public func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: Ranki
     return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
 }
 
+/// Ranks a stop without asking anything: it goes in the middle of `bucket` in its category. For a
+/// suggested past night, whose stops copy the night's take. Every other stop keeps its order.
+public func placeStopInMiddle(_ stopId: String, bucket: Bucket, in db: inout AppDatabase) {
+    guard let category = db.items[stopId]?.category else { return }
+    let list = (db.catRanks[category] ?? []).filter { $0 != stopId }
+    var ranked = list.compactMap { id in db.items[id]?.bucket.map { RankedItem(id: id, bucket: $0) } }
+    let (start, end) = RankingEngine.bucketRange(ranked, bucket)
+    ranked.insert(RankedItem(id: stopId, bucket: bucket), at: RankingEngine.middleSlot(start, end))
+    db.catRanks[category] = RankingEngine.mergeRanked(into: list, ranked: ranked.map(\.id), newId: stopId)
+    db.items[stopId]?.bucket = bucket
+}
+
 // MARK: - Reveal: rank and climb
 
 /// The night the new one moved past, shown under the reveal as "Was #N".

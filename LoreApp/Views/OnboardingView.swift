@@ -13,6 +13,9 @@ struct OnboardingView: View {
     /// Runs before the screen closes when the person picks "Log last night →".
     /// The presenter opens the add flow (prefilled to yesterday) once this cover is gone.
     var onLogLastNight: () -> Void = {}
+    /// Runs when Find friends closes, to go on to the past-nights step (`ImportNightsView`). The
+    /// presenter opens it once this cover is gone.
+    var onAddPastNights: () -> Void = {}
     @State private var showFindFriends = false
 
     static let headline = "Your nights out, ranked"
@@ -59,17 +62,9 @@ struct OnboardingView: View {
                     onLogLastNight()
                     isPresented = false
                 }
-                Button(action: {
+                link(Self.friendsAction) {
                     Onboarding.markDone()
                     showFindFriends = true
-                }) {
-                    Text(Self.friendsAction)
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.accent)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
                 }
             }
             // ScreenWithActions puts 12pt above the bar; 4 more keeps the 16pt gap onboarding had.
@@ -78,9 +73,12 @@ struct OnboardingView: View {
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)
         .background(Theme.background.ignoresSafeArea())
-        // Onboarding is already done by now; closing Find friends lands on the feed,
-        // which RootView rebuilds so follows made here show up.
-        .sheet(isPresented: $showFindFriends, onDismiss: { isPresented = false }) {
+        // Onboarding is already done by now; closing Find friends goes on to past nights, over the
+        // feed, which RootView rebuilds so follows made here show up.
+        .sheet(isPresented: $showFindFriends, onDismiss: {
+            onAddPastNights()
+            isPresented = false
+        }) {
             if LaunchFlags.exploreTab {
                 // Explore v1: the people-first search, with contacts and invites inside it.
                 PeopleSearchSheet()
@@ -97,6 +95,18 @@ struct OnboardingView: View {
                     }
             }
             }
+        }
+    }
+
+    private func link(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
         }
     }
 

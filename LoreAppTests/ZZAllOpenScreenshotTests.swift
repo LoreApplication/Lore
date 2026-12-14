@@ -25,6 +25,10 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
     private let variants: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, label: String, height: CGFloat)] = [
         (.light, .large, "light", 852), (.dark, .large, "dark", 852), (.light, .accessibility3, "xl", 2400),
     ]
+    /// Dark at XL too, for the "Who was there?" screens (#200 audit, Dec 13).
+    private var withDarkXL: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, label: String, height: CGFloat)] {
+        variants + [(.dark, .accessibility3, "xl-dark", 2400)]
+    }
 
     func testAllOpenScreens() throws {
         try FileManager.default.createDirectory(at: Self.outDir, withIntermediateDirectories: true)
@@ -34,9 +38,8 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         try harness("log-empty-close", settle: 5.0)
 
         // #183 and #200: Who was there.
-        for name in ["who-contacts", "who-people", "who-phone", "who-contact-confirm", "who-no-contact",
-                     "who-invite-batch"] {
-            try harness(name, settle: 1.0)
+        for name in ["who", "who-search", "who-add", "who-selected", "who-contacts", "who-invite-batch"] {
+            try harness(name, settle: 1.0, variants: withDarkXL)
         }
 
         // #191: the profile redesign (the dark variant covers `profile-own-top-dark`).
@@ -86,8 +89,9 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
     // MARK: Drawing
 
     /// A `ScreenshotHarness` screen, as `-LoreShotScreen <name>` opens it.
-    private func harness(_ name: String, settle: TimeInterval) throws {
-        try snap(name, settle: settle, before: {
+    private func harness(_ name: String, settle: TimeInterval,
+                         variants: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, label: String, height: CGFloat)]? = nil) throws {
+        try snap(name, settle: settle, variants: variants, before: {
             // The made-up feed only shows while the harness says this screen is on.
             ScreenshotHarness.screen = name == "log-empty-close" ? name : nil
         }) {
@@ -96,9 +100,10 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         ScreenshotHarness.screen = nil
     }
 
-    private func snap<V: View>(_ name: String, settle: TimeInterval, before: () -> Void = {},
-                               _ make: () -> V) throws {
-        for v in variants {
+    private func snap<V: View>(_ name: String, settle: TimeInterval,
+                               variants: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, label: String, height: CGFloat)]? = nil,
+                               before: () -> Void = {}, _ make: () -> V) throws {
+        for v in variants ?? self.variants {
             before()
             let view = make()
                 .environment(\.dynamicTypeSize, v.size)

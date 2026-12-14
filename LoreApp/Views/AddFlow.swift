@@ -814,6 +814,8 @@ func isoString(_ d: Date) -> String { storedDayString(d) }
 /// The search box on the logging screen. A picked result or a typed name becomes a stop
 /// right away; search fills in the details. The category menu is for typed names only.
 struct StopSearchField: View {
+    /// The field's placeholder, and what VoiceOver calls it.
+    static let label = "Search a place"
     @Binding var stops: [StopDraft]
     @State private var name = ""
     @State private var cat: Category = .dinner
@@ -828,9 +830,12 @@ struct StopSearchField: View {
             HStack(spacing: Theme.spaceSM) {
                 ZStack(alignment: .trailing) {
                     TextField("Search a place", text: $name, prompt: Text(""))
+                        // The empty prompt hides iOS's grey placeholder (drawn below instead), and
+                        // with it the field's name: VoiceOver read just "text field". As AppTextField.
+                        .accessibilityLabel(StopSearchField.label)
                         .focused($searchFocused)
                         // Secondary text, not iOS's placeholder grey (1.8:1 light, 2.7:1 dark).
-                        .modifier(WrappingPlaceholder(text: "Search a place", isShown: name.isEmpty,
+                        .modifier(WrappingPlaceholder(text: StopSearchField.label, isShown: name.isEmpty,
                                                       color: Theme.textSecondary) {
                             searchFocused = true
                         })

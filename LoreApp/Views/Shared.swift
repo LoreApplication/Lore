@@ -609,6 +609,45 @@ struct WrappingPlaceholder: ViewModifier {
     }
 }
 
+/// The Lore wordmark: "lore." as drawn on the app icon. A vector template image
+/// (`LoreWordmark` in Assets.xcassets), so it takes `Theme.text` in light and dark mode. It
+/// replaces the "Lore" title that was set in `Theme.display` on the header and on login.
+struct LoreWordmark: View {
+    /// The asset's name.
+    static let imageName = "LoreWordmark"
+    /// What VoiceOver reads.
+    static let accessibilityLabel = "Lore"
+    /// Height at the default text size. The "l" then stands about as tall as a capital in
+    /// `Theme.display` (34 pt), so the mark sits where the old title did.
+    static let baseHeight: CGFloat = 26
+    /// The most it grows with large text sizes: it's a logo, not text to read.
+    static let maxHeight: CGFloat = 36
+
+    /// The drawn height for `scaled`, the base height scaled for the text size.
+    static func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }
+
+    /// Marks it as the screen's heading, as the "Lore" title was.
+    let isHeader: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledHeight: CGFloat = LoreWordmark.baseHeight
+
+    init(isHeader: Bool = false) {
+        self.isHeader = isHeader
+    }
+
+    var body: some View {
+        Image(Self.imageName)
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(height: Self.height(scaled: scaledHeight))
+            .foregroundStyle(Theme.text)
+            .accessibilityLabel(Text(Self.accessibilityLabel))
+            // Read as the name it is ("Lore, heading"), not as a picture.
+            .accessibilityRemoveTraits(.isImage)
+            .accessibilityAddTraits(isHeader ? .isHeader : [])
+    }
+}
+
 struct FieldLabel: View {
     let label: String
     var body: some View {

@@ -104,6 +104,7 @@ final class ExploreServerDataTests: XCTestCase {
 
     func testCrowdTitles() {
         XCTAssertEqual(ExploreServerData.crowdTitle(["Dinner", "Drinks", "Club"]), "Dinner, a bar, then a club")
+        XCTAssertEqual(ExploreServerData.crowdTitle(["Dinner", "Drinks", "Drinks"]), "Dinner, a bar, then another bar")
         XCTAssertNil(ExploreServerData.crowdTitle(["Dinner", nil]))
         XCTAssertNil(ExploreServerData.crowdTitle(["Drinks"]))
     }

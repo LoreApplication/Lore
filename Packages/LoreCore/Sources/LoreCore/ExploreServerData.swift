@@ -125,7 +125,15 @@ public enum ExploreServerData {
             }
         }
         guard words.count >= 2, words.allSatisfy({ $0 != nil }) else { return nil }
-        let w = words.compactMap { $0 }
+        // The same kind twice in a row: "a bar, then another bar".
+        var w: [String] = []
+        for word in words.compactMap({ $0 }) {
+            if let last = w.last, last == word || last == "another " + word.dropFirst(2) {
+                w.append(word.hasPrefix("a ") ? "another " + word.dropFirst(2) : "more " + word)
+            } else {
+                w.append(word)
+            }
+        }
         let head = w.dropLast().joined(separator: ", ")
         let line = head + ", then " + w.last!
         return line.prefix(1).uppercased() + line.dropFirst()

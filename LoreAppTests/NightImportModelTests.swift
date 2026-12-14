@@ -327,6 +327,87 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(ImportNightsView.moreSources(calendar: .allowed, photos: .limited), "Share more photos")
     }
 
+    // MARK: How far back
+
+    /// Photos at Westlight on the 5th, months back from December 2026.
+    private func monthsBack(_ n: Int) -> [ImportPhoto] {
+        let night = storedDayCalendar(timeZone: newYork).date(byAdding: .month, value: -n, to: at(5, 21))!
+        return (0..<3).map { ImportPhoto(id: "\(n)-\($0)", takenAt: night.addingTimeInterval(Double($0) * 300),
+                                         latitude: westlight.latitude, longitude: westlight.longitude, accuracy: 10) }
+    }
+    /// A night on each day, at one place then the other: five at one spot would look like home.
+    private func nights(_ days: [Int], _ a: ImportPlace, _ b: ImportPlace) -> [ImportPhoto] {
+        days.enumerated().flatMap { photos($1, 21, at: $0.isMultiple(of: 2) ? a : b) }
+    }
+    /// Skips every card and says which nights came up.
+    private func skipThrough(_ m: NightImportModel) async -> [String] {
+        var dates: [String] = []
+        while case .card(let card) = m.phase {
+            dates.append(card.date)
+            await m.skip()
+        }
+        return dates
+    }
+
+    /// Five nights in the past 3 months are enough. The older one waits for "Look further back".
+    func testItStopsAtThreeMonthsWhenThatsEnough() async {
+        let recent = nights([1, 3, 5, 8, 10], dante, westlight)
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5)), places(dante, westlight))
+        await m.scan()
+        let first = await skipThrough(m)
+        XCTAssertEqual(first, ["2026-12-10", "2026-12-08", "2026-12-05", "2026-12-03", "2026-12-01"])
+        XCTAssertEqual(m.phase, .done)
+        XCTAssertTrue(m.hasOlder)
+        await m.lookFurtherBack()
+        let older = await skipThrough(m)
+        XCTAssertEqual(older, ["2026-07-05"])
+        XCTAssertEqual(m.phase, .done)
+        XCTAssertFalse(m.hasOlder)
+        await m.lookFurtherBack()
+        XCTAssertEqual(m.phase, .done, "nothing older is left")
+    }
+
+    /// Too few nights in the past 3 months, so it goes further back by itself, up to 2 years.
+    func testItGoesFurtherBackWhenOnlyAFewTurnUp() async {
+        let library = FakePhotos(.allowed, photos(10, 21, at: dante) + monthsBack(5) + monthsBack(20) + monthsBack(30))
+        let m = model(FakeCalendar(.denied), library, places(dante, westlight))
+        await m.scan()
+        let found = await skipThrough(m)
+        XCTAssertEqual(found, ["2026-12-10", "2026-07-05", "2025-04-05"], "30 months ago is past the limit")
+        XCTAssertFalse(m.hasOlder)
+    }
+
+    /// A night whose places can't be named isn't shown, so it doesn't count as one that turned up.
+    func testNightsWithNoPlaceDontCountTowardEnough() async {
+        func nowhere(_ latitude: Double) -> ImportPlace {
+            ImportPlace(name: "Nowhere", category: .drinks, subtype: nil, area: nil, latitude: latitude, longitude: -75.5)
+        }
+        let recent = nights([1, 3, 5, 8, 10], nowhere(41.5), nowhere(41.9))
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5)), places(westlight))
+        await m.scan()
+        let found = await skipThrough(m)
+        XCTAssertEqual(found, ["2026-07-05"])
+    }
+
+    /// The last night so far can't be looked up. Older ones can still be tried.
+    func testAFailedNightDoesntHoldUpOlderOnes() async throws {
+        let maps = places(dante, westlight)
+        let recent = nights([1, 3, 5, 8], dante, westlight)
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5) + monthsBack(8)), maps)
+        await m.scan()
+        for _ in 0..<3 { await m.skip() }
+        maps.offline = true
+        await m.skip()
+        XCTAssertEqual(m.phase, .lookupFailed)
+        XCTAssertTrue(m.canTryAnother, "it's the last one so far, but there's an older one")
+        maps.offline = false
+        await m.tryAnother()
+        XCTAssertEqual(try card(m).date, "2026-04-05")
+        await m.skip()
+        XCTAssertEqual(try card(m).date, "2026-07-05", "the night that failed comes back last")
+        XCTAssertFalse(m.canTryAnother)
+    }
+
     /// VoiceOver moves to the top for a new night, not on every change to this one.
     func testEditingACardIsStillTheSameScreen() async throws {
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante) + photos(8, 21, at: dante)),
@@ -493,6 +574,15 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(ImportNightsView.doneTitle(kept: 0), "Nothing to suggest")
         XCTAssertEqual(ImportNightsView.doneTitle(kept: 0, hasSkipped: true), "All caught up")
         XCTAssertNotEqual(ImportNightsView.doneDetail(kept: 0), ImportNightsView.doneDetail(kept: 0, hasSkipped: true))
+        XCTAssertEqual(ImportNightsView.doneDetail(kept: 0),
+                       "Lore looked through the past 2 years and didn't find any nights out. You can log any night yourself with the + button.")
+        // Stopped with older nights left: never "All caught up".
+        XCTAssertEqual(ImportNightsView.doneTitle(kept: 2, hasOlder: true), "Want to look further back?")
+        XCTAssertEqual(ImportNightsView.doneDetail(kept: 2, hasOlder: true),
+                       "You added 2 nights. They're in your rankings. Lore has older nights to suggest too.")
+        XCTAssertEqual(ImportNightsView.doneDetail(kept: 0, hasSkipped: true, hasOlder: true),
+                       "Lore has older nights to suggest too.")
+        XCTAssertTrue(ImportSourcesView.subtitle.contains("the past 3 months"), ImportSourcesView.subtitle)
         XCTAssertTrue(ImportSourcesView.privacyNote.contains("Apple Maps"), "says what leaves the phone")
         XCTAssertEqual(OnboardingView.pastNightsAction, "Add past nights")
     }

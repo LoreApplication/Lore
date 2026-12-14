@@ -1,9 +1,10 @@
 import SwiftUI
 import LoreCore
 
-/// "Add past nights": suggests nights out from the past year, from the calendar and photo
-/// locations, one card at a time. Keep ranks the night through the usual add flow. Opened after
-/// the onboarding intro and from Settings. Plan: docs/onboarding-imports-plan.md.
+/// "Add past nights": suggests nights out from the calendar and photo locations, one card at a
+/// time, starting with the past few months. Keep ranks the night through the usual add flow. Opened
+/// after Find friends in onboarding, from an empty Nights, and from Settings.
+/// Plan: docs/onboarding-imports-plan.md.
 struct ImportNightsView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
@@ -125,11 +126,17 @@ struct ImportNightsView: View {
                     }
                 }
             case .done:
-                message(title: Self.doneTitle(kept: imports.keptCount, hasSkipped: imports.hasSkipped),
+                message(title: Self.doneTitle(kept: imports.keptCount, hasSkipped: imports.hasSkipped,
+                                              hasOlder: imports.hasOlder),
                         detail: Self.doneDetail(kept: imports.keptCount, unsaved: unsavedHere,
-                                                hasSkipped: imports.hasSkipped)) {
+                                                hasSkipped: imports.hasSkipped, hasOlder: imports.hasOlder)) {
                     VStack(spacing: Theme.spaceSM) {
                         PrimaryButton(title: "Done", action: close)
+                        if imports.hasOlder {
+                            TextLinkButton(title: Self.olderAction) {
+                                Task { await imports.lookFurtherBack() }
+                            }
+                        }
                         if let more = Self.moreSources(calendar: imports.calendarAccess,
                                                        photos: imports.photoAccess) {
                             TextLinkButton(title: more) { imports.showSources() }
@@ -175,19 +182,25 @@ struct ImportNightsView: View {
         }
     }
 
-    static func doneTitle(kept: Int, hasSkipped: Bool = false) -> String {
-        kept == 0 && !hasSkipped ? "Nothing to suggest" : "All caught up"
+    static let olderAction = "Look further back"
+
+    /// `hasOlder`: Lore stopped with older nights left, so this isn't the end of them.
+    static func doneTitle(kept: Int, hasSkipped: Bool = false, hasOlder: Bool = false) -> String {
+        if hasOlder { return "Want to look further back?" }
+        return kept == 0 && !hasSkipped ? "Nothing to suggest" : "All caught up"
     }
 
     /// `unsaved` of the `kept` nights didn't reach Lore. They're gone when the app closes, and
     /// then they can be suggested again.
-    static func doneDetail(kept: Int, unsaved: Int = 0, hasSkipped: Bool = false) -> String {
+    static func doneDetail(kept: Int, unsaved: Int = 0, hasSkipped: Bool = false, hasOlder: Bool = false) -> String {
         let saved = max(0, kept - unsaved)
         var lines: [String] = []
         switch saved {
         case 0 where unsaved > 0: break
+        case 0 where hasOlder: break
         case 0:
-            lines.append(hasSkipped ? "No more past nights to suggest." : "Lore didn't find any nights out this time.")
+            lines.append(hasSkipped ? "No more past nights to suggest."
+                : "Lore looked through \(lookbackLabel(months: NightImportConfig.standard.maxLookbackMonths)) and didn't find any nights out.")
             lines.append("You can log any night yourself with the + button.")
         case 1: lines.append("You added 1 night. It's in your rankings.")
         default: lines.append("You added \(saved) nights. They're in your rankings.")
@@ -197,6 +210,7 @@ struct ImportNightsView: View {
         } else if unsaved > 1 {
             lines.append("\(unsaved) nights didn't save. Close and reopen Lore, then add them here again.")
         }
+        if hasOlder { lines.append("Lore has older nights to suggest too.") }
         return lines.joined(separator: " ")
     }
 
@@ -215,7 +229,7 @@ struct ImportNightsView: View {
 /// its own button.
 struct ImportSourcesView: View {
     static let title = "Add past nights"
-    static let subtitle = "Lore can suggest nights out from the past year. You pick which ones to keep."
+    static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
     static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, one night at a time. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
 
     let calendar: ImportAccess

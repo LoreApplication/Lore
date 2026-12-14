@@ -205,6 +205,10 @@ final class NightImportModel: ObservableObject {
 
     /// Nights not shown yet, newest first. The one on the card is first.
     private var queue: [SuggestedNight] = []
+    /// Older nights, handed to the queue a few months at a time.
+    private var lookback = NightLookback([], now: Date())
+    /// Nights shown in this pass, which decides whether to look further back by itself.
+    private var turnedUp = 0
     private let calendar: ImportEventReading
     private let photos: ImportPhotoReading
     private let places: ImportPlaceSearching
@@ -230,8 +234,13 @@ final class NightImportModel: ObservableObject {
 
     var canScan: Bool { calendarAccess.canRead || photoAccess.canRead }
     var hasSkipped: Bool { !skipped.dates.isEmpty }
-    /// More than one night is waiting, so a night whose places can't be looked up can wait.
-    var canTryAnother: Bool { queue.count > 1 }
+    /// Lore stopped with older nights left, so the last screen can offer them.
+    var hasOlder: Bool { lookback.hasOlder }
+    /// Another night is waiting, so a night whose places can't be looked up can wait.
+    var canTryAnother: Bool {
+        var further = lookback
+        return queue.count > 1 || !further.next(shown: turnedUp).isEmpty
+    }
     /// The calendar was asked for from this screen.
     private var askedForCalendar = false
 
@@ -274,10 +283,19 @@ final class NightImportModel: ObservableObject {
         let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
         let excluded = loggedDates().union(skipped.dates)
         let zone = timeZone
-        queue = await Task.detached(priority: .userInitiated) {
-            Array(suggestNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone)
-                .prefix(NightImportConfig.standard.maxNights))
+        lookback = await Task.detached(priority: .userInitiated) {
+            NightLookback(suggestNights(photos: taken, events: events, excludedDates: excluded, now: end, timeZone: zone),
+                          now: end, timeZone: zone)
         }.value
+        queue = []
+        turnedUp = 0
+        await showNext()
+    }
+
+    /// Goes on to older nights, from the last screen.
+    func lookFurtherBack() async {
+        guard phase == .done, hasOlder else { return }
+        turnedUp = 0
         await showNext()
     }
 
@@ -291,6 +309,7 @@ final class NightImportModel: ObservableObject {
     /// can't hold up the rest and isn't lost.
     func tryAnother() async {
         guard phase == .lookupFailed, canTryAnother else { return }
+        if queue.count == 1 { queue += lookback.next(shown: turnedUp) }
         queue.append(queue.removeFirst())
         await showNext()
     }
@@ -305,6 +324,7 @@ final class NightImportModel: ObservableObject {
     /// keeping it would log the night twice.
     func passOverLogged() async {
         guard cardIsLogged else { return }
+        turnedUp -= 1
         await showNext()
     }
 
@@ -350,10 +370,12 @@ final class NightImportModel: ObservableObject {
     }
 
     /// Shows the next night that has a place to show. One at a time: later nights are looked up
-    /// only when it's their turn.
+    /// only when it's their turn. When they run out, looks further back if too few turned up.
     private func showNext() async {
         phase = .working
-        while let night = queue.first {
+        while true {
+            if queue.isEmpty { queue = lookback.next(shown: turnedUp) }
+            guard let night = queue.first else { break }
             if loggedDates().contains(night.date) {
                 queue.removeFirst()
                 continue
@@ -361,6 +383,7 @@ final class NightImportModel: ObservableObject {
             do {
                 let stops = try await match(night)
                 if !stops.isEmpty {
+                    turnedUp += 1
                     phase = .card(ImportCard(date: night.date, stops: stops))
                     return
                 }

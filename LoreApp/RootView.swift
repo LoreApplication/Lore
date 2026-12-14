@@ -969,59 +969,66 @@ struct RootView: View {
         // is set when Lore leaves the screen during a night out (detected visit or not), and
         // dropped when Lore comes forward and that night is already logged or the debrief
         // already asked about it (`lastNightPrompt`).
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active:
-                model.retryLoadIfNeeded()
-                LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
-                presentMorningDebriefIfNeeded()
-                scheduleAlwaysAsk()
-            case .background:
-                LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
-            default:
+        .onChange(of: scenePhase) { _, phase in scenePhaseChanged(phase) }
+        .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
+    }
+
+    // Kept out of `body`: with every sheet and handler inline, the modifier chain was too long
+    // for the type checker ("unable to type-check this expression in reasonable time").
+
+    private func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            model.retryLoadIfNeeded()
+            LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
+            presentMorningDebriefIfNeeded()
+            scheduleAlwaysAsk()
+        case .background:
+            LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
+        default:
+            break
+        }
+    }
+
+    private func openPushRoute(_ route: PushRoute?) {
+        guard let route else { return }
+        PushManager.shared.pendingRoute = nil
+        switch route {
+        // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
+        case .feedNight:
+            tab = .feed
+            feedReload += 1
+        // The "Out last night?" reminder: the morning debrief when the phone can draft that
+        // night (`autoDraftNight`), otherwise start logging that night.
+        case .logLastNight(let nightDate):
+            let draftNight = autoDraftNight()
+            let destination = LastNightReminderScheduler.destination(
+                nightDate: nightDate, loggedNightDates: loggedNightDates,
+                debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+                locationAuthorized: draftNight != nil,
+                visitNightDate: draftNight)
+            switch destination {
+            case .morningDebrief:
+                // Not when it's already up (opening Lore brought it) or can't go over these.
+                if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
+                return
+            case .none:
+                // Logged already, or the debrief already asked: nothing more to ask.
+                return
+            case .logFlow:
                 break
             }
-        }
-        .onReceive(PushManager.shared.$pendingRoute) { route in
-            guard let route else { return }
-            PushManager.shared.pendingRoute = nil
-            switch route {
-            // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
-            case .feedNight:
-                tab = .feed
-                feedReload += 1
-            // The "Out last night?" reminder: the morning debrief when the phone can draft that
-            // night (`autoDraftNight`), otherwise start logging that night.
-            case .logLastNight(let nightDate):
-                let draftNight = autoDraftNight()
-                let destination = LastNightReminderScheduler.destination(
-                    nightDate: nightDate, loggedNightDates: loggedNightDates,
-                    debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
-                    locationAuthorized: draftNight != nil,
-                    visitNightDate: draftNight)
-                switch destination {
-                case .morningDebrief:
-                    // Not when it's already up (opening Lore brought it) or can't go over these.
-                    if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
-                    return
-                case .none:
-                    // Logged already, or the debrief already asked: nothing more to ask.
-                    return
-                case .logFlow:
-                    break
-                }
-                guard !showAddFlow, !showDebrief else { break }
-                auth.prefillNightDate = nightDate
-                showAddFlow = true
-                // With another sheet open (Settings, Edit night, onboarding…) the add flow
-                // can't be presented. Then drop the date, so the next "+" isn't dated to
-                // this night, and reset the flag so "+" still opens it.
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    guard !addFlowOnScreen else { return }
-                    auth.prefillNightDate = nil
-                    showAddFlow = false
-                }
+            guard !showAddFlow, !showDebrief else { break }
+            auth.prefillNightDate = nightDate
+            showAddFlow = true
+            // With another sheet open (Settings, Edit night, onboarding…) the add flow
+            // can't be presented. Then drop the date, so the next "+" isn't dated to
+            // this night, and reset the flag so "+" still opens it.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !addFlowOnScreen else { return }
+                auth.prefillNightDate = nil
+                showAddFlow = false
             }
         }
     }

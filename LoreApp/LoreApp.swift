@@ -142,6 +142,9 @@ struct LoreApp: App {
 ///   Follow) and one not on Lore (on the night by name, with their number).
 /// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
 ///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -313,6 +316,8 @@ struct ScreenshotHarness: View {
                 NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .notAvailable), viewerId: nil)
             case "night-held":
                 LoginView(auth: auth).onAppear { auth.pendingNightId = Self.demoLinkedNight.id }
+            case let name where name.hasPrefix("autodraft-"):
+                AutoDraftShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }

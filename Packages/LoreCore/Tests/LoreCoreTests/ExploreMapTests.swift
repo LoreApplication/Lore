@@ -70,8 +70,8 @@ final class ExploreMapTests: XCTestCase {
         let late = ExploreStopInput(name: "Late", timeMinutes: 90, latitude: 40.71, longitude: -73.95)
         let early = ExploreStopInput(name: "Early", timeMinutes: 20 * 60, latitude: 40.72, longitude: -73.96)
         let untimed = ExploreStopInput(name: "Untimed", latitude: 40.73, longitude: -73.97)
-        XCTAssertEqual(ExploreRouteBuilder.ordered([late, untimed, early]).map(\.name), ["Early", "Untimed", "Late"],
-                       "8 PM ties with an untimed stop and keeps the given order; 1:30 AM is last")
+        XCTAssertEqual(ExploreRouteBuilder.ordered([late, untimed, early]).map(\.name), ["Untimed", "Early", "Late"],
+                       "an untimed stop counts as 8 PM and ties keep the given order; 1:30 AM is last")
     }
 
     func testStopsWithoutAPlaceAreNotDrawnButStayOnTheCard() throws {
@@ -177,14 +177,18 @@ final class ExploreMapTests: XCTestCase {
                         XCTAssertFalse(all.contains("quiet"), all)
                         XCTAssertFalse(all.contains("right now"), all)
                         XCTAssertFalse(all.contains("out tonight"), all)
+                        XCTAssertFalse(all.contains("tonight"), "posted nights, never live: \(all)")
+                        XCTAssertFalse(all.contains(" now"), all)
                         XCTAssertNil(all.range(of: #"\d"#, options: .regularExpression), "no counts: \(all)")
                         XCTAssertFalse(c.title.isEmpty)
                     }
                 }
             }
         }
-        XCTAssertEqual(ExplorePeekCopy.make(window: .weekend, friendRoutes: 2, ownRoutes: 0, picks: 3).title,
-                       "Your people's weekend")
+        XCTAssertEqual(ExplorePeekCopy.make(window: .weekend, friendRoutes: 2, ownRoutes: 0, picks: 3),
+                       ExplorePeekCopy(title: "Your people's weekend", subtitle: "Posted nights · tap a face to see one"))
+        XCTAssertEqual(ExplorePeekCopy.make(window: .tonight, friendRoutes: 2, ownRoutes: 0, picks: 3).title,
+                       "Your people's latest nights")
         XCTAssertEqual(ExplorePeekCopy.make(window: .tonight, friendRoutes: 0, ownRoutes: 2, picks: 3),
                        ExplorePeekCopy(title: "Picks to start",
                                        subtitle: "Suggested from well-known spots, plus your own nights"))
@@ -200,9 +204,17 @@ final class ExploreMapTests: XCTestCase {
     func testCardByline() {
         let route = ExploreRoute(id: "n", kind: .friend, ownerUsername: "samokafor", ownerDisplayName: "Sam Okafor",
                                  title: "Karaoke for Kemi", nightDate: "2026-12-10", stops: [], withLine: "Kemi")
-        XCTAssertEqual(exploreCardByline(route: route, calendar: nyc), "Sam · Thu · with Kemi")
+        let sunday = date("2026-12-13 21:00")
+        XCTAssertEqual(exploreCardByline(route: route, now: sunday, calendar: nyc), "Sam · Thu · with Kemi")
         let mine = ExploreRoute(id: "m", kind: .mine, title: "Wrong bar, best night", nightDate: "2026-12-12", stops: [])
-        XCTAssertEqual(exploreCardByline(route: mine, calendar: nyc), "You · Sat")
+        XCTAssertEqual(exploreCardByline(route: mine, now: sunday, calendar: nyc), "You · Last night",
+                       "a posted night says when it happened")
+        let posted = ExploreRoute(id: "p", kind: .friend, ownerUsername: "jessr", title: "Jazz at midnight, pizza at 3",
+                                  nightDate: "2026-12-13", stops: [])
+        XCTAssertEqual(exploreCardByline(route: posted, now: sunday, calendar: nyc), "jessr · Sun",
+                       "never \"tonight\" or \"now\": a weekday, even for tonight's posted night")
+        XCTAssertEqual(exploreCardByline(route: mine, now: date("2026-12-13 03:00"), calendar: nyc), "You · Sat",
+                       "at 3 AM Saturday is still tonight, so it gets its weekday")
     }
 
     func testTryThisNightNamesPlacesNeverThePerson() throws {

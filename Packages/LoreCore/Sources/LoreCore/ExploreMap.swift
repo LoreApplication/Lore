@@ -340,13 +340,14 @@ public struct ExplorePeekCopy: Equatable {
     public static func make(window: ExploreTimeWindow, friendRoutes: Int, ownRoutes: Int,
                             picks: Int) -> ExplorePeekCopy {
         if friendRoutes > 0 {
+            // Posted language only: these nights already happened. Never "out tonight" or "now".
             let title: String
             switch window {
-            case .tonight: title = "Fresh from your people"
+            case .tonight: title = "Your people's latest nights"
             case .weekend: title = "Your people's weekend"
             case .month: title = "Your people's month"
             }
-            return ExplorePeekCopy(title: title, subtitle: "Tap a face to see the night")
+            return ExplorePeekCopy(title: title, subtitle: "Posted nights · tap a face to see one")
         }
         if picks > 0 {
             return ExplorePeekCopy(title: "Picks to start",
@@ -372,18 +373,23 @@ public struct ExplorePeekCopy: Equatable {
     public static func showsTagRow(friendRoutes: Int) -> Bool { friendRoutes == 0 }
 }
 
-/// The card's second line: "Sam · Sat · with Kemi". The weekday comes from the night's date.
-public func exploreCardByline(route: ExploreRoute, calendar: Calendar = .current) -> String {
+/// The card's second line: "Sam · Sat · with Kemi". It says when the night happened: "Last
+/// night" for the night before tonight, else its weekday (a week or more back: "Dec 6"). Never
+/// "tonight" or "now": a posted night is never shown as live.
+public func exploreCardByline(route: ExploreRoute, now: Date = Date(), calendar: Calendar = .current) -> String {
     var parts: [String] = []
     if route.kind == .friend, !route.ownerShortName.isEmpty { parts.append(route.ownerShortName) }
     if route.kind == .mine { parts.append("You") }
     if let d = route.nightDate, let date = storedDayDate(String(d.prefix(10)), timeZone: calendar.timeZone) {
+        let tonight = ExploreTimeWindow.currentNight(now: now, calendar: calendar)
+        let lastNight = calendar.date(byAdding: .day, value: -1, to: tonight) ?? tonight
+        let days = calendar.dateComponents([.day], from: date, to: tonight).day ?? 0
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = storedDayCalendar(timeZone: calendar.timeZone)
         f.timeZone = calendar.timeZone
-        f.dateFormat = "EEE"
-        parts.append(f.string(from: date))
+        f.dateFormat = days >= 7 ? "MMM d" : "EEE"
+        parts.append(calendar.isDate(date, inSameDayAs: lastNight) ? "Last night" : f.string(from: date))
     }
     if let with = route.withLine { parts.append("with \(with)") }
     return parts.joined(separator: " · ")

@@ -327,7 +327,7 @@ struct ExploreView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(r.title).font(.system(.body, design: .serif, weight: .semibold))
                         .foregroundColor(Theme.text).lineLimit(2)
-                    Text(r.kind == .pick ? (r.note ?? r.stopsLine) : exploreCardByline(route: r))
+                    Text(r.kind == .pick ? (r.note ?? r.stopsLine) : exploreCardByline(route: r, now: explore.now()))
                         .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -389,10 +389,10 @@ struct ExploreView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if r.kind == .friend {
                         ProfileLink(ref: ownerRef(r)) {
-                            Text(exploreCardByline(route: r)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            Text(exploreCardByline(route: r, now: explore.now())).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     } else if r.kind == .mine {
-                        Text(exploreCardByline(route: r)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        Text(exploreCardByline(route: r, now: explore.now())).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
                 }
                 Spacer(minLength: 0)

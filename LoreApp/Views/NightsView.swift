@@ -274,10 +274,10 @@ struct NightCard: View {
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 (withLine(ev.person) == nil
-                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
+                    ? Text(formatNightDate(ev.date)).foregroundColor(Theme.textSecondary)
                     : Text("with ").foregroundColor(Theme.textSecondary) +
                       Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
+                      Text(" · \(formatNightDate(ev.date))").foregroundColor(Theme.textSecondary))
                     .font(Theme.caption)
                     .fixedSize(horizontal: false, vertical: true)
                 if !tagged.isEmpty {

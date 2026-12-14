@@ -24,12 +24,14 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
     public let actorDisplayName: String?
     public let actorAvatarURL: String?
     public let nightId: String?
+    /// Who owns the night (#238's `night_owner_id`); nil from servers that don't send it.
+    public let nightOwnerId: String?
     public let nightTitle: String?
     public let detail: String?
 
     public init(id: String, kind: Kind, createdAt: Date, actorId: String, actorUsername: String,
                 actorDisplayName: String? = nil, actorAvatarURL: String? = nil, nightId: String? = nil,
-                nightTitle: String? = nil, detail: String? = nil) {
+                nightOwnerId: String? = nil, nightTitle: String? = nil, detail: String? = nil) {
         self.id = id
         self.kind = kind
         self.createdAt = createdAt
@@ -38,6 +40,7 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
         self.actorDisplayName = actorDisplayName
         self.actorAvatarURL = actorAvatarURL
         self.nightId = nightId
+        self.nightOwnerId = nightOwnerId
         self.nightTitle = nightTitle
         self.detail = detail
     }
@@ -50,6 +53,7 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
         case actorDisplayName = "actor_display_name"
         case actorAvatarURL = "actor_avatar_url"
         case nightId = "night_id"
+        case nightOwnerId = "night_owner_id"
         case nightTitle = "night_title"
     }
 
@@ -68,6 +72,7 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
         actorDisplayName = try c.decodeIfPresent(String.self, forKey: .actorDisplayName)
         actorAvatarURL = try c.decodeIfPresent(String.self, forKey: .actorAvatarURL)
         nightId = try c.decodeIfPresent(String.self, forKey: .nightId)
+        nightOwnerId = try c.decodeIfPresent(String.self, forKey: .nightOwnerId)
         nightTitle = try c.decodeIfPresent(String.self, forKey: .nightTitle)
         detail = try c.decodeIfPresent(String.self, forKey: .detail)
     }
@@ -135,6 +140,17 @@ public struct ActivityRow: Equatable, Identifiable {
     public let detail: String?
 
     public var lead: ActivityEvent { actors[0] }
+
+    /// Who owns the row's night, when the server says.
+    public var nightOwnerId: String? { lead.nightOwnerId }
+
+    /// Whether the row's night is `me`'s: by the server's owner id when it sends one, otherwise
+    /// by the kind (likes, comments and contributions land on your nights).
+    public func nightIsMine(me: String?) -> Bool {
+        if let owner = nightOwnerId, let me { return owner.lowercased() == me.lowercased() }
+        if case .night(_, let isYours) = target { return isYours }
+        return kind == .comment
+    }
 
     /// What a tap opens.
     public var target: Target {

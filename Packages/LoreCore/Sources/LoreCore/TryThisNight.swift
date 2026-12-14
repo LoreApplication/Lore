@@ -29,9 +29,9 @@ public enum TryThisNight {
     public static let weekendLine = "this, this weekend? 👀"
     public static let nyeLine = "this, for NYE? 🥂"
 
-    /// The night's web link: the invite page with `?night=<id>`. The route (title, first names,
-    /// stops) after the `#` comes from Ben's `NightLink.url(for:blockedIds:)` (`ben/night-screen`)
-    /// once it lands; pass that to `message(nightLink:)` instead. One link builder, not two.
+    /// The night's web link: the invite page with `?night=<id>`, nothing after the `#`.
+    /// Not what Try this night shares: its link comes from Ben's `NightLink.url(for:blockedIds:)`
+    /// (`ben/night-screen`, #245), passed to `message(nightLink:)`. One link format, Ben's.
     public static func link(nightId: String) -> String {
         "\(Invite.baseURL)?night=\(nightId.lowercased())"
     }
@@ -65,8 +65,8 @@ public enum TryThisNight {
     /// from Explore. It names the night and its places, never the person whose night it was.
     /// - `title`: the night's title. Blank leaves it out ("Westlight → Union Pool. This, tonight? 👀").
     /// - `stops`: the stop names in the night's order. Blank names are dropped.
-    /// - `nightLink`: the night's link (`link(nightId:)` today, Ben's `NightLink.url` once it
-    ///   lands), or nil (an Explore Pick, a sample night): no link.
+    /// - `nightLink`: the night's link from Ben's `NightLink.url(for:blockedIds:)`, or nil (not
+    ///   landed yet, an Explore Pick, a sample night): no link. This builds only the text.
     /// - `isPublic`: only a public night gets the link.
     /// - `note`: an Explore Pick's loose times ("Music around 9, a late plate after 11").
     /// - The question follows `line(at:calendar:)` (tonight, this weekend, NYE), capitalized.

@@ -501,17 +501,15 @@ struct OwnNightMenuShot: View {
     }
 }
 
-/// `try-route-card`: the text that's shared, the link's preview card at its real size, and the
-/// link (shown as it will be once the night page is live).
+/// `try-route-card`: the text that's shared, and the link's preview card at its real size (it
+/// goes with the link once Ben's `NightLink` and the night page are live).
 struct RouteCardShot: View {
     static var message: TryThisNight.Message {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
         let friday9pm = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!
         return TryThisNight.message(title: TryShots.route.title, stops: TryShots.route.stops.map(\.name),
-                                    nightLink: TryThisNight.link(nightId: TryShots.route.nightId),
-                                    isPublic: true, at: friday9pm,
-                                    calendar: calendar, nightPageIsLive: true)
+                                    nightLink: nil, isPublic: true, at: friday9pm, calendar: calendar)
     }
 
     var body: some View {
@@ -522,10 +520,6 @@ struct RouteCardShot: View {
                 .scaleEffect(345 / RoutePreviewCard.size.width, anchor: .topLeading)
                 .frame(width: 345, height: RoutePreviewCard.size.height * 345 / RoutePreviewCard.size.width,
                        alignment: .topLeading)
-            // The link goes with it once the night page (#225) is live.
-            Text(Self.message.link ?? "")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(Theme.pageEdge)

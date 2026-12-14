@@ -114,21 +114,26 @@ final class OwnNightVisibility: ObservableObject {
 
 enum TryThisNightSharer {
     /// What goes to the share sheet: the text from `TryThisNight.message` ("Rooftop till sunrise:
-    /// Westlight → Maison Premiere → Union Pool. This, tonight? 👀"), then the night's link with
-    /// the route card as its preview image. The link only goes with a public night, and only once
-    /// the night page (#225) is live; until then it's the text alone.
+    /// Westlight → Maison Premiere → Union Pool. This, tonight? 👀"), then, when there is one, the
+    /// night's link with the route card as its preview image. Today it's the text alone: the link
+    /// comes from Ben's builder (see the TODO below), only for a public night, and only once the
+    /// night page (#225) is live.
     /// `isPublic`: Try this night is only offered on a public night (a friend's, which you can
     /// only see when it's public, or yours once it's known public), so a night is public unless
     /// it's known to be one of your private ones.
     @MainActor
     static func items(for route: TryThisNightRoute, now: Date = Date(), calendar: Calendar = .current,
-                      image: UIImage? = nil,
+                      image: UIImage? = nil, nightLink: String? = nil,
                       isPublic: Bool? = nil, nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> [Any] {
         let message = TryThisNight.message(
             title: route.title, stops: route.stops.map(\.name),
-            // Ben's `NightLink.url` (title, first names, stops after the #) replaces this once
-            // `ben/night-screen` lands.
-            nightLink: TryThisNight.link(nightId: route.nightId),
+            // TODO(night link): Lore has one night-link format and Ben's side owns it:
+            // `NightLink.url(for:blockedIds:)` on `ben/night-screen` (#245), which builds
+            // `invite.html?night=<id>#title=…&with=<first name>&stop=<name>~<HH:MM>~<lat>,<lng>`
+            // with first names only and no private nights or blocked people. Once it lands, pass
+            // that link here when `nightLink` is nil. Don't build a second format. Until then the
+            // share is the text alone.
+            nightLink: nightLink,
             isPublic: isPublic ?? (OwnNightVisibility.shared.isPrivate(route.nightId) != true),
             at: now, calendar: calendar, nightPageIsLive: nightPageIsLive)
         guard let link = message.link, let url = URL(string: link) else { return [message.text] }

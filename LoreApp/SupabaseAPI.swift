@@ -48,6 +48,15 @@ struct SBProfileSlim: Codable {
     }
 }
 
+/// One page of `SupabaseAPI.fetchRankedFeed(offset:)`.
+struct RankedFeedPage {
+    let nights: [SBNight]
+    /// `feed_score` by night id (lowercased). Empty when `isRanked` is false.
+    let scores: [String: Double]
+    /// False when the server has no `ranked_feed` yet and this is the chronological page.
+    let isRanked: Bool
+}
+
 /// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
 /// profile, and is nil when the reader isn't allowed to see that user.
 struct SBNightTag: Codable {
@@ -181,9 +190,8 @@ struct StopWrite {
 
 /// How an Edit Night save lines up with the stop rows already stored for that night.
 struct EditedStopSync {
-    /// Stops that are not on the server yet (a stop just added in Edit Night, or one whose
-    /// insert failed last time). These are inserted as their own rows. Stops aren't ranked, so
-    /// a new one goes without a rank; a stop that has one keeps it in the same row.
+    /// Ranked stops that are not on the server yet. These are inserted as their own rows,
+    /// with their rank in the same row.
     let insert: [StopWrite]
     /// Ids that already have a row. The row stays; time, highlight, and order are patched.
     let update: [StopWrite]
@@ -192,10 +200,12 @@ struct EditedStopSync {
 }
 
 /// Splits an edited night's stops into inserts, updates, and deletes.
-/// `ordered` is timeline order; its index is `sort_order`. A stop is inserted when its id is not
-/// already a row, so a failed insert is retried next save instead of patched into nothing.
-/// Adding a stop in Edit Night asks nothing: it is inserted at Save, unranked, at its place on
-/// the timeline. Ids that are not uuids are ignored (they only exist on this phone).
+/// `ordered` is timeline order; its index is `sort_order`. A ranked stop is inserted when its
+/// id is not already a row, so a failed insert is retried next save instead of patched into
+/// nothing. A stop with no rank and no row is never inserted: a stop is never saved without
+/// its rank. Those are the stops just added in Edit Night, held on the phone until they are
+/// ranked (`EditNightNewStops`); they keep their slot, so the others' `sort_order` leaves
+/// room for them. Ids that are not uuids are ignored (they only exist on this phone).
 func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedStopSync {
     let server = Set(serverStopIds.map { $0.lowercased() })
     var insert: [StopWrite] = []
@@ -207,7 +217,7 @@ func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedS
         let write = StopWrite(sortOrder: index, stop: stop)
         if server.contains(key) {
             update.append(write)
-        } else {
+        } else if stop.bucket != nil, stop.categoryRank != nil {
             insert.append(write)
         }
     }
@@ -251,8 +261,8 @@ func syncNightStopRows(_ stops: [SyncStop], nightId: String) -> [[String: Any]] 
 }
 
 /// The `stops` rows an Edit Night save inserts for its new stops, each with the `sort_order` of
-/// its slot on the timeline. A stop with a rank keeps it in the same row; a new stop (unranked)
-/// goes without rank columns.
+/// its slot on the timeline. Rank columns are always included; `planEditedStopSync` only puts
+/// stops that have both a bucket and a category_rank in `insert`, so every row carries its rank.
 func editedStopInsertRows(_ inserts: [StopWrite], nightId: String) -> [[String: Any]] {
     inserts.map { stopRowBody($0.stop, nightId: nightId, sortOrder: $0.sortOrder, includeRanking: true) }
 }
@@ -381,6 +391,7 @@ protocol EditNightServer {
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
+    func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
     /// Marks matching open Want to Try rows done, as every other stop insert does.
     func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws
 }
@@ -2088,6 +2099,90 @@ final class SupabaseAPI {
         }
     }
 
+    // MARK: Engagement core (ranked feed, suggested follows, who was there)
+
+    /// One page of the relevance-ranked feed from `ranked_feed`
+    /// (supabase/migrations/20261212200000_engagement_core.sql), as the same `SBNight`s the
+    /// chronological feed gives (author names and signed photo URLs filled the same way).
+    ///
+    /// - Ranked (`isRanked`): nights by people you follow from the last 30 days, at most 300,
+    ///   best first; `scores` holds each night's `feed_score` (keys lowercased). The server
+    ///   applies the same RLS as today's feed. A page shorter than `feedPageSize` means the
+    ///   ranked nights are used up: to keep scrolling, page on with
+    ///   `fetchFeed(followedIds:offset:)` and drop nights already shown (by id).
+    /// - Not ranked: until the migration is applied (`Err.isMissingFunction`), this is exactly
+    ///   today's chronological page, `fetchFeed(followedIds: fetchFollowedIds(), offset:)`.
+    func fetchRankedFeed(offset: Int) async throws -> RankedFeedPage {
+        guard isLoggedIn else { return RankedFeedPage(nights: [], scores: [:], isRanked: false) }
+        do {
+            let data = try await call("/rest/v1/rpc/ranked_feed", method: "POST",
+                                      body: ["p_offset": max(offset, 0), "p_limit": SupabaseAPI.feedPageSize])
+            var nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
+            for i in nights.indices {
+                nights[i].nightTags = nights[i].nightTags?.filter { !isBlocked($0.taggedUserId) }
+            }
+            let rows = (try? JSONDecoder().decode([RankedFeedScore].self, from: data)) ?? []
+            var scores: [String: Double] = [:]
+            for row in rows where scores[row.id.lowercased()] == nil { scores[row.id.lowercased()] = row.feedScore }
+            await enrichFeed(&nights)
+            return RankedFeedPage(nights: nights, scores: scores, isRanked: true)
+        } catch let error as Err where error.isMissingFunction {
+            let followed = try await fetchFollowedIds()
+            return RankedFeedPage(nights: try await fetchFeed(followedIds: followed, offset: offset),
+                                  scores: [:], isRanked: false)
+        }
+    }
+
+    /// Suggested follows from `suggested_follows` (tiers 1-3; the server re-checks follows,
+    /// blocks, pending requests and dismissals). Merge contact matches with LoreCore
+    /// `mergingContactMatches`. Empty until the migration is applied.
+    func fetchSuggestedFollows(limit: Int = 30) async throws -> [LoreCore.SuggestedFollow] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/rpc/suggested_follows", method: "POST",
+                                      body: ["p_limit": min(max(limit, 1), 50)])
+            return try decode([LoreCore.SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
+
+    /// Hides a suggested follow (the × on its card) for 90 days. False while the server has no
+    /// dismissals table (the card can still be hidden for the session).
+    @discardableResult
+    func dismissSuggestedFollow(_ userId: String) async throws -> Bool {
+        guard isLoggedIn, SupabaseAPI.isUUID(userId) else { return false }
+        do {
+            // Delete first, so dismissing again after the 90 days restarts them.
+            _ = try await call("/rest/v1/follow_suggestion_dismissals", method: "DELETE",
+                               params: ["candidate_id": "eq.\(userId)"])
+            _ = try await call("/rest/v1/follow_suggestion_dismissals", method: "POST",
+                               body: ["candidate_id": userId], prefer: "return=minimal")
+            return true
+        } catch Err.missingTable(_) {
+            return false
+        }
+    }
+
+    /// "Who was there?" suggestions from `who_was_there_suggestions`: people you often go out
+    /// with ("Out 6×"), then people usually out with anyone in `with` ("with Sam"), then mutual
+    /// follows ("Mutual"). Only people you follow; never blocked; never anyone in `with`.
+    /// Ids that aren't server ids (typed names) are not sent. Empty until the migration is
+    /// applied.
+    func fetchWhoWasThereSuggestions(with ids: [String], limit: Int = 12) async throws -> [WhoWasThereSuggestion] {
+        guard isLoggedIn else { return [] }
+        var seen = Set<String>()
+        let withIds = ids.filter { SupabaseAPI.isUUID($0) && seen.insert($0.lowercased()).inserted }
+        do {
+            let data = try await call("/rest/v1/rpc/who_was_there_suggestions", method: "POST",
+                                      body: ["p_with": withIds, "p_limit": min(max(limit, 1), 50)] as [String: Any])
+            return try decode([WhoWasThereSuggestion].self, data)
+                .filter { !isBlocked($0.userId) && !seen.contains($0.userId.lowercased()) }
+        } catch let error as Err where error.isMissingFunction {
+            return []
+        }
+    }
+
     // MARK: Night photo URLs
 
     private let nightPhotoBucket = "night-photos"
@@ -2324,9 +2419,8 @@ final class SupabaseAPI {
         let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id })
 
         if !plan.insert.isEmpty {
-            // New stops go unranked; a stop that has a rank keeps it in its row. If the insert
-            // fails, it surfaces as EditedStopsFailedError; it is never retried without a rank
-            // it had.
+            // New stops always go with their rank. If the insert fails (rank columns included),
+            // it surfaces as EditedStopsFailedError; it is never retried without rank.
             let rows = editedStopInsertRows(plan.insert, nightId: nightId)
             let groups = Dictionary(grouping: rows) { $0.keys.sorted().joined(separator: ",") }
             for key in groups.keys.sorted() {
@@ -3613,6 +3707,23 @@ extension SupabaseAPI {
     /// follow comes back empty.
     func fetchNights(of userId: String, offset: Int) async throws -> [SBNight] {
         try await fetchFeed(followedIds: [userId], offset: offset)
+    }
+
+    /// The friend profile's "Together" numbers with this person, from `together_stats`
+    /// (supabase/migrations/20261212180000_together_stats.sql). The server applies the privacy
+    /// rules: a private account you don't follow only counts your own nights that tag them, and
+    /// a block either way gives zeros. An id that isn't a server account id (a sample profile)
+    /// is `.empty` without a request. Throws `Err.isMissingFunction` until that migration is
+    /// applied.
+    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStatsRow {
+        guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
+        guard UUID(uuidString: id) != nil else { return .empty }
+        let data = try await call("/rest/v1/rpc/together_stats", method: "POST",
+                                  body: ["other_user": id])
+        guard let stats = togetherStats(fromRPCBody: data) else {
+            throw Err.api("Couldn't load what you've done together. Try again.")
+        }
+        return stats
     }
 
     /// Which of these accounts the signed-in user has asked to follow and is still waiting

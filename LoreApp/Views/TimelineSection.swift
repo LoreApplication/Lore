@@ -7,6 +7,12 @@ import LoreCore
 /// This replaces the old numbered stop list entirely.
 struct TimelineSection: View {
     @Binding var stops: [StopDraft]
+    /// Re-rank hooks, used by EditNightView. A stop gets a re-rank control (and a long-press
+    /// menu) only when `canRerank` says it is saved in the user's rankings.
+    var canRerank: (String) -> Bool = { _ in false }
+    /// Short rank line for a stop, e.g. "#2 in Dinner · Loved it".
+    var rankLabel: (String) -> String? = { _ in nil }
+    var onRerank: (String) -> Void = { _ in }
     /// Photos already on the server, keyed by stop id (edit only).
     var savedPhotos: [String: [String]] = [:]
     /// false hides the per-stop photo picker, e.g. for a night that only exists on this phone.
@@ -25,6 +31,7 @@ struct TimelineSection: View {
         let order = orderedIds
         VStack(spacing: 0) {
             ForEach(Array(order.enumerated()), id: \.element) { pos, id in
+                let rerankable = canRerank(id)
                 TimelineStopCard(
                     isFirst: pos == 0,
                     isLast: pos == order.count - 1,
@@ -33,7 +40,9 @@ struct TimelineSection: View {
                     photosEnabled: photosEnabled,
                     photoBlocker: photoBlockers[id],
                     cover: cover,
-                    onRemove: { removeStop(id: id) }
+                    onRemove: { removeStop(id: id) },
+                    rankLabel: rerankable ? rankLabel(id) : nil,
+                    onRerank: rerankable ? { onRerank(id) } : nil
                 )
             }
         }
@@ -73,6 +82,9 @@ private struct TimelineStopCard: View {
     let onRemove: () -> Void
     /// 1 at the default text size (the rail is as wide as its node).
     @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
+    var rankLabel: String? = nil
+    /// Nil hides the re-rank control and menu.
+    var onRerank: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -94,7 +106,8 @@ private struct TimelineStopCard: View {
 
             // Stop card
             VStack(alignment: .leading, spacing: 6) {
-                // Everything above the time control.
+                // Everything above the time control; the long-press menu lives here so it
+                // never competes with dragging the time.
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(stop.name)
@@ -108,12 +121,7 @@ private struct TimelineStopCard: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 4)
-                        Button(action: { stop.highlight.toggle() }) {
-                            Image(systemName: stop.highlight ? "star.fill" : "star")
-                                .font(Theme.caption)
-                                .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
-                        }
-                        .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
+                        // No best-stop star (rank-fun R3): every stop is ranked, and a new #1 is the highlight.
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -124,7 +132,30 @@ private struct TimelineStopCard: View {
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
                         PlaceMeta(area: stop.area, price: stop.price, compact: true)
                     }
+
+                    // Visible re-rank control (EditNightView only, saved stops only).
+                    if let onRerank = onRerank {
+                        HStack(spacing: 8) {
+                            Text(rankLabel ?? "Not ranked yet")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            Button(action: onRerank) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption.weight(.semibold))
+                                    Text("Re-rank").font(Theme.caption.weight(.semibold))
+                                }
+                                .foregroundColor(Theme.accent)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(Theme.accentWash)
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
                 }
+                .contentShape(Rectangle())
+                .modifier(RerankMenu(onRerank: onRerank))
 
                 // Time control — tap − / + for 15-min steps, drag the pill to scrub.
                 TimeStepper(minutes: $stop.timeMinutes)
@@ -154,6 +185,23 @@ private struct TimelineStopCard: View {
             .cornerRadius(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
             .padding(.bottom, isLast ? 0 : 10)
+        }
+    }
+}
+
+/// Long-press "Re-rank" menu, attached only when the stop can be re-ranked.
+private struct RerankMenu: ViewModifier {
+    let onRerank: (() -> Void)?
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let onRerank = onRerank {
+            content.contextMenu {
+                Button(action: onRerank) {
+                    Label("Re-rank", systemImage: "arrow.up.arrow.down")
+                }
+            }
+        } else {
+            content
         }
     }
 }

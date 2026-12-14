@@ -9,12 +9,21 @@ import LoreCore
 /// buttons follow the content inside one scroll view, so no pinned bar cuts the cards.
 @MainActor
 final class RevealLayoutTests: XCTestCase {
-    private let result = RevealResult(
-        nightScore: 9.4, position: 1, total: 12,
-        stops: [], person: "Sam", title: "Tacos and a long walk", bucket: .loved,
-        showNightScore: true,
-        climb: RevealClimb(title: "Rooftop Fridays", wasPosition: 1, nowPosition: 2),
-        date: "2026-12-06")
+    /// The Saved reveal (rank-fun R3) lists tonight's spots where the climb card used to be, so
+    /// the fixtures carry three, as a 3-stop night does.
+    private let result: RevealResult = {
+        var r = RevealResult(
+            nightScore: 9.4, position: 1, total: 12, aggregate: 8.8,
+            stops: [], person: "Sam", title: "Tacos and a long walk", bucket: .loved,
+            showNightScore: true, showStopScores: true,
+            climb: RevealClimb(title: "Rooftop Fridays", wasPosition: 1, nowPosition: 2),
+            date: "2026-12-06")
+        r.spots = revealLayoutThreeSpots()
+        r.taps = 11
+        r.stopCount = 3
+        r.streakWeeks = 3
+        return r
+    }()
 
     private func scrollViews(in view: UIView) -> [UIScrollView] {
         var found: [UIScrollView] = []
@@ -53,12 +62,13 @@ final class RevealLayoutTests: XCTestCase {
     /// at normal text the content scrolls in a view that stops above Share and Done; at XL text
     /// that view runs to the bottom of the page and Share and Done scroll with the content.
     func testButtonsNeverCoverTheContent() {
-        let locked = RevealResult(
-            nightScore: 6.1, position: 3, total: 4,
+        var locked = RevealResult(
+            nightScore: 6.1, position: 3, total: 4, aggregate: 6.0,
             stops: [], person: "", title: "Noah's Friday night", bucket: .fine,
-            showNightScore: false,
+            showNightScore: false, showStopScores: false,
             climb: RevealClimb(title: "Karaoke on 2nd Ave", wasPosition: 3, nowPosition: 4),
             date: "2026-12-05")
+        locked.spots = revealLayoutThreeSpots()
         for r in [result, locked] {
             // Share (about 50pt) and Done (about 40pt) sit under the scroll view.
             XLLayoutProbe.assertButtonsBelowScroll(
@@ -98,4 +108,15 @@ enum RevealLayoutProbe {
         XCTAssertGreaterThan(main.contentHeight, main.frame.height,
                              "\(message): the content and buttons should scroll", file: file, line: line)
     }
+}
+
+/// Three of tonight's spots for the Saved reveal's layout checks (#1, #3 and #6 of 9).
+func revealLayoutThreeSpots() -> [RevealSpot] {
+    func spot(_ id: String, _ name: String, _ category: LoreCore.Category, _ index: Int) -> RevealSpot {
+        RevealSpot(id: id, name: name, category: category,
+                   placement: SpotPlacement(stopId: id, category: category, bucket: index < 3 ? .loved : .fine,
+                                            index: index, total: 9, estimated: false, faceOffs: 2,
+                                            firstInList: false))
+    }
+    return [spot("insa", "Insa", .club, 0), spot("dante", "Dante", .drinks, 2), spot("lucien", "Lucien", .dinner, 5)]
 }

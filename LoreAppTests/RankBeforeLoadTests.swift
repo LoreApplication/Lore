@@ -59,15 +59,16 @@ final class RankBeforeLoadTests: XCTestCase {
         XCTAssertEqual(model.rankGate, .rank)
 
         let s = try XCTUnwrap(model.newNightRankSession(newNight()))
-        // The night: "Not great" with no other Not great night places it under both real nights.
-        // The stop isn't ranked: it goes last in Dinner with no bucket.
+        // The stop: "Not great" with no other Not great dinner places it under the real ones.
+        s.beginSearch(.meh)
+        XCTAssertEqual(s.stage, "evening")
+        // The night: same, under both real nights.
         s.beginSearch(.meh)
         XCTAssertTrue(s.finished)
 
         let newStop = try XCTUnwrap(s.work.evenings[s.eveningId]?.stopIds.first)
         XCTAssertEqual(s.work.eveningRank, ["n1", "n2", s.eveningId])
         XCTAssertEqual(s.work.catRanks[.dinner], ["d1", "d2", newStop])
-        XCTAssertNil(s.work.items[newStop]?.bucket)
         XCTAssertEqual(s.result?.position, 3)
         XCTAssertEqual(s.result?.total, 3, "ranked against the real list, not \"#1 of 1\"")
     }
@@ -81,7 +82,7 @@ final class RankBeforeLoadTests: XCTestCase {
         s.beginSearch(.loved)
         XCTAssertEqual(s.mode, "compare")
         let opponent = try XCTUnwrap(s.compareCards()?.oppCard.title)
-        XCTAssertTrue(["n1", "n2"].contains(opponent), "compared with a real night, not a stop")
+        XCTAssertTrue(["Top Spot", "Second Spot"].contains(opponent))
     }
 
     // MARK: A load that finished without applying the library (#154's `.keepLocal`)

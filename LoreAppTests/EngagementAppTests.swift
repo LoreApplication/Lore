@@ -2,6 +2,9 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
+/// LoreCore (#201) and the app both have a `SuggestedFollow`; these tests mean the app's.
+private typealias SuggestedFollow = AppSuggestedFollow
+
 /// The engagement features' app side: the feed falls back when the relevance feed is missing,
 /// suggestions fall back to contacts, decoding of the contract's rows, the phone's stores (nights
 /// in, hint dismissals, the trends setting) and the streak a night in keeps. Offline: a fake

@@ -2,13 +2,11 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// An Edit Night save (`saveEditedStops`) never drops a rank a stop has. Rows for ranked stops
-/// carry `bucket` and `category_rank`, the only retry it makes (missing coordinates) keeps them,
-/// and a missing rank column is not retried at all, so the insert fails with
-/// `EditedStopsFailedError` ("Your stop changes didn't save. …") instead. The same rules as
-/// `syncNight` (SyncNightStopRankTests).
-/// Since "rank the night only", a stop just added in Edit Night has no rank and is inserted
-/// at Save without rank columns.
+/// An Edit Night save (`saveEditedStops`) never saves a new stop without its rank. The rows it
+/// inserts always carry `bucket` and `category_rank`, the only retry it makes (missing
+/// coordinates) keeps them, and a missing rank column is not retried at all, so the insert
+/// fails with `EditedStopsFailedError` ("Your stop changes didn't save. …") instead.
+/// The same rules as `syncNight` (SyncNightStopRankTests).
 final class EditNightStopRankTests: XCTestCase {
 
     private typealias Err = SupabaseAPI.Err
@@ -37,7 +35,7 @@ final class EditNightStopRankTests: XCTestCase {
                  message: "Could not find the '\(column)' column of 'stops' in the schema cache")
     }
 
-    func testNewStopRowsKeepTheRankTheyHaveAndUnrankedOnesGoWithout() {
+    func testNewStopRowsAlwaysCarryTheirRank() {
         let rows = insertRows([
             stop(kept, name: "Ippudo", bucket: .loved, rank: 0),
             stop(added, bucket: .meh, rank: 3, latitude: 37.76, longitude: -122.42),
@@ -45,9 +43,11 @@ final class EditNightStopRankTests: XCTestCase {
             stop(alsoAdded, name: "Bar", bucket: .fine, rank: 1)
         ], serverStopIds: [kept])
 
-        XCTAssertEqual(rows.map { $0["id"] as? String }, [added, unranked, alsoAdded],
-                       "every stop with no row yet is inserted, ranked or not")
+        XCTAssertEqual(rows.map { $0["id"] as? String }, [added, alsoAdded],
+                       "only ranked stops with no row yet are inserted")
         for row in rows {
+            XCTAssertNotNil(row["bucket"] as? String, "every inserted row carries its bucket")
+            XCTAssertNotNil(row["category_rank"] as? Int, "every inserted row carries its category_rank")
             XCTAssertEqual(row["night_id"] as? String, nightId)
             XCTAssertTrue(JSONSerialization.isValidJSONObject(row))
         }
@@ -55,28 +55,19 @@ final class EditNightStopRankTests: XCTestCase {
         XCTAssertEqual(rows[0]["category_rank"] as? Int, 3)
         XCTAssertEqual(rows[0]["sort_order"] as? Int, 1)
         XCTAssertEqual(rows[0]["latitude"] as? Double, 37.76)
-        // The stop just added: its place on the night, no rank columns at all.
-        XCTAssertEqual(rows[1]["name"] as? String, "Just added")
-        XCTAssertEqual(rows[1]["sort_order"] as? Int, 2)
-        XCTAssertNil(rows[1]["bucket"])
-        XCTAssertNil(rows[1]["category_rank"])
-        XCTAssertEqual(rows[2]["bucket"] as? String, Bucket.fine.rawValue)
-        XCTAssertEqual(rows[2]["category_rank"] as? Int, 1)
-        XCTAssertEqual(rows[2]["sort_order"] as? Int, 3)
+        XCTAssertEqual(rows[1]["bucket"] as? String, Bucket.fine.rawValue)
+        XCTAssertEqual(rows[1]["category_rank"] as? Int, 1)
+        XCTAssertEqual(rows[1]["sort_order"] as? Int, 3, "the unranked stop still takes its slot")
     }
 
-    /// A stop with only half a rank (a bucket but no category_rank, or the reverse) is inserted
-    /// with the half it has; nothing invents the other half.
-    func testStopWithHalfARankIsInsertedWithWhatItHas() {
+    /// A stop with only half a rank (a bucket but no category_rank, or the reverse) is not
+    /// inserted either, so no row goes out missing one of the two.
+    func testStopWithHalfARankIsNotInserted() {
         let rows = insertRows([
             stop(added, bucket: .loved, rank: nil),
             stop(alsoAdded, bucket: nil, rank: 2)
         ])
-        XCTAssertEqual(rows.map { $0["id"] as? String }, [added, alsoAdded])
-        XCTAssertEqual(rows[0]["bucket"] as? String, Bucket.loved.rawValue)
-        XCTAssertNil(rows[0]["category_rank"])
-        XCTAssertNil(rows[1]["bucket"])
-        XCTAssertEqual(rows[1]["category_rank"] as? Int, 2)
+        XCTAssertTrue(rows.isEmpty)
     }
 
     func testMissingRankColumnIsNotRetried() {

@@ -152,12 +152,9 @@ struct LoreApp: App {
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
-/// - `rank-night`: the rank step for the made-up 3-stop night, on its only question set: the
-///   night's gut take (Loved it / Fine / Not great). Stops aren't ranked.
-/// - `rank-compare`: the same after "Loved it": "Which was better?" against a made-up night,
-///   with Undo / Skip / Too tough.
-/// - `reveal`: the reveal that follows the night ranking (#N, the night it moved past, Share the
-///   card / Done).
+/// - `rank-night`, `rank-compare`: the rank step for the made-up 3-stop night (#213, rank-fun R3):
+///   it opens on the first stop's gut take (Loved it / Good / Meh).
+/// - `reveal`: the Saved reveal (#N of your nights, Done).
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
@@ -465,37 +462,6 @@ struct ScreenshotHarness: View {
                             area: "West Village", price: 2, timeMinutes: 22 * 60 + 30)
         flow.stops = [tacos, walk, bar]
         return flow
-    }()
-
-    /// Five made-up nights already ranked (3 Loved, 2 Fine), for the rank and reveal screens.
-    static let demoLibrary: AppDatabase = {
-        var db = emptyDatabase()
-        let nights: [(String, String, Bucket)] = [
-            ("Rooftop Fridays", "2026-11-21", .loved), ("Karaoke on 2nd Ave", "2026-11-14", .loved),
-            ("Birthday at Lucia's", "2026-10-30", .loved), ("Bowling, then dumplings", "2026-10-17", .fine),
-            ("Quiet one at the wine bar", "2026-10-03", .fine),
-        ]
-        for (i, n) in nights.enumerated() {
-            let id = "0de00000-0000-4000-8000-0000000001\(i)0"
-            db.evenings[id] = Evening(id: id, title: n.0, person: "", date: n.1, stopIds: [])
-            db.eveningRank.append(id)
-            db.eveningBucket[id] = n.2
-        }
-        return db
-    }()
-
-    /// The reveal for the made-up night ranked Loved and placed after the first Loved night.
-    static let demoReveal: RevealResult = {
-        let s = RankSession(flow: demoNight, db: demoLibrary)
-        s.beginSearch(.loved)
-        var answers = 0
-        while !s.finished && answers < 10 {
-            // Better than every night but "Rooftop Fridays", so it lands at #2.
-            s.answerCompare(newIsBetter: s.compareCards()?.oppCard.title != "Rooftop Fridays")
-            answers += 1
-        }
-        return s.result ?? RevealResult(nightScore: 0, position: 1, total: 1, stops: [], person: "",
-                                        title: demoNight.title, bucket: .loved, showNightScore: false)
     }()
 
     private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {

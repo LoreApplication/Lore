@@ -14,10 +14,11 @@ struct SpotsView: View {
         let scores = model.venueScores
         VStack(alignment: .leading, spacing: 22) {
             if spotsShowsFirstRun(catRanks: model.db.catRanks) {
+                // No unlock hint until there's a spot (design/v3 First5Spots).
                 SpotsFirstRun(onLogLastNight: onLogLastNight)
+            } else if !showScores {
+                ScoreUnlockHint(remaining: model.stopsToUnlockScores, unit: "spots")
             }
-            // No "Rank N more spots" hint: stops aren't ranked any more (only nights are). Spots
-            // ranked before that keep their scores once there are enough of them.
             ForEach(Category.allCases) { cat in
                 let ids = model.db.catRanks[cat] ?? []
                 if !ids.isEmpty {
@@ -74,7 +75,7 @@ private struct SpotsFirstRun: View {
             VStack(spacing: Theme.spaceSM) {
                 Image(systemName: "mappin").font(Theme.display).foregroundColor(Theme.border)
                     .accessibilityHidden(true)
-                Text("No spots yet. Every stop you log lands here.")
+                Text("No spots yet. Every stop you log lands here, ranked against places like it.")
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

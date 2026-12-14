@@ -40,9 +40,9 @@ final class NightNameSingleLineTests: XCTestCase {
                       date: "2026-12-01", stops: [])
         await m.serverWritesDone()
 
-        XCTAssertEqual(m.db.evenings[night]?.title, "Rooftop till sunrise")
+        XCTAssertEqual(m.db.evenings[night]?.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(m.db.evenings[night]?.person, "Sam and Jo")
-        XCTAssertEqual(server.sent.map { $0.title }, ["Rooftop till sunrise"])
+        XCTAssertEqual(server.sent.map { $0.title }, ["WV Holiday Bar Crawl"])
         XCTAssertEqual(server.sent.map { $0.person }, ["Sam and Jo"])
     }
 }
@@ -97,7 +97,7 @@ final class NightNameRequestBodyTests: XCTestCase {
         try await SupabaseAPI.shared.updateNight(id: night, title: "Rooftop\ntill\r\nsunrise",
                                                  person: "\nSam\r", date: "2026-12-01")
         let b = try XCTUnwrap(box.all.first)
-        XCTAssertEqual(b["title"] as? String, "Rooftop till sunrise")
+        XCTAssertEqual(b["title"] as? String, "WV Holiday Bar Crawl")
         XCTAssertEqual(b["person"] as? String, "Sam")
     }
 

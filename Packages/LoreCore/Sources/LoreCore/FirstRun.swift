@@ -131,7 +131,7 @@ public enum FirstRunExamples {
                                                  area: "West Village", price: 2, bucket: .fine)
 
     /// Nights: where the user's #1 will sit.
-    public static let nightTitle = "Rooftop till sunrise"
+    public static let nightTitle = "WV Holiday Bar Crawl"
     public static let nightPerson = "Maya"
     /// Shown as the night's date. Not a stored date: `formatDateLabel` passes it through.
     public static let nightDateLabel = "Saturday"

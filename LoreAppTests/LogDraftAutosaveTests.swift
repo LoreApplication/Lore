@@ -61,10 +61,10 @@ final class LogDraftAutosaveTests: XCTestCase {
         let s = store()
         let session = LogDraftSession(store: s)
         var flow = open(session)
-        flow.title = "Rooftop till sunrise"
+        flow.title = "WV Holiday Bar Crawl"
         session.flowChanged(flow)
         XCTAssertTrue(s.hasDraft)
-        XCTAssertEqual(s.savedDraft()?.title, "Rooftop till sunrise")
+        XCTAssertEqual(s.savedDraft()?.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(s.savedDraft()?.ownerId, "user-a")
     }
 
@@ -179,7 +179,7 @@ final class LogDraftAutosaveTests: XCTestCase {
     func testReopeningPutsTheDraftBack() throws {
         let first = LogDraftSession(store: store())
         var flow = open(first)
-        flow.title = "Rooftop till sunrise"
+        flow.title = "WV Holiday Bar Crawl"
         flow.date = "2026-12-06"
         var tacos = stop("Taco Spot", .dinner, minutes: 19 * 60 + 30)
         tacos.area = "Chelsea"
@@ -197,7 +197,7 @@ final class LogDraftAutosaveTests: XCTestCase {
         let reopened = open(second)
         XCTAssertTrue(second.restored)
         XCTAssertEqual(reopened.phase, "log")
-        XCTAssertEqual(reopened.title, "Rooftop till sunrise")
+        XCTAssertEqual(reopened.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(reopened.date, "2026-12-06")
         XCTAssertEqual(reopened.stops.map(\.name), ["Taco Spot", "Wine Bar"])
         XCTAssertEqual(reopened.stops.map(\.tmpId), [tacos.tmpId, bar.tmpId])
@@ -473,7 +473,7 @@ final class LogDraftAutosaveTests: XCTestCase {
             for size in [DynamicTypeSize.large, .accessibility3] {
                 let what = "\(style == .dark ? "dark" : "light") \(size)"
                 var flow = FlowState()
-                flow.title = "Rooftop till sunrise"
+                flow.title = "WV Holiday Bar Crawl"
                 flow.stops = [stop("Taco Spot"), stop("Wine Bar", .drinks, minutes: 22 * 60)]
                 let window = show(store(), prefill: flow, size: size, style: style)
                 defer { close(window) }
@@ -739,9 +739,9 @@ final class LogDraftAutosaveTests: XCTestCase {
         session.begin(&flow, prefillDate: nil)
         XCTAssertEqual(flow.stops.map(\.name), ["Taco Spot"])
         XCTAssertFalse(session.restored, "going back isn't picking up a saved draft")
-        flow.title = "Rooftop till sunrise"
+        flow.title = "WV Holiday Bar Crawl"
         session.flowChanged(flow)
-        XCTAssertEqual(s.savedDraft()?.title, "Rooftop till sunrise")
+        XCTAssertEqual(s.savedDraft()?.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(session.closeAction(for: flow), .confirmDiscard)
     }
 

@@ -17,7 +17,7 @@ final class CompareLayoutXLTests: XCTestCase {
 
     private func page(share: Bool) -> some View {
         XLLayoutProbe.flowPage(
-            CompareLayout(title: "Rooftop till sunrise", subtitle: "Dec 6 · you and Sam and Nia were there",
+            CompareLayout(title: "WV Holiday Bar Crawl", subtitle: "Dec 6 · you and Sam and Nia were there",
                           onClose: {}, onShare: share ? {} : nil) {
                 CompareCards(sides: sides)
             })

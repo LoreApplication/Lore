@@ -20,7 +20,7 @@ final class LogAndRankXLTests: XCTestCase {
         var flow = FlowState()
         flow.date = "2026-12-06"
         if stops {
-            flow.title = "Rooftop till sunrise"
+            flow.title = "WV Holiday Bar Crawl"
             flow.stops = [stop("Los Tacos No. 1", .dinner, 19 * 60 + 40, area: "Chelsea"),
                           stop("High Line", .activity, 21 * 60 + 15, area: "Chelsea"),
                           stop("Dante", .drinks, 22 * 60 + 30, area: "West Village", highlight: true)]
@@ -67,7 +67,7 @@ final class LogAndRankXLTests: XCTestCase {
     /// The compare actions were below the fold at XL. The cards scroll in a view that stops
     /// above Undo / Skip / Too tough, so they are always in view.
     func testCompareActionsStayInViewAtXL() {
-        let new = CardData(title: "Rooftop till sunrise", sub: "Dec 6, 2026 · with Sam", isNight: true,
+        let new = CardData(title: "WV Holiday Bar Crawl", sub: "Dec 6, 2026 · with Sam", isNight: true,
                            stops: [("Los Tacos No. 1", .dinner, false), ("Dante", .drinks, true)])
         let old = CardData(title: "Rooftop Fridays", sub: "Nov 21, 2026", isNight: true,
                            stops: [("Westlight", .drinks, false)])
@@ -86,7 +86,7 @@ final class LogAndRankXLTests: XCTestCase {
         XCTAssertTrue(CompareCardView.compactCards(at: .accessibility3))
         XCTAssertFalse(CompareCardView.compactCards(at: .large))
 
-        let new = CardData(title: "Rooftop till sunrise", sub: "Dec 6, 2026 · with Sam", isNight: true,
+        let new = CardData(title: "WV Holiday Bar Crawl", sub: "Dec 6, 2026 · with Sam", isNight: true,
                            stops: [("Los Tacos No. 1", .dinner, false), ("Dante", .drinks, true)])
         let old = CardData(title: "Rooftop Fridays", sub: "Nov 21, 2026", isNight: true,
                            stops: [("Westlight", .drinks, false)])
@@ -122,7 +122,7 @@ final class LogAndRankXLTests: XCTestCase {
         db.eveningRank = ["old"]
         db.eveningBucket["old"] = .loved
         var flow = FlowState()
-        flow.title = "Rooftop till sunrise"
+        flow.title = "WV Holiday Bar Crawl"
         flow.person = "Sam"
         flow.date = "2026-12-06"
         flow.stops = [StopDraft(tmpId: "t1", name: "Los Tacos No. 1", category: .dinner)]

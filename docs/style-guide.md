@@ -576,7 +576,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 - **Questions make good labels:** "Who with?" "When?" "What was the night?" "Which was better?"
 - **Ellipsis is one character, `…`,** and means in progress or keep typing: "Saving…", "Please wait…", "Search a place…".
 - **Em dash with spaces** for an aside: "Tag who you were with — naming it is optional."
-- **Middle dot** joins metadata: "with Maya · May 3", "3 nights · 7 spots ranked". `PlaceMeta` pads it with two spaces each side.
+- **Middle dot** joins metadata: "with Maya · May 3", "3 nights · 7 spots ranked". `PlaceMeta` pads it with two spaces each side. A line that can wrap uses `ChoiceCardView.MetaLine`, which drops the dot where the line breaks, so none is left at the end of a line.
 - **Arrow** joins stops in order, two spaces each side: "La Taqueria  →  El Techo". A trailing " →" on a button means "next step". With single spaces it spells a path through Settings: "Settings → Lore → Contacts".
 - **`×`** for counts ("4×"), not "x".
 
@@ -606,7 +606,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 **Placeholders** show an example or a plain description, never a repeat of the label.
 
-> "e.g. Rooftop till sunrise" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
+> "e.g. WV Holiday Bar Crawl" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
 
 **Empty states** say what is missing, then the next move.
 
@@ -639,7 +639,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 **Generated text** follows the same voice.
 
-> Auto-title: "noah's Friday night" (the username as typed, plus the weekday), or "Your Friday night" with no username
+> Auto-title: "Noah's Friday night" (the username with its first letter capitalized, plus the weekday), or "Your Friday night" with no username
 > Rank context: "a standout night" (9+), "a great night" (7+), "a solid night" (5+), "a rough one"
 > Invite message: "Join me on Lore — log your nights out and see your friends' too."
 

@@ -84,6 +84,9 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         // #213: ranking inside logging, capped and fun (mockups/rank-fun R3).
         try rankFunShots()
 
+        // #246: 18+ at sign up. Apple's own age range sheet is system UI and can't be drawn here.
+        try ageGateShots()
+
         // #184: Nights, Settings and the reveal.
         try snap("nights", settle: 1.0) { self.nights() }
         try snap("settings", settle: 1.0) { self.settings() }
@@ -277,6 +280,25 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
 
     /// The R3 flow for a 3-stop night (Lucien, Dante, Insa), each screen as the session reaches
     /// it, then the cap-hit estimate and the static New #1 for Reduce Motion.
+    /// #246: the sign-up form (where Apple's sheet opens on Sign up), Lore's card after a first
+    /// decline, the "Are you 18 or older?" fallback, and the under-18 line.
+    private func ageGateShots() throws {
+        func signUp(notice: String? = nil) -> AuthModel {
+            let auth = AuthModel()
+            auth.pendingInviteCode = "NIGHTOWL"
+            auth.signUpNotice = notice
+            return auth
+        }
+        try snap("age-signup", settle: 1.0) { LoginView(auth: signUp()) }
+        try snap("age-declined-ask-again", settle: 1.0) {
+            LoginView(auth: signUp()).overlay { AgeGateDialogView(dialog: .askAgain, onChoose: { _ in }) }
+        }
+        try snap("age-fallback-confirm", settle: 1.0) {
+            LoginView(auth: signUp()).overlay { AgeGateDialogView(dialog: .confirm, onChoose: { _ in }) }
+        }
+        try snap("age-under-18", settle: 1.0) { LoginView(auth: signUp(notice: AgeGate.under18Message)) }
+    }
+
     private func rankFunShots() throws {
         let page: (AnyView) -> AnyView = { view in
             AnyView(view.padding(18)

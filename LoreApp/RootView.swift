@@ -897,6 +897,9 @@ struct RootView: View {
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
+    /// Bumped each time a tab is switched to, so it reloads its data in place (`TabScrollPages`).
+    @State private var feedVisits = 0
+    @State private var profileVisits = 0
     @Environment(\.scenePhase) private var scenePhase
     /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
     @ObservedObject private var location = LocationManager.shared
@@ -918,15 +921,14 @@ struct RootView: View {
                     }
                 }
                 NavigationStack(path: $profilePath) {
-                    ScrollView {
-                        Group {
-                            switch tab {
-                            // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed: FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
-                            case .profile: ProfileView(model: model, auth: auth)
-                            }
-                        }
-                    }
+                    // Each tab has its own ScrollView, so switching tabs keeps each one's place.
+                    TabScrollPages(tab: tab, feed: {
+                        // Rebuilt when onboarding closes, so follows made there reach the feed.
+                        FeedView(showScores: model.nightScoresVisible, visit: feedVisits)
+                            .id("\(showOnboarding)-\(feedReload)")
+                    }, profile: {
+                        ProfileView(model: model, auth: auth, visit: profileVisits)
+                    })
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
                         case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight, onAddPastNights: { showPastNights = true }) }.navigationTitle("Nights")
@@ -1163,6 +1165,14 @@ struct RootView: View {
     }
 
     private func apply(_ nav: TabNavigation) {
+        // Coming back to a tab that stayed built refreshes its data where it is (it used to be
+        // rebuilt, scrolled to the top, on every switch).
+        if nav.tab != tab {
+            switch nav.tab {
+            case .feed: feedVisits += 1
+            case .profile: profileVisits += 1
+            }
+        }
         tab = nav.tab
         profilePath = nav.path
     }
@@ -1328,6 +1338,37 @@ struct RootView: View {
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
         return model.db.evenings.values.contains { recent.contains($0.date) }
+    }
+}
+
+/// The two tabs' roots, each in its own ScrollView. A tab is built the first time it's shown and
+/// then kept while the other one is on screen, so each keeps its own scroll position: Profile
+/// no longer opens as far down as the feed was scrolled (one ScrollView used to hold both). The
+/// tab not shown is invisible, takes no taps and is hidden from VoiceOver.
+struct TabScrollPages<Feed: View, Profile: View>: View {
+    let tab: AppTab
+    @ViewBuilder let feed: () -> Feed
+    @ViewBuilder let profile: () -> Profile
+    /// Tabs shown at least once, so built.
+    @State private var opened: Set<AppTab> = []
+
+    var body: some View {
+        let built = opened.union([tab])
+        ZStack {
+            if built.contains(.feed) { page(.feed, feed()) }
+            if built.contains(.profile) { page(.profile, profile()) }
+        }
+        .onAppear { opened.insert(tab) }
+        .onChange(of: tab) { _, t in opened.insert(t) }
+    }
+
+    private func page<Content: View>(_ t: AppTab, _ content: Content) -> some View {
+        let shown = t == tab
+        return ScrollView { content }
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+            .zIndex(shown ? 1 : 0)
     }
 }
 

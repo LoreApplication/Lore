@@ -1,10 +1,8 @@
 # Lore — Privacy Policy
 
-**Effective date:** December 8, 2026
+**Effective date:** December 14, 2026
 **Who we are:** Lore ("we", "us") is operated by Noah Butler, New York, NY, USA.
 **Contact:** nbutler070@gmail.com
-
-> **Draft for review (Dec 9 consultant audit).** The policy text was checked against the code on `main` and corrected where it didn't match. Accurate points from the Consultant draft were folded in. Every legal question that draft raised is listed under [Open items for legal review](#open-items-for-legal-review-not-part-of-the-policy) at the end; none of them is answered here. That section is not part of the policy: leave it out when publishing to `privacy.html`. The effective date is unchanged; set a new one when this version is published.
 
 ## Summary
 Lore lets you log your nights out, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and, only with your permission, your location, contacts, photo library, and calendar, to make those features work. We don't sell your data, we don't show ads, and we don't use analytics or advertising tools from other companies.
@@ -68,31 +66,8 @@ See also Apple's requirement that account-bearing apps offer in-app deletion.
 ## Security
 We take steps to protect your information, including row-level security on the database and limiting each person's access to their own data, but no service can guarantee absolute security.
 
-## Children
-Lore is not directed to children under 13, and we don't knowingly collect their data. If you think a child under 13 has an account, email nbutler070@gmail.com and we'll delete it.
+## Age and children
+Lore is for people 18 and over. When you sign up, Lore asks Apple (through its Declared Age Range feature, on iPhones that have it) whether you're 18 or older. Apple tells Lore only that, never your birthday or exact age, and you can choose not to share it and confirm your age yourself instead. Lore keeps only "18+" on your phone. It isn't sent to our servers, shown to anyone, or used for suggestions. We don't knowingly collect data from anyone under 18. If you think someone under 18 has an account, email nbutler070@gmail.com and we'll delete it.
 
 ## Changes
 We'll update this policy as the app changes and revise the effective date; material changes will be surfaced in-app or by notice.
-
----
-
-## Open items for legal review (not part of the policy)
-
-These come from the Consultant draft's `[LAWYER]` notes and from the audit. They are questions, not answers. Facts below are what the repo on `main` shows (Dec 9); the legal call is for whoever reviews this.
-
-| # | Question | What the repo shows |
-|---|---|---|
-| L1 | Operator: is "Noah Butler, New York, NY" the right legal entity and address? | Same as the effective policy, the Terms, and the site footer. No company name anywhere in the repo. |
-| L2 | Effective date and notice process for this revision. | Still December 8, 2026. This revision changes what the policy discloses, so it probably needs a new date and a notice. |
-| L3 | Data inventory: confirm against the shipping build: authentication, device identifiers, IP logs, push tokens, photo metadata, invite records, location. | Tables: `users`, `nights`, `stops`, `night_photos`, `night_tags`, `follows`, `follow_requests`, `invites`, `want_to_do`, `night_likes`, `night_comments`, `device_tokens`, `app_errors`, `blocks`, `reports`. Photos are re-encoded before upload, which should drop EXIF/GPS metadata. That is inferred from the code (`preparedForUpload`, `jpegData`) and not tested. Supabase's platform keeps request logs, which normally include IP addresses. The repo doesn't record what they hold or for how long; check the Supabase plan. |
-| L4 | Purposes and legal bases (GDPR-style). | Only purposes are listed. No legal bases are stated. |
-| L5 | Visibility: private-account behavior, tags, blocked users, search. | Nights: followers only, for public and private accounts alike. Profile basics: any signed-in user, so a private account still appears in Find Friends search. A blocked person can still find the blocker in search (`docs/report-block.md`, "Things to know"). |
-| L6 | Public photo links: is "anyone with the exact link can open it" an acceptable disclosure, or must night photos be private before launch? | `night-photos` is still a public bucket until the manual step in `docs/security-rls.md` is done. `avatars` and `night-cards` are public on purpose. |
-| L7 | Vendors, contracts, hosting region, international transfers. | Supabase (project `uuvmkntzriiwnrqbjdtg`; region not recorded in the repo), Apple APNs, Apple Maps. No other SDKs. |
-| L8 | "We don't sell or share for advertising / no tracking": confirm before publishing. | No ad, analytics or tracking SDKs; `PrivacyInfo.xcprivacy` declares no tracking. |
-| L9 | Retention: deletion timing, backups, legal holds, reports kept after deletion. | Deletion is immediate in the database (one transaction). Supabase backups age out on Supabase's schedule (not recorded). Reports survive deletion with the reporter id removed (`docs/report-block.md`). Error reports: no retention limit set. |
-| L10 | Deleting one night: the old text said "Edit or delete your nights". | "Delete night" is built, but does nothing until `20261214130000_leave_delete_night.sql` is applied. The sentence says "Edit" until then. Once it is live, change it to "Edit or delete your nights" and update question 16 in [support-faq.md](support-faq.md). |
-| L11 | Rights requests: process, verification, appeals; which state, federal and international laws apply. | Email only, "within 30 days". |
-| L12 | Security: describe actual safeguards and incident response. | Row-level security, scoped Storage policies, HTTPS. No incident-response process is written down. |
-| L13 | Age: minimum age, children's procedures, age-related requirements. | Terms say 13+. The app has no age gate or birthdate. App Store rating is expected to be 13+, with alcohol references marked "Infrequent" (`docs/app-store.md`). |
-| L14 | People who aren't users: "Who with?" names and contact phone numbers. | Contact numbers are matched and not stored. "Who with?" names are stored on the night, visible to the author's followers, and not removed if that person deletes their own account. |

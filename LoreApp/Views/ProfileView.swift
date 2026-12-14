@@ -551,7 +551,8 @@ struct ProfileView: View {
     private func statCells(_ st: NightStats) -> [ProfileStatCell] {
         profileStatsStrip(nightCount: fixture?.nightCount ?? st.nightCount,
                           spotCount: fixture?.spotCount ?? st.spotCount,
-                          best: st.best?.score, scoresVisible: model.nightScoresVisible)
+                          best: st.best?.score, scoresVisible: model.nightScoresVisible,
+                          currentStreak: fixture?.currentStreak ?? st.currentStreak)
     }
 
     // MARK: Tabs
@@ -770,6 +771,7 @@ struct ProfileFixture {
     var social: [String: NightSocialCounts] = [:]
     var nightCount: Int? = nil
     var spotCount: Int? = nil
+    var currentStreak: Int? = nil
     /// Follow requests waiting (the dot on the header's gear).
     var followRequests: Int = 0
     /// Your profile photo.

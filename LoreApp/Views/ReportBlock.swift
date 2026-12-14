@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 // Report and block (CB-32): the "…" menu on someone else's night, comment or account row,
 // the report sheet it opens, and the Blocked people list on Profile.

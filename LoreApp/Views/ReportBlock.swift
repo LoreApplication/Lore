@@ -66,10 +66,8 @@ struct ModerationMenu: View {
         Image(systemName: "ellipsis")
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
-            .frame(width: 30, height: 30)
-            .background(circled ? Theme.background : Color.clear)
-            .clipShape(Circle())
-            .frame(width: 34, height: 34)
+            .roundGlyph(filled: circled)
+            .frame(minWidth: 34, minHeight: 34)
             .contentShape(Rectangle())
     }
 
@@ -288,7 +286,7 @@ struct BlockedUsersView: View {
                     } else {
                         VStack(spacing: Theme.spaceSM) {
                             Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
-                            Text("Nobody's blocked. Use the menu on a night or in Find Friends if you need to.")
+                            Text("Nobody's blocked. Use the menu on a night or in Find friends if you need to.")
                                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }

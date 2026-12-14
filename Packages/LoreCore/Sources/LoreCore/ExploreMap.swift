@@ -124,6 +124,8 @@ public enum ExploreRouteKind: String, Equatable {
     case mine
     /// An auto Pick: a dotted gold line, labelled as a suggestion.
     case pick
+    /// A crowd route from the server (`hot_routes`, v2): a dotted amber line, never named, no face.
+    case crowd
 }
 
 /// A night (or a Pick) as a route on the map.
@@ -313,7 +315,7 @@ public func exploreRoutes(_ routes: [ExploreRoute], in window: ExploreTimeWindow
                           calendar: Calendar = .current) -> [ExploreRoute] {
     let dates = window.nightDates(now: now, calendar: calendar)
     return routes.enumerated().filter { _, r in
-        guard let d = r.nightDate else { return r.kind == .pick }
+        guard let d = r.nightDate else { return r.kind == .pick || r.kind == .crowd }
         return dates.contains(String(d.prefix(10)))
     }.sorted { a, b in
         let da = a.element.nightDate ?? "", db = b.element.nightDate ?? ""
@@ -366,6 +368,14 @@ public struct ExplorePeekCopy: Equatable {
     public static let firstRunNote = "Only posted nights. Never where anyone is right now."
     /// The label on a Pick's card.
     public static let pickLabel = "A pick · suggested from well-known spots"
+    /// The label on a crowd route's card (v2): never named, never a face.
+    public static func crowdLabel(_ window: ExploreTimeWindow) -> String {
+        switch window {
+        case .tonight: return "A crowd favorite"
+        case .weekend: return "A crowd favorite this weekend"
+        case .month: return "A crowd favorite this month"
+        }
+    }
     /// The search bar's placeholder.
     public static let searchPlaceholder = "Search people, places, nights"
 
@@ -445,9 +455,12 @@ public struct ExploreServerModules: Equatable {
         public let stops: [ExploreStop]
         /// "10+" when the server sends a bucket; nil otherwise.
         public let bucket: String?
-        public init(stops: [ExploreStop], bucket: String? = nil) {
+        /// "Dinner, then a bar", from the stops' categories. Nil when they don't say.
+        public let title: String?
+        public init(stops: [ExploreStop], bucket: String? = nil, title: String? = nil) {
             self.stops = stops
             self.bucket = bucket
+            self.title = title
         }
     }
 

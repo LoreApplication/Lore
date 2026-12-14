@@ -18,7 +18,8 @@ final class ExploreModel: ObservableObject {
     /// The server layers (v2). Empty in v1.
     @Published private(set) var modules: ExploreServerModules = .none
 
-    var server: ExploreServerSource = NoExploreServerModules()
+    /// Ben's v2 data (#240), live. Every layer is empty until its threshold is met.
+    var server: ExploreServerSource = LiveExploreServer()
     /// Where nights come from. Tests and screenshots swap in fixtures.
     var nightsSource: (String) async throws -> ExploreNightsPage = { since in
         try await SupabaseAPI.shared.fetchExploreNights(since: since)
@@ -26,9 +27,11 @@ final class ExploreModel: ObservableObject {
     var now: () -> Date = { Date() }
     private var didPickWindow = false
 
-    init(friendRoutes: [ExploreRoute] = [], window: ExploreTimeWindow = .tonight) {
+    init(friendRoutes: [ExploreRoute] = [], window: ExploreTimeWindow = .tonight,
+         modules: ExploreServerModules = .none) {
         self.friendRoutes = friendRoutes
         self.window = window
+        self.modules = modules
         self.didPickWindow = !friendRoutes.isEmpty
     }
 
@@ -51,20 +54,35 @@ final class ExploreModel: ObservableObject {
         } catch {
             loadFailed = true
         }
-        modules = await server.modules(window: window, near: .newYork)
         loading = false
+        await reloadModules()
     }
+
+    /// The server layers for the current window, around `center` (New York until the map moves).
+    func reloadModules(near center: ExploreCoordinate? = nil) async {
+        if let center { moduleCenter = center }
+        let w = window
+        let region = ExploreRegion(center: moduleCenter, latitudeDelta: 0.1, longitudeDelta: 0.1)
+        let fresh = await server.modules(window: w, near: region)
+        guard w == window else { return }
+        modules = fresh
+    }
+
+    private var moduleCenter = ExploreRegion.newYork.center
+
+    /// Crowd routes (v2) for this window: unnamed, no faces.
+    var crowdRoutes: [ExploreRoute] { modules.crowdMapRoutes(window: window) }
 
     /// Your people's nights in the time control's window.
     var routesInWindow: [ExploreRoute] { exploreRoutes(friendRoutes, in: window, now: now()) }
 
-    /// Picks for this window, stepping back near your people's nights, and gone once a real
-    /// server layer fills the map.
+    /// Picks for this window. They step back wherever real data is: near your people's nights and
+    /// near every place a server layer covers (heat, crowd routes, hot places), area by area.
     func picks(near center: ExploreCoordinate?) -> [ExploreRoute] {
-        guard !modules.replacesPicks else { return [] }
         let tonight = storedDayString(ExploreTimeWindow.currentNight(now: now()))
         return ExplorePicks.picks(night: tonight, window: window, near: center,
-                                  avoiding: routesInWindow.flatMap { $0.stops.map(\.coordinate) })
+                                  avoiding: routesInWindow.flatMap { $0.stops.map(\.coordinate) }
+                                      + modules.coveredCoordinates)
     }
 
     /// Server nights as routes. A night without a single placed stop isn't drawn.
@@ -97,6 +115,19 @@ final class ExploreModel: ObservableObject {
                                              stops: stops)
         }
     }
+}
+
+/// Explore's v2 layers from the server (#240).
+struct LiveExploreServer: ExploreServerSource {
+    func modules(window: ExploreTimeWindow, near region: ExploreRegion) async -> ExploreServerModules {
+        await SupabaseAPI.shared.fetchExploreModules(center: region.center, window: window)
+    }
+}
+
+/// Fixed layers, for tests and screenshots.
+struct FixedExploreServer: ExploreServerSource {
+    let value: ExploreServerModules
+    func modules(window: ExploreTimeWindow, near region: ExploreRegion) async -> ExploreServerModules { value }
 }
 
 // MARK: - Search inputs from your library
@@ -180,7 +211,17 @@ final class ActivityModel: ObservableObject {
 
     var rows: [ActivityRow] { ActivityInbox.rows(events) }
 
-    /// The first page. Also how the dot is checked on launch and on coming back to Lore.
+    /// Under unit tests the app host doesn't check the dot on its own, so no test sees a request
+    /// it didn't make.
+    static let checksDotOnItsOwn = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+
+    /// The dot's check on launch and on coming back to Lore.
+    func refreshForDot() async {
+        guard Self.checksDotOnItsOwn else { return }
+        await refresh()
+    }
+
+    /// The first page.
     func refresh() async {
         guard !loading else { return }
         loading = true

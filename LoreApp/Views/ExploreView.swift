@@ -36,6 +36,9 @@ struct ExploreView: View {
     @State private var share: ExploreShareItem?
     @State private var recapId: String?
     @State private var peekHeight: CGFloat = 190
+    /// The peek's floor at this text size, so large text never squeezes it before it's measured.
+    @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 170
+    @Environment(\.dynamicTypeSize) private var typeSize
     @GestureState private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.nightScoresVisible) private var friendScoresVisible
@@ -59,7 +62,8 @@ struct ExploreView: View {
     private var ownRoutes: [ExploreRoute] { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
     private var picks: [ExploreRoute] { explore.picks(near: center) }
     private var ownInWindow: [ExploreRoute] { exploreRoutes(ownRoutes, in: explore.window, now: explore.now()) }
-    private var allRoutes: [ExploreRoute] { friendRoutes + ownRoutes + picks }
+    private var crowd: [ExploreRoute] { explore.crowdRoutes }
+    private var allRoutes: [ExploreRoute] { friendRoutes + ownRoutes + picks + crowd }
     private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
 
     private var peekCopy: ExplorePeekCopy {
@@ -72,10 +76,13 @@ struct ExploreView: View {
             let total = geo.size.height
             ZStack(alignment: .top) {
                 ExploreMapView(friendRoutes: friendRoutes, ownRoutes: ownRoutes, picks: picks,
+                               crowdRoutes: crowd, heat: explore.modules.heat,
                                selectedId: selectedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,
                                onSelect: { select($0) },
-                               onCenterChange: { c in if center == nil || center!.distance(to: c) > 2000 { center = c } })
+                               onCenterChange: { c in
+                                   if center == nil || center!.distance(to: c) > 2000 { center = c }
+                               })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
 
@@ -122,6 +129,7 @@ struct ExploreView: View {
         .onChange(of: explore.window) { _, _ in
             select(nil)
             fitWindow(animated: true)
+            if !skipsLoad { Task { await explore.reloadModules(near: center) } }
         }
     }
 
@@ -131,9 +139,11 @@ struct ExploreView: View {
         Button(action: { withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true } }) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
-                Text(ExplorePeekCopy.searchPlaceholder)
-                    .font(Theme.body).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(ExplorePeekCopy.searchPlaceholder).lineLimit(1)
+                    Text("Search").lineLimit(1)
+                }
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
@@ -149,8 +159,8 @@ struct ExploreView: View {
 
     private func height(_ d: ExploreDetent, total: CGFloat) -> CGFloat {
         switch d {
-        case .peek: return min(peekHeight, total * 0.6)
-        case .half: return max(total * 0.5, min(peekHeight, total * 0.6))
+        case .peek: return min(max(peekHeight, peekFloor), total * 0.62)
+        case .half: return max(total * 0.5, min(max(peekHeight, peekFloor), total * 0.62))
         case .full: return max(total - 72, total * 0.5)
         }
     }
@@ -169,6 +179,8 @@ struct ExploreView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if let route = selected { card(route) } else { peek }
                     }
+                    // Room at the bottom for the + that rises out of the tab bar.
+                    .padding(.bottom, 26)
                     .background(GeometryReader { g in
                         Color.clear.preference(key: ExplorePeekHeightKey.self, value: g.size.height + 19)
                     })
@@ -177,7 +189,7 @@ struct ExploreView: View {
                     }
                 }
             }
-            .scrollDisabled((selected != nil || detent == .peek) && peekHeight <= total * 0.6)
+            .scrollDisabled((selected != nil || detent == .peek) && peekHeight <= total * 0.62)
         }
         .frame(maxWidth: .infinity)
         .frame(height: h, alignment: .top)
@@ -259,6 +271,11 @@ struct ExploreView: View {
     }
 
     private var timeControl: some View {
+        ScrollView(.horizontal, showsIndicators: false) { timeButtons }
+            .scrollDisabled(!typeSize.isAccessibilitySize)
+    }
+
+    private var timeButtons: some View {
         HStack(spacing: 4) {
             ForEach(ExploreTimeWindow.allCases) { w in
                 let on = explore.window == w
@@ -267,7 +284,7 @@ struct ExploreView: View {
                         .font(.subheadline.weight(on ? .semibold : .regular))
                         .foregroundColor(on ? Theme.text : Theme.textSecondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .fixedSize()
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(on ? Color.white.opacity(0.10) : .clear, in: Capsule())
                 }
@@ -295,14 +312,38 @@ struct ExploreView: View {
                 }
             }
             if !explore.modules.hotPlaces.isEmpty {
+                // Busiest first in buckets, nearest within one: the order isn't a ranking, so no numbers.
                 section("Hot right now")
                 ForEach(Array(explore.modules.hotPlaces.prefix(6).enumerated()), id: \.offset) { _, place in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(place.name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
-                        if let area = place.area { Text(area).font(Theme.caption).foregroundColor(Theme.textSecondary) }
+                    Button(action: {
+                        if let c = place.coordinate {
+                            fly(to: ExploreRegion(center: c, latitudeDelta: 0.012, longitudeDelta: 0.012))
+                            detent = .peek
+                        }
+                    }) {
+                        HStack(spacing: 12) {
+                            Circle().fill(Color(uiColor: ExploreInk.heat).opacity(0.22))
+                                .overlay(Image(systemName: "flame").foregroundColor(Color(uiColor: ExploreInk.heat)))
+                                .frame(width: 40, height: 40)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(place.name).font(.system(.body, design: .serif, weight: .semibold))
+                                    .foregroundColor(Theme.text)
+                                if let area = place.area {
+                                    Text(area).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 24).padding(.vertical, 6)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 24).padding(.vertical, 6)
+                    .buttonStyle(.plain)
                 }
+            }
+            if !crowd.isEmpty {
+                section("Crowd favorites")
+                ForEach(crowd) { routeRow($0) }
             }
             if !picks.isEmpty {
                 section("Picks")
@@ -333,7 +374,8 @@ struct ExploreView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(r.title).font(.system(.body, design: .serif, weight: .semibold))
                         .foregroundColor(Theme.text).lineLimit(2)
-                    Text(r.kind == .pick ? (r.note ?? r.stopsLine) : exploreCardByline(route: r, now: explore.now()))
+                    Text(r.kind == .pick || r.kind == .crowd ? (r.note ?? r.stopsLine)
+                                                             : exploreCardByline(route: r, now: explore.now()))
                         .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(2)
                 }
                 Spacer(minLength: 0)
@@ -358,6 +400,12 @@ struct ExploreView: View {
                 .overlay(Image(systemName: "sparkle").foregroundColor(Color(uiColor: ExploreInk.pick)))
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
+        case .crowd:
+            Circle().fill(Color(uiColor: ExploreInk.crowd).opacity(0.18))
+                .overlay(Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .foregroundColor(Color(uiColor: ExploreInk.crowd)))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
         case .mine:
             Circle().fill(Color.white.opacity(0.08))
                 .overlay(Image(systemName: "moon.stars").foregroundColor(Theme.textSecondary))
@@ -370,7 +418,7 @@ struct ExploreView: View {
         switch r.kind {
         case .friend: return friendScoresVisible ? r.score.map { String(format: "%.1f", $0) } : nil
         case .mine: return model.nightScoresVisible ? r.score.map { String(format: "%.1f", $0) } : nil
-        case .pick: return nil
+        case .pick, .crowd: return nil
         }
     }
 
@@ -381,6 +429,9 @@ struct ExploreView: View {
             if r.kind == .pick {
                 Text(ExplorePeekCopy.pickLabel)
                     .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.pick))
+            } else if r.kind == .crowd {
+                Text(ExplorePeekCopy.crowdLabel(explore.window))
+                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.crowd))
             }
             HStack(alignment: .top, spacing: 12) {
                 if r.kind == .friend {
@@ -408,7 +459,7 @@ struct ExploreView: View {
             }
             Text(r.stopsLine).font(Theme.body).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            if r.kind == .pick, let note = r.note {
+            if r.kind == .pick || r.kind == .crowd, let note = r.note {
                 Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

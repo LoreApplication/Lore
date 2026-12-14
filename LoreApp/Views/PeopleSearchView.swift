@@ -46,6 +46,7 @@ struct PeopleSearchView: View {
     @State private var inviteDraft: SearchInviteDraft?
     @State private var inviteNote: String?
     @ObservedObject private var blocks = BlockList.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var trimmed: String { PeopleSearch.cleaned(query) }
 
@@ -111,7 +112,7 @@ struct PeopleSearchView: View {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
                     .accessibilityHidden(true)
                 TextField(ExplorePeekCopy.searchPlaceholder, text: $query)
-                    .font(Theme.body)
+                    .font(Theme.fieldBody(at: typeSize))
                     .foregroundColor(Theme.text)
                     .focused($focused)
                     .autocorrectionDisabled()

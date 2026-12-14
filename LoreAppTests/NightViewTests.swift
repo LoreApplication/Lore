@@ -215,7 +215,8 @@ final class NightViewTests: XCTestCase {
     func testLargestTextFitsThePhonesWidth() async throws {
         let night = try await loadedNight()
         for state in [NightViewModel.State.loaded(night), .notAvailable, .failed] {
-            let view = NightView(model: NightViewModel(nightId: nightId, state: state), viewerId: owner)
+            let model = NightViewModel(nightId: nightId, state: state)
+            let view = NightView(model: model, viewerId: owner)
             let main = try XCTUnwrap(XLLayoutProbe.scrollViews(view, size: .accessibility5).first)
             XCTAssertEqual(main.frame.width, XLLayoutProbe.phone.width, accuracy: 1)
             XCTAssertGreaterThan(main.contentHeight, 100)

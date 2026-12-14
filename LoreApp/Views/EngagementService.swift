@@ -15,6 +15,10 @@ struct RankedFeedNight {
     var score: Double?
 }
 
+/// The app's suggested-follow row, by a name tests can reach: LoreCore (#201, main) also has a
+/// `SuggestedFollow` (the `suggested_follows` RPC's row), so a file importing both needs this.
+typealias AppSuggestedFollow = SuggestedFollow
+
 /// One row of `get_suggested_follows`.
 struct SuggestedFollow: Decodable, Equatable, Identifiable {
     let userId: String

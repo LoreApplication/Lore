@@ -162,6 +162,15 @@ final class NameOnlyLinkTests: XCTestCase {
         XCTAssertEqual(WhoWasThereView.declineId(plan, .contact(name: "Theo  Lam")), "decline|card:theo lam|theo")
     }
 
+    /// Regression (first CI render, XL): the joined card's buttons sat beside the circle's column,
+    /// so "Someone else" broke as "Some-one else" over three lines. At accessibility sizes they
+    /// now start at the card's edge (and stack when they don't fit side by side).
+    func testTheCardsButtonsUseTheFullWidthAtXL() {
+        XCTAssertEqual(NameOnlyLinkCard.buttonsIndent(hasIcon: true, circle: 40, accessibilitySize: false), 40 + Theme.spaceMD)
+        XCTAssertEqual(NameOnlyLinkCard.buttonsIndent(hasIcon: true, circle: 64, accessibilitySize: true), 0)
+        XCTAssertEqual(NameOnlyLinkCard.buttonsIndent(hasIcon: false, circle: 40, accessibilitySize: false), 0)
+    }
+
     func testAnswersAreKeptAndCapped() {
         let store = NameOnlyAnswerStore(defaults: defaults)
         store.answer("a")

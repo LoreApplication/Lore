@@ -559,6 +559,10 @@ struct RevealStepView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The big "#2", scaled with the text size.
     @ScaledMetric(relativeTo: .largeTitle) private var rankSize: CGFloat = 60
+    /// Screenshots of the Reduce Motion version (the environment value can't be set).
+    var reduceMotionOverride: Bool? = nil
+    @State private var confetti: Double = 0
+    private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
@@ -573,8 +577,10 @@ struct RevealStepView: View {
             actionButtons
         }
         .onAppear {
-            guard !reduceMotion else { popped = true; return }
+            guard !still else { popped = true; return }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
+            // The first log's "Your first #1!": about 250 ms of ink-line confetti.
+            if result.isFirstLog { withAnimation(.easeOut(duration: 0.25)) { confetti = 1 } }
         }
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
@@ -589,7 +595,7 @@ struct RevealStepView: View {
             Text("Saved").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             header
-            rankRow
+            if result.isFirstLog { firstLogRow } else { rankRow }
             if let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
                 HStack(spacing: Theme.spaceSM) {
                     Label(streak, systemImage: "flame")
@@ -630,6 +636,35 @@ struct RevealStepView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// The first log (no history to compare against): a celebration instead of "#1 of 1".
+    /// Ink-line confetti for about 250 ms; under Reduce Motion the headline alone, no confetti.
+    private var firstLogRow: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text(RankFunCopy.firstLogTitle)
+                .font(.system(size: rankSize * 0.75, weight: .semibold, design: .serif))
+                .foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+            if let bucket = result.bucket {
+                Text(RankFunCopy.nightBand(bucket)).font(Theme.body).fontWeight(.semibold)
+                    .foregroundColor(band(for: bucket).color)
+            }
+            Text(RankFunCopy.firstLogSub).font(Theme.body).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, Theme.spaceSM)
+        .background(alignment: .topLeading) {
+            if !still {
+                RankInkConfetti(progress: confetti)
+                    .frame(height: 150)
+                    .offset(y: -50)
+                    .allowsHitTesting(false)
+            }
+        }
+        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
+        .opacity(popped || still ? 1 : 0)
+        .accessibilityElement(children: .combine)
+    }
+
     /// "#2" big, with "of your nights" and "Great night · 9.1" beside it.
     private var rankRow: some View {
         let label = result.bucket.map(RankFunCopy.nightBand)
@@ -651,8 +686,8 @@ struct RevealStepView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .scaleEffect(popped || reduceMotion ? 1 : 0.85, anchor: .leading)
-        .opacity(popped || reduceMotion ? 1 : 0)
+        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
+        .opacity(popped || still ? 1 : 0)
         .accessibilityElement(children: .combine)
     }
 

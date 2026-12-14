@@ -79,7 +79,8 @@ final class RankFunSessionTests: XCTestCase {
         // question (the showdown decided it). The stops average 6.7, a Good night, and there is
         // no other Good night, so the night needs no face-off: saved.
         XCTAssertTrue(s.finished)
-        XCTAssertEqual(s.climbs.map(\.name), ["Lucien", "Dante", "Insa"], "a climb screen per stop")
+        XCTAssertEqual(s.climbs.map(\.name), ["Lucien", "Insa"],
+                       "a climb screen per stop with something to climb past (Dante is alone in Drinks)")
         XCTAssertEqual(s.climbs.last?.placement.isNewNumberOne, true, "Insa tops Dante: New #1")
         XCTAssertEqual(s.climbs.first?.nextName, "Dante")
         XCTAssertNil(s.climbs.last?.nextName, "after the last stop comes the night")
@@ -99,8 +100,9 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(result.spots.first?.placement.position, 1)
         XCTAssertFalse(result.anyEstimated)
 
+        XCTAssertFalse(result.isFirstLog)
+
         // The climbs move on one by one.
-        s.climbShown()
         s.climbShown()
         s.climbShown()
         XCTAssertTrue(s.climbs.isEmpty)
@@ -131,6 +133,25 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(s.work.eveningBucket[s.eveningId], .meh)
         XCTAssertEqual(s.result?.position, 3)
         XCTAssertEqual(s.result?.taps, 2)
+    }
+
+    /// The first log: nothing to compare against, so no face-offs and no climb screens; only
+    /// tonight's showdown asks, and the reveal is "Your first #1!".
+    func testFirstLogAsksOnlyTheShowdownAndCelebrates() throws {
+        let s = RankSession(flow: flow(), db: emptyDatabase())
+        XCTAssertEqual(s.ranker?.isFirstLog, true)
+        s.beginSearch(.fine)    // Lucien
+        s.beginSearch(.loved)   // Dante
+        s.beginSearch(.loved)   // Insa: Dante and Insa share Drinks and Loved it
+        XCTAssertEqual(s.ranker?.step, .showdown(newId: id(s, "Insa"), opponentId: id(s, "Dante")))
+        s.answerCompare(newIsBetter: true)
+        XCTAssertTrue(s.finished, "no history face-offs, and no other nights")
+        XCTAssertTrue(s.climbs.isEmpty, "no climb screens on the first log")
+        let result = try XCTUnwrap(s.result)
+        XCTAssertTrue(result.isFirstLog)
+        XCTAssertEqual(result.position, 1)
+        XCTAssertEqual(result.taps, 4, "3 gut takes and the showdown")
+        XCTAssertEqual(s.work.catRanks[.drinks], [id(s, "Insa"), id(s, "Dante")])
     }
 
     func testRevealCopyForTheSavedScreen() {

@@ -65,6 +65,8 @@ struct RevealResult {
     var stopCount: Int = 0
     /// Something was placed by estimate: the reveal says it will sharpen.
     var anyEstimated: Bool = false
+    /// No history before tonight: the reveal is "Your first #1!".
+    var isFirstLog: Bool = false
     /// Tonight's stop photos by venue id, for the reveal's spot rows.
     var spotImages: [String: UIImage] = [:]
 }
@@ -462,7 +464,9 @@ final class RankSession: ObservableObject {
         change(&r)
         ranker = r
         if r.placements.count > before {
-            for p in r.placements[before...] { climbs.append(climbInfo(p, r)) }
+            for p in r.placements[before...] where RankFunCopy.showsClimb(p, firstLog: r.isFirstLog) {
+                climbs.append(climbInfo(p, r))
+            }
         }
         syncStageFromLog(r.step)
         revision += 1
@@ -582,6 +586,7 @@ final class RankSession: ObservableObject {
             result?.taps = r.taps
             result?.anyEstimated = r.anyEstimated
             result?.stopCount = r.stops.count
+            result?.isFirstLog = r.isFirstLog
             result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)
         }
         finished = true

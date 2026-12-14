@@ -257,6 +257,72 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.placement(of: "s")?.estimated, true)
     }
 
+    // MARK: The first logs
+
+    /// Plays a log answering "new is better" every time, and returns every opponent asked about.
+    private func opponentsAsked(_ r: inout LogRanker, bands: [String: Bucket]) -> [String] {
+        var asked: [String] = []
+        var guardSteps = 0
+        while !r.isDone && guardSteps < 50 {
+            guardSteps += 1
+            switch r.step {
+            case .gut(let i): r.gut(bands[r.stops[i].id] ?? .loved)
+            case .nightGut: r.gut(.loved)
+            case .showdown(_, let opp), .compare(_, let opp), .night(let opp):
+                asked.append(opp)
+                r.choose(newIsBetter: true)
+            case .done: break
+            }
+        }
+        return asked
+    }
+
+    func testFirstLogAsksOnlyTonightsShowdown() {
+        let stops = [LogRankStop(id: "a", category: LoreCore.Category.drinks),
+                     LogRankStop(id: "b", category: LoreCore.Category.drinks),
+                     LogRankStop(id: "c", category: LoreCore.Category.club)]
+        var r = LogRanker(stops: stops, nightId: "tonight", lists: [:], nights: [])
+        XCTAssertTrue(r.isFirstLog)
+        let asked = opponentsAsked(&r, bands: ["a": .loved, "b": .loved, "c": .loved])
+        XCTAssertEqual(asked, ["a"], "only b vs a (same list, same band): no history, no other nights")
+        XCTAssertEqual(r.taps, 4)
+        XCTAssertEqual(r.night?.position, 1)
+        XCTAssertEqual(r.lists[LoreCore.Category.drinks]?.map { $0.id }, ["b", "a"])
+        XCTAssertTrue(r.placements.allSatisfy { $0.faceOffs == 0 })
+        // No climb screens on the first log; the reveal celebrates instead.
+        XCTAssertFalse(r.placements.contains { RankFunCopy.showsClimb($0, firstLog: r.isFirstLog) })
+        XCTAssertEqual(RankFunCopy.firstLogTitle, "Your first #1!")
+    }
+
+    func testFirstLogWithOneStopAsksNothing() {
+        var r = LogRanker(stops: [LogRankStop(id: "a", category: LoreCore.Category.dinner)], nightId: "tonight",
+                          lists: [LoreCore.Category.dinner: []], nights: [])
+        XCTAssertTrue(r.isFirstLog, "empty lists count as no history")
+        r.gut(.fine)
+        XCTAssertTrue(r.isDone)
+        XCTAssertEqual(r.taps, 1)
+        XCTAssertEqual(r.nightBand, .fine)
+    }
+
+    func testSecondLogComparesOnlyAgainstWhatExists() {
+        // One night and one drinks spot before tonight.
+        let stops = [LogRankStop(id: "a", category: LoreCore.Category.drinks),
+                     LogRankStop(id: "c", category: LoreCore.Category.club)]
+        var r = LogRanker(stops: stops, nightId: "tonight",
+                          lists: [LoreCore.Category.drinks: items(["x"], .loved)], nights: items(["n0"], .loved))
+        XCTAssertFalse(r.isFirstLog)
+        let asked = opponentsAsked(&r, bands: ["a": .loved, "c": .loved])
+        XCTAssertEqual(asked, ["x", "n0"], "the one spot in Drinks, then the one night; nothing in Club")
+        XCTAssertEqual(r.taps, 4)
+        XCTAssertLessThanOrEqual(r.taps, r.caps.perLog)
+        XCTAssertEqual(r.placement(of: "c")?.faceOffs, 0)
+        XCTAssertEqual(r.placement(of: "a")?.isNewNumberOne, true)
+        XCTAssertEqual(r.placement(of: "c")?.total, 1)
+        XCTAssertFalse(RankFunCopy.showsClimb(r.placement(of: "c")!, firstLog: false), "alone in Club: no climb")
+        XCTAssertTrue(RankFunCopy.showsClimb(r.placement(of: "a")!, firstLog: false))
+        XCTAssertEqual(r.night?.position, 1)
+    }
+
     // MARK: Tonight's showdown
 
     func testShowdownPutsTheWinnerAboveTheLoser() {

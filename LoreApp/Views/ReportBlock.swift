@@ -288,7 +288,7 @@ struct BlockedUsersView: View {
                     } else {
                         VStack(spacing: Theme.spaceSM) {
                             Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
-                            Text("You haven't blocked anyone. Use the menu on a night or in Find Friends if you need to.")
+                            Text("You haven't blocked anyone. Use the menu on a night or in Find friends if you need to.")
                                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }

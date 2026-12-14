@@ -134,7 +134,7 @@ struct FeedView: View {
         }) { entry in
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
-                    .navigationTitle("Find Friends")
+                    .navigationTitle("Find friends")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
@@ -179,7 +179,7 @@ struct FeedView: View {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
-                    Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
+                    Text("Find friends").font(Theme.caption).fontWeight(.semibold)
                 }
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)

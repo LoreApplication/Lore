@@ -1,0 +1,54 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-202
+    0.9s chaos seed=202 minutes=10.0 scenario=private
+   13.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   14.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   16.7s 1: tap 43 "Sparkle" id=sparkles @39,424
+   20.2s 2: swipe up
+   22.7s 3: tap 9 "Like night" id= @54,783
+   32.8s 4: back (swipe down)
+   35.4s 5: tap 9 "leo" id= @168,342
+   39.3s 6: tap 9 "L" id= @51,375
+   42.5s 7: swipe down (dismiss)
+   45.2s 8: tap 43 "More" id=ellipsis @344,290
+   71.1s 9: tap 43 "flag" id=flag @151,304
+   86.5s 10: slow UI answer 6.8 s (no main-thread block seen)
+   86.5s FAIL: HANG at step 10: the app's watchdog saw the main thread blocked: 2026-12-14T03:09:52.079Z main thread blocked 21.2 s; 2026-12-14T03:10:21.974Z main thread blocked 6.2 s
+   86.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Report night "" @0,75
+  1 id= "Cancel" @20,79
+  9 id= "Cancel" @20,79
+  48 id= "Report night" @147,86
+  48 id= "What's wrong?" @18,147
+  9 id= "Spam" @18,169
+  9 id= "Harassment" @80,169
+  9 id= "Inappropriate content" @181,169
+  9 id= "Something else" @18,204
+  48 id= "Anything to add? (optional)" @18,249
+  1 id= "Horizontal scroll bar, 1 page" @30,312
+  48 id= "Only the Lore team sees reports. @maya isn't told." @18,363
+  9 id= "Send report" @18,398
+  1 id= "Vertical scroll bar, 1 page" @360,129
+  1 id= "Vertical scroll bar, 1 page" @360,129
+   95.2s screenshot failure
+   95.4s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Report night "" @0,75
+  1 id= "Cancel" @20,79
+  9 id= "Cancel" @20,79
+  48 id= "Report night" @147,86
+  48 id= "What's wrong?" @18,147
+  9 id= "Spam" @18,169
+  9 id= "Harassment" @80,169
+  9 id= "Inappropriate content" @181,169
+  9 id= "Something else" @18,204
+  48 id= "Anything to add? (optional)" @18,249
+  1 id= "Horizontal scroll bar, 1 page" @30,312
+  48 id= "Only the Lore team sees reports. @maya isn't told." @18,363
+  9 id= "Send report" @18,398
+  1 id= "Vertical scroll bar, 1 page" @360,129
+  1 id= "Vertical scroll bar, 1 page" @360,129
+   95.4s FAILED
+   95.4s hangs: 2026-12-14T03:09:52.079Z main thread blocked 21.2 s
+2026-12-14T03:10:21.974Z main thread blocked 6.2 s
+

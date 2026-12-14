@@ -6,7 +6,7 @@ import UIKit
 /// [DO NOT MERGE] Screenshots of "the night writes itself" (#226) for review: each
 /// `AutoDraftShots.screens` screen drawn in a real window at iPhone size, in light, dark and
 /// accessibility XL text (a taller window). PNGs go to `Screens/` at the repo root as
-/// `<screen>-<light|dark|xl>.png`; CI uploads them and publishes them to `preview-screens/<run_id>`.
+/// `<screen>-<light|dark|xl|xl-dark>.png`; CI uploads them and publishes them to `preview-screens/<run_id>`.
 /// Made-up data only, nothing over the network.
 @MainActor
 final class ZZAutoDraftScreenshotTests: XCTestCase {
@@ -19,6 +19,7 @@ final class ZZAutoDraftScreenshotTests: XCTestCase {
 
     private let variants: [(style: UIUserInterfaceStyle, size: DynamicTypeSize, label: String, height: CGFloat)] = [
         (.light, .large, "light", 852), (.dark, .large, "dark", 852), (.light, .accessibility3, "xl", 2400),
+        (.dark, .accessibility3, "xl-dark", 2400),
     ]
 
     func testAutoDraftScreens() throws {
@@ -33,6 +34,9 @@ final class ZZAutoDraftScreenshotTests: XCTestCase {
                 let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
                 window.frame = CGRect(x: 0, y: 0, width: 393, height: v.height)
                 window.overrideUserInterfaceStyle = v.style
+                if v.size.isAccessibilitySize {
+                    window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraLarge
+                }
                 window.rootViewController = host
                 window.makeKeyAndVisible()
                 host.view.frame = window.bounds

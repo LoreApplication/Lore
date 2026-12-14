@@ -17,8 +17,9 @@ struct FeedView: View {
     /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
     /// the feed pages over a single, fixed set of people.
     @State private var followedIds: [String] = []
-    /// Rows the server has returned so far, which is the next page's `offset`.
-    @State private var nextOffset = 0
+    /// Where the feed has got to on the server, and the nights waiting for someone else's to go
+    /// between them, so a run of past nights from one person can't fill the feed.
+    @State private var pager = FeedView.newPager()
     @State private var hasMore = false
     /// Bumped by every page-0 load, so a response that arrives after a newer load
     /// started can tell it is stale and drop itself.
@@ -39,6 +40,11 @@ struct FeedView: View {
 
     init(showScores: Bool) {
         self.showScores = showScores
+    }
+
+    static func newPager() -> FeedPager<SBNight> {
+        FeedPager(pageSize: SupabaseAPI.feedPageSize, id: { $0.id.lowercased() },
+                  author: { $0.userId.lowercased() })
     }
 
     /// Shown instead of a feed when there is no stored session.
@@ -138,7 +144,7 @@ struct FeedView: View {
             } else {
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
-                    .navigationTitle("Find Friends")
+                    .navigationTitle("Find friends")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
@@ -186,7 +192,7 @@ struct FeedView: View {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
-                    Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
+                    Text("Find friends").font(Theme.caption).fontWeight(.semibold)
                 }
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
@@ -246,7 +252,7 @@ struct FeedView: View {
 
     private func loadSuggested() async {
         // Contacts-based suggestions if already permitted; otherwise empty for now.
-        guard ContactSync.permissionStatus() == .granted else { return }
+        guard ContactSync.permissionStatus().canRead else { return }
         let phones = await ContactSync.fetchNormalizedPhones()
         if let matches = try? await SupabaseAPI.shared.matchContacts(phones: phones) {
             suggested = matches
@@ -310,11 +316,11 @@ struct FeedView: View {
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            let nights = try await api.fetchFeed(followedIds: ids, offset: 0)
+            var fresh = FeedView.newPager()
+            let nights = try await fresh.load { try await api.fetchFeed(followedIds: ids, offset: $0) }
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            var seen = Set<String>()
-            posts = nights.filter { seen.insert($0.id).inserted }.map { night in
+            posts = nights.map { night in
                 var post = night.toFeedPost()
                 if let old = previous[post.id] {
                     post.likes = old.likes
@@ -324,8 +330,8 @@ struct FeedView: View {
                 return post
             }
             followedIds = ids
-            nextOffset = nights.count
-            hasMore = nights.count == SupabaseAPI.feedPageSize
+            pager = fresh
+            hasMore = fresh.hasMore
             loadError = nil
             loadMoreFailed = false
         } catch {
@@ -401,21 +407,18 @@ struct FeedView: View {
     @MainActor
     private func appendNextPage(generation gen: Int) async {
         do {
-            var added = 0
-            // A night posted since the last page pushes every later row down one, so the
-            // next offset can return rows that are already on screen. Those are dropped.
-            // A page of nothing but repeats adds no new last card to trigger the next
-            // load, so keep going until something lands or the feed ends.
-            repeat {
-                let nights = try await SupabaseAPI.shared.fetchFeed(followedIds: followedIds, offset: nextOffset)
-                guard gen == generation, !Task.isCancelled else { return }
-                var seen = Set(posts.map { $0.id })
-                let fresh = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
-                posts.append(contentsOf: fresh)
-                added = fresh.count
-                nextOffset += nights.count
-                hasMore = nights.count == SupabaseAPI.feedPageSize
-            } while added == 0 && hasMore
+            // Works on a copy, so a load that is stale or fails leaves the feed where it was.
+            let people = followedIds
+            var next = pager
+            let nights = try await next.load {
+                try await SupabaseAPI.shared.fetchFeed(followedIds: people, offset: $0)
+            }
+            guard gen == generation, !Task.isCancelled else { return }
+            posts.append(contentsOf: nights.map { $0.toFeedPost() })
+            // Someone blocked while this loaded.
+            hideBlocked()
+            pager = next
+            hasMore = next.hasMore
         } catch {
             // A refresh that replaced this load has already reset the paging state.
             guard gen == generation, !Task.isCancelled else { return }
@@ -515,56 +518,39 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 9) {
-                // The avatar and the byline open the author's profile.
-                ProfileLink(ref: authorRef) {
-                    AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    ProfileLink(ref: authorRef) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            (Text(post.who).fontWeight(.bold) +
-                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                                .font(Theme.body).foregroundColor(Theme.text)
-                                .multilineTextAlignment(.leading)
-                            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
+            // At accessibility text sizes the buttons and the score get their own rows, so the
+            // name, date and title keep the card's width.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(alignment: .top, spacing: 9) {
+                        avatar
+                        whoAndDate
                     }
-                    if !post.tagged.isEmpty {
-                        FeedTaggedRow(friends: post.tagged)
-                            .foregroundColor(Theme.textSecondary)
-                            .padding(.top, 3)
-                    }
+                    HStack(spacing: 9) { buttons }
                 }
-                Spacer()
-                SaveToListButton(draft: .night(post), title: "Save")
-                Button(action: { showShareCard = true }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.background)
-                        .clipShape(Circle())
+                .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    postTitle
+                    pill
                 }
-                .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights.
-                if let nightId = post.nightId, let ownerId = post.ownerId {
-                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+            } else {
+                HStack(alignment: .top, spacing: 9) {
+                    avatar
+                    whoAndDate
+                    Spacer()
+                    buttons
                 }
-            }
-            .padding(.bottom, 10)
-
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-                Text(post.title)
-                    .font(Theme.title)
-                    .foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
+                .padding(.bottom, 10)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    postTitle
+                    Spacer(minLength: 8)
+                    pill
+                }
             }
 
             HStack(spacing: 5) {
@@ -622,6 +608,59 @@ struct FeedPostCard: View {
         }
     }
 
+    /// The avatar and the byline open the author's profile.
+    private var avatar: some View {
+        ProfileLink(ref: authorRef) {
+            AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
+        }
+    }
+
+    private var whoAndDate: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ProfileLink(ref: authorRef) {
+                VStack(alignment: .leading, spacing: 1) {
+                    FeedByline(who: post.who, person: post.person)
+                        .multilineTextAlignment(.leading)
+                    ChoiceCardView.MetaLine(line: post.dateLine)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            if !post.tagged.isEmpty {
+                FeedTaggedRow(friends: post.tagged)
+                    .foregroundColor(Theme.textSecondary)
+                    .padding(.top, 3)
+            }
+        }
+    }
+
+    /// Save, share, and report or block.
+    @ViewBuilder private var buttons: some View {
+        SaveToListButton(draft: .night(post), title: "Save")
+        Button(action: { showShareCard = true }) {
+            Image(systemName: "square.and.arrow.up")
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.textSecondary)
+                .roundGlyph()
+        }
+        .accessibilityLabel("Share night")
+        // Report or block. Shows nothing on your own nights.
+        if let nightId = post.nightId, let ownerId = post.ownerId {
+            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+        }
+    }
+
+    private var postTitle: some View {
+        Text(post.title)
+            .font(Theme.title)
+            .foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var pill: some View {
+        ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
+    }
+
     /// The night's id when the signed-in user is tagged on someone else's real night.
     private var taggedSourceId: String? {
         guard let nightId = post.nightId,
@@ -655,6 +694,28 @@ struct FeedPostCard: View {
             photoURLs: urls, photoStops: photoStops,
             bandLabel: bandForScore(post.score).label
         )
+    }
+}
+
+/// "jordan · with Alex" on a feed card. When the two don't fit one line, "with Alex" moves to the
+/// next one and the dot goes, so it never hangs after the name.
+struct FeedByline: View {
+    let who: String
+    let person: String
+    /// One space at body size, scaled with the text.
+    @ScaledMetric(relativeTo: .body) private var gap: CGFloat = 4.5
+
+    var body: some View {
+        ItineraryLine.RouteFlow(joins: [.glue, .dot], gap: gap) {
+            Text(who).fontWeight(.bold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let with = withLine(person) {
+                ItineraryLine.glyph(Text("·").foregroundColor(Theme.textSecondary))
+                Text(with).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(Theme.body)
     }
 }
 
@@ -780,13 +841,13 @@ struct ItineraryLine: View {
     /// subview slot so the flow's subviews keep alternating part, separator, part.
     @ViewBuilder private func separator(_ join: RouteFlow.Join) -> some View {
         switch join {
-        case .arrow: glyph(Text("→").foregroundColor(Theme.textSecondary))
-        case .dot: glyph(Text("·").foregroundColor(Theme.accent))
+        case .arrow: Self.glyph(Text("→").foregroundColor(Theme.textSecondary))
+        case .dot: Self.glyph(Text("·").foregroundColor(Theme.accent))
         case .glue, .space: Color.clear.frame(width: 0, height: 0)
         }
     }
 
-    private func glyph(_ text: Text) -> some View {
+    static func glyph(_ text: Text) -> some View {
         text.fixedSize()
             // A dot the layout leaves off (at a wrap) is given no room, and clipping makes sure
             // none of it shows.
@@ -1296,12 +1357,9 @@ struct ExampleFeedPostCard: View {
 
     private var whoAndDate: some View {
         VStack(alignment: .leading, spacing: 1) {
-            (Text(post.who).fontWeight(.bold) +
-             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                .font(Theme.body).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            FeedByline(who: post.who, person: post.person)
+            ChoiceCardView.MetaLine(line: post.dateLine)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
         }
     }
 

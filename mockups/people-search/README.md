@@ -63,7 +63,7 @@ Noah on the list version of Fire (R1–R3 below): "make this wayyyy more interes
 - Your avatar sits only on your people's routes.
 - Crowd routes are dotted and never named.
 
-Floating chrome went **9 → 3 → 1**, and accent actions on the resting map went from 0 to 0 (the + aside; Try this night appears only once a route is picked).
+Floating chrome went **9 → 3 → 1**. The resting map has no accent action besides the +; Try this night appears only once a route is picked.
 
 ### Tab bar: two options with 5 slots and the + centered
 

@@ -709,6 +709,8 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    /// "+ Add to my night" (overlapping nights, behind the flag).
+    @State private var showAddToMyNight = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
@@ -784,11 +786,16 @@ struct FeedPostCard: View {
                     .padding(.top, Theme.spaceXS)
             }
 
-            // You were tagged: rank the night as your own, then compare ranks.
+            // You were tagged: rank the night as your own, then compare ranks. With overlapping
+            // nights on, "+ Add to my night" takes Rank it too's place (the stops you were at).
             if let source = taggedSourceId {
-                let ranked = RankedCopies.copy(of: source) != nil
-                TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
-                    if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
+                let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
+                TextLinkButton(title: OverlapUI.title(link)) {
+                    switch link {
+                    case .compare: showCompare = true
+                    case .rankItToo: RankTooRouter.shared.request = post
+                    case .addToMyNight: showAddToMyNight = true
+                    }
                 }
                 .padding(.top, Theme.spaceXS)
             }
@@ -815,6 +822,18 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+        }
+        .sheet(isPresented: $showAddToMyNight) {
+            AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
+                                                      ownerName: post.who == "someone" ? "" : post.who),
+                             onFallback: {
+                                 // The server can't add stops yet: Rank it too, once this sheet is gone.
+                                 let night = post
+                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                     RankTooRouter.shared.request = night
+                                 }
+                             },
+                             onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
         }
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)

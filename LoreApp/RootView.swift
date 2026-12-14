@@ -244,6 +244,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Stops added from a friend's night ("+ Add to my night", overlapping nights) are written by
+    /// the server, so your nights load again once every local change has reached it.
+    func reloadAfterServerAdd() {
+        guard isSignedIn(), !libraryLoadInFlight, syncingNights.isEmpty, unsavedNights.isEmpty else { return }
+        startLibraryLoad(afterQueuedWrites: true)
+    }
+
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
     /// result waits in `deferredLoad` (`didStartLoad` stays set, so no second load starts).
     /// Internal, not private, so tests can hand it a library without the network.
@@ -437,6 +444,60 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Overlapping nights (flag on only): new nights whose stops get linked to friends' stops at
+    /// the same place and time (`link_my_night`) once their first save lands. Best effort, silent.
+    private var nightsToLink: Set<String> = []
+    var overlapService: OverlapService = OverlapServices.live
+
+    func linkAfterSave(nightId: String, flag: Bool = LaunchFlags.overlappingNights) {
+        guard flag else { return }
+        nightsToLink.insert(nightId)
+    }
+
+    /// Whether a new night is waiting to be linked (tests).
+    func willLink(_ nightId: String) -> Bool { nightsToLink.contains(nightId) }
+
+    /// "You and Sam were both at Le Bain": shown once, when a new night links with a friend's.
+    /// RootView shows it as soon as the add flow is closed.
+    @Published var overlapMoment: OverlapMoment?
+
+    /// Links a just-saved night to friends' stops (`link_my_night`) and, if anything linked, sets
+    /// the moment, once per night (never twice, even after a relaunch).
+    @MainActor
+    /// With Settings > Privacy > "Link my nights with friends automatically" off, nothing links on
+    /// its own (the server checks too) and the morning asks first instead.
+    func linkAndCelebrate(nightId: String, meId: String? = SupabaseAPI.shared.userId,
+                          seen: OverlapSeen = OverlapSeen(),
+                          autoLink: Bool = AutoLinkNightsModel.cachedValue()) async {
+        guard autoLink else { return }
+        let linked = await overlapService.linkMyNight(nightId: nightId)
+        guard linked > 0, let meId,
+              let night = try? await overlapService.fetchSharedNight(nightId: nightId),
+              let moment = night.display(for: meId).moment,
+              seen.firstTime("moment:" + nightId.lowercased()) else { return }
+        overlapMoment = moment
+    }
+
+    /// Who was at each stop of a just-logged night that was two groups ("New group from here",
+    /// behind the flag): `set_stop_people`, one call per stop, written once the night's first save
+    /// lands, like `addPeople`.
+    func setStopPeople(nightId: String, writes: [StopPeopleWrite], service: OverlapService = OverlapServices.live) {
+        guard !writes.isEmpty else { return }
+        let job: () async -> [String] = {
+            do {
+                try await service.setStopPeople(nightId: nightId, stops: writes)
+                return []
+            } catch {
+                return ["Your night saved, but who was at each stop didn't."]
+            }
+        }
+        if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
+            afterSync[nightId, default: []].append(job)
+        } else {
+            Task { @MainActor in self.report(await job()) }
+        }
+    }
+
     /// Saves a newly logged night. The local database changes right away; the server writes go
     /// through `rankWrites`, behind any re-rank or Edit Night write made before, and ahead of any
     /// made after (an Edit Night save of this night then finds it on the server). The night, its
@@ -450,6 +511,7 @@ final class AppModel: ObservableObject {
         // taken back below if the night doesn't reach the server.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
         syncingNights.insert(addedId)
+        linkAfterSave(nightId: addedId)
         localEditCount += 1
         justAdded = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
@@ -547,6 +609,7 @@ final class AppModel: ObservableObject {
                 guard saved else {
                     self.unsavedNights.insert(addedId)
                     self.failedFirstSaves.append(first)
+                    // Overlapping nights: still linked once Try again saves it (#205 with main's retry).
                     // A copy that never saved can't be compared, and the night is gone after a
                     // relaunch: without this the feed card would say "Compare your ranks" for good.
                     if let source = first.taggedFromNightId {
@@ -561,6 +624,11 @@ final class AppModel: ObservableObject {
                 // Saved by Try again: its stop photos failed with the first try, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
                 for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
+                // Overlapping nights (flag on only): link its stops with friends' at the same
+                // place and time, and show "You and Sam were both at …".
+                if self.nightsToLink.remove(addedId) != nil {
+                    await self.linkAndCelebrate(nightId: addedId)
+                }
                 self.report(messages)
             }
         }
@@ -830,6 +898,15 @@ struct RootView: View {
                            activityDot: activity.hasUnread)
             }
         }
+        // Overlapping nights (flag off): "You and Sam were both at Le Bain", once, after the add
+        // flow has closed. A tap or a few seconds puts it away.
+        .overlay(alignment: .bottom) {
+            if let moment = model.overlapMoment, !showAddFlow, !addFlowOnScreen {
+                OverlapMomentToast(moment: moment) { model.overlapMoment = nil }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 84)
+            }
+        }
         .onChange(of: rankToo.request?.id) { _, id in
             guard id != nil, let post = rankToo.request else { return }
             rankToo.request = nil
@@ -854,6 +931,10 @@ struct RootView: View {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
                         prefill: addPrefill)
                 .onAppear { addFlowOnScreen = true }
+        }
+        // Overlapping nights (flag off): a stop added from a friend's night lands on yours.
+        .onReceive(NotificationCenter.default.publisher(for: .overlapAddedToNight)) { _ in
+            model.reloadAfterServerAdd()
         }
         #if DEBUG
         // PR screenshots only: opens New night out as "+" does.

@@ -88,7 +88,7 @@ Noah: "can we make them better?" These rounds address his critiques and the deci
 
 ### Tab name
 
-- **Chosen (Noah): Explore, with an outline compass**, filled neither on nor off, like the other glyphs. The time control reads **Tonight · This weekend · This month**. All the map sheets (`sheet-fire-map*`, `sheet-tabbar-options`) and the prototype use it.
+- **Chosen (Noah): Explore, with an outline compass** that stays outlined when selected. The time control reads **Tonight · This weekend · This month**. All the map sheets (`sheet-fire-map*`, `sheet-tabbar-options`) and the prototype use it.
 - The options that were considered are kept on `sheet-tab-name-options.png`: Tonight + crescent moon (with the time control as Now · Weekend · Month), Scene + sparkle, Out + moon and stars, and Map + folded map.
 - Alternatives on `sheet-tab-name-options.png`: Scene + sparkle, Out + moon and stars, Map + folded map.
 - Activity uses a bell: outlined, filled when selected, with a small dot when there's something unread.

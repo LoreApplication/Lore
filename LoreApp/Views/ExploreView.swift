@@ -1,0 +1,553 @@
+import SwiftUI
+import LoreCore
+
+// Explore (behind `LaunchFlags.exploreTab`; mockups/people-search R7–R9, fire-proto): a
+// full-bleed night map with one floating search bar and a bottom sheet (peek, half, full).
+// Your people's public posted nights are routes with their face at the first stop; tapping one
+// draws it stop by stop and raises one card with "Try this night". Your own nights are faint
+// lines, and Picks are dotted gold suggestions. Always dark: it's a night map.
+//
+// docs/emotion-guardrails.md, Map / Tonight / explore: only posted nights, never anyone's
+// location or "out right now", no counts of people, and copy that invites.
+
+enum ExploreDetent: CaseIterable { case peek, half, full }
+
+struct ExploreView: View {
+    @ObservedObject var model: AppModel
+    /// Owned by RootView, so the window and the loaded nights survive switching tabs.
+    @ObservedObject var explore: ExploreModel
+    /// Opens the add flow (the quiet "Tag your crew" row).
+    var onLogNight: () -> Void = {}
+    /// Screenshots: start with a route picked, the search open, or the sheet up.
+    private let initialSelection: String?
+    private let initialDetent: ExploreDetent
+    private let initialSearch: PeopleSearchFixture?
+    private let skipsLoad: Bool
+
+    @State private var selectedId: String?
+    @State private var revealCount = 0
+    @State private var revealTask: Task<Void, Never>?
+    @State private var camera: ExploreCameraRequest?
+    @State private var cameraCounter = 0
+    @State private var center: ExploreCoordinate?
+    @State private var detent: ExploreDetent = .peek
+    @State private var searchOpen = false
+    @State private var firstRunNote = !ExploreFirstRun.noteDismissed
+    @State private var share: ExploreShareItem?
+    @State private var recapId: String?
+    @State private var peekHeight: CGFloat = 190
+    /// The peek's floor at this text size, so large text never squeezes it before it's measured.
+    @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 170
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @GestureState private var drag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.nightScoresVisible) private var friendScoresVisible
+
+    init(model: AppModel, explore: ExploreModel, loads: Bool = true, onLogNight: @escaping () -> Void = {},
+         selected: String? = nil, detent: ExploreDetent = .peek, search: PeopleSearchFixture? = nil,
+         firstRunNote: Bool? = nil) {
+        self._model = ObservedObject(wrappedValue: model)
+        self._explore = ObservedObject(wrappedValue: explore)
+        self.onLogNight = onLogNight
+        self.initialSelection = selected
+        self.initialDetent = detent
+        self.initialSearch = search
+        self.skipsLoad = !loads
+        if let firstRunNote { self._firstRunNote = State(initialValue: firstRunNote) }
+    }
+
+    // MARK: What's on the map
+
+    private var friendRoutes: [ExploreRoute] { explore.routesInWindow }
+    private var ownRoutes: [ExploreRoute] { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
+    private var picks: [ExploreRoute] { explore.picks(near: center) }
+    private var ownInWindow: [ExploreRoute] { exploreRoutes(ownRoutes, in: explore.window, now: explore.now()) }
+    private var crowd: [ExploreRoute] { explore.crowdRoutes }
+    private var allRoutes: [ExploreRoute] { friendRoutes + ownRoutes + picks + crowd }
+    private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
+
+    private var peekCopy: ExplorePeekCopy {
+        ExplorePeekCopy.make(window: explore.window, friendRoutes: friendRoutes.count,
+                             ownRoutes: ownRoutes.count, picks: picks.count)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let total = geo.size.height
+            ZStack(alignment: .top) {
+                ExploreMapView(friendRoutes: friendRoutes, ownRoutes: ownRoutes, picks: picks,
+                               crowdRoutes: crowd, heat: explore.modules.heat,
+                               selectedId: selectedId, revealCount: revealCount, camera: camera,
+                               showsUserLocation: LocationManager.shared.hasPermission,
+                               onSelect: { select($0) },
+                               onCenterChange: { c in
+                                   if center == nil || center!.distance(to: c) > 2000 { center = c }
+                               })
+                    .ignoresSafeArea(edges: .top)
+                    .accessibilityLabel("Map of nights")
+
+                // A soft scrim under the status bar and the search bar.
+                LinearGradient(colors: [Color.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.top + 90)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+
+                searchBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
+                sheet(total: total)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+
+                if searchOpen {
+                    PeopleSearchView(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
+                                     onClose: { searchOpen = false },
+                                     onNight: { id in recapId = id },
+                                     onPlace: { place in
+                                         searchOpen = false
+                                         if let c = place.coordinate { fly(to: ExploreRegion(center: c, latitudeDelta: 0.012, longitudeDelta: 0.012)) }
+                                     },
+                                     fixture: initialSearch)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
+        .friendProfileHost()
+        .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
+        .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
+        }
+        .task {
+            detent = initialDetent
+            if initialSearch != nil { searchOpen = true }
+            if !skipsLoad { await explore.load() }
+            if let initialSelection { select(initialSelection, animate: false) } else { fitWindow(animated: false) }
+        }
+        .onChange(of: explore.window) { _, _ in
+            select(nil)
+            fitWindow(animated: true)
+            if !skipsLoad { Task { await explore.reloadModules(near: center) } }
+        }
+    }
+
+    // MARK: Search bar
+
+    private var searchBar: some View {
+        Button(action: { withAnimation(.easeOut(duration: reduceMotion ? 0 : 0.2)) { searchOpen = true } }) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
+                ViewThatFits(in: .horizontal) {
+                    Text(ExplorePeekCopy.searchPlaceholder).lineLimit(1)
+                    Text("Search").lineLimit(1)
+                }
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 13)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.09)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(ExplorePeekCopy.searchPlaceholder)
+        .accessibilityAddTraits(.isSearchField)
+    }
+
+    // MARK: The sheet
+
+    private func height(_ d: ExploreDetent, total: CGFloat) -> CGFloat {
+        switch d {
+        case .peek: return min(max(peekHeight, peekFloor), total * 0.62)
+        case .half: return max(total * 0.5, min(max(peekHeight, peekFloor), total * 0.62))
+        case .full: return max(total - 72, total * 0.5)
+        }
+    }
+
+    private func sheet(total: CGFloat) -> some View {
+        let base = height(selected == nil ? detent : .peek, total: total)
+        let h = min(max(base - drag, height(.peek, total: total) * 0.85), total - 40)
+        return VStack(spacing: 0) {
+            Capsule().fill(Color.white.opacity(0.22)).frame(width: 36, height: 5)
+                .padding(.top, 8).padding(.bottom, 6)
+                .accessibilityHidden(true)
+            // One scroll view for the sheet's content: at peek it only scrolls when the content is
+            // taller than the peek can be (large text), so a button is never cut off.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let route = selected { card(route) } else { peek }
+                    }
+                    // Room at the bottom for the + that rises out of the tab bar.
+                    .padding(.bottom, 26)
+                    .background(GeometryReader { g in
+                        // Measured directly (not through a preference), so the sheet always fits
+                        // the card or the peek, raised + included.
+                        Color.clear
+                            .onAppear { peekHeight = g.size.height + 19 }
+                            .onChange(of: g.size.height) { _, h in peekHeight = h + 19 }
+                    })
+                    if selected == nil && detent != .peek {
+                        list.padding(.bottom, 24)
+                    }
+                }
+            }
+            .scrollDisabled((selected != nil || detent == .peek) && peekHeight <= total * 0.62)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: h, alignment: .top)
+        .background(Theme.background.opacity(0.97))
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 16, y: -2)
+        .gesture(DragGesture(minimumDistance: 8)
+            .updating($drag) { v, state, _ in state = v.translation.height }
+            .onEnded { v in settle(predicted: v.predictedEndTranslation.height, total: total) })
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.86), value: detent)
+        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.86), value: selectedId)
+        .accessibilityAction(named: Text(detent == .peek ? "Show more" : "Show less")) {
+            detent = detent == .peek ? .half : .peek
+        }
+    }
+
+    private func settle(predicted: CGFloat, total: CGFloat) {
+        if selected != nil {
+            if predicted > 60 { select(nil) }
+            return
+        }
+        let current = height(detent, total: total) - predicted
+        detent = ExploreDetent.allCases.min { abs(height($0, total: total) - current) < abs(height($1, total: total) - current) } ?? .peek
+    }
+
+    // MARK: Peek
+
+    @ViewBuilder private var peek: some View {
+        timeControl
+            .padding(.horizontal, 20)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(peekCopy.title)
+                .font(.system(.title2, design: .serif, weight: .semibold))
+                .foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(peekCopy.subtitle)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 24).padding(.top, 14)
+        if ExplorePeekCopy.showsTagRow(friendRoutes: friendRoutes.count) {
+            Button(action: onLogNight) {
+                HStack(spacing: 10) {
+                    Image(systemName: "person.2").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(ExplorePeekCopy.tagRow)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 24).padding(.top, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        if firstRunNote {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "lock").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .accessibilityHidden(true)
+                Text(ExplorePeekCopy.firstRunNote)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(action: {
+                    ExploreFirstRun.dismissNote()
+                    firstRunNote = false
+                }) {
+                    Image(systemName: "xmark").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Dismiss")
+            }
+            .padding(.horizontal, 24).padding(.top, 10)
+        }
+        Spacer().frame(height: 16)
+    }
+
+    private var timeControl: some View {
+        ScrollView(.horizontal, showsIndicators: false) { timeButtons }
+            .scrollDisabled(!typeSize.isAccessibilitySize)
+    }
+
+    private var timeButtons: some View {
+        HStack(spacing: 4) {
+            ForEach(ExploreTimeWindow.allCases) { w in
+                let on = explore.window == w
+                Button(action: { explore.window = w }) {
+                    Text(w.label)
+                        .font(.subheadline.weight(on ? .semibold : .regular))
+                        .foregroundColor(on ? Theme.text : Theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(on ? Color.white.opacity(0.10) : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Half and full
+
+    @ViewBuilder private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !friendRoutes.isEmpty {
+                section("From your people")
+                ForEach(friendRoutes) { routeRow($0) }
+            }
+            // v2 seams: these light up when the server sends them.
+            if !explore.modules.trends.isEmpty {
+                section("Trends")
+                ForEach(Array(explore.modules.trends.prefix(2)), id: \.self) { line in
+                    Text(line).font(Theme.body).foregroundColor(Theme.text)
+                        .padding(.horizontal, 24).padding(.vertical, 6)
+                }
+            }
+            if !explore.modules.hotPlaces.isEmpty {
+                // Busiest first in buckets, nearest within one: the order isn't a ranking, so no numbers.
+                section("Hot right now")
+                ForEach(Array(explore.modules.hotPlaces.prefix(6).enumerated()), id: \.offset) { _, place in
+                    Button(action: {
+                        if let c = place.coordinate {
+                            fly(to: ExploreRegion(center: c, latitudeDelta: 0.012, longitudeDelta: 0.012))
+                            detent = .peek
+                        }
+                    }) {
+                        HStack(spacing: 12) {
+                            Circle().fill(Color(uiColor: ExploreInk.heat).opacity(0.22))
+                                .overlay(Image(systemName: "flame").foregroundColor(Color(uiColor: ExploreInk.heat)))
+                                .frame(width: 40, height: 40)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(place.name).font(.system(.body, design: .serif, weight: .semibold))
+                                    .foregroundColor(Theme.text)
+                                if let area = place.area {
+                                    Text(area).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 24).padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !crowd.isEmpty {
+                section("Crowd favorites")
+                ForEach(crowd) { routeRow($0) }
+            }
+            if !picks.isEmpty {
+                section("Picks")
+                ForEach(picks) { routeRow($0) }
+            }
+            if !ownInWindow.isEmpty {
+                section("Your nights")
+                ForEach(ownInWindow.prefix(10)) { routeRow($0) }
+            }
+            if explore.loadFailed {
+                Button("Couldn't load your people's nights. Try again.") { Task { await explore.load() } }
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .padding(.horizontal, 24).padding(.top, 16)
+            }
+        }
+    }
+
+    private func section(_ title: String) -> some View {
+        Text(title).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func routeRow(_ r: ExploreRoute) -> some View {
+        Button(action: { select(r.id) }) {
+            HStack(spacing: 12) {
+                routeBadge(r, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(r.title).font(.system(.body, design: .serif, weight: .semibold))
+                        .foregroundColor(Theme.text).lineLimit(2)
+                    Text(r.kind == .pick || r.kind == .crowd ? (r.note ?? r.stopsLine)
+                                                             : exploreCardByline(route: r, now: explore.now()))
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                if let s = scoreText(r) {
+                    Text(s).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
+                }
+            }
+            .padding(.horizontal, 24).padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private func routeBadge(_ r: ExploreRoute, size: CGFloat) -> some View {
+        switch r.kind {
+        case .friend:
+            AvatarView(url: r.ownerAvatarURL,
+                       initial: String(r.ownerShortName.first.map(String.init) ?? "?").uppercased(),
+                       size: size, bg: Color(uiColor: ExploreInk.face(for: r.ownerId ?? r.id)))
+        case .pick:
+            Circle().fill(Color(uiColor: ExploreInk.pick).opacity(0.18))
+                .overlay(Image(systemName: "sparkle").foregroundColor(Color(uiColor: ExploreInk.pick)))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        case .crowd:
+            Circle().fill(Color(uiColor: ExploreInk.crowd).opacity(0.18))
+                .overlay(Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+                    .foregroundColor(Color(uiColor: ExploreInk.crowd)))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        case .mine:
+            Circle().fill(Color.white.opacity(0.08))
+                .overlay(Image(systemName: "moon.stars").foregroundColor(Theme.textSecondary))
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func scoreText(_ r: ExploreRoute) -> String? {
+        switch r.kind {
+        case .friend: return friendScoresVisible ? r.score.map { String(format: "%.1f", $0) } : nil
+        case .mine: return model.nightScoresVisible ? r.score.map { String(format: "%.1f", $0) } : nil
+        case .pick, .crowd: return nil
+        }
+    }
+
+    // MARK: The card
+
+    @ViewBuilder private func card(_ r: ExploreRoute) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if r.kind == .pick {
+                Text(ExplorePeekCopy.pickLabel)
+                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.pick))
+            } else if r.kind == .crowd {
+                Text(ExplorePeekCopy.crowdLabel(explore.window))
+                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.crowd))
+            }
+            HStack(alignment: .top, spacing: 12) {
+                if r.kind == .friend {
+                    ProfileLink(ref: ownerRef(r)) { routeBadge(r, size: 52) }
+                } else if r.kind == .mine {
+                    routeBadge(r, size: 52)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(r.title)
+                        .font(.system(.title3, design: .serif, weight: .semibold))
+                        .foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if r.kind == .friend {
+                        ProfileLink(ref: ownerRef(r)) {
+                            Text(exploreCardByline(route: r, now: explore.now())).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        }
+                    } else if r.kind == .mine {
+                        Text(exploreCardByline(route: r, now: explore.now())).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let s = scoreText(r) {
+                    Text(s).font(.system(.title2, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
+                }
+            }
+            Text(r.stopsLine).font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if r.kind == .pick || r.kind == .crowd, let note = r.note {
+                Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: { share = ExploreShareItem(text: exploreTryThisNightText(route: r)) }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "paperplane")
+                    Text("Try this night")
+                }
+                .font(Theme.body.weight(.semibold))
+                .foregroundColor(Theme.onAccent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(Theme.accent, in: Capsule())
+            }
+            .padding(.top, 4)
+            if r.kind == .mine, let id = r.nightId {
+                Button("See the night") { recapId = id }
+                    .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 18)
+    }
+
+    private func ownerRef(_ r: ExploreRoute) -> FriendRef? {
+        guard let id = r.ownerId else { return nil }
+        return FriendRef(id: id, username: r.ownerUsername ?? "", displayName: r.ownerDisplayName,
+                         avatarURL: r.ownerAvatarURL)
+    }
+
+    // MARK: Selecting and the camera
+
+    private func select(_ id: String?, animate: Bool = true) {
+        revealTask?.cancel()
+        guard let id, let route = allRoutes.first(where: { $0.id == id }) else {
+            selectedId = nil
+            revealCount = 0
+            return
+        }
+        selectedId = id
+        if let region = ExploreRegion.fitting(route.stops.map(\.coordinate), padding: 2.0, minimumDelta: 0.014) {
+            // Up a little, so the route sits above the card.
+            let lifted = ExploreRegion(center: ExploreCoordinate(latitude: region.center.latitude - region.latitudeDelta * 0.22,
+                                                                 longitude: region.center.longitude),
+                                       latitudeDelta: region.latitudeDelta * 1.3, longitudeDelta: region.longitudeDelta)
+            fly(to: lifted, animated: animate)
+        }
+        let steps = ExploreRouteBuilder.revealSteps(stopCount: route.stops.count, reduceMotion: reduceMotion || !animate)
+        revealCount = steps.first ?? route.stops.count
+        guard steps.count > 1 else { return }
+        revealTask = Task { @MainActor in
+            for step in steps.dropFirst() {
+                try? await Task.sleep(nanoseconds: 380_000_000)
+                guard !Task.isCancelled, selectedId == id else { return }
+                revealCount = step
+            }
+        }
+    }
+
+    private func fly(to region: ExploreRegion, animated: Bool = true) {
+        cameraCounter += 1
+        camera = ExploreCameraRequest(id: cameraCounter, region: region, animated: animated && !reduceMotion)
+    }
+
+    /// Frames this window's nights; with none, your own nights and the Picks; else New York.
+    private func fitWindow(animated: Bool) {
+        let coords: [ExploreCoordinate]
+        if !friendRoutes.isEmpty {
+            coords = friendRoutes.flatMap { $0.stops.map(\.coordinate) }
+        } else {
+            coords = (picks + ownInWindow).flatMap { $0.stops.map(\.coordinate) }
+        }
+        guard let fit = ExploreRegion.fitting(coords, padding: 1.4, minimumDelta: 0.03) else {
+            fly(to: .newYork, animated: animated)
+            return
+        }
+        // Leave room for the sheet: shift the frame down so the routes sit in the open map.
+        let region = ExploreRegion(center: ExploreCoordinate(latitude: fit.center.latitude - fit.latitudeDelta * 0.18,
+                                                             longitude: fit.center.longitude),
+                                   latitudeDelta: fit.latitudeDelta * 1.35, longitudeDelta: fit.longitudeDelta)
+        fly(to: region, animated: animated)
+    }
+}
+
+struct ExploreShareItem: Identifiable {
+    let id = UUID()
+    let text: String
+}

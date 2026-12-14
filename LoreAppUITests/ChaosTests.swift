@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// A seeded random walk through the app: taps whatever can be tapped, scrolls, types, goes back
 /// and dismisses sheets, for `LORE_CHAOS_MINUTES` minutes (default 2). The same
@@ -78,13 +79,52 @@ final class ChaosTests: SimTestCase {
             fail("HANG at step \(step): the app's watchdog saw the main thread blocked: \(hangs)")
         }
 
-        // Blank screen: nothing visible, twice, two seconds apart.
+        // Blank screen: nothing in the accessibility tree AND nothing drawn, twice, 2 s apart.
+        // A screen drawn by another process (the share sheet, the photo picker) can have no
+        // elements in Lore's tree while showing plenty; that's logged, not called blank.
         if let root, visibleCount(root) == 0 {
             Thread.sleep(forTimeInterval: 2)
             if let again = try? app.snapshot(), visibleCount(again) == 0 {
-                fail("BLANK SCREEN at step \(step)")
+                let spread = pixelSpread(XCUIScreen.main.screenshot().image)
+                if spread < 12 {
+                    fail("BLANK SCREEN at step \(step): no elements and a uniform screen (pixel spread \(spread))")
+                }
+                saveScreenshot(named: String(format: "no-elements-step-%04d", step),
+                               into: outDir.appendingPathComponent("shots"))
+                describeScreen("no elements at step \(step)")
+                log("\(step): no accessibility elements but the screen shows content (spread \(spread)); going back")
+                goBack()
             }
         }
+    }
+
+    /// The largest difference in any colour channel across a small copy of the screen, status bar
+    /// and home indicator left out. A blank screen is one flat colour: close to 0.
+    private func pixelSpread(_ image: UIImage) -> Int {
+        guard let cg = image.cgImage else { return 255 }
+        let w = 24, h = 48
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn else { return 255 }
+        var lo = [255, 255, 255], hi = [0, 0, 0]
+        // Rows 4..<44 of 48: skips the status bar and the home indicator.
+        for y in 4..<44 {
+            for x in 0..<w {
+                let i = (y * w + x) * 4
+                for c in 0..<3 {
+                    let v = Int(pixels[i + c])
+                    lo[c] = min(lo[c], v)
+                    hi[c] = max(hi[c], v)
+                }
+            }
+        }
+        return (0..<3).map { hi[$0] - lo[$0] }.max() ?? 0
     }
 
     private func visibleCount(_ root: XCUIElementSnapshot) -> Int {

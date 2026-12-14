@@ -152,6 +152,11 @@ final class PowerUserTests: SimTestCase {
         shot("feed-scrolled")
 
         goToTab("profile")
+        // Profile should open at its top (name, Edit profile). Both tabs share one scroll view, so
+        // after scrolling the feed it opened part way down. Recorded as a finding, not a failure.
+        if !button("Edit profile").isHittable {
+            log("FINDING: after scrolling the feed, Profile opens scrolled down (Edit profile not on screen)")
+        }
         let nightsTile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Nights logged")).firstMatch
         wait(nightsTile, "the Nights logged tile")
         XCTAssertTrue(nightsTile.label.contains("60"), "Profile should count 60 nights, says \"\(nightsTile.label)\"")

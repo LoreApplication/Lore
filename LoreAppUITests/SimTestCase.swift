@@ -168,6 +168,16 @@ class SimTestCase: XCTestCase {
     /// Fails the test with a screenshot and the step log already on disk.
     func fail(_ message: String, file: StaticString = #filePath, line: UInt = #line) -> Never {
         log("FAIL: \(message)")
+        // Also into the xcodebuild output, so the CI job log says what happened without the
+        // results branch: the last steps and what was on screen.
+        let steps = (try? String(contentsOf: outDir.appendingPathComponent("steps.log"), encoding: .utf8)) ?? ""
+        print("---- \(name) failed: \(message)\n---- last steps:\n"
+              + steps.split(separator: "\n").suffix(60).joined(separator: "\n"))
+        describeScreen("at failure (printed)", limit: 60)
+        if let screen = (try? String(contentsOf: outDir.appendingPathComponent("steps.log"), encoding: .utf8))?
+            .components(separatedBy: "screen (at failure (printed)):").last {
+            print("---- screen:" + screen.prefix(6000))
+        }
         XCTFail(message, file: file, line: line)
         // continueAfterFailure is false, so XCTFail stops the test; this is never reached.
         fatalError(message)

@@ -39,6 +39,10 @@ on:
         description: 'Minutes per chaos seed'
         default: '10'
         required: false
+      suite:
+        description: 'all, personas or chaos'
+        default: 'all'
+        required: false
 
 concurrency:
   group: sim-tests-${{ github.event_name }}-${{ github.head_ref || github.run_id }}
@@ -148,6 +152,7 @@ jobs:
   # ---------------------------------------------------------------- Nightly: persona matrix
   personas:
     needs: build
+    if: github.event.inputs.suite != 'chaos'
     runs-on: macos-latest
     timeout-minutes: 45
     strategy:
@@ -208,6 +213,7 @@ jobs:
   # ---------------------------------------------------------------- Nightly: chaos
   chaos:
     needs: build
+    if: github.event.inputs.suite != 'personas'
     runs-on: macos-latest
     timeout-minutes: 25
     strategy:

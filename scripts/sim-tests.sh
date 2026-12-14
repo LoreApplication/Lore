@@ -72,8 +72,22 @@ build() {
     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 }
 
+# Installs the built app and opens it once on the fake server, so the first XCTest launch isn't the
+# simulator's slow first-ever launch (XCTest gives up after about a minute).
+warm_up() {
+  local udid="$1"
+  local app_path
+  app_path=$(ls -d "$DERIVED_DATA_PATH"/Build/Products/Debug-iphonesimulator/LoreApp.app 2>/dev/null | head -1)
+  [ -n "$app_path" ] || return 0
+  xcrun simctl install "$udid" "$app_path" >&2 || return 0
+  xcrun simctl launch "$udid" com.noahbutler.LoreApp -LoreFakeServer empty >&2 || true
+  sleep 20
+  xcrun simctl terminate "$udid" com.noahbutler.LoreApp >&2 || true
+}
+
 run_tests() {
   local udid="$1"; shift
+  warm_up "$udid"
   local out="${LORE_SIM_OUT:-$PWD/SimResults}"
   mkdir -p "$out"
   export TEST_RUNNER_LORE_APPEARANCE="${LORE_APPEARANCE:-light}"

@@ -52,27 +52,34 @@ struct NightRecapView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let ev = ev {
-                    VStack(alignment: .leading, spacing: 20) {
-                        header(ev)
-                        if let line = nudge.message {
-                            ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
-                                           onMakePublic: { Task { await nudge.makePublic { id in
-                                               try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
-                                           } } },
-                                           onDismiss: { nudge.dismiss() })
+            ScrollViewReader { page in
+                ScrollView {
+                    if let ev = ev {
+                        VStack(alignment: .leading, spacing: 20) {
+                            header(ev)
+                            if let line = nudge.message {
+                                ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
+                                               onMakePublic: { Task { await nudge.makePublic { id in
+                                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                                               } } },
+                                               onDismiss: { nudge.dismiss() })
+                            }
+                            if !photoURLs.isEmpty || loadingPhotos { gallery }
+                            timeline
+                            actions(ev)
                         }
-                        if !photoURLs.isEmpty || loadingPhotos { gallery }
-                        timeline
-                        actions(ev)
+                        .padding(18)
+                        .padding(.bottom, 24)
+                    } else {
+                        Text("This night is no longer available.")
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                            .padding(40)
                     }
-                    .padding(18)
-                    .padding(.bottom, 24)
-                } else {
-                    Text("This night is no longer available.")
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
-                        .padding(40)
+                }
+                // The line goes in under the last button, which can be the bottom of the screen.
+                .onChange(of: deleteError) { _, error in
+                    guard error != nil else { return }
+                    withAnimation { page.scrollTo(Self.deleteErrorID, anchor: .bottom) }
                 }
             }
             .background(Theme.background.ignoresSafeArea())
@@ -85,12 +92,8 @@ struct NightRecapView: View {
                 }
             }
             .interactiveDismissDisabled(deleting)
-            .confirmationDialog("Delete this night?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete night", role: .destructive) { deleteNight() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night.")
-            }
+            .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
+                      isPresented: $confirmDelete, onConfirm: deleteNight)
             .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
             .task { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
@@ -225,6 +228,7 @@ struct NightRecapView: View {
                     .font(Theme.caption).foregroundColor(Theme.accent)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .id(Self.deleteErrorID)
             }
         }
         .disabled(deleting)
@@ -239,6 +243,9 @@ struct NightRecapView: View {
                 .minTapTarget()
         }
     }
+
+    static let deleteMessage = "Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night."
+    private static let deleteErrorID = "deleteError"
 
     private func deleteNight() {
         guard !deleting else { return }

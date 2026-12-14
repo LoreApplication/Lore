@@ -107,7 +107,9 @@ extension View {
     }
 }
 
-private struct LeaveNightConfirmation: ViewModifier {
+struct LeaveNightConfirmation: ViewModifier {
+    static let message = "Your tags come off, and your friend can't tag you on it again unless you rejoin. Your own night, likes and comments stay. If you don't follow your friend, you won't see their night anymore."
+
     let nightId: String
     @Binding var isPresented: Bool
     let onLeft: () -> Void
@@ -117,12 +119,8 @@ private struct LeaveNightConfirmation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .confirmationDialog("Leave this night?", isPresented: $isPresented, titleVisibility: .visible) {
-                Button("Leave", role: .destructive) { leave() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your tags come off, and your friend can't tag you on it again unless you rejoin. Your own night, likes and comments stay. If you don't follow your friend, you won't see their night any more.")
-            }
+            .question("Leave this night?", message: Self.message, action: "Leave",
+                      isPresented: $isPresented, onConfirm: leave)
             // Same pattern as a failed block: the card has no line to put this in.
             .alert("Couldn't leave", isPresented: Binding(
                 get: { errorText != nil },

@@ -398,7 +398,7 @@ final class ExploreFaceView: MKAnnotationView {
         guard let s = pin.avatarURL, let url = URL(string: s) else { return }
         if let hit = Self.cache.object(forKey: s as NSString) { photo.image = hit; return }
         Task { [weak self] in
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) else { return }
+            guard let loaded = try? await URLSession.shared.data(from: url), let image = UIImage(data: loaded.0) else { return }
             Self.cache.setObject(image, forKey: s as NSString)
             await MainActor.run {
                 guard let self, self.loadingURL == s else { return }

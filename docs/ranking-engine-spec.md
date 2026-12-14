@@ -208,6 +208,7 @@ Insertion index when the search stops (not the too-tough rule):
 
 - If every answer was a skip and there was no better/worse answer, insert at `hi` (bottom of the bucket). You never said the new item was better than anyone.
 - Otherwise insert at `lo` (best slot still allowed by the answers). A hit comparison cap uses this same rule.
+- Added Dec 2026: with `capPlacesInMiddle = 1`, a hit cap inserts in the middle of `lo...hi` instead while there are still nights it could ask about. Only suggested past nights use it (`RankingConfig.forImportedNight`, capped by `maxComparisonsPerImportedNight`). See [onboarding-imports-plan.md](onboarding-imports-plan.md#ranking-a-past-night).
 
 `undo` pops the state from before the last answer, including an undo of the placement itself, and returns the comparison that should show again. If there is nothing to pop, restore the list from before `beginInsert`, clear the session, and return nil.
 

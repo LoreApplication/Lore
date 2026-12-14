@@ -156,22 +156,28 @@ struct NightsView: View {
             guard let v = model.db.items[sid] else { return nil }
             return (sid, v)
         }
-        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
-                                  timeMinutes: $0.venue.timeMinutes) }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category) }
         Task {
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
             // Each stop's photos in stop order, then the night's other photos.
-            let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
+            var urls: [String] = []
+            var photoStops: [String: Int] = [:]
+            for (i, stop) in stops.enumerated() {
+                for url in index.byStop[stop.id] ?? [] where photoStops[url] == nil {
+                    urls.append(url)
+                    photoStops[url] = i
+                }
+            }
+            urls += (index.unattached[ev.id] ?? []).filter { photoStops[$0] == nil }
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 dateLabel: formatShareCardDate(ev.date),
                 venues: venues, photoURLs: urls, photoStops: photoStops,
-                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label },
-                nightDate: ev.date
+                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }
             )
             preparingShare = false
             showShareCard = true
@@ -211,7 +217,7 @@ struct NightCard: View {
     var body: some View {
         let stops = ev.stopIds.compactMap { sid in db.items[sid].map { venue in (id: sid, venue: venue) } }
         NightCardLayout(
-            rank: rank, title: ev.title, person: ev.person, dateLabel: formatDateLabel(ev.date),
+            rank: rank, title: ev.title, person: ev.person, dateLabel: formatNightDate(ev.date),
             tagged: tagged,
             start: stops.first?.venue.timeMinutes,
             stops: stops.map { RouteStop(name: keepingNumbersWithLabels($0.venue.name),
@@ -315,14 +321,21 @@ struct NightCardLayout<Footer: View>: View {
                 .font(Theme.title)
                 .foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            (withLine(person) == nil
-                ? Text(dateLabel).foregroundColor(Theme.textSecondary)
-                : Text("with ").foregroundColor(Theme.textSecondary) +
-                  Text(person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                  Text(" · \(dateLabel)").foregroundColor(Theme.textSecondary))
-                .font(Theme.caption)
-                .fixedSize(horizontal: false, vertical: true)
+            dateLine
         }
+    }
+
+    /// "with Sam · Dec 5". The date moves to its own line, without the dot, when both don't fit.
+    private var dateLine: some View {
+        let with = withLine(person)
+        var segments = [Text(dateLabel).foregroundColor(Theme.textSecondary)]
+        if with != nil {
+            segments.insert(Text("with ").foregroundColor(Theme.textSecondary) +
+                            Text(person).foregroundColor(Theme.accent).fontWeight(.semibold), at: 0)
+        }
+        return ChoiceCardView.MetaLine(segments: segments,
+                                       spokenLabel: [with, dateLabel].compactMap { $0 }.joined(separator: ", "))
+            .font(Theme.caption)
     }
 
     /// Tagged friends and the route.
@@ -335,6 +348,15 @@ struct NightCardLayout<Footer: View>: View {
                 RouteLine(start: start, stops: stops).padding(.top, 6)
             }
         }
+    }
+}
+
+/// The share or edit icon on a night card. Its circle has a fixed size (30pt), so the icon stops
+/// growing with the text before it spills out (see `StepHeaderIcon`).
+struct NightCardIcon: View {
+    let systemName: String
+    var body: some View {
+        StepHeaderIcon(systemName: systemName).font(Theme.caption).fontWeight(.semibold)
     }
 }
 

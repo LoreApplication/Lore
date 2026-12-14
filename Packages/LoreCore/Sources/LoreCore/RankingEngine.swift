@@ -206,6 +206,9 @@ public struct RankingEngine {
         let next = pickOpponent(s)
         let cap = s.limits.maxAnswers ?? (config.maxComparisonsPerInsert > 0 ? config.maxComparisonsPerInsert : nil)
         let capped = cap.map { s.answers >= $0 } ?? false
+        if capped, next != nil, config.capPlacesInMiddle == 1 {
+            return place(&s, at: Self.middleSlot(s.lo, s.hi))
+        }
         if s.lo >= s.hi || next == nil || capped {
             if s.lo < s.hi && s.limits.estimateWhenCapped {
                 return place(&s, at: Self.middle(s.lo, s.hi), estimated: true)
@@ -285,6 +288,10 @@ public struct RankingEngine {
         let start = (items.lastIndex(where: { $0.bucket.rank < bucket.rank }) ?? -1) + 1
         return (start, start)
     }
+
+    /// The middle place in `[lo, hi)`. With an odd number of rows there are two, and the lower one
+    /// is used, so the row already there stays ahead.
+    public static func middleSlot(_ lo: Int, _ hi: Int) -> Int { (lo + hi + 1) / 2 }
 
     /// Writes the engine's order back into a full list that may also hold ids the
     /// engine never saw (unranked rows). Every id other than `newId` keeps its place;

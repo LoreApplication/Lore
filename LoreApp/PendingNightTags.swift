@@ -3,7 +3,7 @@ import CryptoKit
 import LoreCore
 
 // Someone added to a night who isn't on Lore yet gets the night when they join, through a claim
-// token in their invite link (supabase/migrations/20261212190000_pending_night_tags.sql).
+// token in their invite link (supabase/migrations/20261213225931_pending_night_tags.sql).
 // Phone numbers on profiles aren't verified, so nothing is ever claimed by phone number: the
 // number is kept on the server only as a SHA-256 hash, and the night goes to whoever opens the
 // link and signs in.

@@ -6,7 +6,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
 - `push-notify` is deployed (v1, JWT verification off), and it refuses every call until the secrets exist.
 - The app registers tokens and handles taps.
-- The webhook triggers are written in `supabase/migrations/20261209060000_push_webhooks.sql` but not applied yet (Ben applies migrations).
+- The webhook triggers are written in `supabase/migrations/20261210210002_push_webhooks.sql` but not applied yet (Ben applies migrations).
 
 ## How it works
 
@@ -82,7 +82,7 @@ select vault.create_secret('PASTE-THE-SAME-LONG-RANDOM-STRING', 'push_webhook_se
 
 ### 5. Ben: apply the webhook migration
 
-Apply `supabase/migrations/20261209060000_push_webhooks.sql`. It:
+Apply `supabase/migrations/20261210210002_push_webhooks.sql`. It:
 - enables `pg_net` (not enabled on this project yet);
 - adds `lore_private.push_notify_webhook()`;
 - adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`).
@@ -142,7 +142,7 @@ Besides pushes, the app sets one local notification itself (`LastNightReminderSc
 
 ## Copy library (for review)
 
-Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261209060000_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
+Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261210210002_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
 
 ### Rules for any push copy
 

@@ -536,7 +536,7 @@ struct RankShowdownView: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if won { Sparkle().offset(x: 6, y: -26) }
+                    if won { RankSparkle().offset(x: 6, y: -26) }
                 }
                 .scaleEffect(won && !reduceMotion ? 1.03 : (lost && !reduceMotion ? 0.97 : 1))
                 .opacity(lost ? 0.55 : 1)
@@ -566,7 +566,7 @@ struct RankShowdownView: View {
 }
 
 /// The tiny ink sparkle beside a showdown win.
-struct Sparkle: View {
+struct RankSparkle: View {
     var body: some View {
         Canvas { ctx, size in
             var star = Path()

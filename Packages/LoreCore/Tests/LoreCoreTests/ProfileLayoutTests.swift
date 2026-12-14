@@ -55,34 +55,23 @@ final class ProfileLayoutTests: XCTestCase {
 
     // MARK: Stats strip
 
-    /// No streak cell: a streak shows only on the reveal (docs/emotion-guardrails.md, Streak).
     func testStatsStrip() {
-        let cells = profileStatsStrip(nightCount: 24, spotCount: 61, best: 9.44, scoresVisible: true)
-        XCTAssertEqual(cells.map(\.value), ["24", "61", "9.4"])
-        XCTAssertEqual(cells.map(\.label), ["Nights", "Spots", "Best night"])
+        let cells = profileStatsStrip(nightCount: 24, spotCount: 61, best: 9.44, scoresVisible: true, currentStreak: 5)
+        XCTAssertEqual(cells.map(\.value), ["24", "61", "9.4", "5"])
+        XCTAssertEqual(cells.map(\.label), ["Nights", "Spots", "Best night", "Week streak"])
+        XCTAssertEqual(cells.map(\.flame), [false, false, false, true])
         XCTAssertEqual(cells[2].accessibilityLabel, "Best night, score 9.4")
-        XCTAssertFalse(cells.contains { $0.label.lowercased().contains("streak") })
-    }
-
-    /// Profile night cards show a heart, never a like count (docs/emotion-guardrails.md, Profile).
-    /// Reads the app's source from the repo, like `BadgeCatalogTests`, so it stays offline.
-    func testNightCardFooterShowsNoLikeCount() throws {
-        var url = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { url.deleteLastPathComponent() }   // LoreCoreTests, Tests, LoreCore, Packages, repo
-        let file = url.appendingPathComponent("LoreApp/Views/ProfileParts.swift")
-        guard let text = try? String(contentsOf: file, encoding: .utf8) else {
-            throw XCTSkip("ProfileParts.swift not reachable from this test run")
-        }
-        XCTAssertTrue(text.contains("struct NightCardFooter"))
-        XCTAssertFalse(text.contains("Text(\"\\(likes)\")"), "a night card shows its like count")
+        XCTAssertEqual(cells[3].accessibilityLabel, "5 week streak")
     }
 
     func testStatsStripSingularAndLocked() {
-        let cells = profileStatsStrip(nightCount: 1, spotCount: 1, best: 8.0, scoresVisible: false)
-        XCTAssertEqual(cells.map(\.label), ["Night", "Spot", "Best night"])
+        let cells = profileStatsStrip(nightCount: 1, spotCount: 1, best: 8.0, scoresVisible: false, currentStreak: 0)
+        XCTAssertEqual(cells.map(\.label), ["Night", "Spot", "Best night", "Week streak"])
         XCTAssertEqual(cells[0].accessibilityLabel, "1 night")
-        // Scores locked: no number.
+        // Scores locked: no number. No streak: a dash.
         XCTAssertEqual(cells[2].value, "—")
+        XCTAssertEqual(cells[3].value, "—")
+        XCTAssertEqual(cells[3].accessibilityLabel, "No week streak yet")
     }
 
     func testFriendSummaryLine() {

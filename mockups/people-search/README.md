@@ -8,6 +8,87 @@ These are mockups only: no app code and no PR. They're for Noah's ask to make br
 
 iPhone 393×852 @3x, light and dark. The look matches #214 (round 3 profile and feed card): one 24 pt left edge, serif only for names and headlines, at most one accent action per screen. Gelasio stands in for New York and Inter stands in for SF.
 
+## Update, rounds 7–9: one moment at a time, real NYC, the "Tonight" tab
+
+Noah: "can we make them better?" These rounds address his critiques and the decisions that came with them. The tab is now **Tonight** with a crescent moon (it was Fire with a flame, which felt like Tinder), and Activity uses a **bell**. File names still say `fire`.
+
+### Sheets (replacing the R4–R6 versions)
+
+| Sheet | Frames, left to right |
+|---|---|
+| `sheet-fire-map.png` | Resting map, dark (the hero) · Sam's route tapped · a crowd route (Weekend) · zoomed into Williamsburg · search on the map · resting map, light · route, light |
+| `sheet-fire-map-states.png` | The three rotating moments (crown, rooftops, "on fire") · half · full · Weekend · Month |
+| `sheet-fire-map-cold-start.png` | Today's data (Picks + your own nights) · a Pick tapped · brand new user · **Picks fading** as Williamsburg fills with real data · today, light |
+| `sheet-fire-map-rounds.png` | R3 list · R4 · R5 · R6 · R7 · R8 · R9 (final) |
+| `sheet-tabbar-options.png` | A: map + Search tab · B: map + Activity (bell), dark and light |
+| `sheet-tab-name-options.png` | **Tonight** + moon (default; the time control becomes Now · Weekend · Month) · Scene + sparkle · Out + moon and stars · Map + folded map |
+
+### What changed
+
+1. **One map moment at a time.** The moments rotate every few seconds: the crown on its block, the rooftop pulse, or "Williamsburg is on fire tonight". The peek sheet's serif line names the current moment, so the map needs no pill. The crown sits only on its block (Bedford & N 6th), and three small dots in the sheet show the rotation.
+2. **Unmistakably NYC.** The shorelines come from approximate real coordinates and are drawn by hand.
+   - The East River's bends (Corlears Hook, the Navy Yard and Wallabout Bay), Roosevelt Island, Governors Island and Newtown Creek.
+   - The Williamsburg, Manhattan, Brooklyn and Queensboro bridges as thin lines.
+   - Central Park, Washington Square, Tompkins, Union Square, McCarren, Domino and East River Park.
+   - The grid's 29° tilt that breaks in the West Village and below Houston, a different grid in Brooklyn, and Broadway's diagonal.
+   - No tiles and no map styles.
+3. **Heat is light spilling along streets.** The heat colours only the street lines (an SVG mask) and adds a soft glow and a faint ambient wash, so a hot block looks lit rather than like a round blob.
+4. **Copy in Lore's voice.**
+   - "Tap the glow to see what's hot" is gone. The second line now names what's leading ("Westlight, Union Pool and Maison Premiere are leading").
+   - The crowd card reads "A crowd favorite this week · Dinner, a bar, then over the bridge · 10+ people did this one this week". The privacy note is gone from the screen.
+5. **Friends feel alive.**
+   - Faces at route starts are 40 pt map pins.
+   - A small "3 friends out tonight" face cluster sits under the search bar. It's built only from public nights already posted; there are no live locations. Tapping it fits their routes on screen.
+6. **Light mode.** The palette is fixed (orange to coral to raspberry, lit streets on a warm white, blue water), so it no longer washes out. **Recommendation: the Tonight tab is always dark**, while the rest of the app follows the system setting:
+   - It's a night map, and the heat reads as light.
+   - The photo cards and faces pop on it.
+   - It gives the tab its own mood, like Maps at night or a music player.
+
+### Rounds 7–9
+
+**R7: the new map and street light.** Still a crowd route on the resting map, small faces, the crown with a pill, and the old copy.
+
+**R8:**
+- Crowd routes are off the resting map.
+- Bigger faces and the friends cluster.
+- The copy is rewritten.
+
+*Problem:* the moment still had a pill ("Rooftops up this week") on the map *and* a line in the sheet, saying the same thing twice and cut off at the edge.
+
+**R9, final:** the moment is only a mark on the map (the crown or a pulse ring), and the sheet's line names it. What remains:
+- the search bar
+- the friends cluster
+- your people's faces and routes
+- the lit streets
+- your dot
+- one moment
+
+### Thresholds (Noah: start at 3, keep everything in `algo_params`)
+
+| What | Rule |
+|---|---|
+| Hot places and heat | **≥ 3 different people** per place or cell (was 5). Venues are public businesses. Public nights on public accounts only. A night counts once it's ≥ 3 h old. No homes. Opted-out users are left out. |
+| Strangers' crowd routes | **≥ 3 people**, and **only shown the next day**: there are no crowd routes under *Now*, only Weekend and Month. **The first and last stops are dropped unless ≥ 5 people did them.** Never named, never with a face, counts bucketed (3+, 10+, 20+). Routes are more identifying than single places, because a sequence plus a time can point to a person, so they get the stricter rules. |
+| Your people's routes | Only public nights already posted, as today. |
+| Everything else | As before (trends ≥ 20 people and ≥ 40 nights). |
+
+- **Tuning:** every number is a row in `algo_params` (`heat_min_people=3`, `route_min_people=3`, `route_endpoint_min_people=5`, `route_delay_hours`, `heat_min_age_hours=3`), so they can be raised as Lore grows.
+- **Needs Ben's OK:** his `popular_spots` hard-codes a floor of 5, and `algo_params` can only *raise* it today. Lowering it to 3 is a change to his function.
+
+### Picks (renamed from Lore picks)
+
+- **Auto-generated** from well-known venues by category, neighborhood and time: for example a cocktail bar, then late-night food, then a music venue, with loose times ("Music around 9, dinner after 11").
+- Labelled honestly: "A pick · suggested from well-known spots".
+- **Never drawn as heat, never with a crowd count, never worded as if people went there.** On the map they are dotted gold routes.
+- **They fade out module by module.** As soon as an area or module reaches its threshold with real data, the real layer replaces the Picks there (`q04`: Williamsburg glows for real, and the Picks elsewhere dim). Once every module has real data, Picks stop.
+- **Data:** a small curated venue list per city (name, category, neighborhood, coordinates, typical hours), combined on the server or the phone by simple templates. No user data.
+
+### Tab name
+
+- The default is **Tonight + crescent moon**. It's about nights out, it's calm, and Lore can own it. Because the tab says Tonight, the time control reads **Now · Weekend · Month**.
+- Alternatives on `sheet-tab-name-options.png`: Scene + sparkle, Out + moon and stars, Map + folded map.
+- Activity uses a bell: outlined, filled when selected, with a small dot when there's something unread.
+
 ## Update, rounds 4–6: Fire is map-first, and a 5-slot tab bar
 
 Noah on the list version of Fire (R1–R3 below): "make this wayyyy more interesting, I like the map layout". Fire is now **the map**. Search lives on Fire as a floating bar, and the tab bar has 5 slots so the + is centered.

@@ -8,7 +8,7 @@ import sys, os, math
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ps
-from ps import page, status, ic, gap, M, SERIF, PH, prow, pill, R3, PPL, face, PYMK
+from ps import page, status, ic, gap, M, SERIF, PH, prow, pill, R3, PPL, face, PYMK, P
 from render2 import render
 
 W, H = 393, 852
@@ -207,21 +207,29 @@ def sbar(theme, q=None, me=False, focus=False):
             f'<span class="t2">{ic("search",18,"currentColor",2.1)}</span>{txt}<span style="flex:1"></span>{av}</div>')
 
 
-def tabs3(theme, sel="fire", four=False, mode="B"):
+TAB = {"label": "Tonight", "icon": "moon"}
+SEG = [("tonight", "Now"), ("weekend", "Weekend"), ("month", "Month")]
+P["bell"] = '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'
+P["moonstars"] = '<path d="M11 4a6.5 6.5 0 0 0 9 9 8 8 0 1 1-9-9Z"/><path d="M18 2.5v3"/><path d="M16.5 4h3"/><path d="M21 8v2"/><path d="M20 9h2"/>'
+P["sparkle1"] = '<path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z"/>'
+
+
+def tabs3(theme, sel="fire", four=False, mode="B", tabdef=None):
     T = T_(theme)
     bg = f"background:{'rgba(18,16,14,.86)' if theme=='dark' else 'rgba(255,255,255,.9)'};backdrop-filter:blur(20px)"
     def tab(k, lab, icn, cx):
         on = " on" if sel == k else ""
         g = ic(icn, 22, "currentColor", 1.8)
-        if on and k == "fire":
+        if on and k in ("fire", "activity") and icn not in ("map", "moonstars"):
             g = g.replace('fill="none"', 'fill="currentColor"', 1)
         return f'<div class="tab{on}" style="left:{cx-55}px">{g}{lab}</div>'
     plus = lambda cx: f'<div class="plus" style="left:{cx}px">{ic("plus",24,"currentColor",2.4)}</div>'
     w = W / 5
-    x4 = tab("search", "Search", "search", w*3.5) if mode == "A" else tab("activity", "Activity", "heart", w*3.5)
-    inner = tab("feed", "Feed", "news", w/2) + tab("fire", "Fire", "flame", w*1.5) + plus(w*2.5) + x4 + tab("profile", "Profile", "userfill" if sel == "profile" else "user", w*3.5+w)
+    tb = tabdef or TAB
+    x4 = tab("search", "Search", "search", w*3.5) if mode == "A" else tab("activity", "Activity", "bell", w*3.5)
+    inner = tab("feed", "Feed", "news", w/2) + tab("fire", tb["label"], tb["icon"], w*1.5) + plus(w*2.5) + x4 + tab("profile", "Profile", "userfill" if sel == "profile" else "user", w*3.5+w)
     if mode == "B" and sel != "activity":
-        inner += f'<div style="position:absolute;left:{w*3.5+9}px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--accent)"></div>'
+        inner += f'<div style="position:absolute;left:{w*3.5+6}px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--accent);border:1.5px solid var(--bg)"></div>'
     return f'<div class="tabs3" style="{bg}">{inner}</div>'
 
 
@@ -229,8 +237,8 @@ def sheet(theme, top, inner, bottom=84):
     return f'<div class="sheet" style="top:{top}px;bottom:{bottom}px;background:var(--bg)"><div class="grab"></div>{inner}</div>'
 
 
-def tseg(sel="tonight"):
-    it = [("tonight", "Tonight"), ("weekend", "This weekend"), ("month", "This month")]
+def tseg(sel="tonight", it=None):
+    it = it or SEG
     return '<div class="tseg">' + "".join(f'<span class="{"on" if k==sel else ""}">{t}</span>' for k, t in it) + '</div>'
 
 

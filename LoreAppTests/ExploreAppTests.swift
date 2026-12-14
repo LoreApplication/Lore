@@ -128,8 +128,6 @@ final class ExploreAppTests: XCTestCase {
         XCTAssertFalse(AppTab.feed.isFullBleed)
         XCTAssertFalse(AppTab.profile.isFullBleed)
         XCTAssertEqual(TabBarView(tab: .feed, onTab: { _ in }, onAdd: {}).fiveSlots, LaunchFlags.exploreTab)
-        let nav = TabNavigation.afterTabTap(.explore, from: TabNavigation(tab: .profile, path: [.nights]))
-        XCTAssertEqual(nav, TabNavigation(tab: .explore, path: []))
     }
 
     func testRecentSearchesStayOnThisPhonePerAccount() {

@@ -509,7 +509,8 @@ struct RouteCardShot: View {
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
         let friday9pm = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!
         return TryThisNight.message(title: TryShots.route.title, stops: TryShots.route.stops.map(\.name),
-                                    nightId: TryShots.route.nightId, isPublic: true, at: friday9pm,
+                                    nightLink: TryThisNight.link(nightId: TryShots.route.nightId),
+                                    isPublic: true, at: friday9pm,
                                     calendar: calendar, nightPageIsLive: true)
     }
 

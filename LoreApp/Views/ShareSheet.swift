@@ -125,7 +125,10 @@ enum TryThisNightSharer {
                       image: UIImage? = nil,
                       isPublic: Bool? = nil, nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> [Any] {
         let message = TryThisNight.message(
-            title: route.title, stops: route.stops.map(\.name), nightId: route.nightId,
+            title: route.title, stops: route.stops.map(\.name),
+            // Ben's `NightLink.url` (title, first names, stops after the #) replaces this once
+            // `ben/night-screen` lands.
+            nightLink: TryThisNight.link(nightId: route.nightId),
             isPublic: isPublic ?? (OwnNightVisibility.shared.isPrivate(route.nightId) != true),
             at: now, calendar: calendar, nightPageIsLive: nightPageIsLive)
         guard let link = message.link, let url = URL(string: link) else { return [message.text] }

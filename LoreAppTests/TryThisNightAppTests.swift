@@ -94,8 +94,7 @@ final class TryThisNightAppTests: XCTestCase {
         XCTAssertEqual(items.first as? String, sharedText)
         let link = try XCTUnwrap(items.last as? TryThisNightLinkSource)
         XCTAssertEqual(link.url.absoluteString,
-                       "https://loreapplication.github.io/Lore/invite.html?night=\(nightId)"
-                       + "#title=Dumplings%2C%20then%20dancing&stop=Dumpling%20House&stop=Disco%20Basement")
+                       "https://loreapplication.github.io/Lore/invite.html?night=\(nightId)")
         let metadata = link.linkMetadata
         XCTAssertEqual(metadata.title, "Dumplings, then dancing")
         XCTAssertEqual(metadata.url, link.url)

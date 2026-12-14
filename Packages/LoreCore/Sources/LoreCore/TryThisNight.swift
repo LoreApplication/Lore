@@ -29,17 +29,11 @@ public enum TryThisNight {
     public static let weekendLine = "this, this weekend? 👀"
     public static let nyeLine = "this, for NYE? 🥂"
 
-    /// The night's web link: the invite page with `?night=<id>`, and, when given, the title and
-    /// stops after the `#` for the page to show (Ben's #225: `#title=…&stop=…&stop=…`, one `stop`
-    /// per stop, in order). Browsers don't send the part after `#` to a server. Everything but
-    /// ASCII letters, digits and `-._~` is percent-encoded (`+` too: the page reads it as a space).
-    public static func link(nightId: String, title: String = "", stops: [String] = []) -> String {
-        let base = "\(Invite.baseURL)?night=\(nightId.lowercased())"
-        var fields: [String] = []
-        let name = oneLine(title)
-        if !name.isEmpty { fields.append("title=" + percentEncoded(name)) }
-        fields += cleanStops(stops).map { "stop=" + percentEncoded($0) }
-        return fields.isEmpty ? base : base + "#" + fields.joined(separator: "&")
+    /// The night's web link: the invite page with `?night=<id>`. The route (title, first names,
+    /// stops) after the `#` comes from Ben's `NightLink.url(for:blockedIds:)` (`ben/night-screen`)
+    /// once it lands; pass that to `message(nightLink:)` instead. One link builder, not two.
+    public static func link(nightId: String) -> String {
+        "\(Invite.baseURL)?night=\(nightId.lowercased())"
     }
 
     /// Whether the invite page can show a night (`invite.html?night=`, Ben's #225 on gh-pages).
@@ -52,8 +46,8 @@ public enum TryThisNight {
         /// "Rooftop till sunrise: Westlight → Maison Premiere → Union Pool. This, tonight? 👀",
         /// then a Pick's note on its own line when there is one.
         public let text: String
-        /// The night's link (`link(nightId:title:stops:)`): only for a public night with a server
-        /// id, and only once the night page is live. Nil otherwise.
+        /// The night's link: only for a public night, and only once the night page is live. Nil
+        /// otherwise.
         public let link: String?
 
         public init(text: String, link: String?) {
@@ -71,11 +65,12 @@ public enum TryThisNight {
     /// from Explore. It names the night and its places, never the person whose night it was.
     /// - `title`: the night's title. Blank leaves it out ("Westlight → Union Pool. This, tonight? 👀").
     /// - `stops`: the stop names in the night's order. Blank names are dropped.
-    /// - `nightId`: the server night id, or nil (an Explore Pick, a sample night): no link.
+    /// - `nightLink`: the night's link (`link(nightId:)` today, Ben's `NightLink.url` once it
+    ///   lands), or nil (an Explore Pick, a sample night): no link.
     /// - `isPublic`: only a public night gets the link.
     /// - `note`: an Explore Pick's loose times ("Music around 9, a late plate after 11").
     /// - The question follows `line(at:calendar:)` (tonight, this weekend, NYE), capitalized.
-    public static func message(title: String, stops: [String], nightId: String?, isPublic: Bool,
+    public static func message(title: String, stops: [String], nightLink: String?, isPublic: Bool,
                                note: String? = nil, at date: Date, calendar: Calendar = .current,
                                nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> Message {
         var name = oneLine(title)
@@ -92,11 +87,9 @@ public enum TryThisNight {
         let question = capitalizedFirst(line(at: date, calendar: calendar))
         var lines = [what.isEmpty ? question : what + ". " + question]
         if let note = note.map({ oneLine($0) }), !note.isEmpty { lines.append(note) }
-        var link: String?
-        if isPublic, nightPageIsLive, let id = nightId?.trimmingCharacters(in: .whitespaces), !id.isEmpty {
-            link = Self.link(nightId: id, title: name, stops: places)
-        }
-        return Message(text: lines.joined(separator: "\n"), link: link)
+        let link = nightLink?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let shared = isPublic && nightPageIsLive && !link.isEmpty ? link : nil
+        return Message(text: lines.joined(separator: "\n"), link: shared)
     }
 
     /// Newlines and runs of spaces become one space; trimmed.
@@ -111,20 +104,6 @@ public enum TryThisNight {
     static func capitalizedFirst(_ s: String) -> String {
         guard let first = s.first else { return s }
         return first.uppercased() + s.dropFirst()
-    }
-
-    /// RFC 3986 unreserved characters stay; everything else is percent-encoded as UTF-8.
-    static func percentEncoded(_ s: String) -> String {
-        let unreserved = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~".utf8)
-        var out = ""
-        for byte in s.utf8 {
-            if unreserved.contains(byte) {
-                out.append(Character(UnicodeScalar(byte)))
-            } else {
-                out += String(format: "%%%02X", byte)
-            }
-        }
-        return out
     }
 
     /// Whether a night's ••• offers "Try this night".

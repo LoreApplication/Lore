@@ -57,7 +57,7 @@ final class BadgeCatalogTests: XCTestCase {
     func testThresholdsMatchServerMigration() throws {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { url.deleteLastPathComponent() }   // LoreCoreTests, Tests, LoreCore, Packages, repo
-        let sql = url.appendingPathComponent("supabase/migrations/20261209180000_server_badges.sql")
+        let sql = url.appendingPathComponent("supabase/migrations/20261209191952_server_badges.sql")
         guard let text = try? String(contentsOf: sql, encoding: .utf8) else {
             throw XCTSkip("migration file not reachable from this test run")
         }

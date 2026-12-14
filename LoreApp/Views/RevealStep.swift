@@ -24,22 +24,27 @@ struct RankStepView: View {
                 title: "How did it stack up?",
                 sub: session.stage == "venue"
                     ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
-                    : "Now the night as a whole",
+                    : session.oneTake ? "The night as a whole" : "Now the night as a whole",
                 onClose: onClose
             )
-            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
+            // One take is one step, so there is no progress to show.
+            if !session.oneTake {
+                ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
+            }
 
             if session.mode == "triage" || session.mode == "eveningTriage" {
                 TriageCardView(
                     name: session.mode == "triage" ? session.curName : session.flowTitle,
                     isEvening: session.mode == "eveningTriage",
                     person: session.flowPerson,
-                    hint: session.mode == "eveningTriage" && !session.newStops.isEmpty
-                        ? (session.stopScoresVisible
-                            ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
-                            : "You've ranked the stops — but a night is more than its parts.")
-                        : nil,
-                    seed: session.mode == "eveningTriage" ? session.seedBucket : nil,
+                    hint: triageHint,
+                    // One take suggests nothing. In the full ranking, a take picked on the card is
+                    // marked on its stop.
+                    seed: session.oneTake ? nil
+                        : session.mode == "eveningTriage" ? session.seedBucket : session.curStopTake,
+                    seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
+                    linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
+                    onLink: { session.rankEveryStop() },
                     onPick: { b in session.beginSearch(b) }
                 )
             }
@@ -73,8 +78,19 @@ struct RankStepView: View {
         }
     }
 
+    /// On a suggested past night: ranks its stops one by one instead.
+    static let rankEveryStopAction = "Rank every stop"
+
+    private var triageHint: String? {
+        if session.oneTake { return session.sameTakeNote }
+        guard session.mode == "eveningTriage", !session.newStops.isEmpty else { return nil }
+        return session.stopScoresVisible
+            ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
+            : "You've ranked the stops — but a night is more than its parts."
+    }
+
     /// The new night's stops, each with the draft it was logged from (`draftsForStops`).
-    static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [MatchedStop] {
+    static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [DraftedStop] {
         let work = session.work
         guard let ev = work.evenings[session.eveningId] else { return [] }
         // Same list commit sends to syncNight, so the offset is the stop's sort_order.
@@ -84,7 +100,7 @@ struct RankStepView: View {
 
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
     @MainActor
-    private func stageStopPhotos(_ matched: [MatchedStop]) {
+    private func stageStopPhotos(_ matched: [DraftedStop]) {
         var groups: [StopPhotoGroup] = []
         for m in matched {
             let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
@@ -98,7 +114,7 @@ struct RankStepView: View {
 }
 
 /// One of a new night's stops and the draft it was logged from.
-struct MatchedStop {
+struct DraftedStop {
     /// The stop's place in `stopIds`: its `sort_order`, and its index in `RevealResult.stops`.
     let order: Int
     let venue: Venue
@@ -109,22 +125,22 @@ struct MatchedStop {
 /// venues from the drafts without keeping `tmpId`, so each is matched back by name + time, then
 /// category and star. A draft is used once, so two identical stops don't share photos. A venue
 /// with no draft left is skipped.
-func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String>) -> [MatchedStop] {
+func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String>) -> [DraftedStop] {
     var drafts = drafts
-    var out: [MatchedStop] = []
+    var out: [DraftedStop] = []
     for (order, v) in venues.enumerated() {
         let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
         let starred = highlights.contains(v.id)
         guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
                 ?? same.first else { continue }
-        out.append(MatchedStop(order: order, venue: v, draft: drafts.remove(at: pick)))
+        out.append(DraftedStop(order: order, venue: v, draft: drafts.remove(at: pick)))
     }
     return out
 }
 
 /// The photos for the reveal's share card: each stop's photos in stop order, then the night's
 /// other photos (the order the Nights tab's card uses).
-func revealPhotos(_ matched: [MatchedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
+func revealPhotos(_ matched: [DraftedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
     matched.sorted { $0.order < $1.order }
         .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0, stop: m.order) } }
         + nightPhotos.map { RevealPhoto(image: $0, stop: nil) }
@@ -178,6 +194,9 @@ struct TriageCardView: View {
     let seed: Bucket?
     /// Tag shown beside the `seed` bucket ("current" when re-ranking).
     var seedLabel: String = "suggested"
+    /// A text link under the options, when there is one.
+    var linkTitle: String? = nil
+    var onLink: () -> Void = {}
     let onPick: (Bucket) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -246,6 +265,10 @@ struct TriageCardView: View {
 
             if let hint = hint, TriageCardView.hintBelowOptions(at: typeSize) {
                 hintView(hint).padding(.top, Theme.spaceLG)
+            }
+
+            if let linkTitle {
+                TextLinkButton(title: linkTitle, action: onLink).padding(.top, Theme.spaceMD)
             }
         }
         }
@@ -412,17 +435,26 @@ struct ChoiceCardView: View {
     struct MetaLine: View {
         let segments: [Text]
         let spokenLabel: String
+        /// Centers each row, for a centered header. Rows start at the left edge otherwise.
+        let centered: Bool
         /// The space on each side of a dot, scaled with the text.
         @ScaledMetric(relativeTo: .caption) private var gap: CGFloat = 4
 
-        init(segments: [Text], spokenLabel: String) {
+        init(segments: [Text], spokenLabel: String, centered: Bool = false) {
             self.segments = segments
             self.spokenLabel = spokenLabel
+            self.centered = centered
+        }
+
+        /// A " · " line as one string: "9 PM · 3 photos".
+        init(line: String, centered: Bool = false) {
+            let parts = ChoiceCardView.metaSegments(line)
+            self.init(segments: parts.map { Text($0) }, spokenLabel: parts.joined(separator: ", "), centered: centered)
         }
 
         var body: some View {
             if !segments.isEmpty {
-                MetaFlow(gap: gap) {
+                MetaFlow(gap: gap, centered: centered) {
                     ForEach(segments.indices, id: \.self) { i in
                         if i > 0 {
                             Text("·")
@@ -450,6 +482,7 @@ struct ChoiceCardView: View {
     struct MetaFlow: Layout {
         var gap: CGFloat
         var rowSpacing: CGFloat = 0
+        var centered = false
 
         enum Item: Equatable {
             case segment(Int)
@@ -511,6 +544,7 @@ struct ChoiceCardView: View {
             let widths = (0..<segmentCount).map { measured[2 * $0].size.width }
             let separatorWidth = subviews.count > 1 ? measured[1].size.width : 0
             var result = Arrangement()
+            var placed: [(indices: [Int], width: CGFloat)] = []
             var y: CGFloat = 0
             for row in Self.rows(segmentWidths: widths, separatorWidth: separatorWidth, gap: gap,
                                  maxWidth: maxWidth) {
@@ -527,12 +561,18 @@ struct ChoiceCardView: View {
                     x += size.width
                     if case .separator = item { x += gap }
                 }
+                placed.append((indices, x))
                 result.size.width = max(result.size.width, x)
                 if result.firstBaseline == nil { result.firstBaseline = y + ascent }
                 result.lastBaseline = y + ascent
                 y += ascent + descent + rowSpacing
             }
             result.size.height = max(0, y - rowSpacing)
+            if centered {
+                for row in placed {
+                    for i in row.indices { result.frames[i]?.origin.x += (result.size.width - row.width) / 2 }
+                }
+            }
             return result
         }
 
@@ -578,8 +618,7 @@ struct ChoiceCardView: View {
                 }
             }
             Text(data.title).font(Theme.title).foregroundColor(Theme.text)
-            MetaLine(segments: Self.metaSegments(data.sub).map { Text($0) },
-                     spokenLabel: Self.metaSegments(data.sub).joined(separator: ", "))
+            MetaLine(line: data.sub)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
             if data.isNight, !data.stops.isEmpty {
                 WrapHStack(spacing: Theme.spaceXS) {
@@ -674,7 +713,9 @@ struct RevealStepView: View {
             let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
                                      person: result.person)
             if !sub.isEmpty {
-                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                ChoiceCardView.MetaLine(line: sub, centered: true)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
             }
             Text(result.title)
                 .font(Theme.display).foregroundColor(Theme.text)

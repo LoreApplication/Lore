@@ -72,8 +72,14 @@ private struct TimelineStopCard: View {
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
     var onRerank: (() -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At accessibility sizes the place type goes under the name, and Re-rank under the rank,
+        // so names don't break mid-word and the button isn't cut off.
+        let large = typeSize.isAccessibilitySize
+        let nameRow = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+        let rankRow = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         HStack(alignment: .top, spacing: 10) {
             // Vertical timeline rail with a node
             VStack(spacing: 0) {
@@ -87,6 +93,7 @@ private struct TimelineStopCard: View {
                         Image(systemName: stop.category.icon)
                             .font(Theme.caption)
                             .foregroundColor(stop.highlight ? Theme.accent : Theme.accent)
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)   // the circle doesn't grow
                     )
                 Rectangle()
                     .fill(isLast ? Color.clear : Theme.border)
@@ -100,16 +107,18 @@ private struct TimelineStopCard: View {
                 // Everything above the time control; the long-press menu lives here so it
                 // never competes with dragging the time.
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text(stop.name)
-                            .font(Theme.body).fontWeight(.semibold)
-                            .foregroundColor(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if stop.pending {
-                            ProgressView().scaleEffect(0.5)
-                        } else if let st = stop.subtype {
-                            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    HStack(alignment: large ? .top : .center, spacing: 6) {
+                        nameRow {
+                            Text(stop.name)
+                                .font(Theme.body).fontWeight(.semibold)
+                                .foregroundColor(Theme.text)
                                 .fixedSize(horizontal: false, vertical: true)
+                            if stop.pending {
+                                ProgressView().scaleEffect(0.5)
+                            } else if let st = stop.subtype {
+                                Text(large ? st : "· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         Spacer(minLength: 4)
                         Button(action: { stop.highlight.toggle() }) {
@@ -131,11 +140,11 @@ private struct TimelineStopCard: View {
 
                     // Visible re-rank control (EditNightView only, saved stops only).
                     if let onRerank = onRerank {
-                        HStack(spacing: 8) {
+                        rankRow {
                             Text(rankLabel ?? "Not ranked yet")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 4)
+                            if !large { Spacer(minLength: 4) }
                             Button(action: onRerank) {
                                 HStack(spacing: 4) {
                                     Image(systemName: "arrow.up.arrow.down").font(Theme.caption.weight(.semibold))

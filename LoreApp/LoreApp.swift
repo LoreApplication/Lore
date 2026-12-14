@@ -464,6 +464,41 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
+    /// Five made-up nights already ranked (3 Loved, 2 Fine), for the rank and reveal screens.
+    static let demoLibrary: AppDatabase = {
+        var db = emptyDatabase()
+        let nights: [(String, String, Bucket)] = [
+            ("Rooftop Fridays", "2026-11-21", .loved), ("Karaoke on 2nd Ave", "2026-11-14", .loved),
+            ("Birthday at Lucia's", "2026-10-30", .loved), ("Bowling, then dumplings", "2026-10-17", .fine),
+            ("Quiet one at the wine bar", "2026-10-03", .fine),
+        ]
+        for (i, n) in nights.enumerated() {
+            let id = "0de00000-0000-4000-8000-0000000001\(i)0"
+            db.evenings[id] = Evening(id: id, title: n.0, person: "", date: n.1, stopIds: [])
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = n.2
+        }
+        return db
+    }()
+
+    /// The Saved reveal for the made-up night (#213, rank-fun R3): every stop "Loved it", and the
+    /// night better than every night but "Rooftop Fridays".
+    static let demoReveal: RevealResult = {
+        let s = RankSession(flow: demoNight, db: demoLibrary)
+        var answers = 0
+        while !s.finished && answers < 20 {
+            if s.mode == "triage" || s.mode == "eveningTriage" {
+                s.beginSearch(.loved)
+            } else {
+                s.answerCompare(newIsBetter: s.compareCards()?.oppCard.title != "Rooftop Fridays")
+            }
+            answers += 1
+        }
+        return s.result ?? RevealResult(nightScore: 0, position: 1, total: 1, aggregate: 0, stops: [],
+                                        person: "", title: demoNight.title, bucket: .loved,
+                                        showNightScore: false, showStopScores: false)
+    }()
+
     private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()

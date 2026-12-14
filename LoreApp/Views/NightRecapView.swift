@@ -20,6 +20,8 @@ struct NightRecapView: View {
     @State private var deleteError: String? = nil
     /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The friend's night you left, if this one was your copy of it: offers the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
@@ -201,6 +203,8 @@ struct NightRecapView: View {
             // Your copy of a friend's night: take yourself off theirs. Yours stays.
             if RankedCopies.source(of: eveningId) != nil {
                 quietButton("Leave your friend's night") { confirmLeave = true }
+            } else if let left = leftNights.nights.left(copy: eveningId) {
+                LeftNightLine(text: "You left your friend's night.", night: left)
             }
             quietButton(deleting ? "Deleting…" : "Delete night") { confirmDelete = true }
             if let deleteError {

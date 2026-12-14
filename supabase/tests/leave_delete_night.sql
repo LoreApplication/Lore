@@ -2,7 +2,8 @@
 --
 -- pgTAP tests for supabase/migrations/20261214130000_leave_delete_night.sql:
 -- the owner can delete a night, a tagged person can leave one, and nobody else
--- can do either or learn anything by trying.
+-- can do either or learn anything by trying. Rejoining, and staying off a night
+-- you left, are in leave_rejoin_night.sql.
 --
 -- NOT APPLIED. Ben applies the migration by hand; this file only tests it.
 --
@@ -57,7 +58,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(74);
+select plan(77);
 
 -- Setup ------------------------------------------------------------------------------------
 insert into auth.users (id, email)
@@ -221,6 +222,13 @@ returns integer language sql as $$
   where night_id::text like '00000000-0000-4000-b000-0000000ded0_';
 $$;
 
+-- How many people are recorded as having left one of this file's nights.
+create function pg_temp.left_people()
+returns integer language sql as $$
+  select count(*)::int from lore_private.night_leaves
+  where night_id::text like '00000000-0000-4000-b000-0000000ded0_';
+$$;
+
 -- Rows the newer tables hold for the main night.
 create function pg_temp.extras()
 returns integer language sql as $$
@@ -279,7 +287,7 @@ select is((select count(*)::int from public.night_tags where night_id::text like
           '2: no tag was removed');
 select is((select count(*)::int from public.nights where tagged_from_night_id = '00000000-0000-4000-b000-0000000ded01'), 2,
           '2: both copies are still linked');
-select is(pg_temp.left_nights(), 0, '2: nothing was recorded as left');
+select ok(pg_temp.left_nights() = 0 and pg_temp.left_people() = 0, '2: nothing was recorded as left');
 
 
 -- 3. anon and no user id are refused -----------------------------------------------------------
@@ -361,6 +369,10 @@ select is(pg_temp.link('00000000-0000-4000-a000-0000000ded01', '00000000-0000-40
           '5: nor does the owner''s');
 insert into public.night_tags (night_id, tagged_user_id, tagged_by) values
   ('00000000-0000-4000-b000-0000000ded01', '00000000-0000-4000-a000-0000000ded06', '00000000-0000-4000-a000-0000000ded01');
+select ok(not exists (select 1 from public.night_tags
+                      where night_id = '00000000-0000-4000-b000-0000000ded01'
+                        and tagged_user_id = '00000000-0000-4000-a000-0000000ded06'),
+          '5: tagging them again does nothing (leave_rejoin_night.sql has the rest)');
 select is(pg_temp.link('00000000-0000-4000-a000-0000000ded01', '00000000-0000-4000-b000-0000000ded01'), '0',
           '5: nor the owner''s after tagging them again');
 select ok(pg_temp.grp(6) is null, '5: their stop is still unlinked');
@@ -391,6 +403,7 @@ insert into public.user_follow_suggestions (user_id, candidate_id, tier, reason,
   ('00000000-0000-4000-a000-0000000ded02', '00000000-0000-4000-a000-0000000ded01', 1, 'Tagged you on DED main', 300,
    '00000000-0000-4000-b000-0000000ded01');
 select is(pg_temp.extras(), 7, '6: fixture: one row in each of the newer tables');
+select is(pg_temp.left_people(), 3, '6: three people have left one of the owner''s nights, two of them this one');
 
 select is(pg_temp.del('00000000-0000-4000-a000-0000000ded01', '00000000-0000-4000-b000-0000000ded01'),
           'night-cards/card_1.jpg,night-photos/n.jpg,night-photos/s.jpg',
@@ -405,6 +418,10 @@ select is((select (select count(*) from public.stops where night_id = '00000000-
           '6: its stops, photos, tags, likes and comments are gone');
 select is(pg_temp.extras(), 0,
           '6: so are the contributions, the nudge and its mute, the pending tag and the owner''s Leave');
+select ok(pg_temp.left_people() = 1
+          and not exists (select 1 from lore_private.night_leave_links
+                          where night_id = '00000000-0000-4000-b000-0000000ded01'),
+          '6: and the record of who had left it');
 select ok(exists (select 1 from public.user_follow_suggestions
                   where user_id = '00000000-0000-4000-a000-0000000ded02'
                     and candidate_id = '00000000-0000-4000-a000-0000000ded01'

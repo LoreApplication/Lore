@@ -122,7 +122,7 @@ private struct LeaveNightConfirmation: ViewModifier {
                 Button("Leave", role: .destructive) { leave() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your tags come off your friend's night. If you ranked it too, your own night stays, on its own.")
+                Text("Your tags come off, and your friend can't tag you on it again unless you rejoin. Your own night, likes and comments stay. If you don't follow your friend, you won't see their night any more.")
             }
             // Same pattern as a failed block: the card has no line to put this in.
             .alert("Couldn't leave", isPresented: Binding(
@@ -142,6 +142,54 @@ private struct LeaveNightConfirmation: ViewModifier {
             errorText = await leaveFriendsNight(id: nightId)
             if errorText == nil { onLeft() }
             leaving = false
+        }
+    }
+}
+
+/// "You left this night." with the way back beside it: Undo right after leaving, Rejoin later.
+/// Show it while `LeftNightsStore` has the night. It goes away once you are back on it.
+struct LeftNightLine: View {
+    let text: String
+    let night: LeftNight
+    var onRejoined: () -> Void = {}
+
+    @State private var rejoining = false
+    @State private var errorText: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) { parts }
+                VStack(alignment: .leading, spacing: 0) { parts }
+            }
+            if let errorText {
+                Text(errorText)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var parts: some View {
+        Text(text)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        Button(action: rejoin) {
+            Text(night.actionTitle)
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                .underline()
+                .minTapTarget(alignment: .leading)
+        }
+        .disabled(rejoining)
+        .accessibilityLabel(night.justLeft ? "Undo, put me back on this night" : "Rejoin this night")
+    }
+
+    private func rejoin() {
+        guard !rejoining else { return }
+        rejoining = true
+        Task { @MainActor in
+            errorText = await rejoinFriendsNight(id: night.nightId)
+            if errorText == nil { onRejoined() }
+            rejoining = false
         }
     }
 }

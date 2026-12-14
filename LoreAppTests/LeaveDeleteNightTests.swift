@@ -31,6 +31,8 @@ final class DeleteNightModelTests: XCTestCase {
         }
         func removeDeletedNightFiles() async { log("removeFiles") }
         func leaveNight(id: String) async throws { log("leaveNight \(id)") }
+        func rejoinNight(id: String) async throws -> Bool { log("rejoinNight \(id)"); return true }
+        func leftNights() async throws -> [LeftNightRow] { [] }
 
         func syncNight(id: String, title: String, person: String, date: String, score: Double?,
                        bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
@@ -209,6 +211,7 @@ final class LeaveDeleteNightAPITests: XCTestCase {
         for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
         savedCopies = RankedCopies.all
         RankedCopies.all = [:]
+        LeftNightsStore.shared.removeAll()
         UserDefaults.standard.set("test-access", forKey: "sb.access")
         UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
         UserDefaults.standard.set(uid, forKey: "sb.uid")
@@ -219,6 +222,7 @@ final class LeaveDeleteNightAPITests: XCTestCase {
         StubNetwork.stop()
         UserDefaults.standard.removeObject(forKey: leftKey)
         RankedCopies.all = savedCopies
+        LeftNightsStore.shared.removeAll()
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
             else { UserDefaults.standard.removeObject(forKey: k) }
@@ -269,6 +273,7 @@ final class LeaveDeleteNightAPITests: XCTestCase {
         let off = await leaveFriendsNight(id: friendsNight)
         XCTAssertEqual(off, "Leaving nights isn't switched on yet.")
         XCTAssertNotNil(RankedCopies.copy(of: friendsNight))
+        XCTAssertTrue(LeftNightsStore.shared.nights.isEmpty, "no way back is offered from a night you're still on")
         StubNetwork.stop()
 
         StubNetwork.start { _ in (204, "") }
@@ -277,14 +282,97 @@ final class LeaveDeleteNightAPITests: XCTestCase {
         // Filtered: the first try's error report may go out meanwhile.
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/rpc/leave_night" }.count, 1)
         XCTAssertNil(RankedCopies.copy(of: friendsNight))
+        XCTAssertEqual(LeftNightsStore.shared.nights.left(friendsNight)?.actionTitle, "Undo")
+        XCTAssertEqual(LeftNightsStore.shared.nights.left(copy: nightA)?.nightId, friendsNight)
+    }
+
+    // MARK: Rejoin
+
+    func testUndoPutsYouBackAndLinksYourCopyAgain() async {
+        RankedCopies.record(source: friendsNight, copy: nightA)
+        StubNetwork.start { rq in
+            rq.url?.path == "/rest/v1/rpc/rejoin_night" ? (200, "true") : (204, "")
+        }
+        _ = await leaveFriendsNight(id: friendsNight)
+        let failure = await rejoinFriendsNight(id: friendsNight)
+        XCTAssertNil(failure)
+        XCTAssertTrue(LeftNightsStore.shared.nights.isEmpty)
+        XCTAssertEqual(RankedCopies.copy(of: friendsNight), nightA, "the two can be compared again")
+    }
+
+    /// The server answers false without saying why (gone, private, blocked).
+    func testARefusedOrFailedRejoinKeepsTheWayBack() async {
+        LeftNightsStore.shared.left(friendsNight, copy: nightA)
+        StubNetwork.start { _ in (200, "false") }
+        let refused = await rejoinFriendsNight(id: friendsNight)
+        XCTAssertEqual(refused, "You can't rejoin this night right now.")
+        StubNetwork.stop()
+
+        StubNetwork.start { _ in (404, #"{"code":"PGRST202","message":"no function"}"#) }
+        let off = await rejoinFriendsNight(id: friendsNight)
+        XCTAssertEqual(off, "Rejoining nights isn't switched on yet.")
+        XCTAssertNotNil(LeftNightsStore.shared.nights.left(friendsNight))
+        XCTAssertNil(RankedCopies.copy(of: friendsNight))
+    }
+
+    /// After a relaunch, or on another phone, the server's list brings Rejoin back.
+    func testTheListFromTheServerOffersRejoin() async {
+        let rows = #"[{"night_id":"\#(friendsNight)","copy_id":"\#(nightA)"},{"night_id":"\#(nightB)","copy_id":null}]"#
+        StubNetwork.start { rq in
+            rq.url?.path == "/rest/v1/rpc/my_left_nights" ? (200, rows) : (200, "true")
+        }
+        await LeftNightsStore.shared.refresh()
+        XCTAssertEqual(LeftNightsStore.shared.nights.left(friendsNight)?.actionTitle, "Rejoin")
+        XCTAssertEqual(LeftNightsStore.shared.nights.left(nightB)?.copyIds, [])
+
+        let failure = await rejoinFriendsNight(id: friendsNight)
+        XCTAssertNil(failure)
+        XCTAssertEqual(RankedCopies.copy(of: friendsNight), nightA)
+        XCTAssertNil(LeftNightsStore.shared.nights.left(friendsNight))
+        XCTAssertNotNil(LeftNightsStore.shared.nights.left(nightB))
+    }
+
+    func testAFailedRefreshKeepsWhatIsThere() async {
+        LeftNightsStore.shared.left(friendsNight, copy: nil)
+        StubNetwork.start { _ in (404, #"{"code":"PGRST202","message":"no function"}"#) }
+        await LeftNightsStore.shared.refresh()
+        XCTAssertEqual(LeftNightsStore.shared.nights.left(friendsNight)?.actionTitle, "Undo")
+    }
+
+    /// A list asked for before you left a night answers without it. It must not take Undo away.
+    func testAListAskedForBeforeLeavingIsDropped() async {
+        final class SlowServer: NightExitServer, @unchecked Sendable {
+            func deleteNight(id: String) async throws {}
+            func removeDeletedNightFiles() async {}
+            func leaveNight(id: String) async throws {}
+            func rejoinNight(id: String) async throws -> Bool { true }
+            func leftNights() async throws -> [LeftNightRow] {
+                await MainActor.run { LeftNightsStore.shared.left(friendsNight, copy: nil) }
+                return []
+            }
+        }
+        await LeftNightsStore.shared.refresh(server: SlowServer())
+        XCTAssertNotNil(LeftNightsStore.shared.nights.left(friendsNight))
+    }
+
+    func testTheCardsTaggedFriendsFollowLeaveAndUndo() {
+        let sam = FeedTaggedFriend(id: "friend-1", username: "sam", avatarURL: nil)
+        let me = FeedTaggedFriend(id: uid.uppercased(), username: "tester", avatarURL: "https://example.test/a.jpg")
+        let left = taggedFriends([me, sam], me: uid, username: "tester", on: false)
+        XCTAssertEqual(left.map(\.username), ["sam"])
+        let back = taggedFriends(left, me: uid, username: "tester", on: true)
+        XCTAssertEqual(back.map(\.username), ["sam", "tester"])
+        XCTAssertEqual(back.last?.id, uid)
+        XCTAssertEqual(taggedFriends(back, me: uid, username: "tester", on: true).count, 2, "never twice")
     }
 
     func testFailureLinesArePlain() {
         let missing = SupabaseAPI.Err.http(status: 404, code: "PGRST202", message: "raw")
         let raw = SupabaseAPI.Err.http(status: 500, code: "XX000", message: "raw")
-        XCTAssertEqual(nightExitFailureMessage(missing, deleting: true), "Deleting nights isn't switched on yet.")
-        XCTAssertEqual(nightExitFailureMessage(raw, deleting: true), "Couldn't delete this night. Try again.")
-        XCTAssertEqual(nightExitFailureMessage(raw, deleting: false), "Couldn't leave this night. Try again.")
-        XCTAssertEqual(nightExitFailureMessage(URLError(.timedOut), deleting: false), "No connection. Try again.")
+        XCTAssertEqual(nightExitFailureMessage(missing, .delete), "Deleting nights isn't switched on yet.")
+        XCTAssertEqual(nightExitFailureMessage(raw, .delete), "Couldn't delete this night. Try again.")
+        XCTAssertEqual(nightExitFailureMessage(raw, .leave), "Couldn't leave this night. Try again.")
+        XCTAssertEqual(nightExitFailureMessage(raw, .rejoin), "Couldn't rejoin this night. Try again.")
+        XCTAssertEqual(nightExitFailureMessage(URLError(.timedOut), .leave), "No connection. Try again.")
     }
 }

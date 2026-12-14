@@ -30,7 +30,12 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 **nights / stops / night_photos**
 - You can read a night when it's yours, when you follow its owner, or when you're tagged on it (once friend-tagging exists). One function, `can_see_night`, decides this.
 - You can create and edit only your own nights, and you can't move a night to another user. Nobody can delete from the table directly.
-- Two functions, once `20261214130000_leave_delete_night.sql` is applied. `delete_night(id)` deletes your own night and everything on it; friends' own nights stay, unlinked from it. `leave_night(id)` removes your tags from someone else's night and takes your own night there out of its links through `leave_shared_night`, so it isn't linked again automatically. For a night that isn't yours, isn't there, or that you aren't on, both do nothing and answer the same way, so they reveal nothing.
+- Four functions, once `20261214130000_leave_delete_night.sql` is applied. None of them says anything about a night that isn't there, is private or blocked, or that you were never on: the answer is the same for all of those.
+  - `delete_night(id)` deletes your own night and everything on it. Friends' own nights stay, unlinked from it.
+  - `leave_night(id)` removes your tags from someone else's night and unlinks your own night there. Until you rejoin, nothing puts you back: a tag from the owner is skipped without an error (as a tag across a block is), an invite link for the night answers `invalid`, and no stop of yours is linked with that night again.
+  - `rejoin_night(id)` puts your tags, your copy and your links back. Only you can do it, and only while the night is public, there is no block, and you can see the owner's account.
+  - `my_left_nights()` lists the nights you left and could rejoin now. Nobody else can read who left a night.
+- After you leave a night, you can read it only if you follow its owner, as any follower can. Your likes and comments on it stay, and you can always read and delete your own. The owner's typed "with" text isn't changed, so it can still name you.
 - You can add stops and photos only to your own nights. Stops and photos can't be edited or deleted from the app.
 
 **follows**

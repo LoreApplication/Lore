@@ -365,6 +365,8 @@ struct FeedView: View {
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
         isRefreshing = true
+        // Its own request, so the feed never waits for it.
+        Task { await LeftNightsStore.shared.refresh() }
         repeat {
             refreshQueued = false
             await loadFirstPage()
@@ -510,6 +512,8 @@ struct FeedPostCard: View {
     @State private var confirmLeave = false
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// "You left this night." and the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 9) {
@@ -581,6 +585,9 @@ struct FeedPostCard: View {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
                 .padding(.top, Theme.spaceMD)
+            } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
+                LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
+                    .padding(.top, Theme.spaceXS)
             }
 
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
@@ -614,10 +621,13 @@ struct FeedPostCard: View {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
         }
-        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) {
-            let me = SupabaseAPI.shared.userId?.lowercased()
-            post.tagged.removeAll { $0.id.lowercased() == me }
-        }
+        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
+    }
+
+    /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
+    private func showMeTagged(_ on: Bool) {
+        guard let me = SupabaseAPI.shared.userId else { return }
+        post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
     }
 
     /// The night's id when the signed-in user is tagged on someone else's real night.

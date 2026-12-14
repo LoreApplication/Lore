@@ -71,7 +71,9 @@ Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.
 ## Notes for whoever publishes this
 
 - **Needs a decision before publishing:**
-  - 9 and 16 say "email us" for tag removal and night deletion. That's a promise of manual work. Either keep it, or build the features first.
+  - 9 and 16 say "email us" for tag removal and night deletion. That's a promise of manual work. Both are built, and start working when `20261214130000_leave_delete_night.sql` is applied. Then:
+    - In 9, replace the last sentence with: "To take yourself off a friend's night, tap **•••** on it in your Feed, then **Leave this night**. They can't tag you on it again unless you rejoin: tap **Undo** right after, or **Rejoin** on the night later if you can still see it. Your likes and comments stay, and so does your name if your friend typed it."
+    - In 16, say: "Yes. Open the night and tap **Delete night**. It's permanent. Friends who ranked it keep their own night."
   - 14 says comments can't be reported in the app; see "Decide: reporting gaps" in [app-store.md](app-store.md).
 - **The live support page** (gh-pages `index.html`) gives the delete path as "open Profile and tap Delete account under Log out". Use 15's path instead.
 - **Answer 17** depends on the push triggers being live (`docs/push-notifications.md`, Status).

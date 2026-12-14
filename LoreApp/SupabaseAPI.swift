@@ -398,19 +398,70 @@ protocol NightExitServer {
     /// Removes the files of nights already deleted. Never throws: what is left is tried again.
     func removeDeletedNightFiles() async
     /// Takes the signed-in user off someone else's night: their tags go, and their own night there
-    /// stays but is no longer linked, and isn't linked again by itself.
+    /// stays but is no longer linked. Nothing but `rejoinNight` puts them back.
     func leaveNight(id: String) async throws
+    /// Puts the signed-in user back on a night they left, with their tags and links as they were.
+    /// False when they can't be: it is gone, private or blocked, or they were never on it. The
+    /// server doesn't say which.
+    func rejoinNight(id: String) async throws -> Bool
+    /// The nights the signed-in user left and could rejoin now.
+    func leftNights() async throws -> [LeftNightRow]
 }
 
 extension SupabaseAPI: NightExitServer {}
 
-/// The line shown when a night couldn't be deleted or left. Pure, so it can be tested.
-func nightExitFailureMessage(_ error: Error, deleting: Bool) -> String {
-    if let e = error as? SupabaseAPI.Err, e.isMissingFunction {
-        return deleting ? "Deleting nights isn't switched on yet." : "Leaving nights isn't switched on yet."
+enum NightExit: String {
+    case delete, leave, rejoin
+
+    /// Until the migration is applied.
+    var notYet: String {
+        switch self {
+        case .delete: return "Deleting nights isn't switched on yet."
+        case .leave: return "Leaving nights isn't switched on yet."
+        case .rejoin: return "Rejoining nights isn't switched on yet."
+        }
     }
-    return plainMessage(error, fallback: deleting ? "Couldn't delete this night. Try again."
-                                                  : "Couldn't leave this night. Try again.")
+}
+
+/// The line shown when a night couldn't be deleted, left or rejoined. Pure, so it can be tested.
+func nightExitFailureMessage(_ error: Error, _ exit: NightExit) -> String {
+    if let e = error as? SupabaseAPI.Err, e.isMissingFunction { return exit.notYet }
+    return plainMessage(error, fallback: "Couldn't \(exit.rawValue) this night. Try again.")
+}
+
+/// The friends' nights you left and could rejoin, for the screens that still show one.
+@MainActor
+final class LeftNightsStore: ObservableObject {
+    static let shared = LeftNightsStore()
+
+    @Published private(set) var nights = LeftNights()
+    /// Goes up with every change made here, so a list asked for before one can't undo it.
+    private var changes = 0
+
+    /// Loads the list. Keeps what is here if the server can't say (offline, or the migration
+    /// isn't applied yet).
+    func refresh(server: NightExitServer = SupabaseAPI.shared) async {
+        let before = changes
+        guard let rows = try? await server.leftNights(), changes == before else { return }
+        nights = LeftNights(rows: rows)
+    }
+
+    func left(_ nightId: String, copy: String?) {
+        changes += 1
+        nights.leave(nightId, copy: copy)
+    }
+
+    @discardableResult
+    func rejoined(_ nightId: String) -> LeftNight? {
+        changes += 1
+        return nights.rejoin(nightId)
+    }
+
+    /// Log out and delete account: the next account to sign in here has left other nights.
+    func removeAll() {
+        changes += 1
+        nights = LeftNights()
+    }
 }
 
 /// Leaves a friend's night. Returns nil once the server has done it, or the line to show.
@@ -419,10 +470,28 @@ func leaveFriendsNight(id: String, server: NightExitServer = SupabaseAPI.shared)
     do {
         try await server.leaveNight(id: id)
     } catch {
-        return nightExitFailureMessage(error, deleting: false)
+        return nightExitFailureMessage(error, .leave)
     }
     // Your copy is an ordinary night of yours now, so nothing offers to compare it.
-    if let copy = RankedCopies.copy(of: id) { RankedCopies.forget(source: id, copy: copy) }
+    let copy = RankedCopies.copy(of: id)
+    LeftNightsStore.shared.left(id, copy: copy)
+    if let copy { RankedCopies.forget(source: id, copy: copy) }
+    return nil
+}
+
+/// Puts you back on a friend's night you left: Undo right after, Rejoin later. Returns nil once
+/// the server has done it, or the line to show.
+@MainActor
+func rejoinFriendsNight(id: String, server: NightExitServer = SupabaseAPI.shared) async -> String? {
+    do {
+        guard try await server.rejoinNight(id: id) else { return "You can't rejoin this night right now." }
+    } catch {
+        return nightExitFailureMessage(error, .rejoin)
+    }
+    // Your own night is a copy of it again, so the two can be compared.
+    if let copy = LeftNightsStore.shared.rejoined(id)?.copyIds.first {
+        RankedCopies.record(source: id, copy: copy)
+    }
     return nil
 }
 
@@ -1719,6 +1788,26 @@ final class SupabaseAPI {
 
     func leaveNight(id: String) async throws {
         _ = try await call("/rest/v1/rpc/leave_night", method: "POST", body: ["p_night_id": id])
+    }
+
+    func rejoinNight(id: String) async throws -> Bool {
+        let data = try await call("/rest/v1/rpc/rejoin_night", method: "POST", body: ["p_night_id": id])
+        return try decode(Bool.self, data)
+    }
+
+    private struct SBLeftNight: Decodable {
+        let nightId: String
+        let copyId: String?
+        enum CodingKeys: String, CodingKey {
+            case nightId = "night_id"
+            case copyId = "copy_id"
+        }
+    }
+
+    func leftNights() async throws -> [LeftNightRow] {
+        guard isLoggedIn else { return [] }
+        let data = try await call("/rest/v1/rpc/my_left_nights", method: "POST", body: [String: Any]())
+        return try decode([SBLeftNight].self, data).map { LeftNightRow(nightId: $0.nightId, copyId: $0.copyId) }
     }
 
     /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through

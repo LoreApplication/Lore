@@ -637,7 +637,7 @@ final class AppModel: ObservableObject {
                     try await server.deleteNight(id: id)
                 } catch {
                     if !neverSaved {
-                        failure = nightExitFailureMessage(error, deleting: true)
+                        failure = nightExitFailureMessage(error, .delete)
                         return
                     }
                 }
@@ -882,6 +882,8 @@ struct RootView: View {
             model.loadFromServer()
             // Files of a night deleted earlier that couldn't be removed then, if any.
             Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
+            // Friends' nights you left, for Rejoin.
+            Task { await LeftNightsStore.shared.refresh() }
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                 markMorningDebriefShown()

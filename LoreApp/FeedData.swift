@@ -24,6 +24,15 @@ struct FeedTaggedFriend: Identifiable {
     let avatarURL: String?
 }
 
+/// A night's tagged friends with the signed-in user (`me`) taken out, or put back at the end.
+/// Their avatar comes with the next feed load.
+func taggedFriends(_ tagged: [FeedTaggedFriend], me: String, username: String?, on: Bool) -> [FeedTaggedFriend] {
+    let others = tagged.filter { $0.id.lowercased() != me.lowercased() }
+    guard on else { return others }
+    guard others.count == tagged.count else { return tagged }
+    return others + [FeedTaggedFriend(id: me, username: username ?? "you", avatarURL: nil)]
+}
+
 struct FeedPost: Identifiable {
     let id: String
     let who: String

@@ -93,6 +93,14 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             test-without-building
 
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screens
+          path: Screens/*.png
+          if-no-files-found: ignore
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -100,3 +108,52 @@ jobs:
           name: TestResults
           path: TestResults.xcresult
           if-no-files-found: ignore
+
+  # Engagement screenshots only (#198): commit the Screens PNGs to an orphan branch
+  # `preview-screens/<run_id>` so they can be fetched with plain git (the artifact host is
+  # blocked from some review sandboxes). Its own small job, so only this job's token can
+  # write, and only on the preview branch's PR; it never runs for any other branch.
+  publish-screens:
+    needs: build-and-test
+    if: always() && github.head_ref == 'claude/engagement-app-shots'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download screenshots
+        id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: Screens
+          path: ${{ runner.temp }}/screens
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Commit the PNGs to preview-screens/<run_id> and push
+        env:
+          BRANCH: preview-screens/${{ github.run_id }}
+          SCREENS: ${{ runner.temp }}/screens
+        run: |
+          set -euo pipefail
+          count=0
+          if [ -d "$SCREENS" ]; then
+            count=$(find "$SCREENS" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')
+          fi
+          if [ "$count" = "0" ]; then
+            echo "::warning::No Screens PNGs from build-and-test; nothing to publish."
+            exit 0
+          fi
+          git checkout --orphan "$BRANCH"
+          git rm -rfq .
+          git clean -fdxq
+          cp "$SCREENS"/*.png .
+          git add -- *.png
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Screens from run ${{ github.run_id }} (attempt ${{ github.run_attempt }}) of ${{ github.event.pull_request.head.sha }}"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "Published $count PNGs to $BRANCH"
+          echo "### Screens: \`git fetch origin $BRANCH\` ($count PNGs)" >> "$GITHUB_STEP_SUMMARY"

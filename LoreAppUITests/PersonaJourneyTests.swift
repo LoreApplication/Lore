@@ -48,21 +48,31 @@ extension SimTestCase {
             }
             wait(photos.firstMatch, "a photo in the picker", timeout: 20)
         }
+        // iOS's "Private Access to Photos" header (and its dimming overlay) sits over the grid
+        // the first time: close it, then tap each photo where it is (XCTest calls the covered
+        // grid "not hittable").
+        if let close = app.buttons.matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex
+            .first(where: { $0.exists && $0.frame.minY > 100 && $0.frame.minY < 400 }) {
+            close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            log("closed the picker's Private Access header")
+            Thread.sleep(forTimeInterval: 1)
+        }
         for i in 0..<count {
             let photo = photos.element(boundBy: i)
             guard photo.exists else { break }
-            photo.tap()
+            photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             log("picked photo \(i + 1)")
+            Thread.sleep(forTimeInterval: 0.5)
         }
         shot("photo-picker")
         // The picker's Done / Add sits in its top bar (not a navigation bar on iOS 26). Not our
         // own photo tile, which is also called Add.
         let confirm = app.buttons.matching(NSPredicate(
             format: "(label == 'Done' OR label == 'Add') AND identifier != 'photos.add'")).allElementsBoundByIndex
-            .first { $0.isHittable && $0.frame.minY < 200 }
+            .first { $0.exists && $0.frame.minY < 200 && $0.frame.minY > 20 }
         if let confirm {
             let label = confirm.label
-            confirm.tap()
+            confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             log("tap picker \(label)")
         } else {
             describeScreen("picker without Done/Add")

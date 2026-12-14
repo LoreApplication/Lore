@@ -40,9 +40,9 @@ public struct GetStartedStep: Equatable, Sendable {
 ///   - rankedNights: Nights with a bucket, the same count that unlocks scores.
 ///   - following: People the user follows, or nil while unknown (not loaded, or failed).
 ///   - unlockAt: Ranked nights needed before scores show (`RankingConfig.minRankedBeforeScores`).
-///   - followTarget: People to follow. Defaults to 3.
+///   - followTarget: People to follow. Defaults to the friend leaderboard's threshold.
 public func getStartedSteps(nights: Int, rankedNights: Int, following: Int?, unlockAt: Int,
-                            followTarget: Int = 3) -> [GetStartedStep] {
+                            followTarget: Int = ProfileUnlocks.leaderboardFollowing) -> [GetStartedStep] {
     let rankTarget = max(1, unlockAt)
     let followGoal = max(1, followTarget)
     return [

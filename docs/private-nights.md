@@ -48,6 +48,7 @@ Likes and comments left before the switch are still stored. Only the owner sees 
 | Storage, `night-photos` and `night-cards` (`<owner>/<night id>/…`) | Restrictive rule `lore_private_nights_hide_files`: other signed-in people can't list a private night's files or get a signed link to them. `lore_private_nights_hide_files_anon` gives anon no files in either bucket through the API. |
 | Push (`push_targets_for_night`, `push_targets_for_tag`) | Return no devices for a private night, so `push-notify` sends nothing about it to anyone. |
 | Badges (`lore_private.badge_metrics`) | A friend's private night doesn't count toward your Trailblazer, Tastemaker or Plus One. |
+| Friend leaderboard | Built in the app from `nights` rows, so it follows the `nights` rule. A private night counts for its owner only. |
 
 The child-table rules use one helper, `lore_private.night_hidden_from_caller(night_id)`. It is SECURITY DEFINER because it has to see that a night is private even when the caller can't read the night row. It takes no user id, uses `auth.uid()`, pins its `search_path`, and lives in `lore_private`, which the API doesn't expose. `authenticated` keeps its USAGE on `lore_private`.
 

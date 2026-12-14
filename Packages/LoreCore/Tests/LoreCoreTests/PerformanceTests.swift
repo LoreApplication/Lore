@@ -67,6 +67,20 @@ final class PerformanceTests: XCTestCase {
         return db
     }
 
+    private func people(_ count: Int) -> [LeaderboardPerson] {
+        (0..<count).map { LeaderboardPerson(id: "u\($0)", username: "user\($0)",
+                                            displayName: $0 % 3 == 0 ? nil : "Person \($0 % 97)",
+                                            isMe: $0 == 0) }
+    }
+
+    /// Ten nights per person; every third night has no score.
+    private func leaderboardNights(people count: Int) -> [SBLeaderboardNight] {
+        (0..<(count * 10)).map { i in
+            SBLeaderboardNight(id: "night\(i)", userId: "U\(i % count)",
+                               score: i % 3 == 0 ? nil : Double(i % 100) / 10)
+        }
+    }
+
     // MARK: RankingEngine insert sessions
 
     /// Inserts `newItems` new ids into `base`, answering every question with a fixed mix of
@@ -248,6 +262,27 @@ final class PerformanceTests: XCTestCase {
             for d in dates { _ = RankingEngine.recencyFactor(for: d, now: now, config: config) }
         }
     }
+
+    // MARK: Leaderboard
+
+    private func checkLeaderboard(_ count: Int) {
+        let nights = leaderboardNights(people: count)
+        let board = people(count)
+        let tallies = Leaderboard.tallies(nights)
+        XCTAssertEqual(tallies.count, count)
+        XCTAssertEqual(Leaderboard.standings(people: board, tallies: tallies, metric: .average).count, count)
+        time {
+            let t = Leaderboard.tallies(nights)
+            _ = Leaderboard.standings(people: board, tallies: t, metric: .average)
+        }
+    }
+
+    /// One iteration: `tallies` over 500 nights, then `standings` ("Avg night") for 50 people.
+    func testLeaderboard_50() { checkLeaderboard(50) }
+    /// One iteration: 2,000 nights, 200 people.
+    func testLeaderboard_200() { checkLeaderboard(200) }
+    /// One iteration: 10,000 nights, 1,000 people.
+    func testLeaderboard_1000() { checkLeaderboard(1000) }
 
     // MARK: Dates and timeline order
 

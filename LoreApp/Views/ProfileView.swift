@@ -14,9 +14,11 @@ struct ProfileView: View {
     @State private var showYear = false
     @State private var showMap = false
     @State private var showWantToTry = false
-    @State private var showFindFriends = false
-    /// How many people the user follows, for the Get started card. Nil until loaded (or if it
-    /// couldn't load).
+    @State private var showLeaderboard = false
+    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or not loaded.
+    @State private var cityRank: CityRankBucket? = nil
+    /// How many people the user follows. Nil until loaded (or if it couldn't load), which
+    /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
     /// The "Get started" card was hidden with its Hide control, or every step was done once.
     /// Stored per user so the card never comes back.
@@ -28,8 +30,8 @@ struct ProfileView: View {
     var body: some View {
         let nights = history.nights(with: model)
         let st = NightStats(nights: nights)
-        // Year in review shows once it's earned; until then it's hidden.
-        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights))
+        // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
+        let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: followingCount)
         let steps = getStartedSteps(nights: max(st.nightCount, model.db.evenings.count),
                                     rankedNights: rankedNightCount(model.db),
                                     following: followingCount,
@@ -108,6 +110,9 @@ struct ProfileView: View {
                 emptyStatTiles
             } else {
                 statTiles(st)
+                if let cityRank {
+                    CityRankRow(bucket: cityRank).padding(.top, 10)
+                }
             }
             if unlocks.yearInReview {
                 yearCard(nights)
@@ -151,8 +156,9 @@ struct ProfileView: View {
             .buttonStyle(.plain)
             .padding(.top, 10)
 
-            // Where the friend leaderboard was (cut Dec 12): its way in to Find friends, for everyone.
-            findFriendsCard
+            if unlocks.leaderboard {
+                leaderboardCard
+            }
             // Follow requests and the Private account switch.
             AccountPrivacySection(privacy: privacy)
                 .padding(.top, 10)
@@ -182,6 +188,7 @@ struct ProfileView: View {
             followChanges += 1
         }
         .task { await badges.load() }
+        .task { cityRank = await SupabaseAPI.shared.fetchMyCityRank() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
@@ -198,17 +205,10 @@ struct ProfileView: View {
         .sheet(isPresented: $showWantToTry) {
             WantToTryView(isPresented: $showWantToTry)
         }
-        .sheet(isPresented: $showFindFriends) {
-            NavigationStack {
-                FindFriendsView()
-                    .navigationTitle("Find friends")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") { showFindFriends = false }.foregroundColor(Theme.accent)
-                        }
-                    }
-            }
+        .sheet(isPresented: $showLeaderboard) {
+            FriendLeaderboardView(isPresented: $showLeaderboard,
+                                  scoresVisible: model.nightScoresVisible,
+                                  nightsToUnlock: model.nightsToUnlockScores)
         }
     }
 
@@ -234,6 +234,11 @@ struct ProfileView: View {
                      sub: st.best?.title)
         }
         .padding(.top, 10)
+        StatRow {
+            StatCard(icon: "flame", label: "Weeks in a row", value: st.currentStreak.map { "\($0)" } ?? "—")
+            StatCard(icon: "flame", label: "Longest weekly streak", value: st.longestStreak.map { "\($0)" } ?? "—")
+        }
+        .padding(.top, 10)
     }
 
     /// Zero nights: three tiles with an em dash and one line on what fills them in,
@@ -251,7 +256,7 @@ struct ProfileView: View {
                 .buttonStyle(.plain)
                 StatCard(icon: "trophy", label: "Top night", value: "—")
             }
-            Text("Your stats and top spots fill in as you log.")
+            Text("Your stats, top spots and streaks fill in as you log.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -303,16 +308,16 @@ struct ProfileView: View {
         }
     }
 
-    // MARK: Find friends entry
+    // MARK: Friend leaderboard entry
 
-    private var findFriendsCard: some View {
-        Button(action: { showFindFriends = true }) {
+    private var leaderboardCard: some View {
+        Button(action: { showLeaderboard = true }) {
             HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "person.2").foregroundColor(Theme.accent)
+                Image(systemName: "trophy").foregroundColor(Theme.accent)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Find friends")
+                    Text("Friend leaderboard")
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    Text("Bring your people to Lore")
+                    Text("See who's logged the most nights")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

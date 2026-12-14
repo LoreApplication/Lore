@@ -60,6 +60,8 @@ where f.follower_id = :'viewer_id';
 select coalesce(string_agg(f.following_id::text, ','), '') as followed_ids
 from public.follows f
 where f.follower_id = :'viewer_id' \gset
+-- The leaderboard's people: my follows plus me.
+select concat_ws(',', nullif(:'followed_ids', ''), :'viewer_id') as board_ids \gset
 
 \if :{?friend_id}
 \else
@@ -194,6 +196,23 @@ left join lateral (
 where n.user_id = any (string_to_array(:'followed_ids', ',')::uuid[])
 order by n.created_at desc
 limit 300;
+
+-- fetchLeaderboardNights: owner and score of every night of mine and my follows, keyset paged
+-- by id (first page of 1000).
+\echo '== perf-query: leaderboard_nights'
+EXPLAIN (ANALYZE, BUFFERS)
+select n.id, n.user_id, n.score
+from public.nights n
+where n.user_id = any (string_to_array(:'board_ids', ',')::uuid[])
+order by n.id asc
+limit 1000;
+
+-- fetchLeaderboardProfiles: names and avatars for the board.
+\echo '== perf-query: leaderboard_profiles'
+EXPLAIN (ANALYZE, BUFFERS)
+select pp.id, pp.username, pp.display_name, pp.avatar_url
+from public.public_profiles pp
+where pp.id = any (string_to_array(:'board_ids', ',')::uuid[]);
 
 -- fetchFriendProfile: rpc/friend_profile.
 \echo '== perf-query: friend_profile'

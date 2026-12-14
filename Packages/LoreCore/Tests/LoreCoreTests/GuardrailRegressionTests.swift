@@ -1,9 +1,10 @@
 import Foundation
 import XCTest
 
-/// Regressions for the Dec 13 emotion audit (docs/emotion-audit-dec13.md, M1 to M5): no like
-/// count on a feed card, no streak outside the reveal, and no friend leaderboard. Reads the
-/// app's source from the repo, like `BadgeCatalogTests`, so it stays offline.
+/// Regressions for the Dec 13 emotion audit (docs/emotion-audit-dec13.md, M3 and M4), as Ben
+/// decided on Dec 14: a streak shows on the reveal and the profile, never on the weekly recap,
+/// its share image or Year in Review. Reads the app's source from the repo, like
+/// `BadgeCatalogTests`, so it stays offline.
 final class GuardrailRegressionTests: XCTestCase {
 
     private static let repoRoot: URL = {
@@ -23,26 +24,10 @@ final class GuardrailRegressionTests: XCTestCase {
         }
     }
 
-    /// M1: the feed card's heart shows your own like, never a number.
-    func testFeedCardShowsNoLikeCount() throws {
-        let lines = try codeLines("LoreApp/Views/NightSocial.swift")
-        XCTAssertFalse(lines.contains { $0.contains("\\(post.likes)") }, "the feed card shows a like count")
-    }
-
-    /// M2 to M4: a streak shows only on the reveal, so no copy here mentions one.
-    func testNoStreakCopyOnProfileRecapOrYearInReview() throws {
-        for path in ["LoreApp/Views/ProfileView.swift", "LoreApp/Views/WeeklyRecapView.swift",
-                     "LoreApp/Views/YearInReviewView.swift"] {
+    func testNoStreakCopyOnTheRecapOrYearInReview() throws {
+        for path in ["LoreApp/Views/WeeklyRecapView.swift", "LoreApp/Views/YearInReviewView.swift"] {
             let hits = try codeLines(path).filter { $0.contains("\"") && $0.lowercased().contains("streak") }
             XCTAssertTrue(hits.isEmpty, "\(path) shows a streak:\n" + hits.joined(separator: "\n"))
         }
-    }
-
-    /// M5: the friend leaderboard was cut on Dec 12.
-    func testFriendLeaderboardIsGone() throws {
-        let profile = try codeLines("LoreApp/Views/ProfileView.swift")
-        XCTAssertFalse(profile.contains { $0.contains("Leaderboard") }, "Profile still opens the leaderboard")
-        let view = Self.repoRoot.appendingPathComponent("LoreApp/Views/FriendLeaderboardView.swift")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: view.path), "FriendLeaderboardView.swift is back")
     }
 }

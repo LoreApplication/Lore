@@ -37,6 +37,20 @@ final class DynamicTypeLayoutTests: XCTestCase {
 
     // MARK: Rows that grow or stack
 
+    func testLeaderboardRowStacksAndStaysOnScreenAtAccessibilitySizes() throws {
+        let person = LeaderboardPerson(id: "u1", username: "maya_with_a_long_username",
+                                       displayName: "Maya Fernández-Okonkwo the Third", isMe: true)
+        let entry = LeaderboardEntry(person: person, rank: 12, nights: 148, average: 7.4)
+        for metric in LeaderboardMetric.allCases {
+            let row = LeaderboardRow(entry: entry, metric: metric)
+            let (regular, large) = try sizes(row)
+            // Name, number and avatar each get their own line, so the row is taller.
+            XCTAssertGreaterThan(large.height, regular.height * 1.5, "\(metric)")
+            // And nothing pushes it wider than the screen.
+            XCTAssertLessThanOrEqual(large.width, width + 0.5, "\(metric)")
+        }
+    }
+
     func testFriendChipAvatarGrowsWithText() throws {
         let friend = SBFriend(id: "u2", username: "sam", displayName: nil, avatarUrl: nil)
         let (regular, large) = try sizes(FriendChip(friend: friend).fixedSize())
@@ -60,7 +74,22 @@ final class DynamicTypeLayoutTests: XCTestCase {
                   avatarUrl: nil, tasteTags: nil, inviteCode: nil)
     }
 
-    /// With a long name, a follow request row puts the Accept/Decline pills under the
+    /// At the default size a long name no longer gets cut to "Alexandra M…": the row gives it
+    /// the width and puts the number under it, so it's taller than a short name's row and
+    /// still no wider than the screen.
+    func testLeaderboardRowMakesRoomForALongNameAtDefaultSize() throws {
+        let short = LeaderboardEntry(person: LeaderboardPerson(id: "a", username: "sam", displayName: "Sam"),
+                                     rank: 2, nights: 41, average: 7.1)
+        let long = LeaderboardEntry(person: LeaderboardPerson(id: "b", username: "alexandra_montgomery",
+                                                              displayName: longName),
+                                    rank: 3, nights: 148, average: 7.4)
+        let shortRow = try XCTUnwrap(render(LeaderboardRow(entry: short, metric: .nights), at: .large))
+        let longRow = try XCTUnwrap(render(LeaderboardRow(entry: long, metric: .nights), at: .large))
+        XCTAssertGreaterThan(longRow.size.height, shortRow.size.height)
+        XCTAssertLessThanOrEqual(longRow.size.width, width + 0.5)
+    }
+
+    /// Same for a follow request: with a long name the Accept/Decline pills go under the
     /// person instead of squeezing the name. A short one stays on one line.
     func testFollowRequestRowMakesRoomForALongName() throws {
         let pills = HStack {
@@ -81,6 +110,14 @@ final class DynamicTypeLayoutTests: XCTestCase {
             let image = try XCTUnwrap(render(long, at: size))
             XCTAssertLessThanOrEqual(image.size.width, width + 0.5, "\(size)")
         }
+    }
+
+    /// At the accessibility sizes the metric pills are a full-width list, one per line.
+    func testLeaderboardMetricPickerIsAListAtAccessibilitySizes() throws {
+        let picker = LeaderboardMetricPicker(metric: .constant(.nights))
+        let (regular, large) = try sizes(picker)
+        XCTAssertGreaterThan(large.height, regular.height * 2)
+        XCTAssertLessThanOrEqual(large.width, width + 0.5)
     }
 
     /// A long @username wraps inside its chip at large sizes instead of ending in "…" or
@@ -116,6 +153,20 @@ final class DynamicTypeLayoutTests: XCTestCase {
         XCTAssertEqual(contrast(Theme.text, Theme.background, .light), 18.0, accuracy: 0.2)
     }
 
+    /// Every trophy, third place included, clears 3:1 (icons) on the page and on cards.
+    func testTrophiesClearThreeToOne() throws {
+        for rank in 1...3 {
+            let ink = try XCTUnwrap(LeaderboardRow.trophyColor(rank: rank))
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                for ground in [Theme.background, Theme.surface] {
+                    XCTAssertGreaterThanOrEqual(contrast(ink, ground, style), 3,
+                                                "trophy \(rank) in \(style == .dark ? "dark" : "light")")
+                }
+            }
+        }
+        XCTAssertNil(LeaderboardRow.trophyColor(rank: 4))
+    }
+
     /// Accept and Decline (and Cancel) labels clear 4.5:1 on their pill in light and dark.
     func testRequestPillLabelsClearTextContrast() {
         for filled in [true, false] {
@@ -148,6 +199,9 @@ final class DynamicTypeLayoutTests: XCTestCase {
             ("Follow requests", AnyView(FollowRequestsView(isPresented: .constant(true)))),
             ("Privacy section", AnyView(AccountPrivacySection(privacy: AccountPrivacyModel()))),
             ("Friend profile", AnyView(NavigationStack { FriendProfileView(ref: profile) })),
+            ("Friend leaderboard", AnyView(FriendLeaderboardView(isPresented: .constant(true),
+                                                                 scoresVisible: true,
+                                                                 nightsToUnlock: 0))),
             ("Friend picker", AnyView(FriendPicker(title: "Tag friends", selection: .constant([])))),
             ("Tagged friends", AnyView(TaggedFriendsRow(
                 friends: [SBFriend(id: request.id, username: request.username,

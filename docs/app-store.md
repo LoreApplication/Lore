@@ -33,7 +33,7 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
 - The morning suggestion is described as what it is: a screen shown when you open the app, not a reminder notification.
 - The verdicts use the app's fixed labels (Loved it, It was fine, Not great), and stops are ranked as well as nights.
 - Two accurate lines from the Consultant draft were folded in: "Was last night better than your birthday?" and "The best recommendations come from people you actually know."
-- Leaderboards are left out. The friend leaderboard was cut on Dec 12 (see [emotion-guardrails.md](emotion-guardrails.md)).
+- Leaderboards are still left out. The earlier note said they were hidden in the app. Only the feed leaderboard is hidden; Profile → Friend leaderboard is live. Adding a line for it is Noah's call.
 
 **Recheck after the ranking rework:** the "RANK IT" paragraph describes today's flow (each stop, then the night, triaged and then compared two at a time). If the rework changes that, rewrite the paragraph and recount.
 

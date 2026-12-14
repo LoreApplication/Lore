@@ -260,17 +260,8 @@ struct ProfileView: View {
 
     private func getStartedCard(_ steps: [GetStartedStep]) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(spacing: Theme.spaceMD) {
-                Text("GET STARTED")
-                    .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                Text("\(getStartedDoneCount(steps)) of \(steps.count)")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).fixedSize()
-                    .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
-                GetStartedHideButton { withAnimation { dismissGetStarted() } }
+            GetStartedHeader(done: getStartedDoneCount(steps), total: steps.count) {
+                withAnimation { dismissGetStarted() }
             }
             ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                 GetStartedRow(step: step)
@@ -450,6 +441,46 @@ private enum GetStartedStore {
     static func markDismissed() {
         guard let key else { return }
         UserDefaults.standard.set(true, forKey: key)
+    }
+}
+
+/// The top of the Get started card: one line, or two when the text is too large for one. On one
+/// line at the largest sizes, "Hide" was drawn over the end of "3 of 4".
+struct GetStartedHeader: View {
+    let done: Int
+    let total: Int
+    let onHide: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.spaceMD) {
+                title
+                Spacer(minLength: 0)
+                count
+                GetStartedHideButton(action: onHide)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                title
+                HStack(spacing: Theme.spaceMD) {
+                    count
+                    Spacer(minLength: 0)
+                    GetStartedHideButton(action: onHide)
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        Text("GET STARTED")
+            .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).minimumScaleFactor(0.6)
+    }
+
+    private var count: some View {
+        Text("\(done) of \(total)")
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).fixedSize()
+            .accessibilityLabel("\(done) of \(total) done")
     }
 }
 

@@ -630,6 +630,15 @@ struct ProgressDots: View {
     }
 }
 
+/// The back arrow or X in a step header. Its circle has a fixed size, so the icon stops growing
+/// with the text size before it spills out of the circle.
+struct StepHeaderIcon: View {
+    let systemName: String
+    var body: some View {
+        Image(systemName: systemName).dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+}
+
 struct StepHeader: View {
     let title: String
     var sub: String? = nil
@@ -641,7 +650,7 @@ struct StepHeader: View {
                 if let onBack = onBack {
                     Button(action: onBack) {
                         // 34pt circle, 44pt tap area (Apple's minimum).
-                        Image(systemName: "arrow.left").foregroundColor(Theme.text)
+                        StepHeaderIcon(systemName: "arrow.left").foregroundColor(Theme.text)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -650,7 +659,7 @@ struct StepHeader: View {
                 Spacer()
                 if let onClose = onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").foregroundColor(Theme.textSecondary)
+                        StepHeaderIcon(systemName: "xmark").foregroundColor(Theme.textSecondary)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }

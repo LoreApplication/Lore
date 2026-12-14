@@ -726,7 +726,11 @@ private struct SBErrorCode: Codable { let code: String? }
 
 /// Supabase Auth's error shape without an API version header puts its named code in
 /// `error_code` (`{"code":422,"error_code":"user_already_exists","msg":"User already registered"}`).
-private struct SBAuthErrorCode: Codable { let error_code: String? }
+private struct SBAuthErrorCode: Codable {
+    let error_code: String?
+    /// OAuth-style replies (`{"error":"invalid_grant"}`) carry the reason here instead.
+    let error: String?
+}
 
 extension Notification.Name {
     /// The server refused this phone's refresh token. `AuthModel` signs out and shows sign-in.
@@ -1056,7 +1060,7 @@ final class SupabaseAPI {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = Self.errorMessage(path: path, status: h.statusCode, body: data)
             let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
-                ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data))?.error_code
+                ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data)).flatMap { $0.error_code ?? $0.error }
             if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
@@ -1680,13 +1684,22 @@ final class SupabaseAPI {
         case superseded
     }
 
-    /// Tells a refused refresh token from a network or server problem. Auth answers a dead
-    /// refresh token with a 4xx (400 `invalid_grant`, 401, 403, 404); anything else is not a verdict
-    /// on the token.
+    /// The Auth reasons that mean the refresh token itself is dead. Read from the reply's
+    /// `error_code` (or the OAuth-style `error`).
+    static let refusedRefreshCodes: Set<String> = [
+        "refresh_token_not_found", "refresh_token_already_used", "session_not_found",
+        "session_expired", "user_banned", "invalid_grant",
+    ]
+
+    /// Tells a refused refresh token from a network or server problem. Only a 400, 401 or 403
+    /// whose body names one of `refusedRefreshCodes` is a verdict on the token. Everything else
+    /// is temporary and keeps the session: a 409 (concurrent refresh, retried later), a 402, a
+    /// 404 or any 4xx from a gateway or a misconfigured key, 408, 429, 5xx, and no answer at all.
     static func refreshOutcome(forFailure error: Error) -> RefreshOutcome {
-        guard case let Err.http(status, _, _) = error else { return .unavailable }
-        let refused = (400..<500).contains(status) && status != 408 && status != 429
-        return refused ? .rejected : .unavailable
+        guard case let Err.http(status, code, _) = error,
+              [400, 401, 403].contains(status),
+              let code, refusedRefreshCodes.contains(code) else { return .unavailable }
+        return .rejected
     }
 
     /// True while the stored session is still the one a refresh started with: the same refresh

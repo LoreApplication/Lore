@@ -124,10 +124,23 @@ final class SessionRefreshHardeningTests: XCTestCase {
     // MARK: Rejected versus offline
 
     func testOnlyARefusedRefreshTokenCountsAsRejected() {
-        func http(_ status: Int) -> Error { SupabaseAPI.Err.http(status: status, code: nil, message: "x") }
-        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(400)), .rejected, "invalid_grant")
-        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(401)), .rejected)
-        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(403)), .rejected)
+        func http(_ status: Int, _ code: String? = nil) -> Error {
+            SupabaseAPI.Err.http(status: status, code: code, message: "x")
+        }
+        for code in SupabaseAPI.refusedRefreshCodes {
+            for status in [400, 401, 403] {
+                XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(status, code)), .rejected, "\(status) \(code)")
+            }
+        }
+        // A 4xx without a refusal reason is temporary: gateways, wrong keys, quota, conflicts.
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(400)), .unavailable, "no reason")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(401)), .unavailable, "gateway 401")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(403)), .unavailable)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(404)), .unavailable)
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(402)), .unavailable, "over quota")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(409, "refresh_token_already_used")),
+                       .unavailable, "concurrent refresh is retried, not a refusal")
+        XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(401, "PGRST301")), .unavailable)
         XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(429)), .unavailable, "rate limited")
         XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(408)), .unavailable, "timeout")
         XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(500)), .unavailable)

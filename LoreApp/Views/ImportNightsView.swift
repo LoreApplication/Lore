@@ -276,8 +276,7 @@ struct ImportSourcesView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
             : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
         return layout {
-            Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
-                .accessibilityHidden(true)
+            ImportSourceIcon(name: icon)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 Text(Self.sourceLine(detail, access: access))
@@ -321,6 +320,20 @@ struct ImportSourcesView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// A source's icon, in a column as wide for the calendar as for the photo, so the titles beside
+/// them line up. At accessibility sizes it has its own line and starts at the card's edge.
+struct ImportSourceIcon: View {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 24
+
+    var body: some View {
+        Image(systemName: name).font(Theme.body).foregroundColor(Theme.accent)
+            .frame(width: typeSize.isAccessibilitySize ? nil : column)
+            .accessibilityHidden(true)
     }
 }
 

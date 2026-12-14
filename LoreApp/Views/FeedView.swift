@@ -519,9 +519,7 @@ struct FeedPostCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     ProfileLink(ref: authorRef) {
                         VStack(alignment: .leading, spacing: 1) {
-                            (Text(post.who).fontWeight(.bold) +
-                             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                                .font(Theme.body).foregroundColor(Theme.text)
+                            FeedByline(who: post.who, person: post.person)
                                 .multilineTextAlignment(.leading)
                             Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
@@ -650,6 +648,28 @@ struct FeedPostCard: View {
     }
 }
 
+/// "jordan · with Alex" on a feed card. When the two don't fit one line, "with Alex" moves to the
+/// next one and the dot goes, so it never hangs after the name.
+struct FeedByline: View {
+    let who: String
+    let person: String
+    /// One space at body size, scaled with the text.
+    @ScaledMetric(relativeTo: .body) private var gap: CGFloat = 4.5
+
+    var body: some View {
+        ItineraryLine.RouteFlow(joins: [.glue, .dot], gap: gap) {
+            Text(who).fontWeight(.bold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let with = withLine(person) {
+                ItineraryLine.glyph(Text("·").foregroundColor(Theme.textSecondary))
+                Text(with).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(Theme.body)
+    }
+}
+
 /// Friends tagged on a night: small avatars and usernames. Takes its colour from the
 /// caller's foreground style.
 struct FeedTaggedRow: View {
@@ -772,13 +792,13 @@ struct ItineraryLine: View {
     /// subview slot so the flow's subviews keep alternating part, separator, part.
     @ViewBuilder private func separator(_ join: RouteFlow.Join) -> some View {
         switch join {
-        case .arrow: glyph(Text("→").foregroundColor(Theme.textSecondary))
-        case .dot: glyph(Text("·").foregroundColor(Theme.accent))
+        case .arrow: Self.glyph(Text("→").foregroundColor(Theme.textSecondary))
+        case .dot: Self.glyph(Text("·").foregroundColor(Theme.accent))
         case .glue, .space: Color.clear.frame(width: 0, height: 0)
         }
     }
 
-    private func glyph(_ text: Text) -> some View {
+    static func glyph(_ text: Text) -> some View {
         text.fixedSize()
             // A dot the layout leaves off (at a wrap) is given no room, and clipping makes sure
             // none of it shows.
@@ -1288,10 +1308,7 @@ struct ExampleFeedPostCard: View {
 
     private var whoAndDate: some View {
         VStack(alignment: .leading, spacing: 1) {
-            (Text(post.who).fontWeight(.bold) +
-             Text(withLine(post.person).map { " · \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                .font(Theme.body).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
+            FeedByline(who: post.who, person: post.person)
             Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

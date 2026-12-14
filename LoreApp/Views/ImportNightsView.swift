@@ -133,11 +133,14 @@ struct ImportNightsView: View {
                                                 hasSkipped: imports.hasSkipped, hasOlder: imports.hasOlder),
                         note: imports.showedCard ? Self.rerankNote : nil) {
                     VStack(spacing: Theme.spaceSM) {
-                        PrimaryButton(title: "Done", action: close)
+                        // The main button answers the title: "Want to look further back?"
                         if imports.hasOlder {
-                            TextLinkButton(title: Self.olderAction) {
+                            PrimaryButton(title: Self.olderAction) {
                                 Task { await imports.lookFurtherBack() }
                             }
+                            TextLinkButton(title: "Done", action: close)
+                        } else {
+                            PrimaryButton(title: "Done", action: close)
                         }
                         if let more = Self.moreSources(calendar: imports.calendarAccess,
                                                        photos: imports.photoAccess) {

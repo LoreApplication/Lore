@@ -367,6 +367,32 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(m.phase, .done, "nothing older is left")
     }
 
+    /// "Want to look further back?" is answered by the main button, with Done as a link under it.
+    /// With nothing older left, Done is the main button.
+    func testTheMainButtonAnswersTheLastScreensTitle() async throws {
+        let recent = nights([1, 3, 5, 8, 10], dante, westlight)
+        let m = model(FakeCalendar(.allowed), FakePhotos(.allowed, recent + monthsBack(5)), places(dante, westlight))
+        await m.scan()
+        _ = await skipThrough(m)
+        XCTAssertTrue(m.hasOlder)
+        /// The button's width on the last screen: the main button fills the row, a link doesn't.
+        func width(_ label: String) throws -> CGFloat? {
+            var found: CGFloat?
+            try ScreenElements.read(ImportNightsView(model: AppModel(), auth: AuthModel(), isPresented: .constant(true),
+                                                     imports: m)) { elements in
+                found = ScreenElements.button(label, in: elements)?.accessibilityFrame.width
+            }
+            return found
+        }
+        XCTAssertGreaterThan(try XCTUnwrap(width(ImportNightsView.olderAction)), 300)
+        XCTAssertLessThan(try XCTUnwrap(width("Done")), 300)
+        await m.lookFurtherBack()
+        _ = await skipThrough(m)
+        XCTAssertFalse(m.hasOlder)
+        XCTAssertNil(try width(ImportNightsView.olderAction))
+        XCTAssertGreaterThan(try XCTUnwrap(width("Done")), 300)
+    }
+
     /// Too few nights in the past 3 months, so it goes further back by itself, up to 2 years.
     func testItGoesFurtherBackWhenOnlyAFewTurnUp() async {
         let library = FakePhotos(.allowed, photos(10, 21, at: dante) + monthsBack(5) + monthsBack(20) + monthsBack(30))

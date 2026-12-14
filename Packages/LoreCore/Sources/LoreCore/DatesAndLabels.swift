@@ -71,6 +71,14 @@ public func formatShareCardDate(_ s: String, locale: Locale = .current) -> Strin
     return f.string(from: date)
 }
 
+/// A stored night date for your own nights: "Dec 9" this year, "Dec 9, 2025" for any other year.
+/// Past nights can be a year old, and in January "Dec 28" alone reads like a date still to come.
+/// Anything that isn't yyyy-MM-dd comes back unchanged.
+public func formatNightDate(_ s: String, now: Date = Date(), locale: Locale = .current) -> String {
+    let isThisYear = s.prefix(4) == todayLabel(now: now).prefix(4)
+    return isThisYear ? formatDateLabel(s, locale: locale) : formatShareCardDate(s, locale: locale)
+}
+
 public func priceStr(_ p: Int?) -> String {
     guard let p = p, p > 0 else { return "" }
     return String(repeating: "$", count: max(1, min(4, p)))
@@ -81,11 +89,16 @@ public func todayLabel(now: Date = Date(), timeZone: TimeZone = .current) -> Str
     storedDayString(now, timeZone: timeZone)
 }
 
-/// Hours before this (5 AM) belong to the night before: the after-midnight rule.
-public let nightAfterMidnightEndHour = 5
+/// Hours before this (7 AM) belong to the night before: the after-midnight rule. The one end
+/// of a night for everything that asks "is this still last night?": stop and visit night dates
+/// (`visitNightDate`, `nightOfDate`, `currentNightDate`), timeline order (`nightTimelineKey`),
+/// the "Out last night?" reminder's window, the weekly recap's week and week streaks.
+/// It was 5 AM (4 AM for the reminder); nights out run later than that.
+public let nightAfterMidnightEndHour = 7
 
-/// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
-/// the rest of the night, so 1:00 AM comes after 11:00 PM. Every timeline sort uses this.
+/// Where a time falls in a night's order. After-midnight times (before 7:00) sort after
+/// the rest of the night, so 1:00 AM and 6:10 AM come after 11:00 PM. Every timeline sort
+/// uses this.
 public func nightTimelineKey(_ minutes: Int) -> Int {
     minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }

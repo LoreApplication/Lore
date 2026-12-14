@@ -564,16 +564,37 @@ struct FriendNightRow: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(ranked ? "Compares your ranks" : "You were there. Ranks it as your own night")
                 .contextMenu {
+                    tryButton
                     Button { open(source) } label: {
                         Label(ranked ? "Compare your ranks" : "Rank it too", systemImage: "arrow.up.arrow.down")
                     }
                 }
+                .accessibilityActions { tryButton }
                 .sheet(isPresented: $showCompare) {
                     CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                                 dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
                 }
+        } else if tryRoute != nil {
+            // Their public night: a long press offers Try this night.
+            row
+                .contextMenu { tryButton }
+                .accessibilityActions { tryButton }
         } else {
             row
+        }
+    }
+
+    /// "Try this night" on their night (you can only see their public ones).
+    private var tryRoute: TryThisNightRoute? {
+        post.offersTryThisNight(me: snapshot.me, ownPrivate: nil) ? post.tryRoute : nil
+    }
+
+    @ViewBuilder
+    private var tryButton: some View {
+        if let route = tryRoute {
+            Button { TryThisNightSharer.present(route) } label: {
+                Label(TryThisNight.title, systemImage: "paperplane")
+            }
         }
     }
 

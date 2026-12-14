@@ -79,8 +79,8 @@ func settingsButtonLabel(followRequests count: Int) -> String {
 
 // MARK: - Stats strip
 
-/// Nights, Spots, Best night and Week streak on one line. At accessibility sizes a 2 x 2 grid,
-/// where four across would cut the labels.
+/// Nights, Spots and Best night on one line. At accessibility sizes a grid, two to a row,
+/// where three across would cut the labels.
 struct ProfileStatsStrip: View {
     let cells: [ProfileStatCell]
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -119,15 +119,10 @@ struct ProfileStatsStrip: View {
 
     private func cell(_ c: ProfileStatCell) -> some View {
         VStack(spacing: 1) {
-            HStack(spacing: 3) {
-                if c.flame {
-                    Image(systemName: "flame").font(Theme.body).foregroundColor(Theme.accent)
-                }
-                Text(c.value)
-                    .font(Theme.title).foregroundColor(Theme.text)
-                    .monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
+            Text(c.value)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
             Text(c.label)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -140,7 +135,7 @@ struct ProfileStatsStrip: View {
     }
 }
 
-/// The stats strip is a 2 x 2 grid at accessibility sizes, one line otherwise.
+/// The stats strip is a grid, two to a row, at accessibility sizes; one line otherwise.
 func profileStatsStripIsGrid(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
@@ -563,7 +558,8 @@ struct ProfilePhoto: View {
     }
 }
 
-/// Under a night card: likes, comments, and the card's own actions on the trailing edge.
+/// Under a night card: a heart once someone has liked it (never how many: docs/emotion-guardrails.md,
+/// Profile), the comment count, and the card's own actions on the trailing edge.
 struct NightCardFooter<Actions: View>: View {
     let rank: Int?
     let likes: Int
@@ -581,15 +577,14 @@ struct NightCardFooter<Actions: View>: View {
                     NightRankColumn(rank: rank).hidden().accessibilityHidden(true)
                 }
                 HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "heart")
-                    Text("\(likes)").monospacedDigit()
+                    Image(systemName: likes > 0 ? "heart.fill" : "heart")
                     Image(systemName: "bubble.left").padding(.leading, Theme.spaceXS)
                     Text("\(comments)").monospacedDigit()
                 }
                 .font(Theme.caption.weight(.semibold))
                 .foregroundColor(Theme.textSecondary)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(likes) \(likes == 1 ? "like" : "likes"), "
+                .accessibilityLabel((likes > 0 ? "Liked, " : "")
                                     + "\(comments) \(comments == 1 ? "comment" : "comments")")
                 Spacer(minLength: 0)
                 actions()
@@ -881,6 +876,13 @@ final class LogNightWithRouter: ObservableObject {
 /// they held) are hidden on the simplified Profile. Their views stay; this brings them back.
 enum ProfileFlags {
     static let showsTabs = false
+}
+
+/// Want to try is replaced by "Try this night" (the first item in a night's •••). Its list,
+/// model and Save controls stay in the code; with this off nothing opens the list and no Save
+/// bookmark is drawn (`SaveToListButton`, `SaveStopsMenu`).
+enum WantToTryFlags {
+    static let showsEntryPoints = false
 }
 
 // MARK: #1 night card
@@ -1181,14 +1183,14 @@ func simpleRowScore(_ score: Double?, scoresVisible: Bool, bandLabel: String?) -
 
 // MARK: Your people
 
-/// Builds "Your people" from your library: who you tagged and who's named in each night's
+/// Builds "Your people" from your library: who you tagged (the server's `night_tags` for each
+/// night once `tags` has loaded, plus tags made on this phone) and who's named in each night's
 /// "with" line.
-func profilePeopleNights(_ db: AppDatabase) -> [PeopleNight] {
+func profilePeopleNights(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [PeopleNight] {
     db.evenings.values.map { ev in
         PeopleNight(nightId: ev.id, date: ev.date,
-                    tagged: (db.nightTags[ev.id] ?? []).map {
-                        PeopleNight.Tagged(userId: $0.friend.id, username: $0.friend.username,
-                                           displayName: $0.friend.displayName)
+                    tagged: tags.friends(on: ev.id, local: db.nightTags[ev.id] ?? []).map {
+                        PeopleNight.Tagged(userId: $0.id, username: $0.username, displayName: $0.displayName)
                     },
                     withText: ev.person)
     }
@@ -1196,11 +1198,11 @@ func profilePeopleNights(_ db: AppDatabase) -> [PeopleNight] {
 }
 
 /// Profile photos of the people you tagged, by `ProfilePerson.id`.
-func profilePeopleAvatars(_ db: AppDatabase) -> [String: String] {
+func profilePeopleAvatars(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [String: String] {
     var out: [String: String] = [:]
-    for tags in db.nightTags.values {
-        for tag in tags {
-            if let url = tag.friend.avatarUrl, !url.isEmpty { out["u:" + tag.friend.id.lowercased()] = url }
+    for id in db.evenings.keys.sorted() {
+        for friend in tags.friends(on: id, local: db.nightTags[id] ?? []) {
+            if let url = friend.avatarUrl, !url.isEmpty { out["u:" + friend.id.lowercased()] = url }
         }
     }
     return out

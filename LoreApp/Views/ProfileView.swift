@@ -20,6 +20,8 @@ struct ProfileView: View {
     @Binding var headerSheet: ProfileHeaderSheet?
     /// "Log last night →" on the empty #1 frame.
     var onLogLastNight: () -> Void = {}
+    /// "Add past nights" under it.
+    var onAddPastNights: (() -> Void)? = nil
     /// Follow requests waiting (the Settings row's count), for the dot on the header's gear.
     var onFollowRequests: (Int) -> Void = { _ in }
     /// Screenshot screens only: everything the page would load, given up front. Nothing loads.
@@ -46,6 +48,9 @@ struct ProfileView: View {
     @State private var showPlaces = false
     /// People hidden from Your people with a long press. On this phone only, per user.
     @State private var hiddenPeople = HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden()
+    /// The server's tags on your nights (`night_tags`), for Your people: tags made on another
+    /// phone, or before this launch, aren't in the local library.
+    @State private var peopleTags: NightTagFetch = .idle
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
@@ -151,6 +156,14 @@ struct ProfileView: View {
         .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
         .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
+        .task(id: serverNightIds) {
+            guard fixture == nil, !serverNightIds.isEmpty else { return }
+            peopleTags = await NightTagFetch.load(nightIds: serverNightIds)
+        }
+        // Unhide in Settings (or a hide anywhere) shows here straight away.
+        .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
+            if fixture == nil { hiddenPeople = HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
@@ -179,7 +192,8 @@ struct ProfileView: View {
             case .wantToTry: WantToTryView(isPresented: shown)
             // Blocked users, follow requests, the Private account switch, Log out, Delete
             // account and the rest live in Settings.
-            case .settings: SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: shown)
+            case .settings: SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: shown,
+                                         everyone: profilePeople(profilePeopleNights(model.db, tags: peopleTags)))
             }
         }
         .sheet(item: Binding(
@@ -211,12 +225,12 @@ struct ProfileView: View {
 
     /// Your people: everyone you tagged or named on a night, minus the ones you hid.
     private var shownPeople: [ProfilePerson] {
-        profilePeople(profilePeopleNights(model.db), hidden: fixture == nil ? hiddenPeople : [])
+        profilePeople(profilePeopleNights(model.db, tags: peopleTags), hidden: fixture == nil ? hiddenPeople : [])
     }
 
     private func hidePerson(_ person: ProfilePerson) {
         guard fixture == nil else { return }
-        HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hide(person.id)
+        HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hide(person.id, name: person.name)
         withAnimation { hiddenPeople.insert(person.id.lowercased()) }
     }
 
@@ -241,7 +255,7 @@ struct ProfileView: View {
         if !people.isEmpty {
             SimpleSectionHeading(title: "Your people", count: people.count)
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXXL).padding(.bottom, Theme.spaceLG)
-            PeopleFaces(people: people, avatars: profilePeopleAvatars(model.db),
+            PeopleFaces(people: people, avatars: profilePeopleAvatars(model.db, tags: peopleTags),
                         onOpen: { personSheet = $0 }, onHide: hidePerson)
         }
         NightsView(model: model, photosByNight: photos, coverControls: coverControls,
@@ -377,7 +391,7 @@ struct ProfileView: View {
     /// A new account: the empty #1 frame, then Get started.
     @ViewBuilder
     private func newAccountPage(steps: [GetStartedStep], showGetStarted: Bool) -> some View {
-        HeroPlaceholder(kind: .own, onAction: onLogLastNight)
+        HeroPlaceholder(kind: .own, onAction: onLogLastNight, onAddPastNights: onAddPastNights)
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
         if showGetStarted {
             getStartedCard(steps).padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
@@ -537,8 +551,7 @@ struct ProfileView: View {
     private func statCells(_ st: NightStats) -> [ProfileStatCell] {
         profileStatsStrip(nightCount: fixture?.nightCount ?? st.nightCount,
                           spotCount: fixture?.spotCount ?? st.spotCount,
-                          best: st.best?.score, scoresVisible: model.nightScoresVisible,
-                          currentStreak: fixture?.currentStreak ?? st.currentStreak)
+                          best: st.best?.score, scoresVisible: model.nightScoresVisible)
     }
 
     // MARK: Tabs
@@ -757,7 +770,6 @@ struct ProfileFixture {
     var social: [String: NightSocialCounts] = [:]
     var nightCount: Int? = nil
     var spotCount: Int? = nil
-    var currentStreak: Int? = nil
     /// Follow requests waiting (the dot on the header's gear).
     var followRequests: Int = 0
     /// Your profile photo.
@@ -1103,26 +1115,56 @@ struct StatBarRow<Lead: View>: View {
     let fill: Color
     var labelWidth: CGFloat = 64
     @ViewBuilder var lead: () -> Lead
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How much larger than standard the text is, so the name's column grows with it.
+    @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
+
     var body: some View {
-        HStack(spacing: 10) {
-            lead()
-            Text(label).font(Theme.caption).foregroundColor(Theme.text)
-                .frame(width: labelWidth, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.border)
-                    if count > 0 {
-                        Capsule().fill(fill)
-                            .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+        // At accessibility text sizes the bar goes under the name, which then keeps its word whole.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    HStack(spacing: 10) {
+                        lead()
+                        name
+                        Spacer(minLength: 0)
+                        total
                     }
+                    bar
+                }
+            } else {
+                HStack(spacing: 10) {
+                    lead()
+                    name.frame(width: labelWidth * textScale, alignment: .leading)
+                    bar
+                    total
                 }
             }
-            .frame(height: 8)
-            Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .frame(minWidth: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label), \(count)")
+    }
+
+    private var name: some View {
+        Text(label).font(Theme.caption).foregroundColor(Theme.text)
+    }
+
+    private var bar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.border)
+                if count > 0 {
+                    Capsule().fill(fill)
+                        .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+                }
+            }
+        }
+        .frame(height: 8)
+    }
+
+    private var total: some View {
+        Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .frame(minWidth: 24, alignment: .trailing)
     }
 }
 
@@ -1146,6 +1188,8 @@ struct ScoreBandBars: View {
 /// Stops per category, skipping the categories with none.
 struct CategoryBars: View {
     let counts: [Category: Int]
+    /// As wide as the icons at the current text size, so the names line up.
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 20
     var body: some View {
         let maxCount = max(1, counts.values.max() ?? 1)
         VStack(spacing: 10) {
@@ -1154,7 +1198,7 @@ struct CategoryBars: View {
                 if n > 0 {
                     StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
                         Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
-                            .frame(width: 20)
+                            .frame(width: iconColumn)
                     }
                 }
             }

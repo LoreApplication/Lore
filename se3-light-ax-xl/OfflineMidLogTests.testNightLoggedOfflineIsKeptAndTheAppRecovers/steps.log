@@ -1,0 +1,72 @@
+    0.2s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-ax-xl
+   27.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   35.9s tap + Log a night
+   49.8s slow: 13.8 s found New night out
+   75.4s slow: 25.7 s found field "e.g. Tacos and a long walk"
+   87.7s tap field e.g. Tacos and a long walk
+  147.5s type "Offline night"
+  164.4s slow: 6.8 s found field "log.stopSearch"
+  167.6s tap field 
+  171.5s type "Wine Bar"
+  178.6s tap add stop Wine Bar
+  189.4s slow: 10.8 s found stop Wine Bar on the timeline
+  189.4s network: OFFLINE
+  201.5s slow: 12.0 s found field "log.stopSearch"
+  256.2s slow: 43.0 s found "log.stopSearch" TextField
+  261.3s tap field 
+  271.6s type "Slice Shop"
+  279.9s tap add stop Slice Shop
+  283.3s probe logging-offline: 134 elements, snapshot 0.2 s
+  283.5s screenshot 01-logging-offline
+  313.9s slow: 24.7 s scrolling to "Rank this night →" Button
+  323.2s revealed "Rank this night →" Button after 2 swipes
+  323.2s slow: 7.1 s scrolling to "Rank this night →" Button
+  342.0s tap Rank this night
+  357.1s tap gut take rank.bucket.loved
+  370.7s tap compare rank.compare.new
+  374.6s tap gut take rank.bucket.loved
+  377.7s tap compare rank.compare.new
+  383.8s tap compare rank.compare.new
+  391.1s slow: 6.7 s found Button (First Match)
+  405.0s tap gut take rank.bucket.loved
+  409.4s tap compare rank.compare.new
+  413.4s tap compare rank.compare.new
+  414.8s ranking done after 8 answers
+  418.2s reveal: #1, Loved it, Your new best night, out of 9
+  424.8s revealed "reveal.done" Button after 2 swipes
+  424.8s slow: 5.0 s scrolling to "reveal.done" Button
+  426.5s tap Done
+  430.1s tap Skip
+  456.6s slow: 26.5 s found the didn't-save banner
+  459.4s probe offline-banner: 165 elements, snapshot 0.6 s
+  459.6s screenshot 02-offline-banner
+  459.6s network: online
+  462.1s tap dismiss the banner
+  467.0s tap tab feed
+  479.3s revealed "Like night" Button after 2 swipes
+  479.3s slow: 6.8 s scrolling to "Like night" Button
+  480.1s tap Like, back online
+  484.7s probe back-online: 132 elements, snapshot 0.3 s
+  484.9s screenshot 03-back-online
+  486.6s tap tab profile
+  506.0s slow: 19.4 s found Button (First Match)
+  509.8s tap Nights logged
+  522.5s revealed "pencil" Button after 1 swipes
+  522.5s slow: 6.3 s scrolling to "pencil" Button
+  525.4s tap Edit night on the offline night
+  530.0s FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)
+  530.5s probe offline-night-after-reconnect: 98 elements, snapshot 0.5 s
+  530.7s screenshot 04-offline-night-after-reconnect
+  536.8s tap Cancel
+  536.9s hangs: 2026-12-14T03:36:09.403Z main thread blocked 6.7 s
+2026-12-14T03:36:17.476Z main thread blocked 11.6 s
+2026-12-14T03:36:30.385Z main thread blocked 11.5 s
+2026-12-14T03:36:57.932Z main thread blocked 45.1 s
+2026-12-14T03:38:26.187Z main thread blocked 5.3 s
+2026-12-14T03:38:49.108Z main thread blocked 9.1 s
+2026-12-14T03:39:02.055Z main thread blocked 23.8 s
+2026-12-14T03:39:28.108Z main thread blocked 12.1 s
+2026-12-14T03:40:50.810Z main thread blocked 17.6 s
+2026-12-14T03:42:37.389Z main thread blocked 24.1 s
+2026-12-14T03:43:39.425Z main thread blocked 12.9 s
+

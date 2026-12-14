@@ -1,0 +1,35 @@
+    1.5s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-dark-default
+   27.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+   28.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   39.7s slow: 11.0 s found the feed's top night (Dumplings, then dancing)
+   98.7s slow: 51.6 s found Button (First Match)
+  133.3s revealed "Like night" Button after 4 swipes
+  133.3s slow: 19.5 s scrolling to "Like night" Button
+  146.6s probe feed-largest: 129 elements, snapshot 3.2 s
+  147.2s screenshot 01-feed-largest
+  152.2s tap tab profile
+  155.9s probe profile-largest: 165 elements, snapshot 0.2 s
+  155.9s screenshot 02-profile-largest
+  160.1s tap + Log a night
+  168.3s screenshot failure
+  168.4s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @313,48
+  48 id= "New night out" @18,103
+  48 id= "When" @18,275
+  9 id= "When" @18,334
+  43 id=calendar "Calendar" @36,346
+  48 id= "Dec 14, 2026" @18,334
+  48 id= "Name the night (optional)" @18,421
+  49 id= "e.g. Tacos and a long walk" @30,544
+  1 id= "Horizontal scroll bar, 1 page" @30,575
+  48 id= "Stops" @18,697
+  49 id=log.stopSearch "" @30,769
+  48 id= "Search each place the night took you." @18,914
+  9 id= "Rank this night →" @18,1108
+  1 id= "Vertical scroll bar, 3 pages" @324,68
+  1 id= "Vertical scroll bar, 3 pages" @324,68
+  168.4s FAILED
+  168.4s hangs: 2026-12-14T03:28:31.158Z main thread blocked 28.4 s
+2026-12-14T03:29:49.504Z main thread blocked 10.0 s
+

@@ -1,0 +1,59 @@
+    2.1s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-default
+   30.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+   32.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   41.9s slow: 8.6 s found the feed's top night (Dumplings, then dancing)
+   47.7s tap + Log a night
+  102.1s tap field e.g. Tacos and a long walk
+  107.7s type "Offline night"
+  123.7s slow: 6.5 s found "log.stopSearch" TextField
+  127.0s tap field 
+  135.3s type "Wine Bar"
+  141.8s slow: 6.5 s found Button (First Match)
+  147.5s tap add stop Wine Bar
+  150.9s network: OFFLINE
+  275.8s screenshot failure
+  287.3s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @313,7
+  48 id= "New night out" @18,62
+  48 id= "When" @18,144
+  9 id= "When" @206,133
+  43 id=calendar "Calendar" @220,143
+  48 id= "Dec 14, 2026" @206,133
+  48 id= "Name the night (optional)" @18,185
+  49 id= "e.g. Tacos and a long walk" @30,220
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @30,220
+  1 id=com.apple.text.grabber.leading "" @30,220
+  1 id=com.apple.text.grabber.leading "" @30,220
+  1 id= "Horizontal scroll bar, 1 page" @30,228
+  48 id= "Stops" @18,270
+  49 id=log.stopSearch "" @30,304
+  48 id= "Star the stop that made the night. Times reorder the list." @18,346
+  43 id=wineglass "wineglass" @28,391
+  48 id= "Wine Bar" @70,381
+  48 id= "· Bar" @147,384
+  9 id=star "Highlight Wine Bar" @310,384
+  9 id=xmark "Remove Wine Bar" @332,385
+  48 id= "West Village, NY  ·  $$" @70,407
+  9 id=minus "15 minutes earlier" @70,433
+  48 id= "7:00 PM" @108,435
+  9 id=plus "15 minutes later" @307,433
+  48 id= "Photos" @70,468
+  48 id= "0/6" @326,468
+  9 id=photos.add "Add" @70,490
+  43 id=plus "Add" @91,502
+  48 id= "Add" @86,521
+  1 id= "Vertical scroll bar, 3 pages" @324,68
+  1 id= "Vertical scroll bar, 3 pages" @324,68
+  9 id= "Rank this night →" @18,338
+  1 id=inputView "" @0,407
+  1 id=SystemInputAssistantView "" @0,407
+  1 id=CenterPageView "" @0,407
+  1 id= "Typing Predictions" @0,407
+  1 id= "I" @0,407
+  1 id= "The" @125,407
+  1 id= "I’m" @250,407
+  287.3s FAILED
+  287.3s hangs: 2026-12-14T03:35:22.269Z main thread blocked 36.1 s
+2026-12-14T03:36:08.657Z main thread blocked 5.6 s
+

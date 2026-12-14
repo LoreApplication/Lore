@@ -1,0 +1,3 @@
+    0.2s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-dark-default
+   12.6s launch scenario=private args=-LoreFakeServer private -settings.appearance dark
+   38.3s tap tab profile

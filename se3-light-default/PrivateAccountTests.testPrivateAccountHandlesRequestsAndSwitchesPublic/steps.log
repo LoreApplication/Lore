@@ -1,0 +1,27 @@
+    0.8s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-default
+   24.2s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   26.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   37.2s slow: 10.6 s found Button (First Match)
+   46.8s tap tab profile
+   54.8s slow: 8.0 s found Switch (First Match)
+   66.9s revealed "Private account" Switch after 2 swipes
+   66.9s slow: 11.4 s scrolling to "Private account" Switch
+   67.8s probe private-on: 170 elements, snapshot 0.4 s
+   67.9s screenshot 01-private-on
+   72.6s tap Follow requests
+   78.6s slow: 6.1 s found Omar's request
+   79.4s probe requests: 55 elements, snapshot 0.3 s
+   79.7s screenshot 02-requests
+   90.8s tap Accept
+   92.6s probe request-accepted: 46 elements, snapshot 0.4 s
+   92.8s screenshot 03-request-accepted
+   98.4s slow: 5.6 s found Button (First Match)
+  102.7s tap Done
+  108.3s flip Private account from 1
+  109.6s probe private-off: 169 elements, snapshot 0.4 s
+  109.8s screenshot 04-private-off
+  116.1s flip Private account from 0
+  117.0s probe private-again: 169 elements, snapshot 0.3 s
+  117.2s screenshot 05-private-again
+  117.2s hangs: 2026-12-14T03:45:04.258Z main thread blocked 6.1 s
+

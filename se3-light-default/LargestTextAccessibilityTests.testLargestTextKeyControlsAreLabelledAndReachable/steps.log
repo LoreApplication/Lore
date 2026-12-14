@@ -1,0 +1,11 @@
+    1.1s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-light-default
+   20.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+   22.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  145.6s revealed "Like night" Button after 4 swipes
+  145.7s slow: 99.6 s scrolling to "Like night" Button
+  146.6s probe feed-largest: 129 elements, snapshot 0.3 s
+  147.9s screenshot 01-feed-largest
+  154.6s tap tab profile
+  157.8s probe profile-largest: 165 elements, snapshot 0.3 s
+  157.9s screenshot 02-profile-largest
+  168.5s tap + Log a night

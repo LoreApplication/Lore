@@ -1,0 +1,144 @@
+    0.1s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-light-ax-xl
+   14.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   17.2s probe feed-location-denied: 89 elements, snapshot 0.6 s
+   17.4s screenshot 01-feed-location-denied
+   19.9s tap Find Friends
+   27.3s revealed "Sync contacts" Button after 1 swipes
+   30.6s tap Sync contacts
+   55.4s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+   68.5s slow: 37.9 s found the contacts-off message
+   68.7s probe contacts-denied: 53 elements, snapshot 0.1 s
+   68.8s screenshot 02-contacts-denied
+   73.8s tap Done
+   77.1s tap + Log a night
+   83.3s tap field e.g. Tacos and a long walk
+   87.5s type "Denied night"
+  100.2s tap field 
+  106.5s type "Taco Spot"
+  116.6s tap add stop Taco Spot
+  143.2s slow: 22.0 s scrolling to "photos.add" Button
+  144.2s tap photos for stop 1
+  171.4s screen (photo picker):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,146
+  43 id=AdditionalDimmingOverlay "" @-120,531
+  1 id=PXGSingleViewLayout-Group "" @0,146
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id=photos_sectioned_layout "" @0,702
+  1 id=PXAssetsSectionLayout-Group "" @0,702
+  1 id=PXZoomablePhotosLayout-Group "" @0,702
+  1 id=PXGZoomLayout-Group "" @0,702
+  1 id=PXGDecoratingLayout-Group "" @0,702
+  1 id=PXGGridLayout-Group "" @0,702
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,702
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @126,594
+  48 id= " Location Is Included" @105,617
+  192.8s FAIL: Timed out after 20 s waiting for a photo in the picker
+  193.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,146
+  43 id=AdditionalDimmingOverlay "" @-120,531
+  1 id=PXGSingleViewLayout-Group "" @0,146
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id=photos_sectioned_layout "" @0,702
+  1 id=PXAssetsSectionLayout-Group "" @0,702
+  1 id=PXZoomablePhotosLayout-Group "" @0,702
+  1 id=PXGZoomLayout-Group "" @0,702
+  1 id=PXGDecoratingLayout-Group "" @0,702
+  1 id=PXGGridLayout-Group "" @0,702
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,702
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @126,594
+  48 id= " Location Is Included" @105,617
+  194.1s screenshot failure
+  195.0s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,146
+  43 id=AdditionalDimmingOverlay "" @-120,531
+  1 id=PXGSingleViewLayout-Group "" @0,146
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id=photos_sectioned_layout "" @0,702
+  1 id=PXAssetsSectionLayout-Group "" @0,702
+  1 id=PXZoomablePhotosLayout-Group "" @0,702
+  1 id=PXGZoomLayout-Group "" @0,702
+  1 id=PXGDecoratingLayout-Group "" @0,702
+  1 id=PXGGridLayout-Group "" @0,702
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,702
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @126,594
+  48 id= " Location Is Included" @105,617
+  195.0s FAILED
+  195.0s hangs: 2026-12-14T03:45:11.677Z main thread blocked 9.5 s
+2026-12-14T03:45:29.755Z main thread blocked 7.4 s
+2026-12-14T03:47:06.439Z main thread blocked 6.7 s
+

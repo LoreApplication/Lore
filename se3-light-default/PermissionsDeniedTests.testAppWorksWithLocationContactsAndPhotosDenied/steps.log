@@ -1,0 +1,61 @@
+    0.2s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-light-default
+   26.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+   42.8s slow: 15.8 s found the feed's top night (Dumplings, then dancing)
+   44.8s probe feed-location-denied: 129 elements, snapshot 2.0 s
+   45.0s screenshot 01-feed-location-denied
+   54.8s slow: 9.8 s found Button (First Match)
+   60.7s tap Find Friends
+   75.3s slow: 14.6 s found Button (First Match)
+   88.9s tap Sync contacts
+  120.0s FAIL: Timed out after 30 s waiting for the contacts-off message
+  120.4s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Find Friends "" @0,46
+  48 id= "Find Friends" @138,57
+  1 id= "Done" @290,50
+  9 id= "Done" @290,50
+  48 id= "Search by username…" @28,124
+  49 id= "Search by username…" @28,124
+  43 id=person.2.fill "person.2.fill" @17,179
+  48 id= "SUGGESTED FROM CONTACTS" @41,178
+  43 id=person.crop.circle.badge.questionmark "person.crop.circle.badge.questionmark" @161,229
+  48 id= "Find friends already on Lore from your contacts, and invite the ones who aren't." @33,282
+  9 id= "Sync contacts" @111,336
+  48 id= "Your contacts are matched privately and never posted." @29,389
+  43 id=envelope.fill "Get Mail" @17,451
+  48 id= "INVITE TO LORE" @39,449
+  9 id= "Share your invite, Invite code ALEXFAKE9" @16,480
+  43 id=square.and.arrow.up "Share" @27,488
+  48 id= "Share your invite" @66,480
+  48 id= "Invite code ALEXFAKE9" @66,503
+  1 id= "Vertical scroll bar, 1 page" @342,100
+  1 id= "Vertical scroll bar, 1 page" @342,100
+  129.3s screenshot failure
+  129.5s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Find Friends "" @0,46
+  48 id= "Find Friends" @138,57
+  1 id= "Done" @290,50
+  9 id= "Done" @290,50
+  48 id= "Search by username…" @28,124
+  49 id= "Search by username…" @28,124
+  43 id=person.2.fill "person.2.fill" @17,179
+  48 id= "SUGGESTED FROM CONTACTS" @41,178
+  43 id=person.crop.circle.badge.questionmark "person.crop.circle.badge.questionmark" @161,229
+  48 id= "Find friends already on Lore from your contacts, and invite the ones who aren't." @33,282
+  9 id= "Sync contacts" @111,336
+  48 id= "Your contacts are matched privately and never posted." @29,389
+  43 id=envelope.fill "Get Mail" @17,451
+  48 id= "INVITE TO LORE" @39,449
+  9 id= "Share your invite, Invite code ALEXFAKE9" @16,480
+  43 id=square.and.arrow.up "Share" @27,488
+  48 id= "Share your invite" @66,480
+  48 id= "Invite code ALEXFAKE9" @66,503
+  1 id= "Vertical scroll bar, 1 page" @342,100
+  1 id= "Vertical scroll bar, 1 page" @342,100
+  129.5s FAILED
+  129.5s hangs: 2026-12-14T03:42:41.914Z main thread blocked 13.2 s
+2026-12-14T03:42:58.692Z main thread blocked 5.3 s
+2026-12-14T03:43:14.221Z main thread blocked 7.6 s
+2026-12-14T03:43:34.024Z main thread blocked 5.3 s
+

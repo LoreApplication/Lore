@@ -1,0 +1,75 @@
+    0.1s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-default
+  144.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  152.3s slow: 7.5 s found the feed's top night (Dumplings, then dancing)
+  164.5s tap + Log a night
+  195.2s tap field e.g. Tacos and a long walk
+  279.7s type "Four stop Friday"
+  290.0s slow: 5.5 s found field "log.stopSearch"
+  298.0s tap field 
+  300.1s type "Ramen House"
+  332.8s tap add stop Ramen House
+  339.6s slow: 6.8 s found stop Ramen House on the timeline
+  354.2s slow: 14.7 s found field "log.stopSearch"
+  369.8s slow: 12.8 s found "log.stopSearch" TextField
+  376.2s tap field 
+  388.0s type "Corner Bar"
+  496.1s screenshot failure
+  534.2s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @313,7
+  48 id= "New night out" @18,62
+  48 id= "When" @18,144
+  9 id= "When" @206,133
+  43 id=calendar "Calendar" @220,143
+  48 id= "Dec 14, 2026" @206,133
+  48 id= "Name the night (optional)" @18,185
+  49 id= "e.g. Tacos and a long walk" @30,220
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @30,220
+  1 id=com.apple.text.grabber.leading "" @30,220
+  1 id=com.apple.text.grabber.leading "" @30,220
+  1 id= "Horizontal scroll bar, 1 page" @30,228
+  48 id= "Stops" @18,270
+  49 id=log.stopSearch "" @30,304
+  9 id= "Category: Dinner" @257,292
+  43 id=fork.knife "Food" @274,306
+  9 id=log.addStop "Add Corner Bar as a stop" @311,292
+  9 id= "Corner Bar, Lower East Side, NY  ·  $$" @18,346
+  43 id=wineglass "wineglass" @30,361
+  48 id= "Corner Bar" @70,356
+  48 id= "Lower East Side, NY  ·  $$" @70,379
+  43 id=plus "Add" @299,368
+  9 id=bookmark "Save to Want to try" @319,361
+  48 id= "Star the stop that made the night. Times reorder the list." @18,411
+  43 id=fork.knife "Food" @29,456
+  48 id= "Ramen House" @70,446
+  48 id= "· Restaurant" @186,449
+  9 id=star "Highlight Ramen House" @310,449
+  9 id=xmark "Remove Ramen House" @332,450
+  48 id= "East Village, NY  ·  $$" @70,472
+  9 id=minus "15 minutes earlier" @70,498
+  48 id= "7:00 PM" @108,500
+  9 id=plus "15 minutes later" @307,498
+  48 id= "Photos" @70,533
+  48 id= "0/6" @326,533
+  9 id=photos.add "Add" @70,555
+  43 id=plus "Add" @91,567
+  48 id= "Add" @86,586
+  1 id= "Vertical scroll bar, 3 pages" @324,68
+  1 id= "Vertical scroll bar, 3 pages" @324,68
+  9 id= "Rank this night →" @18,338
+  1 id=inputView "" @0,407
+  1 id=SystemInputAssistantView "" @0,407
+  1 id=CenterPageView "" @0,407
+  1 id= "Typing Predictions" @0,407
+  1 id= "I" @0,407
+  1 id= "The" @125,407
+  1 id= "I’m" @250,407
+  534.2s FAILED
+  534.2s hangs: 2026-12-14T03:33:21.636Z main thread blocked 12.1 s
+2026-12-14T03:33:44.205Z main thread blocked 44.4 s
+2026-12-14T03:34:30.628Z main thread blocked 24.1 s
+2026-12-14T03:34:55.966Z main thread blocked 7.5 s
+2026-12-14T03:35:28.930Z main thread blocked 28.5 s
+2026-12-14T03:36:07.773Z main thread blocked 6.3 s
+2026-12-14T03:36:54.918Z main thread blocked 142.9 s
+

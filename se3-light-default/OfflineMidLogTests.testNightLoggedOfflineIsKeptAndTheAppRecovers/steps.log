@@ -1,0 +1,60 @@
+    2.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-default
+   40.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+   43.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   49.1s tap + Log a night
+   57.6s slow: 6.3 s found field "e.g. Tacos and a long walk"
+   65.3s tap field e.g. Tacos and a long walk
+  102.8s type "Offline night"
+  125.5s tap field 
+  135.1s type "Wine Bar"
+  140.5s tap add stop Wine Bar
+  148.8s slow: 8.2 s found stop Wine Bar on the timeline
+  148.8s network: OFFLINE
+  160.3s slow: 5.3 s found "log.stopSearch" TextField
+  162.7s tap field 
+  171.6s type "Slice Shop"
+  180.7s tap add stop Slice Shop
+  184.8s probe logging-offline: 134 elements, snapshot 0.4 s
+  185.3s screenshot 01-logging-offline
+  195.0s tap Rank this night
+  202.0s slow: 6.0 s found Button (First Match)
+  217.7s tap gut take rank.bucket.loved
+  235.1s tap compare rank.compare.new
+  242.9s tap gut take rank.bucket.loved
+  248.4s tap compare rank.compare.new
+  257.1s tap compare rank.compare.new
+  261.8s tap gut take rank.bucket.loved
+  265.0s tap compare rank.compare.new
+  269.6s tap compare rank.compare.new
+  269.9s ranking done after 8 answers
+  271.3s reveal: #1, Loved it, Your new best night, out of 9
+  273.5s tap Done
+  282.0s slow: 6.9 s found Button (First Match)
+  284.9s tap Skip
+  310.2s slow: 25.3 s found the didn't-save banner
+  316.8s probe offline-banner: 165 elements, snapshot 0.6 s
+  334.5s screenshot 02-offline-banner
+  334.5s network: online
+  349.6s slow: 15.1 s found Button (First Match)
+  357.2s tap dismiss the banner
+  370.5s tap tab feed
+  379.5s slow: 5.4 s found Button (First Match)
+  389.2s revealed "Like night" Button after 1 swipes
+  389.2s slow: 5.6 s scrolling to "Like night" Button
+  390.9s tap Like, back online
+  401.6s probe back-online: 172 elements, snapshot 0.4 s
+  401.7s screenshot 03-back-online
+  405.6s tap tab profile
+  410.5s tap Nights logged
+  419.9s tap Edit night on the offline night
+  421.9s FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)
+  422.4s probe offline-night-after-reconnect: 98 elements, snapshot 0.5 s
+  422.6s screenshot 04-offline-night-after-reconnect
+  427.2s tap Cancel
+  427.7s hangs: 2026-12-14T03:38:05.165Z main thread blocked 12.1 s
+2026-12-14T03:38:30.771Z main thread blocked 7.5 s
+2026-12-14T03:41:33.783Z main thread blocked 5.7 s
+2026-12-14T03:41:43.538Z main thread blocked 22.9 s
+2026-12-14T03:42:33.731Z main thread blocked 13.6 s
+2026-12-14T03:43:32.522Z main thread blocked 6.1 s
+

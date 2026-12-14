@@ -1,0 +1,42 @@
+    0.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-ax-xl
+   16.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   22.2s slow: 5.3 s found the feed's top night (Dumplings, then dancing)
+   22.3s probe feed: 89 elements, snapshot 0.1 s
+   22.4s screenshot 01-feed
+   33.0s revealed "Like night" Button after 2 swipes
+   33.0s slow: 6.1 s scrolling to "Like night" Button
+   35.2s tap Like on the top night
+   56.1s scrolled the feed
+   57.8s probe feed-scrolled: 106 elements, snapshot 1.6 s
+   57.9s screenshot 02-feed-scrolled
+   60.9s tap tab profile
+   62.9s FINDING: after scrolling the feed, Profile opens scrolled down (Edit profile not on screen)
+   64.3s probe profile: 161 elements, snapshot 0.2 s
+   64.4s screenshot 03-profile
+   96.0s slow: 30.2 s scrolling to "60, Nights logged" Button
+  105.6s tap Nights logged
+  126.7s slow: 21.1 s found the #1 night in the list
+  145.6s probe nights-list: 924 elements, snapshot 18.8 s
+  145.8s screenshot 04-nights-list
+  162.6s probe nights-list size: 924 elements, snapshot 16.9 s
+  162.7s FINDING: Nights with 60 nights: 924 accessibility elements, 16.9 s to read them
+  179.9s slow: 17.3 s found Button (First Match)
+  224.8s revealed "pencil" Button after 1 swipes
+  224.8s slow: 36.0 s scrolling to "pencil" Button
+  253.4s tap Edit night on the #1 night
+  282.9s slow: 29.4 s found field "e.g. Tacos and a long walk"
+  385.7s slow: 90.5 s found "e.g. Tacos and a long walk" TextField
+  421.0s tap field e.g. Tacos and a long walk
+  491.5s type "Best night, edited"
+  561.0s slow: 22.0 s found Button (First Match)
+  587.5s tap Re-rank night
+  599.9s probe rerank: 31 elements, snapshot 7.7 s
+  600.0s screenshot 05-rerank
+  621.2s tap gut take rank.bucket.loved
+  638.8s tap compare rank.compare.new
+  657.5s tap compare rank.compare.new
+  680.5s tap compare rank.compare.new
+  703.4s tap compare rank.compare.new
+  726.9s tap compare rank.compare.new
+  737.3s ranking done after 6 answers
+  764.8s slow: 27.4 s found Button (First Match)

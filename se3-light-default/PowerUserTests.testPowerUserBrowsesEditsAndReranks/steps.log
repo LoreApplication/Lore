@@ -1,0 +1,137 @@
+    0.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-default
+   16.9s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   40.9s slow: 23.8 s found the feed's top night (Dumplings, then dancing)
+   41.5s probe feed: 123 elements, snapshot 0.6 s
+   41.7s screenshot 01-feed
+   48.0s slow: 6.3 s found Button (First Match)
+   55.1s revealed "Like night" Button after 1 swipes
+   55.1s slow: 5.7 s scrolling to "Like night" Button
+   59.4s tap Like on the top night
+   81.6s scrolled the feed
+   82.0s probe feed-scrolled: 176 elements, snapshot 0.4 s
+   82.1s screenshot 02-feed-scrolled
+   86.7s tap tab profile
+   90.6s FINDING: after scrolling the feed, Profile opens scrolled down (Edit profile not on screen)
+   94.1s probe profile: 161 elements, snapshot 0.3 s
+   94.2s screenshot 03-profile
+  106.1s slow: 10.1 s scrolling to "60, Nights logged" Button
+  116.1s tap Nights logged
+  164.4s slow: 48.2 s found the #1 night in the list
+  187.2s probe nights-list: 924 elements, snapshot 22.9 s
+  187.5s screenshot 04-nights-list
+  209.2s probe nights-list size: 924 elements, snapshot 21.7 s
+  209.2s FINDING: Nights with 60 nights: 924 accessibility elements, 21.7 s to read them
+  233.2s slow: 24.0 s found Button (First Match)
+  298.7s tap Edit night on the #1 night
+  329.2s slow: 30.5 s found field "e.g. Tacos and a long walk"
+  447.7s screenshot failure
+  472.4s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Edit night "" @0,46
+  1 id= "Cancel" @20,50
+  9 id= "Cancel" @20,50
+  48 id= "Edit night" @149,57
+  48 id= "What was the night?" @18,118
+  49 id= "e.g. Tacos and a long walk" @30,150
+  48 id= "Who with? (optional)" @18,202
+  49 id= "A name or nickname" @30,235
+  48 id= "When?" @18,287
+  51 id= "When" @18,307
+  9 id= "Date Picker" @18,307
+  48 id= "Ranking" @18,360
+  48 id= "#1 of 60 nights" @30,392
+  48 id= "Loved it · 10.0" @30,418
+  9 id= "Re-rank night" @216,397
+  43 id=arrow.up.arrow.down "Sort" @230,407
+  48 id= "Re-rank night" @251,405
+  48 id= "Night photos" @18,463
+  9 id= "Photo 1 of 2" @18,485
+  9 id= "Photo 2 of 2" @96,485
+  48 id= "Stops" @18,575
+  48 id= "Set each stop's time with − / +, or drag the time to scrub. Star the highlight. Re-rank a stop within its category." @18,598
+  43 id=fork.knife "Food" @29,658
+  48 id= "Dumpling House" @70,648
+  48 id= "· Restaurant" @207,651
+  9 id=star "Highlight Dumpling House" @310,651
+  9 id=xmark "Remove Dumpling House" @332,653
+  48 id= "Chinatown, NY" @70,675
+  48 id= "#2 in Dinner · Loved it" @70,699
+  9 id= "Re-rank" @256,695
+  43 id=arrow.up.arrow.down "Sort" @268,701
+  48 id= "Re-rank" @288,699
+  9 id=minus "15 minutes earlier" @70,729
+  48 id= "7:00 PM" @108,731
+  9 id=plus "15 minutes later" @307,729
+  48 id= "Photos" @70,764
+  48 id= "0/6" @326,764
+  9 id=photos.add "Add" @70,786
+  43 id=plus "Add" @91,798
+  48 id= "Add" @86,817
+  43 id=fork.knife "Food" @29,886
+  48 id= "Slice Shop" @70,876
+  48 id= "· Restaurant" @160,879
+  9 id=star.fill "Remove highlight from Slice Shop" @310,879
+  9 id=xmark "Remove Slice Shop" @332,881
+  48 id= "Greenpoint, NY" @70,903
+  48 id= "#5 in Dinner · Loved it" @70,927
+  9 id= "Re-rank" @256,923
+  43 id=arrow.up.arrow.down "Sort" @268,929
+  48 id= "Re-rank" @288,927
+  9 id=minus "15 minutes earlier" @70,957
+  48 id= "8:30 PM" @108,959
+  9 id=plus "15 minutes later" @307,957
+  48 id= "Photos" @70,992
+  48 id= "0/6" @326,992
+  9 id=photos.add "Add" @70,1014
+  43 id=plus "Add" @91,1026
+  48 id= "Add" @86,1045
+  48 id= "Add a stop" @18,1100
+  9 id= "Dinner" @18,1123
+  43 id=fork.knife "Food" @30,1131
+  48 id= "Dinner" @45,1130
+  9 id= "Drinks" @101,1123
+  43 id=wineglass "wineglass" @114,1131
+  48 id= "Drinks" @129,1131
+  9 id= "Club" @184,1123
+  43 id=music.note "Song" @197,1131
+  48 id= "Club" @211,1130
+  9 id= "Activity" @255,1123
+  43 id=ticket "Trailers" @268,1132
+  48 id= "Activity" @289,1130
+  9 id= "Coffee" @18,1159
+  43 id=cup.and.saucer "cup.and.saucer" @30,1168
+  48 id= "Coffee" @52,1166
+  9 id= "Other" @109,1159
+  43 id=ellipsis.circle "More" @121,1167
+  48 id= "Other" @139,1166
+  9 id=plus "Add stop" @311,1196
+  9 id= "Save changes" @18,1264
+  472.4s FAILED
+  472.5s hangs: 2026-12-14T03:44:45.264Z main thread blocked 10.6 s
+2026-12-14T03:44:57.330Z main thread blocked 6.6 s
+2026-12-14T03:46:21.456Z main thread blocked 20.0 s
+2026-12-14T03:46:42.561Z main thread blocked 11.4 s
+2026-12-14T03:46:55.162Z main thread blocked 12.5 s
+2026-12-14T03:47:08.849Z main thread blocked 11.0 s
+2026-12-14T03:47:21.006Z main thread blocked 9.6 s
+2026-12-14T03:47:31.714Z main thread blocked 10.3 s
+2026-12-14T03:47:43.268Z main thread blocked 9.2 s
+2026-12-14T03:47:54.827Z main thread blocked 10.7 s
+2026-12-14T03:48:06.552Z main thread blocked 10.0 s
+2026-12-14T03:48:17.715Z main thread blocked 11.0 s
+2026-12-14T03:48:29.787Z main thread blocked 10.5 s
+2026-12-14T03:48:41.318Z main thread blocked 11.1 s
+2026-12-14T03:48:53.627Z main thread blocked 11.6 s
+2026-12-14T03:49:06.331Z main thread blocked 11.3 s
+2026-12-14T03:49:24.183Z main thread blocked 28.5 s
+2026-12-14T03:49:53.669Z main thread blocked 19.0 s
+2026-12-14T03:50:14.933Z main thread blocked 16.9 s
+2026-12-14T03:50:32.985Z main thread blocked 12.6 s
+2026-12-14T03:50:46.641Z main thread blocked 11.3 s
+2026-12-14T03:50:59.104Z main thread blocked 10.3 s
+2026-12-14T03:51:10.460Z main thread blocked 9.9 s
+2026-12-14T03:51:21.521Z main thread blocked 15.2 s
+2026-12-14T03:51:37.875Z main thread blocked 12.8 s
+2026-12-14T03:51:51.802Z main thread blocked 11.7 s
+2026-12-14T03:52:04.649Z main thread blocked 11.0 s
+

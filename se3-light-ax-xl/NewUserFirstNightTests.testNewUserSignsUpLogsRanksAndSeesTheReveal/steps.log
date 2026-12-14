@@ -1,0 +1,62 @@
+    1.5s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-ax-xl
+   24.0s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   30.1s tap Sign up instead
+   52.6s tap field you@email.com
+   83.2s type "casey@fake.lore"
+  107.2s slow: 16.1 s found "From a friend" TextField
+  149.0s slow: 38.5 s scrolling to "From a friend" TextField
+  153.0s tap field From a friend
+  159.9s type "LOREFAKE"
+  178.5s slow: 18.6 s found field "yourname"
+  233.2s slow: 38.0 s scrolling to "yourname" TextView
+  235.1s tap field yourname
+  237.3s type "casey"
+  258.3s slow: 17.2 s scrolling to "Password" SecureTextField
+  260.1s tap field Password
+  261.9s type "lorefake1"
+  262.0s probe sign-up-filled: 110 elements, snapshot 0.1 s
+  262.3s screenshot 01-sign-up-filled
+  265.6s revealed "Sign up" Button after 1 swipes
+  266.6s tap Sign up
+  292.1s slow: 25.4 s found the first-run intro
+  292.2s probe onboarding: 34 elements, snapshot 0.2 s
+  292.4s screenshot 02-onboarding
+  312.3s revealed "Log last night →" Button after 2 swipes
+  312.3s slow: 18.5 s scrolling to "Log last night →" Button
+  316.1s tap Log last night →
+  328.5s tap field e.g. Tacos and a long walk
+  331.6s type "First night out"
+  350.3s tap field 
+  352.6s type "Taco Spot"
+  356.5s tap add stop Taco Spot
+  365.1s slow: 7.1 s found field "log.stopSearch"
+  370.1s tap field 
+  376.6s type "Corner Bar"
+  383.5s tap add stop Corner Bar
+  385.1s probe first-night-filled: 134 elements, snapshot 0.2 s
+  389.2s screenshot 03-first-night-filled
+  429.6s slow: 37.6 s scrolling to "Rank this night →" Button
+  453.6s revealed "Rank this night →" Button after 2 swipes
+  453.6s slow: 21.6 s scrolling to "Rank this night →" Button
+  458.0s tap Rank this night
+  469.6s tap gut take rank.bucket.loved
+  480.3s tap gut take rank.bucket.loved
+  495.1s tap gut take rank.bucket.loved
+  497.1s ranking done after 3 answers
+  499.5s reveal: #1, Loved it, Your first ranked night
+  500.6s probe reveal: 33 elements, snapshot 0.1 s
+  500.8s screenshot 04-reveal
+  509.4s revealed "reveal.done" Button after 1 swipes
+  510.1s tap Done
+  517.6s tap Skip
+  520.2s probe nights-after-first-night: 53 elements, snapshot 0.2 s
+  526.2s screenshot 05-nights-after-first-night
+  526.8s hangs: 2026-12-14T03:37:00.358Z main thread blocked 6.3 s
+2026-12-14T03:37:58.925Z main thread blocked 8.1 s
+2026-12-14T03:39:01.985Z main thread blocked 6.7 s
+2026-12-14T03:39:11.079Z main thread blocked 7.2 s
+2026-12-14T03:39:19.559Z main thread blocked 6.5 s
+2026-12-14T03:41:00.477Z main thread blocked 9.3 s
+2026-12-14T03:43:00.831Z main thread blocked 5.2 s
+2026-12-14T03:44:27.714Z main thread blocked 7.5 s
+

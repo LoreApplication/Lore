@@ -1,0 +1,133 @@
+    2.1s start ChaosTests.testRandomWalk cell=chaos-101
+    2.2s chaos seed=101 minutes=10.0 scenario=power
+   21.3s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   22.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   28.8s 1: swipe up
+   34.2s 2: swipe down
+   36.4s 3: tap 9 "maya · with Leo, Dec 13 · 2h" id= @107,29
+   41.2s 4: back (swipe down)
+   43.3s 5: tap 43 "Message" id=message @339,843
+   45.8s 6: tap 9 "M" id= @49,290
+   51.8s 7: tap 9 "" id= @345,546
+   71.9s 8: back (swipe down)
+   75.8s STALL at step 9 (recovered): UI answered in 0.4 s, then 0.4 s; watchdog: 2026-12-14T04:15:19.665Z main thread blocked 5.1 s; after: tap "" id=
+   77.7s 9: tap 43 "Share" id=square.and.arrow.up @351,178
+  131.2s STALL at step 10 (recovered): UI answered in 49.2 s, then 1.2 s; watchdog: 2026-12-14T04:15:45.259Z main thread blocked 47.9 s; after: tap "Share" id=square.and.arrow.up
+  137.0s 10: close iOS share sheet (Close)
+  143.2s 11: back (swipe down)
+  144.7s 12: swipe left
+  148.9s 13: back (swipe down)
+  152.8s 14: tap 9 "" id= @344,290
+  156.3s 15: swipe up
+  158.6s 16: tap 43 "Message" id=message @339,304
+  165.6s 17: swipe up
+  170.5s 18: tap 9 "leo,  · 52m" id= @45,148
+  178.5s 19: tap 9 "" id= @349,107
+  187.1s 20: swipe up
+  195.1s 21: tap 43 "Sparkle" id=sparkles @41,703
+  203.3s 22: tap 43 "Sparkle" id=sparkles @41,61
+  212.6s 23: tap 43 "Bookmark" id=bookmark @345,352
+  235.9s 24: back (swipe down)
+  242.2s 25: tap 9 "Share night" id=square.and.arrow.up @301,323
+  248.0s 26: tap 9 "Done" id= @52,107
+  253.8s 27: tap 9 "" id= @345,447
+  259.9s 28: tap 43 "bookmark" id=bookmark @149,385
+  269.3s 29: back (swipe down)
+  275.8s 30: tap 9 "More options for @leo" id= @342,769
+  283.9s 31: tap 9 "Block @leo" id=hand.raised @234,755
+  287.2s 32: swipe down
+  291.8s 33: tap 9 "More options for @leo" id= @342,385
+  298.5s 34: tap 43 "block" id=hand.raised @149,440
+  304.1s 35: swipe up
+  310.9s 36: tap 9 "More options for @leo" id= @349,107
+  318.5s 37: tap 43 "block" id=hand.raised @175,155
+  324.6s 38: tap 9 "Block" id= @263,281
+  329.9s 39: swipe down
+  332.8s 40: swipe up
+  335.7s 41: swipe down (dismiss)
+  344.0s screenshot failure
+  344.4s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @18,77
+  48 id= "What your friends are up to" @18,118
+  9 id= "Invite friends to Lore" @16,-385
+  43 id=envelope.fill "Get Mail" @34,-367
+  48 id= "Invite friends to Lore" @64,-370
+  43 id=square.and.arrow.up "Share" @344,-370
+  9 id= "Find Friends" @262,-323
+  43 id=person.badge.plus "person.badge.plus" @275,-315
+  48 id= "Find Friends" @292,-315
+  9 id= "M" @32,-265
+  9 id= "maya · with Leo, Dec 13 · 2h" @75,-265
+  48 id= "maya · with Leo" @75,-265
+  48 id= "Dec 13 · 2h" @75,-222
+  1 id= "Tagged: jules" @76,-205
+  43 id=person.2.fill "person.2.fill" @76,-200
+  9 id= "jules" @96,-205
+  48 id= "J" @102,-202
+  48 id= "jules" @115,-203
+  9 id= "Save to Want to try" @213,-265
+  43 id=bookmark "Bookmark" @225,-258
+  48 id= "Save" @240,-258
+  9 id=square.and.arrow.up "Share night" @288,-265
+  9 id= "More options for @maya" @327,-265
+  43 id=ellipsis "More" @327,-265
+  48 id= "Dumplings, then dancing" @32,-164
+  48 id= "Score 9.2, Loved it" @311,-178
+  43 id=sparkles "Sparkle" @33,-125
+  48 id= "a standout night" @51,-125
+  1 id= "7 PM, Dumpling House, then Corner Bar, then Disco Basement. Disco Basement was the highlight." @30,-106
+  48 id= "7 PM" @49,-99
+  48 id= "Dumpling House" @82,-99
+  48 id= "→" @185,-99
+  48 id= "Corner Bar" @203,-99
+  48 id= "→" @32,-84
+  48 id= "Disco Basement" @50,-84
+  48 id= "·" @30,-106
+  48 id= "Disco Basement was the highlight" @32,-70
+  9 id= "Save a stop to Want to try" @333,-88
+  43 id=bookmark "Bookmark" @333,-88
+  9 id= "You were there. Rank it too →" @32,-44
+  43 id=fork.knife "Food" @33,12
+  48 id= "Dumpling House" @33,12
+  9 id= "Photo 1 of 1" @32,33
+  9 id= "Photo 1 of 1" @32,140
+  9 id= "Like night" @32,292
+  43 id=heart "Love" @42,299
+  48 id= "4" @59,297
+  9 id= "Comments" @315,293
+  43 id=message "Message" @332,298
+  48 id= "2" @353,297
+  9 id= "M" @32,360
+  9 id= "maya, Dec 12 · 18h" @75,360
+  48 id= "maya" @75,360
+  48 id= "Dec 12 · 18h" @75,382
+  9 id= "Save to Want to try" @213,360
+  43 id=bookmark "Bookmark" @225,368
+  48 id= "Save" @240,367
+  9 id=square.and.arrow.up "Share night" @288,360
+  9 id= "More options for @maya" @327,360
+  43 id=ellipsis "More" @327,360
+  48 id= "Pasta and a play" @32,420
+  48 id= "Score 7.1, Loved it" @311,406
+  43 id=sparkles "Sparkle" @33,459
+  48 id= "a great night" @51,458
+  1 id= "7 PM, Wine Bar, then Comedy Cave, then Slice Shop. Wine Bar was the highlight." @32,484
+  48 id= "7 PM" @49,485
+  48 id= "Wine Bar" @82,485
+  48 id= "→" @141,485
+  48 id= "Comedy Cave" @160,485
+  48 id= "→" @32,499
+  48 id= "Slice Shop" @50,499
+  48 id= "·" @115,499
+  48 id= "Wine Bar was the highlight" @123,499
+  9 id= "Save a stop to Want to try" @333,488
+  43 id=bookmark "Bookmark" @333,488
+  9 id= "Like night" @32,536
+  43 id=heart "Love" @42,542
+  48 id= "1" @59,541
+  9 id= "Comments" @314,537
+  344.4s FAILED
+  344.4s hangs: 2026-12-14T04:15:19.665Z main thread blocked 5.1 s
+2026-12-14T04:15:45.259Z main thread blocked 47.9 s
+

@@ -1,0 +1,126 @@
+    0.4s start ChaosTests.testRandomWalk cell=chaos-202
+    0.4s chaos seed=202 minutes=10.0 scenario=private
+    6.3s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+    7.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+    8.8s 1: tap 43 "Sparkle" id=sparkles @39,424
+   12.1s 2: swipe up
+   14.0s 3: tap 9 "Share night" id=square.and.arrow.up @303,849
+   20.8s 4: back (swipe down)
+   23.3s 5: tap 9 "leo" id= @168,286
+   25.5s 6: tap 9 "L" id= @51,375
+   27.7s 7: swipe down (dismiss)
+   30.3s 8: tap 43 "More" id=ellipsis @344,234
+   33.0s 9: tap 43 "flag" id=flag @151,248
+   35.3s 10: tap 9 "Cancel" id= @58,97
+   37.2s 11: tap 43 "person" id=person @307,763
+   40.6s 12: swipe up
+   42.0s 13: tap 9 "Feed" id=tab.feed @85,772
+   44.0s 14: tap 43 "Bookmark" id=bookmark @347,465
+   46.7s 15: swipe down
+   49.2s 16: tap 75 "" id= @236,445
+   52.4s 17: swipe up
+   54.2s 18: tap 43 "" id= @233,682
+   55.8s 19: tap 9 "Close" id=xmark @359,85
+   57.3s 20: tap 43 "Message" id=message @339,25
+   58.5s 21: tap 43 "Sparkle" id=sparkles @39,421
+   61.6s 22: swipe up
+   63.4s 23: tap 43 "" id= @97,335
+   64.7s 24: tap 43 "" id= @196,438
+   65.8s 25: tap 75 "" id= @196,438
+   66.8s 26: swipe up
+   68.0s 27: tap 75 "" id= @196,438
+   69.1s 28: tap 43 "" id= @196,438
+   70.4s 29: back (Close)
+   71.8s 30: tap 9 "maya, Dec 12 · 18h" id= @110,137
+   75.0s 31: swipe up
+   78.2s 32: swipe down
+   79.7s 33: tap 43 "More" id=ellipsis @344,110
+   81.4s 34: tap 9 "Photo 1 of 2" id= @97,309
+   83.0s 35: tap 9 "Close" id=xmark @359,85
+   86.3s 36: swipe up
+   89.5s 37: swipe up
+   91.8s 38: tap 9 "leo, Dec 3 · 9d" id= @104,615
+   93.7s 39: swipe down
+   99.0s screenshot failure
+   99.2s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @18,77
+  48 id= "What your friends are up to" @18,118
+  9 id= "Invite friends to Lore" @16,-1985
+  43 id=envelope.fill "Get Mail" @34,-1967
+  48 id= "Invite friends to Lore" @64,-1970
+  43 id=square.and.arrow.up "Share" @344,-1970
+  9 id= "Find Friends" @262,-1923
+  43 id=person.badge.plus "person.badge.plus" @275,-1915
+  48 id= "Find Friends" @292,-1915
+  9 id= "M" @32,-477
+  9 id= "maya, Dec 6 · 6d" @75,-477
+  48 id= "maya" @75,-477
+  48 id= "Dec 6 · 6d" @75,-456
+  9 id= "Save to Want to try" @213,-477
+  43 id=bookmark "Bookmark" @225,-470
+  48 id= "Save" @240,-471
+  9 id=square.and.arrow.up "Share night" @288,-477
+  9 id= "More options for @maya" @327,-477
+  43 id=ellipsis "More" @327,-477
+  48 id= "Ramen run" @32,-431
+  48 id= "It was fine" @282,-432
+  43 id=sparkles "Sparkle" @33,-393
+  48 id= "a solid night" @51,-393
+  1 id= "7 PM, Comedy Cave, then Bagel Place, then Night Market. Comedy Cave was the highlight." @30,-374
+  48 id= "7 PM" @49,-367
+  48 id= "Comedy Cave" @82,-367
+  48 id= "→" @169,-367
+  48 id= "Bagel Place" @188,-367
+  48 id= "→" @32,-352
+  48 id= "Night Market" @50,-352
+  48 id= "·" @30,-374
+  48 id= "Comedy Cave was the highlight" @32,-338
+  9 id= "Save a stop to Want to try" @333,-356
+  43 id=bookmark "Bookmark" @333,-356
+  9 id= "Like night" @32,-301
+  43 id=heart "Love" @42,-295
+  48 id= "0" @59,-296
+  9 id= "Comments" @314,-300
+  43 id=message "Message" @331,-295
+  48 id= "0" @352,-296
+  9 id= "K" @32,-233
+  9 id= "kai, Dec 5 · 7d" @75,-233
+  48 id= "kai" @75,-233
+  48 id= "Dec 5 · 7d" @75,-212
+  9 id= "Save to Want to try" @213,-233
+  43 id=bookmark "Bookmark" @225,-226
+  48 id= "Save" @240,-226
+  9 id=square.and.arrow.up "Share night" @288,-233
+  9 id= "More options for @kai" @327,-233
+  43 id=ellipsis "More" @327,-233
+  48 id= "Date night" @32,-186
+  48 id= "It was fine" @282,-187
+  43 id=sparkles "Sparkle" @33,-148
+  48 id= "a solid night" @51,-149
+  1 id= "7 PM, Comedy Cave, then Noodle Bar. Comedy Cave was the highlight." @30,-130
+  48 id= "7 PM" @49,-122
+  48 id= "Comedy Cave" @82,-122
+  48 id= "→" @169,-122
+  48 id= "Noodle Bar" @188,-122
+  48 id= "·" @30,-130
+  48 id= "Comedy Cave was the highlight" @32,-108
+  9 id= "Save a stop to Want to try" @333,-119
+  43 id=bookmark "Bookmark" @333,-119
+  9 id= "Like night" @32,-71
+  43 id=heart "Love" @42,-65
+  48 id= "3" @59,-66
+  9 id= "Comments" @314,-70
+  43 id=message "Message" @331,-65
+  48 id= "0" @352,-66
+  9 id= "L" @32,-3
+  9 id= "leo, Dec 5 · 7d" @75,-3
+  48 id= "leo" @75,-3
+  48 id= "Dec 5 · 7d" @75,17
+  9 id= "Save to Want to try" @213,-3
+  43 id=bookmark "Bookmark" @225,4
+  48 id= "Save" @240,3
+  9 id=square.and.arrow.up "Share night" @288,-3
+  9 id= "More options for @leo" @327,-3
+  43 id=ellipsis "More" @327,-3
+   99.2s FAILED

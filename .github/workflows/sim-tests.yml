@@ -218,7 +218,8 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 1
+      # One at a time beside the persona cells; all three when only chaos runs.
+      max-parallel: ${{ github.event.inputs.suite == 'chaos' && 3 || 1 }}
       matrix:
         seed: [ 101, 202, 303 ]
     env:

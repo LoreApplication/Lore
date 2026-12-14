@@ -49,7 +49,9 @@ class SimTestCase: XCTestCase {
         }
     }
 
-    var isLargeText: Bool { Self.textSize.hasPrefix("ax") }
+    /// The text size of the current launch (a journey can launch larger than the cell).
+    private(set) var launchedTextSize = SimTestCase.textSize
+    var isLargeText: Bool { launchedTextSize.hasPrefix("ax") }
 
     // MARK: Lifecycle
 
@@ -91,6 +93,7 @@ class SimTestCase: XCTestCase {
     /// Starts the app on the fake server with a scenario's data.
     func launch(_ scenario: String, textSize: String? = nil, extraArguments: [String] = []) {
         app = XCUIApplication()
+        launchedTextSize = textSize ?? Self.textSize
         var args = ["-LoreFakeServer", scenario, "-settings.appearance", Self.appearance]
         if let category = Self.contentSizeCategory(textSize ?? Self.textSize) {
             args += ["-UIPreferredContentSizeCategoryName", category]
@@ -329,9 +332,14 @@ class SimTestCase: XCTestCase {
         if element.isHittable { return }
         let started = Date()
         defer { noteSlow(started, "scrolling to \(element.description)") }
-        for _ in 0..<4 {
-            app.swipeUp(velocity: .slow)
-            if element.isHittable { return }
+        // At accessibility sizes one feed card can be four screens tall.
+        let swipes = isLargeText ? 14 : 5
+        for i in 0..<swipes {
+            app.swipeUp(velocity: isLargeText ? .default : .slow)
+            if element.isHittable {
+                log("revealed \(element.description) after \(i + 1) swipes")
+                return
+            }
         }
         if app.keyboards.firstMatch.exists { dismissKeyboard() }
     }

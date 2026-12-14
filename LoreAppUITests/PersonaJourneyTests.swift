@@ -30,8 +30,8 @@ extension SimTestCase {
         wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
         tap(tiles.element(boundBy: index), "photos for stop \(index + 1)")
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
-        let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
-                                                     "Photo", "Image"))
+        let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
+                                                     "PXGGridLayout-Info", "Photo,"))
         if !photos.firstMatch.waitForExistence(timeout: 20) {
             handleSystemAlerts(force: true)
             describeScreen("photo picker")
@@ -44,13 +44,17 @@ extension SimTestCase {
             log("picked photo \(i + 1)")
         }
         shot("photo-picker")
-        for label in ["Add", "Done"] {
-            let confirm = app.navigationBars.buttons[label]
-            if confirm.exists && confirm.isHittable {
-                confirm.tap()
-                log("tap picker \(label)")
-                break
-            }
+        // The picker's Done / Add sits in its top bar (not a navigation bar on iOS 26). Not our
+        // own photo tile, which is also called Add.
+        let confirm = app.buttons.matching(NSPredicate(
+            format: "(label == 'Done' OR label == 'Add') AND identifier != 'photos.add'")).allElementsBoundByIndex
+            .first { $0.isHittable && $0.frame.minY < 200 }
+        if let confirm {
+            let label = confirm.label
+            confirm.tap()
+            log("tap picker \(label)")
+        } else {
+            describeScreen("picker without Done/Add")
         }
         // Back on the form once the picker has gone and the photos loaded.
         let removeButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove photo")).firstMatch
@@ -164,6 +168,14 @@ final class PowerUserTests: SimTestCase {
         tap(nightsTile, "Nights logged")
         wait(text(containing: Seed.topNight), "the #1 night in the list")
         shot("nights-list")
+        // Profile → Nights builds every card at once (a VStack, not lazy): with 60 nights its
+        // accessibility tree is ~900 elements. Recorded so the cost shows in every run.
+        let started = Date()
+        let size = probe("nights-list size")
+        let took = Date().timeIntervalSince(started)
+        if took > 5 {
+            log(String(format: "FINDING: Nights with 60 nights: %d accessibility elements, %.1f s to read them", size, took))
+        }
 
         tap(button("Edit night"), "Edit night on the #1 night")
         let title = field("e.g. Tacos and a long walk")

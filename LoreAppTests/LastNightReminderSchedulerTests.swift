@@ -46,8 +46,26 @@ final class LastNightReminderSchedulerTests: XCTestCase {
     func testNoReminderOutsideTheNight() {
         XCTAssertNil(LastNightReminderScheduler.makeRequest(
             now: local(2026, 12, 4, 15), calendar: calendar, loggedNightDates: []))
+        // The night runs until 7 AM now (5 AM used to be outside it).
         XCTAssertNil(LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 5, 7), calendar: calendar, loggedNightDates: []))
+    }
+
+    /// Out past 4 AM: still last night, but the reminder waits until 13:00.
+    func testLateNightRemindsAtOnePMAboutTheEveningBefore() throws {
+        let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
             now: local(2026, 12, 5, 5), calendar: calendar, loggedNightDates: []))
+        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents.day, 5)
+        XCTAssertEqual(trigger.dateComponents.hour, 13)
+        XCTAssertEqual(trigger.dateComponents.minute, 0)
+        XCTAssertEqual(request.content.userInfo["night_date"] as? String, "2026-12-04")
+        // A night logged at 6 AM with that day's date is that same evening's: no reminder.
+        let logged = LastNightReminderScheduler.loggedNightDates(
+            [night("2026-12-05", loggedAt: local(2026, 12, 5, 6))], calendar: calendar)
+        XCTAssertEqual(logged, ["2026-12-04"])
+        XCTAssertNil(LastNightReminderScheduler.makeRequest(
+            now: local(2026, 12, 5, 6), calendar: calendar, loggedNightDates: logged))
     }
 
     func testNoReminderWhenThatNightIsAlreadyLogged() {

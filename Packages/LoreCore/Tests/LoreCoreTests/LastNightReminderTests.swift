@@ -35,8 +35,9 @@ final class LastNightReminderTests: XCTestCase {
         XCTAssertNil(lastNightReminderDate(now: local(2026, 12, 4, 15), calendar: calendar))
     }
 
-    func testFiveAMHasNoReminder() {
-        XCTAssertNil(lastNightReminderDate(now: local(2026, 12, 5, 5), calendar: calendar))
+    /// The night runs until 7 AM (`nightAfterMidnightEndHour`); 5 AM used to be out.
+    func testSevenAMHasNoReminder() {
+        XCTAssertNil(lastNightReminderDate(now: local(2026, 12, 5, 7), calendar: calendar))
     }
 
     func testWindowEdges() {
@@ -44,12 +45,17 @@ final class LastNightReminderTests: XCTestCase {
         XCTAssertEqual(lastNightReminderDate(now: local(2026, 12, 4, 18), calendar: calendar),
                        local(2026, 12, 5, 11))
         XCTAssertNil(lastNightReminderDate(now: local(2026, 12, 4, 17, 59), calendar: calendar))
-        // Midnight and 3:59 AM are in; 4:00 AM is out.
+        // Midnight and 3:59 AM remind at 11:00; 4:00 to 6:59 AM (a late one) at 13:00;
+        // 7:00 AM is out. (4:00 AM used to be out: the night ended at 4.)
         XCTAssertEqual(lastNightReminderDate(now: local(2026, 12, 5, 0), calendar: calendar),
                        local(2026, 12, 5, 11))
         XCTAssertEqual(lastNightReminderDate(now: local(2026, 12, 5, 3, 59), calendar: calendar),
                        local(2026, 12, 5, 11))
-        XCTAssertNil(lastNightReminderDate(now: local(2026, 12, 5, 4), calendar: calendar))
+        XCTAssertEqual(lastNightReminderDate(now: local(2026, 12, 5, 4), calendar: calendar),
+                       local(2026, 12, 5, 13))
+        XCTAssertEqual(lastNightReminderDate(now: local(2026, 12, 5, 6, 59), calendar: calendar),
+                       local(2026, 12, 5, 13))
+        XCTAssertNil(lastNightReminderDate(now: local(2026, 12, 5, 7), calendar: calendar))
     }
 
     func testNewYearsEveRollsIntoTheNextYear() {
@@ -118,8 +124,9 @@ final class LastNightReminderTests: XCTestCase {
                        "2026-12-31")
     }
 
-    func testFiveAMAndLaterKeepTheDate() {
-        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 5), calendar: calendar),
+    /// The night ends at 7 AM now (it was 5 AM): logged at 7:00 or later keeps the date.
+    func testSevenAMAndLaterKeepTheDate() {
+        XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 7), calendar: calendar),
                        "2026-12-05")
         XCTAssertEqual(nightOfDate("2026-12-05", loggedAt: local(2026, 12, 5, 21), calendar: calendar),
                        "2026-12-05")

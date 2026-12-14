@@ -36,10 +36,8 @@ struct LoginView: View {
             Theme.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Lore")
-                        .font(Theme.display)
-                        .foregroundColor(Theme.text)
-                        .padding(.top, 60).padding(.bottom, Theme.spaceXS)
+                    LoreWordmark(isHeader: true)
+                        .padding(.top, 67).padding(.bottom, Theme.spaceXS + 7)
                     Text(mode == .signIn ? "Welcome back." : "Create your account.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, 28)
@@ -56,7 +54,7 @@ struct LoginView: View {
                             AppTextField(placeholder: "From a friend", text: $inviteCode)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
-                            Text("Lore is invite-only. Ask a friend for their code.")
+                            Text(AccountForm.inviteCaption(code: inviteCode, fromLink: auth.pendingInviteCode))
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }.padding(.bottom, 14)
@@ -81,15 +79,22 @@ struct LoginView: View {
                             // The field has no title of its own, so VoiceOver read it with no name.
                             .accessibilityLabel("Password")
                             .modifier(AppFieldBox())
+                        if mode == .signUp {
+                            Text(AccountForm.passwordHint)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }.padding(.bottom, Theme.spaceSM)
 
                     if mode == .signIn {
-                        Button("Forgot password?") { showReset = true }
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.accent)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.bottom, Theme.spaceSM)
+                        Button { showReset = true } label: {
+                            Text("Forgot password?")
+                                .font(Theme.caption).fontWeight(.semibold)
+                                .foregroundColor(Theme.accent)
+                                .multilineTextAlignment(.trailing)
+                                .minTapTarget(alignment: .trailing)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
 
                     if let error = error {
@@ -129,9 +134,10 @@ struct LoginView: View {
                             .foregroundColor(Theme.accent)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
+                            .minTapTarget()
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, Theme.spaceSM)
                 }
                 .padding(.horizontal, Theme.spaceXL)
             }
@@ -160,7 +166,10 @@ struct LoginView: View {
     }
 
     private func submit() {
-        error = nil
+        error = mode == .signIn
+            ? AccountForm.logInProblem(email: email, password: password)
+            : AccountForm.signUpProblem(email: email, inviteCode: inviteCode, username: username, password: password)
+        guard error == nil else { return }
         loading = true
         Task {
             if mode == .signIn {
@@ -168,14 +177,51 @@ struct LoginView: View {
             } else {
                 let u = username.trimmingCharacters(in: .whitespaces)
                 let code = inviteCode.trimmingCharacters(in: .whitespaces)
-                guard !code.isEmpty else { error = "An invite code is required to join."; loading = false; return }
-                guard !u.isEmpty else { error = "Username is required."; loading = false; return }
                 error = await auth.signUp(email: email, password: password, username: u,
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
             }
             loading = false
         }
     }
+}
+
+/// What to fix on the log in or sign up form before asking the server. Without this an empty
+/// form went to Supabase, whose answer ("Anonymous sign-ins are disabled") means nothing to
+/// someone who forgot a field. Each check returns one sentence for the first thing to fix, from
+/// the top of the form down, or nil when the form can be sent.
+enum AccountForm {
+    /// Supabase Auth's own minimum.
+    static let passwordMinimum = 6
+    static let passwordHint = "At least \(passwordMinimum) characters."
+
+    static func logInProblem(email: String, password: String) -> String? {
+        if let problem = emailProblem(email) { return problem }
+        return password.isEmpty ? "Enter your password." : nil
+    }
+
+    static func signUpProblem(email: String, inviteCode: String, username: String, password: String) -> String? {
+        if let problem = emailProblem(email) { return problem }
+        if blank(inviteCode) { return "Enter your invite code. A friend on Lore can send you theirs." }
+        if blank(username) { return "Choose a username." }
+        if password.isEmpty { return "Choose a password." }
+        if password.count < passwordMinimum { return "Use at least \(passwordMinimum) characters for your password." }
+        return nil
+    }
+
+    /// The line under the invite code: where to get one, or that the link filled it in.
+    static func inviteCaption(code: String, fromLink: String) -> String {
+        let typed = code.trimmingCharacters(in: .whitespaces)
+        return !typed.isEmpty && typed == fromLink.trimmingCharacters(in: .whitespaces)
+            ? "Filled in from your invite link."
+            : "Lore is invite-only. Ask a friend for their code."
+    }
+
+    private static func emailProblem(_ email: String) -> String? {
+        if blank(email) { return "Enter your email." }
+        return email.contains("@") ? nil : "That email address doesn't look right. Check it and try again."
+    }
+
+    private static func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
 /// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app at

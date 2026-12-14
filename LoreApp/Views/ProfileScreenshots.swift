@@ -243,7 +243,7 @@ enum ProfileShots {
                 BadgeProgress(kind: .onARoll, value: 5, tier: .silver, nextThreshold: 10),
             ],
             followingCount: 6, photosByNight: photos, social: social,
-            nightCount: 24, spotCount: 61, currentStreak: 5)
+            nightCount: 24, spotCount: 61)
     }
 
     static let danaFixture = ProfileFixture(displayName: "Dana Kim", username: "danakim",
@@ -388,7 +388,7 @@ struct TryShotScreen: View {
         case "night-menu-own": OwnNightMenuShot()
         case "try-route-card": RouteCardShot()
         case "settings-privacy":
-            SettingsView(auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
+            SettingsView(model: AppModel(), auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
                          isPresented: .constant(true), everyone: TryShots.people)
         case "hidden-people":
             HiddenPeopleView(everyone: TryShots.people, isPresented: .constant(true),

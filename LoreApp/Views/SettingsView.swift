@@ -3,9 +3,11 @@ import UIKit
 import LoreCore
 
 /// Profile → gear. A plain grouped list in the order iOS Settings and the big apps use:
-/// Account, Display, Privacy, Notifications, Help and about, then Log out and, last,
+/// Account, Your nights, Display, Privacy, Notifications, Help and about, then Log out and, last,
 /// Delete account. Opened as a sheet, like Profile's other screens.
 struct SettingsView: View {
+    /// Your nights, for Add past nights.
+    @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
     @ObservedObject var profile: ProfileModel
     /// Profile's own model, so the Private account switch agrees in both places.
@@ -26,6 +28,7 @@ struct SettingsView: View {
     @State private var email: String?
     @State private var emailLoaded = false
     @State private var showEdit = false
+    @State private var showPastNights = false
     @State private var showBlocked = false
     @State private var showHiddenPeople = false
     @State private var showRequests = false
@@ -44,6 +47,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 accountSection
+                nightsSection
                 displaySection
                 privacySections
                 notificationsSection
@@ -70,6 +74,9 @@ struct SettingsView: View {
         .task { await push.refresh() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
+        }
+        .sheet(isPresented: $showPastNights) {
+            ImportNightsView(model: model, auth: auth, isPresented: $showPastNights)
         }
         .sheet(isPresented: $showBlocked) {
             BlockedUsersView(isPresented: $showBlocked)
@@ -124,6 +131,17 @@ struct SettingsView: View {
             }
         } header: {
             header("Account")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    private var nightsSection: some View {
+        Section {
+            navRow("Add past nights", icon: "clock.arrow.circlepath") { showPastNights = true }
+        } header: {
+            header("Your nights")
+        } footer: {
+            footer("Get suggestions from your calendar and photos. Nothing is added until you keep a night.")
         }
         .listRowBackground(Theme.surface)
     }

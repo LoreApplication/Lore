@@ -46,4 +46,26 @@ final class FirstHourLayoutTests: XCTestCase {
         XCTAssertGreaterThan(xl.height, standard.height * 2)
         XCTAssertLessThanOrEqual(xl.width, 358)
     }
+
+    /// Regression: Profile's category names broke in the middle of a word at large text.
+    func testCategoryNamesStayOnOneLine() {
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3] {
+            func height(_ label: String) -> CGFloat {
+                XLLayoutProbe.fittingSize(StatBarRow(label: label, count: 12, maxCount: 12, fill: Theme.accent) {
+                    Circle().frame(width: 9, height: 9)
+                }, width: 300, size: size).height
+            }
+            for cat in Category.allCases {
+                XCTAssertEqual(height(cat.label), height("A"), accuracy: 0.5, "\(cat.label) at \(size)")
+            }
+        }
+    }
+
+    /// Regression: the share and edit icons outgrew their 30pt circles and were cut off.
+    func testNightCardIconsStayInTheirCircle() {
+        for icon in ["square.and.arrow.up", "pencil"] {
+            let size = XLLayoutProbe.fittingSize(NightCardIcon(systemName: icon), width: 300, size: .accessibility3)
+            XCTAssertLessThanOrEqual(hypot(size.width, size.height), 30, icon)
+        }
+    }
 }

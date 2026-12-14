@@ -295,8 +295,7 @@ struct NightCard: View {
                     HStack(spacing: 6) {
                         if let onShare {
                             Button(action: onShare) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(Theme.caption).fontWeight(.semibold)
+                                NightCardIcon(systemName: "square.and.arrow.up")
                                     .foregroundColor(Theme.accent)
                                     .frame(width: 30, height: 30)
                                     .background(Theme.accentWash)
@@ -307,8 +306,7 @@ struct NightCard: View {
                         }
                         if let onEdit {
                             Button(action: onEdit) {
-                                Image(systemName: "pencil")
-                                    .font(Theme.caption).fontWeight(.semibold)
+                                NightCardIcon(systemName: "pencil")
                                     .foregroundColor(Theme.textSecondary)
                                     .frame(width: 30, height: 30)
                                     .background(Theme.background)
@@ -327,6 +325,15 @@ struct NightCard: View {
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16)
             .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
+    }
+}
+
+/// The share or edit icon on a night card. Its circle has a fixed size (30pt), so the icon stops
+/// growing with the text before it spills out (see `StepHeaderIcon`).
+struct NightCardIcon: View {
+    let systemName: String
+    var body: some View {
+        StepHeaderIcon(systemName: systemName).font(Theme.caption).fontWeight(.semibold)
     }
 }
 

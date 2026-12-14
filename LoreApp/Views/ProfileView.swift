@@ -691,26 +691,56 @@ struct StatBarRow<Lead: View>: View {
     let fill: Color
     var labelWidth: CGFloat = 64
     @ViewBuilder var lead: () -> Lead
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How much larger than standard the text is, so the name's column grows with it.
+    @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
+
     var body: some View {
-        HStack(spacing: 10) {
-            lead()
-            Text(label).font(Theme.caption).foregroundColor(Theme.text)
-                .frame(width: labelWidth, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.border)
-                    if count > 0 {
-                        Capsule().fill(fill)
-                            .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+        // At accessibility text sizes the bar goes under the name, which then keeps its word whole.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    HStack(spacing: 10) {
+                        lead()
+                        name
+                        Spacer(minLength: 0)
+                        total
                     }
+                    bar
+                }
+            } else {
+                HStack(spacing: 10) {
+                    lead()
+                    name.frame(width: labelWidth * textScale, alignment: .leading)
+                    bar
+                    total
                 }
             }
-            .frame(height: 8)
-            Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .frame(minWidth: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label), \(count)")
+    }
+
+    private var name: some View {
+        Text(label).font(Theme.caption).foregroundColor(Theme.text)
+    }
+
+    private var bar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.border)
+                if count > 0 {
+                    Capsule().fill(fill)
+                        .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+                }
+            }
+        }
+        .frame(height: 8)
+    }
+
+    private var total: some View {
+        Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .frame(minWidth: 24, alignment: .trailing)
     }
 }
 
@@ -734,6 +764,8 @@ struct ScoreBandBars: View {
 /// Stops per category, skipping the categories with none.
 struct CategoryBars: View {
     let counts: [Category: Int]
+    /// As wide as the icons at the current text size, so the names line up.
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 20
     var body: some View {
         let maxCount = max(1, counts.values.max() ?? 1)
         VStack(spacing: 10) {
@@ -742,7 +774,7 @@ struct CategoryBars: View {
                 if n > 0 {
                     StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
                         Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
-                            .frame(width: 20)
+                            .frame(width: iconColumn)
                     }
                 }
             }

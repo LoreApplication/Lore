@@ -115,6 +115,8 @@ struct LoreApp: App {
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
+/// - `who-contacts`: "Who was there?" after picking contacts: one already followed (a chip),
+///   one on Lore you don't follow (tagged, with Follow) and one not on Lore (with an invite).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -160,7 +162,28 @@ struct ScreenshotHarness: View {
         self.screen = screen
         self.auth = auth
         if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+        if screen == "who-contacts" {
+            let picked = applyingContactPicks(Self.demoContactPicks.map(\.outcome), person: "",
+                                              tagged: [Self.demoSam])
+            _person = State(initialValue: picked.person)
+            _tagged = State(initialValue: picked.tagged)
+        }
     }
+
+    /// `who-contacts`: made-up people. Sam is followed; Jordan is on Lore but not followed;
+    /// Maya isn't on Lore.
+    private static let demoSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "sam.k",
+                                          displayName: "Sam", avatarUrl: nil)
+    private static let demoContactPicks: [ContactPickResult] = [
+        ContactPickResult(contact: PickedContact(id: "demo-jordan", givenName: "Jordan",
+                                                 fullName: "Jordan Lee", phones: ["555-0101"]),
+                          outcome: .tag(SBFriend(id: "0de00000-0000-4000-8000-0000000000b2",
+                                                 username: "jordanlee", displayName: "Jordan",
+                                                 avatarUrl: nil), following: false)),
+        ContactPickResult(contact: PickedContact(id: "demo-maya", givenName: "Maya",
+                                                 fullName: "Maya Fields", phones: ["555-0102"]),
+                          outcome: .invite(name: "Maya")),
+    ]
 
     /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
     /// so it runs once, not on every redraw: writing a default can itself cause a redraw.
@@ -181,6 +204,10 @@ struct ScreenshotHarness: View {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
             case "who":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
+                    .padding(18)
+            case "who-contacts":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {},
+                                contactResults: Self.demoContactPicks)
                     .padding(18)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.

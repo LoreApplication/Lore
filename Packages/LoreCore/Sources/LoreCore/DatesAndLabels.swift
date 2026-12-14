@@ -81,11 +81,16 @@ public func todayLabel(now: Date = Date(), timeZone: TimeZone = .current) -> Str
     storedDayString(now, timeZone: timeZone)
 }
 
-/// Hours before this (5 AM) belong to the night before: the after-midnight rule.
-public let nightAfterMidnightEndHour = 5
+/// Hours before this (7 AM) belong to the night before: the after-midnight rule. The one end
+/// of a night for everything that asks "is this still last night?": stop and visit night dates
+/// (`visitNightDate`, `nightOfDate`, `currentNightDate`), timeline order (`nightTimelineKey`),
+/// the "Out last night?" reminder's window, the weekly recap's week and week streaks.
+/// It was 5 AM (4 AM for the reminder); nights out run later than that.
+public let nightAfterMidnightEndHour = 7
 
-/// Where a time falls in a night's order. After-midnight times (before 5:00) sort after
-/// the rest of the night, so 1:00 AM comes after 11:00 PM. Every timeline sort uses this.
+/// Where a time falls in a night's order. After-midnight times (before 7:00) sort after
+/// the rest of the night, so 1:00 AM and 6:10 AM come after 11:00 PM. Every timeline sort
+/// uses this.
 public func nightTimelineKey(_ minutes: Int) -> Int {
     minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }

@@ -243,3 +243,48 @@ func classifyVenue(_ name: String) async -> PlaceResult {
                        latitude: resolved.latitude, longitude: resolved.longitude,
                        lat: resolved.lat, lng: resolved.lng, placeId: resolved.placeId, resolved: true)
 }
+
+// MARK: - Nearby places for the morning draft
+
+/// The kinds of place the morning draft looks for around a stop: everything `mapCategory` gives
+/// one of our categories, so a pharmacy or a bank never becomes a stop.
+private let nightDraftPlaceKinds: [MKPointOfInterestCategory] = [
+    .nightlife, .brewery, .winery, .restaurant, .bakery, .foodMarket, .cafe,
+    .movieTheater, .museum, .theater, .stadium, .park, .beach, .marina,
+    .amusementPark, .aquarium, .zoo, .fitnessCenter,
+]
+
+/// How long the morning draft waits for one stop's lookup before going on without it.
+private let nearbyLookupTimeout: TimeInterval = 6
+
+/// The places within `radius` meters of a stop ("the night writes itself"), from Apple Maps
+/// (`MKLocalPointsOfInterestRequest`). Empty when the lookup fails, finds nothing or times out.
+/// `NightDraftRules.pickVenue` chooses among them; the rest feed the stop's "Change" control.
+@MainActor
+func nearbyPlaces(latitude: Double, longitude: Double, radius: CLLocationDistance = 150) async -> [DraftPlaceCandidate] {
+    let center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    guard CLLocationCoordinate2DIsValid(center) else { return [] }
+    let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
+    request.pointOfInterestFilter = MKPointOfInterestFilter(including: nightDraftPlaceKinds)
+    let search = MKLocalSearch(request: request)
+    let state = LookupState()
+    let items: [MKMapItem] = await withCheckedContinuation { (cont: CheckedContinuation<[MKMapItem], Never>) in
+        search.start { response, _ in
+            guard !state.finished else { return }
+            state.finished = true
+            cont.resume(returning: response?.mapItems ?? [])
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + nearbyLookupTimeout) {
+            guard !state.finished else { return }
+            state.finished = true
+            search.cancel()
+            cont.resume(returning: [])
+        }
+    }
+    return items.compactMap { item in
+        let place = mapItemToResult(item)
+        guard let lat = place.latitude, let lon = place.longitude, !place.name.isEmpty else { return nil }
+        return DraftPlaceCandidate(name: place.name, category: place.category, latitude: lat, longitude: lon,
+                                   area: place.area)
+    }
+}

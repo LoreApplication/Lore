@@ -139,6 +139,9 @@ struct LoreApp: App {
 ///   Follow) and one not on Lore (on the night by name, with their number).
 /// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
 ///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
 ///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
 /// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
@@ -350,6 +353,8 @@ struct ScreenshotHarness: View {
                 BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
                                 initialQueue: Self.demoBatchQueue)
                     .padding(18)
+            case let name where name.hasPrefix("autodraft-"):
+                AutoDraftShotScreen(name: name)
             case "name-only-search", "name-only-first":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: "Last call at Smalls",

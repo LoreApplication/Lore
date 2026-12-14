@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import UserNotifications
 import LoreCore
@@ -12,6 +13,10 @@ import LoreCore
 /// Tap the thing: the cover and each photo open the photo pager (Set as cover is in it too), a
 /// stop opens Maps, the people line opens who ranked what. Mockup:
 /// cards-v2/round3/night-before-after.png.
+///
+/// Share opens the card with the night's cover as Main (Set as cover is on the card too).
+/// Overlapping nights (behind `LaunchFlags.overlappingNights`, off): friends' linked copies under
+/// the people line, and the route with faces when paths differ.
 struct NightRecapView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
@@ -26,6 +31,10 @@ struct NightRecapView: View {
     @State private var photoRefs: [NightPhotoRef] = []
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
+    /// The night's photos by stop, for the share card. Nil until loaded (and on screenshots).
+    @State private var shareIndex: NightPhotoIndex? = nil
+    /// Stored photo URL -> the URL to show (signed), for the share card.
+    @State private var signedURLs: [String: String] = [:]
     @State private var showShareCard = false
     @State private var showCompare = false
     @State private var showRerank = false
@@ -45,6 +54,8 @@ struct NightRecapView: View {
     @State private var tagFetch: NightTagFetch = .idle
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
+    /// Overlapping nights (flag off): friends' linked copies of this night. Nil keeps the page as today.
+    @StateObject private var shared = SharedNightModel()
     /// What the people on the night added (photos, stops, lines), and the verdict's nudge.
     @StateObject private var contrib: NightContributionsModel
     @State private var showVerdict = false
@@ -189,11 +200,17 @@ struct NightRecapView: View {
                 await contrib.load(nightId: compareSourceId)
             }
             .task { await loadComments() }
+            // Does nothing with the flag off.
+            .task {
+                guard fixture == nil else { return }
+                await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId)
+            }
             .background(verdictSheets)
             .background(contributionSheets)
             .onAppear(perform: openFixtureSheet)
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
+                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
+                                cover: shareCover)
             }
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
@@ -250,6 +267,14 @@ struct NightRecapView: View {
                 peopleLine(line)
                     .padding(.top, Theme.spaceXL)
             }
+            if OverlapUI.showsSharedSection(shared.display), let display = shared.display {
+                SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting() ? {
+                    UIAccessibility.post(notification: .announcement, argument: AutoLinkNightsCopy.left)
+                    Task { await shared.leave(nightId: eveningId) }
+                } : nil)
+                    .padding(.top, Theme.spaceXL)
+            }
+            SharedNightLeaveLine(model: shared)
             if let waiting = nudgeRowText {
                 nudgeRow(waiting)
                     .padding(.top, Theme.spaceMD)
@@ -264,9 +289,18 @@ struct NightRecapView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceSM)
             }
-            route
-                .padding(.top, Theme.spaceXXL)
-                .id(NightPageAnchor.route)
+            // Overlapping nights (flag off): when paths differ, the route with faces (friends'
+            // stops too); otherwise the page's own route.
+            Group {
+                if OverlapUI.showsSharedSection(shared.display), let display = shared.display,
+                   display.pathsDiffer {
+                    SharedRouteList(display: display)
+                } else {
+                    route
+                }
+            }
+            .padding(.top, Theme.spaceXXL)
+            .id(NightPageAnchor.route)
             // One photo is the cover itself; the grid starts at two. Once others added photos,
             // everyone's are in one grid, each labelled with who added it.
             if usesSharedGrid {
@@ -513,35 +547,67 @@ struct NightRecapView: View {
 
     // MARK: Share data
 
+    /// The share card's photos: each stop's in timeline order, then the night's others, the cover
+    /// first so the card opens with it as Main. Before the index loads (and on screenshots), the
+    /// page's own photos, cover first.
+    private var sharePhotos: ShareCardCoverPhotos {
+        guard let index = shareIndex else {
+            return ShareCardCoverPhotos(urls: photoURLs, stops: [:], cover: photoURLs.first)
+        }
+        let card = index.shareCardPhotosCoverFirst(nightId: eveningId, stopIds: orderedStops.map(\.id),
+                                                   chosen: covers.chosen(for: eveningId))
+        let signed = signedURLs
+        return ShareCardCoverPhotos(
+            urls: card.urls.map { signed[$0] ?? $0 },
+            stops: Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
+                              uniquingKeysWith: { first, _ in first }),
+            cover: card.cover.map { signed[$0] ?? $0 })
+    }
+
+    /// Saves the share card's Main as this night's cover. Your own night only, once its photos have ids.
+    private var shareCover: NightCoverControl? {
+        let signed = signedURLs
+        return shareIndex?.shareCoverControl(nightId: eveningId) { signed[$0] ?? $0 }
+    }
+
     private var shareData: ShareCardData {
-        ShareCardData(
+        let card = sharePhotos
+        return ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
             score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
-            venues: orderedStops.map { (name: $0.name, category: $0.category) },
-            photoURLs: photoURLs
+            venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: card.urls, photoStops: card.stops,
+            bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
+            nightDate: ev?.date ?? "",
+            coverURL: card.cover
         )
     }
 
     // MARK: Loading
 
-    /// The night's photos with their ids and stops, ready to show, then its chosen cover.
+    /// The night's photos with their ids and stops, ready to show, then its chosen cover. Per
+    /// stop too, so the share card can spread them across the stops like the Nights tab's card.
     @MainActor
     private func loadPhotos() async {
         guard fixture == nil, onServer, let ev = model.db.evenings[eveningId] else { return }
         let api = SupabaseAPI.shared
-        let index = await api.photoIndex(for: [ev], db: model.db, perStop: false, covers: true)
+        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
+        var resolved: [String: String] = [:]
         if refs.isEmpty, let urls = try? await api.fetchNightPhotos(nightId: eveningId) {
             refs = urls.map { NightPhotoRef(id: nil, url: $0) }
         } else if !refs.isEmpty {
-            let resolved = await api.resolveNightPhotoURLs(refs.map(\.url))
+            resolved = await api.resolveNightPhotoURLs(refs.map(\.url))
             refs = refs.map { NightPhotoRef(id: $0.id, url: resolved[$0.url] ?? $0.url, stopId: $0.stopId) }
         }
         guard !Task.isCancelled else { return }
         photoRefs = refs
         starredStopIds = index.starredStopIds[eveningId] ?? []
+        // No indexed photos (the fallback above): the card uses the page's photos.
+        shareIndex = (index.refsByNight[eveningId] ?? []).isEmpty ? nil : index
+        signedURLs = resolved
         await NightCoverStore.shared.load(nightIds: [eveningId])
     }
 

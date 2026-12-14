@@ -621,7 +621,8 @@ struct WhoWasThereView: View {
             WhoResultGroup(title: "Your contacts", note: "Not on Lore yet? They get the night when they join.") {
                 ForEach(r.contacts) { contact in
                     WhoSearchRow(icon: WhoIcon(pending: contact.name), title: contact.name,
-                                 detail: displayPhone(contact.phone), spoken: "in your contacts") { add(contact) }
+                                 detail: displayPhone(contact.phone), detailIsNumber: true,
+                                 spoken: "in your contacts") { add(contact) }
                 }
             }
         }

@@ -69,7 +69,10 @@ struct PersonCircle: View {
                 .frame(width: side, height: side)
                 .background(Circle().fill(Theme.surface))
                 .overlay(Circle().stroke(Theme.border, lineWidth: 1))
-                .offset(x: side * 0.2, y: side * 0.15)
+                // Inside the circle's own square, never past it: text beside the circle is
+                // spaced from the circle, so a badge sticking out crowded it (CI
+                // who-invite-batch-xl: Theo's clock against "to share").
+                .offset(x: WhoIconMetrics.badgeOverhang(circle: size), y: WhoIconMetrics.badgeOverhang(circle: size))
         }
     }
 }
@@ -98,6 +101,19 @@ enum WhoIconMetrics {
     /// The paper plane or clock badge at the circle's lower right.
     static func badgeSize(circle: CGFloat) -> CGFloat {
         max(16, circle * 0.4)
+    }
+
+    /// How far the badge reaches past the circle's square: none. It sits in the lower right
+    /// corner inside the circle's bounds, so whatever is beside the circle keeps its full gap.
+    static func badgeOverhang(circle: CGFloat) -> CGFloat { 0 }
+
+    /// The gap between a circle (badge included) and the text beside it, as on "Send the night
+    /// to …". At least 8 pt at every size (it was about 1 pt at XL: CI who-invite-batch-xl).
+    static let besideTextGap: CGFloat = Theme.spaceMD
+
+    /// The clear space left between the badge and the text beside the circle.
+    static func badgeToTextGap(circle: CGFloat) -> CGFloat {
+        besideTextGap - badgeOverhang(circle: circle)
     }
 
     /// The initials' type size.
@@ -275,6 +291,8 @@ struct WhoSearchRow: View {
     let icon: WhoIcon
     let title: String
     var detail: String? = nil
+    /// The detail is a phone number: kept on one line (`PhoneNumberText`).
+    var detailIsNumber = false
     /// What VoiceOver adds after the name ("on Lore", "in your contacts").
     let spoken: String
     let action: () -> Void
@@ -290,8 +308,12 @@ struct WhoSearchRow: View {
                     Text(title).font(Theme.body).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                     if let detail, !detail.isEmpty {
-                        Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if detailIsNumber {
+                            PhoneNumberText(number: detail)
+                        } else {
+                            Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -449,7 +471,8 @@ struct BatchInviteView: View {
     }
 
     private func row(_ i: Int, _ person: PendingPerson) -> some View {
-        HStack(spacing: Theme.spaceSM) {
+        // The badge stays inside the circle's bounds, so this gap is the badge's gap too.
+        HStack(alignment: .center, spacing: WhoIconMetrics.besideTextGap) {
             PersonCircle(icon: WhoIcon(pending: person.name,
                                        invited: Self.showsInvited(person, result: status(i))),
                          size: WhoIconMetrics.circleSize(scaled: scaledCircle))
@@ -457,8 +480,12 @@ struct BatchInviteView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(caption(i, person)).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if Self.captionIsNumber(person, result: status(i)) {
+                    PhoneNumberText(number: caption(i, person))
+                } else {
+                    Text(caption(i, person)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -477,6 +504,11 @@ struct BatchInviteView: View {
 
     private func caption(_ i: Int, _ person: PendingPerson) -> String {
         Self.caption(person, result: status(i))
+    }
+
+    /// The caption is their number (no invite yet, and a number on the card).
+    static func captionIsNumber(_ person: PendingPerson, result: BatchInviteQueue.Result?) -> Bool {
+        result == nil && !person.invited && person.phone != nil
     }
 
     static func caption(_ person: PendingPerson, result: BatchInviteQueue.Result?) -> String {
@@ -602,5 +634,28 @@ struct PendingInvitesSection: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Phone numbers
+
+/// A phone number as a caption, on one line: at accessibility sizes it wrapped after the area
+/// code ("(555)" / "201-0011", CI who-search-xl and who-invite-batch-xl). It never breaks inside
+/// the number; if the number is wider than the room, it shrinks a little to fit instead.
+struct PhoneNumberText: View {
+    let number: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line.fixedSize()
+            line.lineLimit(1).minimumScaleFactor(Self.minimumScale).allowsTightening(true)
+        }
+    }
+
+    /// The smallest the number shrinks to, as a share of the caption size.
+    static let minimumScale: CGFloat = 0.6
+
+    private var line: some View {
+        Text(number).font(Theme.caption).foregroundColor(Theme.textSecondary)
     }
 }

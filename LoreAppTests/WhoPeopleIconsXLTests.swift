@@ -109,3 +109,66 @@ final class WhoSearchFieldPromptTests: XCTestCase {
         XCTAssertEqual(WhoSearchField.placeholder(at: .accessibility5), "Search or add")
     }
 }
+
+/// Ben's screenshot audit, Dec 13 (CI who-invite-batch-xl, who-contacts, who-search-xl).
+final class WhoAuditDec13Tests: XCTestCase {
+    /// The badge sat 0.2 of its size past the circle, so at XL it reached to within about 1 pt
+    /// of "to share" and "Invite sent". It now stays inside the circle's bounds, and the text
+    /// beside the circle keeps at least 8 pt from it at every size.
+    func testBadgeStaysInsideTheCircleWithRoomBeforeTheText() {
+        for circle: CGFloat in [44, 60, 88] {
+            XCTAssertEqual(WhoIconMetrics.badgeOverhang(circle: circle), 0, "badge at \(circle)")
+            XCTAssertLessThanOrEqual(WhoIconMetrics.badgeSize(circle: circle), circle, "badge fits at \(circle)")
+            XCTAssertGreaterThanOrEqual(WhoIconMetrics.badgeToTextGap(circle: circle), 8, "gap at \(circle)")
+        }
+    }
+
+    /// "Jordan / On Lore as @jordanlee" was a grey circle with a faint white J (1.6:1). It now
+    /// uses the screen's circle: the initial in accent on the accent wash, which reads at AA.
+    func testAContactOnLoreGetsTheScreensCircle() {
+        let jordan = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee",
+                              displayName: "Jordan", avatarUrl: nil)
+        let result = ContactPickResult(contact: PickedContact(id: "c1", givenName: "Jordan", fullName: "Jordan Lee",
+                                                              phones: ["555-0101"]),
+                                       outcome: .tag(jordan, following: false))
+        let icon = ContactPickRow.loreIcon(result)
+        XCTAssertEqual(icon?.kind, .lore(jordan))
+        XCTAssertEqual(icon?.initials, "J")
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            func hex(_ c: Color) -> UInt32 {
+                let ui = UIColor(c).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                func byte(_ v: CGFloat) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
+                return byte(r) << 16 | byte(g) << 8 | byte(b)
+            }
+            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(Theme.accent), hex(Theme.accentWash)), 4.5,
+                                        "initial on its circle, \(style == .dark ? "dark" : "light")")
+        }
+        let maya = ContactPickResult(contact: PickedContact(id: "c2", givenName: "Maya", fullName: "Maya Fields",
+                                                            phones: ["555-0102"]),
+                                     outcome: .invite(name: "Maya"))
+        XCTAssertNil(ContactPickRow.loreIcon(maya), "not on Lore: no Lore circle")
+    }
+
+    /// At XL a number wrapped after its area code ("(555)" / "201-0011"). It now stays on one
+    /// line: as tall as a one-line caption in a column as narrow as the XL rows'.
+    @MainActor
+    func testANumberStaysOnOneLineAtXL() {
+        let oneLine = XLLayoutProbe.fittingSize(PhoneNumberText(number: "1"), width: 160).height
+        for number in ["(555) 201-0011", "+1 (555) 201-0002"] {
+            let size = XLLayoutProbe.fittingSize(PhoneNumberText(number: number), width: 160)
+            XCTAssertLessThanOrEqual(size.height, oneLine + 0.5, number)
+            XCTAssertLessThanOrEqual(size.width, 160.5, number)
+        }
+    }
+
+    /// Only a number gets the one-line treatment on "Send the night to …".
+    func testTheInviteStepKnowsWhenItsCaptionIsANumber() {
+        XCTAssertTrue(BatchInviteView.captionIsNumber(PendingPerson(name: "Dev", phone: "+15552010002"), result: nil))
+        XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Theo"), result: nil))
+        XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Dev", phone: "+15552010002"), result: .sent))
+        XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Priya", phone: "+15552010001", invited: true),
+                                                       result: nil))
+    }
+}

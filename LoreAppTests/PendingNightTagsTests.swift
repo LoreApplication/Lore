@@ -1,6 +1,5 @@
 import XCTest
 import SwiftUI
-import CoreImage
 import LoreCore
 @testable import LoreApp
 
@@ -162,7 +161,7 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertFalse(post.body.values.contains { "\($0)".contains("555") }, "the raw number is never sent")
         XCTAssertEqual(post.prefer, "return=representation")
 
-        guard case .share(let message) = pendingInviteAction(code: "AB12CD", name: priya.name,
+        guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah",
                                                              nightTitle: "Friday", claimToken: made) else {
             return XCTFail("expected a share")
         }
@@ -198,9 +197,11 @@ final class PendingNightTagsTests: XCTestCase {
         _ = await maker.token(for: PendingPerson(name: "Dev", phone: "+15552010002"))
         XCTAssertEqual(seen(Self.tagsPath).count, 1)
 
-        guard case .share(let message) = pendingInviteAction(code: "AB12CD", name: "Maya", nightTitle: "Friday",
+        guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: "Friday",
                                                              claimToken: made) else { return XCTFail() }
-        XCTAssertEqual(message, "Hey Maya! " + Invite.message(code: "AB12CD"), "today's invite, no token")
+        XCTAssertEqual(message, nightInviteMessage(senderName: "Noah", nightTitle: "Friday",
+                                                   link: Invite.link(code: "AB12CD")),
+                       "the night's text with the plain link, no token")
     }
 
     func testNoNightOnTheServerNoToken() async {
@@ -238,20 +239,15 @@ final class PendingNightTagsTests: XCTestCase {
         PickedContact(id: "phone:" + e164, nickname: name, fullName: name, phones: [e164])
     }
 
-    func testTwoPeopleNotOnLoreAddedByNumberInARow() async throws {
+    func testTwoPeopleNotOnLoreFromContactsInARow() async throws {
         let sam = SBFriend(id: "sam-id", username: "sam.k", displayName: "Sam", avatarUrl: nil)
         var state = WhoNightState(people: WhoPeople(person: "", tagged: [sam]))
         let me = "+15552010007"
 
-        for (name, typed) in [("Priya", "(555) 201-0001"), ("Dev", "555 201 0002")] {
-            guard case .ok(let clean, let e164) = phoneAddCheck(name: name, phone: typed, myPhone: me,
-                                                                people: state.people,
-                                                                addedPhones: state.addedPhones) else {
-                return XCTFail("\(name) refused")
-            }
-            let results = try await ContactPickResolver.resolve([phoneCard(clean, e164)], followed: [sam],
+        for (name, e164) in [("Priya", "+15552010001"), ("Dev", "+15552010002")] {
+            let results = try await ContactPickResolver.resolve([phoneCard(name, e164)], followed: [sam],
                                                                 myPhone: me, match: { _ in [] })
-            XCTAssertEqual(results.map(\.outcome), [.invite(name: clean)])
+            XCTAssertEqual(results.map(\.outcome), [.invite(name: name)])
             state.apply(results)
         }
 
@@ -260,11 +256,13 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(state.people.icons().map(\.name), ["Sam", "Priya", "Dev"])
         XCTAssertEqual(state.waiting.map(\.name), ["Priya", "Dev"])
         XCTAssertEqual(state.waiting.map(\.phone), ["+15552010001", "+15552010002"])
-        XCTAssertEqual(state.invitees.map(\.name), ["Priya", "Dev"], "both get a text at the end")
-        // A third time with Dev's number is refused.
-        XCTAssertEqual(phoneAddCheck(name: "Dee", phone: "+1 555 201 0002", myPhone: me,
-                                     people: state.people, addedPhones: state.addedPhones),
-                       .problem("That number is already on this night."))
+        XCTAssertEqual(state.invitees.map(\.name), ["Priya", "Dev"], "both get the night after saving")
+        // Search no longer offers a card with Dev's number, or your own.
+        let cards = [WhoContact(id: "d2", name: "Dev Patel", phone: "(555) 201-0002"),
+                     WhoContact(id: "me", name: "Devon Me", phone: "(555) 201-0007")]
+        let found = whoSearch("dev", friends: [], past: [], contacts: cards, onNight: state.people,
+                              addedPhones: state.addedPhones + [me])
+        XCTAssertEqual(found.contacts, [])
     }
 
     func testANumberThatIsOnLoreIsTaggedLikeAContact() async throws {
@@ -282,13 +280,6 @@ final class PendingNightTagsTests: XCTestCase {
                        "and Follow is offered")
     }
 
-    func testYourOwnNumberIsNeverAdded() {
-        let state = WhoNightState(people: WhoPeople(person: "", tagged: []))
-        XCTAssertEqual(phoneAddCheck(name: "Me", phone: "(555) 201-0007", myPhone: "5552010007",
-                                     people: state.people, addedPhones: state.addedPhones),
-                       .problem("That's your own number. Add someone else's."))
-    }
-
     func testPendingPersonStateNameOnlyInvitedAndRemoved() {
         var state = WhoNightState(people: WhoPeople(person: "Mom", tagged: []))
         XCTAssertNil(state.addNameOnly("Jordan"))
@@ -296,9 +287,12 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(state.addNameOnly("  "), "Add their name.")
         XCTAssertEqual(state.people.person, "Mom and Jordan")
         XCTAssertEqual(state.waiting.map(\.name), ["Mom", "Jordan"], "a typed name is waiting too")
-        XCTAssertEqual(state.invitees, [], "no numbers, so no texts at the end")
+        XCTAssertEqual(state.invitees.map(\.name), ["Mom", "Jordan"],
+                       "names on their own get the night too, by the share sheet")
+        XCTAssertEqual(state.invitees.map(\.phone), [nil, nil])
 
         state.pending["jordan"]?.invited = true
+        XCTAssertEqual(state.invitees.map(\.name), ["Mom"], "not twice")
         XCTAssertEqual(state.people.icons(invited: state.invitedKeys).map(\.kind),
                        [.pending(invited: false), .pending(invited: true)])
 
@@ -468,10 +462,10 @@ final class WhoIconRowLayoutTests: XCTestCase {
         .icons(invited: ["priya shah"])
 
     private func row() -> some View {
-        WhoIconRow(icons: icons, onRemove: { _ in }) { Button("Add by name") {} }
+        WhoIconRow(icons: icons, onRemove: { _ in })
     }
 
-    func testFourPeopleAndPlusFitOneLineAtTheDefaultSize() {
+    func testFourPeopleFitOneLineAtTheDefaultSize() {
         let fit = XLLayoutProbe.fittingSize(row(), width: 357, size: .large)
         XCTAssertLessThan(fit.height, 44 * 2 + 40, "one line: \(fit)")
         XCTAssertLessThanOrEqual(fit.width, 357)
@@ -485,43 +479,24 @@ final class WhoIconRowLayoutTests: XCTestCase {
     }
 }
 
-/// "Add by name": where the address-book search leads, the QR code, and the claim token on log out.
+/// A card added from "From Contacts" or search: your own card is never added.
 @MainActor
-final class AddPersonPathsTests: XCTestCase {
+final class WhoContactPathsTests: XCTestCase {
     private let jordan = PickedContact(id: "c1", givenName: "Jordan", fullName: "Jordan Lee", phones: ["(555) 201-0004"])
     private let jordan2 = PickedContact(id: "c2", givenName: "Jordan", fullName: "Jordan Park", phones: ["555 201 0005"])
 
-    func testContactsOffGoesStraightToTheOtherWays() {
-        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: nil), .options(contactsOff: true))
-    }
-
-    func testNotInContacts() {
-        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: []), .options(contactsOff: false))
-    }
-
-    func testOneMatchIsConfirmed() {
-        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: [jordan]), .confirm(jordan))
-        XCTAssertEqual(contactConfirmLine(name: jordan.title, phone: jordan.textPhone),
-                       "Jordan Lee · (555) 201-0004 — use this?")
-    }
-
-    func testSeveralMatchesArePicked() {
-        XCTAssertEqual(AddPersonSheet.nextStage(afterSearch: [jordan, jordan2]), .pick([jordan, jordan2]))
-    }
-
-    func testYourOwnCardFromAddByNameIsLeftOut() {
+    func testYourOwnCardIsLeftOut() {
         XCTAssertTrue(ContactPickResolver.notMine([jordan], myPhone: "+15552010004").isEmpty)
         XCTAssertEqual(ContactPickResolver.notMine([jordan2], myPhone: "+15552010004").map(\.id), ["c2"])
     }
 
-    func testTheQRCodeReadsBackAsTheLinkWithTheToken() throws {
-        let link = Invite.link(code: "AB12CD", claimToken: "0123456789abcdef0123456789abcdef")
-        let image = try XCTUnwrap(InviteQR.image(for: link))
-        let ci = try XCTUnwrap(CIImage(image: image))
-        let detector = try XCTUnwrap(CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
-                                                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]))
-        let decoded = detector.features(in: ci).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
-        XCTAssertEqual(decoded, [link])
+    /// A search result is matched as the picker's card would be: its name and every number.
+    func testASearchCardIsTheSameAsAPickedOne() {
+        let card = PickedContact(id: "c3", fullName: "Jenna Park", phones: ["(555) 201-0011", "555 201 0099"],
+                                 textPhone: "(555) 201-0011")
+        XCTAssertEqual(card.name, "Jenna")
+        XCTAssertEqual(card.title, "Jenna Park")
+        XCTAssertEqual(card.textPhone, "(555) 201-0011")
+        XCTAssertEqual(ContactPickResolver.phones(of: [card]).isEmpty, false)
     }
-
 }

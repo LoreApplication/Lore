@@ -159,8 +159,25 @@ struct ImportResumeStore {
 struct ImportCard: Equatable, Identifiable {
     let date: String
     var stops: [MatchedStop]
-    var title = ""
+    /// Starts as the calendar event's name, when there is one. Empty: the night gets the usual name.
+    var title: String
     var id: String { date }
+
+    init(date: String, stops: [MatchedStop]) {
+        self.date = date
+        self.stops = stops
+        title = suggestedNightName(stops) ?? ""
+    }
+
+    /// The name is still the calendar's, so the card says who will see it.
+    var namedFromCalendar: Bool { !title.isEmpty && title == suggestedNightName(stops) }
+
+    /// Removes a stop. A name that came with it goes too, unless the person has changed it.
+    mutating func removeStop(_ id: String) {
+        let fromCalendar = namedFromCalendar
+        stops.removeAll { $0.id == id }
+        if fromCalendar { title = suggestedNightName(stops) ?? "" }
+    }
 
     var photoCount: Int { stops.reduce(0) { $0 + $1.photoCount } }
     var eventTitles: [String] {
@@ -349,7 +366,7 @@ final class NightImportModel: ObservableObject {
     // MARK: Editing the card
 
     func setTitle(_ title: String) { edit { $0.title = title } }
-    func removeStop(_ id: String) { edit { $0.stops.removeAll { $0.id == id } } }
+    func removeStop(_ id: String) { edit { $0.removeStop(id) } }
     func change(_ id: String, to place: ImportPlace) {
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }

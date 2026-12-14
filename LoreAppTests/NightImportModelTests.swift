@@ -477,22 +477,68 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(c.title, "Village night")
     }
 
+    // MARK: The night's name
+
+    /// The calendar's name is filled in, ready to change. Photos alone have no name to give.
+    func testTheEventsNameIsFilledInAndCanBeChanged() async throws {
+        let calendar = FakeCalendar(.allowed, [event("Friday dinner", 4, location: "Dante")])
+        let m = model(calendar, FakePhotos(.allowed, photos(8, 21, at: westlight)), places(dante, westlight))
+        await m.scan()
+        XCTAssertEqual(try card(m).title, "", "the usual name, for a night from photos")
+        XCTAssertFalse(try card(m).namedFromCalendar)
+        await m.skip()
+        XCTAssertEqual(try card(m).title, "Friday dinner")
+        XCTAssertTrue(try card(m).namedFromCalendar)
+        m.setTitle("Friday dinner with Sam")
+        XCTAssertEqual(try card(m).title, "Friday dinner with Sam")
+        XCTAssertFalse(try card(m).namedFromCalendar)
+        m.setTitle("")
+        XCTAssertEqual(try card(m).title, "", "cleared stays cleared")
+    }
+
+    /// Two events in one night: the first one names it, until its stop is removed.
+    func testTheNameGoesWithTheStopItCameFrom() async throws {
+        let dinner = event("Friday dinner", 4, location: "Dante")
+        let party = ImportEvent(id: "2", title: "Rooftop birthday", startsAt: at(4, 22), endsAt: at(4, 23),
+                                location: "Westlight")
+        func cardWithBoth() async throws -> NightImportModel {
+            let m = model(FakeCalendar(.allowed, [dinner, party]), FakePhotos(.denied), places(dante, westlight))
+            await m.scan()
+            XCTAssertEqual(try card(m).stops.map(\.place.name), ["Dante", "Westlight"])
+            XCTAssertEqual(try card(m).title, "Friday dinner")
+            return m
+        }
+        let m = try await cardWithBoth()
+        m.removeStop(try card(m).stops[0].id)
+        XCTAssertEqual(try card(m).title, "Rooftop birthday")
+        m.removeStop(try card(m).stops[0].id)
+        XCTAssertEqual(try card(m).title, "")
+
+        let renamed = try await cardWithBoth()
+        renamed.setTitle("Big Friday")
+        renamed.removeStop(try card(renamed).stops[0].id)
+        XCTAssertEqual(try card(renamed).title, "Big Friday", "a name the person typed stays")
+    }
+
     // MARK: Into the add flow
 
-    private func importCard(title: String = "") -> ImportCard {
-        ImportCard(date: "2026-12-05", stops: [
+    /// `title` nil leaves the name the card starts with.
+    private func importCard(title: String? = nil) -> ImportCard {
+        var card = ImportCard(date: "2026-12-05", stops: [
             MatchedStop(id: "1", place: reggio, alternatives: [], arrivedAt: at(5, 20, 10), photoCount: 3,
                         eventTitle: "Sarah's birthday"),
             MatchedStop(id: "2", place: westlight, alternatives: [dante], arrivedAt: at(6, 0, 40), photoCount: 2,
                         eventTitle: nil),
-        ], title: title)
+        ])
+        if let title { card.title = title }
+        return card
     }
 
     func testAKeptNightFillsInTheFlow() {
         let flow = FlowState(importing: importCard(), username: "maya", editFirst: false)
         XCTAssertEqual(flow.phase, "rank")
         XCTAssertEqual(flow.date, "2026-12-05")
-        XCTAssertEqual(flow.title, "maya's Saturday night", "followers see the name, so it's never the event's")
+        XCTAssertEqual(flow.title, "Sarah's birthday", "the event's name, unless it was changed on the card")
         XCTAssertEqual(flow.stops.map(\.name), ["Caffe Reggio", "Westlight"])
         XCTAssertEqual(flow.stops.map(\.category), [.dinner, .drinks])
         XCTAssertEqual(flow.stops.map(\.timeMinutes), [20 * 60, 30])
@@ -501,6 +547,8 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertFalse(flow.stops.contains(where: \.pending))
         XCTAssertNil(flow.taggedFromNightId)
 
+        XCTAssertEqual(FlowState(importing: importCard(title: " "), username: "maya", editFirst: false).title,
+                       "maya's Saturday night", "a cleared name gets the usual one")
         XCTAssertEqual(FlowState(importing: importCard(title: " Two\nbars "), username: "", editFirst: true).phase, "log")
         XCTAssertEqual(FlowState(importing: importCard(title: "Two bars"), username: "", editFirst: false).title, "Two bars")
     }

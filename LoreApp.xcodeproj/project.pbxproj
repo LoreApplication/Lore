@@ -540,7 +540,7 @@
 				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With Always, Lore can spot places you stop at even when the app is closed, and offer to log them the next morning. It never tracks your route, and your location is only used for these suggestions.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to notice places you stop at, so it can offer to log them for you. It never tracks your route.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your events are never uploaded to Lore, and nothing is added until you keep a night.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -575,7 +575,7 @@
 				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With Always, Lore can spot places you stop at even when the app is closed, and offer to log them the next morning. It never tracks your route, and your location is only used for these suggestions.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to notice places you stop at, so it can offer to log them for you. It never tracks your route.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your events are never uploaded to Lore, and nothing is added until you keep a night.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

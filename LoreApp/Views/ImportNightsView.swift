@@ -359,9 +359,10 @@ struct ImportCardView: View {
     static let keepAction = "Keep and rank →"
     static let editAction = "Edit first"
     static let skipAction = "Skip"
+    static let calendarNameNote = "This is the name in your calendar. Your followers will see it, so change it if you like."
 
     let card: ImportCard
-    /// The name the night gets if none is typed.
+    /// The name the night gets if the field is empty.
     let defaultTitle: String
     @Binding var title: String
     let onChangeStop: (String, ImportPlace) -> Void
@@ -396,6 +397,11 @@ struct ImportCardView: View {
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Name the night (optional)")
                     AppTextField(placeholder: defaultTitle, text: $title, wraps: true, label: "Name the night")
+                    if card.namedFromCalendar {
+                        Text(Self.calendarNameNote)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

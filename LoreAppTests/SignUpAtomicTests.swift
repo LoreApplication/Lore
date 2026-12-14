@@ -264,7 +264,7 @@ final class SignUpAtomicTests: XCTestCase {
 
         let message = await signUpError()
 
-        XCTAssertEqual(message, "Username 'dana' is already taken.")
+        XCTAssertEqual(message, "That username's taken. Try another.")
         assertNothingStored()
         assertNewSessionSignedOut()
     }

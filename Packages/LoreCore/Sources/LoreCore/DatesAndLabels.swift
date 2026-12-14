@@ -71,6 +71,14 @@ public func formatShareCardDate(_ s: String, locale: Locale = .current) -> Strin
     return f.string(from: date)
 }
 
+/// A stored night date for your own nights: "Dec 9" this year, "Dec 9, 2025" for any other year.
+/// Past nights can be a year old, and in January "Dec 28" alone reads like a date still to come.
+/// Anything that isn't yyyy-MM-dd comes back unchanged.
+public func formatNightDate(_ s: String, now: Date = Date(), locale: Locale = .current) -> String {
+    let isThisYear = s.prefix(4) == todayLabel(now: now).prefix(4)
+    return isThisYear ? formatDateLabel(s, locale: locale) : formatShareCardDate(s, locale: locale)
+}
+
 public func priceStr(_ p: Int?) -> String {
     guard let p = p, p > 0 else { return "" }
     return String(repeating: "$", count: max(1, min(4, p)))

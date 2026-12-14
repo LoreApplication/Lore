@@ -7,7 +7,7 @@
 > **Draft for review (Dec 9 consultant audit).** The policy text was checked against the code on `main` and corrected where it didn't match. Accurate points from the Consultant draft were folded in. Every legal question that draft raised is listed under [Open items for legal review](#open-items-for-legal-review-not-part-of-the-policy) at the end; none of them is answered here. That section is not part of the policy: leave it out when publishing to `privacy.html`. The effective date is unchanged; set a new one when this version is published.
 
 ## Summary
-Lore lets you log your nights out, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and, only with your permission, your location, contacts, and photo library, to make those features work. We don't sell your data, we don't show ads, and we don't use analytics or advertising tools from other companies.
+Lore lets you log your nights out, rank them, and share them with friends. We collect the account details you give us, the nights and photos you create, and, only with your permission, your location, contacts, photo library, and calendar, to make those features work. We don't sell your data, we don't show ads, and we don't use analytics or advertising tools from other companies.
 
 ## What we collect
 
@@ -22,7 +22,9 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 **With your permission (iOS will prompt)**
 - **Location:** Lore asks for location "While Using" the app. If you allow it, Lore notices when you've spent time at a place (visit detection) so it can suggest logging that night the next time you open the app. Later, Lore may explain and then ask to change this to "Always" (you can say Not now). With "Always", this can also happen in the background. Lore only looks for places you stop at and never tracks your route. Detection runs on your phone. To show the place's name, Lore sends its location to Apple's map service. The place it noticed is kept on your phone and isn't sent to Lore's servers. When you log a night, we store the location of each place you add (from Apple Maps), so your nights can appear on your map. You can decline or revoke location access in iOS Settings; the app works without it.
 - **Contacts:** if you allow it, we read the phone numbers in your contacts and send them to our server only to check which friends already use Lore. We don't store them, and we never show anyone else's phone number to you. Names in your contacts stay on your phone.
-- **Photos:** if you allow it, we access photos you pick to attach to a stop or a share card. If you tap Save Image on a share card, we add that image to your photo library.
+- **Photos:** if you allow it, we access photos you pick to attach to a stop or a share card. If you tap Save Image on a share card, we add that image to your photo library. If you use Add past nights, your phone also looks at when and where your photos were taken over the past two years, to suggest nights you might want to add. Lore doesn't open or upload the pictures for this.
+- **Calendar:** if you use Add past nights and allow it, your phone looks through the past two years of your calendar for evening plans at a place, to suggest nights. Your calendar isn't sent to Lore's servers. If you keep a suggested night, its name starts as the name of the calendar event. You can change it first, and your followers can see it.
+- **Add past nights and Apple Maps:** to name the places on a suggested night, Lore sends Apple's map service the spot where a group of photos was taken, or the place and city named in an event's location. If the event names no city, it looks around where your photos from that time were taken, or where you usually are. It does this one night at a time, as you look at each suggestion, and doesn't send the photos, times or event names. A night is saved to Lore only if you keep it and rank it. The dates of nights you skip are kept on your phone.
 - **Notifications:** a device token so we can send push notifications (when someone you follow logs a night or tags you in one). If notifications are on, the app may also remind you the morning after a night out to log it; that reminder is set on your phone and sends us nothing. You can turn these off.
 
 **Automatically**
@@ -38,7 +40,7 @@ To operate core features (logging, ranking, feed, sharing, follows), to find and
   - When you block someone, each of you stops seeing the other's nights, tags, likes and comments.
   - A share card you export is an image file. Once it leaves the app, anyone you send it to can see and forward it.
 - **Links to photos:** profile photos and saved share cards are stored at web addresses that anyone with the exact link can open. Photos on nights are stored the same way for now.
-- **Service providers:** we use Supabase (database, authentication, file storage), Apple Push Notification service (notifications) and Apple Maps (place search and place names: what you type in the place search, and the location of a place Lore noticed, go to Apple). They process data on our behalf.
+- **Service providers:** we use Supabase (database, authentication, file storage), Apple Push Notification service (notifications) and Apple Maps (place search and place names: what you type in the place search, the location of a place Lore noticed, and the places on a suggested past night go to Apple). They process data on our behalf.
 - **Legal:** we may disclose information if required by law, or where necessary to address fraud, security or safety issues.
 - **We do not sell your personal information.**
 
@@ -54,7 +56,7 @@ You can delete your account in the app (Profile → Settings → **Delete accoun
 See also Apple's requirement that account-bearing apps offer in-app deletion.
 
 ## Your choices
-- Revoke Location, Contacts, Photos, or Notifications anytime in iOS Settings.
+- Revoke Location, Contacts, Photos, Calendar, or Notifications anytime in iOS Settings.
 - Make your account private, so new followers need your OK.
 - Block or report people from the menu on their night or in Find Friends.
 - Edit your nights and profile in the app.

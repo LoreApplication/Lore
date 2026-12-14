@@ -62,7 +62,14 @@ final class AppModel: ObservableObject {
     }
     @Published var justAdded: String? = nil
     /// Short message for the sync banner. Nil hides the banner.
-    @Published var syncMessage: String? = nil
+    @Published var syncMessage: String? = nil {
+        // A new message, or none: `report` turns this back on when the banner is about a night
+        // that can be sent again.
+        didSet { bannerRetriesNights = false }
+    }
+    /// True while the banner is about a night whose first save failed: it then has a Try again
+    /// button, which runs `retryUnsavedNights`.
+    @Published private(set) var bannerRetriesNights = false
 
     private var didStartLoad = false
     /// True once the signed-in user's nights have come back from the server. Until then (and
@@ -81,7 +88,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var serverLibraryApplied = false
     /// Nights whose first save failed: they exist only on this phone, so a reload must not
     /// replace `db` while there are any.
-    private var unsavedNights: Set<String> = []
+    /// "Add past nights" counts its own here, so it never says one of these is in your rankings.
+    @Published private(set) var unsavedNights: Set<String> = []
     /// Whether a library load may start. Tests swap in a fake so no stored session is needed.
     var isSignedIn: () -> Bool = { SupabaseAPI.shared.isLoggedIn }
     /// Bumped on every local change, so a slow server load can't overwrite a new night.
@@ -104,6 +112,8 @@ final class AppModel: ObservableObject {
     /// The first sentence of the banner when a night's or stop's new place in your rankings
     /// didn't reach the server (`saveFailureMessage` adds the reason).
     static let rankSaveLead = "Couldn't save your rankings."
+    /// The same for a new night whose first save failed.
+    static let nightSaveLead = "Your night didn't save to the server."
 
     /// Waits until every server write queued so far has run. Used by tests.
     func serverWritesDone() async {
@@ -191,7 +201,7 @@ final class AppModel: ObservableObject {
                 self.didStartLoad = false
                 self.libraryLoadInFlight = false
                 self.libraryLoadFailed = true
-                self.syncMessage = "Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"
+                self.report(["Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"])
             }
         }
     }
@@ -263,7 +273,7 @@ final class AppModel: ObservableObject {
                                  keepCopies: syncingNights.union(syncedNights))
         }
         if !lib.rankingColumnsAvailable {
-            syncMessage = "Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."
+            report(["Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."])
         }
     }
 
@@ -343,11 +353,16 @@ final class AppModel: ObservableObject {
                             stops: stops)
     }
 
+    /// `offerRetry` puts Try again on the banner. A later message joins a banner that has it
+    /// instead of replacing it: that button is the only way to send the night again.
     @MainActor
-    private func report(_ messages: [String]) {
+    func report(_ messages: [String], offerRetry: Bool = false) {
+        guard !messages.isEmpty else { return }
+        let keepsRetry = bannerRetriesNights && !offerRetry
+        let shown = keepsRetry ? (syncMessage ?? "").components(separatedBy: "\n") : []
         var seen = Set<String>()
-        let unique = messages.filter { seen.insert($0).inserted }
-        if !unique.isEmpty { syncMessage = unique.joined(separator: "\n") }
+        syncMessage = (shown + messages).filter { seen.insert($0).inserted }.joined(separator: "\n")
+        bannerRetriesNights = offerRetry || keepsRetry
     }
 
     /// Nights whose first save is still on its way, and nights that have reached the server.
@@ -359,6 +374,20 @@ final class AppModel: ObservableObject {
     /// nothing on the server, and the night's own save sends them once it is there.
     private var nightsAwaitingInsert: Set<String> = []
     private var afterSync: [String: [() async -> [String]]] = [:]
+
+    /// What a new night's first save needs besides the night itself, which is read from `db`.
+    private struct FirstSave {
+        let nightId: String
+        /// The night as it was logged, if it is no longer in `db` when the save runs.
+        let atCommit: NewNightSave
+        let photoData: [Data]
+        let taggedFromNightId: String?
+        /// The account that logged the night. Nothing is sent once it has signed out.
+        let userId: String?
+    }
+    /// First saves that failed, oldest first, for the banner's Try again.
+    private var failedFirstSaves: [FirstSave] = []
+    private static let peopleWaitLine = "Who was there didn't save, because the night didn't reach the server."
 
     /// Sets who a just-logged night was with, and tags friends on it. The local night changes
     /// right away; the server writes run once the night's first save lands (or now, if it has).
@@ -392,6 +421,10 @@ final class AppModel: ObservableObject {
         }
         if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
             afterSync[nightId, default: []].append(job)
+        } else if unsavedNights.contains(nightId) {
+            // Its first save failed, so there is no night to write to yet. Goes with Try again.
+            afterSync[nightId, default: []].append(job)
+            Task { @MainActor in self.report([Self.peopleWaitLine], offerRetry: true) }
         } else {
             Task { @MainActor in self.report(await job()) }
         }
@@ -413,87 +446,116 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         justAdded = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
-            nightsAwaitingInsert.insert(addedId)
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
-            let server = editNightServer
-            // The account that logged the night. The save waits its turn in the queue; if that
-            // account has signed out by then, nothing is sent (it would go under the next one).
-            let userId = SupabaseAPI.shared.userId
-            rankWrites.enqueue { @MainActor in
-                guard isStillSignedIn(as: userId) else { return }
-                var messages: [String] = []
-                var nightSaved = false
-                if unencodable > 0 {
-                    messages.append(unencodable == 1
-                        ? "1 photo couldn't be prepared for upload, so it wasn't saved."
-                        : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
-                }
-                // As the night stands now, after any re-rank queued ahead of this write.
-                let save = self.newNightSave(self.db, nightId: addedId) ?? atCommit
-                do {
-                    messages += try await server.syncNight(
-                        id: addedId, title: save.title, person: save.person, date: save.date,
-                        score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
-                        stops: save.stops, taggedFromNightId: taggedFromNightId)
-                    nightSaved = true
-                } catch let e as RankingColumnsMissingError {
-                    nightSaved = true
-                    messages.append(e.localizedDescription)
-                } catch let e as NightSavedStopsFailedError {
-                    nightSaved = true
-                    messages.append(e.localizedDescription)
-                } catch {
-                    messages.append(saveFailureMessage(error, lead: "Your night didn't save to the server."))
-                }
-                self.nightsAwaitingInsert.remove(addedId)
-                // Neighbors' scores shift too. Without the rank columns this still
-                // updates `score` (the rank fields are dropped on retry). Built from `db` now,
-                // leaving out new nights still waiting for their own insert.
-                if nightSaved, isStillSignedIn(as: userId) {
-                    let current = self.db
-                    let waiting = self.nightsAwaitingInsert
-                    let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
-                    let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
-                                                              excludingStops: waitingStops)
-                    do {
-                        try await server.syncRankPositions(nights: nightRows, stops: stopRows)
-                    } catch {
-                        messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
-                    }
-                }
-                // The rest doesn't touch ranks, so later rank writes needn't wait for it.
-                let saved = nightSaved
-                let soFar = messages
-                Task { @MainActor in
-                    guard isStillSignedIn(as: userId) else { return }
-                    let nightSaved = saved
-                    var messages = soFar
-                    if nightSaved && !photoData.isEmpty {
-                        messages += await SupabaseAPI.shared.uploadNightPhotos(photoData, nightId: addedId)
-                    }
-                    self.syncingNights.remove(addedId)
-                    if !nightSaved { self.unsavedNights.insert(addedId) }
-                    // A copy that never saved can't be compared, and the night is gone after a
-                    // relaunch: without this the feed card would say "Compare your ranks" for good.
-                    if !nightSaved, let source = taggedFromNightId {
-                        RankedCopies.forget(source: source, copy: addedId)
-                    }
-                    let waiting = self.afterSync.removeValue(forKey: addedId) ?? []
-                    if nightSaved {
-                        self.syncedNights.insert(addedId)
-                        for job in waiting { messages += await job() }
-                    } else if !waiting.isEmpty {
-                        messages.append("Who was there didn't save, because the night didn't reach the server.")
-                    }
-                    self.report(messages)
-                }
+            var notes: [String] = []
+            if unencodable > 0 {
+                notes.append(unencodable == 1
+                    ? "1 photo couldn't be prepared for upload, so it wasn't saved."
+                    : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
             }
+            sendFirstSave(FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
+                                    taggedFromNightId: taggedFromNightId,
+                                    userId: SupabaseAPI.shared.userId), notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
+        }
+    }
+
+    /// The banner's Try again: sends every night whose first save failed, oldest first, the same
+    /// way as the first time. Each goes as it stands now, so edits made since are in it. The
+    /// banner goes away, and comes back if a save fails again. The list is emptied here, so a
+    /// second tap sends nothing twice.
+    @MainActor
+    func retryUnsavedNights() {
+        let saves = failedFirstSaves
+        failedFirstSaves = []
+        syncMessage = nil
+        for save in saves where isStillSignedIn(as: save.userId) {
+            if let source = save.taggedFromNightId { RankedCopies.record(source: source, copy: save.nightId) }
+            syncingNights.insert(save.nightId)
+            sendFirstSave(save)
+        }
+    }
+
+    /// Queues a new night's first save (see `commit`). `notes` are banner lines to show whether or
+    /// not it works. A night that doesn't reach the server waits in `failedFirstSaves`.
+    private func sendFirstSave(_ first: FirstSave, notes: [String] = []) {
+        let addedId = first.nightId
+        let userId = first.userId
+        nightsAwaitingInsert.insert(addedId)
+        let server = editNightServer
+        // The save waits its turn in the queue; if the account that logged the night has signed
+        // out by then, nothing is sent (it would go under the next one).
+        rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
+            var messages = notes
+            var nightSaved = false
+            // As the night stands now, after any re-rank queued ahead of this write.
+            let save = self.newNightSave(self.db, nightId: addedId) ?? first.atCommit
+            do {
+                messages += try await server.syncNight(
+                    id: addedId, title: save.title, person: save.person, date: save.date,
+                    score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
+                    stops: save.stops, taggedFromNightId: first.taggedFromNightId)
+                nightSaved = true
+            } catch let e as RankingColumnsMissingError {
+                nightSaved = true
+                messages.append(e.localizedDescription)
+            } catch let e as NightSavedStopsFailedError {
+                nightSaved = true
+                messages.append(e.localizedDescription)
+            } catch {
+                messages.append(saveFailureMessage(error, lead: AppModel.nightSaveLead))
+            }
+            self.nightsAwaitingInsert.remove(addedId)
+            // Neighbors' scores shift too. Without the rank columns this still
+            // updates `score` (the rank fields are dropped on retry). Built from `db` now,
+            // leaving out new nights still waiting for their own insert.
+            if nightSaved, isStillSignedIn(as: userId) {
+                let current = self.db
+                let waiting = self.nightsAwaitingInsert
+                let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
+                let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
+                                                          excludingStops: waitingStops)
+                do {
+                    try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+                } catch {
+                    messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+                }
+            }
+            // The rest doesn't touch ranks, so later rank writes needn't wait for it.
+            let saved = nightSaved
+            let soFar = messages
+            Task { @MainActor in
+                guard isStillSignedIn(as: userId) else { return }
+                var messages = soFar
+                if saved && !first.photoData.isEmpty {
+                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId)
+                }
+                self.syncingNights.remove(addedId)
+                guard saved else {
+                    self.unsavedNights.insert(addedId)
+                    self.failedFirstSaves.append(first)
+                    // A copy that never saved can't be compared, and the night is gone after a
+                    // relaunch: without this the feed card would say "Compare your ranks" for good.
+                    if let source = first.taggedFromNightId {
+                        RankedCopies.forget(source: source, copy: addedId)
+                    }
+                    // Who was there stays in `afterSync` and goes with Try again.
+                    if self.afterSync[addedId]?.isEmpty == false { messages.append(Self.peopleWaitLine) }
+                    self.report(messages, offerRetry: true)
+                    return
+                }
+                self.syncedNights.insert(addedId)
+                // Saved by Try again: its stop photos failed with the first try, so send them now.
+                if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
+                for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
+                self.report(messages)
+            }
         }
     }
 
@@ -690,6 +752,11 @@ struct RootView: View {
     @State private var showOnboarding = false
     /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
     @State private var logLastNightAfterOnboarding = false
+    /// Set by onboarding to go on to its past-nights step, which opens once the cover is gone.
+    @State private var pastNightsAfterOnboarding = false
+    @State private var showPastNights = false
+    /// A night was kept there: closing it lands on Nights, like closing the add flow does.
+    @State private var didKeepPastNight = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     /// Profile's own tab (Nights, Spots, Map, Stats), kept while you're on Feed.
@@ -717,7 +784,10 @@ struct RootView: View {
             VStack(spacing: 0) {
                 HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests)
                 if let message = model.syncMessage {
-                    SyncBanner(message: message) { model.syncMessage = nil }
+                    SyncBanner(message: message,
+                               onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
+                        model.syncMessage = nil
+                    }
                 }
                 NavigationStack {
                     Group {
@@ -733,6 +803,7 @@ struct RootView: View {
                             ProfileView(model: model, auth: auth, profileTab: $profileTab,
                                         scrollRequest: $profileScroll, headerSheet: $profileSheet,
                                         onLogLastNight: logLastNight,
+                                        onAddPastNights: { showPastNights = true },
                                         onFollowRequests: { followRequests = $0 })
                         }
                     }
@@ -812,12 +883,26 @@ struct RootView: View {
             if logLastNightAfterOnboarding {
                 logLastNightAfterOnboarding = false
                 openAddFlowForLastNight()
+            } else if pastNightsAfterOnboarding {
+                pastNightsAfterOnboarding = false
+                showPastNights = true
             } else {
                 scheduleAlwaysAsk()
             }
         }) {
             OnboardingView(isPresented: $showOnboarding,
-                           onLogLastNight: { logLastNightAfterOnboarding = true })
+                           onLogLastNight: { logLastNightAfterOnboarding = true },
+                           onAddPastNights: { pastNightsAfterOnboarding = true })
+        }
+        .sheet(isPresented: $showPastNights, onDismiss: {
+            scheduleAlwaysAsk()
+            if didKeepPastNight {
+                didKeepPastNight = false
+                apply(.afterLoggingNight)
+            }
+        }) {
+            ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
+                             onKept: { didKeepPastNight = true })
         }
         .sheet(isPresented: $showAlwaysAsk, onDismiss: {
             let wasOnScreen = alwaysAskOnScreen
@@ -847,6 +932,9 @@ struct RootView: View {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                 markMorningDebriefShown()
                 showOnboarding = true
+            } else if ImportResumeStore().take() {
+                // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
+                showPastNights = true
             } else {
                 presentMorningDebriefIfNeeded()
             }
@@ -914,7 +1002,7 @@ struct RootView: View {
                 switch destination {
                 case .morningDebrief:
                     // Not when it's already up (opening Lore brought it) or can't go over these.
-                    if !showDebrief, !showAddFlow, !showOnboarding { presentDebrief() }
+                    if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
                     return
                 case .none:
                     // Logged already, or the debrief already asked: nothing more to ask.
@@ -986,7 +1074,7 @@ struct RootView: View {
               AlwaysLocationAsk.isCalmMoment(
                 appActive: scenePhase == .active,
                 onboardingDone: Onboarding.isDone,
-                somethingPresented: showOnboarding || showDebrief || showAddFlow || addFlowOnScreen
+                somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
                     || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
                 atTabRoot: true)
         else { return }
@@ -1039,7 +1127,8 @@ struct RootView: View {
     /// At most once per user per day, never over onboarding or the add flow, and only when
     /// there is something to debrief.
     private func presentMorningDebriefIfNeeded() {
-        guard !showDebrief, !showOnboarding, !showAddFlow, !morningDebriefShownToday, shouldShowDebrief() else { return }
+        guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, !morningDebriefShownToday,
+              shouldShowDebrief() else { return }
         presentDebrief()
     }
 
@@ -1104,7 +1193,7 @@ struct RootView: View {
             addPrefill = FlowState(rankingTaggedNight: post)
             showAddFlow = true
         case .cantCheck:
-            model.syncMessage = rankTooCantCheckMessage
+            model.report([rankTooCantCheckMessage])
         }
     }
 
@@ -1173,23 +1262,51 @@ struct HeaderView: View {
     }
 }
 
-/// Blush, wine-colored row under the header for sync problems. Dismissible.
+/// Blush, wine-colored row under the header for sync problems. Dismissible. With `onRetry` it has
+/// a Try again button.
 struct SyncBanner: View {
     let message: String
+    var onRetry: (() -> Void)? = nil
     let onDismiss: () -> Void
 
+    /// The message as shown. Next to the Try again button, the unsaved night's line drops its
+    /// closing "Try again.", which the button now says.
+    static func text(_ message: String, hasRetry: Bool) -> String {
+        guard hasRetry else { return message }
+        let ending = " Try again."
+        return message.components(separatedBy: "\n").map { line in
+            line.hasPrefix(AppModel.nightSaveLead) && line.hasSuffix(ending)
+                ? String(line.dropLast(ending.count)) : line
+        }.joined(separator: "\n")
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(message)
-                .font(Theme.caption).foregroundColor(Theme.accent)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text(Self.text(message, hasRetry: onRetry != nil))
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let onRetry {
+                    Button(action: onRetry) {
+                        Text("Try again")
+                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
+                            .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                            .background(Theme.accent).clipShape(Capsule())
+                            .minTapTarget(alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding([.leading, .top], 12)
+            .padding(.bottom, onRetry == nil ? 12 : Theme.spaceXS)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(Theme.caption).bold().foregroundColor(Theme.accent)
+                    .minTapTarget()
             }
             .accessibilityLabel("Dismiss")
         }
-        .padding(12)
         .background(Theme.accentWash)
         .cornerRadius(10)
         .padding(.horizontal, 14)

@@ -84,8 +84,8 @@ private func mapCategory(_ poi: MKPointOfInterestCategory?) -> (Category, String
 }
 
 private func areaString(from placemark: CLPlacemark) -> String? {
-    let parts = [placemark.locality, placemark.administrativeArea].compactMap { $0 }
-    return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    placeAreaLabel(city: placemark.locality, region: placemark.administrativeArea,
+                   country: placemark.country, countryCode: placemark.isoCountryCode)
 }
 
 private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchCompletion? = nil) -> PlaceResult {
@@ -135,6 +135,84 @@ private func firstMapItem(_ request: MKLocalSearch.Request) async -> MKMapItem? 
             state.finished = true
             search.cancel()
             cont.resume(returning: nil)
+        }
+    }
+}
+
+/// Looks up places for a suggested past night (docs/onboarding-imports-plan.md). Tests use a fake.
+@MainActor
+protocol ImportPlaceSearching {
+    /// Places people go at night around a spot.
+    func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace]
+    /// Places with this name: in `city` when the event names one, otherwise around `near`.
+    func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace]
+}
+
+/// Apple Maps. Gets a coordinate, or a place's name and city, never photos, times or event names.
+@MainActor
+struct AppleMapsImportPlaces: ImportPlaceSearching {
+    struct TimedOut: Error {}
+
+    /// The kinds of place a photo can be matched to. Shops, banks and hotels would only be noise.
+    private static let nightKinds: [MKPointOfInterestCategory] = [
+        .restaurant, .foodMarket, .cafe, .nightlife, .brewery, .winery, .movieTheater, .museum,
+        .theater, .stadium, .amusementPark, .aquarium,
+    ]
+
+    func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
+        let request = MKLocalPointsOfInterestRequest(
+            center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
+            radius: NightImportConfig.standard.maxPlaceMeters)
+        request.pointOfInterestFilter = MKPointOfInterestFilter(including: Self.nightKinds)
+        return try await find(MKLocalSearch(request: request))
+    }
+
+    func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] {
+        try await find(MKLocalSearch(request: Self.request(named: name, city: city, near: near)))
+    }
+
+    /// The city goes in the words, so a dinner in Austin isn't looked up around home.
+    static func request(named name: String, city: String?, near: ImportSpot?) -> MKLocalSearch.Request {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = [name, city].compactMap { $0 }.joined(separator: ", ")
+        request.resultTypes = .pointOfInterest
+        if city == nil, let near {
+            let across = NightImportConfig.standard.cityMeters * 2
+            request.region = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: near.latitude, longitude: near.longitude),
+                latitudinalMeters: across, longitudinalMeters: across)
+        }
+        return request
+    }
+
+    /// Every match, or none when Apple found nothing. Throws when it couldn't look (offline, too
+    /// many lookups, or past `placeLookupTimeout`), so a night isn't passed over for that.
+    private func find(_ search: MKLocalSearch) async throws -> [ImportPlace] {
+        let state = LookupState()
+        let items: [MKMapItem] = try await withCheckedThrowingContinuation { cont in
+            search.start { response, error in
+                guard !state.finished else { return }
+                state.finished = true
+                if let response {
+                    cont.resume(returning: response.mapItems)
+                } else if let error, (error as? MKError)?.code != .placemarkNotFound {
+                    cont.resume(throwing: error)
+                } else {
+                    cont.resume(returning: [])
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + placeLookupTimeout) {
+                guard !state.finished else { return }
+                state.finished = true
+                search.cancel()
+                cont.resume(throwing: TimedOut())
+            }
+        }
+        return items.compactMap { item in
+            let r = mapItemToResult(item)
+            guard !r.name.isEmpty, let lat = r.latitude, let lng = r.longitude else { return nil }
+            return ImportPlace(name: r.name, category: r.category, subtype: r.tag, area: r.area,
+                               latitude: lat, longitude: lng)
         }
     }
 }

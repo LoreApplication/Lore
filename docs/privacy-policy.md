@@ -66,8 +66,8 @@ See also Apple's requirement that account-bearing apps offer in-app deletion.
 ## Security
 We take steps to protect your information, including row-level security on the database and limiting each person's access to their own data, but no service can guarantee absolute security.
 
-## Children
-Lore is not directed to children under 13, and we don't knowingly collect their data. If you think a child under 13 has an account, email nbutler070@gmail.com and we'll delete it.
+## Age and children
+Lore is for people 18 and over. When you sign up, Lore asks Apple (through its Declared Age Range feature, on iPhones that have it) whether you're 18 or older. Apple tells Lore only that, never your birthday or exact age, and you can choose not to share it and confirm your age yourself instead. Lore keeps only "18+" on your phone. It isn't sent to our servers, shown to anyone, or used for suggestions. We don't knowingly collect data from anyone under 18. If you think someone under 18 has an account, email nbutler070@gmail.com and we'll delete it.
 
 ## Changes
 We'll update this policy as the app changes and revise the effective date; material changes will be surfaced in-app or by notice.
@@ -92,5 +92,5 @@ These come from the Consultant draft's `[LAWYER]` notes and from the audit. They
 | L10 | Deleting one night: the old text said "Edit or delete your nights". | The app can't delete a single night today (no UI, no API call). The sentence now says "Edit". Decide: build night deletion before launch, or offer it by email. |
 | L11 | Rights requests: process, verification, appeals; which state, federal and international laws apply. | Email only, "within 30 days". |
 | L12 | Security: describe actual safeguards and incident response. | Row-level security, scoped Storage policies, HTTPS. No incident-response process is written down. |
-| L13 | Age: minimum age, children's procedures, age-related requirements. | Terms say 13+. The app has no age gate or birthdate. App Store rating is expected to be 13+, with alcohol references marked "Infrequent" (`docs/app-store.md`). |
+| L13 | Age: minimum age, children's procedures, age-related requirements. | 18+ (Ben, Dec 13). Sign up checks it with Apple's Declared Age Range (iOS 26+), falling back to an "I'm 18 or older" tap when the person declines or the API can't answer. Only "18+" is kept, on the phone. No birthdate. Decide: whether a self-confirmation is enough where a law requires age assurance, and the App Store age rating (`docs/app-store.md`). |
 | L14 | People who aren't users: "Who with?" names and contact phone numbers. | Contact numbers are matched and not stored. "Who with?" names are stored on the night, visible to the author's followers, and not removed if that person deletes their own account. |

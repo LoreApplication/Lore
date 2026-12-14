@@ -23,12 +23,26 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
 .route li{counter-increment:stop;position:relative;padding:12px 0 12px 44px;font-size:17px;font-weight:500;overflow-wrap:anywhere}
 .route li::before{content:counter(stop);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;background:#0D0C0B;color:#FFFFFF;font-size:13px;font-weight:600;line-height:28px;text-align:center}
 .route li:not(:last-child)::after{content:"";position:absolute;left:13px;top:44px;bottom:-8px;width:2px;background:#E3DBD1}
+.route .time{display:block;color:#6F675F;font-size:14px;font-weight:400}
+.facts{margin:0;color:#6F675F;font-size:16px;overflow-wrap:anywhere}
+.map{margin:28px 0 0;padding:16px 20px;border:1px solid #E3DBD1;border-radius:16px}
+.map svg{display:block;width:100%;max-width:400px;height:auto;margin:0 auto}
+.map .line{fill:none;stroke:#6F675F;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.map .pin{fill:#0D0C0B;stroke:#FFFFFF;stroke-width:2}
+.map .number{fill:#FFFFFF;font-size:13px;font-weight:600;text-anchor:middle}
+.map .hint{margin:8px 0 0}
 [hidden]{display:none!important}</style></head><body>
 <header><a class="mark" href="./"><svg viewBox="0 0 780.13 330.96" role="img" aria-label="Lore" focusable="false"><path id="lore-wordmark" fill="currentColor" fill-rule="evenodd" d="M85.51 0.33C66.33 2.48 49.78 11.61 39.11 25.96C34.06 32.73 31.91 37.31 31.71 41.71C31.53 45.61 33.06 47.63 36.41 47.88C39.23 48.11 41.41 46.93 46.31 42.53C50.08 39.16 53.03 36.93 55.31 35.83C64.36 31.41 70.18 36.21 69.13 47.23C68.63 52.38 67.71 56.11 63.26 70.46C61.66 75.61 57.43 89.23 53.88 100.71C36.31 157.56 31.81 172.06 25.33 192.96C21.48 205.41 15.41 225.03 11.83 236.58C2.23 267.61 1.88 268.96 0.46 278.21C-0.19 282.63 -0.14 291.28 0.56 294.48C2.96 305.18 9.71 310.96 22.13 312.88C26.08 313.51 35.78 313.48 40.88 312.86C64.48 309.98 86.26 297.08 95.83 280.38C101.96 269.68 101.81 262.36 95.51 261.58C92.68 261.21 90.18 262.61 86.26 266.66C80.06 273.08 74.93 276.38 68.41 278.13C63.21 279.53 59.01 278.88 56.61 276.28C53.18 272.58 53.11 266.38 56.26 254.06C57.01 251.13 65.93 221.88 72.56 200.58C74.48 194.41 93.06 134.26 93.88 131.58C94.13 130.76 98.41 116.91 103.38 100.83C108.36 84.73 112.86 70.18 113.38 68.46C113.91 66.73 115.31 62.23 116.46 58.46C120.26 46.11 121.21 42.21 122.13 35.01C124.43 17.26 119.11 5.93 106.51 1.83C101.46 0.18 92.56 -0.44 85.51 0.33ZM234.88 106.36C234.26 106.41 232.18 106.56 230.26 106.71C216.78 107.76 203.03 111.53 190.26 117.68C155.63 134.38 131.03 167.78 122.76 209.33C119.76 224.38 119.36 239.81 121.66 252.08C127.71 284.56 150.16 306.13 183.88 311.83C196.11 313.88 211.33 313.93 223.51 311.93C280.13 302.66 321.66 254.08 325.88 192.26C329.16 144.03 300.86 110.93 252.76 106.71C249.68 106.43 236.91 106.18 234.88 106.36ZM244.38 126.46C271.73 129.31 279.56 162.78 265.73 218.03C257.41 251.33 243.68 275.08 226.11 286.61C219.18 291.16 212.03 293.46 204.81 293.46C181.03 293.46 170.21 271.78 174.63 233.11C177.08 211.63 183.06 188.71 190.76 171.08C203.91 140.96 223.88 124.33 244.38 126.46ZM406.51 106.76C385.11 108.43 364.58 121.31 354.51 139.31C350.13 147.16 350.46 153.28 355.38 154.46C358.41 155.18 360.96 153.91 366.71 148.76C371.61 144.36 374.51 142.46 377.88 141.43C382.98 139.88 386.43 141.31 388.33 145.76C389.28 147.96 389.31 153.66 388.43 157.71C387.33 162.63 386.53 165.11 367.86 220.96C355.08 259.23 348.91 278.06 348.28 280.71C343.48 300.71 347.58 310.68 361.63 313.11C364.63 313.63 376.91 313.48 382.13 312.86C403.61 310.33 415.33 302.21 413.91 290.86C413.51 287.81 412.73 286.28 409.66 282.46C408.28 280.73 406.81 278.68 406.41 277.88C402.61 270.41 405.83 253.91 417.83 219.83C433.16 176.23 453.66 145.58 471.81 139.11C484.33 134.66 490.61 143.23 486.16 158.63C484.51 164.28 484.26 169.46 485.46 172.56C488.03 179.11 493.28 182.06 502.51 182.06C510.58 182.06 517.08 179.51 522.91 174.01C531.01 166.41 535.03 156.28 535.56 142.33C536.43 118.88 521.61 104.73 498.21 106.66C476.23 108.46 452.28 126.51 434.83 154.41C431.41 159.88 430.28 161.56 429.91 161.66C429.43 161.81 429.66 160.96 431.68 154.83C435.93 141.96 437.21 135.98 437.21 128.83C437.26 112.41 427.08 105.11 406.51 106.76ZM644.26 106.73C608.66 108.96 574.63 130.06 552.11 163.83C540.71 180.91 532.86 200.93 529.66 220.96C528.31 229.46 528.03 232.88 528.03 242.33C528.03 253.36 528.58 258.41 530.78 266.78C537.26 291.66 555.36 307.31 583.01 311.93C594.48 313.86 611.21 313.86 624.88 311.93C665.53 306.23 696.51 281.78 704.93 248.76C706.11 244.16 706.13 239.28 705.01 237.23C703.48 234.46 701.26 233.33 697.76 233.51C692.81 233.76 688.58 237.58 684.43 245.56C675.96 261.91 661.81 274.11 644.88 279.66C634.73 282.98 623.31 283.83 613.88 281.96C596.31 278.43 584.53 264.36 581.53 243.33C580.53 236.36 580.31 228.41 581.08 227.48C581.48 226.98 585.23 225.66 611.38 216.76C630.01 210.41 638.31 207.56 659.51 200.21C670.21 196.51 676.81 194.26 688.76 190.21C709.63 183.13 710.96 182.66 713.78 181.08C719.13 178.08 721.68 172.63 719.56 168.83C718.63 167.21 717.38 166.51 714.56 166.08C713.06 165.86 711.78 165.53 711.26 165.21C709.46 164.08 708.11 161.06 707.63 157.08C705.76 140.91 701.08 129.93 692.36 121.21C681.11 109.98 665.86 105.38 644.26 106.73ZM646.93 126.13C655.58 129.13 661.16 138.88 662.16 152.73C662.83 162.31 661.08 180.28 659.31 181.83C659.01 182.11 655.66 183.46 651.88 184.81C648.11 186.18 642.43 188.23 639.26 189.38C616.16 197.81 610.76 199.76 587.48 208.11C582.11 210.03 582.13 210.03 582.61 206.51C587.31 172.86 606.93 139.13 627.86 128.71C634.81 125.23 641.66 124.31 646.93 126.13ZM780.13 290.83C780.13 312.99 762.17 330.96 740.01 330.96C717.85 330.96 699.88 312.99 699.88 290.83C699.88 268.67 717.85 250.71 740.01 250.71C762.17 250.71 780.13 268.67 780.13 290.83Z"/></svg></a><nav><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></nav></header>
 <main><svg class="hero-mark" viewBox="0 0 780.13 330.96" aria-hidden="true" focusable="false"><use href="#lore-wordmark"/></svg>
 <section id="night" hidden>
 <p class="overline">A night to try</p>
 <h1 id="night-title"></h1>
+<p class="facts" id="night-when" hidden></p>
+<p class="facts" id="night-who" hidden></p>
+<div class="map" id="night-map" hidden>
+<svg id="night-sketch" viewBox="0 0 320 220" role="img" aria-label="Sketch of the route, with the stops numbered in order" focusable="false"></svg>
+<p class="hint">A sketch of the route, north at the top. <a id="night-maps-link" href="#" rel="noopener noreferrer"></a></p>
+</div>
 <ol class="route" id="night-stops" role="list" hidden></ol>
 <p class="hint" id="night-more" hidden></p>
 <p id="night-no-route" hidden>This link doesn't include the night's stops. Ask your friend for the route.</p>
@@ -48,47 +62,184 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
 </main><footer>© 2026 Noah Butler · New York, NY</footer>
 <script>
 (function () {
-  // A night link: invite.html?night=<night id>#title=<title>&stop=<first stop>&stop=<second stop>
-  // The title and stops sit after the # so the browser never sends them to a server. They are
-  // whatever the link says, so they only ever reach the page through textContent, never as HTML.
-  var MAX_TEXT = 80, MAX_STOPS = 20;
+  // A night link: invite.html?night=<night id>#title=<title>&when=<YYYY-MM-DD>&with=<first name>&stop=<stop>
+  // with one `with` per person and one `stop` per stop, in order. A stop is <name>~<HH:MM>~<lat>,<lng>,
+  // each piece percent-encoded on its own. The time and the place can be left out, and a plain
+  // stop=<name> works too. The app builds these links, so change both ends together.
+  // Everything after the # stays in the browser: it is never sent to a server. It is whatever the
+  // link says, so it only reaches the page as plain text, and anything malformed is dropped.
+  var MAX_TEXT = 60, MAX_STOPS = 12, MAX_PEOPLE = 8;
+  var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
+                "September", "October", "November", "December"];
+
+  function decode(raw) {
+    try { return decodeURIComponent((raw || "").replace(/\+/g, " ")); } catch (e) { return ""; }
+  }
 
   // One line of plain text: no control or text-direction characters, at most MAX_TEXT characters.
   function clean(value) {
-    var text = (value || "")
+    var text = value
       .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "")
       .replace(/[\u0000-\u001F\u007F-\u009F\s]+/g, " ").trim();
     var chars = Array.from(text);
     return chars.length > MAX_TEXT ? chars.slice(0, MAX_TEXT - 1).join("").trim() + "…" : text;
   }
 
+  // The first word only, so a last name never shows. Words end at anything invisible, not just at
+  // spaces. Left out altogether when it looks like a handle, an email, a phone number or a web
+  // address rather than a name.
+  function firstName(raw) {
+    var word = decode(raw).match(/[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Join_Control}]+/u);
+    var name = clean(word ? word[0] : ""), plain = name.normalize("NFKC");
+    return /\p{L}/u.test(plain) && !/[\p{N}_@#:\/\\<>=]|[^.]{2}\.[^.]/u.test(plain) ? name : "";
+  }
+
+  // "2026-11-21" as "Saturday, November 21, 2026", or "" when there is no such day.
+  function readDate(text) {
+    var m = /^(20\d\d)-(\d\d)-(\d\d)$/.exec(text);
+    if (!m) return "";
+    var day = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+    if (day.getUTCMonth() !== m[2] - 1) return "";
+    return DAYS[day.getUTCDay()] + ", " + MONTHS[m[2] - 1] + " " + day.getUTCDate() + ", " + m[1];
+  }
+
+  // "21:30" as "9:30 PM" and "21:00" as "9 PM", or "" when it isn't a time.
+  function readTime(text) {
+    var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text);
+    return m ? (m[1] % 12 || 12) + (m[2] === "00" ? "" : ":" + m[2]) + (m[1] < 12 ? " AM" : " PM") : "";
+  }
+
+  // "40.7128,-74.006" as numbers, at most 4 decimals (about 10 metres), or null.
+  function readPlace(text) {
+    var m = /^(-?\d{1,2}(?:\.\d{1,15})?),(-?\d{1,3}(?:\.\d{1,15})?)$/.exec(text);
+    if (!m || Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180) return null;
+    return { lat: +(+m[1]).toFixed(4), lng: +(+m[2]).toFixed(4) };
+  }
+
+  function readStop(raw) {
+    var pieces = raw.split("~"), time = "", place = "";
+    if (pieces.length > 2) {
+      place = decode(pieces.pop());
+      time = decode(pieces.pop());
+    } else if (pieces.length === 2 && /^[\d:.,-]*$/.test(decode(pieces[1]))) {
+      // One of the two. Any other ~ is part of a plain name.
+      time = place = decode(pieces.pop());
+    }
+    return { name: clean(decode(pieces.join("~"))), time: readTime(time), place: readPlace(place) };
+  }
+
   // The night a link carries, or null when it isn't a night link. Without a real night id,
   // nothing else in the link is used.
   function readNight(query, hash) {
     if (!query.has("night")) return null;
-    var id = query.get("night");
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return { id: "", title: "", stops: [] };
-    var route = new URLSearchParams(hash.replace(/^#/, ""));
-    return { id: id.toLowerCase(), title: clean(route.get("title")),
-             stops: route.getAll("stop").map(clean).filter(Boolean) };
+    var id = query.get("night"), real = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+    // Split by hand: a stop has to be split at its ~ before its pieces are decoded.
+    var pairs = real ? hash.replace(/^#/, "").split("&") : [];
+    function all(key) {
+      return pairs.filter(function (pair) { return pair.indexOf(key + "=") === 0; })
+                  .map(function (pair) { return pair.slice(key.length + 1); });
+    }
+    return {
+      id: real ? id.toLowerCase() : "",
+      title: clean(decode(all("title")[0])),
+      when: readDate(decode(all("when")[0])),
+      people: all("with").map(firstName).filter(Boolean).slice(0, MAX_PEOPLE),
+      stops: all("stop").map(readStop).filter(function (stop) { return stop.name; })
+    };
+  }
+
+  function showText(id, text) {
+    var element = document.getElementById(id);
+    element.textContent = text;
+    element.hidden = !text;
+  }
+
+  // [1, 2, 3, 5] as "1–3, 5"
+  function numberLabel(numbers) {
+    var runs = [];
+    numbers.forEach(function (n) {
+      var run = runs[runs.length - 1];
+      if (run && run[1] === n - 1) run[1] = n; else runs.push([n, n]);
+    });
+    return runs.map(function (run) {
+      return run[0] === run[1] ? run[0] : run[0] + (run[1] - run[0] > 1 ? "–" : ", ") + run[1];
+    }).join(", ");
+  }
+
+  // The route as a drawing: numbered stops joined by a line, scaled to fit. No map tiles, so
+  // nothing is loaded from anywhere. Numbers match the list, and stops without a place are skipped.
+  function showMap(stops) {
+    var WIDTH = 320, HEIGHT = 220, EDGE = 20, PIN = 26;  // the same size as the svg's viewBox
+    var sketch = document.getElementById("night-sketch"), link = document.getElementById("night-maps-link");
+    var points = [], pins = [], line = [];
+    stops.forEach(function (stop, i) { if (stop.place) points.push({ stop: stop, number: i + 1 }); });
+    if (!points.length) return;
+
+    function range(key) {
+      var values = points.map(function (p) { return p.stop.place[key]; });
+      var low = Math.min.apply(null, values), high = Math.max.apply(null, values);
+      return { middle: (low + high) / 2, size: Math.max(high - low, 1e-9) };
+    }
+    function add(tag, attributes, text) {
+      var shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.keys(attributes).forEach(function (name) { shape.setAttribute(name, attributes[name]); });
+      if (text) shape.textContent = text;
+      sketch.appendChild(shape);
+    }
+
+    var lat = range("lat"), lng = range("lng");
+    // A degree of longitude gets shorter away from the equator.
+    var narrow = Math.max(Math.cos(lat.middle * Math.PI / 180), 1e-9);
+    var scale = Math.min((WIDTH - 2 * EDGE) / (lng.size * narrow), (HEIGHT - 2 * EDGE) / lat.size);
+    points.forEach(function (p) {
+      var x = Math.round(WIDTH / 2 + (p.stop.place.lng - lng.middle) * narrow * scale);
+      var y = Math.round(HEIGHT / 2 - (p.stop.place.lat - lat.middle) * scale);
+      // Stops too close together to tell apart share one pin.
+      var pin = pins.filter(function (q) { return Math.abs(q.x - x) < PIN && Math.abs(q.y - y) < PIN; })[0];
+      if (!pin) pins.push(pin = { x: x, y: y, numbers: [] });
+      pin.numbers.push(p.number);
+      line.push(pin.x + "," + pin.y);
+    });
+
+    if (pins.length > 1) add("polyline", { "class": "line", points: line.join(" ") });
+    pins.forEach(function (pin) {
+      var label = numberLabel(pin.numbers), width = Math.max(PIN, label.length * 7 + 14);
+      var x = Math.min(Math.max(pin.x, width / 2 + 2), WIDTH - width / 2 - 2);
+      add("rect", { "class": "pin", x: x - width / 2, y: pin.y - PIN / 2, width: width, height: PIN, rx: PIN / 2 });
+      add("text", { "class": "number", x: x, y: pin.y + 4.5 }, label);
+    });
+
+    var first = points[0];
+    link.href = "https://maps.apple.com/?ll=" + first.stop.place.lat + "," + first.stop.place.lng +
+                "&q=" + encodeURIComponent(first.stop.name);
+    link.textContent = "Open " + (first.number === 1 ? "the first stop" : "stop " + first.number) + " in Apple Maps";
+    document.getElementById("night-map").hidden = false;
   }
 
   function showNight(night) {
     var title = night.title || "A friend's night out";
-    var list = document.getElementById("night-stops"), more = document.getElementById("night-more");
+    var list = document.getElementById("night-stops"), stops = night.stops.slice(0, MAX_STOPS);
+    var others = night.people.slice(0, -1).join(", "), last = night.people.slice(-1).join("");
     document.title = title + " · Lore";
     document.getElementById("night-title").textContent = title;
-    night.stops.slice(0, MAX_STOPS).forEach(function (name) {
+    showText("night-when", night.when);
+    showText("night-who", last && "With " + (others && others + " and ") + last);
+    showMap(stops);
+    stops.forEach(function (stop) {
       var item = document.createElement("li");
-      item.textContent = name;
+      item.textContent = stop.name;
+      if (stop.time) {
+        var time = document.createElement("span");
+        time.className = "time";
+        time.textContent = stop.time;
+        item.appendChild(time);
+      }
       list.appendChild(item);
     });
-    list.hidden = !night.stops.length;
-    document.getElementById("night-no-route").hidden = !!night.stops.length;
-    if (night.stops.length > MAX_STOPS) {
-      more.textContent = "+" + (night.stops.length - MAX_STOPS) + " more";
-      more.hidden = false;
-    }
+    list.hidden = !stops.length;
+    document.getElementById("night-no-route").hidden = !!stops.length;
+    showText("night-more", night.stops.length > MAX_STOPS ? "+" + (night.stops.length - MAX_STOPS) + " more" : "");
     document.getElementById("invite-title").hidden = true;
     document.getElementById("night").hidden = false;
   }

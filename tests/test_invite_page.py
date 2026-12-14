@@ -20,9 +20,10 @@ IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
 
 # Only what the script uses. Writing HTML into the page throws, so any use of it fails a test.
 STAND_IN = r"""
-function FakeElement(hidden) { this.hidden = hidden; this.textContent = ""; this.href = "#"; this.children = []; }
+function FakeElement(hidden) { this.hidden = hidden; this.textContent = ""; this.href = "#"; this.children = []; this.attributes = {}; }
 FakeElement.prototype.appendChild = function (child) { this.children.push(child); };
 FakeElement.prototype.addEventListener = function () {};
+FakeElement.prototype.setAttribute = function (name, value) { this.attributes[name] = String(value); };
 ["innerHTML", "outerHTML"].forEach(function (name) {
   Object.defineProperty(FakeElement.prototype, name, { set: function () { throw new Error(name + " used"); } });
 });
@@ -31,7 +32,11 @@ Object.keys(START).forEach(function (id) { elements[id] = new FakeElement(START[
 var document = {
   title: "",
   getElementById: function (id) { return elements[id] || null; },
-  createElement: function (tag) { var e = new FakeElement(false); e.tag = tag; return e; }
+  createElement: function (tag) { var e = new FakeElement(false); e.tag = tag; return e; },
+  createElementNS: function (space, tag) {
+    if (space !== "http://www.w3.org/2000/svg") throw new Error("not SVG: " + space);
+    return document.createElement(tag);
+  }
 };
 var window = { location: { search: SEARCH, hash: HASH, href: "" } };
 var navigator = { userAgent: AGENT };
@@ -56,6 +61,13 @@ JSON.stringify({
   text: Object.keys(elements).reduce(function (all, id) { all[id] = elements[id].textContent; return all; }, {}),
   stops: elements["night-stops"].children.map(function (e) { return e.textContent; }),
   tags: elements["night-stops"].children.map(function (e) { return e.tag; }),
+  times: elements["night-stops"].children.map(function (e) {
+    return e.children.map(function (c) { return c.textContent; }).join();
+  }),
+  sketch: elements["night-sketch"].children.map(function (e) {
+    return { tag: e.tag, text: e.textContent, attributes: e.attributes };
+  }),
+  mapLink: elements["night-maps-link"].href,
   open: elements["open-app"].href, title: document.title, sentTo: window.location.href
 })
 """
@@ -113,6 +125,25 @@ def open_page(search="", fragment="", agent="Mac"):
 
 def route(title, *stops):
     return "#" + "&".join(["title=" + quote(title, safe="")] + ["stop=" + quote(s, safe="") for s in stops])
+
+
+def stop(name, time="", place=""):
+    """One stop in the shared format: each piece encoded on its own, joined by ~."""
+    return "~".join(quote(piece, safe="").replace("~", "%7E") for piece in (name, time, place))
+
+
+def open_night(*pairs, search="?night=" + NIGHT):
+    """Opens a night link whose values are already encoded, e.g. ("with", "Maya")."""
+    return open_page(search, "#" + "&".join(key + "=" + value for key, value in pairs))
+
+
+def pins(page):
+    return [s["text"] for s in page["sketch"] if s["tag"] == "text"]
+
+
+def line(page):
+    shapes = [s["attributes"]["points"] for s in page["sketch"] if s["tag"] == "polyline"]
+    return [tuple(map(int, p.split(","))) for p in shapes[0].split()] if shapes else []
 
 
 class InviteLinks(unittest.TestCase):
@@ -204,15 +235,186 @@ class NightLinks(unittest.TestCase):
 
     def test_text_is_tidied(self):
         page = open_page("?night=" + NIGHT,
-                         route("  Late\n\tslice \u202E", "Drinks + dancing", "  ", "\u200B", "Café 👩‍🍳", "é" * 81))
+                         route("  Late\n\tslice \u202E", "Drinks + dancing", "  ", "\u200B", "Café 👩‍🍳", "é" * 61))
         self.assertEqual(page["text"]["night-title"], "Late slice")
-        self.assertEqual(page["stops"], ["Drinks + dancing", "Café 👩‍🍳", "é" * 79 + "…"])
+        self.assertEqual(page["stops"], ["Drinks + dancing", "Café 👩‍🍳", "é" * 59 + "…"])
 
     def test_long_routes_are_cut(self):
-        page = open_page("?night=" + NIGHT, route("Crawl", *["Stop %d" % i for i in range(1, 24)]))
-        self.assertEqual(len(page["stops"]), 20)
+        page = open_page("?night=" + NIGHT, route("Crawl", *["Stop %d" % i for i in range(1, 16)]))
+        self.assertEqual(len(page["stops"]), 12)
         self.assertEqual(page["text"]["night-more"], "+3 more")
         self.assertIn("night-more", page["shown"])
+
+    def test_old_links_show_no_names_times_or_map(self):
+        page = open_page("?night=" + NIGHT, route("Dumplings", "Corner Bar", "Bar ~ Grill"))
+        self.assertEqual(page["stops"], ["Corner Bar", "Bar ~ Grill"])
+        self.assertEqual(page["times"], ["", ""])
+        self.assertEqual(page["sketch"], [])
+        for id in ("night-when", "night-who", "night-map"):
+            self.assertNotIn(id, page["shown"])
+
+
+class NightDetails(unittest.TestCase):
+    """Names, date, times and the map: the part of the link format shared with the app."""
+
+    def test_a_full_link(self):
+        page = open_night(
+            ("title", "Dumplings%2C%20then%20dancing"), ("when", "2026-11-21"),
+            ("with", "Maya"), ("with", "Theo"), ("with", "Sam"),
+            ("stop", "Dumpling%20House~19%3A00~40.7150%2C-73.9970"),
+            ("stop", "Corner%20Bar~21%3A30~40.7205%2C-73.9890"),
+            ("stop", "Disco%20Basement~00%3A15~40.7270%2C-73.9850"))
+        self.assertEqual(page["text"]["night-title"], "Dumplings, then dancing")
+        self.assertEqual(page["text"]["night-when"], "Saturday, November 21, 2026")
+        self.assertEqual(page["text"]["night-who"], "With Maya, Theo and Sam")
+        self.assertEqual(page["stops"], ["Dumpling House", "Corner Bar", "Disco Basement"])
+        self.assertEqual(page["times"], ["7 PM", "9:30 PM", "12:15 AM"])
+        self.assertEqual(pins(page), ["1", "2", "3"])
+        self.assertEqual(page["mapLink"], "https://maps.apple.com/?ll=40.715,-73.997&q=Dumpling%20House")
+        self.assertEqual(page["text"]["night-maps-link"], "Open the first stop in Apple Maps")
+        for id in ("night-when", "night-who", "night-map", "night-stops"):
+            self.assertIn(id, page["shown"])
+
+    def who(self, *names):
+        return open_night(*[("with", quote(n, safe="")) for n in names])["text"]["night-who"]
+
+    def test_names_read_as_a_sentence(self):
+        self.assertEqual(self.who("Maya"), "With Maya")
+        self.assertEqual(self.who("Maya", "Theo"), "With Maya and Theo")
+        self.assertEqual(self.who("Anne-Marie", "D'Arcy", "José", "T.J.", "美咲"),
+                         "With Anne-Marie, D'Arcy, José, T.J. and 美咲")
+
+    def test_only_the_first_word_of_a_name(self):
+        self.assertEqual(self.who("Maya Example", " Theo  van Example"), "With Maya and Theo")
+        for gap in ("%C2%A0", "%E2%80%8B", "%09", "%0A", "+", "%E2%80%AE"):
+            page = open_night(("with", "Maya" + gap + "Example"))
+            self.assertEqual(page["text"]["night-who"], "With Maya", gap)
+
+    def test_handles_and_contact_details_are_left_out(self):
+        for bad in ("maya99", "maya_out", "@maya", "maya@example.com", "+1 555 0100", "maya.example",
+                    "https://example.com", "＠maya", "maya９", "maya_out Example", "", " ", "...", "🎉"):
+            self.assertEqual(self.who(bad), "", bad)
+            self.assertEqual(self.who(bad, "Theo"), "With Theo", bad)
+
+    def test_at_most_eight_names(self):
+        names = ["Ana", "Bea", "Cal", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy"]
+        self.assertEqual(self.who("maya99", *names), "With Ana, Bea, Cal, Dee, Eli, Fay, Gus and Hal")
+        self.assertEqual(self.who("M" * 61), "With " + "M" * 59 + "…")
+
+    def test_bad_dates_are_dropped(self):
+        for bad in ("", "2026-02-30", "2026-13-01", "2026-00-10", "2026-1-2", "21-11-2026", "1026-01-01",
+                    "2026-11-21T10:00", "%3Cb%3E", "%E0%A4%A"):
+            page = open_night(("when", bad))
+            self.assertEqual(page["text"]["night-when"], "", bad)
+            self.assertNotIn("night-when", page["shown"], bad)
+        self.assertEqual(open_night(("when", "2028-02-29"))["text"]["night-when"], "Tuesday, February 29, 2028")
+
+    def test_time_and_place_are_optional_and_checked(self):
+        for value, time, mapped in [
+            (stop("Bar", "00:00"), "12 AM", False),
+            (stop("Bar", "12:05"), "12:05 PM", False),
+            (stop("Bar", "", "40.7,-74"), "", True),
+            ("Bar~21%3A30", "9:30 PM", False),
+            ("Bar~40.7%2C-74", "", True),
+            ("Bar~", "", False),
+            ("Bar~~", "", False),
+            (stop("Bar", "24:00", "40.7,-74"), "", True),
+            (stop("Bar", "9:30", "91,0"), "", False),
+            (stop("Bar", "21:30", "40.7,-181"), "9:30 PM", False),
+            (stop("Bar", "21:30", "40.7"), "9:30 PM", False),
+            (stop("Bar", "21:30", "1e1,2"), "9:30 PM", False),
+            (stop("Bar", "21:30", "NaN,Infinity"), "9:30 PM", False),
+            (stop("Bar", "<b>21:30</b>", "0x1,\"><script>"), "", False),
+            ("Bar~99%3A99", "", False),
+        ]:
+            page = open_night(("stop", value))
+            self.assertEqual(page["stops"], ["Bar"], value)
+            self.assertEqual(page["times"], [time], value)
+            self.assertEqual("night-map" in page["shown"], mapped, value)
+            self.assertEqual(bool(page["sketch"]), mapped, value)
+
+    def test_a_tilde_in_a_name_is_kept(self):
+        page = open_night(("stop", stop("Bar ~ Grill", "21:30", "40.7,-74")))
+        self.assertEqual((page["stops"], page["times"]), (["Bar ~ Grill"], ["9:30 PM"]))
+
+    def test_a_stop_needs_a_name(self):
+        page = open_night(("stop", "~21%3A30~40.7%2C-74"), ("stop", "%E0%A4%A~21%3A30~40.7%2C-74"))
+        self.assertEqual(page["stops"], [])
+        self.assertNotIn("night-map", page["shown"])
+        self.assertIn("night-no-route", page["shown"])
+
+
+class RouteSketch(unittest.TestCase):
+    def sketch(self, *places):
+        return open_night(*[("stop", stop("Stop %d" % (i + 1), "", p)) for i, p in enumerate(places)])
+
+    def test_north_is_up_and_east_is_right(self):
+        (x1, y1), (x2, y2) = line(self.sketch("40.71,-74.00", "40.73,-73.98"))
+        self.assertLess(x1, x2)
+        self.assertGreater(y1, y2)  # SVG counts down from the top
+
+    def test_everything_fits_the_box(self):
+        width, height = map(int, re.search(r'id="night-sketch" viewBox="0 0 (\d+) (\d+)"', PAGE).groups())
+        for places in (["40.71,-74.00", "40.7101,-73.80"], ["40.5,-74", "40.9,-74"], ["90,0", "-90,180"],
+                       ["40.71,-74.00"] * 11 + ["40.80,-73.90"], ["0,0"],
+                       ["40.71,-74.00", "40.71,-73.90"] * 6):
+            page = self.sketch(*places)
+            for shape in page["sketch"]:
+                a = shape["attributes"]
+                if shape["tag"] == "rect":
+                    self.assertGreaterEqual(float(a["x"]), 0, places)
+                    self.assertGreaterEqual(float(a["y"]), 0, places)
+                    self.assertLessEqual(float(a["x"]) + float(a["width"]), width, places)
+                    self.assertLessEqual(float(a["y"]) + float(a["height"]), height, places)
+            for x, y in line(page):
+                self.assertTrue(0 <= x <= width and 0 <= y <= height, places)
+
+    def test_one_place_is_a_pin_without_a_line(self):
+        page = self.sketch("40.71,-74.00")
+        self.assertEqual([s["tag"] for s in page["sketch"]], ["rect", "text"])
+        self.assertEqual(page["sketch"][1]["attributes"]["x"], "160")
+
+    def test_stops_on_top_of_each_other_share_a_pin(self):
+        here, there = "40.71,-74.00", "40.73,-73.98"
+        self.assertEqual(pins(self.sketch(here, here, here, there, here)), ["1–3, 5", "4"])
+        self.assertEqual(pins(self.sketch(here, here, there)), ["1, 2", "3"])
+
+    def test_numbers_match_the_list_when_a_stop_has_no_place(self):
+        page = self.sketch("", "40.71,-74.00", "", "40.73,-73.98")
+        self.assertEqual(pins(page), ["2", "4"])
+        self.assertEqual(page["text"]["night-maps-link"], "Open stop 2 in Apple Maps")
+
+    def test_stops_past_the_limit_are_not_drawn(self):
+        page = self.sketch(*["40.%d,-74.00" % (10 + i) for i in range(13)])
+        self.assertNotIn("13", ", ".join(pins(page)))
+        self.assertEqual(len(line(page)), 12)
+
+    def test_places_are_rounded(self):
+        self.assertIn("?ll=40.7123,-74.0099&", self.sketch("40.71234567,-74.00987654")["mapLink"])
+
+    def test_the_map_link_cannot_be_redirected(self):
+        page = open_night(("stop", stop("x&ll=1,1#\"><script>javascript:alert(1)", "", "40.7,-74")))
+        self.assertEqual(page["mapLink"], "https://maps.apple.com/?ll=40.7,-74&q="
+                         "x%26ll%3D1%2C1%23%22%3E%3Cscript%3Ejavascript%3Aalert(1)")
+        shapes = {s["tag"] for s in page["sketch"]}
+        self.assertEqual(shapes, {"rect", "text"})
+
+    def test_html_in_every_value_stays_text(self):
+        nasty = quote("<img src=x onerror=alert(1)>", safe="")
+        page = open_night(("title", nasty), ("when", nasty), ("with", nasty),
+                          ("stop", "~".join([nasty, nasty, nasty])))
+        self.assertEqual(page["text"]["night-title"], "<img src=x onerror=alert(1)>")
+        self.assertEqual(page["stops"], ["<img src=x onerror=alert(1)>"])
+        self.assertEqual(page["times"], [""])
+        self.assertNotIn("night-when", page["shown"])
+        self.assertNotIn("night-map", page["shown"])
+        self.assertNotIn("night-who", page["shown"])
+
+    def test_bad_night_id_shows_none_of_it(self):
+        page = open_night(("when", "2026-11-21"), ("with", "Maya"), ("stop", stop("Bar", "21:30", "40.7,-74")),
+                          search="?night=n1")
+        for id in ("night-when", "night-who", "night-map", "night-stops"):
+            self.assertNotIn(id, page["shown"])
 
 
 class StaticPage(unittest.TestCase):
@@ -228,7 +430,8 @@ class StaticPage(unittest.TestCase):
     def test_nothing_loaded_from_elsewhere(self):
         self.assertEqual(re.findall(r"<script[^>]+>", PAGE), [])
         self.assertIsNone(re.search(r"<(iframe|img|link)[^>]+(src|href)=\"(https?:)?//", PAGE))
-        for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "innerHTML", "@import"):
+        for word in ("fetch(", "XMLHttpRequest", "sendBeacon", "innerHTML", "@import", "url(", "new Image",
+                     "insertAdjacentHTML", "document.write", "eval("):
             self.assertNotIn(word, PAGE)
 
 

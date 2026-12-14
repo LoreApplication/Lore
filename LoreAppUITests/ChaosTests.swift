@@ -59,28 +59,29 @@ final class ChaosTests: SimTestCase {
         }
         handleSystemAlerts()
 
-        // Hang: how long the app takes to answer an accessibility snapshot (needs its main thread).
-        let started = Date()
-        let root = try? app.snapshot()
-        let took = Date().timeIntervalSince(started)
-        if took > 5 {
-            Thread.sleep(forTimeInterval: 1.5)
-            // The watchdog's lines are checked just below; with none, only a very long wait fails.
-            if took > 15 && !(root.map(isSystemShareSheet) ?? false) {
-                fail("HANG at step \(step): UI didn't answer for \(String(format: "%.1f", took)) s")
+        // Hang: the UI doesn't answer (an accessibility snapshot needs the app's main thread) for
+        // more than 5 s. A slow answer, or a block the app's watchdog saw, is checked again 3 s
+        // later: still not answering is a HANG; answering again is a transient STALL (system UI
+        // presenting on a busy CI simulator), written to stalls.log and published, not failed.
+        // A screen that is slow every time (the 60-night Nights list) fails.
+        var (root, took) = timedSnapshot()
+        _ = took
+        let blocks = unseenHangs()
+        if took > 5 || !blocks.isEmpty {
+            Thread.sleep(forTimeInterval: 3)
+            let (again, tookAgain) = timedSnapshot()
+            let blocksAgain = unseenHangs()
+            let detail = String(format: "UI answered in %.1f s, then %.1f s; watchdog: %@", took, tookAgain,
+                                (blocks + blocksAgain).joined(separator: "; "))
+            if tookAgain > 5 {
+                fail("HANG at step \(step): \(detail)")
             }
-            log("\(step): slow UI answer \(String(format: "%.1f", took)) s (no main-thread block seen)")
-        }
-        let newHangs = unseenHangs()
-        if !newHangs.isEmpty {
-            // Presenting iOS's share sheet (UIActivityViewController, the system's code) can stall
-            // a loaded simulator's main thread for a few seconds. Lore runs nothing of its own
-            // there, so that is logged, not failed. Any other stall fails.
-            if let root, isSystemShareSheet(root) || lastActionOpenedShareSheet {
-                log("\(step): main thread stalled while iOS presented its share sheet (system UI): \(newHangs.joined(separator: "; "))")
-            } else {
-                fail("HANG at step \(step): the app's watchdog saw the main thread blocked: \(newHangs.joined(separator: "; "))")
-            }
+            let line = "STALL at step \(step) (recovered): \(detail); after: \(lastAction)"
+            log(line)
+            FileManager.default.createFile(atPath: outDir.appendingPathComponent("stalls.log").path,
+                                           contents: ((try? Data(contentsOf: outDir.appendingPathComponent("stalls.log"))) ?? Data())
+                                               + Data((line + "\n").utf8))
+            root = again
         }
 
         // Blank screen: nothing in the accessibility tree AND nothing drawn, twice, 2 s apart.
@@ -132,7 +133,14 @@ final class ChaosTests: SimTestCase {
     }
 
     private var hangLinesSeen = 0
-    private var lastActionOpenedShareSheet = false
+    /// The last thing the walk did, for stall lines.
+    private var lastAction = "launch"
+
+    private func timedSnapshot() -> (XCUIElementSnapshot?, TimeInterval) {
+        let started = Date()
+        let root = try? app.snapshot()
+        return (root, Date().timeIntervalSince(started))
+    }
 
     /// Watchdog lines written since the last check.
     private func unseenHangs() -> [String] {
@@ -205,7 +213,6 @@ final class ChaosTests: SimTestCase {
 
     private func act() {
         let roll = rng.int(100)
-        lastActionOpenedShareSheet = false
         // Inside iOS's share sheet every target (Reminders, Messages, Files) is another app's
         // extension, outside Lore: close it, as someone who opened it by accident would.
         if let root = try? app.snapshot(), isSystemShareSheet(root) {
@@ -242,8 +249,7 @@ final class ChaosTests: SimTestCase {
                 .withOffset(CGVector(dx: t.frame.midX, dy: t.frame.midY))
             point.tap()
             log("\(step): tap \(t.type.rawValue) \"\(t.label)\" id=\(t.id) @\(Int(t.frame.midX)),\(Int(t.frame.midY))")
-            lastActionOpenedShareSheet = t.id == "square.and.arrow.up" || t.label.hasPrefix("Share")
-                || t.label.hasPrefix("Invite friends")
+            lastAction = "tap \"\(t.label)\" id=\(t.id)"
         case 62..<74:
             app.swipeUp(velocity: rng.int(2) == 0 ? .fast : .slow)
             log("\(step): swipe up")

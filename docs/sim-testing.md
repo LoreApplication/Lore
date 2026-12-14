@@ -75,9 +75,13 @@ Each journey saves screenshots at its key steps and a `steps.log`.
 
 A seeded random walk: taps anything tappable (from one accessibility snapshot per step), scrolls,
 types, goes back, dismisses sheets, answers permission alerts. It skips Log out, Delete and links
-that leave the app. It fails on a **crash** (app not running), a **hang** (the UI takes over 5 s
-to answer and the app's watchdog saw the main thread blocked, or over 15 s at all) or a **blank
-screen** (nothing on screen twice, 2 s apart). The same seed and scenario walk the same way, so a
+that leave the app, and closes iOS's share sheet rather than tapping into other apps' share
+extensions. It fails on a **crash** (app not running), a **hang** (the UI takes over 5 s to answer,
+or the app's watchdog saw its main thread blocked over 5 s, and the UI still takes over 5 s when
+asked again 3 s later) or a **blank screen** (no accessibility elements and a flat-colour screenshot,
+twice, 2 s apart). A stall that recovers on the second ask (system menus and sheets presenting on a
+busy CI simulator) is a **STALL**: written to `stalls.log`, published, not failed. The watchdog
+starts 5 s after launch, so a slow cold launch isn't counted. The same seed and scenario walk the same way, so a
 failure reproduces: `LORE_CHAOS_SEED`, `LORE_CHAOS_MINUTES`, `LORE_CHAOS_SCENARIO`
 (default by seed: regular, power, private, empty).
 

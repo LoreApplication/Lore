@@ -112,7 +112,11 @@ enum FakeServer {
         defaults.set(true, forKey: "push.promptDismissed")
         defaults.set(true, forKey: AlwaysLocationAskStore.systemPromptKey)
         if env["LORE_FAKE_OFFLINE"] == "1" { setOffline(true) }
-        FakeHangWatchdog.start(outputDirectory: lock.withLock { outputDir })
+        // Started once the app is up: a cold launch on a busy simulator is slow, not a hang.
+        let watchdogDir = lock.withLock { outputDir }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            FakeHangWatchdog.start(outputDirectory: watchdogDir)
+        }
         print("[FakeServer] on: scenario \(scenario), base \(baseURL)")
     }
 

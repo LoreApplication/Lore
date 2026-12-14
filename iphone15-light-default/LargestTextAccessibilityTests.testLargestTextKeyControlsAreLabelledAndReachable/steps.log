@@ -1,0 +1,30 @@
+    2.4s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=iphone15-light-default
+   28.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+   29.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   52.2s revealed "Like night" Button after 5 swipes
+   52.2s slow: 14.8 s scrolling to "Like night" Button
+   52.6s probe feed-largest: 116 elements, snapshot 0.2 s
+   53.2s screenshot 01-feed-largest
+   58.1s tap tab profile
+   61.1s probe profile-largest: 165 elements, snapshot 0.4 s
+   61.4s screenshot 02-profile-largest
+   63.7s tap + Log a night
+   67.1s screenshot failure
+   67.3s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @331,77
+  48 id= "New night out" @18,132
+  48 id= "When" @18,303
+  9 id= "When" @18,363
+  43 id=calendar "Calendar" @36,374
+  48 id= "Dec 14, 2026" @18,363
+  48 id= "Name the night (optional)" @18,450
+  49 id= "e.g. Tacos and a long walk" @30,572
+  1 id= "Horizontal scroll bar, 1 page" @30,603
+  48 id= "Stops" @18,725
+  49 id=log.stopSearch "" @30,797
+  48 id= "Search each place the night took you." @18,881
+  9 id= "Rank this night →" @18,1023
+  1 id= "Vertical scroll bar, 2 pages" @342,97
+  1 id= "Vertical scroll bar, 2 pages" @342,97
+   67.3s FAILED

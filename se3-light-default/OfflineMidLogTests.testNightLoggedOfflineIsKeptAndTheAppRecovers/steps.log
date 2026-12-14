@@ -1,0 +1,43 @@
+  175.7s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-default
+  178.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  183.6s tap + Log a night
+  187.4s tap field e.g. Tacos and a long walk
+  189.1s type "Offline night"
+  192.9s tap field 
+  194.4s type "Wine Bar"
+  196.2s tap add stop Wine Bar
+  197.4s network: OFFLINE
+  200.6s tap field 
+  202.4s type "Slice Shop"
+  204.3s tap add stop Slice Shop
+  205.6s probe logging-offline: 134 elements, snapshot 0.1 s
+  205.7s screenshot 01-logging-offline
+  208.6s tap Rank this night
+  210.7s tap gut take rank.bucket.loved
+  212.9s tap compare rank.compare.new
+  214.9s tap gut take rank.bucket.loved
+  217.1s tap compare rank.compare.new
+  219.2s tap compare rank.compare.new
+  221.2s tap gut take rank.bucket.loved
+  223.2s tap compare rank.compare.new
+  225.3s tap compare rank.compare.new
+  225.4s ranking done after 8 answers
+  226.5s reveal: #1, Loved it, Your new best night, out of 9
+  228.2s tap Done
+  231.2s tap Skip
+  233.0s probe offline-banner: 165 elements, snapshot 0.5 s
+  233.1s screenshot 02-offline-banner
+  233.1s network: online
+  234.7s tap dismiss the banner
+  237.0s tap tab feed
+  241.9s revealed "Like night" Button after 1 swipes
+  242.3s tap Like, back online
+  245.6s probe back-online: 172 elements, snapshot 0.1 s
+  245.7s screenshot 03-back-online
+  247.1s tap tab profile
+  249.1s tap Nights logged
+  253.4s tap Edit night on the offline night
+  255.3s FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)
+  255.5s probe offline-night-after-reconnect: 98 elements, snapshot 0.2 s
+  255.6s screenshot 04-offline-night-after-reconnect
+  259.3s tap Cancel

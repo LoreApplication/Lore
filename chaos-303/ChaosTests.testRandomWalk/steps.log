@@ -1,0 +1,94 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-303
+    1.4s chaos seed=303 minutes=10.0 scenario=empty
+   27.5s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   28.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   32.4s 1: swipe up
+   56.4s 2: tap 43 "Love" id=heart @48,691
+   78.1s STALL at step 3 (recovered): UI answered in 0.5 s, then 0.4 s; watchdog: 2026-12-14T06:36:28.014Z main thread blocked 19.1 s; after: tap "Love" id=heart
+  101.2s 3: back (swipe down)
+  107.0s 4: tap 9 "Feed" id=tab.feed @85,772
+  112.9s 5: swipe up
+  118.8s 6: swipe down
+  123.0s 7: tap 9 "Photo 1 of 1" id= @97,748
+  129.4s 8: tap 9 "newbie" id= @117,342
+  134.9s 9: tap 9 "Done" id= @340,97
+  140.2s 10: swipe down
+  144.5s 11: swipe left
+  147.8s 12: swipe left
+  159.3s 13: tap 43 "person.badge.plus" id=person.badge.plus @282,230
+  165.4s STALL at step 14 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-14T06:38:23.622Z main thread blocked 6.2 s; after: tap "person.badge.plus" id=person.badge.plus
+  168.1s 14: tap 9 "Done" id= @340,97
+  175.5s 15: tap 43 "Share" id=square.and.arrow.up @351,178
+  181.7s 16: close iOS share sheet (close)
+  188.1s 17: swipe up
+  193.4s 18: tap 9 "Share night" id=square.and.arrow.up @303,352
+  198.4s 19: tap 43 "" id= @227,416
+  203.2s 20: swipe up
+  208.7s 21: swipe down (dismiss)
+  213.2s 22: swipe left
+  219.0s 23: tap 9 "Take photo 2 off the card" id=xmark.circle.fill @179,773
+  222.7s 24: swipe left
+  226.6s 25: tap 9 "Espresso Stand" id= @185,457
+  278.3s 26: back (Done)
+  284.6s STALL at step 27 (recovered): UI answered in 0.6 s, then 0.5 s; watchdog: 2026-12-14T06:39:46.165Z main thread blocked 27.9 s; after: back (Done)
+  302.1s 27: tap 9 "L" id= @49,725
+  308.3s STALL at step 28 (recovered): UI answered in 0.6 s, then 0.3 s; watchdog: 2026-12-14T06:40:38.918Z main thread blocked 13.9 s; after: tap "L" id=
+  312.5s 28: back (Done)
+  318.2s 29: tap 43 "" id= @233,553
+  322.3s 30: swipe left
+  326.3s 31: back (Close)
+  331.2s 32: tap 9 "" id= @347,462
+  337.0s 33: tap 9 "Espresso Stand" id=bookmark @236,400
+  342.3s 34: tap 9 "" id= @347,462
+  347.9s 35: tap 43 "bookmark" id=bookmark @151,443
+  352.2s 36: swipe left
+  358.8s 37: tap 9 "Save a stop to Want to try" id= @347,462
+  363.9s 38: tap 75 "" id= @236,400
+  371.3s 39: swipe up
+  376.7s 40: tap 9 "Save a stop to Want to try" id= @347,829
+  382.0s 41: tap 9 "Photo 1 of 2" id= @97,541
+  386.2s 42: tap 75 "" id= @196,438
+  390.5s 43: swipe down (dismiss)
+  395.0s 44: swipe up
+  399.7s 45: tap 75 "" id= @196,438
+  404.4s 46: tap 9 "Close" id=xmark @359,85
+  411.1s 47: swipe up
+  416.9s 48: tap 9 "Share night" id=square.and.arrow.up @303,87
+  423.0s 49: tap 9 "Share night" id=square.and.arrow.up @303,317
+  429.6s 50: tap 9 "Done" id= @52,97
+  435.5s 51: tap 9 "Like night" id= @54,246
+  441.7s 52: tap 9 "Unlike night" id= @54,246
+  448.7s 53: tap 9 "Save a stop to Want to try" id= @347,434
+  462.2s 54: back (swipe down)
+  469.3s 55: tap 75 "" id= @236,330
+  474.1s 56: swipe left
+  480.5s 57: tap 43 "Sparkle" id=sparkles @39,163
+  491.6s 58: tap 9 "L" id= @49,563
+  500.3s 59: tap 9 "Photo 3 of 3" id= @371,588
+  509.1s 60: tap 43 "More" id=ellipsis @349,97
+  519.0s 61: tap 43 "flag" id=flag @175,103
+  526.0s 62: tap 9 "Harassment" id= @127,193
+  533.0s 63: tap 9 "Cancel" id= @58,107
+  544.0s 64: tap 9 "" id= @342,760
+  552.4s 65: swipe down
+  560.9s 66: tap 43 "Message" id=message @336,687
+  569.8s 67: tap 49 "" id= @162,783
+  574.3s 68: swipe up
+  578.4s 69: type "rooftop"
+  585.0s 70: tap 9 "Emoji" id= @42,818
+  593.0s 71: hide keyboard
+  600.4s 72: tap 9 "Following" id= @332,179
+  604.7s 73: swipe down
+  610.8s 74: tap 9 "Done" id= @281,97
+  616.1s 75: tap 9 "Comments" id= @337,617
+  621.1s 76: swipe up
+  625.8s 77: tap 43 "Message" id=message @196,185
+  630.5s 78: swipe up
+  633.1s chaos finished: 78 steps, no crash, hang or blank screen
+  633.3s probe chaos-end: 40 elements, snapshot 0.2 s
+  633.9s screenshot 01-chaos-end
+  634.0s hangs: 2026-12-14T06:36:28.014Z main thread blocked 19.1 s
+2026-12-14T06:38:23.622Z main thread blocked 6.2 s
+2026-12-14T06:39:46.165Z main thread blocked 27.9 s
+2026-12-14T06:40:38.918Z main thread blocked 13.9 s
+

@@ -1,0 +1,47 @@
+  239.0s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-dark-ax-xl
+  246.0s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  250.0s tap Sign up instead
+  253.9s tap field you@email.com
+  255.8s type "casey@fake.lore"
+  271.6s slow: 13.3 s scrolling to "From a friend" TextField
+  272.5s tap field From a friend
+  274.5s type "LOREFAKE"
+  289.8s slow: 12.5 s scrolling to "yourname" TextView
+  290.8s tap field yourname
+  292.5s type "casey"
+  307.0s slow: 11.7 s scrolling to "Password" SecureTextField
+  307.6s tap field Password
+  309.4s type "lorefake1"
+  309.6s probe sign-up-filled: 110 elements, snapshot 0.2 s
+  309.8s screenshot 01-sign-up-filled
+  312.5s revealed "Sign up" Button after 1 swipes
+  313.0s tap Sign up
+  315.6s probe onboarding: 34 elements, snapshot 0.9 s
+  315.7s screenshot 02-onboarding
+  321.2s revealed "Log last night →" Button after 2 swipes
+  322.4s tap Log last night →
+  327.0s tap field e.g. Tacos and a long walk
+  329.0s type "First night out"
+  333.3s tap field 
+  335.1s type "Taco Spot"
+  337.2s tap add stop Taco Spot
+  342.3s tap field 
+  344.4s type "Corner Bar"
+  346.4s tap add stop Corner Bar
+  347.9s probe first-night-filled: 134 elements, snapshot 0.2 s
+  348.0s screenshot 03-first-night-filled
+  364.6s slow: 15.3 s scrolling to "Rank this night →" Button
+  370.8s revealed "Rank this night →" Button after 2 swipes
+  371.5s tap Rank this night
+  374.7s tap gut take rank.bucket.loved
+  377.3s tap gut take rank.bucket.loved
+  380.1s tap gut take rank.bucket.loved
+  380.2s ranking done after 3 answers
+  381.5s reveal: #1, Loved it, Your first ranked night
+  381.7s probe reveal: 33 elements, snapshot 0.1 s
+  381.9s screenshot 04-reveal
+  384.6s revealed "reveal.done" Button after 1 swipes
+  385.2s tap Done
+  390.0s tap Skip
+  391.6s probe nights-after-first-night: 53 elements, snapshot 0.2 s
+  391.7s screenshot 05-nights-after-first-night

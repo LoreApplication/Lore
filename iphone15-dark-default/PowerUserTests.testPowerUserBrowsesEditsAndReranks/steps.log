@@ -1,0 +1,117 @@
+  701.2s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-default
+  708.6s launch scenario=power args=-LoreFakeServer power -settings.appearance dark
+  712.6s probe feed: 159 elements, snapshot 0.3 s
+  712.8s screenshot 01-feed
+  717.4s revealed "Like night" Button after 1 swipes
+  719.1s tap Like on the top night
+  738.9s scrolled the feed
+  739.2s probe feed-scrolled: 210 elements, snapshot 0.3 s
+  739.6s screenshot 02-feed-scrolled
+  741.9s tap tab profile
+  742.9s FINDING: after scrolling the feed, Profile opens scrolled down (Edit profile not on screen)
+  744.4s probe profile: 154 elements, snapshot 0.2 s
+  744.6s screenshot 03-profile
+  752.7s slow: 6.8 s scrolling to "60, Nights logged" Button
+  754.8s tap Nights logged
+  781.9s slow: 27.1 s found the #1 night in the list
+  804.0s probe nights-list: 924 elements, snapshot 22.1 s
+  804.2s screenshot 04-nights-list
+  824.3s probe nights-list size: 924 elements, snapshot 20.1 s
+  824.4s FINDING: Nights with 60 nights: 924 accessibility elements, 20.1 s to read them
+  844.8s slow: 20.4 s found Button (First Match)
+  902.0s tap Edit night on the #1 night
+  932.5s slow: 30.5 s found field "e.g. Tacos and a long walk"
+ 1042.3s slow: 96.1 s found "e.g. Tacos and a long walk" TextField
+ 1097.6s tap field e.g. Tacos and a long walk
+ 1181.0s type "Best night, edited"
+ 1270.6s slow: 26.4 s found Button (First Match)
+ 1308.8s tap Re-rank night
+ 1320.3s probe rerank: 31 elements, snapshot 10.2 s
+ 1320.6s screenshot 05-rerank
+ 1344.7s tap gut take rank.bucket.loved
+ 1369.9s tap compare rank.compare.new
+ 1396.5s tap compare rank.compare.new
+ 1421.0s tap compare rank.compare.new
+ 1444.4s tap compare rank.compare.new
+ 1467.4s tap compare rank.compare.new
+ 1476.5s ranking done after 6 answers
+ 1505.4s slow: 28.9 s found Button (First Match)
+ 1593.9s revealed "Save changes" Button after 2 swipes
+ 1593.9s slow: 75.0 s scrolling to "Save changes" Button
+ 1653.7s tap Save changes
+ 1675.0s slow: 21.3 s found the edited name in the list
+ 1712.1s probe nights-after-edit: 927 elements, snapshot 20.7 s
+ 1712.4s screenshot 06-nights-after-edit
+ 1712.5s hangs: 2026-12-14T06:48:14.559Z main thread blocked 25.3 s
+2026-12-14T06:48:41.045Z main thread blocked 10.4 s
+2026-12-14T06:48:52.457Z main thread blocked 9.4 s
+2026-12-14T06:49:03.007Z main thread blocked 9.5 s
+2026-12-14T06:49:13.643Z main thread blocked 8.6 s
+2026-12-14T06:49:24.495Z main thread blocked 8.6 s
+2026-12-14T06:49:34.227Z main thread blocked 8.5 s
+2026-12-14T06:49:43.893Z main thread blocked 9.3 s
+2026-12-14T06:49:54.286Z main thread blocked 9.5 s
+2026-12-14T06:50:04.952Z main thread blocked 9.5 s
+2026-12-14T06:50:15.562Z main thread blocked 10.6 s
+2026-12-14T06:50:27.274Z main thread blocked 9.7 s
+2026-12-14T06:50:41.333Z main thread blocked 16.0 s
+2026-12-14T06:50:58.419Z main thread blocked 12.0 s
+2026-12-14T06:51:11.525Z main thread blocked 12.7 s
+2026-12-14T06:51:26.212Z main thread blocked 14.3 s
+2026-12-14T06:51:41.695Z main thread blocked 12.7 s
+2026-12-14T06:51:55.553Z main thread blocked 11.7 s
+2026-12-14T06:52:08.448Z main thread blocked 13.3 s
+2026-12-14T06:52:22.938Z main thread blocked 12.2 s
+2026-12-14T06:52:36.219Z main thread blocked 23.6 s
+2026-12-14T06:53:01.000Z main thread blocked 27.2 s
+2026-12-14T06:53:29.423Z main thread blocked 11.9 s
+2026-12-14T06:53:42.480Z main thread blocked 10.1 s
+2026-12-14T06:53:56.894Z main thread blocked 15.1 s
+2026-12-14T06:54:13.165Z main thread blocked 11.8 s
+2026-12-14T06:54:26.102Z main thread blocked 14.7 s
+2026-12-14T06:54:41.921Z main thread blocked 11.1 s
+2026-12-14T06:54:56.425Z main thread blocked 12.1 s
+2026-12-14T06:55:09.564Z main thread blocked 8.8 s
+2026-12-14T06:55:19.401Z main thread blocked 12.0 s
+2026-12-14T06:55:32.518Z main thread blocked 12.9 s
+2026-12-14T06:55:46.568Z main thread blocked 12.5 s
+2026-12-14T06:56:00.195Z main thread blocked 10.8 s
+2026-12-14T06:56:12.054Z main thread blocked 9.3 s
+2026-12-14T06:56:23.513Z main thread blocked 12.4 s
+2026-12-14T06:56:37.020Z main thread blocked 11.5 s
+2026-12-14T06:56:49.556Z main thread blocked 11.2 s
+2026-12-14T06:57:01.773Z main thread blocked 13.4 s
+2026-12-14T06:57:16.323Z main thread blocked 9.3 s
+2026-12-14T06:57:28.928Z main thread blocked 9.3 s
+2026-12-14T06:57:39.287Z main thread blocked 9.3 s
+2026-12-14T06:57:51.747Z main thread blocked 10.6 s
+2026-12-14T06:58:03.469Z main thread blocked 9.9 s
+2026-12-14T06:58:17.072Z main thread blocked 10.4 s
+2026-12-14T06:58:28.530Z main thread blocked 9.9 s
+2026-12-14T06:58:44.194Z main thread blocked 9.9 s
+2026-12-14T06:58:55.283Z main thread blocked 9.7 s
+2026-12-14T06:59:08.607Z main thread blocked 9.9 s
+2026-12-14T06:59:19.634Z main thread blocked 9.5 s
+2026-12-14T06:59:32.419Z main thread blocked 9.5 s
+2026-12-14T06:59:43.089Z main thread blocked 8.5 s
+2026-12-14T06:59:56.110Z main thread blocked 8.4 s
+2026-12-14T07:00:05.687Z main thread blocked 8.7 s
+2026-12-14T07:00:16.688Z main thread blocked 13.6 s
+2026-12-14T07:00:31.339Z main thread blocked 12.0 s
+2026-12-14T07:00:44.440Z main thread blocked 12.4 s
+2026-12-14T07:00:57.953Z main thread blocked 10.3 s
+2026-12-14T07:01:09.360Z main thread blocked 9.6 s
+2026-12-14T07:01:23.612Z main thread blocked 12.2 s
+2026-12-14T07:01:36.984Z main thread blocked 9.1 s
+2026-12-14T07:01:47.203Z main thread blocked 8.8 s
+2026-12-14T07:01:57.069Z main thread blocked 14.6 s
+2026-12-14T07:02:12.826Z main thread blocked 18.9 s
+2026-12-14T07:02:32.690Z main thread blocked 13.4 s
+2026-12-14T07:02:47.255Z main thread blocked 13.8 s
+2026-12-14T07:03:02.143Z main thread blocked 8.7 s
+2026-12-14T07:03:13.540Z main thread blocked 9.8 s
+2026-12-14T07:03:24.479Z main thread blocked 8.5 s
+2026-12-14T07:03:34.041Z main thread blocked 15.3 s
+2026-12-14T07:03:50.451Z main thread blocked 9.2 s
+2026-12-14T07:04:00.847Z main thread blocked 9.2 s
+

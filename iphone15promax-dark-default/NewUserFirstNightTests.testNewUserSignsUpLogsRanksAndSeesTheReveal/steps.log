@@ -1,0 +1,41 @@
+  193.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-dark-default
+  217.6s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  223.0s tap Sign up instead
+  228.4s tap field you@email.com
+  230.5s type "casey@fake.lore"
+  234.1s tap field From a friend
+  236.3s type "LOREFAKE"
+  239.8s tap field yourname
+  241.4s type "casey"
+  245.6s revealed "Password" SecureTextField after 1 swipes
+  247.0s tap field Password
+  249.0s type "lorefake1"
+  250.2s probe sign-up-filled: 85 elements, snapshot 1.2 s
+  250.5s screenshot 01-sign-up-filled
+  252.2s tap Sign up
+  254.6s probe onboarding: 34 elements, snapshot 0.9 s
+  254.9s screenshot 02-onboarding
+  257.0s tap Log last night →
+  262.0s tap field e.g. Tacos and a long walk
+  263.8s type "First night out"
+  268.5s tap field 
+  270.3s type "Taco Spot"
+  275.6s tap add stop Taco Spot
+  281.2s tap field 
+  287.4s type "Corner Bar"
+  290.2s tap add stop Corner Bar
+  291.8s probe first-night-filled: 139 elements, snapshot 0.3 s
+  292.2s screenshot 03-first-night-filled
+  295.6s tap Rank this night
+  298.3s tap gut take rank.bucket.loved
+  301.2s tap gut take rank.bucket.loved
+  306.9s (coordinate tap: not hittable after 3 s)
+  306.9s tap gut take rank.bucket.loved
+  307.1s ranking done after 3 answers
+  308.3s reveal: #1, Loved it, Your first ranked night
+  308.5s probe reveal: 33 elements, snapshot 0.1 s
+  308.9s screenshot 04-reveal
+  310.6s tap Done
+  315.0s tap Skip
+  317.2s probe nights-after-first-night: 59 elements, snapshot 0.6 s
+  317.5s screenshot 05-nights-after-first-night

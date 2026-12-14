@@ -1,0 +1,28 @@
+   73.9s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-dark-ax-xl
+   89.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   94.9s tap + Log a night
+  103.8s tap field e.g. Tacos and a long walk
+  108.6s type "Four stop Friday"
+  131.9s slow: 6.6 s found field "log.stopSearch"
+  139.5s tap field 
+  143.7s type "Ramen House"
+  147.2s tap add stop Ramen House
+  155.4s tap field 
+  158.9s type "Corner Bar"
+  162.2s tap add stop Corner Bar
+  168.8s tap field 
+  171.2s type "Jazz Cellar"
+  174.0s tap add stop Jazz Cellar
+  180.2s tap field 
+  182.7s type "Bagel Place"
+  185.6s tap add stop Bagel Place
+  187.6s probe four-stops: 171 elements, snapshot 0.6 s
+  188.2s screenshot 01-four-stops
+  211.6s slow: 20.7 s scrolling to "photos.add" Button
+  213.1s tap photos for stop 1
+  239.1s screen (photo picker):
+  2 id= "Lore" @0,0
+  21 id=PUPickerUnavailableView "" @0,85
+  9 id= "Cancel" @20,89
+  36 id= "In progress" @161,418
+  48 id= "Loading..." @122,495

@@ -1,0 +1,4 @@
+STALL at step 22 (recovered): UI answered in 2.1 s, then 0.2 s; watchdog: 2026-12-14T05:57:44.422Z main thread blocked 18.6 s; after: tap "Block @leo" id=hand.raised
+STALL at step 28 (recovered): UI answered in 5.3 s, then 0.6 s; watchdog: ; after: tap "Save to Want to try" id=
+STALL at step 37 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-14T06:00:12.836Z main thread blocked 17.0 s; after: tap "Legal" id=
+STALL at step 39 (recovered): UI answered in 1.1 s, then 0.3 s; watchdog: 2026-12-14T06:00:48.338Z main thread blocked 7.3 s; after: tap "Done" id=

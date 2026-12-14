@@ -1,0 +1,4 @@
+STALL at step 3 (recovered): UI answered in 0.5 s, then 0.4 s; watchdog: 2026-12-14T06:36:28.014Z main thread blocked 19.1 s; after: tap "Love" id=heart
+STALL at step 14 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-14T06:38:23.622Z main thread blocked 6.2 s; after: tap "person.badge.plus" id=person.badge.plus
+STALL at step 27 (recovered): UI answered in 0.6 s, then 0.5 s; watchdog: 2026-12-14T06:39:46.165Z main thread blocked 27.9 s; after: back (Done)
+STALL at step 28 (recovered): UI answered in 0.6 s, then 0.3 s; watchdog: 2026-12-14T06:40:38.918Z main thread blocked 13.9 s; after: tap "L" id=

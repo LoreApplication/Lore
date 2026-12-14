@@ -1,0 +1,112 @@
+   76.8s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-ax-xl
+   84.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+   90.7s tap + Log a night
+   98.1s tap field e.g. Tacos and a long walk
+  110.2s type "Four stop Friday"
+  116.2s tap field 
+  118.1s type "Ramen House"
+  120.6s tap add stop Ramen House
+  129.3s tap field 
+  136.5s type "Corner Bar"
+  143.1s tap add stop Corner Bar
+  148.7s tap field 
+  152.7s type "Jazz Cellar"
+  155.0s tap add stop Jazz Cellar
+  160.0s tap field 
+  162.2s type "Bagel Place"
+  165.3s tap add stop Bagel Place
+  167.1s probe four-stops: 166 elements, snapshot 0.3 s
+  167.4s screenshot 01-four-stops
+  184.6s slow: 14.8 s scrolling to "photos.add" Button
+  185.8s tap photos for stop 1
+  207.9s screen (photo picker):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,146
+  43 id=AdditionalDimmingOverlay "" @-120,531
+  1 id=PXGSingleViewLayout-Group "" @0,146
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,146
+  43 id=PickerOnboardingHeaderViewIcon "" @32,156
+  9 id= "Close" @323,154
+  9 id= "Learn More…" @82,630
+  48 id= "Learn More…" @82,630
+  1 id=photos_sectioned_layout "" @0,702
+  1 id=PXAssetsSectionLayout-Group "" @0,702
+  1 id=PXZoomablePhotosLayout-Group "" @0,702
+  1 id=PXGZoomLayout-Group "" @0,702
+  1 id=PXGDecoratingLayout-Group "" @0,702
+  1 id=PXGGridLayout-Group "" @0,702
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,702
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  24 id=Toolbar "Toolbar" @0,581
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @126,594
+  48 id= " Location Is Included" @105,617
+  235.3s screenshot failure
+  236.5s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,56
+  48 id= "Select up to 6 photos." @120,65
+  9 id=Cancel "Cancel" @20,94
+  37 id= "Photos" @92,88
+  9 id= "Photos" @92,88
+  9 id= "Collections" @187,88
+  9 id= "Done" @319,94
+  1 id= "Photos" @0,40
+  46 id=photosView_content_scroll_view "" @0,40
+  1 id=photos_layout "" @0,-350
+  1 id=PXGSingleViewLayout-Group "" @0,-350
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,-350
+  43 id=PickerOnboardingHeaderViewIcon "" @32,-340
+  9 id= "Close" @323,-342
+  9 id= "Learn More…" @82,134
+  48 id= "Learn More…" @82,134
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,-350
+  43 id=PickerOnboardingHeaderViewIcon "" @32,-340
+  9 id= "Close" @323,-342
+  9 id= "Learn More…" @82,134
+  48 id= "Learn More…" @82,134
+  43 id=AdditionalDimmingOverlay "" @-120,-116
+  1 id=photos_sectioned_layout "" @0,206
+  1 id=PXAssetsSectionLayout-Group "" @0,206
+  1 id=PXZoomablePhotosLayout-Group "" @0,206
+  1 id=PXGZoomLayout-Group "" @0,206
+  1 id=PXGDecoratingLayout-Group "" @0,206
+  1 id=PXGGridLayout-Group "Photo, December 14, 5:57 AM, Photo, December 14, 5:57 AM, Photo, December 14, 5:57 AM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM, Photo, August 08, 2012, 6:52 PM, Photo, March 13, 2011, 12:17 AM, Photo, October 09, 2009, 9:09 PM" @0,206
+  43 id=PXGGridLayout-Info "Photo, December 14, 5:57 AM" @0,206
+  43 id=PXGGridLayout-Info "Photo, December 14, 5:57 AM" @125,206
+  43 id=PXGGridLayout-Info "Photo, December 14, 5:57 AM" @251,206
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,331
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @125,331
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @251,331
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 6:52 PM" @0,457
+  43 id=PXGGridLayout-Info "Photo, March 13, 2011, 12:17 AM" @125,457
+  43 id=PXGGridLayout-Info "Photo, October 09, 2009, 9:09 PM" @251,457
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,206
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  1 id= "Vertical scroll bar, 3 pages" @342,152
+  1 id= "Horizontal scroll bar, 1 page" @0,548
+  24 id=Toolbar "Toolbar" @0,581
+  9 id=Sort and Filter "Sort and Filter" @33,596
+  9 id= "Search" @304,596
+  48 id= "Select Photos" @126,594
+  48 id= " Location Is Included" @105,617
+  236.5s FAILED

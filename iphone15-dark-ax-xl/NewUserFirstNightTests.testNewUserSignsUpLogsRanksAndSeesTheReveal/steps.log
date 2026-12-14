@@ -1,0 +1,48 @@
+  323.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15-dark-ax-xl
+  373.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  381.5s tap Sign up instead
+  389.8s tap field you@email.com
+  393.5s type "casey@fake.lore"
+  398.1s tap field From a friend
+  400.0s type "LOREFAKE"
+  419.3s slow: 16.4 s scrolling to "yourname" TextView
+  420.3s tap field yourname
+  422.3s type "casey"
+  441.2s slow: 15.6 s scrolling to "Password" SecureTextField
+  442.2s tap field Password
+  443.9s type "lorefake1"
+  444.3s probe sign-up-filled: 111 elements, snapshot 0.4 s
+  445.1s screenshot 01-sign-up-filled
+  448.2s revealed "Sign up" Button after 1 swipes
+  448.9s tap Sign up
+  455.3s slow: 6.4 s found the first-run intro
+  456.4s probe onboarding: 34 elements, snapshot 1.1 s
+  456.7s screenshot 02-onboarding
+  462.5s revealed "Log last night →" Button after 2 swipes
+  463.7s tap Log last night →
+  472.3s tap field e.g. Tacos and a long walk
+  475.8s type "First night out"
+  481.1s tap field 
+  483.6s type "Taco Spot"
+  486.6s tap add stop Taco Spot
+  492.6s tap field 
+  498.3s type "Corner Bar"
+  500.9s tap add stop Corner Bar
+  502.5s probe first-night-filled: 139 elements, snapshot 0.2 s
+  502.9s screenshot 03-first-night-filled
+  524.9s slow: 20.2 s scrolling to "Rank this night →" Button
+  532.3s revealed "Rank this night →" Button after 2 swipes
+  532.3s slow: 5.0 s scrolling to "Rank this night →" Button
+  533.2s tap Rank this night
+  537.1s tap gut take rank.bucket.loved
+  540.4s tap gut take rank.bucket.loved
+  544.9s tap gut take rank.bucket.loved
+  545.2s ranking done after 3 answers
+  546.8s reveal: #1, Loved it, Your first ranked night
+  547.1s probe reveal: 33 elements, snapshot 0.1 s
+  547.4s screenshot 04-reveal
+  551.2s revealed "reveal.done" Button after 1 swipes
+  551.9s tap Done
+  556.6s tap Skip
+  561.6s probe nights-after-first-night: 53 elements, snapshot 0.3 s
+  561.9s screenshot 05-nights-after-first-night

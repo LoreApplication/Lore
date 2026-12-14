@@ -1,0 +1,186 @@
+  520.4s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-dark-default
+  527.3s launch scenario=power args=-LoreFakeServer power -settings.appearance dark
+  530.8s probe feed: 195 elements, snapshot 0.2 s
+  531.1s screenshot 01-feed
+  534.5s tap Like on the top night
+  553.9s scrolled the feed
+  554.2s probe feed-scrolled: 250 elements, snapshot 0.3 s
+  554.4s screenshot 02-feed-scrolled
+  556.5s tap tab profile
+  556.7s FINDING: after scrolling the feed, Profile opens scrolled down (Edit profile not on screen)
+  558.1s probe profile: 154 elements, snapshot 0.2 s
+  558.4s screenshot 03-profile
+  568.2s slow: 8.4 s scrolling to "60, Nights logged" Button
+  570.9s tap Nights logged
+  594.2s slow: 23.3 s found the #1 night in the list
+  617.1s probe nights-list: 924 elements, snapshot 22.9 s
+  617.6s screenshot 04-nights-list
+  637.4s probe nights-list size: 924 elements, snapshot 19.7 s
+  637.4s FINDING: Nights with 60 nights: 924 accessibility elements, 19.7 s to read them
+  658.8s slow: 21.5 s found Button (First Match)
+  713.2s tap Edit night on the #1 night
+  749.9s FAIL: Timed out after 30 s waiting for field "e.g. Tacos and a long walk"
+  769.2s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @18,77
+  48 id= "Your taste, by the numbers" @18,118
+  21 id=Nights "" @0,155
+  9 id=BackButton "Back" @20,155
+  48 id= "Nights" @188,166
+  1 id=magnifyingglass "Search nights" @370,159
+  9 id=magnifyingglass "Search nights" @373,159
+  48 id= "YOUR WEEK" @32,240
+  9 id=xmark "Hide last week's recap" @360,225
+  9 id= "Your week. 2 nights out, 6 stops. See your recap" @32,273
+  48 id= "2 nights out, 6 stops" @32,273
+  48 id= "See your recap " @32,301
+  48 id= "60 NIGHTS" @18,355
+  9 id=trophy.fill "Rank 1" @30,400
+  9 id= "Best night of the year" @81,399
+  9 id=square.and.arrow.up "Share night" @336,399
+  9 id=pencil "Edit night" @372,399
+  9 id= "with Sam · Dec 10" @81,425
+  9 id=fork.knife "Food" @90,452
+  9 id= "Dumpling House" @104,451
+  9 id= "Score 10.0, Loved it" @350,437
+  9 id=fork.knife "Food" @90,479
+  9 id= "Slice Shop" @104,478
+  9 id=star.fill "Favorite" @170,479
+  9 id= "Photo 1 of 2" @81,507
+  9 id= "Photo 2 of 2" @143,507
+  9 id=trophy.fill "Rank 2" @30,598
+  9 id= "Rooftop and ramen" @81,597
+  9 id=square.and.arrow.up "Share night" @336,597
+  9 id=pencil "Edit night" @372,597
+  9 id= "Dec 7" @81,623
+  9 id=cup.and.saucer "cup.and.saucer" @90,649
+  9 id= "Espresso Stand" @111,648
+  9 id= "Score 9.8, Loved it" @352,635
+  9 id=wineglass "wineglass" @90,674
+  9 id= "Rooftop Lounge" @104,674
+  9 id=music.note "Song" @90,702
+  9 id= "Disco Basement" @103,701
+  9 id=wineglass "wineglass" @219,702
+  9 id= "Wine Bar" @233,702
+  9 id=star.fill "Favorite" @290,702
+  9 id= "Photo 1 of 1" @81,730
+  9 id=trophy.fill "Rank 3" @30,821
+  9 id= "Museum, then martinis" @81,820
+  9 id=square.and.arrow.up "Share night" @336,820
+  9 id=pencil "Edit night" @372,820
+  9 id= "with Priya · Dec 4" @81,846
+  9 id=wineglass "wineglass" @90,872
+  9 id= "Rooftop Lounge" @104,872
+  9 id= "Score 9.7, Loved it" @352,858
+  9 id=ticket "Trailers" @90,901
+  9 id= "Jazz Cellar" @110,899
+  9 id=star.fill "Favorite" @179,900
+  9 id= "#4" @28,950
+  9 id= "Karaoke till close" @81,950
+  9 id=square.and.arrow.up "Share night" @336,951
+  9 id=pencil "Edit night" @372,951
+  9 id= "Dec 2" @81,976
+  9 id=fork.knife "Food" @90,1003
+  769.7s screenshot failure
+  790.8s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @18,77
+  48 id= "Your taste, by the numbers" @18,118
+  21 id=Nights "" @0,155
+  9 id=BackButton "Back" @20,155
+  48 id= "Nights" @188,166
+  1 id=magnifyingglass "Search nights" @370,159
+  9 id=magnifyingglass "Search nights" @373,159
+  48 id= "YOUR WEEK" @32,240
+  9 id=xmark "Hide last week's recap" @360,225
+  9 id= "Your week. 2 nights out, 6 stops. See your recap" @32,273
+  48 id= "2 nights out, 6 stops" @32,273
+  48 id= "See your recap " @32,301
+  48 id= "60 NIGHTS" @18,355
+  9 id=trophy.fill "Rank 1" @30,400
+  9 id= "Best night of the year" @81,399
+  9 id=square.and.arrow.up "Share night" @336,399
+  9 id=pencil "Edit night" @372,399
+  9 id= "with Sam · Dec 10" @81,425
+  9 id=fork.knife "Food" @90,452
+  9 id= "Dumpling House" @104,451
+  9 id= "Score 10.0, Loved it" @350,437
+  9 id=fork.knife "Food" @90,479
+  9 id= "Slice Shop" @104,478
+  9 id=star.fill "Favorite" @170,479
+  9 id= "Photo 1 of 2" @81,507
+  9 id= "Photo 2 of 2" @143,507
+  9 id=trophy.fill "Rank 2" @30,598
+  9 id= "Rooftop and ramen" @81,597
+  9 id=square.and.arrow.up "Share night" @336,597
+  9 id=pencil "Edit night" @372,597
+  9 id= "Dec 7" @81,623
+  9 id=cup.and.saucer "cup.and.saucer" @90,649
+  9 id= "Espresso Stand" @111,648
+  9 id= "Score 9.8, Loved it" @352,635
+  9 id=wineglass "wineglass" @90,674
+  9 id= "Rooftop Lounge" @104,674
+  9 id=music.note "Song" @90,702
+  9 id= "Disco Basement" @103,701
+  9 id=wineglass "wineglass" @219,702
+  9 id= "Wine Bar" @233,702
+  9 id=star.fill "Favorite" @290,702
+  9 id= "Photo 1 of 1" @81,730
+  9 id=trophy.fill "Rank 3" @30,821
+  9 id= "Museum, then martinis" @81,820
+  9 id=square.and.arrow.up "Share night" @336,820
+  9 id=pencil "Edit night" @372,820
+  9 id= "with Priya · Dec 4" @81,846
+  9 id=wineglass "wineglass" @90,872
+  9 id= "Rooftop Lounge" @104,872
+  9 id= "Score 9.7, Loved it" @352,858
+  9 id=ticket "Trailers" @90,901
+  9 id= "Jazz Cellar" @110,899
+  9 id=star.fill "Favorite" @179,900
+  9 id= "#4" @28,950
+  9 id= "Karaoke till close" @81,950
+  9 id=square.and.arrow.up "Share night" @336,951
+  9 id=pencil "Edit night" @372,951
+  9 id= "Dec 2" @81,976
+  9 id=fork.knife "Food" @90,1003
+  9 id= "Dumpling House" @104,1003
+  9 id= "Score 9.5, Loved it" @352,989
+  9 id=ticket "Trailers" @90,1031
+  9 id= "Jazz Cellar" @110,1029
+  9 id=star.fill "Favorite" @179,1030
+  9 id= "#5" @28,1081
+  9 id= "Tacos and a long walk" @81,1081
+  9 id=square.and.arrow.up "Share night" @336,1081
+  9 id=pencil "Edit night" @372,1081
+  9 id= "with Priya · Nov 28" @81,1107
+  9 id=ellipsis.circle "More" @90,1133
+  9 id= "Night Market" @107,1132
+  9 id= "Score 9.4, Loved it" @352,1119
+  9 id=wineglass "wineglass" @90,1159
+  9 id= "Rooftop Lounge" @104,1159
+  9 id=wineglass "wineglass" @90,1186
+  9 id= "Corner Bar" @104,1186
+  9 id=star.fill "Favorite" @172,1187
+  9 id= "Photo 1 of 2" @81,1214
+  9 id= "Photo 2 of 2" @143,1214
+  790.8s FAILED
+  790.8s hangs: 2026-12-14T07:27:05.582Z main thread blocked 21.5 s
+2026-12-14T07:27:28.256Z main thread blocked 9.8 s
+2026-12-14T07:27:39.172Z main thread blocked 10.6 s
+2026-12-14T07:27:50.877Z main thread blocked 11.4 s
+2026-12-14T07:28:03.460Z main thread blocked 6.7 s
+2026-12-14T07:28:12.284Z main thread blocked 8.4 s
+2026-12-14T07:28:21.798Z main thread blocked 9.8 s
+2026-12-14T07:28:32.662Z main thread blocked 11.0 s
+2026-12-14T07:28:44.757Z main thread blocked 10.2 s
+2026-12-14T07:28:56.098Z main thread blocked 10.4 s
+2026-12-14T07:29:07.524Z main thread blocked 8.6 s
+2026-12-14T07:29:17.310Z main thread blocked 8.3 s
+2026-12-14T07:29:27.896Z main thread blocked 9.8 s
+2026-12-14T07:29:38.821Z main thread blocked 9.9 s
+2026-12-14T07:29:49.850Z main thread blocked 8.1 s
+2026-12-14T07:30:03.412Z main thread blocked 9.2 s
+2026-12-14T07:30:13.660Z main thread blocked 8.3 s
+2026-12-14T07:30:22.993Z main thread blocked 9.1 s
+2026-12-14T07:30:33.199Z main thread blocked 10.4 s
+

@@ -1,0 +1,41 @@
+   98.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-default
+  101.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  104.7s tap Sign up instead
+  107.5s tap field you@email.com
+  109.1s type "casey@fake.lore"
+  111.7s tap field From a friend
+  113.2s type "LOREFAKE"
+  115.8s tap field yourname
+  117.2s type "casey"
+  124.3s tap field Password
+  125.8s type "lorefake1"
+  125.8s probe sign-up-filled: 84 elements, snapshot 0.1 s
+  125.9s screenshot 01-sign-up-filled
+  128.1s revealed "Sign up" Button after 1 swipes
+  128.5s tap Sign up
+  129.6s probe onboarding: 34 elements, snapshot 0.1 s
+  129.7s screenshot 02-onboarding
+  131.6s tap Log last night →
+  135.9s tap field e.g. Tacos and a long walk
+  137.6s type "First night out"
+  141.7s tap field 
+  143.3s type "Taco Spot"
+  145.2s tap add stop Taco Spot
+  149.5s tap field 
+  151.3s type "Corner Bar"
+  153.1s tap add stop Corner Bar
+  154.4s probe first-night-filled: 134 elements, snapshot 0.1 s
+  154.5s screenshot 03-first-night-filled
+  157.3s tap Rank this night
+  159.2s tap gut take rank.bucket.loved
+  161.2s tap gut take rank.bucket.loved
+  166.4s (coordinate tap: not hittable after 3 s)
+  166.4s tap gut take rank.bucket.loved
+  166.4s ranking done after 3 answers
+  167.5s reveal: #1, Loved it, Your first ranked night
+  167.6s probe reveal: 33 elements, snapshot 0.1 s
+  167.7s screenshot 04-reveal
+  169.2s tap Done
+  173.3s tap Skip
+  174.5s probe nights-after-first-night: 53 elements, snapshot 0.1 s
+  174.5s screenshot 05-nights-after-first-night

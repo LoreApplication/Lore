@@ -1,0 +1,70 @@
+  601.3s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-dark-default
+  609.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  613.1s probe feed-location-denied: 169 elements, snapshot 0.3 s
+  613.3s screenshot 01-feed-location-denied
+  615.6s tap Find Friends
+  619.8s tap Sync contacts
+  625.2s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+  626.5s slow: 6.7 s found the contacts-off message
+  626.6s probe contacts-denied: 43 elements, snapshot 0.1 s
+  626.7s screenshot 02-contacts-denied
+  629.5s tap Done
+  631.4s tap + Log a night
+  636.9s tap field e.g. Tacos and a long walk
+  639.3s type "Denied night"
+  646.1s tap field 
+  649.1s type "Taco Spot"
+  652.9s tap add stop Taco Spot
+  664.8s slow: 7.6 s scrolling to "photos.add" Button
+  665.9s tap photos for stop 1
+  698.5s screenshot failure
+  699.6s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,85
+  48 id= "Select up to 6 photos." @129,94
+  9 id=Cancel "Cancel" @20,123
+  37 id= "Photos" @101,117
+  9 id= "Photos" @101,117
+  9 id= "Collections" @196,117
+  9 id= "Done" @337,123
+  1 id= "Photos" @0,69
+  46 id=photosView_content_scroll_view "" @0,69
+  1 id=photos_layout "" @0,181
+  1 id=PXGSingleViewLayout-Group "" @0,181
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,181
+  43 id=PickerOnboardingHeaderViewIcon "" @32,191
+  9 id= "Close" @341,189
+  9 id= "Learn More…" @82,298
+  48 id= "Learn More…" @82,298
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,181
+  43 id=PickerOnboardingHeaderViewIcon "" @32,191
+  9 id= "Close" @341,189
+  9 id= "Learn More…" @82,298
+  48 id= "Learn More…" @82,298
+  1 id=photos_sectioned_layout "" @0,343
+  1 id=PXAssetsSectionLayout-Group "" @0,343
+  1 id=PXZoomablePhotosLayout-Group "" @0,343
+  1 id=PXGZoomLayout-Group "" @0,343
+  1 id=PXGDecoratingLayout-Group "" @0,343
+  1 id=PXGGridLayout-Group "Photo, December 14, 6:29 AM, Photo, December 14, 6:29 AM, Photo, December 14, 6:29 AM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM, Photo, August 08, 2012, 6:52 PM, Photo, March 13, 2011, 12:17 AM, Photo, October 09, 2009, 9:09 PM" @0,343
+  43 id=PXGGridLayout-Info "Photo, December 14, 6:29 AM" @0,343
+  43 id=PXGGridLayout-Info "Photo, December 14, 6:29 AM" @131,343
+  43 id=PXGGridLayout-Info "Photo, December 14, 6:29 AM" @263,343
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,474
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @131,474
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @263,474
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 6:52 PM" @0,606
+  43 id=PXGGridLayout-Info "Photo, March 13, 2011, 12:17 AM" @131,606
+  43 id=PXGGridLayout-Info "Photo, October 09, 2009, 9:09 PM" @263,606
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,343
+  1 id= "Vertical scroll bar, 1 page" @360,181
+  1 id= "Horizontal scroll bar, 1 page" @49,733
+  1 id= "Vertical scroll bar, 1 page" @360,181
+  1 id= "Horizontal scroll bar, 1 page" @49,733
+  9 id=Sort and Filter "Sort and Filter" @33,781
+  9 id= "Search" @322,781
+  48 id= "Select Photos" @147,783
+  48 id= " Location Is Included" @132,801
+  699.6s FAILED
+  699.7s hangs: 2026-12-14T06:46:51.186Z main thread blocked 6.4 s
+

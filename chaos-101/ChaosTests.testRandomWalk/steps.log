@@ -1,0 +1,96 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-101
+    0.8s chaos seed=101 minutes=10.0 scenario=power
+   20.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   22.0s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   35.2s 1: swipe up
+   41.3s STALL at step 2 (recovered): UI answered in 0.3 s, then 0.4 s; watchdog: 2026-12-14T05:04:58.087Z main thread blocked 5.5 s; after: launch
+   45.5s 2: swipe down
+   55.1s 3: tap 43 "" id= @80,317
+   59.9s 4: back (Close)
+   92.8s 5: tap 9 "" id= @344,613
+   99.1s STALL at step 6 (recovered): UI answered in 0.5 s, then 0.3 s; watchdog: 2026-12-14T05:05:39.454Z main thread blocked 25.1 s; after: tap "" id=
+  105.2s 6: tap 75 "" id= @236,599
+  110.0s 7: tap 9 "Block" id= @194,699
+  122.4s 8: back (swipe down)
+  127.4s 9: tap 9 "leo, Dec 11 · Yesterday" id= @127,290
+  135.1s 10: tap 9 "" id= @342,375
+  140.9s 11: swipe left
+  153.4s 12: back (swipe down)
+  158.7s 13: tap 9 "Share night" id=square.and.arrow.up @303,288
+  164.9s 14: swipe up
+  169.8s 15: tap 43 "" id= @58,472
+  174.7s 16: swipe up
+  179.1s 17: tap 9 "Light" id= @51,710
+  185.1s 18: tap 9 "Add" id= @58,580
+  200.2s 19: swipe up
+  210.6s STALL at step 20 (recovered): UI answered in 3.5 s, then 1.7 s; watchdog: 2026-12-14T05:07:41.747Z main thread blocked 6.9 s; after: tap "Add" id=
+  217.5s 20: tap 43 "Photo, March 13, 2011, 12:17 AM" id=PXGGridLayout-Info @196,671
+  227.8s 21: tap 43 "Photo, October 09, 2009, 9:09 PM" id=PXGGridLayout-Info @328,671
+  237.4s 22: tap 9 "Cancel" id=Cancel @38,141
+  242.8s 23: back (Done)
+  248.0s 24: tap 9 "More options for @leo" id= @344,290
+  254.2s 25: tap 43 "flag" id=flag @151,304
+  259.7s 26: tap 9 "Spam" id= @45,183
+  264.0s 27: tap 9 "Inappropriate content" id= @256,183
+  268.5s 28: back (Cancel)
+  275.3s 29: tap 43 "Bookmark" id=bookmark @347,411
+  280.8s 30: tap 9 "Dumpling House" id=bookmark @236,502
+  285.1s 31: swipe down
+  290.1s 32: tap 43 "More" id=ellipsis @344,290
+  295.9s 33: tap 43 "block" id=hand.raised @151,345
+  301.9s 34: swipe up
+  306.5s 35: tap 43 "Sparkle" id=sparkles @39,836
+  311.7s 36: tap 9 "Comments" id= @337,431
+  318.3s 37: tap 49 "" id= @162,783
+  323.4s 38: swipe down
+  330.3s 39: swipe up
+  336.8s 40: swipe down (dismiss)
+  346.8s 41: back (swipe down)
+  351.4s 42: tap 43 "More" id=ellipsis @344,674
+  357.1s 43: tap 43 "block" id=hand.raised @151,660
+  361.8s 44: tap 9 "Block" id= @194,761
+  368.1s 45: back (swipe down)
+  373.4s 46: tap 9 "More options for @sam" id= @344,674
+  379.1s 47: tap 9 "Report night" id=flag @236,618
+  383.4s 48: tap 9 "Something else" id= @74,218
+  387.8s 49: swipe up
+  392.2s 50: swipe up
+  397.4s 51: back (Cancel)
+  401.7s 52: swipe down
+  405.8s 53: swipe down (dismiss)
+  410.8s 54: tap 43 "Get Mail" id=envelope.fill @44,178
+  421.1s screenshot failure
+  421.3s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  21 id=UIActivityContentView "" @0,85
+  43 id=text.cursor "insert text" @27,96
+  9 id=header.closeButton "Close" @337,89
+  1 id=LP.CaptionBar.BottomCaption "Join me on Lore — log your nights out and see your friends' too.
+
+Sign up with my invite code: JULESFAKE9 https://loreapplication.github.io/Lore/invite.html?code=JULESFAKE9" @106,119
+  1 id=shareSheet.activity.contentView "" @0,69
+  32 id=activityCollectionView "" @0,69
+  75 id=shareCell "Reminders" @20,176
+  48 id=cellTitleLabel "Reminders" @20,266
+  48 id=cellTitleLabel "Apple Inc" @20,266
+  43 id=activityImageView "" @28,192
+  75 id=shareCell "More" @110,176
+  48 id=cellTitleLabel "More" @110,266
+  48 id=cellTitleLabel "Apple Inc" @110,266
+  43 id=activityImageView "" @118,192
+  75 id=actionGroupCell "Copy" @20,298
+  48 id=cellTitleLabel "Copy" @20,388
+  48 id=cellTitleLabel "Apple Inc" @20,388
+  43 id=activityImageView "copy" @45,330
+  75 id=actionGroupCell "Save to Files" @110,298
+  48 id=cellTitleLabel "Save to Files" @110,388
+  48 id=cellTitleLabel "Apple Inc" @110,388
+  43 id=activityImageView "" @129,327
+  1 id=collectionView.footerView "" @27,297
+  421.3s FAILED
+  421.3s hangs: 2026-12-14T05:04:58.087Z main thread blocked 5.5 s
+2026-12-14T05:05:39.454Z main thread blocked 25.1 s
+2026-12-14T05:07:41.747Z main thread blocked 6.9 s
+

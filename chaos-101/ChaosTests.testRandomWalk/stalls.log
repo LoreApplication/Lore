@@ -1,0 +1,3 @@
+STALL at step 2 (recovered): UI answered in 0.3 s, then 0.4 s; watchdog: 2026-12-14T05:04:58.087Z main thread blocked 5.5 s; after: launch
+STALL at step 6 (recovered): UI answered in 0.5 s, then 0.3 s; watchdog: 2026-12-14T05:05:39.454Z main thread blocked 25.1 s; after: tap "" id=
+STALL at step 20 (recovered): UI answered in 3.5 s, then 1.7 s; watchdog: 2026-12-14T05:07:41.747Z main thread blocked 6.9 s; after: tap "Add" id=

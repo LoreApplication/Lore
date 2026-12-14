@@ -1,0 +1,20 @@
+  994.6s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-default
+  997.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+ 1001.3s tap tab profile
+ 1007.8s revealed "Private account" Switch after 2 swipes
+ 1007.8s slow: 5.3 s scrolling to "Private account" Switch
+ 1008.0s probe private-on: 170 elements, snapshot 0.1 s
+ 1008.0s screenshot 01-private-on
+ 1010.4s tap Follow requests
+ 1011.8s probe requests: 55 elements, snapshot 0.1 s
+ 1011.8s screenshot 02-requests
+ 1013.8s tap Accept
+ 1014.1s probe request-accepted: 46 elements, snapshot 0.1 s
+ 1014.1s screenshot 03-request-accepted
+ 1016.6s tap Done
+ 1019.8s flip Private account from 1
+ 1020.2s probe private-off: 169 elements, snapshot 0.1 s
+ 1020.2s screenshot 04-private-off
+ 1023.4s flip Private account from 0
+ 1023.6s probe private-again: 169 elements, snapshot 0.1 s
+ 1023.7s screenshot 05-private-again

@@ -1,0 +1,20 @@
+ 1179.5s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15promax-light-ax-xl
+ 1186.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1191.3s tap tab profile
+ 1203.6s revealed "Private account" Switch after 4 swipes
+ 1203.6s slow: 11.1 s scrolling to "Private account" Switch
+ 1203.8s probe private-on: 170 elements, snapshot 0.1 s
+ 1204.0s screenshot 01-private-on
+ 1205.8s tap Follow requests
+ 1207.4s probe requests: 55 elements, snapshot 0.1 s
+ 1207.6s screenshot 02-requests
+ 1209.8s tap Accept
+ 1210.1s probe request-accepted: 46 elements, snapshot 0.1 s
+ 1210.3s screenshot 03-request-accepted
+ 1212.7s tap Done
+ 1216.1s flip Private account from 1
+ 1216.7s probe private-off: 169 elements, snapshot 0.1 s
+ 1216.9s screenshot 04-private-off
+ 1220.3s flip Private account from 0
+ 1220.7s probe private-again: 169 elements, snapshot 0.1 s
+ 1220.9s screenshot 05-private-again

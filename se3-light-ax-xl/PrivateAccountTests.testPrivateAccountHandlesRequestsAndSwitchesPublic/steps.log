@@ -1,0 +1,102 @@
+ 1436.2s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-ax-xl
+ 1446.9s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1452.5s tap tab profile
+ 1469.0s revealed "Private account" Switch after 5 swipes
+ 1469.0s slow: 15.2 s scrolling to "Private account" Switch
+ 1469.3s probe private-on: 170 elements, snapshot 0.2 s
+ 1469.4s screenshot 01-private-on
+ 1496.6s slow: 25.8 s scrolling to "Follow requests, 2 people are waiting on you" Button
+ 1497.9s tap Follow requests
+ 1500.3s probe requests: 55 elements, snapshot 0.2 s
+ 1500.4s screenshot 02-requests
+ 1505.8s tap Accept
+ 1506.5s probe request-accepted: 46 elements, snapshot 0.1 s
+ 1506.6s screenshot 03-request-accepted
+ 1510.3s tap Done
+ 1515.2s flip Private account from 1
+ 1516.8s probe private-off: 169 elements, snapshot 0.3 s
+ 1517.0s screenshot 04-private-off
+ 1520.5s flip Private account from 0
+ 1530.9s screenshot failure
+ 1531.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @18,38
+  48 id= "Your taste, by the numbers" @18,101
+  48 id= "Robin Hale" @93,-2879
+  48 id= "R" @37,-2761
+  48 id= "@robin" @93,-2762
+  9 id=pencil "Edit profile" @274,-2760
+  9 id=gearshape "Settings" @323,-2760
+  48 id= "8 nights · 14 spots ranked" @93,-2722
+  48 id= "Fake account for simulator tests." @16,-2593
+  48 id= "Natural wine" @26,-2501
+  48 id= "Live music" @26,-2446
+  48 id= "GET STARTED" @32,-2357
+  48 id= "3 of 4 done" @204,-2363
+  9 id= "Hide get started" @298,-2367
+  48 id= "Make your account" @32,-2308
+  43 id=checkmark "Selected" @32,-2284
+  48 id= "Make your account" @92,-2308
+  48 id= "Log your first night" @32,-2187
+  43 id=checkmark "Selected" @32,-2163
+  48 id= "Log your first night" @92,-2187
+  48 id= "Follow 3 friends" @32,-2066
+  43 id=checkmark "Selected" @32,-2042
+  48 id= "Follow 3 friends" @92,-2066
+  48 id= "Rank 10 nights, Then your scores show up, 8 of 10" @31,-1945
+  48 id= "Rank 10 nights" @92,-1945
+  48 id= "Then your scores show up" @92,-1800
+  48 id= "8 of 10" @245,-1814
+  9 id= "8, Nights logged" @15,-1613
+  43 id=heart "Love" @35,-1596
+  48 id= "8" @30,-1550
+  48 id= "Nights logged" @30,-1483
+  9 id= "14, Spots ranked" @15,-1421
+  43 id=mappin "Map Pin" @41,-1404
+  48 id= "14" @30,-1352
+  48 id= "Spots ranked" @30,-1285
+  43 id=chart.line.uptrend.xyaxis "Chart Line" @35,-1206
+  48 id= "—" @30,-1159
+  48 id= "Avg night" @30,-1093
+  43 id=trophy "trophy" @35,-1014
+  48 id= "#1" @30,-960
+  48 id= "Best night of the year" @30,-894
+  43 id=flame "Flame" @33,-815
+  48 id= "4" @30,-762
+  48 id= "Weeks in a row" @30,-695
+  43 id=flame "Flame" @33,-616
+  48 id= "4" @30,-563
+  48 id= "Longest weekly streak" @30,-497
+  9 id= "Want to try, Places and nights you've saved to try" @15,-396
+  43 id=bookmark "Bookmark" @35,-321
+  48 id= "Want to try" @77,-383
+  48 id= "Places and nights you've saved to try" @77,-334
+  43 id=chevron.right "Forward" @328,-315
+  9 id= "Map of places" @15,-196
+  43 id=map "Show Map" @33,-155
+  48 id= "Map of places" @88,-184
+  43 id=chevron.right "Forward" @328,-150
+  9 id= "Friend leaderboard, See who's logged the most nights" @15,-64
+  43 id=trophy "trophy" @33,57
+  48 id= "Friend leaderboard" @84,-52
+  48 id= "See who's logged the most nights" @84,93
+  43 id=chevron.right "Forward" @328,64
+  9 id= "Follow requests, People asking to follow you, and requests you've sent" @15,231
+  43 id=person.badge.plus "person.badge.plus" @33,347
+  48 id= "Follow requests" @81,243
+  48 id= "People asking to follow you, and requests you've sent" @81,340
+  43 id=chevron.right "Forward" @328,355
+  40 id= "Private account" @33,530
+  43 id=lock "Lock" @33,559
+  48 id= "Private account" @75,530
+  48 id= "Anyone on Lore can follow you and see your nights." @28,632
+  48 id= "WHO YOU GO WITH" @16,784
+  48 id= "1" @19,839
+  48 id= "Sam" @48,835
+  48 id= "2×" @319,839
+  48 id= "2" @17,907
+  48 id= "Priya" @48,903
+  48 id= "2×" @319,907
+  48 id= "3" @16,975
+  48 id= "Maya" @48,971
+ 1531.0s FAILED

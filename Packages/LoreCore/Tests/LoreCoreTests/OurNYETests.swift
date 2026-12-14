@@ -52,6 +52,15 @@ final class OurNYETests: XCTestCase {
         XCTAssertNil(rows[1].detail)
     }
 
+    /// The card and the shared night (`SharedRank`) show and hide the same places.
+    func testPlacesFollowTheSharedNightRule() {
+        for place in 1...8 {
+            let rows = ourNYERows([me(place), friend("Sam", place)])
+            XCTAssertEqual(rows[0].rank, SharedRank(rankIndex: place - 1, isMe: true).label)
+            XCTAssertEqual(rows[1].rank, SharedRank(rankIndex: place - 1, isMe: false).label)
+        }
+    }
+
     func testPrivateCopyStaysAnonymous() {
         // Even if the server sent a name and a place with no user id.
         let sides = compareSides(rows: [(userId: "me", name: "noah", rankIndex: 1, bucket: "loved"),

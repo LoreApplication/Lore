@@ -39,9 +39,9 @@ public func newYearsEvePromptNight(now: Date, calendar: Calendar, libraryLoaded:
 
 public let ourNYETitle = "Our NYE, ranked"
 
-/// A friend's place shows only inside their own top 5. Below that the card says "Ranked", so
-/// nobody finds out that a friend put the night at #23.
-public let ourNYEMaxFriendPosition = 5
+/// The verdict line only mentions places this high. Which places the rows show is `SharedRank`'s
+/// rule, the same one the shared night uses.
+private let ourNYETopPlaces = 5
 /// Shown for someone who ranked the night at a place the card keeps to itself.
 public let ourNYEHiddenRank = "Ranked"
 
@@ -85,10 +85,14 @@ public struct OurNYERow: Equatable {
     }
 }
 
-/// The place the card may show for `side`: always yours, a friend's only in their top 5.
+/// The place the card may show for `side` (`SharedRank`): always yours, a friend's only in their
+/// top 5, so nobody finds out that a friend put the night at #23. `compare_night` sends every
+/// place, so the rule is applied here.
 private func shownPosition(_ side: CompareSide) -> Int? {
-    guard !side.isAnonymous, let p = side.position, side.isMe || p <= ourNYEMaxFriendPosition else { return nil }
-    return p
+    guard !side.isAnonymous,
+          case .position(let place) = SharedRank(rankIndex: side.position.map { $0 - 1 }, isMe: side.isMe)
+    else { return nil }
+    return place
 }
 
 /// The card's rows, in the order of `sides` (you first). On the shared image (`forSharing`) only
@@ -123,12 +127,12 @@ public func ourNYERows(_ sides: [CompareSide], forSharing: Bool = false) -> [Our
 /// - none of those: nil, no line.
 public func ourNYEVerdict(_ sides: [CompareSide]) -> String? {
     let places = sides.compactMap { side in shownPosition(side).map { (side: side, place: $0) } }
-    let best = places.filter { $0.place <= ourNYEMaxFriendPosition }
+    let best = places.filter { $0.place <= ourNYETopPlaces }
     if sides.count >= 2, best.count == sides.count, let worst = best.map(\.place).max() {
         let both = sides.count == 2
         if worst == 1 { return both ? "#1 for both of you." : "#1 for all \(sides.count) of you." }
         let who = both ? "Both of you" : "All \(sides.count) of you"
-        return "\(who) put it in your top \(worst <= 3 ? 3 : ourNYEMaxFriendPosition)."
+        return "\(who) put it in your top \(worst <= 3 ? 3 : ourNYETopPlaces)."
     }
     guard !best.isEmpty else { return nil }
     return best.prefix(3).map { entry in

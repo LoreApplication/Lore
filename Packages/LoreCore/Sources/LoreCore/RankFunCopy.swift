@@ -3,6 +3,15 @@ import Foundation
 /// The words of the capped, fun ranking inside logging (mockups/rank-fun, R3).
 /// Spots: Loved it / Good / Meh. Nights: Great night / Good night / Meh (Ben).
 public enum RankFunCopy {
+    /// The separator between meta segments ("7:30 PM · Dinner · East Village"): non-breaking
+    /// spaces on both sides, so a line never starts or ends with a stranded "·" at large text.
+    public static let dot = "\u{00A0}·\u{00A0}"
+
+    /// Segments joined with `dot`; empty ones are left out.
+    public static func meta(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: dot)
+    }
+
     public static func spotBand(_ b: Bucket) -> String {
         switch b {
         case .loved: return "Loved it"
@@ -39,15 +48,15 @@ public enum RankFunCopy {
 
     public static let compareQuestion = "Which was better?"
     public static let nightQuestion = "Which night was better?"
-    public static let fromSpots = "from your spots · tap to change"
+    public static let fromSpots = "from your spots" + dot + "tap to change"
     public static let nightGutQuestion = "How was the night?"
 
     /// The live chip on a face-off: where the stop stands so far. `range` is the insert slots it
     /// can still take in a list of `listCount` others. Shown once it is sure to beat someone.
     public static func liveChip(name: String, range: ClosedRange<Int>, listCount: Int) -> String? {
         guard range.upperBound < listCount else { return nil }
-        if range.lowerBound == range.upperBound { return "\(displayName(name)) · #\(range.lowerBound + 1) so far" }
-        return "\(displayName(name)) · top \(range.upperBound + 1) so far"
+        if range.lowerBound == range.upperBound { return "\(displayName(name))\(dot)#\(range.lowerBound + 1) so far" }
+        return "\(displayName(name))\(dot)top \(range.upperBound + 1) so far"
     }
 
     /// The line over the 2 px bar, and how full the bar is.
@@ -140,13 +149,9 @@ public enum RankFunCopy {
     /// before tonight: "Your first" only while it is the list's only spot.
     public static func savedSpotLine(_ p: SpotPlacement) -> String {
         let noun = spotNoun(p.category, count: p.total)
-        if p.firstInList && p.total == 1 { return "Your first \(spotNoun(p.category, count: 1)) · \(spotBand(p.bucket))" }
+        if p.firstInList && p.total == 1 { return "Your first \(spotNoun(p.category, count: 1))\(dot)\(spotBand(p.bucket))" }
         if p.isNewNumberOne { return "of \(p.total) \(noun)" }
-        return "\(rankText(p)) of \(p.total) \(noun) · \(spotBand(p.bucket))"
-    }
-
-    public static func tapsLine(_ taps: Int) -> String {
-        "\(taps) tap\(taps == 1 ? "" : "s"). Your spots list climbs as you log."
+        return "\(rankText(p)) of \(p.total) \(noun)\(dot)\(spotBand(p.bucket))"
     }
 
     /// "Sat, Dec 12 · 3 stops" above the night's title. A date that isn't yyyy-MM-dd is shown as is.
@@ -167,7 +172,7 @@ public enum RankFunCopy {
             }
         }
         let stops = stopCount == 0 ? "" : "\(stopCount) stop\(stopCount == 1 ? "" : "s")"
-        return [day, stops].filter { !$0.isEmpty }.joined(separator: " · ")
+        return meta([day, stops])
     }
 
     /// A blank name reads "this spot".

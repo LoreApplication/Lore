@@ -562,6 +562,8 @@ struct RevealStepView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
     var reduceMotionOverride: Bool? = nil
+    /// False draws the end of the entrance at once, so a screenshot never catches it midway.
+    var animatesIn: Bool = true
     @State private var confetti: Double = 0
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
@@ -578,6 +580,7 @@ struct RevealStepView: View {
             actionButtons
         }
         .onAppear {
+            if !animatesIn { popped = true; confetti = 1; return }
             guard !still else { popped = true; return }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
             // The first log's "Your first #1!": about 250 ms of ink-line confetti.
@@ -626,13 +629,10 @@ struct RevealStepView: View {
                 unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
             }
 
-            if result.taps > 0 {
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    Text(RankFunCopy.tapsLine(result.taps))
-                    if result.anyEstimated { Text(RankFunCopy.sharpen) }
-                }
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if result.anyEstimated {
+                Label(RankFunCopy.sharpen, systemImage: "sparkle")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -655,7 +655,7 @@ struct RevealStepView: View {
                 // None at accessibility sizes, where the headline wraps into that space.
                 if !still && !typeSize.isAccessibilitySize {
                     RankInkConfetti(progress: confetti)
-                        .frame(width: 110, height: 90)
+                        .frame(width: 96, height: 90)
                         .allowsHitTesting(false)
                 }
             }
@@ -698,7 +698,7 @@ struct RevealStepView: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                 if let label = label {
                     (Text(label).foregroundColor(color).fontWeight(.semibold)
-                     + Text(result.showNightScore ? " · \(String(format: "%.1f", result.nightScore))" : "")
+                     + Text(result.showNightScore ? RankFunCopy.dot + String(format: "%.1f", result.nightScore) : "")
                         .foregroundColor(Theme.textSecondary))
                         .font(Theme.body)
                 }
@@ -783,7 +783,8 @@ struct RevealStepView: View {
                     unlockCount(progress)
                 }
             }
-            ProgressDots(done: progress.done, total: progress.threshold)
+            ProgressDots(done: progress.done, total: progress.threshold,
+                         emptyColor: Theme.textSecondary.opacity(0.35))
                 .accessibilityHidden(true)
             Text(progress.explanation)
                 .font(Theme.caption).foregroundColor(Theme.text)

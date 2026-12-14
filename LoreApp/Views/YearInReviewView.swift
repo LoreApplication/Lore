@@ -108,8 +108,9 @@ private struct YearReviewContent: View {
             HStack(spacing: 10) {
                 StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                          value: showScores ? scoreText(st.avg) : "—", accent: true)
-                StatCard(icon: "flame", label: "Longest weekly streak",
-                         value: st.longestStreak.map { "\($0)" } ?? "—")
+                // What you did, not a streak: streaks show only on the reveal (docs/emotion-guardrails.md).
+                StatCard(icon: "calendar", label: "Most nights in a month",
+                         value: review.monthCounts.max().flatMap { $0 > 0 ? "\($0)" : nil } ?? "—")
             }
         }
 

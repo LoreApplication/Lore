@@ -35,10 +35,6 @@ logic eveningScores_200             3
 logic eveningScores_1000           10
 logic eveningScoresBlended_200      5
 logic recencyFactor_100           300
-# --- logic: leaderboard (tallies + standings) ---
-logic leaderboard_50                6
-logic leaderboard_200              25
-logic leaderboard_1000            120
 # --- logic: dates and timeline order ---
 logic timelineSort_1000             1
 logic statDay_200                 100
@@ -63,8 +59,6 @@ db feed_social                     50
 db my_library                     100
 db my_nights                      100
 db map_friends                    150
-db leaderboard_nights              50
-db leaderboard_profiles            20
 db friend_profile                  10
 db friend_nights_page_0            50
 db compare_night                   10

@@ -2,11 +2,11 @@ import SwiftUI
 
 // MARK: - Feed card footer
 
-/// The footer of a feed card for a night that lives on the server: a like pill and
+/// The footer of a feed card for a night that lives on the server: a like heart and
 /// the comment count, both saved to Supabase.
 ///
-/// The counts and the liked state live on the post, not in this view, so they
-/// survive the card being rebuilt.
+/// The heart shows only your own like, never a like count (docs/emotion-guardrails.md, Feed).
+/// The liked state lives on the post, not in this view, so it survives the card being rebuilt.
 struct NightSocialRow: View {
     @Binding var post: FeedPost
     @State private var liking = false
@@ -17,10 +17,7 @@ struct NightSocialRow: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Button(action: toggleLike) {
-                    HStack(spacing: 4) {
-                        Image(systemName: post.likedByMe ? "heart.fill" : "heart").font(Theme.caption)
-                        Text("\(post.likes)").font(Theme.caption.weight(.semibold))
-                    }
+                    Image(systemName: post.likedByMe ? "heart.fill" : "heart").font(Theme.caption)
                     .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
                     .padding(.horizontal, 9).padding(.vertical, 5)
                     .background(post.likedByMe ? Theme.accentWash : Theme.background)
@@ -28,7 +25,6 @@ struct NightSocialRow: View {
                     .clipShape(Capsule())
                 }
                 .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
-                .accessibilityValue("\(post.likes)")
 
                 Spacer()
 

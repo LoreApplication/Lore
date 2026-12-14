@@ -305,7 +305,8 @@ struct NotificationPrompt: View {
 // MARK: - "Out last night?" reminder
 
 /// One local notification, no server: when Lore goes to the background during a night out
-/// (6 PM to 4 AM), remind at 11:00 the next morning to log it. Always the same identifier,
+/// (6 PM to 7 AM, the shared after-midnight rule), remind the next morning to log it: at 11:00,
+/// or at 13:00 after a late one (left the app between 4 and 7 AM). Always the same identifier,
 /// so a newer one replaces the old one. Only scheduled when notifications are already
 /// allowed; this never asks for permission. Timing rules live in LoreCore
 /// (`lastNightReminderDate` and friends) so they can be tested without a simulator.

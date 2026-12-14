@@ -48,6 +48,14 @@ public func compareFriendNames(_ sides: [CompareSide]) -> [String] {
     }
 }
 
+/// Who was there, for the subtitle: "you and Sam were there", "you, Sam and Maya were there".
+/// Empty when it was only you.
+public func compareWhoLine(_ sides: [CompareSide]) -> String {
+    let names = compareFriendNames(sides).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    guard !names.isEmpty else { return "" }
+    return "you\(names.count == 1 ? " and" : ",") \(personFromNames(names)) were there"
+}
+
 /// One verdict line per friend who has a name: none for friends whose copies are private.
 public func compareVerdicts(_ sides: [CompareSide]) -> [String] {
     guard let me = sides.first(where: \.isMe) else { return [] }

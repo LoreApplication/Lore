@@ -111,6 +111,40 @@ final class NewYearsEveTests: XCTestCase {
         XCTAssertEqual(ourNYERows(sides, forSharing: true).map(\.name), ["You", "Sam"])
     }
 
+    /// Regression: when the ranks couldn't load, the screen said "Try again." with nothing to tap.
+    func testTheTryAgainButtonLoadsTheComparisonAgain() throws {
+        let json = """
+        [{"user_id":"u1","username":"sam","display_name":"Sam","avatar_url":null,"night_id":"n1",
+          "bucket":"loved","rank_index":1,"is_owner":true,"status":"owner"},
+         {"user_id":"u2","username":"jordan","display_name":"Jordan","avatar_url":null,"night_id":"n2",
+          "bucket":"loved","rank_index":0,"is_owner":false,"status":"ranked"}]
+        """
+        let rows = try JSONDecoder().decode([SBCompareRow].self, from: Data(json.utf8))
+        var calls: [String] = []
+        let view = CompareView(sourceNightId: "night-1", title: "Jazz and a late slice", dateLabel: "Dec 31",
+                               nightDate: "2026-12-31", isPresented: .constant(true), fetch: { id in
+            calls.append(id)
+            if calls.count == 1 { throw URLError(.notConnectedToInternet) }
+            return rows
+        })
+        try ScreenElements.read(view) { elements in
+            XCTAssertEqual(calls, ["night-1"])
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains("Couldn't load the comparison. No connection."), "\(labels)")
+            let button = try XCTUnwrap(ScreenElements.button("Try again", in: elements))
+            XCTAssertTrue(button.accessibilityActivate())
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            XCTAssertEqual(calls, ["night-1", "night-1"])
+        }
+    }
+
+    func testTheMessageOverTheButtonDoesNotRepeatIt() {
+        XCTAssertEqual(compareLoadFailedText("Couldn't load the comparison. Try again."),
+                       "Couldn't load the comparison.")
+        XCTAssertEqual(compareLoadFailedText("Couldn't load the comparison. Sign in to compare."),
+                       "Couldn't load the comparison. Sign in to compare.")
+    }
+
     private let sides = [CompareSide(name: "noah", position: 12, bucket: .fine, isMe: true),
                          CompareSide(name: "Maximiliana_Featherstonehaugh", position: 2, bucket: .loved, isMe: false),
                          CompareSide(name: "Sam", position: 9, bucket: .meh, isMe: false), .anonymous]

@@ -57,6 +57,16 @@ final class CompareAnonymousTests: XCTestCase {
         XCTAssertEqual(personFromNames(compareFriendNames([me, mollie, .anonymous])), "Mollie and someone else")
     }
 
+    /// Regression: two friends read "you and Mollie and Sam were there".
+    func testWhoLineJoinsTheNamesWithOneAnd() {
+        XCTAssertEqual(compareWhoLine([me]), "")
+        XCTAssertEqual(compareWhoLine([me, mollie]), "you and Mollie were there")
+        XCTAssertEqual(compareWhoLine([me, mollie, sam]), "you, Mollie and Sam were there")
+        XCTAssertEqual(compareWhoLine([me, mollie, .anonymous]), "you, Mollie and someone else were there")
+        XCTAssertEqual(compareWhoLine([me, mollie, sam, .anonymous]), "you, Mollie, Sam and 1 more were there")
+        XCTAssertEqual(compareWhoLine([me, .anonymous, .anonymous]), "you and 2 others were there")
+    }
+
     func testAnonymousCaption() {
         XCTAssertEqual(compareAnonymousCaption, "Kept theirs private")
     }

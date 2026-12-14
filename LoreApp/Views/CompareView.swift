@@ -101,6 +101,8 @@ struct CompareView: View {
     /// The night's stored date ("yyyy-MM-dd"). A New Year's Eve shows as "Our NYE, ranked".
     var nightDate: String? = nil
     @Binding var isPresented: Bool
+    /// Gets everyone's ranks. Tests pass their own, so they run offline.
+    var fetch: (String) async throws -> [SBCompareRow] = { try await SupabaseAPI.shared.compareNight(nightId: $0) }
 
     @State private var sides: [CompareSide] = []
     @State private var loading = true
@@ -140,17 +142,20 @@ struct CompareView: View {
     }
 
     private var subtitle: String {
-        let names = compareFriendNames(sides)
-        let who = names.isEmpty ? "" : "you and \(personFromNames(names)) were there"
-        return [dateLabel, who].filter { !$0.isEmpty }.joined(separator: " · ")
+        [dateLabel, compareWhoLine(sides)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     @ViewBuilder private var content: some View {
         if loading && sides.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if let loadError, sides.isEmpty {
-            Text(loadError)
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text(compareLoadFailedText(loadError))
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                // While it loads again the spinner takes this place, so it can't be tapped twice.
+                TextLinkButton(title: "Try again") { Task { await load() } }
+            }
         } else if friends.isEmpty {
             Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
@@ -164,7 +169,7 @@ struct CompareView: View {
     private func load() async {
         loading = true
         do {
-            let rows = try await SupabaseAPI.shared.compareNight(nightId: sourceNightId)
+            let rows = try await fetch(sourceNightId)
             sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
             loadError = nil
         } catch {
@@ -311,4 +316,10 @@ struct CompareCards: View {
 /// What Compare shows when `compare_night` failed and nothing is on screen yet. Pure, so it can be tested.
 func compareLoadFailedMessage(_ error: Error) -> String {
     "Couldn't load the comparison. \(plainMessage(error, fallback: "Try again."))"
+}
+
+/// That message as shown above the Try again button, which already says its closing "Try again.".
+func compareLoadFailedText(_ message: String) -> String {
+    let ending = " Try again."
+    return message.hasSuffix(ending) ? String(message.dropLast(ending.count)) : message
 }

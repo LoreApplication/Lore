@@ -2,7 +2,7 @@
 
 A night can be switched to **Only me**. Then only its owner can see it, and everything under it. Nobody else can: not followers, not friends tagged on it, not anyone without a login.
 
-**Status: not applied.** The migration `supabase/migrations/20261209214700_private_nights.sql` is a file in a draft PR. Nobody has run it against the live database. Ben or Noah applies it by hand after review.
+**Status: not applied.** The migration `supabase/migrations/20261210205340_private_nights.sql` is a file in a draft PR. Nobody has run it against the live database. Ben or Noah applies it by hand after review.
 
 ## What the app writes
 
@@ -59,8 +59,8 @@ The child-table rules use one helper, `lore_private.night_hidden_from_caller(nig
 - **Badges.** Your own private nights still count toward your own badges, and followers can see your badge tiers. A tier shows a count, never a night. If that's too much, it's a one-line change in `badge_metrics`.
 - **Copies others already made.** A follower who saved the night to Want to try keeps their own row, with the title as it was. A share card someone already exported stays exported.
 - **Yes/no helpers.** RPCs such as `can_see_night(uuid)` still answer `true` for a follower given a private night's id. They return no content, and every read of the night goes through the rules above.
-- **Re-running other files.** Run this migration again straight after any of these is applied or re-run: `20261208050000_rls_policies.sql`, `20261209143834_compare_with_friends.sql`, `20261208070100_device_tokens.sql` or `20261209180000_server_badges.sql`. Each one would otherwise bring back its own version without the private-night check. The checklist at the end of the migration shows `OLD VERSION` or `SKIPPED` when that has happened.
-- **The other `compare_night`.** #129 (`claude/compare-night-tagged`) adds `20261209230000_compare_night_tagged.sql`, applied after this migration. It is one combined function: this migration's private-night checks plus the tagged friends who haven't ranked yet. If it is live, running this migration again keeps it (section 5 is skipped), and checklist item 9 says `ok (combined version …)`. Before #129 is applied, item 9 says `ok (apply 20261209230000_compare_night_tagged.sql next …)`. The older `20261209194955` version has no private-night check: if that one is live, the migration stops before changing anything, and if it is applied after this one, item 9 shows `REPLACED`.
+- **Re-running other files.** Run this migration again straight after any of these is applied or re-run: `20261208050000_rls_policies.sql`, `20261209143834_compare_with_friends.sql`, `20261208070100_device_tokens.sql` or `20261209191952_server_badges.sql`. Each one would otherwise bring back its own version without the private-night check. The checklist at the end of the migration shows `OLD VERSION` or `SKIPPED` when that has happened.
+- **The other `compare_night`.** #129 (`claude/compare-night-tagged`) adds `20261210220651_compare_night_tagged.sql`, applied after this migration. It is one combined function: this migration's private-night checks plus the tagged friends who haven't ranked yet. If it is live, running this migration again keeps it (section 5 is skipped), and checklist item 9 says `ok (combined version …)`. Before #129 is applied, item 9 says `ok (apply 20261210220651_compare_night_tagged.sql next …)`. The older `20261209194955` version has no private-night check: if that one is live, the migration stops before changing anything, and if it is applied after this one, item 9 shows `REPLACED`.
 
 ## Checking it
 

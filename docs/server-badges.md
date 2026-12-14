@@ -1,6 +1,6 @@
 # Server-side badges (draft migration, not applied)
 
-Migration: `supabase/migrations/20261209180000_server_badges.sql`. Ben reviews and applies it. Ben OK'd server-side badges in #tasklist on Dec 9.
+Migration: `supabase/migrations/20261209191952_server_badges.sql`. Ben reviews and applies it. Ben OK'd server-side badges in #tasklist on Dec 9.
 
 The server decides when a badge is earned and saves it. Phones read badges and live progress. Friends can see each other's badges.
 

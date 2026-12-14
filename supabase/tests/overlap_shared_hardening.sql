@@ -1,14 +1,17 @@
 -- supabase/tests/overlap_shared_hardening.sql
 --
--- pgTAP tests for supabase/migrations/20261214040000_overlap_shared_hardening.sql:
+-- pgTAP tests for supabase/migrations/20261214040000_overlap_shared_hardening.sql (#234) and
+-- 20261214050000_digest_names_private_contributors.sql (Ben's digest call, Dec 13):
 --   1. a tag links two people only when the tagged person let the tagger in;
 --   2. Leave is durable (backfill, a #204 re-run, someone else's add);
 --   3. contributed photo URLs must be on our Storage host, in the caller's folder;
---   4. the digest never counts or names a private contributor for someone who doesn't follow them.
+--   4. the digest counts and names every contributor still on the night, a private account
+--      included, for everyone on the night who can read it (Ben: "Yes, that's fine"). #234 had
+--      left a private contributor out for non-followers; 20261214050000 puts #227's rule back.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
 -- supabase/migrations is applied there (#201 engagement_core, #204 overlapping_nights and #227
--- shared_night_contributions before the file this tests):
+-- shared_night_contributions before the files this tests):
 --     pg_prove -d "$DB_URL" supabase/tests/overlap_shared_hardening.sql
 -- One transaction ending in ROLLBACK: nothing it inserts survives. Users go through the live
 -- users_require_invite trigger via an invite chain (root invite for Ana, everyone else invited
@@ -31,7 +34,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(40);
+select plan(41);
 
 -- People -----------------------------------------------------------------------------------------
 insert into auth.users (id, email)
@@ -238,6 +241,13 @@ select is(pg_temp.val('ana adds onto 972'), '00000000-0000-4000-c000-00000000972
           '2: Ana explicitly adds Oli''s Le Bain to her left night 972: her Le Bain is used');
 select ok(pg_temp.grp('9722') is not null and pg_temp.grp('9722') = pg_temp.grp('9712'),
           '2: ... and it is linked (her own explicit add is allowed)');
+-- 20261214050000 restates the trigger with CREATE OR REPLACE TRIGGER: still exactly one, same shape.
+select is((select string_agg(pg_get_triggerdef(t.oid), ' | ') from pg_trigger t
+           where t.tgname = 'stops_respect_leave' and t.tgrelid = 'public.stops'::regclass and not t.tgisinternal),
+          'CREATE TRIGGER stops_respect_leave BEFORE UPDATE OF linked_group_id ON public.stops FOR EACH ROW '
+          || 'WHEN (((old.linked_group_id IS NULL) AND (new.linked_group_id IS NOT NULL))) '
+          || 'EXECUTE FUNCTION lore_private.stops_respect_leave()',
+          '2: stops_respect_leave is one BEFORE UPDATE OF linked_group_id trigger, null-to-value only');
 
 
 -- 3. Contributed photo URLs ------------------------------------------------------------------------
@@ -290,7 +300,7 @@ select is((select count(*)::int from public.night_photos where night_id = '00000
           '3: one photo row, the good one');
 
 
--- 4. Digest: a private contributor only for their followers ------------------------------------------
+-- 4. Digest: every contributor on the night, a private one included ----------------------------------
 -- Pri (private) adds a line on 991 twenty minutes ago; Fen's photo is from ten minutes ago.
 select pg_temp.as_user('pri line', '909',
   $q$select public.set_shared_night_line('00000000-0000-4000-b000-000000000991', 'best night of the year')$q$);
@@ -302,22 +312,25 @@ where night_id = '00000000-0000-4000-b000-000000000991';
 insert into public.device_tokens (token, user_id, environment) values
   (repeat('9a', 32), '00000000-0000-4000-a000-000000000901', 'sandbox'),
   (repeat('9b', 32), '00000000-0000-4000-a000-000000000904', 'sandbox'),
-  (repeat('9c', 32), '00000000-0000-4000-a000-00000000090a', 'sandbox');
+  (repeat('9c', 32), '00000000-0000-4000-a000-00000000090a', 'sandbox'),
+  (repeat('9d', 32), '00000000-0000-4000-a000-000000000909', 'sandbox');
 create temp table digest on commit drop as
   select * from public.push_targets_for_shared_night_digest(now() - interval '1 hour', now() + interval '1 hour');
 
 select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
            from digest d where d.user_id = '00000000-0000-4000-a000-000000000901'),
-          '1/0/0 Fen +0',
-          '4: Ana (owner, doesn''t follow Pri): Fen''s photo only; Pri''s line is neither counted nor named');
-select ok(not exists (select 1 from digest d where d.user_id = '00000000-0000-4000-a000-000000000904'),
-          '4: Fen (doesn''t follow Pri): no digest at all (her own photo never counts)');
+          '1/1/0 Pri +1',
+          '4: Ana (owner, doesn''t follow Pri): Pri''s line counts and Pri is named (she came first)');
+select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
+           from digest d where d.user_id = '00000000-0000-4000-a000-000000000904'),
+          '0/1/0 Pri +0',
+          '4: Fen (tagged, doesn''t follow Pri): Pri''s line counts and Pri is named (Fen''s own photo never counts)');
 select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
            from digest d where d.user_id = '00000000-0000-4000-a000-00000000090a'),
           '1/1/0 Pri +1', '4: Kai (follows Pri): Pri''s line counts and Pri is named');
-select ok(not exists (select 1 from digest d where d.actor = 'Pri'
-                        and d.user_id <> '00000000-0000-4000-a000-00000000090a'),
-          '4: nobody but Pri''s follower is told her name');
+select is((select d.photos || '/' || d.lines || '/' || d.stops || ' ' || d.actor || ' +' || d.others
+           from digest d where d.user_id = '00000000-0000-4000-a000-000000000909'),
+          '1/0/0 Fen +0', '4: Pri: Fen''s photo only (her own line never counts for her)');
 
 select * from finish();
 rollback;

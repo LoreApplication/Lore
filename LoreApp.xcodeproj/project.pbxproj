@@ -19,6 +19,8 @@
 		PRIVINF02FF7600100395BE1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */; };
 		A73E4FEE84234C07ABD40389 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */; };
 		A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */; };
+		1A9B7C3E5D2F4A6880C1E3A1 /* NightImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */; };
+		1A9B7C3E5D2F4A6880C1E3A3 /* ImportNightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */; };
 		B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */; };
 		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
 		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
@@ -87,6 +89,8 @@
 		336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankSession.swift; sourceTree = "<group>"; };
 		474FED5ED9B041258ABEB0CA /* ProfileModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileModel.swift; sourceTree = "<group>"; };
 		50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VenueSearch.swift; sourceTree = "<group>"; };
+		1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightImportModel.swift; sourceTree = "<group>"; };
+		1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportNightsView.swift; sourceTree = "<group>"; };
 		683A4A5C7FDF4D049C2DFABE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		6F2E97915C464578AB37DBC6 /* FeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedData.swift; sourceTree = "<group>"; };
 		7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WantToTryModel.swift; sourceTree = "<group>"; };
@@ -228,6 +232,7 @@
 				CDF360020000000000000002 /* FollowRequestsView.swift */,
 				RRANK0012FF7600100395BE1 /* RerankView.swift */,
 				E2A6C08F3B154D7E96D4F1A9 /* WantToTryView.swift */,
+				1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */,
 				5E7700020000000000000001 /* SettingsView.swift */,
 			);
 			path = Views;
@@ -276,6 +281,7 @@
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
 				683A4A5C7FDF4D049C2DFABE /* Theme.swift */,
 				50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */,
+				1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */,
 				7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
@@ -404,6 +410,8 @@
 				323A3D33085F46909D6473E1 /* SupabaseAPI.swift in Sources */,
 				047CE828163C45938BFE3A61 /* Theme.swift in Sources */,
 				A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */,
+				1A9B7C3E5D2F4A6880C1E3A1 /* NightImportModel.swift in Sources */,
+				1A9B7C3E5D2F4A6880C1E3A3 /* ImportNightsView.swift in Sources */,
 				CD448A0D2FF7504400395BE1 /* EditNightView.swift in Sources */,
 				CD448A0E2FF7504400395BE1 /* Shared.swift in Sources */,
 				5CA3EE0A0000000000000002 /* ScreenWithActions.swift in Sources */,
@@ -536,7 +544,8 @@
 				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With Always, Lore can spot places you stop at even when the app is closed, and offer to log them the next morning. It never tracks your route, and your location is only used for these suggestions.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to notice places you stop at, so it can offer to log them for you. It never tracks your route.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore can look at photos from your night so you can attach them to the places you visited. Nothing is uploaded until you choose to add it.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -570,7 +579,8 @@
 				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With Always, Lore can spot places you stop at even when the app is closed, and offer to log them the next morning. It never tracks your route, and your location is only used for these suggestions.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to notice places you stop at, so it can offer to log them for you. It never tracks your route.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore can look at photos from your night so you can attach them to the places you visited. Nothing is uploaded until you choose to add it.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

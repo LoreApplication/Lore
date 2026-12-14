@@ -229,8 +229,9 @@ struct ContactPickRow: View {
     var noteBlocking = true
     var onFollow: () -> Void = {}
     var onInvite: () -> Void = {}
-    /// Grows with the text, capped so the name keeps most of the row.
-    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 32
+    /// Grows with the text, capped so the name keeps most of the row: the same size as a search
+    /// result's circle (36 pt, at most 64), so at XL the initial isn't a dot beside huge text.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 36
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -278,7 +279,7 @@ struct ContactPickRow: View {
     }
 
     @ViewBuilder private var avatar: some View {
-        let size = min(avatarSize, 52)
+        let size = min(avatarSize, 64)
         if let icon = Self.loreIcon(result) {
             // The same circle as everywhere else on "Who was there?": their photo, else their
             // initial in accent on the accent wash. (It was FriendAvatar's grey circle with a

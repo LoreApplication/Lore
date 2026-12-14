@@ -13,7 +13,7 @@ iPhone 393×852 @3x, light and dark. The look matches #214 (round 3 profile and 
 
 ## Update, rounds 7–9: one moment at a time, real NYC, the "Tonight" tab
 
-Noah: "can we make them better?" These rounds address his critiques and the decisions that came with them. The tab is now **Tonight** with a crescent moon (it was Fire with a flame, which felt like Tinder), and Activity uses a **bell**. File names still say `fire`.
+Noah: "can we make them better?" These rounds address his critiques and the decisions that came with them. **Decided: the tab is Explore, with an outline compass** (it was Fire with a flame, which felt like Tinder; Tonight + moon was the interim default), and Activity uses a **bell**. File names still say `fire`.
 
 ### Sheets (replacing the R4–R6 versions)
 
@@ -24,7 +24,7 @@ Noah: "can we make them better?" These rounds address his critiques and the deci
 | `sheet-fire-map-cold-start.png` | Today's data (Picks + your own nights) · a Pick tapped · brand new user · **Picks fading** as Williamsburg fills with real data · today, light |
 | `sheet-fire-map-rounds.png` | R3 list · R4 · R5 · R6 · R7 · R8 · R9 (final) |
 | `sheet-tabbar-options.png` | A: map + Search tab · B: map + Activity (bell), dark and light |
-| `sheet-tab-name-options.png` | **Tonight** + moon (default; the time control becomes Now · Weekend · Month) · Scene + sparkle · Out + moon and stars · Map + folded map |
+| `sheet-tab-name-options.png` | **Explore + compass (chosen)** · Tonight + moon (time control: Now · Weekend · Month) · Scene + sparkle · Out + moon and stars · Map + folded map |
 
 ### What changed
 
@@ -88,7 +88,8 @@ Noah: "can we make them better?" These rounds address his critiques and the deci
 
 ### Tab name
 
-- The default is **Tonight + crescent moon**. It's about nights out, it's calm, and Lore can own it. Because the tab says Tonight, the time control reads **Now · Weekend · Month**.
+- **Chosen (Noah): Explore, with an outline compass**, filled neither on nor off, like the other glyphs. The time control reads **Tonight · This weekend · This month**. All the map sheets (`sheet-fire-map*`, `sheet-tabbar-options`) and the prototype use it.
+- The options that were considered are kept on `sheet-tab-name-options.png`: Tonight + crescent moon (with the time control as Now · Weekend · Month), Scene + sparkle, Out + moon and stars, and Map + folded map.
 - Alternatives on `sheet-tab-name-options.png`: Scene + sparkle, Out + moon and stars, Map + folded map.
 - Activity uses a bell: outlined, filled when selected, with a small dot when there's something unread.
 

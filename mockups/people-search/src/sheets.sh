@@ -14,4 +14,4 @@ python3 $S ../sheet-fire-map-states.png n01-fire-peek-crown-dark.jpg n02-fire-pe
 python3 $S ../sheet-fire-map-cold-start.png q01-fire-cold-today-dark.jpg q02-fire-cold-pick-dark.jpg q03-fire-cold-new-dark.jpg q04-fire-picks-fade-dark.jpg q01-fire-cold-today-light.jpg
 python3 $S ../sheet-fire-map-rounds.png f01-fire-light.jpg r4-fire-map-dark.jpg r5-fire-map-dark.jpg m01-fire-map-peek-dark.jpg r7-fire-map-dark.jpg r8-fire-map-dark.jpg n01-fire-peek-crown-dark.jpg
 python3 $S ../sheet-tabbar-options.png u01-tabsA-dark.jpg u02-search-tabA-dark.jpg u03-tabsB-dark.jpg u04-activity-dark.jpg u04-activity-light.jpg
-python3 $S ../sheet-tab-name-options.png v01-name-tonight-dark.jpg v02-name-scene-dark.jpg v03-name-out-dark.jpg v04-name-map-dark.jpg
+python3 $S ../sheet-tab-name-options.png v0-name-explore-dark.jpg v1-name-tonight-dark.jpg v2-name-scene-dark.jpg v3-name-out-dark.jpg v4-name-map-dark.jpg

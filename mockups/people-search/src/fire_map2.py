@@ -305,7 +305,7 @@ def tabsA(theme):
     return screen(theme, moment="crown", search=False).replace(tabs3(theme), tabs3(theme, mode="A"))
 
 
-NAMES = [({"label": "Tonight", "icon": "moon"}, None), ({"label": "Scene", "icon": "sparkle1"}, [("tonight", "Tonight"), ("weekend", "This weekend"), ("month", "This month")]),
+NAMES = [({"label": "Explore", "icon": "compass"}, None), ({"label": "Tonight", "icon": "moon"}, [("tonight", "Now"), ("weekend", "Weekend"), ("month", "Month")]), ({"label": "Scene", "icon": "sparkle1"}, [("tonight", "Tonight"), ("weekend", "This weekend"), ("month", "This month")]),
          ({"label": "Out", "icon": "moonstars"}, [("tonight", "Tonight"), ("weekend", "This weekend"), ("month", "This month")]),
          ({"label": "Map", "icon": "map"}, [("tonight", "Tonight"), ("weekend", "This weekend"), ("month", "This month")])]
 
@@ -349,7 +349,10 @@ def jobs():
               (f"q03-fire-cold-new-{t}", cold_screen(t, "new"))]
     J += [("r7-fire-map-dark", r7()), ("r8-fire-map-dark", r8())]
     for i, (tb, seg) in enumerate(NAMES):
-        J.append((f"v0{i+1}-name-{tb['label'].lower()}-dark", screen("dark", moment="crown", tabdef=tb, seg=seg)))
+        html = screen("dark", moment="crown", tabdef=tb, seg=seg)
+        if i == 0:
+            html = html.replace('<div class="home"></div>', '<div class="note" style="left:50%;top:14px;transform:translateX(-50%);background:#2E7D4F;font-size:13px;padding:5px 12px">✓ Chosen: Explore</div><div class="home"></div>')
+        J.append((f"v{i}-name-{tb['label'].lower()}-dark", html))
     return J
 
 

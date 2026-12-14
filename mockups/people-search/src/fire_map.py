@@ -207,8 +207,9 @@ def sbar(theme, q=None, me=False, focus=False):
             f'<span class="t2">{ic("search",18,"currentColor",2.1)}</span>{txt}<span style="flex:1"></span>{av}</div>')
 
 
-TAB = {"label": "Tonight", "icon": "moon"}
-SEG = [("tonight", "Now"), ("weekend", "Weekend"), ("month", "Month")]
+TAB = {"label": "Explore", "icon": "compass"}
+SEG = [("tonight", "Tonight"), ("weekend", "This weekend"), ("month", "This month")]
+P["compass"] = '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36 6.36-2.12z"/>'
 P["bell"] = '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'
 P["moonstars"] = '<path d="M11 4a6.5 6.5 0 0 0 9 9 8 8 0 1 1-9-9Z"/><path d="M18 2.5v3"/><path d="M16.5 4h3"/><path d="M21 8v2"/><path d="M20 9h2"/>'
 P["sparkle1"] = '<path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7Z"/>'
@@ -220,7 +221,7 @@ def tabs3(theme, sel="fire", four=False, mode="B", tabdef=None):
     def tab(k, lab, icn, cx):
         on = " on" if sel == k else ""
         g = ic(icn, 22, "currentColor", 1.8)
-        if on and k in ("fire", "activity") and icn not in ("map", "moonstars"):
+        if on and k in ("fire", "activity") and icn not in ("map", "moonstars", "compass"):
             g = g.replace('fill="none"', 'fill="currentColor"', 1)
         return f'<div class="tab{on}" style="left:{cx-55}px">{g}{lab}</div>'
     plus = lambda cx: f'<div class="plus" style="left:{cx}px">{ic("plus",24,"currentColor",2.4)}</div>'

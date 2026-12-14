@@ -139,9 +139,12 @@ struct LoreApp: App {
 ///   Follow) and one not on Lore (on the night by name, with their number).
 /// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
 ///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
+/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
+///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
+///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 ///
-/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
-/// notifications that run the same code the buttons run.
+/// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
+/// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
     /// A `var` only so the screenshot test (`ZZAllOpenScreenshotTests`, [DO NOT MERGE]) can draw the
     /// `log-empty-close` feed in a test window; the app sets it once from the launch arguments.
@@ -154,6 +157,10 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
+    static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
+    /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
+    static let tapFriendAvatarNotification = Notification.Name("LoreShotTapFriendAvatar")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {

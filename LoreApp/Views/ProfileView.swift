@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import LoreCore
 
 /// Your Profile (approved redesign, Dec 12): one scrolling page, nights first. The header, a
@@ -31,6 +32,10 @@ struct ProfileView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showEdit = false
+    /// The profile photo, full screen (a tap on the avatar when there is one).
+    @State private var showAvatarViewer = false
+    /// The photo picker, straight from a tap on the letter avatar.
+    @State private var showAvatarPicker = false
     @State private var showYear = false
     @State private var showLeaderboard = false
     /// The #1 night's recap, opened from the hero.
@@ -125,6 +130,10 @@ struct ProfileView: View {
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
+        .modifier(OwnAvatarPresentations(profile: profile, showViewer: $showAvatarViewer,
+                                         showPicker: $showAvatarPicker, showEdit: $showEdit,
+                                         avatarURL: shownAvatarURL, initial: avatarInitial,
+                                         saves: fixture == nil, onTap: tapAvatar))
         .sheet(item: $headerSheet) { sheet in
             let shown = Binding(get: { headerSheet != nil }, set: { if !$0 { headerSheet = nil } })
             switch sheet {
@@ -184,8 +193,10 @@ struct ProfileView: View {
         Section {
             tabContent(st: st, nights: nights, unlocks: unlocks, photos: photos)
         } header: {
-            ProfileTabBar(tabs: ProfileTab.own, selection: $profileTab, counts: tabCounts)
-                .padding(.top, Theme.spaceMD)
+            // The room above the tabs is part of the bar's opaque ground, so nothing scrolls
+            // through between the header and the pinned tabs.
+            ProfileTabBar(tabs: ProfileTab.own, selection: $profileTab, counts: tabCounts,
+                          topInset: Theme.spaceMD)
         }
     }
 
@@ -228,6 +239,26 @@ struct ProfileView: View {
     private var handle: String { fixture?.username ?? auth.currentUsername }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
+    private var avatarInitial: String { String(handle.prefix(1)).uppercased() }
+
+    /// Your photo's URL: the fixture's on screenshot screens, else the loaded profile's.
+    private var shownAvatarURL: String? {
+        if let fixture { return fixture.avatarURL }
+        return profile.avatarUrl
+    }
+
+    /// What a tap on your avatar does: the viewer if there's a photo, else the picker.
+    private var avatarAction: AvatarTapAction {
+        avatarTapAction(isOwn: true, avatarURL: shownAvatarURL, pendingPhoto: profile.pendingAvatar != nil)
+    }
+
+    private func tapAvatar() {
+        switch avatarAction {
+        case .openViewer: showAvatarViewer = true
+        case .pickPhoto: showAvatarPicker = true
+        case .nothing: break
+        }
+    }
 
     /// Avatar, name, @handle, bio and Edit. At accessibility sizes the avatar goes above the name.
     private var header: some View {
@@ -237,11 +268,7 @@ struct ProfileView: View {
             : AnyLayout(HStackLayout(alignment: .center, spacing: 13))
         return VStack(alignment: .leading, spacing: Theme.spaceSM) {
             layout {
-                AvatarView(url: fixture == nil ? profile.avatarUrl : nil,
-                           initial: String(handle.prefix(1)).uppercased(), size: 64)
-                    .padding(3)
-                    .overlay(Circle().stroke(Theme.accent, lineWidth: 2))
-                    .accessibilityHidden(true)
+                avatarButton
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shownName)
                         .font(Theme.display).foregroundColor(Theme.text)
@@ -262,6 +289,12 @@ struct ProfileView: View {
             .overlay(alignment: .topTrailing) {
                 if large { editButton }
             }
+            // A photo change that didn't save: the old photo is back. Clears after a few seconds.
+            if let message = profile.avatarChangeError {
+                Text(message)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !tasteTags.isEmpty {
                 WrapHStack(spacing: 6) {
                     ForEach(tasteTags, id: \.self) { tag in
@@ -275,6 +308,29 @@ struct ProfileView: View {
         }
     }
 
+    /// Your avatar, a button: opens your photo, or the picker when there's none yet. A photo
+    /// just picked shows here at once while it saves. The pencil still opens Edit profile.
+    private var avatarButton: some View {
+        let action = avatarAction
+        return Button(action: tapAvatar) {
+            Group {
+                if let pending = profile.pendingAvatar {
+                    Image(uiImage: pending).resizable().scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(Circle())
+                } else {
+                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 64)
+                }
+            }
+            .padding(3)
+            .overlay(Circle().stroke(Theme.accent, lineWidth: 2))
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+        .accessibilityHint(action.accessibilityHint ?? "")
+    }
+
     private var editButton: some View {
         HeaderCircleButton(symbol: "pencil", label: "Edit profile") { showEdit = true }
     }
@@ -282,8 +338,7 @@ struct ProfileView: View {
     private func statCells(_ st: NightStats) -> [ProfileStatCell] {
         profileStatsStrip(nightCount: fixture?.nightCount ?? st.nightCount,
                           spotCount: fixture?.spotCount ?? st.spotCount,
-                          best: st.best?.score, scoresVisible: model.nightScoresVisible,
-                          currentStreak: fixture?.currentStreak ?? st.currentStreak)
+                          best: st.best?.score, scoresVisible: model.nightScoresVisible)
     }
 
     // MARK: Tabs
@@ -356,17 +411,8 @@ struct ProfileView: View {
 
     private func getStartedCard(_ steps: [GetStartedStep]) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(spacing: Theme.spaceMD) {
-                Text("GET STARTED")
-                    .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                Text("\(getStartedDoneCount(steps)) of \(steps.count)")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).fixedSize()
-                    .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
-                GetStartedHideButton { withAnimation { dismissGetStarted() } }
+            GetStartedHeader(done: getStartedDoneCount(steps), total: steps.count) {
+                withAnimation { dismissGetStarted() }
             }
             ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                 GetStartedRow(step: step)
@@ -504,9 +550,68 @@ struct ProfileFixture {
     var social: [String: NightSocialCounts] = [:]
     var nightCount: Int? = nil
     var spotCount: Int? = nil
-    var currentStreak: Int? = nil
     /// Follow requests waiting (the dot on the header's gear).
     var followRequests: Int = 0
+    /// Your profile photo.
+    var avatarURL: String? = nil
+}
+
+/// Your avatar's full-screen viewer and photo picker, and the short line when a photo change
+/// fails. Edit profile from the viewer opens once the viewer has closed (two can't show at once).
+private struct OwnAvatarPresentations: ViewModifier {
+    @ObservedObject var profile: ProfileModel
+    @Binding var showViewer: Bool
+    @Binding var showPicker: Bool
+    @Binding var showEdit: Bool
+    let avatarURL: String?
+    let initial: String
+    /// False on screenshot screens: a picked photo isn't uploaded.
+    let saves: Bool
+    let onTap: () -> Void
+    @State private var picked: PhotosPickerItem? = nil
+    @State private var editAfterViewer = false
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $showViewer, onDismiss: {
+                if editAfterViewer {
+                    editAfterViewer = false
+                    showEdit = true
+                }
+            }) {
+                AvatarPhotoViewer(url: avatarURL, pending: profile.pendingAvatar, initial: initial,
+                                  canEdit: true, error: profile.avatarChangeError,
+                                  onPick: change,
+                                  onEditProfile: {
+                                      editAfterViewer = true
+                                      showViewer = false
+                                  })
+            }
+            .photosPicker(isPresented: $showPicker, selection: $picked, matching: .images)
+            .onChange(of: picked) { _, item in
+                guard let item else { return }
+                picked = nil
+                change(item)
+            }
+            // The failed-change line goes away by itself, and VoiceOver reads it out.
+            .task(id: profile.avatarChangeError) {
+                guard let message = profile.avatarChangeError else { return }
+                UIAccessibility.post(notification: .announcement, argument: message)
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                guard !Task.isCancelled else { return }
+                profile.avatarChangeError = nil
+            }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapOwnAvatarNotification)) { _ in
+                onTap()
+            }
+            #endif
+    }
+
+    private func change(_ item: PhotosPickerItem) {
+        guard saves else { return }
+        Task { await profile.changeAvatar(from: item) }
+    }
 }
 
 private struct HeroNightID: Identifiable {
@@ -532,6 +637,55 @@ private enum GetStartedStore {
         guard let key else { return }
         UserDefaults.standard.set(true, forKey: key)
     }
+}
+
+/// The Get started card's top line: "GET STARTED", "1 of 4" and "Hide". At accessibility
+/// sizes the three didn't fit one line and "1 of 4" ran into "Hide", so "1 of 4" goes on its
+/// own line under the title, with Hide staying on the trailing edge of the first.
+struct GetStartedHeader: View {
+    let done: Int
+    let total: Int
+    let onHide: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if getStartedHeaderStacks(at: typeSize) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    title
+                    Spacer(minLength: 0)
+                    GetStartedHideButton(action: onHide)
+                }
+                progress
+            }
+        } else {
+            HStack(spacing: Theme.spaceMD) {
+                title
+                Spacer(minLength: 0)
+                progress
+                GetStartedHideButton(action: onHide)
+            }
+        }
+    }
+
+    private var title: some View {
+        Text("GET STARTED")
+            .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .layoutPriority(1)
+    }
+
+    private var progress: some View {
+        Text("\(done) of \(total)")
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).fixedSize()
+            .accessibilityLabel("\(done) of \(total) done")
+    }
+}
+
+/// "1 of 4" goes under "GET STARTED" at accessibility sizes.
+func getStartedHeaderStacks(at size: DynamicTypeSize) -> Bool {
+    size.isAccessibilitySize
 }
 
 /// "Hide" on the Get started card: caption text, with a tap area at least 44 x 44pt. The word

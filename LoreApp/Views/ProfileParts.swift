@@ -78,8 +78,8 @@ func settingsButtonLabel(followRequests count: Int) -> String {
 
 // MARK: - Stats strip
 
-/// Nights, Spots, Best night and Week streak on one line. At accessibility sizes a 2 x 2 grid,
-/// where four across would cut the labels.
+/// Nights, Spots and Best night on one line. At accessibility sizes a grid, two to a row,
+/// where three across would cut the labels.
 struct ProfileStatsStrip: View {
     let cells: [ProfileStatCell]
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -118,15 +118,10 @@ struct ProfileStatsStrip: View {
 
     private func cell(_ c: ProfileStatCell) -> some View {
         VStack(spacing: 1) {
-            HStack(spacing: 3) {
-                if c.flame {
-                    Image(systemName: "flame").font(Theme.body).foregroundColor(Theme.accent)
-                }
-                Text(c.value)
-                    .font(Theme.title).foregroundColor(Theme.text)
-                    .monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
+            Text(c.value)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.6)
             Text(c.label)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -139,7 +134,7 @@ struct ProfileStatsStrip: View {
     }
 }
 
-/// The stats strip is a 2 x 2 grid at accessibility sizes, one line otherwise.
+/// The stats strip is a grid, two to a row, at accessibility sizes; one line otherwise.
 func profileStatsStripIsGrid(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
@@ -221,72 +216,101 @@ struct BadgesGridSheet: View {
 // MARK: - Tab bar
 
 /// Nights | Spots | Map | Stats, pinned under the header while the page scrolls. Equal widths
-/// at standard sizes; at accessibility sizes the tabs keep their natural width and scroll
-/// sideways, so no label is cut.
+/// at standard sizes. At accessibility sizes one row ran off the page ("Nights 24 Spots 61
+/// M…"), so the tabs go two to a row (`profileTabRows`) and every label shows whole.
+///
+/// `topInset` is room above the tabs, drawn on the bar's own opaque ground. Padding outside
+/// the bar left a see-through strip between the header and the pinned tabs that scrolled
+/// content showed through.
 struct ProfileTabBar: View {
     let tabs: [ProfileTab]
     @Binding var selection: ProfileTab
     var counts: [ProfileTab: Int] = [:]
+    var topInset: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
-            if profileTabsScroll(at: typeSize) {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: Theme.spaceLG) {
-                            ForEach(tabs) { tab in button(tab).id(tab) }
+            if profileTabsTwoLine(at: typeSize) {
+                VStack(spacing: 0) {
+                    ForEach(Array(profileTabRows(tabs).enumerated()), id: \.offset) { _, row in
+                        HStack(spacing: Theme.spaceSM) {
+                            ForEach(row) { tab in
+                                button(tab, twoLine: true).frame(maxWidth: .infinity)
+                            }
+                            // A short last row keeps the columns lined up.
+                            ForEach(0..<max(0, 2 - row.count), id: \.self) { _ in
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                            }
                         }
-                        .padding(.horizontal, Theme.spaceLG)
-                    }
-                    .onChange(of: selection) { _, tab in
-                        withAnimation { proxy.scrollTo(tab, anchor: .center) }
                     }
                 }
+                .padding(.horizontal, Theme.spaceSM)
             } else {
                 HStack(spacing: 0) {
                     ForEach(tabs) { tab in
-                        button(tab).frame(maxWidth: .infinity)
+                        button(tab, twoLine: false).frame(maxWidth: .infinity)
                     }
                 }
                 .padding(.horizontal, Theme.spaceSM)
             }
         }
+        .padding(.top, topInset)
         .frame(maxWidth: .infinity)
         .background(Theme.background)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
         .accessibilityElement(children: .contain)
     }
 
-    private func button(_ tab: ProfileTab) -> some View {
+    private func button(_ tab: ProfileTab, twoLine: Bool) -> some View {
         let selected = tab == selection
         let count = counts[tab]
         return Button(action: { selection = tab }) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(tab.title)
-                    .font(Theme.body).fontWeight(.semibold)
-                if let count {
-                    Text("\(count)").font(Theme.caption).monospacedDigit()
+            label(tab, count: count, twoLine: twoLine)
+                .foregroundColor(selected ? Theme.text : Theme.textSecondary)
+                .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceMD)
+                .overlay(alignment: .bottom) {
+                    Capsule().fill(selected ? Theme.accent : Color.clear).frame(height: 3)
                 }
-            }
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundColor(selected ? Theme.text : Theme.textSecondary)
-            .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceMD)
-            .overlay(alignment: .bottom) {
-                Capsule().fill(selected ? Theme.accent : Color.clear).frame(height: 3)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.accessibilityLabel(count: count))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
+
+    /// "Nights 24" on one line; in a two-line bar's half-width cell, the count goes under the
+    /// name when the two don't fit side by side.
+    @ViewBuilder
+    private func label(_ tab: ProfileTab, count: Int?, twoLine: Bool) -> some View {
+        let title = Text(tab.title).font(Theme.body).fontWeight(.semibold)
+        let number = count.map { Text("\($0)").font(Theme.caption).monospacedDigit() }
+        if twoLine {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    title
+                    number
+                }
+                .lineLimit(1).fixedSize()
+                VStack(spacing: 0) {
+                    title.lineLimit(1).minimumScaleFactor(0.7)
+                    number.lineLimit(1)
+                }
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                title
+                number
+            }
+            .lineLimit(1)
+            .fixedSize()
+        }
+    }
 }
 
-/// The tab bar scrolls sideways at accessibility sizes, where four equal tabs would cut labels.
-func profileTabsScroll(at size: DynamicTypeSize) -> Bool {
+/// The tab bar goes two to a row at accessibility sizes, where four equal tabs would cut labels.
+func profileTabsTwoLine(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
 
@@ -531,7 +555,8 @@ struct ProfilePhoto: View {
     }
 }
 
-/// Under a night card: likes, comments, and the card's own actions on the trailing edge.
+/// Under a night card: a heart once someone has liked it (never how many: docs/emotion-guardrails.md,
+/// Profile), the comment count, and the card's own actions on the trailing edge.
 struct NightCardFooter<Actions: View>: View {
     let rank: Int?
     let likes: Int
@@ -549,15 +574,14 @@ struct NightCardFooter<Actions: View>: View {
                     NightRankColumn(rank: rank).hidden().accessibilityHidden(true)
                 }
                 HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "heart")
-                    Text("\(likes)").monospacedDigit()
+                    Image(systemName: likes > 0 ? "heart.fill" : "heart")
                     Image(systemName: "bubble.left").padding(.leading, Theme.spaceXS)
                     Text("\(comments)").monospacedDigit()
                 }
                 .font(Theme.caption.weight(.semibold))
                 .foregroundColor(Theme.textSecondary)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(likes) \(likes == 1 ? "like" : "likes"), "
+                .accessibilityLabel((likes > 0 ? "Liked, " : "")
                                     + "\(comments) \(comments == 1 ? "comment" : "comments")")
                 Spacer(minLength: 0)
                 actions()
@@ -767,7 +791,11 @@ func localTogetherStats(_ r: TogetherRequest) -> TogetherStats {
     let nights = togetherNightCount(myNightsTaggingThem: myTagging, theirNightsTaggingMe: theirTaggingMe,
                                     myCopySources: copySources, theirNightIds: r.theirNights.map(\.id))
     guard r.canSeeTheirNights else { return TogetherStats(nightsTogether: nights, taste: nil) }
-    let mine = db.items.values.map { TasteSpot(name: $0.name, area: $0.area, bucket: $0.bucket) }
+    // Sorted by id: a dictionary's order changes between runs, and it decides which of your
+    // spellings of a place is shown and which of two same-name spots is matched first.
+    let mine = db.items.sorted { $0.key < $1.key }.map { _, v in
+        TasteSpot(name: v.name, area: v.area, bucket: v.bucket)
+    }
     let theirs = r.theirNights.flatMap { night in
         (night.stops ?? []).map { stop in
             TasteSpot(name: stop.name, area: stop.area, bucket: stop.bucket.flatMap(Bucket.init(rawValue:)))

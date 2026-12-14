@@ -583,6 +583,8 @@ struct FriendProfileView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Nights, Spots or Map, under their #1 night.
     @State private var tab: ProfileTab = .nights
+    /// Their profile photo, full screen.
+    @State private var showAvatar = false
 
     init(ref: FriendRef, fixture: FriendProfileFixture? = nil) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref, fixture: fixture))
@@ -666,7 +668,7 @@ struct FriendProfileView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
             : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
         return layout {
-            AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+            avatar
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.shownName)
                     .font(Theme.display).foregroundColor(Theme.text)
@@ -699,6 +701,32 @@ struct FriendProfileView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Their avatar. With a photo it's a button that opens the photo full screen, to look at
+    /// only; the letter avatar isn't a button.
+    @ViewBuilder
+    private var avatar: some View {
+        let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
+        if action == .nothing {
+            AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+        } else {
+            Button { showAvatar = true } label: {
+                AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+            .accessibilityHint(action.accessibilityHint ?? "")
+            .fullScreenCover(isPresented: $showAvatar) {
+                AvatarPhotoViewer(url: model.avatarURL, initial: model.initial)
+            }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapFriendAvatarNotification)) { _ in
+                showAvatar = true
+            }
+            #endif
+        }
     }
 
     private func followTapped() {

@@ -107,7 +107,7 @@ struct NightRecapView: View {
     private func header(_ ev: Evening) -> some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(formatDateLabel(ev.date).uppercased())
+                Text(formatNightDate(ev.date).uppercased())
                     .font(.system(size: 11.5, weight: .bold)).tracking(1.4)
                     .foregroundColor(Theme.accent)
                 Text(ev.title)
@@ -121,8 +121,19 @@ struct NightRecapView: View {
                 }
             }
             Spacer(minLength: 8)
-            ScorePill(score: model.eveningScores[ev.id], band: bandForScore(model.eveningScores[ev.id]))
+            ScorePill(Self.pill(ev.id, model: model))
         }
+    }
+
+    /// Loved / Fine / Meh until night scores unlock, as on the night's card in Nights.
+    static func pill(_ nightId: String, model: AppModel) -> ScorePillContent {
+        .night(score: model.eveningScores[nightId], bucket: model.db.eveningBucket[nightId],
+               scoresVisible: model.nightScoresVisible)
+    }
+
+    /// The share card's number: none until night scores unlock, as when sharing from Nights.
+    static func shareScore(_ nightId: String, model: AppModel) -> Double? {
+        model.nightScoresVisible ? model.eveningScores[nightId] : nil
     }
 
     // MARK: Photo gallery
@@ -194,7 +205,7 @@ struct NightRecapView: View {
     private var shareData: ShareCardData {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
-            score: model.eveningScores[eveningId],
+            score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
             photoURLs: photoURLs

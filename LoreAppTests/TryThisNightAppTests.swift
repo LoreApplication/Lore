@@ -5,7 +5,7 @@ import LoreCore
 @testable import LoreApp
 
 /// "Try this night" in the app: the route from a feed night and from one of your nights, when a
-/// card offers it, what goes to the share sheet (the line, then the link with its route card),
+/// card offers it, what goes to the share sheet (the text, then the link with its route card),
 /// your nights' visibility (`OwnNightVisibility`), and Want to try's Save controls drawing
 /// nothing. Offline: nothing here reaches Supabase.
 @MainActor
@@ -76,21 +76,54 @@ final class TryThisNightAppTests: XCTestCase {
 
     // MARK: Share sheet
 
-    func testShareItemsAreTheLineThenTheLinkWithTheRouteCard() throws {
-        let route = try XCTUnwrap(post(owner: friend).tryRoute)
+    private var friday9pm: (Date, Calendar) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York")!
-        let friday9pm = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!
-        let items = TryThisNightSharer.items(for: route, now: friday9pm, calendar: calendar)
+        return (calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!, calendar)
+    }
+
+    /// The text names the night and its stops, then asks (`TryThisNight.message`, #225 question).
+    private let sharedText = "Dumplings, then dancing: Dumpling House → Disco Basement. This, tonight? 👀"
+
+    func testShareItemsAreTheTextThenTheLinkWithTheRouteCard() throws {
+        let route = try XCTUnwrap(post(owner: friend).tryRoute)
+        let (now, calendar) = friday9pm
+        let items = TryThisNightSharer.items(for: route, now: now, calendar: calendar,
+                                             isPublic: true, nightPageIsLive: true)
         XCTAssertEqual(items.count, 2)
-        XCTAssertEqual(items.first as? String, "this, tonight? 👀")
+        XCTAssertEqual(items.first as? String, sharedText)
         let link = try XCTUnwrap(items.last as? TryThisNightLinkSource)
         XCTAssertEqual(link.url.absoluteString,
-                       "https://loreapplication.github.io/Lore/invite.html?night=\(nightId)")
+                       "https://loreapplication.github.io/Lore/invite.html?night=\(nightId)"
+                       + "#title=Dumplings%2C%20then%20dancing&stop=Dumpling%20House&stop=Disco%20Basement")
         let metadata = link.linkMetadata
         XCTAssertEqual(metadata.title, "Dumplings, then dancing")
         XCTAssertEqual(metadata.url, link.url)
         XCTAssertNotNil(metadata.imageProvider, "the link preview carries the route card")
+    }
+
+    func testTextOnlyUntilTheNightPageIsLive() throws {
+        let route = try XCTUnwrap(post(owner: friend).tryRoute)
+        let (now, calendar) = friday9pm
+        let items = TryThisNightSharer.items(for: route, now: now, calendar: calendar,
+                                             isPublic: true, nightPageIsLive: false)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first as? String, sharedText)
+    }
+
+    func testAPrivateNightSharesNoLink() throws {
+        let route = try XCTUnwrap(post(owner: me).tryRoute)
+        let (now, calendar) = friday9pm
+        OwnNightVisibility.shared.setForTesting([nightId: true])
+        defer { OwnNightVisibility.shared.setForTesting([:]) }
+        // Known private: no link, even with the page live.
+        let items = TryThisNightSharer.items(for: route, now: now, calendar: calendar, nightPageIsLive: true)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first as? String, sharedText)
+        // A night not known to be private (a friend's) gets it.
+        OwnNightVisibility.shared.setForTesting([:])
+        XCTAssertEqual(TryThisNightSharer.items(for: route, now: now, calendar: calendar,
+                                                nightPageIsLive: true).count, 2)
     }
 
     func testRouteCardDrawsAtTwiceItsSize() throws {

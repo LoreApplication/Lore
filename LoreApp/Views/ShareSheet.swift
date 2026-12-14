@@ -13,9 +13,10 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 // "Try this night" (launch version): the first item in a night's •••. A tap goes straight to the
-// iOS share sheet, with no sheet of Lore's in between. It carries the prefilled line
-// (`TryThisNight.line`: tonight, this weekend or NYE) and the night's link, whose preview in
-// Messages is a drawn route card: the stops with their times on a simple map strip.
+// iOS share sheet, with no sheet of Lore's in between. It carries one line from
+// `TryThisNight.message` (the title, the stops and "This, tonight? 👀") and, for a public night
+// once the night page is live, the night's link, whose preview in Messages is a drawn route card:
+// the stops with their times on a simple map strip.
 //
 // It replaces Want to try (`WantToTryFlags`). There is no plan, no "I'm in" and no list: the
 // group chat does the rest.
@@ -112,13 +113,23 @@ final class OwnNightVisibility: ObservableObject {
 // MARK: - The share sheet
 
 enum TryThisNightSharer {
-    /// What goes to the share sheet: the prefilled line, then the link (with the route card as
-    /// its preview image).
+    /// What goes to the share sheet: the text from `TryThisNight.message` ("Rooftop till sunrise:
+    /// Westlight → Maison Premiere → Union Pool. This, tonight? 👀"), then the night's link with
+    /// the route card as its preview image. The link only goes with a public night, and only once
+    /// the night page (#225) is live; until then it's the text alone.
+    /// `isPublic`: Try this night is only offered on a public night (a friend's, which you can
+    /// only see when it's public, or yours once it's known public), so a night is public unless
+    /// it's known to be one of your private ones.
     @MainActor
     static func items(for route: TryThisNightRoute, now: Date = Date(), calendar: Calendar = .current,
-                      image: UIImage? = nil) -> [Any] {
-        let url = URL(string: TryThisNight.link(nightId: route.nightId))!
-        return [TryThisNight.line(at: now, calendar: calendar),
+                      image: UIImage? = nil,
+                      isPublic: Bool? = nil, nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> [Any] {
+        let message = TryThisNight.message(
+            title: route.title, stops: route.stops.map(\.name), nightId: route.nightId,
+            isPublic: isPublic ?? (OwnNightVisibility.shared.isPrivate(route.nightId) != true),
+            at: now, calendar: calendar, nightPageIsLive: nightPageIsLive)
+        guard let link = message.link, let url = URL(string: link) else { return [message.text] }
+        return [message.text,
                 TryThisNightLinkSource(url: url, title: route.title, image: image ?? previewImage(for: route))]
     }
 

@@ -15,12 +15,12 @@ enum Seed {
 extension SimTestCase {
     /// Waits for the feed's top night, which means sign-in, follows and the feed all loaded.
     func waitForFeed(timeout: TimeInterval = 40) {
-        wait(app.staticTexts[Seed.headline], "the feed's top night (\(Seed.headline))", timeout: timeout)
+        wait(text(containing: Seed.headline), "the feed's top night (\(Seed.headline))", timeout: timeout)
     }
 
     func openNewNight() {
-        tap(element("tab.add"), "+ Log a night")
-        wait(app.staticTexts["New night out"], "New night out")
+        tap(button("tab.add"), "+ Log a night")
+        wait(text(containing: "New night out"), "New night out")
     }
 
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library
@@ -111,7 +111,7 @@ final class NewUserFirstNightTests: SimTestCase {
         shot("onboarding")
         tap(logLastNight)
 
-        wait(app.staticTexts["New night out"], "New night out")
+        wait(text(containing: "New night out"), "New night out")
         type("First night out", into: field("e.g. Tacos and a long walk"))
         dismissKeyboard()
         addStop("Taco Spot")
@@ -123,12 +123,12 @@ final class NewUserFirstNightTests: SimTestCase {
         shot("reveal")
 
         tap(button("reveal.done"), "Done")
-        wait(app.staticTexts["Who was there?"], "Who was there?")
+        wait(text(containing: "Who was there?"), "Who was there?")
         // Maya's invite made the new account follow her, so she is offered as a quick pick.
         XCTAssertTrue(exists(button("Maya Chen"), within: 10), "The inviter shows up to tag")
         tap(button("Skip"))
 
-        wait(app.staticTexts["First night out"], "the new night on Profile → Nights")
+        wait(text(containing: "First night out"), "the new night on Profile → Nights")
         shot("nights-after-first-night")
     }
 }
@@ -155,7 +155,7 @@ final class PowerUserTests: SimTestCase {
         XCTAssertTrue(nightsTile.label.contains("60"), "Profile should count 60 nights, says \"\(nightsTile.label)\"")
         shot("profile")
         tap(nightsTile, "Nights logged")
-        wait(app.staticTexts[Seed.topNight], "the #1 night in the list")
+        wait(text(containing: Seed.topNight), "the #1 night in the list")
         shot("nights-list")
 
         tap(button("Edit night"), "Edit night on the #1 night")
@@ -167,10 +167,10 @@ final class PowerUserTests: SimTestCase {
         wait(button("rank.bucket.loved"), "the re-rank's gut take")
         shot("rerank")
         let save = button("Save changes")
-        rankUntil({ !button("rank.bucket.loved").exists && !button("rank.compare.new").exists && save.exists })
+        rankUntil({ !$0.contains("rank.bucket.loved") && !$0.contains("rank.compare.new") && $0.contains("Save changes") })
         tap(save)
-        wait(app.staticTexts["Best night, edited"], "the edited name in the list")
-        XCTAssertFalse(app.staticTexts[Seed.topNight].exists, "The old name is gone")
+        wait(text(containing: "Best night, edited"), "the edited name in the list")
+        XCTAssertFalse(text(containing: Seed.topNight).exists, "The old name is gone")
         shot("nights-after-edit")
     }
 }
@@ -193,14 +193,14 @@ final class MultiStopNightTests: SimTestCase {
         _ = rankAndReveal()
         shot("reveal")
         tap(button("reveal.done"), "Done")
-        wait(app.staticTexts["Who was there?"], "Who was there?")
+        wait(text(containing: "Who was there?"), "Who was there?")
         tap(button("Maya Chen"), "tag Maya")
         type("Grandma Rose", into: field("A name or nickname"))
         dismissKeyboard()
         shot("who-was-there")
         tap(button("Save"))
 
-        wait(app.staticTexts["Four stop Friday"], "the night on Profile → Nights")
+        wait(text(containing: "Four stop Friday"), "the night on Profile → Nights")
         wait(text(containing: "Grandma Rose"), "the typed name on the night")
         wait(text(containing: "maya"), "Maya's tag on the night")
         XCTAssertFalse(text(containing: "didn't save").exists, "Nothing failed to save")
@@ -258,12 +258,12 @@ final class OfflineMidLogTests: SimTestCase {
 
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
-        wait(app.staticTexts["Who was there?"], "Who was there?")
+        wait(text(containing: "Who was there?"), "Who was there?")
         tap(button("Skip"))
 
         wait(text(containing: "didn't save to the server"), "the didn't-save banner", timeout: 40)
         XCTAssertTrue(text(containing: "No connection").exists, "The banner says why")
-        XCTAssertTrue(app.staticTexts["Offline night"].exists, "The night is kept on the phone")
+        XCTAssertTrue(text(containing: "Offline night").exists, "The night is kept on the phone")
         shot("offline-banner")
 
         setOffline(false)
@@ -303,9 +303,9 @@ final class PermissionsDeniedTests: SimTestCase {
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
-        wait(app.staticTexts["Who was there?"], "Who was there?")
+        wait(text(containing: "Who was there?"), "Who was there?")
         tap(button("Skip"))
-        wait(app.staticTexts["Denied night"], "the night on Profile → Nights")
+        wait(text(containing: "Denied night"), "the night on Profile → Nights")
         XCTAssertFalse(text(containing: "didn't save").exists)
         shot("logged-with-permissions-denied")
     }
@@ -320,7 +320,7 @@ final class LargestTextAccessibilityTests: SimTestCase {
         var report: [String] = []
 
         for id in ["tab.feed", "tab.add", "tab.profile"] {
-            let tab = wait(element(id), id)
+            let tab = wait(button(id), id)
             XCTAssertFalse(tab.label.isEmpty, "\(id) has a VoiceOver label")
             XCTAssertTrue(tab.isHittable, "\(id) can be tapped at the largest size")
         }

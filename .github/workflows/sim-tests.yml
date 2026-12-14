@@ -46,6 +46,11 @@ concurrency:
 permissions:
   contents: read
 
+# bash with -o pipefail, so `xcodebuild ... | tee` fails when the tests fail.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # ---------------------------------------------------------------- PRs: smoke set
   smoke:
@@ -56,7 +61,8 @@ jobs:
       LORE_CELL: smoke-iphone15-light-default
       LORE_APPEARANCE: light
       LORE_TEXT_SIZE: default
-      WORKERS: '2'
+      # One simulator: two journeys don't gain enough from clones to pay for booting them.
+      WORKERS: '1'
     steps:
       - uses: actions/checkout@v4
 

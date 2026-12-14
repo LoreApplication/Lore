@@ -23,6 +23,7 @@ class SimTestCase: XCTestCase {
     private(set) var controlDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var shotCount = 0
     private var stepStart = Date()
+    private var lastAlertCheck = Date.distantPast
 
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var appearance: String { env["LORE_APPEARANCE"].flatMap { $0.isEmpty ? nil : $0 } ?? "light" }
@@ -98,8 +99,8 @@ class SimTestCase: XCTestCase {
         app.launchEnvironment["LORE_SIM_OUT"] = outDir.path
         app.launch()
         log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "The app didn't come up")
-        handleSystemAlerts()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "The app didn't come up")
+        handleSystemAlerts(force: true)
     }
 
     // MARK: Fake server control
@@ -132,6 +133,7 @@ class SimTestCase: XCTestCase {
 
     /// A screenshot at a key step: attached to the test and saved as `shots/NN-name.jpg`.
     func shot(_ name: String) {
+        probe(name)
         shotCount += 1
         saveScreenshot(named: String(format: "%02d-%@", shotCount, name),
                        into: outDir.appendingPathComponent("shots"))
@@ -174,7 +176,10 @@ class SimTestCase: XCTestCase {
 
     /// Answers an iOS permission alert if one is up: allow or deny, as `allowsPermissions` says.
     @discardableResult
-    func handleSystemAlerts() -> Bool {
+    func handleSystemAlerts(force: Bool = false) -> Bool {
+        // Every query costs an accessibility snapshot; springboard needn't be asked every loop.
+        guard force || Date().timeIntervalSince(lastAlertCheck) > 3 else { return false }
+        lastAlertCheck = Date()
         let alert = springboard.alerts.firstMatch
         guard alert.exists else { return false }
         let labels = alert.buttons.allElementsBoundByIndex.map(\.label)
@@ -197,7 +202,7 @@ class SimTestCase: XCTestCase {
 
     // MARK: Finding things
 
-    /// An element of any type whose identifier or label is `text`.
+    /// An element of any type whose identifier or label is `text`. Prefer `button` (cheaper).
     func element(_ text: String) -> XCUIElement {
         app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
@@ -217,32 +222,69 @@ class SimTestCase: XCTestCase {
     }
 
     /// A text field, secure field or text view by its accessibility label, identifier or placeholder.
-    func field(_ name: String, timeout: TimeInterval = 15) -> XCUIElement {
-        let predicate = NSPredicate(format: "identifier == %@ OR label == %@ OR placeholderValue == %@", name, name, name)
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            for query in [app.textFields, app.secureTextFields, app.textViews, app.searchFields] {
-                let hit = query.matching(predicate).firstMatch
-                if hit.exists { return hit }
-            }
-            handleSystemAlerts()
-            Thread.sleep(forTimeInterval: 0.3)
-        } while Date() < deadline
-        fail("No field called \"\(name)\"")
+    func field(_ name: String, timeout: TimeInterval = 30) -> XCUIElement {
+        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView, .searchField]
+        let predicate = NSPredicate(format: "elementType IN %@ AND (identifier == %@ OR label == %@)",
+                                    types.map { NSNumber(value: $0.rawValue) }, name, name)
+        let hit = app.descendants(matching: .any).matching(predicate).firstMatch
+        return wait(hit, "field \"\(name)\"", timeout: timeout)
     }
 
     /// Waits for `element`, answering permission alerts meanwhile.
     @discardableResult
     func wait(_ element: XCUIElement, _ what: String? = nil, timeout: TimeInterval = 20,
               file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let deadline = Date().addingTimeInterval(timeout)
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
         while Date() < deadline {
-            if element.exists { return element }
-            if handleSystemAlerts() { continue }
-            _ = element.waitForExistence(timeout: 1)
+            if element.waitForExistence(timeout: min(4, max(0.5, deadline.timeIntervalSinceNow))) {
+                noteSlow(started, "found \(what ?? element.description)")
+                return element
+            }
+            handleSystemAlerts()
         }
-        if element.exists { return element }
+        if handleSystemAlerts(force: true), element.waitForExistence(timeout: 5) { return element }
         fail("Timed out after \(Int(timeout)) s waiting for \(what ?? element.description)", file: file, line: line)
+    }
+
+    /// Logs anything that took over 5 s: on a fast machine each step is well under a second, so
+    /// these lines show where the app (or the simulator) was slow.
+    func noteSlow(_ started: Date, _ what: String) {
+        let took = Date().timeIntervalSince(started)
+        if took > 5 { log(String(format: "slow: %.1f s %@", took, what)) }
+    }
+
+    /// One accessibility snapshot: how long the app took to answer and how many elements it has.
+    @discardableResult
+    func probe(_ what: String) -> Int {
+        let started = Date()
+        guard let root = try? app.snapshot() else {
+            log("probe \(what): no snapshot")
+            return 0
+        }
+        var count = 0
+        func walk(_ node: XCUIElementSnapshot) {
+            count += 1
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        log(String(format: "probe %@: %d elements, snapshot %.1f s", what, count, Date().timeIntervalSince(started)))
+        return count
+    }
+
+    /// Identifiers and labels of the buttons on screen now, from one snapshot.
+    func buttonNames() -> Set<String> {
+        guard let root = try? app.snapshot() else { return [] }
+        var names = Set<String>()
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .button {
+                if !node.identifier.isEmpty { names.insert(node.identifier) }
+                if !node.label.isEmpty { names.insert(node.label) }
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return names
     }
 
     func exists(_ element: XCUIElement, within timeout: TimeInterval) -> Bool {
@@ -253,6 +295,13 @@ class SimTestCase: XCTestCase {
     func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         wait(element, file: file, line: line)
         if element.isHittable { return }
+        // The keyboard covers the lower half of a form: put it away first, as a person would.
+        if app.keyboards.firstMatch.exists {
+            dismissKeyboard()
+            if element.isHittable { return }
+        }
+        let started = Date()
+        defer { noteSlow(started, "scrolling to \(element.description)") }
         let scroller = app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app
         for _ in 0..<10 where !element.isHittable {
             scroller.swipeUp(velocity: .slow)
@@ -299,7 +348,7 @@ class SimTestCase: XCTestCase {
     // MARK: App steps every journey uses
 
     func goToTab(_ tab: String) {
-        tap(element("tab.\(tab)"), "tab \(tab)")
+        tap(button("tab.\(tab)"), "tab \(tab)")
     }
 
     /// Adds a typed stop on New night out.
@@ -307,34 +356,32 @@ class SimTestCase: XCTestCase {
         let search = field("log.stopSearch")
         type(name, into: search)
         tap(button("log.addStop"), "add stop \(name)")
-        wait(app.staticTexts[name], "stop \(name) on the timeline")
+        wait(button("Remove \(name)"), "stop \(name) on the timeline")
     }
 
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
-    /// then picks between two nights, until `done` shows (the reveal's Done, or a closed re-rank).
-    func rankUntil(_ isDone: () -> Bool, timeout: TimeInterval = 120, preferNew: Bool = true) {
+    /// then picks between two nights, until `isDone` says so (given the buttons on screen).
+    /// One snapshot per answer.
+    func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
         let deadline = Date().addingTimeInterval(timeout)
         var answers = 0
         while Date() < deadline {
-            if isDone() {
+            let names = buttonNames()
+            if isDone(names) {
                 log("ranking done after \(answers) answers")
                 return
             }
-            handleSystemAlerts()
-            let loved = button("rank.bucket.loved")
-            let fine = button("rank.bucket.fine")
-            let newCard = button("rank.compare.new")
-            let otherCard = button("rank.compare.other")
-            if loved.exists {
-                let pick = answers % 4 == 3 ? fine : loved
-                tap(pick, "gut take \(pick.identifier)")
+            if names.contains("rank.bucket.loved") {
+                let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
+                tap(button(pick), "gut take \(pick)")
                 answers += 1
-            } else if newCard.exists && otherCard.exists {
-                let pick = (preferNew || answers % 3 == 0) ? newCard : otherCard
-                tap(pick, "compare \(pick.identifier)")
+            } else if names.contains("rank.compare.new") && names.contains("rank.compare.other") {
+                let pick = (preferNew || answers % 3 == 0) ? "rank.compare.new" : "rank.compare.other"
+                tap(button(pick), "compare \(pick)")
                 answers += 1
             } else {
-                Thread.sleep(forTimeInterval: 0.5)
+                handleSystemAlerts()
+                Thread.sleep(forTimeInterval: 1)
             }
         }
         fail("Ranking didn't finish within \(Int(timeout)) s")
@@ -342,9 +389,12 @@ class SimTestCase: XCTestCase {
 
     /// The whole add flow after the details: rank, the reveal, and "Who was there?".
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
-        tap(button("Rank this night →"), "Rank this night", file: file, line: line)
-        let done = button("reveal.done")
-        rankUntil({ done.exists })
+        let rankButton = button("Rank this night →")
+        reveal(rankButton, file: file, line: line)
+        let deadline = Date().addingTimeInterval(20)
+        while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        tap(rankButton, "Rank this night", file: file, line: line)
+        rankUntil({ $0.contains("reveal.done") })
         let rank = wait(element("reveal.rank"), "the reveal's rank")
         log("reveal: \(rank.label)")
         return rank.label

@@ -771,7 +771,7 @@ struct RootView: View {
                     }
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
-                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Nights")
+                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight, onAddPastNights: { showPastNights = true }) }.navigationTitle("Nights")
                         case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
                         }
                     }

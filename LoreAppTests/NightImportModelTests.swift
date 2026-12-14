@@ -632,6 +632,6 @@ final class NightImportModelTests: XCTestCase {
                        "Lore has older nights to suggest too.")
         XCTAssertTrue(ImportSourcesView.subtitle.contains("the past 3 months"), ImportSourcesView.subtitle)
         XCTAssertTrue(ImportSourcesView.privacyNote.contains("Apple Maps"), "says what leaves the phone")
-        XCTAssertEqual(OnboardingView.pastNightsAction, "Add past nights")
+        XCTAssertEqual(ImportSourcesView.title, "Add past nights")
     }
 }

@@ -5,6 +5,8 @@ struct NightsView: View {
     @ObservedObject var model: AppModel
     /// "Log last night →" on the empty state: the add flow, dated yesterday.
     var onLogLastNight: () -> Void = {}
+    /// "Add past nights", shown while there are no nights.
+    var onAddPastNights: () -> Void = {}
     @State private var editingId: String? = nil
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
@@ -52,7 +54,7 @@ struct NightsView: View {
             }
             if nightsShowsFirstRun(nightCount: rows.count) {
                 // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
-                NightsFirstRun(onLogLastNight: onLogLastNight)
+                NightsFirstRun(onLogLastNight: onLogLastNight, onAddPastNights: onAddPastNights)
             } else {
                 SectionLabel(n: rows.count, unit: "nights")
                 if !showScores {
@@ -196,6 +198,7 @@ struct NightsView: View {
 /// and "Log last night →".
 private struct NightsFirstRun: View {
     let onLogLastNight: () -> Void
+    let onAddPastNights: () -> Void
 
     var body: some View {
         VStack(spacing: Theme.spaceXL) {
@@ -212,7 +215,10 @@ private struct NightsFirstRun: View {
 
             exampleNight
 
-            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+            VStack(spacing: Theme.spaceSM) {
+                PrimaryButton(title: "Log last night →", action: onLogLastNight)
+                TextLinkButton(title: ImportSourcesView.title, action: onAddPastNights)
+            }
         }
     }
 

@@ -165,6 +165,10 @@ class InviteLinks(unittest.TestCase):
         for search in ("", "?code=", "?code=%3Cb%3E", "?code=" + "A" * 41, "?code=A%20B"):
             page = open_page(search, agent=IPHONE)
             self.assertIn("no-code", page["shown"], search)
+            self.assertIn("join-without-code", page["shown"], search)
+            # There is no code to enter, and no Open in Lore button to tap.
+            self.assertNotIn("join-with-code", page["shown"], search)
+            self.assertNotIn("open-with-code", page["shown"], search)
             self.assertNotIn("code-box", page["shown"], search)
             self.assertNotIn("open-app", page["shown"], search)
             self.assertNotIn("night", page["shown"], search)

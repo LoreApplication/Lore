@@ -1,9 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>You're invited to Lore</title><link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><meta name="description" content="See a friend's night out, stop by stop, or join Lore with their invite code."><meta property="og:type" content="website"><meta property="og:site_name" content="Lore"><meta property="og:title" content="You're invited to Lore"><meta property="og:description" content="See a friend's night out, stop by stop, or join Lore with their invite code."><meta property="og:image" content="https://loreapplication.github.io/Lore/og-invite.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="lore."><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="You're invited to Lore"><meta name="twitter:description" content="See a friend's night out, stop by stop, or join Lore with their invite code."><meta name="twitter:image" content="https://loreapplication.github.io/Lore/og-invite.png"><meta name="robots" content="noindex"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no"><style>body{margin:0;background:#FFFFFF;color:#0D0C0B;font-family:-apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",Arial,sans-serif;line-height:1.6}
 main{max-width:720px;margin:0 auto;padding:56px 24px 80px}
-header{display:flex;align-items:center;justify-content:space-between;max-width:720px;margin:0 auto;padding:28px 24px 0}
+header{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between;max-width:720px;margin:0 auto;padding:28px 24px 0}
 .mark,.mark:hover{display:inline-flex;color:#0D0C0B;text-decoration:none;line-height:0}
 .mark svg{display:block;height:28px;width:auto}
-nav a{color:#0D0C0B;margin-left:18px;font-size:15px}
+nav{display:flex;gap:18px}
+nav a{color:#0D0C0B;font-size:15px}
 h1,h2{font-family:"New York","Iowan Old Style",Georgia,serif;font-weight:600;line-height:1.2}
 h1{font-size:38px;margin:0 0 8px}h2{font-size:22px;margin-top:36px}
 a{color:#0D0C0B}a:hover{color:#E1253F}
@@ -50,7 +51,7 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
 <h1 id="invite-title">You're invited to Lore</h1>
 <p>Lore is where your nights out become a story: log a night stop by stop, rank it against the rest, and see your friends' nights too.</p>
 <div class="code" id="code-box" hidden><div class="label">Your invite code</div><div class="value" id="code"></div><button class="btn btn-light" id="copy" type="button">Copy code</button></div>
-<p id="no-code" hidden>This invite link is missing its code. Ask your friend for their invite code.</p>
+<p id="no-code" hidden>This invite link is missing its code.</p>
 <p id="join-with-code">Lore is invite-only. Download Lore, tap <strong>Sign up</strong>, and enter this code.</p>
 <p id="join-without-code" hidden>Lore is invite-only. Ask your friend for their invite code, then download Lore and tap <strong>Sign up</strong>.</p>
 <div class="actions">
@@ -255,11 +256,11 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
 
   var open = document.getElementById("open-app");
   if (!code) {
-    if (!night) { document.getElementById("no-code").hidden = false; return; }
+    document.getElementById("no-code").hidden = !!night;
     document.getElementById("join-with-code").hidden = true;
     document.getElementById("join-without-code").hidden = false;
     document.getElementById("open-with-code").hidden = true;
-    if (night.id) { open.href = "lore://night/" + night.id; open.hidden = false; }
+    if (night && night.id) { open.href = "lore://night/" + night.id; open.hidden = false; }
     return;
   }
   document.getElementById("code").textContent = code;

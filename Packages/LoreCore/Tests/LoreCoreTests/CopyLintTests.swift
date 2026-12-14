@@ -41,6 +41,9 @@ final class CopyLintTests: XCTestCase {
         let literal: String
         /// Why it doesn't do what the phrase usually does. Required.
         let reason: String
+        /// The open PR that adds the literal. Until that PR merges, the entry may match nothing in
+        /// this tree; once it has merged, drop this and the entry is checked like any other.
+        var pendingPR: Int? = nil
     }
 
     /// Exceptions, each with its reason. Example (a privacy reassurance, not exclusion):
@@ -49,8 +52,22 @@ final class CopyLintTests: XCTestCase {
     ///               literal: "Only you see its name",
     ///               reason: "Privacy reassurance about a private place, not a comparison with others."),
     ///
-    /// An entry that no longer matches anything fails `testAllowlistEntriesAreUsedAndExplained`.
-    static let allowlist: [Exception] = []
+    /// An entry that no longer matches anything fails `testAllowlistEntriesAreUsedAndExplained`
+    /// (unless its `pendingPR` hasn't merged yet).
+    static let allowlist: [Exception] = [
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/Engagement.swift", phrase: "only you",
+                  literal: "Only you can see this",
+                  reason: "Privacy reassurance on a private night in (Stayed in), not a comparison with others.",
+                  pendingPR: 198),
+        Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
+                  literal: "Only you see its name",
+                  reason: "Privacy reassurance about a private place, not a comparison with others.",
+                  pendingPR: 205),
+        Exception(file: "LoreApp/Views/WhoWasTherePeople.swift", phrase: "only you",
+                  literal: "Only you see their number",
+                  reason: "Privacy reassurance about a friend's phone number, not a comparison with others.",
+                  pendingPR: 205),
+    ]
 
     // MARK: - Tests
 
@@ -82,6 +99,8 @@ final class CopyLintTests: XCTestCase {
                         && Self.normalized($0.text).contains(Self.normalized(entry.literal))
                 }
             }
+            // An entry for an open PR matches nothing until that PR merges.
+            if !used, entry.pendingPR != nil { continue }
             XCTAssertTrue(used, "\(entry.file): no literal with \"\(entry.literal)\" uses \"\(entry.phrase)\" any "
                           + "more. Remove the allowlist entry.")
         }

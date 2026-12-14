@@ -1,5 +1,8 @@
 # Tonight: discover nights, then send one to your people
 
+> Example people and nights follow [`mockups/EXAMPLES.md`](../EXAMPLES.md): never "Priya" or "Tacos and a long walk", and use vivid, specific night names.
+
+
 **Status:** mockups only. No app code, PR, migration or Slack post. This is a proposal for Noah and Ben to decide on together.
 
 Noah's ask: "a bunch of people (global and friends) had these spots in their night last night or last weekend... with a map or a suggested night tonight and who you want to hang out with".
@@ -17,7 +20,7 @@ Noah's ask: "a bunch of people (global and friends) had these spots in their nig
 Single screens are next to the sheets (393×852 @3x). Each screen has a `-dark` twin except `plan-swap`, `feed-morning` and the two round screens.
 
 ## The final design (5 lines)
-1. On Thursday to Saturday evenings and on NYE, the Feed's one prompt slot shows a **Tonight** card: a drawn map strip, "Out tonight?", and one line naming the best friend night ("Theo & Priya's #2 night, plus 2 routes...").
+1. On Thursday to Saturday evenings and on NYE, the Feed's one prompt slot shows a **Tonight** card: a drawn map strip, "Out tonight?", and one line naming the best friend night ("Theo & Nia's #2 night, plus 2 routes...").
 2. Tapping it opens **Tonight**, a sheet with the map as a header and a list of **routes, not places**. The first route is already picked and the map draws it. Each listed route is a friend's public night (named) or a route 5+ people did last weekend (never named).
 3. The picked route opens up into its stops. **Swap** on a stop shows, in place, where people went next from the stop before, plus "Other" (the existing place search).
 4. The footer is always visible. It holds **who**, with the 3 people you go out with most already ticked, and **one button: "Send to Sam, Jess and Maya"**. The button opens the iOS share sheet with the night link, and the plan also shows up as the Tonight card on those friends' feeds, with "I'm in".

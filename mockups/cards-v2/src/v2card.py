@@ -12,7 +12,7 @@ from build import L, D, SERIF, SANS, WORK, ACCENT_RGB, TAPE, TAPE_R, tape, spark
 # Stops as the #185 CI fixtures have them (Lucien has no time).
 STOPS4 = [("Los Tacos No. 1", "7:40 PM"), ("High Line", "9:15 PM"), ("Dante", "10:30 PM"), ("Lucien", None)]
 STOPS7 = STOPS4 + [("Smalls Jazz Club", "11:45 PM"), ("Joe's Pizza", "1:10 AM"), ("Washington Sq", "2:00 AM")]
-SHORT = "Tacos and a long walk"
+SHORT = "Rooftop till sunrise"
 LONG = "The night we tried every bar on Bleecker Street and still ended up at the diner"
 
 CSS = f"""

@@ -8,6 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from p3base import *          # noqa: F401,F403  (page, status, ic, gap, head, nrow, M, SERIF, PH, ...)
 import p3base as B
+sys.path.insert(0, HERE)
 import p3_screens as R3
 from render2 import render
 
@@ -82,7 +83,7 @@ def page(theme, body):
 PPL = {
     "sam": ("Sam Okafor", "samokafor", "#3E6B5C", "karaoke"),
     "jess": ("Jess Rivera", "jessr", "#5B4A7A", None),
-    "priya": ("Priya Shah", "priya.s", "#7A5A2E", None),
+    "priya": ("Nia Brooks", "niabrooks", "#7A5A2E", None),
     "theo": ("Theo Marsh", "theom", "#7A3E4E", None),
     "kemi": ("Kemi Adeyemi", "kemi", "#2E5A7A", None),
     "ben": ("Ben Wilson", "benw", "#2E5A7A", None),
@@ -140,7 +141,7 @@ def search_shell(theme, q, body, typing=True):
 
 
 # ================================================================= SEARCH (final, round 3)
-PYMK = [("samira", "4 mutual friends"), ("dev", "Out with Sam and Jess 2×"), ("lena", "Tagged you on <b>Karaoke till close</b>"),
+PYMK = [("samira", "4 mutual friends"), ("dev", "Out with Sam and Jess 2×"), ("lena", "Tagged you on <b>Oysters, then a secret disco</b>"),
         ("ade", "1 mutual friend")]
 
 
@@ -159,7 +160,7 @@ def s_results(theme):
     ppl = (prow("sam", "@samokafor · Following", hl="Sam")
            + prow("samira", "@samira.h · 4 mutual friends", pill("Follow"), hl="Sam")
            + prow("samlee", "@samlee · Out with Jess 2×", pill("Follow"), hl="Sam"))
-    nights = (R3.nrow("", "Tacos and a long walk", "with <span class='hl'>Sam</span> · Dec 6", 8.8, "highline")
+    nights = (R3.nrow("", "Rooftop till sunrise", "with <span class='hl'>Sam</span> · Dec 6", 8.8, "highline")
               + R3.nrow("", "Karaoke for Kemi", "with <span class='hl'>Sam</span>, Kemi · Dec 5", 9.2, "karaoke")).replace('<div class="rk"></div>', "")
     places = (f'<div class="qrow" style="padding:8px {M}px"><div class="g" style="border-radius:10px;background:url({PH}/lucien.jpg) center/cover"></div>'
               f'<div class="tx"><span class="serif">Sampan</span><div class="s">Dinner · East Village · you went Oct 3</div></div></div>')
@@ -278,7 +279,7 @@ def d_who(theme):
             + prow("maya", "@mayachen · hasn't ranked it yet", pill("Follow"))
             + prow("jordan", f'@jordan_r · {ic("lock",11,"currentColor",2)} Private', pill("Follow")))
     body = (f'<div style="padding:8px {M}px 0"><div class="serif" style="font-size:28px">Who was there</div>'
-            f'<div class="t2" style="font-size:15px;margin-top:4px">Halloween · Sat, Oct 31</div></div>' + gap(16) + rows
+            f'<div class="t2" style="font-size:15px;margin-top:4px">Last call at Smalls · Sat, Oct 31</div></div>' + gap(16) + rows
             + f'<div style="padding:16px {M}px;font-size:13px;color:var(--text2)">Tap anyone to see their profile.</div>')
     html = sheet_frame(theme, body)
     ann = door(16, 62 + 64 + 8 + 70 + 16 + 60 - 4, 361, 60, "Row → Sam's profile", 214, 62 + 64 + 8 + 70 + 16 + 60 - 40)
@@ -304,7 +305,7 @@ def d_private(theme, requested=False):
             f'<div class="meta">@jordan_r</div><div class="meta row" style="gap:4px;margin-top:2px">{ic("lock",13,"currentColor",2)}Private account</div>'
             f'<div style="display:flex;margin-top:8px">{act}</div></div></div>'
             + gap(32) + lock
-            + gap(24) + f'<div style="padding:0 {M}px;font-size:13px;color:var(--text2);line-height:1.45">You were both on <span class="hl">Karaoke till close</span>. '
+            + gap(24) + f'<div style="padding:0 {M}px;font-size:13px;color:var(--text2);line-height:1.45">You were both on <span class="hl">Oysters, then a secret disco</span>. '
                        f'That night stays on your profile either way.</div>')
     grab = '<div class="sheetgrab"></div>'
     dim = "#BDBDC2" if theme == "light" else "#2a2624"
@@ -343,10 +344,10 @@ def hot_nights(network=True, city=True):
     if network:
         out += ('<div class="lbl">From your people</div>' + gap(4)
                 + R3.nrow("", "Karaoke for Kemi", "Sam · Thu · Noodle Bar → Song Room", 9.2, "karaoke")
-                + R3.nrow("", "Late one after work", "Priya · Wed · Corner Bar → Taco Window", 6.2, "neon"))
+                + R3.nrow("", "Wrong bar, best night", "Nia · Wed · Attaboy → Ray's", 8.9, "neon"))
     if city:
         out += (gap(16) + '<div class="lbl">Around New York</div>' + gap(4)
-                + R3.nrow("", "Oysters, then a movie", "Lena Park · Fri · Grand Banks → Angelika", 8.7, "highline")
+                + R3.nrow("", "Oysters, then a secret disco", "Lena Park · Fri · Grand Banks → Le Bain", 8.7, "highline")
                 + R3.nrow("", "Jazz till two", "Maya Chen · Sat · Smalls → Joe's Pizza", 8.4, "jazz"))
     return out.replace('<div class="rk"></div>', "")
 

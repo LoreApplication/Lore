@@ -33,10 +33,10 @@ def own(theme, top=0):
 # ---------------------------------------------------------------- friend profile (sheet)
 SAM = {1: ("Ade's 30th on the roof", "Ade, Kemi +4 · Nov 14", 9.6, "rooftop"),
        2: ("Karaoke for Kemi", "You, Kemi · Dec 5", 9.2, "karaoke"),
-       3: ("Tacos and a long walk", "You · Dec 6", 8.8, "highline"),
-       4: ("Late one at Dante", "Kemi · Oct 22", 8.0, "pisellino"),
-       5: ("Karaoke till close", "You, Jess · Sep 25", 7.6, "neon"),
-       6: ("Jazz brunch, sort of", "Ade · Aug 9", 7.1, "jazz")}
+       3: ("Rooftop till sunrise", "You · Dec 6", 8.8, "highline"),
+       4: ("The night Dev learned the tango", "Kemi · Oct 22", 8.0, "pisellino"),
+       5: ("Oysters, then a secret disco", "You, Jess · Sep 25", 7.6, "neon"),
+       6: ("Jazz at midnight, pizza at 3", "Ade · Aug 9", 7.1, "jazz")}
 SHARED = [(3, "You ranked it #1"), (2, "You ranked it #4"), (5, "You ranked it #5")]
 
 
@@ -63,8 +63,8 @@ def friend(theme, top=0):
 
 # ---------------------------------------------------------------- feed
 FEED = [("Sam", "#3E6B5C", "with Kemi", "9h", "Karaoke for Kemi", 9.2, "karaoke", "Noodle Bar → Song Room", 2, 0),
-        ("Priya", "#7A5A2E", "", "16h", "Late one after work", 6.2, "neon", "Corner Bar → Taco Window", 3, 1),
-        ("Jess", "#5B4A7A", "with Lena", "23h", "Oysters, then a movie", 5.8, "highline", "Grand Banks → Angelika", 4, 0)]
+        ("Nia", "#7A5A2E", "", "16h", "Wrong bar, best night", 8.9, "neon", "Attaboy → Ray's", 3, 1),
+        ("Jess", "#5B4A7A", "with Lena", "23h", "Oysters, then a secret disco", 5.8, "highline", "Grand Banks → Le Bain", 4, 0)]
 
 
 def feed_card(a, bg, w, t, title, score, photo, route, likes, comments):
@@ -114,7 +114,7 @@ def night(theme, menu=False, top=0):
     photos = "".join(f'<div class="ph" style="width:{(393-2*M-16)//3}px;height:{(393-2*M-16)//3}px;border-radius:10px;background-image:url({PH}/{p}.jpg)"></div>'
                      for p in ("neon", "candles", "lucien", "dante", "pisellino", "wine"))
     body = (f'<div class="pad"><div class="ph" style="height:280px;background-image:url({PH}/karaoke.jpg)"></div></div>' + gap(24)
-            + f'<div class="pad"><div class="name">Halloween</div><div class="meta">Sat, Oct 31 · 4 stops · '
+            + f'<div class="pad"><div class="name">Last call at Smalls</div><div class="meta">Sat, Oct 31 · 4 stops · '
               f'<span style="color:var(--accent);font-weight:600">your #1 of 24</span></div></div>'
             + gap(24) + f'<div class="pad row" style="gap:16px"><div class="row">{stack}</div><div><div style="font-size:15px;font-weight:600">You, Sam, Ben and Maya</div>'
               f'<div class="t2" style="font-size:13px">Top 3 for all four of you</div></div></div>'

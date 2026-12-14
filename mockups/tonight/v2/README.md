@@ -1,5 +1,8 @@
 # Tonight v2: "Try this night" (suggestions, not plans)
 
+> Example people and nights follow [`mockups/EXAMPLES.md`](../../EXAMPLES.md): never "Priya" or "Tacos and a long walk", and use vivid, specific night names.
+
+
 **Status:** mockups only. No app code, PR, migration or Slack post. This replaces v1 (`../`), which had plans, "I'm in" and a Who picker.
 
 Noah's feedback on v1: people won't plan their nights on Lore, and plans change once people are out. So Lore should spark ideas and let the group chat do the rest.
@@ -17,7 +20,7 @@ Single screens (393×852 @3x) are in this folder, each with a `-dark` twin excep
 1. **"Try this night"** is the first item in the ••• menu on any night card: a friend's public night, your own past night, or the example night. It **replaces the feed card's bookmark** (Want to try).
 2. It opens a **small sheet** with:
    - the night's title;
-   - "Theo & Priya did this last Saturday" (or "You did this Dec 6 · your #1 night");
+   - "Theo & Nia did this last Saturday" (or "You did this Dec 6 · your #1 night");
    - a map strip with numbered stops;
    - the stops with their times;
    - **one button: "Send to the group chat"**, with the line "Sends a link. It opens without the app."

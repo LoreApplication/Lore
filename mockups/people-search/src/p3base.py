@@ -123,7 +123,7 @@ def who(name, handle, photo, meta, right=""):
             f'<div class="meta">@{handle}</div><div class="meta" style="margin-top:2px">{meta}</div></div>{right}</div>')
 
 
-PEOPLE = [("Jess", "#5B4A7A", 3), ("Priya", "#7A5A2E", 2), ("Sam", "#3E6B5C", 2), ("Theo", "#7A3E4E", 2), ("Lee", None, 1)]
+PEOPLE = [("Jess", "#5B4A7A", 3), ("Nia", "#7A5A2E", 2), ("Sam", "#3E6B5C", 2), ("Theo", "#7A3E4E", 2), ("Lee", None, 1)]
 
 
 def faces(people=PEOPLE):

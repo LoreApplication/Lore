@@ -332,7 +332,7 @@ def fire_screen(theme, when="tonight", sel=None, sheet_html=None, cold=None, fou
 # ------------------------------------------------------------------ sheets: route card, half, full
 def route_card(theme, who="sam"):
     data = {"sam": ("Karaoke for Kemi", "Sam · Thu · with Kemi", 9.2, "Noodle Bar → Song Room → Insa", "karaoke"),
-            "priya": ("Late one after work", "Priya · Wed", 6.2, "Corner Bar → Taco Window → Attaboy", "neon")}[who]
+            "priya": ("Wrong bar, best night", "Nia · Wed · with Dev", 8.9, "Attaboy → Ray's → Mr. Saturday", "neon")}[who]
     t, m, s, r, cov = data
     inner = (f'<div style="padding:16px 24px 0" class="row"><div style="width:56px;height:56px;border-radius:12px;background:url({PH}/{cov}.jpg) center/cover;flex:none"></div>'
              f'<div style="flex:1;min-width:0;margin-left:16px"><div class="serif" style="font-size:20px;line-height:1.2">{t}</div>'
@@ -356,7 +356,7 @@ def half(theme, when="tonight", top=None):
     hot = [("Westlight", "Williamsburg", "rooftop", False), ("Maison Premiere", "Williamsburg", "wine", False), ("Insa", "Gowanus", None, True)]
     cards = "".join(ps.pcard(n, a, p, 132, 160, d) for n, a, p, d in hot)
     rows = (R3.nrow("", "Karaoke for Kemi", "Sam · Thu · Noodle Bar → Song Room", 9.2, "karaoke")
-            + R3.nrow("", "Late one after work", "Priya · Wed · Corner Bar → Taco Window", 6.2, "neon")).replace('<div class="rk"></div>', "")
+            + R3.nrow("", "Wrong bar, best night", "Nia · Wed · Attaboy → Ray's", 8.9, "neon")).replace('<div class="rk"></div>', "")
     top = top if top is not None else 330
     inner = (f'<div style="height:12px"></div>{tseg(when)}'
              f'<div style="padding:16px 24px 0" class="row"><span style="font-size:20px;font-weight:600;flex:1">Hot right now</span></div><div style="height:12px"></div>'
@@ -367,8 +367,8 @@ def half(theme, when="tonight", top=None):
 
 def full(theme):
     rows = (R3.nrow("", "Karaoke for Kemi", "Sam · Thu · Noodle Bar → Song Room", 9.2, "karaoke")
-            + R3.nrow("", "Late one after work", "Priya · Wed · Corner Bar → Taco Window", 6.2, "neon")
-            + R3.nrow("", "Oysters, then a movie", "Jess · Fri · Grand Banks → Angelika", 8.7, "highline")).replace('<div class="rk"></div>', "")
+            + R3.nrow("", "Wrong bar, best night", "Nia · Wed · Attaboy → Ray's", 8.9, "neon")
+            + R3.nrow("", "Jazz at midnight, pizza at 3", "Jess · Fri · Smalls → Joe's Pizza", 8.7, "highline")).replace('<div class="rk"></div>', "")
     hot = "".join(f'<div class="pr">{ps.thumbrow("","","",0,"") if False else ""}<div style="width:44px;height:44px;border-radius:10px;background:{"url("+PH+"/"+p+".jpg) center/cover" if p else "var(--fill)"};flex:none"></div>'
                   f'<div style="flex:1"><div class="nm">{n}</div><div class="sub">{a}</div></div><span class="t2" style="font-size:13px">#{i+1}</span></div>'
                   for i, (n, a, p) in enumerate([("Westlight", "Rooftop · Williamsburg", "rooftop"), ("Maison Premiere", "Oyster bar · Williamsburg", "wine"),
@@ -392,7 +392,7 @@ def search_over(theme, q=None):
     else:
         ppl = (prow("sam", "@samokafor · Following", hl="Sam") + prow("samira", "@samira.h · 4 mutual friends", pill("Follow"), hl="Sam")
                + prow("samlee", "@samlee · Out with Jess 2×", pill("Follow"), hl="Sam"))
-        nights = R3.nrow("", "Tacos and a long walk", "with <span class='hl'>Sam</span> · Dec 6", 8.8, "highline").replace('<div class="rk"></div>', "")
+        nights = R3.nrow("", "Rooftop till sunrise", "with <span class='hl'>Sam</span> · Dec 6", 8.8, "highline").replace('<div class="rk"></div>', "")
         places = (f'<div class="qrow" style="padding:8px {M}px"><div class="g" style="border-radius:10px;background:url({PH}/lucien.jpg) center/cover"></div>'
                   f'<div class="tx"><span class="serif">Sampan</span><div class="s">Dinner · East Village · shows on the map</div></div></div>')
         body = (f'<div style="height:16px"></div><div class="lbl">People</div><div style="height:4px"></div>{ppl}'
@@ -508,13 +508,13 @@ def search_tabA(theme):
 ACT_TODAY = [
     ("jordan", "<b>Follow requests</b><br><span class='t2'>Jordan Reyes-Castillo and 2 others</span>", None, "chev"),
     ("sam", "<b>Sam</b> added you to <b>Karaoke for Kemi</b> <span class='t2'>2h</span>", "karaoke", None),
-    ("priya", "<b>Priya</b> and 3 others liked <b>Halloween</b> <span class='t2'>5h</span>", "candles", None),
-    ("jess", "<b>Jess</b> commented on <b>Halloween</b>: “the 2:30 pizza was the move” <span class='t2'>6h</span>", "candles", None),
+    ("priya", "<b>Nia</b> and 3 others liked <b>Birthday that ended on a ferry</b> <span class='t2'>5h</span>", "candles", None),
+    ("jess", "<b>Jess</b> commented on <b>Birthday that ended on a ferry</b>: “the ferry was the move” <span class='t2'>6h</span>", "candles", None),
     ("kemi", "<b>Kemi</b> added 4 photos to <b>Karaoke for Kemi</b> <span class='t2'>8h</span>", "neon", None),
 ]
 ACT_WEEK = [
-    ("ben", "<b>Halloween</b> is a top 3 night for all four of you <span class='t2'>Tue</span>", "candles", None),
-    ("maya", "<b>Maya</b> ranked <b>Tacos and a long walk</b> too. Rank yours? <span class='t2'>Mon</span>", "highline", None),
+    ("ben", "<b>Birthday that ended on a ferry</b> is a top 3 night for all four of you <span class='t2'>Tue</span>", "candles", None),
+    ("maya", "<b>Maya</b> ranked <b>Rooftop till sunrise</b> too. Rank yours? <span class='t2'>Mon</span>", "highline", None),
     ("dev", "<b>Dev Patel</b> started following you <span class='t2'>Sun</span>", None, "follow"),
 ]
 

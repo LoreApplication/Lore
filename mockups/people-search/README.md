@@ -1,5 +1,8 @@
 # People search + Fire: people and places you can reach
 
+> Example people and nights follow [`mockups/EXAMPLES.md`](../EXAMPLES.md): never "Priya" or "Tacos and a long walk", and use vivid, specific night names.
+
+
 These are mockups only: no app code and no PR. They're for Noah's ask to make browsing other people's profiles and nights a main reason to open Lore, and his follow-up for a **Fire** tab, the explore page where you see "trends and hot nights/places to go". Search and Fire are designed together, so they don't show the same things twice:
 
 - **Search** finds a person, a night or a place.
@@ -152,7 +155,7 @@ Floating chrome went **9 → 3 → 1**. The resting map has no accent action bes
 - **B. Feed · Fire · + · Activity · Profile** (Instagram's old Home · Explore · + · Activity · Profile). Search is the floating bar on Fire's map. **Activity** is a new, calm inbox (`t02`):
   - Two groups: Today and This week.
   - One row per event: avatar, text, and a thumbnail (or one grey pill).
-  - The events: follow requests, being added to a night, likes, comments, shared-night photos, the verdict ("Halloween is a top 3 night for all four of you"), "Rank yours?", and new followers.
+  - The events: follow requests, being added to a night, likes, comments, shared-night photos, the verdict ("Birthday that ended on a ferry is a top 3 night for all four of you"), "Rank yours?", and new followers.
   - A small dot on the tab when there's something new.
   - Today none of this exists in the app; these only arrive as push notifications.
 
@@ -214,7 +217,7 @@ The dashed outlines and the black tips are mockup notes, not UI.
 
 1. **Before you type:** two sections, **Recent** and **People you may know**.
    - Recent holds people, queries and places, and is kept on this phone. There's one "Clear" for the whole list and no × on each row.
-   - People you may know comes from `suggested_follows` (#201). Each row has the reason under the handle ("4 mutual friends", "Out with Sam and Jess 2×", "Tagged you on Karaoke till close") and a grey Follow pill.
+   - People you may know comes from `suggested_follows` (#201). Each row has the reason under the handle ("4 mutual friends", "Out with Sam and Jess 2×", "Tagged you on Oysters, then a secret disco") and a grey Follow pill.
    - Under them is one quiet row: **Friends from your contacts**.
 2. **Typing:** results come in three sections.
    - **People**, matched on real name *and* username, with up to 3 rows and "See all N people".
@@ -240,7 +243,7 @@ The dashed outlines and the black tips are mockup notes, not UI.
 - **Private account** (as today in `LockedHero` and `FriendProfileView`):
   - The header shows the name, @handle, "🔒 Private account" and **Follow** (the screen's one accent action).
   - The frosted card shows a lock and the "?.?" ticket, with "Jordan's nights are private. Follow to ask. Their #1 night and the rest show up here once they accept." After you tap Follow, the pill reads **Requested** and the card says "Request sent. …".
-  - New: one grey line when you share a night ("You were both on Karaoke till close"), because you can already see that night.
+  - New: one grey line when you share a night ("You were both on Oysters, then a secret disco"), because you can already see that night.
 - The *logging* step "Who was there?" keeps tap = select. Opening profiles there would fight with tagging.
 
 ### Fire R3, the list version (superseded by the map, R6)

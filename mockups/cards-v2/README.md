@@ -1,5 +1,8 @@
 # Share card v2 (bigger photos) and the share card on the profile
 
+> Example people and nights follow [`mockups/EXAMPLES.md`](../EXAMPLES.md): never "Priya" or "Tacos and a long walk", and use vivid, specific night names.
+
+
 Mockups only. No app code changed. Noah asked: "photos on the share card should be bigger. and maybe a version of the share card shows up on your profile?"
 
 Everything is drawn with one renderer (`src/v2card.py`, built on `cardwork/build.py`). It copies #185's `ShareCard.swift` positions for the "current" column, so the before/after comparison is fair. The profile mockups use the same card PNGs, scaled down.

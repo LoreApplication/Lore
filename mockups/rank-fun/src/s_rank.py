@@ -206,7 +206,7 @@ def climb_insa(theme, reduce=False):
 
 def night_faceoff(theme):
     tonight = dict(name="Late one at Insa", cat="Club", hood="", photo="lucien")
-    other = dict(name="Tacos and a long walk", cat="Dinner", hood="", photo="tacos")
+    other = dict(name="Rooftop till sunrise", cat="Drinks", hood="", photo="rooftop")
     return page(theme, f'''{topbar("The night", 1)}
 <div class="abs" style="left:16px;right:16px;top:124px"><div class="display">Which night was better?</div>
 <div class="row" style="margin-top:12px;gap:8px"><span class="livechip" style="color:var(--loved);background:color-mix(in srgb,var(--loved) 12%,transparent)">Great night</span>

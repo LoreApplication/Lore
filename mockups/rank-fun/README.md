@@ -1,5 +1,8 @@
 # Rank-fun: ranking spots inside logging, capped and fun
 
+> Example people and nights follow [`mockups/EXAMPLES.md`](../EXAMPLES.md): never "Priya" or "Tacos and a long walk", and use vivid, specific night names.
+
+
 These are mockups only: no app code and no PR. They cover Noah and Ben's decision that stops stay ranked (#213 "No"), which reverses draft #213's "rank the night only". The taps are capped, and the flow is meant to be fun, especially for first-time users.
 
 iPhone 393×852 @3x, rendered in light and dark. Light mode uses page #FFFFFF and cards #F5F5F7. Serif (New York; Gelasio stands in for it here) is used only for names and headlines. Each screen has one left edge and at most one accent action.

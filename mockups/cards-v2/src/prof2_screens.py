@@ -152,7 +152,7 @@ def cover_pager(idx, photo, is_cover):
     stop = {"tacos": "Los Tacos No. 1 · 7:40 PM", "highline": "High Line · 9:15 PM", "dante": "Dante · 10:30 PM"}[photo]
     body = f'''<div class="abs" style="inset:0;background:#000"></div>{status('#fff')}
 <div class="abs" style="left:16px;top:58px;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px">✕</div>
-<div class="abs" style="left:0;right:0;top:60px;text-align:center;color:#fff"><div style="font-size:15px;font-weight:600">{idx+1} of 4</div><div class="cap" style="opacity:.7">Tacos and a long walk</div></div>
+<div class="abs" style="left:0;right:0;top:60px;text-align:center;color:#fff"><div style="font-size:15px;font-weight:600">{idx+1} of 4</div><div class="cap" style="opacity:.7">Rooftop till sunrise</div></div>
 <div class="abs" style="left:0;top:130px;width:393px;height:480px;background:url({PH}/{photo}.jpg) center/cover"></div>
 <div class="abs" style="left:0;right:0;top:626px;display:flex;justify-content:center;gap:7px">{dots}</div>
 <div class="abs" style="left:20px;right:20px;top:652px;color:#fff;font-size:13px;opacity:.75;text-align:center">{stop}</div>

@@ -19,13 +19,13 @@ CROP_TOP, CROP_H = 150, 1620
 N = LB.NIGHTS   # Riley's 8 nights, ranked
 NIGHTS_N = 8
 # Automatic, from who you tagged: nights together, then most recent. acct=False: no Lore account (initials, only you see them)
-PEOPLE = [("Jess", "#5B4A7A", 3, True), ("Priya", "#7A5A2E", 2, True), ("Sam", "#3E6B5C", 2, True), ("Theo", "#7A3E4E", 2, True),
+PEOPLE = [("Jess", "#5B4A7A", 3, True), ("Nia", "#7A5A2E", 2, True), ("Sam", "#3E6B5C", 2, True), ("Theo", "#7A3E4E", 2, True),
           ("Lee", None, 1, False), ("Ade", "#2E5A7A", 1, True), ("Kemi", "#6B4A2E", 1, True), ("Maya", None, 1, False),
           ("Omar", "#2E7A6B", 1, True)]
 # Lore-native badges, one tier each: (name, icon, where earned, rank of the night it was earned on or None)
-BADGES = [("Four-stop night", "map", "Tacos and a long walk", 1), ("Closed the bar", "moon", "Karaoke till close", 5),
-          ("Birthday crew", "sparkle", "Birthday at Bar Lucia", 2), ("3 nights with Jess", "users", "Oysters, then a movie", 8),
-          ("Regular at Dante", "book", "Late one after work", 7), ("First night", "ticket", "Oysters, then a movie", 8)]
+BADGES = [("Four-stop night", "map", "Rooftop till sunrise", 1), ("Closed the bar", "moon", "Oysters, then a secret disco", 5),
+          ("Birthday crew", "sparkle", "Birthday at Bar Lucia", 2), ("3 nights with Jess", "users", "Oysters, then a secret disco", 8),
+          ("Regular at Dante", "book", "Wrong bar, best night", 7), ("First night", "ticket", "Oysters, then a secret disco", 8)]
 LOCKED = [("First NYE", "star", "Log a night on Dec 31"), ("5 nights with Sam", "users", "2 of 5"),
           ("Ten nights", "calendar", "8 of 10 · unlocks Places"), ("Out past 4", "moon", "Log a stop after 4 AM")]
 BADGE_OF = {b[3]: b for b in BADGES if b[3]}
@@ -33,10 +33,10 @@ COVER = {1: "tacos", 2: "candles", 3: "jazz", 4: "wine", 5: "karaoke", 6: None, 
 
 SAM_N = {1: dict(title="Ade's 30th on the roof", score=9.6, who="Ade, Kemi +4", date="Nov 14", cover="rooftop"),
          2: dict(title="Karaoke for Kemi", score=9.2, who="you, Kemi", date="Dec 5", cover="karaoke", you=("#4", 7.0)),
-         3: dict(title="Tacos and a long walk", score=8.8, who="you", date="Dec 6", cover="highline", you=("#1", 9.4)),
-         4: dict(title="Late one at Dante", score=8.0, who="Kemi", date="Oct 22", cover="pisellino"),
-         5: dict(title="Karaoke till close", score=7.6, who="you, Jess", date="Sep 25", cover="neon", you=("#5", 7.0)),
-         6: dict(title="Jazz brunch, sort of", score=7.1, who="Ade", date="Aug 9", cover="jazz")}
+         3: dict(title="Rooftop till sunrise", score=8.8, who="you", date="Dec 6", cover="highline", you=("#1", 9.4)),
+         4: dict(title="The night Dev learned the tango", score=8.0, who="Kemi", date="Oct 22", cover="pisellino"),
+         5: dict(title="Oysters, then a secret disco", score=7.6, who="you, Jess", date="Sep 25", cover="neon", you=("#5", 7.0)),
+         6: dict(title="Jazz at midnight, pizza at 3", score=7.1, who="Ade", date="Aug 9", cover="jazz")}
 
 CSS2 = """
 .hdr3{position:absolute;left:0;right:0;top:0;height:118px;background:var(--chrome);border-bottom:1px solid var(--border);z-index:30}

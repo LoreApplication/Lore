@@ -263,6 +263,20 @@ struct NightCard: View {
     var onEdit: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// "with Sam · Dec 5". The date moves to its own line, without the dot, when both don't fit.
+    private var dateLine: some View {
+        let with = withLine(ev.person)
+        let date = formatNightDate(ev.date)
+        var segments = [Text(date).foregroundColor(Theme.textSecondary)]
+        if with != nil {
+            segments.insert(Text("with ").foregroundColor(Theme.textSecondary) +
+                            Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold), at: 0)
+        }
+        return ChoiceCardView.MetaLine(segments: segments,
+                                       spokenLabel: [with, date].compactMap { $0 }.joined(separator: ", "))
+            .font(Theme.caption)
+    }
+
     var body: some View {
         // At accessibility sizes the row stacks (rank, then the title at full width, then the
         // pill), so the title isn't squeezed to one word per line between the rank and the pill.
@@ -279,13 +293,7 @@ struct NightCard: View {
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                (withLine(ev.person) == nil
-                    ? Text(formatNightDate(ev.date)).foregroundColor(Theme.textSecondary)
-                    : Text("with ").foregroundColor(Theme.textSecondary) +
-                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                      Text(" · \(formatNightDate(ev.date))").foregroundColor(Theme.textSecondary))
-                    .font(Theme.caption)
-                    .fixedSize(horizontal: false, vertical: true)
+                dateLine
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)
                 }

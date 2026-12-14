@@ -698,7 +698,11 @@ struct StepHeader: View {
                 .foregroundColor(Theme.text)
                 .accessibilityAddTraits(.isHeader)
             if let sub = sub {
-                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Group {
+                    // "Stop 1 of 3 · Dinner" wraps between its parts, never leaving a dot at a line's end.
+                    if sub.contains(" · ") { ChoiceCardView.MetaLine(line: sub) } else { Text(sub) }
+                }
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.bottom, 14)

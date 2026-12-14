@@ -87,7 +87,7 @@ struct EditNightView: View {
                                     Text(nightRankLine)
                                         .font(Theme.title)
                                         .foregroundColor(Theme.text)
-                                    Text(nightBandLine)
+                                    ChoiceCardView.MetaLine(line: nightBandLine)
                                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 }
                                 if !large { Spacer(minLength: 8) }

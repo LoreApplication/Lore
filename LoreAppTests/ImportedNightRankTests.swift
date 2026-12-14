@@ -319,8 +319,8 @@ final class ImportedNightRankTests: XCTestCase {
             try ScreenElements.read(EditNightView(eveningId: night, model: model, isPresented: .constant(true)),
                                     size: size, height: 4_000) { elements in
                 let labels = ScreenElements.labels(elements)
-                for (rank, button) in [("#4 of 4 nights", "Re-rank night"), ("#3 in Drinks · Loved it", "Re-rank"),
-                                       ("#1 in Activity · Loved it", "Re-rank")] {
+                for (rank, button) in [("#4 of 4 nights", "Re-rank night"), ("#3 in Drinks, Loved it", "Re-rank"),
+                                       ("#1 in Activity, Loved it", "Re-rank")] {
                     let line = try XCTUnwrap(elements.first { $0.accessibilityLabel == rank }, "\(rank): \(labels)").accessibilityFrame
                     let nearest = elements.filter { $0.accessibilityLabel == button && $0.accessibilityTraits.contains(.button) }
                         .map(\.accessibilityFrame).min { abs($0.midY - line.midY) < abs($1.midY - line.midY) }

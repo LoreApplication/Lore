@@ -389,9 +389,8 @@ struct ImportCardView: View {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
                 StepHeader(title: "Was this a night out?", sub: Self.dateLine(card.date), onClose: onClose)
                 if !card.reason.isEmpty {
-                    Text("From \(card.reason)")
+                    ChoiceCardView.MetaLine(line: "From \(card.reason)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Stops")
@@ -452,8 +451,8 @@ struct ImportCardView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(stop.place.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(Self.stopLine(stop)).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ChoiceCardView.MetaLine(line: Self.stopLine(stop))
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 takeMenu(stop)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

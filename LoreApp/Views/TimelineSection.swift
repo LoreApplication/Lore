@@ -141,9 +141,8 @@ private struct TimelineStopCard: View {
                     // Visible re-rank control (EditNightView only, saved stops only).
                     if let onRerank = onRerank {
                         rankRow {
-                            Text(rankLabel ?? "Not ranked yet")
+                            ChoiceCardView.MetaLine(line: rankLabel ?? "Not ranked yet")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
                             if !large { Spacer(minLength: 4) }
                             Button(action: onRerank) {
                                 HStack(spacing: 4) {

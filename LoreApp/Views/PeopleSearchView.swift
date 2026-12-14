@@ -352,7 +352,12 @@ struct PeopleSearchView: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .padding(.horizontal, 24).padding(.vertical, 12)
                 .fixedSize(horizontal: false, vertical: true)
-        case .granted:
+        case .granted, .limited:
+            if contactState == .limited {
+                Text("Lore sees only the contacts you picked.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .padding(.horizontal, 24).padding(.bottom, 4)
+            }
             if syncing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
             } else {
@@ -539,7 +544,7 @@ struct PeopleSearchView: View {
         contactsOpen = true
         focused = false
         contactState = ContactSync.permissionStatus()
-        if contactState == .granted {
+        if contactState.canRead {
             Task { await syncContacts() }
         } else if contactState == .notDetermined {
             Task { await requestAndSync() }
@@ -548,7 +553,7 @@ struct PeopleSearchView: View {
 
     private func requestAndSync() async {
         let granted = await ContactSync.requestAccess()
-        contactState = granted ? .granted : .denied
+        contactState = granted ? (ContactSync.permissionStatus() == .limited ? .limited : .granted) : .denied
         if granted { await syncContacts() }
     }
 

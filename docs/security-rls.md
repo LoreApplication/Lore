@@ -33,7 +33,8 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - You can add stops and photos only to your own nights. Stops and photos can't be edited or deleted from the app.
 
 **follows**
-- You can follow, unfollow and list only your own follows. You can't follow yourself, and you can't see who follows other people.
+- You can follow, unfollow and list only your own follows. You can't follow yourself, and you can't list who follows other people.
+- Suggested follows (`suggested_follows`, migration `20261213235415_engagement_core.sql`) show a count of mutual friends, and 1 mutual friend is enough to be suggested ("1 mutual friend"). The count never names anyone, but if you have only one friend who could link you to that person, "1 mutual friend" tells you that a follow exists between them. Private accounts you don't follow are left out of the count, so their follows and followers never show up this way. Ben chose this on Dec 13 over requiring 2 or more mutual friends.
 
 **invites**
 - The app has no direct access. `redeem_invite` writes the row on the server.

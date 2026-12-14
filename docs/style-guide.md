@@ -143,7 +143,7 @@ Five Dynamic Type styles, all on `Theme`. Point sizes below are the default cont
 
 Serif marks the things the app is about. That is exactly `display`, `title`, and `score`:
 
-- the wordmark, a flow headline, the debrief greeting, a stat value, avatar initials (`display`)
+- a flow headline, the debrief greeting, a stat value, avatar initials (`display`). The wordmark is the app icon's drawing, not type: see `LoreWordmark` below
 - the title of a night, or the name of a place when it is the headline of a card (`title`)
 - a score numeral (`score`)
 
@@ -153,7 +153,7 @@ A night's rank ("#4") and the times are `body`, not serif. Everything else is `b
 
 | Style | Use it for |
 |---|---|
-| `display` | "Lore" on the header and on login. `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
+| `display` | `StepHeader` title. The reveal's night title and its hero score or rank. The debrief greeting ("Good morning, …"). `StatCard` value. Avatar initials, scaled down with `.minimumScaleFactor(0.3)` so the initial fits the circle. Empty-state icons. |
 | `score` | `ScorePill` when it shows a number. Per-stop scores on the reveal. The throwback score. The debrief score. |
 | `title` | Card and row headlines: feed post, `NightCard`, throwback, compare and triage cards, profile name, the debrief night title, the "Log it before the details fade." prompt. Also the add button's `plus`. |
 | `body` | Button labels, inputs, row titles and names, body copy, empty-state copy, the feed byline, text links, triage option labels, a night's "#4", the time stepper. Add `.fontWeight(.semibold)` where the text is a title or a control. |
@@ -374,7 +374,9 @@ The highlight is the star, not a second hue. A starred stop and an ordinary stop
 
 Both are custom views in `RootView.swift`. The app does not use `TabView`.
 
-**Header** (`HeaderView`). "Lore" in `display` over a `caption` subtitle in `textSecondary`. The subtitle changes per tab. `surface` background, bottom hairline, 18 pt horizontal padding.
+**Header** (`HeaderView`). The wordmark (`LoreWordmark`) over a `caption` subtitle in `textSecondary`. The subtitle changes per tab. `surface` background, bottom hairline, 18 pt horizontal padding.
+
+**Wordmark** (`LoreWordmark`, in `Shared.swift`). "lore." from the app icon, as a vector template image (`LoreWordmark` in `Assets.xcassets`) tinted `text`, so it follows light and dark mode. 26 pt tall at the default text size (the "l" about the cap height of `display`), growing with `largeTitle` up to 36 pt. VoiceOver reads "Lore"; `isHeader: true` where it is the screen's title (the header and login). Use it, not `Text("Lore")`, wherever the app shows its name as a logo. The share card, weekly recap and compare card still set "Lore" in type; moving them to the wordmark is a follow-up.
 
 **Tab bar** (`TabBarView`). Two tabs with a raised add button between them.
 
@@ -574,7 +576,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 - **Questions make good labels:** "Who with?" "When?" "What was the night?" "Which was better?"
 - **Ellipsis is one character, `…`,** and means in progress or keep typing: "Saving…", "Please wait…", "Search a place…".
 - **Em dash with spaces** for an aside: "Tag who you were with — naming it is optional."
-- **Middle dot** joins metadata: "with Maya · May 3", "3 nights · 7 spots ranked". `PlaceMeta` pads it with two spaces each side.
+- **Middle dot** joins metadata: "with Maya · May 3", "3 nights · 7 spots ranked". `PlaceMeta` pads it with two spaces each side. A line that can wrap uses `ChoiceCardView.MetaLine`, which drops the dot where the line breaks, so none is left at the end of a line.
 - **Arrow** joins stops in order, two spaces each side: "La Taqueria  →  El Techo". A trailing " →" on a button means "next step". With single spaces it spells a path through Settings: "Settings → Lore → Contacts".
 - **`×`** for counts ("4×"), not "x".
 
@@ -637,7 +639,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 **Generated text** follows the same voice.
 
-> Auto-title: "noah's Friday night" (the username as typed, plus the weekday), or "Your Friday night" with no username
+> Auto-title: "Noah's Friday night" (the username with its first letter capitalized, plus the weekday), or "Your Friday night" with no username
 > Rank context: "a standout night" (9+), "a great night" (7+), "a solid night" (5+), "a rough one"
 > Invite message: "Join me on Lore — log your nights out and see your friends' too."
 

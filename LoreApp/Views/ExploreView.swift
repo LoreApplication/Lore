@@ -162,16 +162,22 @@ struct ExploreView: View {
             Capsule().fill(Color.white.opacity(0.22)).frame(width: 36, height: 5)
                 .padding(.top, 8).padding(.bottom, 6)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                if let route = selected { card(route) } else { peek }
+            // One scroll view for the sheet's content: at peek it only scrolls when the content is
+            // taller than the peek can be (large text), so a button is never cut off.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let route = selected { card(route) } else { peek }
+                    }
+                    .background(GeometryReader { g in
+                        Color.clear.preference(key: ExplorePeekHeightKey.self, value: g.size.height + 19)
+                    })
+                    if selected == nil && detent != .peek {
+                        list.padding(.bottom, 24)
+                    }
+                }
             }
-            .background(GeometryReader { g in
-                Color.clear.preference(key: ExplorePeekHeightKey.self, value: g.size.height + 19)
-            })
-            if selected == nil && detent != .peek {
-                ScrollView { list.padding(.bottom, 24) }
-            }
-            Spacer(minLength: 0)
+            .scrollDisabled((selected != nil || detent == .peek) && peekHeight <= total * 0.6)
         }
         .frame(maxWidth: .infinity)
         .frame(height: h, alignment: .top)

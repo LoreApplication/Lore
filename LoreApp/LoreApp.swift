@@ -52,7 +52,7 @@ struct LoreApp: App {
                 if PasswordResetLink.isResetLink(url) {
                     Task { await auth.handlePasswordResetLink(url) }
                 } else {
-                    handleInvite(url)
+                    auth.holdLink(url)
                 }
             }
             .sheet(isPresented: $auth.passwordRecoveryPending) {
@@ -85,12 +85,6 @@ struct LoreApp: App {
                 .onAppear { PerfSignpost.endLaunch() }
         }
     }
-
-    private func handleInvite(_ url: URL) {
-        if let code = Invite.code(from: url) {
-            auth.pendingInviteCode = code
-        }
-    }
 }
 
 #if DEBUG
@@ -114,6 +108,10 @@ struct LoreApp: App {
 /// - `who`: "Who was there?" with "Find a friend".
 /// - `who-contacts`: "Who was there?" after picking contacts: one already followed (a chip),
 ///   one on Lore you don't follow (tagged, with Follow) and one not on Lore (with an invite).
+/// - `night`: the night a link opens, as its owner sees it (with Share link).
+/// - `night-friend`: the same night, as someone tagged on it sees it.
+/// - `night-gone`: a night link to a night that can't be shown.
+/// - `night-held`: the login screen while it holds a night link.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -202,6 +200,16 @@ struct ScreenshotHarness: View {
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {},
                                 contactResults: Self.demoContactPicks)
                     .padding(18)
+            case "night":
+                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
+                          viewerId: Self.demoLinkedNight.ownerId)
+            case "night-friend":
+                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
+                          viewerId: Self.demoSam.id)
+            case "night-gone":
+                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .notAvailable), viewerId: nil)
+            case "night-held":
+                LoginView(auth: auth).onAppear { auth.pendingNightId = Self.demoLinkedNight.id }
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -287,6 +295,30 @@ struct ScreenshotHarness: View {
                  ownerId: "0de00000-0000-4000-8000-0000000000a2",
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
     ]
+
+    /// The night the `night` screens show: made-up people and places.
+    private static let demoLinkedNight: LinkedNight = {
+        func stop(_ i: Int, _ name: String, _ category: Category, _ area: String, _ minutes: Int,
+                  highlight: Bool = false) -> SBStopRow {
+            SBStopRow(id: nil, name: name, category: category.rawValue, subtype: nil, area: area,
+                      highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: nil, longitude: nil)
+        }
+        func profile(_ id: String, _ name: String) -> SBProfile {
+            SBProfile(id: id, username: "demo", phone: nil, displayName: name, bio: nil, avatarUrl: nil,
+                      tasteTags: nil, inviteCode: nil)
+        }
+        let owner = "0de00000-0000-4000-8000-0000000000a1", leo = "0de00000-0000-4000-8000-0000000000a3"
+        let night = SBNight(id: "0de00000-0000-4000-8000-000000000001", userId: owner,
+                            title: "Dumplings, then dancing", person: "", date: "2026-12-11", score: nil,
+                            createdAt: "", stops: [
+                                stop(0, "Dumpling House", .dinner, "Lower East Side", 19 * 60),
+                                stop(1, "Corner Bar", .drinks, "East Village", 21 * 60 + 30),
+                                stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true),
+                            ], users: nil, nightPhotos: nil, nightTags: nil, visibility: "public")
+        return LinkedNight(night: night, taggedIds: [demoSam.id, leo],
+                           profiles: [owner: profile(owner, "Maya Fields"), demoSam.id: profile(demoSam.id, "Sam"),
+                                      leo: profile(leo, "Leo")])
+    }()
 
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {

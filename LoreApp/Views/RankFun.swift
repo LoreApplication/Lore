@@ -755,7 +755,7 @@ struct RankClimbView: View {
                     }
                     .overlay(alignment: .topLeading) {
                         if p.isNewNumberOne && !reduceMotion {
-                            InkConfetti(progress: confetti)
+                            RankInkConfetti(progress: confetti)
                                 .frame(height: 140)
                                 .offset(y: -40)
                                 .allowsHitTesting(false)
@@ -868,7 +868,7 @@ struct RankClimbView: View {
 
 /// About 250 ms of ink-line confetti for a new #1: short strokes, squiggles and sparkles that
 /// fly out from the headline and stay put. Only a new #1 gets it; Reduce Motion gets none.
-struct InkConfetti: View, Animatable {
+struct RankInkConfetti: View, Animatable {
     var progress: Double
     var animatableData: Double {
         get { progress }

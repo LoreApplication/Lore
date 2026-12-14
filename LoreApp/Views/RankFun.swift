@@ -730,11 +730,14 @@ struct RankClimbView: View {
     let onDone: () -> Void
     /// Screenshots keep the screen still.
     var autoAdvance: Bool = true
+    /// Screenshots of the Reduce Motion version (the environment value can't be set).
+    var reduceMotionOverride: Bool? = nil
     @State private var landed = false
     @State private var confetti: Double = 0
     @State private var timer: Double = 0
     @State private var finished = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
     static let autoAdvanceSeconds: Double = 1.2
 

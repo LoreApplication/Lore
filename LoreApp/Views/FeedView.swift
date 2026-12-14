@@ -238,7 +238,7 @@ struct FeedView: View {
 
     private func loadSuggested() async {
         // Contacts-based suggestions if already permitted; otherwise empty for now.
-        guard ContactSync.permissionStatus() == .granted else { return }
+        guard ContactSync.permissionStatus().canRead else { return }
         let phones = await ContactSync.fetchNormalizedPhones()
         if let matches = try? await SupabaseAPI.shared.matchContacts(phones: phones) {
             suggested = matches

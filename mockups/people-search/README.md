@@ -212,6 +212,7 @@ Counts on the first screen (tab bar not counted): buttons, pills and glyphs go *
 2. **Lore picks:** who writes the first New York list (about 12 places, 3 Try this night routes)? It's the only thing Fire can show at today's size.
 3. **Follow pills** on People you may know: keep one-tap Follow, or make rows open the profile only (fewer buttons, one more tap)?
 4. **The magnifier on Fire too** (same screen as on Feed), or only on Feed?
+5. **The feed's trend cards** from the approved Dec 12 engagement mockups ("Trending in the West Village", "Popular on Lore") would repeat Fire. Should they move to Fire? Their rules also differ: those mockups let private nights feed trends at ≥ 3 people and public trends show at ≥ 2. Fire uses Ben's stricter floor (≥ 5 people, public nights on public accounts only). Pick one rule set for both.
 
 **For Ben**
 

@@ -85,7 +85,7 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.phase, .ready)
         XCTAssertEqual(draft.stops.map(\.name), ["The Standard Grill", "Le Bain", "Pacha"])
         XCTAssertEqual(draft.stops.map(\.isSure), [false, true, true], "18 minutes at dinner: Were you here?")
-        XCTAssertEqual(draft.summary, "Le Bain 11 PM → Pacha 1:10 AM · 14 photos")
+        XCTAssertEqual(draft.summary, "Le Bain 11 PM → Pacha 1:10 AM · 12 photos", "6 + 6: what New night out takes")
         XCTAssertEqual(draft.sourceLine, "Sat, Dec 12 · from your phone's visits and photos")
         XCTAssertEqual(draft.stops[1].alternatives.map(\.name), ["The Standard, High Line"])
         XCTAssertEqual(draft.meta(of: draft.stops[1]), "Club · 1 h 57 min · 6 photos")
@@ -145,7 +145,7 @@ final class AutoDraftTests: XCTestCase {
         await draft.allowPhotos()
         XCTAssertEqual(src.photoAsks, 1)
         XCTAssertEqual(draft.photoAccess, .allowed)
-        XCTAssertEqual(draft.photoIds.count, 14)
+        XCTAssertEqual(draft.photoIds.count, 12, "6 at Le Bain and 6 of Pacha's 8")
     }
 
     func testDeniedPhotosKeepTheVisitsDraft() async {
@@ -174,7 +174,7 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.includedStops.map(\.name), ["Le Bain", "Pacha"])
         draft.answer("draft-0", wasThere: true)
         XCTAssertEqual(draft.includedStops.map(\.name), ["The Standard Grill", "Le Bain", "Pacha"])
-        XCTAssertEqual(draft.summary, "The Standard Grill 10:05 PM → Le Bain 11 PM → Pacha 1:10 AM · 14 photos")
+        XCTAssertEqual(draft.summary, "The Standard Grill 10:05 PM → Le Bain 11 PM → Pacha 1:10 AM · 12 photos")
 
         let other = model(sources())
         await other.build()
@@ -216,6 +216,7 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(flow.stops.map(\.timeMinutes), [23 * 60, 70])
         XCTAssertEqual(flow.stops.map(\.category), [.club, .club])
         XCTAssertEqual(flow.stops.map { $0.photos.count }, [6, 6], "at most 6 photos a stop")
+        XCTAssertEqual(flow.stops.map(\.photosInLibrary), [0, 2], "Pacha's other 2 stay in the library")
         XCTAssertEqual(flow.stops.map(\.pending), [false, false], "no lookup left to wait for")
         XCTAssertEqual(flow.stops[0].latitude ?? 0, 40.7410 + 25 / 111_320, accuracy: 0.00001)
         XCTAssertNil(flow.taggedFromNightId)
@@ -323,8 +324,100 @@ final class AutoDraftTests: XCTestCase {
         let draft = AutoDraftShots.draft()
         XCTAssertEqual(draft.phase, .ready)
         XCTAssertEqual(draft.includedStops.map(\.name), ["Le Bain", "Pacha"])
-        XCTAssertEqual(draft.photoIds.count, 14)
+        XCTAssertEqual(draft.photoIds.count, 12)
         XCTAssertEqual(AutoDraftShots.fallback().phase, .nothing)
         XCTAssertEqual(AutoDraftShots.flow.stops.map(\.name), ["Le Bain", "Pacha"])
+    }
+}
+
+/// Ben's screenshot audit of #226, Dec 13.
+@MainActor
+final class AutoDraftAuditDec13Tests: XCTestCase {
+    /// The card said "14 photos" (Le Bain 6, Pacha 8) while New night out takes 6 a stop, so 12
+    /// came through and nothing said 2 stayed behind. The card now counts what carries over, each
+    /// stop's line too, and the log shows "+2 more in your library" on Pacha.
+    func testTheCardCountsOnlyThePhotosThatCarryOver() async throws {
+        let draft = AutoDraftShots.draft()
+        XCTAssertEqual(draft.summary, "Le Bain 11 PM → Pacha 1:10 AM · 12 photos")
+        XCTAssertEqual(draft.photoIds.count, 12)
+        let pacha = try XCTUnwrap(draft.stops.first { $0.id == "pacha" })
+        XCTAssertEqual(draft.meta(of: pacha), "Club · 2 h 30 min · 6 photos")
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.stops.map { $0.photos.count }, [6, 6])
+        XCTAssertEqual(flow.stops.reduce(0) { $0 + $1.photos.count }, draft.photoIds.count,
+                       "the card's count is what New night out gets")
+        XCTAssertEqual(flow.stops.map(\.photosInLibrary), [0, 2])
+        XCTAssertEqual(NightDraftText.moreInLibrary(flow.stops[1].photosInLibrary), "+2 more in your library")
+        XCTAssertEqual(AutoDraftShots.flow.stops.map(\.photosInLibrary), [0, 2], "the log screenshot shows it too")
+    }
+
+    /// "Were you here?": neither answer is pre-selected (a filled Yes read as answered).
+    func testWereYouHereStartsWithNeitherAnswerChosen() throws {
+        let draft = AutoDraftShots.draft()
+        let grill = try XCTUnwrap(draft.stops.first { $0.id == "grill" })
+        XCTAssertTrue(grill.asking)
+        XCTAssertNil(DraftStopRow.selectedAnswer(grill))
+    }
+
+    /// The close X, the photo ask's icon and New night out's stop icons: the circle grows with the
+    /// text (capped) and the symbol is sized from it, so the symbol stays inside at every size.
+    func testIconsStayInsideTheirCircles() {
+        for (base, cap) in [(CGFloat(36), CGFloat(56)), (36, 60), (TimelineNodeMetrics.base, TimelineNodeMetrics.cap)] {
+            for scale: CGFloat in [0.8, 1, 1.5, 2.3, 3.1] {
+                let circle = IconCircleMetrics.circle(base: base, scale: scale, cap: cap)
+                XCTAssertGreaterThanOrEqual(circle, base)
+                XCTAssertLessThanOrEqual(circle, cap)
+                XCTAssertLessThanOrEqual(IconCircleMetrics.glyph(circle: circle), circle * 0.5,
+                                         "base \(base), scale \(scale)")
+            }
+        }
+        XCTAssertEqual(IconCircleMetrics.circle(base: 36, scale: 1, cap: 56), 36, "default size unchanged")
+        XCTAssertEqual(IconCircleMetrics.glyph(circle: 36), 16)
+    }
+
+    /// At XL "Not a night out" and "Log it myself" stack with room between them.
+    func testStackedSecondaryActionsHaveRoom() {
+        XCTAssertGreaterThanOrEqual(NightDraftCard<EmptyView>.stackedActionSpacing, 8)
+    }
+
+    /// "Search a place" and "Full" read at 4.5:1 (they were 1.8:1 / 2.7:1 and 2.3:1).
+    func testPlaceholderAndFullReadAtAA() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            func hex(_ c: Color) -> UInt32 {
+                let ui = UIColor(c).resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+                func byte(_ v: CGFloat) -> UInt32 { UInt32(max(0, min(255, (v * 255).rounded()))) }
+                return byte(r) << 16 | byte(g) << 8 | byte(b)
+            }
+            let mode = style == .dark ? "dark" : "light"
+            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(Theme.textSecondary), hex(Theme.surface)), 4.5,
+                                        "Search a place on its field, \(mode)")
+            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex(NightPhotosSection.tileInk(full: true)),
+                                                                hex(Theme.accentWash)), 4.5, "Full, \(mode)")
+        }
+    }
+
+    /// The screenshot harness greets "Riley", capitalized.
+    func testTheHarnessGreetingIsCapitalized() {
+        XCTAssertEqual(AutoDraftShots.username, "Riley")
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: AutoDraftShots.username), "Good morning, Riley")
+    }
+
+    /// The new render cases are the states they're named for.
+    func testRenderCases() {
+        XCTAssertEqual(AutoDraftShots.changed().stops.first { $0.id == "bain" }?.name, "The Standard, High Line")
+        XCTAssertEqual(AutoDraftShots.answered(wasThere: true).includedStops.map(\.name),
+                       ["The Standard Grill", "Le Bain", "Pacha"])
+        XCTAssertEqual(AutoDraftShots.answered(wasThere: false).stops.map(\.name), ["Le Bain", "Pacha"])
+        let denied = AutoDraftShots.draft(photoAccess: .denied, withPhotos: false)
+        XCTAssertEqual(denied.photoAccess, .denied)
+        XCTAssertEqual(denied.photoIds, [])
+        XCTAssertEqual(AutoDraftShots.limited().summary, "Le Bain 11 PM → Pacha 1:10 AM · 3 photos")
+        for name in ["autodraft-changed", "autodraft-yes", "autodraft-no", "autodraft-photos-denied",
+                     "autodraft-photos-limited"] {
+            XCTAssertTrue(AutoDraftShots.screens.contains(name), name)
+        }
     }
 }

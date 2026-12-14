@@ -38,12 +38,10 @@ struct MorningDebriefView: View {
                     HStack {
                         Spacer()
                         Button(action: { isPresented = false }) {
-                            Image(systemName: "xmark")
-                                .font(Theme.body).fontWeight(.semibold)
-                                .foregroundColor(Theme.textSecondary)
-                                .frame(width: 36, height: 36)
-                                .background(Theme.surface)
-                                .clipShape(Circle())
+                            // The circle grows with the text and the X is sized from it, so at
+                            // XL the X stays inside (it overflowed a fixed 36 pt circle).
+                            IconInCircle(systemName: "xmark", base: 36, cap: 56, fill: Theme.surface,
+                                         tint: Theme.textSecondary, weight: .semibold)
                         }
                         .accessibilityLabel("Close")
                     }
@@ -635,10 +633,12 @@ final class AutoDraftModel: ObservableObject {
 
     var includedStops: [ReviewStop] { stops.filter(\.included) }
 
-    /// Photos on the stops going into the log flow.
-    var photoIds: [String] { includedStops.flatMap(\.photoIds) }
+    /// The photos that carry over into the log flow: each kept stop's photos up to the stop
+    /// cap (`NightDraftRules.pickPhotos`). The card counts and shows only these, so it never
+    /// says more than New night out will hold.
+    var photoIds: [String] { includedStops.flatMap { NightDraftRules.pickPhotos($0.photoIds) } }
 
-    /// "Le Bain 11 PM → Pacha 1:10 AM · 14 photos".
+    /// "Le Bain 11 PM → Pacha 1:10 AM · 12 photos".
     var summary: String {
         NightDraftText.summary(stops: includedStops.map { (name: $0.name, arrival: $0.arrival) },
                                photoCount: photoIds.count, calendar: calendar)
@@ -667,7 +667,7 @@ final class AutoDraftModel: ObservableObject {
             let length = NightDraftText.duration(stop.departure.timeIntervalSince(stop.arrival))
             if !length.isEmpty { parts.append(length) }
         }
-        let photos = NightDraftText.photoCount(stop.photoIds.count)
+        let photos = NightDraftText.photoCount(NightDraftRules.carriedPhotoCount(stop.photoIds.count))
         if !photos.isEmpty { parts.append(photos) }
         return parts.joined(separator: " · ")
     }
@@ -706,7 +706,7 @@ final class AutoDraftModel: ObservableObject {
 
     private func loadThumbnails() async {
         // Every square the strip can show: four thumbnails and "+N", or five thumbnails.
-        for id in includedStops.flatMap(\.photoIds).prefix(Self.stripCount + 1) where thumbnails[id] == nil {
+        for id in photoIds.prefix(Self.stripCount + 1) where thumbnails[id] == nil {
             if let image = await sources.thumbnail(for: id) { thumbnails[id] = image }
         }
     }
@@ -726,7 +726,8 @@ final class AutoDraftModel: ObservableObject {
     // MARK: Into the log flow
 
     /// New night out, filled in: the night's date, a name ("Le Bain, then Pacha"), and each
-    /// stop kept on the card with its place, time and up to 6 photos. Nil with no stops left.
+    /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
+    /// in the library, for "+2 more in your library"). Nil with no stops left.
     func makeFlow() async -> FlowState? {
         let kept = includedStops
         guard !kept.isEmpty else { return nil }
@@ -743,7 +744,8 @@ final class AutoDraftModel: ObservableObject {
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                         area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
-                                        latitude: stop.latitude, longitude: stop.longitude, photos: photos))
+                                        latitude: stop.latitude, longitude: stop.longitude, photos: photos,
+                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
         }
         return flow
     }
@@ -858,6 +860,9 @@ struct NightDraftCard<Fallback: View>: View {
     static var photoAskTitle: String { "Add last night's photos?" }
     static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
     static var reviewAction: String { "Review and post" }
+    /// The gap between "Not a night out" and "Log it myself" when they stack at accessibility
+    /// sizes (it was 0, and the two read as one block).
+    static var stackedActionSpacing: CGFloat { Theme.spaceMD }
 
     var body: some View {
         Group {
@@ -933,7 +938,7 @@ struct NightDraftCard<Fallback: View>: View {
 
     private var secondaryActions: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 0))
+            ? AnyLayout(VStackLayout(spacing: Self.stackedActionSpacing))
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return layout {
             secondary("Not a night out", action: onNotANightOut)
@@ -948,6 +953,7 @@ struct NightDraftCard<Fallback: View>: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.vertical, typeSize.isAccessibilitySize ? Theme.spaceXS : 0)
                 .contentShape(Rectangle())
         }
     }
@@ -999,10 +1005,10 @@ struct NightDraftCard<Fallback: View>: View {
     /// Photos are asked for here, the first time the draft would use them.
     private var photoAsk: some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
-            Image(systemName: "photo.on.rectangle")
-                .font(Theme.body).foregroundColor(Theme.accent)
-                .frame(width: 36, height: 36)
-                .background(Theme.accentWash).clipShape(Circle())
+            // The circle grows with the text (capped) and the icon is sized from it: the icon
+            // grew with the text while its circle stayed 36 pt, and was clipped at XL.
+            IconInCircle(systemName: "photo.on.rectangle", base: 36, cap: 60, fill: Theme.accentWash,
+                         tint: Theme.accent)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
                 Text(Self.photoAskTitle)
@@ -1097,20 +1103,28 @@ struct DraftStopRow: View {
 
     @ViewBuilder
     private var yesNo: some View {
-            Button { draft.answer(stop.id, wasThere: true) } label: {
-                Text("Yes").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
-                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
-                    .background(Theme.accent).clipShape(Capsule())
-                    .minTapTarget()
-            }
-            .accessibilityLabel("Yes, I was at \(stop.name)")
-            Button { draft.answer(stop.id, wasThere: false) } label: {
-                Text("No").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
-                    .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                    .minTapTarget()
-            }
-            .accessibilityLabel("No, I wasn't at \(stop.name)")
+            // Neither answer is pre-selected: both look the same until one is tapped (a filled
+            // Yes read as already answered). Tapping either answers at once (`answer`).
+            answerButton("Yes", selected: Self.selectedAnswer(stop) == true) { draft.answer(stop.id, wasThere: true) }
+                .accessibilityLabel("Yes, I was at \(stop.name)")
+            answerButton("No", selected: Self.selectedAnswer(stop) == false) { draft.answer(stop.id, wasThere: false) }
+                .accessibilityLabel("No, I wasn't at \(stop.name)")
+    }
+
+    /// The answer shown as chosen on "Were you here?": none while the stop is still asking.
+    static func selectedAnswer(_ stop: AutoDraftModel.ReviewStop) -> Bool? {
+        stop.asking ? nil : true
+    }
+
+    private func answerButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(selected ? Theme.onAccent : Theme.text)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                .background(selected ? Theme.accent : Color.clear).clipShape(Capsule())
+                .overlay(Capsule().stroke(selected ? Color.clear : Theme.fieldBorder, lineWidth: 1))
+                .minTapTarget()
+        }
     }
 }
 
@@ -1161,8 +1175,12 @@ final class FixtureNightDraftSources: NightDraftSources {
 /// here?"), Le Bain at 11 PM with 6 photos, Pacha at 1:10 AM with 8. No real people.
 @MainActor
 enum AutoDraftShots {
-    static let screens = ["autodraft-card", "autodraft-photo-ask", "autodraft-fallback", "autodraft-log"]
+    static let screens = ["autodraft-card", "autodraft-photo-ask", "autodraft-fallback", "autodraft-log",
+                          "autodraft-changed", "autodraft-yes", "autodraft-no", "autodraft-photos-denied",
+                          "autodraft-photos-limited"]
     static let nightDate = "2026-12-12"
+    /// The made-up account's name in the greeting ("Good morning, Riley").
+    static let username = "Riley"
 
     private static func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
         Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)) ?? Date()
@@ -1224,6 +1242,40 @@ enum AutoDraftShots {
                               thumbnails: pictures)
     }
 
+    /// After "Change" on Le Bain: the other place nearby picked.
+    static func changed() -> AutoDraftModel {
+        let draft = Self.draft()
+        if let bain = draft.stops.first(where: { $0.id == "bain" }), let other = bain.alternatives.first {
+            draft.change(bain.id, to: other)
+        }
+        return draft
+    }
+
+    /// "Were you here?" answered for The Standard Grill: Yes keeps it, No takes it off.
+    static func answered(wasThere: Bool) -> AutoDraftModel {
+        let draft = Self.draft()
+        draft.answer("grill", wasThere: wasThere)
+        return draft
+    }
+
+    /// Limited photo access: only the few photos picked for Lore (2 at Le Bain, 1 at Pacha).
+    static func limited() -> AutoDraftModel {
+        let picked: Set<String> = ["bain-0", "bain-3", "pacha-2"]
+        let stops = Self.stops().map { stop -> AutoDraftModel.ReviewStop in
+            var s = AutoDraftModel.ReviewStop(id: stop.id, name: stop.name, category: stop.category, area: stop.area,
+                                              latitude: stop.latitude, longitude: stop.longitude,
+                                              arrival: stop.arrival, departure: stop.departure,
+                                              fromVisit: stop.fromVisit,
+                                              photoIds: stop.photoIds.filter(picked.contains), isSure: stop.isSure)
+            s.alternatives = stop.alternatives
+            return s
+        }
+        let pictures = Self.images.filter { picked.contains($0.key) }
+        return AutoDraftModel(nightDate: nightDate, readyStops: stops,
+                              sources: FixtureNightDraftSources(photoAccess: .allowed, images: pictures),
+                              thumbnails: pictures)
+    }
+
     /// Nothing sure enough: the plain prompt.
     static func fallback() -> AutoDraftModel {
         AutoDraftModel(nightDate: nightDate, readyStops: [],
@@ -1242,7 +1294,8 @@ enum AutoDraftShots {
                       photos: NightDraftRules.pickPhotos(photoIds("bain", 6)).compactMap { pictures[$0] }),
             StopDraft(tmpId: "shot-pacha", name: pacha.name, category: pacha.category, area: pacha.area,
                       timeMinutes: 70, latitude: pacha.latitude, longitude: pacha.longitude,
-                      photos: NightDraftRules.pickPhotos(photoIds("pacha", 8)).compactMap { pictures[$0] }),
+                      photos: NightDraftRules.pickPhotos(photoIds("pacha", 8)).compactMap { pictures[$0] },
+                      photosInLibrary: NightDraftRules.photosLeftInLibrary(8)),
         ]
         return flow
     }
@@ -1253,7 +1306,7 @@ struct AutoDraftShotScreen: View {
     let name: String
     @StateObject private var auth: AuthModel = {
         let auth = AuthModel()
-        auth.currentUsername = "riley"
+        auth.currentUsername = AutoDraftShots.username
         return auth
     }()
 
@@ -1265,6 +1318,18 @@ struct AutoDraftShotScreen: View {
             debrief(AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false))
         case "autodraft-fallback":
             debrief(AutoDraftShots.fallback())
+        case "autodraft-changed":
+            // After Change: Le Bain swapped for the other place nearby (the menu itself is a
+            // system menu and doesn't draw in a snapshot).
+            debrief(AutoDraftShots.changed())
+        case "autodraft-yes":
+            debrief(AutoDraftShots.answered(wasThere: true))
+        case "autodraft-no":
+            debrief(AutoDraftShots.answered(wasThere: false))
+        case "autodraft-photos-denied":
+            debrief(AutoDraftShots.draft(photoAccess: .denied, withPhotos: false))
+        case "autodraft-photos-limited":
+            debrief(AutoDraftShots.limited())
         case "autodraft-log":
             LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {})
                 .padding(AddFlowView.edgePadding)
@@ -1281,3 +1346,40 @@ struct AutoDraftShotScreen: View {
     }
 }
 #endif
+
+// MARK: - An icon in a circle
+
+/// An SF Symbol centred in a filled circle. The circle grows with the text from `base`, up to
+/// `cap`, and the symbol is sized from the circle, so it never spills out at accessibility sizes
+/// (a symbol set in a Dynamic Type font inside a fixed circle did: the debrief's close X, the
+/// photo ask's icon, and the stop icons on New night out).
+struct IconInCircle: View {
+    let systemName: String
+    let base: CGFloat
+    let cap: CGFloat
+    let fill: Color
+    let tint: Color
+    var weight: Font.Weight = .regular
+    /// 1 at the default text size.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    var body: some View {
+        let side = IconCircleMetrics.circle(base: base, scale: scale, cap: cap)
+        Image(systemName: systemName)
+            .font(.system(size: IconCircleMetrics.glyph(circle: side), weight: weight))
+            .foregroundColor(tint)
+            .frame(width: side, height: side)
+            .background(fill)
+            .clipShape(Circle())
+    }
+}
+
+enum IconCircleMetrics {
+    /// The circle: `base` at the default text size, growing with it, never past `cap`.
+    static func circle(base: CGFloat, scale: CGFloat, cap: CGFloat) -> CGFloat {
+        min(max(base, base * scale), cap)
+    }
+
+    /// The symbol's point size: under half the circle, so even a wide symbol stays inside it.
+    static func glyph(circle: CGFloat) -> CGFloat { (circle * 0.44).rounded() }
+}

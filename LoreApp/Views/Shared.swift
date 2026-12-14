@@ -590,12 +590,14 @@ struct WrappingPlaceholder: ViewModifier {
     /// False keeps the placeholder on one line, scaled down to fit instead of wrapping, so an
     /// address like "you@example.com" never breaks in the middle.
     var wraps: Bool = true
+    /// iOS's placeholder grey by default; `Theme.textSecondary` where it must read at 4.5:1.
+    var color: Color = Color(uiColor: .placeholderText)
     var onTap: () -> Void = {}
     func body(content: Content) -> some View {
         ZStack(alignment: .topLeading) {
             if isShown {
                 Text(text)
-                    .foregroundColor(Color(uiColor: .placeholderText))
+                    .foregroundColor(color)
                     .lineLimit(wraps ? nil : 1)
                     .minimumScaleFactor(wraps ? 1 : 0.5)
                     .fixedSize(horizontal: false, vertical: true)

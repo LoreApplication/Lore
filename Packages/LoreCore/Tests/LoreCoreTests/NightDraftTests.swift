@@ -332,7 +332,8 @@ final class NightDraftTests: XCTestCase {
 
     // MARK: The whole morning
 
-    /// The example from the brief: "Le Bain 11 PM → Pacha 1:10 AM · 14 photos".
+    /// The example from the brief, counting only the photos that carry over (6 + 6 of 6 + 8):
+    /// "Le Bain 11 PM → Pacha 1:10 AM · 12 photos".
     func testSaturdayDraftsItself() throws {
         var photos: [DraftPhoto] = (0..<6).map { photo("bain\($0)", at(12, 23, 10 + $0 * 5), north(leBain, 15)) }
         photos += (0..<8).map { photo("pacha\($0)", at(13, 1, 30).addingTimeInterval(Double($0) * 600), pacha) }
@@ -349,9 +350,9 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(assessment.stops[0].match?.alternatives.map(\.name), ["The Standard"])
 
         let named = assessment.stops.map { (name: $0.match!.place.name, arrival: $0.stop.arrival) }
-        let count = assessment.stops.reduce(0) { $0 + $1.stop.photoIds.count }
+        let count = assessment.stops.reduce(0) { $0 + NightDraftRules.carriedPhotoCount($1.stop.photoIds.count) }
         XCTAssertEqual(NightDraftText.summary(stops: named, photoCount: count, calendar: calendar),
-                       "Le Bain 11 PM → Pacha 1:10 AM · 14 photos")
+                       "Le Bain 11 PM → Pacha 1:10 AM · 12 photos")
         XCTAssertEqual(NightDraftText.title(named.map(\.name)), "Le Bain, then Pacha")
         XCTAssertEqual(stops.map { NightDraftRules.timelineMinutes($0.arrival, calendar: calendar) },
                        [23 * 60, 1 * 60 + 10])
@@ -420,5 +421,25 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(NightDraftText.duration(20), "")
         XCTAssertEqual(NightDraftText.photoCount(0), "")
         XCTAssertEqual(NightDraftText.photoCount(1), "1 photo")
+    }
+}
+
+/// The card counts only the photos that carry over into New night out (audit, Dec 13: it said
+/// "14 photos" for 6 + 8 while the log took 6 + 6, and nothing said 2 stayed behind).
+final class NightDraftPhotoCapTests: XCTestCase {
+    func testCarriedPhotosAreCappedPerStop() {
+        XCTAssertEqual(NightDraftRules.carriedPhotoCount(0), 0)
+        XCTAssertEqual(NightDraftRules.carriedPhotoCount(6), 6)
+        XCTAssertEqual(NightDraftRules.carriedPhotoCount(8), 6)
+        XCTAssertEqual(NightDraftRules.carriedPhotoCount(-1), 0)
+        XCTAssertEqual(NightDraftRules.carriedPhotoCount(8), NightDraftRules.pickPhotos((0..<8).map(String.init)).count,
+                       "the count matches what pickPhotos hands the log flow")
+    }
+
+    func testPhotosLeftInTheLibrary() {
+        XCTAssertEqual(NightDraftRules.photosLeftInLibrary(6), 0)
+        XCTAssertEqual(NightDraftRules.photosLeftInLibrary(8), 2)
+        XCTAssertEqual(NightDraftText.moreInLibrary(2), "+2 more in your library")
+        XCTAssertEqual(NightDraftText.moreInLibrary(0), "")
     }
 }

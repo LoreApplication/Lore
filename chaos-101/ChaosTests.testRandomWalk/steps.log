@@ -1,0 +1,114 @@
+    2.6s start ChaosTests.testRandomWalk cell=chaos-101
+    2.6s chaos seed=101 minutes=10.0 scenario=power
+   22.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   24.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   29.3s 1: swipe up
+   35.8s 2: swipe down
+   41.6s 3: tap 9 "maya · with Leo, Dec 13 · 2h" id= @107,38
+   47.8s 4: back (swipe down)
+   51.9s 5: tap 43 "Message" id=message @339,843
+   57.4s 6: tap 9 "M" id= @49,290
+   64.7s 7: tap 9 "" id= @345,546
+   71.8s 8: back (swipe down)
+   75.9s 9: tap 43 "Share" id=square.and.arrow.up @351,178
+   81.7s 10: close iOS share sheet
+   86.6s 11: back (swipe down)
+   90.5s 12: swipe left
+   95.0s 13: back (swipe down)
+   99.4s 14: tap 9 "" id= @344,290
+  105.6s 15: swipe up
+  110.7s 16: tap 43 "Message" id=message @339,349
+  115.9s 17: swipe up
+  121.4s 18: tap 9 "leo,  · 51m" id= @44,148
+  134.4s 19: tap 9 "" id= @349,107
+  141.4s 20: swipe up
+  149.6s 21: tap 9 "" id= @345,438
+  157.7s 22: tap 43 "bookmark" id=bookmark @149,377
+  166.6s 23: tap 9 "" id= @345,823
+  174.2s 24: back (swipe down)
+  180.6s 25: tap 9 "Following" id= @332,177
+  187.3s 26: tap 9 "" id= @349,107
+  194.2s 27: tap 9 "Report account" id=flag @260,113
+  199.3s 28: tap 9 "Harassment" id= @127,193
+  204.9s 29: back (Cancel)
+  210.8s 30: tap 43 "More" id=ellipsis @349,107
+  218.4s 31: tap 9 "Block @leo" id=hand.raised @260,155
+  223.4s 32: swipe down
+  229.8s 33: tap 9 "More options for @leo" id= @349,107
+  236.7s 34: tap 43 "block" id=hand.raised @175,155
+  241.5s 35: swipe up
+  247.2s 36: tap 9 "More options for @leo" id= @349,107
+  253.8s 37: tap 43 "block" id=hand.raised @175,155
+  259.6s 38: tap 9 "Block" id= @263,281
+  264.1s 39: swipe down
+  268.9s 40: swipe up
+  273.1s 41: swipe down (dismiss)
+  279.1s 42: back (Done)
+  283.7s 43: tap 9 "You were there. Rank it too →" id= @148,22
+  288.8s 44: tap 9 "priya, Dec 10 · 2d" id= @107,667
+  294.8s 45: tap 43 "Message" id=message @336,686
+  300.9s 46: back (Done)
+  307.1s 47: tap 9 "Share night" id=square.and.arrow.up @301,373
+  313.1s 48: tap 43 "" id= @61,811
+  318.6s 49: tap 43 "Love" id=heart.fill @299,279
+  324.0s 50: swipe up
+  331.0s 51: swipe up
+  337.9s 52: back (Done)
+  343.1s 53: swipe down
+  348.8s 54: swipe down (dismiss)
+  353.5s 55: tap 9 "Photo 1 of 1" id= @97,250
+  357.8s 56: tap 9 "Close" id=xmark @359,85
+  363.7s 57: tap 43 "Bookmark" id=bookmark @347,787
+  368.2s 58: tap 43 "person.badge.plus" id=person.badge.plus @40,525
+  374.1s 59: tap 9 "More options for @theo" id= @200,246
+  380.0s 60: back (swipe down)
+  386.6s 61: tap 9 "Block @theo" id=hand.raised @200,302
+  390.8s 62: tap 43 "" id= @201,402
+  395.5s 63: tap 9 "Block" id= @201,488
+  400.5s 64: back (Done)
+  404.8s 65: tap 40 "Private account" id= @197,591
+  409.3s 66: tap 43 "person.badge.plus" id=person.badge.plus @40,525
+  413.2s 67: swipe left
+  417.3s 68: tap 9 "Decline" id= @135,246
+  421.5s 69: swipe up
+  427.0s 70: tap 9 "" id= @200,246
+  435.8s 71: tap 75 "" id= @200,260
+  441.0s 72: back (Cancel)
+  446.7s 73: tap 43 "More" id=ellipsis @200,246
+  452.7s 74: back (swipe down)
+  458.8s 75: tap 43 "block" id=hand.raised @115,302
+  462.4s 76: swipe left
+  467.1s 77: tap 9 "Block" id= @201,488
+  472.0s 78: tap 9 "Done" id= @340,97
+  476.2s 79: tap 9 "Profile" id=tab.profile @307,772
+  480.1s 80: tap 43 "Lock" id=lock @36,590
+  484.7s 81: back (swipe down)
+  490.6s 82: swipe up
+  496.6s 83: swipe down
+  500.6s 84: tap 9 "16, Spots ranked" id= @289,91
+  504.9s 85: tap 43 "newspaper" id=newspaper @85,763
+  509.2s 86: tap 43 "" id= @97,744
+  513.5s 87: swipe down
+  517.9s 88: swipe down
+  523.7s 89: tap 43 "More" id=ellipsis @344,290
+  529.4s 90: swipe up
+  535.1s 91: tap 43 "More" id=ellipsis @344,410
+  541.2s 92: tap 75 "" id= @236,466
+  545.1s 93: swipe up
+  548.8s 94: swipe up
+  553.3s 95: tap 9 "Block" id= @194,496
+  557.8s 96: tap 9 "Like night" id= @54,93
+  563.4s 97: tap 43 "More" id=ellipsis @344,653
+  569.2s 98: swipe up
+  573.9s 99: tap 9 "A" id= @49,187
+  579.1s 100: swipe left
+  586.2s 101: swipe up
+  593.5s 102: tap 9 "Comments" id= @335,416
+  600.8s 103: tap 43 "Message" id=message @196,195
+  606.1s 104: swipe up
+  612.1s 105: tap 43 "Message" id=message @196,195
+  617.6s 106: swipe up
+  624.7s 107: tap 9 "Done" id= @340,107
+  627.5s chaos finished: 107 steps, no crash, hang or blank screen
+  627.9s probe chaos-end: 263 elements, snapshot 0.4 s
+  628.5s screenshot 01-chaos-end

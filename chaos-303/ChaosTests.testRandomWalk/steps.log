@@ -1,0 +1,103 @@
+    1.3s start ChaosTests.testRandomWalk cell=chaos-303
+    1.4s chaos seed=303 minutes=10.0 scenario=empty
+   22.1s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   24.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   37.3s 1: swipe up
+   43.4s STALL at step 2 (recovered): UI answered in 0.5 s, then 0.4 s; watchdog: 2026-12-14T06:35:28.714Z main thread blocked 5.3 s; after: launch
+   46.4s 2: tap 9 "L" id= @49,776
+   56.4s 3: back (swipe down)
+   61.8s 4: tap 9 "Feed" id=tab.feed @85,772
+   68.2s 5: swipe up
+   75.3s 6: swipe down
+   80.3s 7: tap 9 "Photo 1 of 1" id= @97,725
+   84.8s 8: tap 75 "" id= @196,438
+   91.3s 9: tap 75 "" id= @196,438
+   96.3s 10: swipe down
+  101.5s 11: swipe left
+  105.4s 12: swipe left
+  110.3s 13: tap 9 "Close" id=xmark @359,85
+  115.0s 14: tap 43 "Love" id=heart @48,824
+  122.0s 15: tap 43 "Share" id=square.and.arrow.up @351,155
+  129.3s 16: close iOS share sheet
+  135.9s 17: swipe up
+  142.5s 18: tap 9 "You were there. Rank it too →" id= @148,3
+  150.8s 19: tap 9 "Comments" id= @338,847
+  157.3s 20: swipe up
+  163.3s 21: swipe down (dismiss)
+  167.2s 22: swipe left
+  171.6s 23: tap 43 "" id= @97,748
+  177.0s 24: swipe left
+  183.1s 25: tap 9 "Find Friends" id= @319,230
+  190.1s 26: back (Done)
+  196.1s 27: tap 9 "You were there. Rank it too →" id= @148,521
+  201.0s 28: back (Close/Cancel/Done)
+  205.8s 29: tap 9 "Like night" id= @54,847
+  209.3s 30: swipe left
+  214.2s 31: back (swipe down)
+  218.6s 32: tap 43 "" id= @97,748
+  222.3s 33: tap 9 "Photo 1 of 1" id= @97,748
+  226.7s 34: tap 43 "person.badge.plus" id=person.badge.plus @282,230
+  231.6s 35: tap 43 "Share" id=square.and.arrow.up @35,527
+  236.3s 36: close iOS share sheet
+  251.7s 37: tap 49 "Search by username…" id= @196,164
+  262.5s 38: tap 43 "Get Mail" id=envelope.fill @24,484
+  270.8s 39: swipe up
+  284.0s 40: tap 9 "Dictate" id=dictation @350,817
+  285.9s system alert "Enable Dictation?": tapped Not Now
+  290.8s 41: tap 9 "Dictate" id=dictation @350,817
+  292.0s system alert "Enable Dictation?": tapped Not Now
+  294.6s 42: type "tacos"
+  303.3s 43: hide keyboard
+  313.2s 44: swipe up
+  320.2s 45: tap 43 "Get Mail" id=envelope.fill @24,375
+  324.2s 46: tap 43 "person.slash" id=person.slash @197,261
+  328.4s 47: swipe up
+  334.4s 48: tap 43 "Share" id=square.and.arrow.up @35,417
+  339.3s 49: close iOS share sheet
+  347.9s 50: back (Done)
+  360.2s 51: tap 9 "leo" id= @162,342
+  370.1s 52: tap 9 "Share night" id=square.and.arrow.up @301,758
+  376.7s 53: tap 43 "sparkle" id=sparkle @288,538
+  382.7s 54: tap 43 "Love" id=heart.fill @299,259
+  389.6s 55: back (Done)
+  396.8s 56: tap 9 "" id= @342,375
+  403.7s 57: swipe left
+  414.1s 58: tap 43 "block" id=hand.raised @149,430
+  420.6s 59: tap 43 "" id= @192,375
+  426.2s 60: tap 43 "" id= @192,375
+  432.6s 61: tap 9 "Block" id= @192,461
+  437.2s 62: tap 9 "Unblock @leo" id= @196,408
+  442.6s 63: tap 9 "Save to Want to try" id= @244,757
+  450.1s 64: tap 9 "More options for @leo" id= @342,375
+  458.4s 65: tap 9 "Report night" id=flag @234,389
+  465.7s 66: swipe down
+  472.2s 67: tap 9 "Inappropriate content" id= @256,193
+  477.8s 68: tap 9 "Spam" id= @45,193
+  483.4s 69: swipe up
+  490.2s 70: tap 49 "" id= @196,323
+  495.6s 71: tap 9 "Emoji" id= @42,818
+  503.3s 72: hide keyboard
+  509.5s 73: tap 9 "Following" id= @332,179
+  514.6s 74: swipe down
+  519.3s 75: tap 9 "Done" id= @281,97
+  524.0s 76: tap 43 "Sparkle" id=sparkles @39,424
+  530.7s 77: swipe up
+  535.6s 78: tap 9 "priya, Dec 10 · 2d" id= @107,777
+  542.4s 79: swipe up
+  547.8s 80: tap 43 "" id= @233,148
+  553.3s 81: back (Close/Cancel/Done)
+  559.9s 82: swipe down (dismiss)
+  565.2s 83: tap 9 "Share night" id=square.and.arrow.up @303,397
+  572.5s 84: back (Done)
+  579.4s 85: tap 9 "" id= @344,770
+  584.2s 86: back (swipe down)
+  590.5s 87: tap 9 "Settings" id=gearshape @359,191
+  596.6s 88: tap 40 "Private account" id= @196,467
+  602.0s 89: tap 9 "Notifications, Turn on" id= @196,676
+  608.9s 90: tap 75 "" id= @196,676
+  625.3s 91: tap 75 "" id= @196,467
+  628.7s chaos finished: 91 steps, no crash, hang or blank screen
+  629.0s probe chaos-end: 171 elements, snapshot 0.3 s
+  629.7s screenshot 01-chaos-end
+  629.8s hangs: 2026-12-14T06:35:28.714Z main thread blocked 5.3 s
+

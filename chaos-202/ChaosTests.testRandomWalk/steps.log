@@ -1,0 +1,122 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-202
+    1.4s chaos seed=202 minutes=10.0 scenario=private
+   17.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   18.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   21.2s 1: tap 43 "Sparkle" id=sparkles @39,424
+   27.2s 2: swipe up
+   32.3s 3: tap 9 "Like night" id= @54,794
+   40.9s 4: back (swipe down)
+   47.3s 5: tap 9 "leo" id= @168,332
+   53.0s 6: tap 9 "L" id= @51,375
+   58.1s 7: swipe down (dismiss)
+   62.7s 8: tap 43 "More" id=ellipsis @344,280
+   68.8s 9: tap 43 "flag" id=flag @151,294
+   74.2s 10: tap 9 "Cancel" id= @58,97
+   79.7s 11: tap 43 "person" id=person @307,763
+   86.0s 12: swipe up
+   91.1s 13: tap 9 "Feed" id=tab.feed @85,772
+   97.0s 14: tap 43 "Bookmark" id=bookmark @347,465
+  101.9s 15: swipe down
+  108.7s 16: tap 75 "" id= @236,445
+  114.6s 17: swipe up
+  119.4s 18: tap 9 "Profile" id=tab.profile @307,772
+  123.6s 19: tap 43 "Highlight" id=star.fill @161,772
+  127.5s 20: tap 9 "Photo 1 of 1" id= @80,624
+  130.9s 21: tap 43 "" id= @196,438
+  134.0s 22: swipe up
+  137.5s 23: tap 9 "Close" id=xmark @359,85
+  142.9s 24: tap 43 "Bookmark" id=bookmark @347,465
+  148.0s 25: tap 75 "" id= @236,403
+  153.2s 26: swipe up
+  158.0s 27: tap 9 "Comments" id= @337,691
+  161.7s 28: tap 43 "Message" id=message @196,185
+  165.9s 29: back (Done)
+  169.7s 30: tap 9 "Save to Want to try" id= @246,390
+  175.5s 31: swipe up
+  183.3s 32: swipe down
+  187.5s 33: tap 9 "Photo 1 of 1" id= @80,56
+  192.3s 34: tap 43 "Love" id=heart @48,279
+  197.1s 35: tap 9 "Share night" id=square.and.arrow.up @303,721
+  202.2s 36: swipe up
+  207.5s 37: swipe up
+  213.0s 38: tap 43 "Add" id=plus @58,571
+  227.8s 39: swipe down
+  235.0s STALL at step 40 (recovered): UI answered in 1.1 s, then 0.9 s; watchdog: 2026-12-14T06:15:52.066Z main thread blocked 5.4 s; after: tap "Add" id=plus
+  240.7s 40: back (Cancel)
+  245.1s 41: swipe up
+  249.8s 42: swipe down
+  253.9s 43: swipe down
+  258.5s 44: tap 43 "Love" id=heart.fill @299,276
+  263.7s 45: swipe down (dismiss)
+  274.4s 46: swipe up
+  280.6s 47: swipe up
+  291.7s 48: swipe down (dismiss)
+  299.0s 49: tap 43 "Message" id=message @338,485
+  304.1s 50: swipe down (dismiss)
+  309.2s 51: tap 9 "More options for @kai" id= @344,802
+  314.8s 52: tap 9 "Profile" id=tab.profile @307,772
+  320.9s 53: tap 43 "person.badge.plus" id=person.badge.plus @40,112
+  336.5s 54: swipe down
+  342.2s STALL at step 55 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-14T06:17:40.310Z main thread blocked 7.1 s; after: tap "person.badge.plus" id=person.badge.plus
+  344.3s 55: tap 9 "Feed" id=tab.feed @85,772
+  350.1s 56: tap 9 "" id= @347,465
+  354.9s 57: swipe left
+  360.5s 58: tap 9 "Disco Basement" id=bookmark @236,445
+  365.0s 59: tap 43 "person.badge.plus" id=person.badge.plus @282,230
+  369.2s 60: tap 43 "person.crop.circle.badge.questionmark" id=person.crop.circle.badge.questionmark @192,277
+  374.0s 61: tap 9 "Done" id= @340,97
+  378.2s 62: swipe down (dismiss)
+  382.2s 63: tap 9 "M" id= @49,290
+  390.0s 64: tap 9 "More options for @maya" id= @349,97
+  397.0s 65: tap 75 "" id= @260,103
+  403.3s 66: tap 9 "Cancel" id= @58,107
+  408.5s 67: tap 9 "Photo 1 of 1" id= @99,833
+  413.4s 68: tap 75 "" id= @196,438
+  417.7s 69: swipe left
+  422.7s 70: swipe down
+  428.6s 71: tap 43 "" id= @196,438
+  432.6s 72: swipe down
+  437.5s 73: swipe down
+  441.9s 74: swipe up
+  448.4s 75: back (Close/Cancel/Done)
+  454.6s 76: back (Done)
+  458.9s 77: back (swipe down)
+  464.2s 78: tap 9 "Save a stop to Want to try" id= @347,465
+  469.4s 79: tap 43 "bookmark" id=bookmark @151,403
+  475.2s 80: swipe up
+  481.0s 81: swipe up
+  485.2s 82: swipe left
+  490.6s 83: tap 43 "Message" id=message @338,241
+  496.0s 84: tap 43 "Message" id=message @196,185
+  500.2s 85: tap 43 "Message" id=message @196,185
+  504.3s 86: swipe down (dismiss)
+  508.8s 87: tap 43 "newspaper.fill" id=newspaper.fill @85,763
+  512.8s 88: tap 9 "Like night" id= @54,715
+  517.4s 89: tap 43 "Message" id=message @338,485
+  521.8s 90: swipe up
+  526.8s 91: tap 9 "Done" id= @340,97
+  531.2s 92: tap 9 "Save to Want to try" id= @246,555
+  537.2s 93: back (swipe down)
+  540.7s 94: tap 9 "Like night" id= @53,694
+  546.3s 95: swipe down
+  550.3s 96: tap 43 "" id= @97,748
+  554.9s 97: tap 43 "Sparkle" id=sparkles @39,424
+  561.5s 98: swipe up
+  566.9s 99: tap 9 "Save a stop to Want to try" id= @347,501
+  572.8s 100: tap 43 "bookmark" id=bookmark @151,481
+  576.7s 101: swipe left
+  580.9s 102: tap 9 "L" id= @49,764
+  585.3s 103: swipe down (dismiss)
+  590.5s 104: tap 9 "Invite friends to Lore" id= @196,178
+  596.8s 105: close iOS share sheet
+  600.8s 106: swipe down (dismiss)
+  604.9s 107: tap 9 "robin" id= @120,342
+  610.3s 108: tap 43 "Sparkle" id=sparkles @41,834
+  616.5s 109: tap 9 "Done" id= @340,97
+  622.2s 110: tap 43 "More" id=ellipsis @344,290
+  624.7s chaos finished: 110 steps, no crash, hang or blank screen
+  624.8s probe chaos-end: 31 elements, snapshot 0.1 s
+  625.3s screenshot 01-chaos-end
+  625.3s hangs: 2026-12-14T06:15:52.066Z main thread blocked 5.4 s
+2026-12-14T06:17:40.310Z main thread blocked 7.1 s
+

@@ -65,13 +65,16 @@ struct EditNightView: View {
                         FieldLabel(label: "Who with? (optional)")
                         AppTextField(placeholder: "A name or nickname", text: $person)
                         taggedRow
+                        // People added on "Who was there?" who haven't joined yet: their invite.
+                        if nightIsOnServer {
+                            PendingInvitesSection(nightId: eveningId, nightTitle: title)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
-                        DatePicker("", selection: Binding(
-                            get: { isoDate(date) ?? Date() },
-                            set: { date = isoString($0) }
-                        ), displayedComponents: .date)
+                        // Like the logging screen's pill: no future days, and VoiceOver says "When".
+                        DatePicker(NightDate.accessibilityLabel, selection: NightDate.selection($date),
+                                   in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
                     }
 

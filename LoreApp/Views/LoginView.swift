@@ -36,10 +36,8 @@ struct LoginView: View {
             Theme.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Lore")
-                        .font(Theme.display)
-                        .foregroundColor(Theme.text)
-                        .padding(.top, 60).padding(.bottom, Theme.spaceXS)
+                    LoreWordmark(isHeader: true)
+                        .padding(.top, 67).padding(.bottom, Theme.spaceXS + 7)
                     Text(mode == .signIn ? "Welcome back." : "Create your account.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .padding(.bottom, 28)

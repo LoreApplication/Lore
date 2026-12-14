@@ -17,6 +17,25 @@ final class FindFriendsStatesTests: XCTestCase {
                        [false, true, true, false])
     }
 
+    /// "Who was there?" searches the contacts Lore can read. Someone who shared only some of them
+    /// still finds those, and nobody is asked from there.
+    func testWhoWasThereReadsPickedContactsToo() async {
+        func found(_ access: ContactPermission) async -> [String] {
+            let source = ContactSource(
+                status: { access },
+                request: { XCTFail("never asks"); return false },
+                fetch: { [DeviceContact(id: "c1", name: "Jenna Park", phone: "(555) 201-0011",
+                                        allPhones: ["(555) 201-0011"])] })
+            return await WhoWasThereView.readableContacts(from: source).map(\.name)
+        }
+        let granted = await found(.granted), limited = await found(.limited)
+        let denied = await found(.denied), notAsked = await found(.notDetermined)
+        XCTAssertEqual(granted, ["Jenna Park"])
+        XCTAssertEqual(limited, ["Jenna Park"])
+        XCTAssertEqual(denied, [])
+        XCTAssertEqual(notAsked, [])
+    }
+
     private func showsNoMatch(_ query: String, hasResults: Bool = false, loading: Bool = false,
                               failed: Bool = false) -> Bool {
         FindFriendsView.showsNoMatch(query: query, hasResults: hasResults, loading: loading, failed: failed)

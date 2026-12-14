@@ -1,6 +1,6 @@
 import Foundation
 
-/// The 16 badge kinds. The server awards them (see `supabase/migrations/20261209180000_server_badges.sql`);
+/// The 16 badge kinds. The server awards them (see `supabase/migrations/20261209191952_server_badges.sql`);
 /// the phone only shows them, so these raw values must match the server's `badge_tiers.kind`.
 public enum BadgeKind: String, CaseIterable, Codable {
     case regular, critic, explorer

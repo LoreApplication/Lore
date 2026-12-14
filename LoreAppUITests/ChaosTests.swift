@@ -216,16 +216,14 @@ final class ChaosTests: SimTestCase {
         // Inside iOS's share sheet every target (Reminders, Messages, Files) is another app's
         // extension, outside Lore: close it, as someone who opened it by accident would.
         if let root = try? app.snapshot(), isSystemShareSheet(root) {
-            for label in ["close", "Close", "Cancel"] {
-                let b = app.buttons[label]
-                if b.exists && b.isHittable {
-                    b.tap()
-                    log("\(step): close iOS share sheet (\(label))")
-                    return
-                }
+            if let frame = frameOfButton(in: root, named: ["close", "Close", "Cancel", "header.closeButton"]) {
+                tapPoint(frame)
+                log("\(step): close iOS share sheet")
+            } else {
+                app.swipeDown(velocity: .fast)
+                log("\(step): close iOS share sheet (swipe down)")
             }
-            app.swipeDown(velocity: .fast)
-            log("\(step): close iOS share sheet (swipe down)")
+            lastAction = "close iOS share sheet"
             return
         }
         let keyboardUp = app.keyboards.firstMatch.exists
@@ -273,29 +271,71 @@ final class ChaosTests: SimTestCase {
     }
 
     /// Back the way a person goes back: the nav bar's back button, else a Close/Cancel/Done,
-    /// else swipe the sheet down.
+    /// else swipe the sheet down. Taps where the control was in one snapshot (a coordinate tap),
+    /// so a control that goes away mid-transition can't fail the walk.
     private func goBack() {
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        if back.exists && back.isHittable {
-            // Read before tapping: the tap can close the sheet the bar belongs to.
-            let label = back.label
-            if !avoid.contains(label) {
-                back.tap()
-                lastAction = "back (\(label))"
-                log("\(step): back (\(label))")
-                return
-            }
+        guard let root = try? app.snapshot() else {
+            app.swipeDown(velocity: .fast)
+            log("\(step): back (swipe down, no snapshot)")
+            return
         }
-        for label in ["Close", "Cancel", "Done", "Back", "Skip", "Not now", "Keep editing"] {
-            let b = button(label)
-            if b.exists && b.isHittable {
-                b.tap()
-                log("\(step): back (\(label))")
-                return
-            }
+        if let bar = firstNavBarButton(in: root), !avoid.contains(bar.1) {
+            tapPoint(bar.0)
+            lastAction = "back (\(bar.1))"
+            log("\(step): back (\(bar.1))")
+            return
+        }
+        let names = ["Close", "Cancel", "Done", "Back", "Skip", "Not now", "Keep editing"]
+        if let frame = frameOfButton(in: root, named: names) {
+            tapPoint(frame)
+            lastAction = "back (button)"
+            log("\(step): back (Close/Cancel/Done)")
+            return
         }
         app.swipeDown(velocity: .fast)
+        lastAction = "back (swipe down)"
         log("\(step): back (swipe down)")
+    }
+
+    private func tapPoint(_ frame: CGRect) {
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
+
+    /// The first on-screen, enabled button whose identifier or label is one of `names`.
+    private func frameOfButton(in root: XCUIElementSnapshot, named names: [String]) -> CGRect? {
+        let screen = app.frame
+        var hit: CGRect?
+        func walk(_ node: XCUIElementSnapshot) {
+            if hit != nil || node.elementType == .keyboard { return }
+            if node.elementType == .button, node.isEnabled,
+               names.contains(node.identifier) || names.contains(node.label),
+               node.frame.width > 4, screen.contains(CGPoint(x: node.frame.midX, y: node.frame.midY)) {
+                hit = node.frame
+                return
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return hit
+    }
+
+    /// The first button in a navigation bar (usually Back or Cancel), with its label.
+    private func firstNavBarButton(in root: XCUIElementSnapshot) -> (CGRect, String)? {
+        let screen = app.frame
+        var hit: (CGRect, String)?
+        func walk(_ node: XCUIElementSnapshot, inBar: Bool) {
+            if hit != nil { return }
+            let bar = inBar || node.elementType == .navigationBar
+            if bar, node.elementType == .button, node.isEnabled, node.frame.width > 4,
+               screen.contains(CGPoint(x: node.frame.midX, y: node.frame.midY)) {
+                hit = (node.frame, node.label)
+                return
+            }
+            for child in node.children { walk(child, inBar: bar) }
+        }
+        walk(root, inBar: false)
+        return hit
     }
 }
 

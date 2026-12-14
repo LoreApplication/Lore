@@ -123,7 +123,7 @@ Never point them at the live project.
 |---|---|---|
 | Every PR into main | Smoke: journeys 1 (new user) and 5 (offline), iPhone 15, light, default text | ~15 |
 | PR labelled `sim-full` | Also the nightly matrix | as nightly |
-| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys on 2 parallel clones; plus 3 chaos seeds (101, 202, 303) x 10 min | ~200 (cap 475) |
+| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys on 2 parallel clones; plus 3 chaos seeds (101, 202, 303) x 10 min. At most 3 cells + 1 chaos job at a time, so PR CI keeps a macOS slot | ~300, ~2 h wall clock (cap 655) |
 
 A device the installed iOS runtime can't run falls back to the nearest current one (SE → 16e,
 15 → 16, 15 Pro Max → 16 Pro Max); the job log says which.

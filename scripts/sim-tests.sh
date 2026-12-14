@@ -117,7 +117,8 @@ for name, result in sorted(results.items()):
     print(("PASS " if result == "passed" else "FAIL ") + name)
 passed = sum(1 for r in results.values() if r == "passed")
 failed = len(results) - passed
-status = "TEST SUCCEEDED" if "** TEST SUCCEEDED **" in text else ("TEST FAILED" if "** TEST FAILED **" in text else "NO RESULT")
+status = ("TEST SUCCEEDED" if re.search(r"\*\* TEST (EXECUTE )?SUCCEEDED \*\*", text)
+          else "TEST FAILED" if re.search(r"\*\* TEST (EXECUTE )?FAILED \*\*", text) else "NO RESULT")
 print(f"result: {passed} passed, {failed} failed ({status})")
 PY
   cat "$out/$cell/summary.txt"

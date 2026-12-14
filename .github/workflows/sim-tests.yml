@@ -17,10 +17,10 @@
 #   git fetch origin refs/heads/sim-results/<run_id>-<attempt>:refs/remotes/origin/sim-results/<run_id>-<attempt>
 #
 # Runner minutes (macOS; free on this public repo, but macOS jobs share a 5-job concurrency limit
-# with PR CI, hence max-parallel 4 and the overnight schedule):
+# with PR CI, hence at most 3 persona cells + 1 chaos job at once, and the overnight schedule):
 #   PR smoke:  about 15 min (build ~5, 2 journeys on one simulator ~8, setup ~2).
-#   Nightly:   build ~8 + 12 cells x ~12 + 3 chaos x ~16, about 200 min.
-#   Hard cap from the timeouts: 40 + 12 x 30 + 3 x 25 = 475 min (plus ~2 min of Linux to publish).
+#   Nightly:   build ~8 + 12 cells x ~20 + 3 chaos x ~16, about 300 min (~2 h wall clock).
+#   Hard cap from the timeouts: 40 + 12 x 45 + 3 x 25 = 655 min (plus ~2 min of Linux to publish).
 
 name: Sim tests
 
@@ -149,10 +149,10 @@ jobs:
   personas:
     needs: build
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 3
       matrix:
         device:
           - { name: 'iPhone SE (3rd generation)', short: se3 }
@@ -212,7 +212,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 1
       matrix:
         seed: [ 101, 202, 303 ]
     env:

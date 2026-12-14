@@ -285,8 +285,9 @@ final class OfflineMidLogTests: SimTestCase {
         tap(nightsTile, "Nights logged")
         wait(text(containing: "Offline night"), "the offline night in the list")
         tap(button("Edit night"), "Edit night on the offline night")
-        let phoneOnly = text(containing: "only exists on this phone")
-        if exists(phoneOnly, within: 8) {
+        // Edit night loads the night's stops from the server; stops it can't find say so.
+        let notOnServer = text(containing: "isn't on the server")
+        if exists(notOnServer, within: 15) {
             log("FINDING: back online, the night logged offline is still only on this phone (no retry; lost on relaunch)")
         } else {
             log("offline night reached the server after reconnecting")

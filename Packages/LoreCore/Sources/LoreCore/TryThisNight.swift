@@ -91,7 +91,7 @@ public enum TryThisNight {
         }
         let question = capitalizedFirst(line(at: date, calendar: calendar))
         var lines = [what.isEmpty ? question : what + ". " + question]
-        if let note = note.map(oneLine), !note.isEmpty { lines.append(note) }
+        if let note = note.map({ oneLine($0) }), !note.isEmpty { lines.append(note) }
         var link: String?
         if isPublic, nightPageIsLive, let id = nightId?.trimmingCharacters(in: .whitespaces), !id.isEmpty {
             link = Self.link(nightId: id, title: name, stops: places)

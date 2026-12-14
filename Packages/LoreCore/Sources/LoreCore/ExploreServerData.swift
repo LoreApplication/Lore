@@ -69,14 +69,16 @@ public struct TrendLineRow: Decodable, Equatable {
     }
 }
 
+/// One row that may not decode; nil then, so one bad row doesn't sink the answer.
+private struct LenientRow<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
 public enum ExploreServerData {
     /// Rows of one RPC's answer; an unreadable row is skipped, not fatal.
     public static func rows<T: Decodable>(_ type: T.Type, from data: Data) -> [T] {
-        struct Lenient: Decodable {
-            let value: T?
-            init(from decoder: Decoder) throws { value = try? T(from: decoder) }
-        }
-        return ((try? JSONDecoder().decode([Lenient].self, from: data)) ?? []).compactMap(\.value)
+        ((try? JSONDecoder().decode([LenientRow<T>].self, from: data)) ?? []).compactMap(\.value)
     }
 
     /// The four answers as the map's layers. Places and stops without a valid coordinate are

@@ -24,7 +24,7 @@ final class ActivityInboxTests: XCTestCase {
         let json = #"""
         [{"id":"like:1","kind":"like","created_at":"2026-12-13T20:04:05.123456+00:00","actor_id":"u1",
           "actor_username":"niabrooks","actor_display_name":"Nia Brooks","actor_avatar_url":null,
-          "night_id":"n1","night_title":"Birthday that ended on a ferry","detail":null},
+          "night_id":"n1","night_owner_id":"U-ME","night_title":"Birthday that ended on a ferry","detail":null},
          {"id":"x:1","kind":"something_new","created_at":"2026-12-13T20:04:05+00:00","actor_id":"u2",
           "actor_username":"devp","actor_display_name":null,"actor_avatar_url":null,"night_id":null,
           "night_title":null,"detail":null},
@@ -36,6 +36,8 @@ final class ActivityInboxTests: XCTestCase {
         XCTAssertEqual(events.map(\.kind), [.like, .followRequest])
         XCTAssertEqual(events[0].actorShortName, "Nia")
         XCTAssertEqual(events[0].nightTitle, "Birthday that ended on a ferry")
+        XCTAssertEqual(events[0].nightOwnerId, "U-ME")
+        XCTAssertNil(events[1].nightOwnerId, "older servers don't send it")
         XCTAssertEqual(events[1].actorAvatarURL, "https://example.test/j.jpg")
         XCTAssertEqual(events[0].createdAt.timeIntervalSince1970, 1_797_192_245.123, accuracy: 0.01)
         XCTAssertEqual(events[1].createdAt.timeIntervalSince1970, 1_797_188_400, accuracy: 0.01)
@@ -139,6 +141,17 @@ final class ActivityInboxTests: XCTestCase {
                        "every row opens something")
         XCTAssertTrue(ActivityInbox.rows([ev("a", .follower, ago: 1, night: nil)])[0].offersFollowBack)
         XCTAssertFalse(ActivityInbox.rows([ev("a", .like, ago: 1)])[0].offersFollowBack)
+    }
+
+    func testWhoseNightARowIsOn() {
+        let mine = ActivityEvent(id: "p", kind: .photos, createdAt: now, actorId: "kemi", actorUsername: "kemi",
+                                 nightId: "n1", nightOwnerId: "U-ME", nightTitle: "x", detail: "2")
+        let theirs = ActivityEvent(id: "q", kind: .photos, createdAt: now, actorId: "kemi", actorUsername: "kemi",
+                                   nightId: "n2", nightOwnerId: "u-sam", nightTitle: "y", detail: "1")
+        XCTAssertTrue(ActivityInbox.rows([mine])[0].nightIsMine(me: "u-me"))
+        XCTAssertFalse(ActivityInbox.rows([theirs])[0].nightIsMine(me: "u-me"), "photos on a night you're tagged on")
+        XCTAssertTrue(ActivityInbox.rows([ev("l", .like, ago: 1)])[0].nightIsMine(me: "u-me"), "no owner id: by kind")
+        XCTAssertFalse(ActivityInbox.rows([ev("t", .tag, ago: 1)])[0].nightIsMine(me: "u-me"))
     }
 
     // MARK: Sections and times

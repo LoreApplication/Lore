@@ -158,16 +158,21 @@ struct ActivityView: View {
 
     private func open(_ row: ActivityRow) {
         switch row.target {
-        case .night(let id, let isYours):
-            if isYours, model.db.evenings[id] != nil {
+        case .night(let id, _):
+            let me = SupabaseAPI.shared.userId
+            if row.nightIsMine(me: me), model.db.evenings[id] != nil {
                 recapId = id
-            } else if isYours {
-                comments = post(nightId: id, title: row.nightTitle)
+            } else if row.nightIsMine(me: me) {
+                comments = post(nightId: id, title: row.nightTitle, owner: me)
+            } else if let owner = row.nightOwnerId {
+                // Someone else's night: it lives on their profile.
+                profile = FriendRef(id: owner)
             } else {
                 profile = ref(row.lead)
             }
         case .comments(let nightId):
-            comments = post(nightId: nightId, title: row.nightTitle)
+            comments = post(nightId: nightId, title: row.nightTitle,
+                            owner: row.nightOwnerId ?? SupabaseAPI.shared.userId)
         case .profile:
             profile = ref(row.lead)
         case .followRequests:
@@ -175,10 +180,10 @@ struct ActivityView: View {
         }
     }
 
-    /// Enough of a feed post for the comments sheet: the night is yours.
-    private func post(nightId: String, title: String?) -> FeedPost {
+    /// Enough of a feed post for the comments sheet.
+    private func post(nightId: String, title: String?, owner: String?) -> FeedPost {
         FeedPost(id: nightId, who: "", initials: "", when: "", title: title ?? "", person: "", score: 0,
-                 stops: [], rankContext: "", comments: 0, ownerId: SupabaseAPI.shared.userId, nightId: nightId)
+                 stops: [], rankContext: "", comments: 0, ownerId: owner, nightId: nightId)
     }
 
     // MARK: Following back

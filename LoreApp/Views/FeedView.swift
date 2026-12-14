@@ -17,8 +17,9 @@ struct FeedView: View {
     /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
     /// the feed pages over a single, fixed set of people.
     @State private var followedIds: [String] = []
-    /// Rows the server has returned so far, which is the next page's `offset`.
-    @State private var nextOffset = 0
+    /// Where the feed has got to on the server, and the nights waiting for someone else's to go
+    /// between them, so a run of past nights from one person can't fill the feed.
+    @State private var pager = FeedView.newPager()
     @State private var hasMore = false
     /// Bumped by every page-0 load, so a response that arrives after a newer load
     /// started can tell it is stale and drop itself.
@@ -39,6 +40,11 @@ struct FeedView: View {
 
     init(showScores: Bool) {
         self.showScores = showScores
+    }
+
+    static func newPager() -> FeedPager<SBNight> {
+        FeedPager(pageSize: SupabaseAPI.feedPageSize, id: { $0.id.lowercased() },
+                  author: { $0.userId.lowercased() })
     }
 
     /// Shown instead of a feed when there is no stored session.
@@ -302,11 +308,11 @@ struct FeedView: View {
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            let nights = try await api.fetchFeed(followedIds: ids, offset: 0)
+            var fresh = FeedView.newPager()
+            let nights = try await fresh.load { try await api.fetchFeed(followedIds: ids, offset: $0) }
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            var seen = Set<String>()
-            posts = nights.filter { seen.insert($0.id).inserted }.map { night in
+            posts = nights.map { night in
                 var post = night.toFeedPost()
                 if let old = previous[post.id] {
                     post.likes = old.likes
@@ -316,8 +322,8 @@ struct FeedView: View {
                 return post
             }
             followedIds = ids
-            nextOffset = nights.count
-            hasMore = nights.count == SupabaseAPI.feedPageSize
+            pager = fresh
+            hasMore = fresh.hasMore
             loadError = nil
             loadMoreFailed = false
         } catch {
@@ -393,21 +399,18 @@ struct FeedView: View {
     @MainActor
     private func appendNextPage(generation gen: Int) async {
         do {
-            var added = 0
-            // A night posted since the last page pushes every later row down one, so the
-            // next offset can return rows that are already on screen. Those are dropped.
-            // A page of nothing but repeats adds no new last card to trigger the next
-            // load, so keep going until something lands or the feed ends.
-            repeat {
-                let nights = try await SupabaseAPI.shared.fetchFeed(followedIds: followedIds, offset: nextOffset)
-                guard gen == generation, !Task.isCancelled else { return }
-                var seen = Set(posts.map { $0.id })
-                let fresh = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
-                posts.append(contentsOf: fresh)
-                added = fresh.count
-                nextOffset += nights.count
-                hasMore = nights.count == SupabaseAPI.feedPageSize
-            } while added == 0 && hasMore
+            // Works on a copy, so a load that is stale or fails leaves the feed where it was.
+            let people = followedIds
+            var next = pager
+            let nights = try await next.load {
+                try await SupabaseAPI.shared.fetchFeed(followedIds: people, offset: $0)
+            }
+            guard gen == generation, !Task.isCancelled else { return }
+            posts.append(contentsOf: nights.map { $0.toFeedPost() })
+            // Someone blocked while this loaded.
+            hideBlocked()
+            pager = next
+            hasMore = next.hasMore
         } catch {
             // A refresh that replaced this load has already reset the paging state.
             guard gen == generation, !Task.isCancelled else { return }

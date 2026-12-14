@@ -240,6 +240,14 @@ public enum NightDraftRules {
     /// The most photos a stop takes into the log flow (the stop photo cap).
     public static let maxPhotosPerStop = 6
 
+    /// How many of a stop's `n` photos carry over into the log flow: at most
+    /// `maxPhotosPerStop`. The card counts these, so it never promises photos New night out
+    /// can't take (it said "14 photos" for 6 + 8, and 12 came through).
+    public static func carriedPhotoCount(_ n: Int) -> Int { min(max(0, n), maxPhotosPerStop) }
+
+    /// How many of a stop's `n` photos stay behind in the library (over the cap).
+    public static func photosLeftInLibrary(_ n: Int) -> Int { max(0, n - maxPhotosPerStop) }
+
     // MARK: The night
 
     /// Night `nightDate` (yyyy-MM-dd, the evening): 6 PM that day to 7 AM the next, in
@@ -553,7 +561,13 @@ public enum NightDraftText {
         n <= 0 ? "" : (n == 1 ? "1 photo" : "\(n) photos")
     }
 
-    /// "Le Bain 11 PM → Pacha 1:10 AM · 14 photos". Up to three stops; more show as "+2 more".
+    /// Under a stop on New night out when some of its photos stayed behind (over the stop
+    /// cap): "+2 more in your library". "" for none.
+    public static func moreInLibrary(_ n: Int) -> String {
+        n <= 0 ? "" : "+\(n) more in your library"
+    }
+
+    /// "Le Bain 11 PM → Pacha 1:10 AM · 12 photos". Up to three stops; more show as "+2 more".
     public static func summary(stops: [(name: String, arrival: Date)], photoCount n: Int,
                                calendar: Calendar) -> String {
         let shown = stops.prefix(3).map { "\($0.name) \(time($0.arrival, calendar: calendar))" }

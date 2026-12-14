@@ -672,7 +672,9 @@ struct StopSearchField: View {
                 ZStack(alignment: .trailing) {
                     TextField("Search a place", text: $name, prompt: Text(""))
                         .focused($searchFocused)
-                        .modifier(WrappingPlaceholder(text: "Search a place", isShown: name.isEmpty) {
+                        // Secondary text, not iOS's placeholder grey (1.8:1 light, 2.7:1 dark).
+                        .modifier(WrappingPlaceholder(text: "Search a place", isShown: name.isEmpty,
+                                                      color: Theme.textSecondary) {
                             searchFocused = true
                         })
                         .font(Theme.body)

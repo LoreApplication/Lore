@@ -22,6 +22,8 @@ enum ExploreInk {
     static let pin = UIColor(red: 0.910, green: 0.271, blue: 0.416, alpha: 1)        // #E8456A
     static let pick = UIColor(red: 0.953, green: 0.788, blue: 0.412, alpha: 1)       // #F3C969
     static let mine = UIColor(white: 1, alpha: 0.30)
+    static let crowd = UIColor(red: 1.0, green: 0.722, blue: 0.420, alpha: 1)        // #FFB86B
+    static let heat = UIColor(red: 1.0, green: 0.478, blue: 0.349, alpha: 1)         // #FF7A59
     static let ink = UIColor(red: 0.102, green: 0.086, blue: 0.078, alpha: 1)        // #1A1614
 
     /// A person's fallback face color, from their id, so it stays the same everywhere.
@@ -46,6 +48,9 @@ struct ExploreMapView: UIViewRepresentable {
     var friendRoutes: [ExploreRoute]
     var ownRoutes: [ExploreRoute]
     var picks: [ExploreRoute]
+    /// v2: crowd routes (`hot_routes`) and lit squares (`heat_cells`). Empty until the server has them.
+    var crowdRoutes: [ExploreRoute] = []
+    var heat: [ExploreServerModules.HeatCell] = []
     var selectedId: String?
     /// How many of the selected route's stops are drawn (the stop-by-stop reveal).
     var revealCount: Int
@@ -113,7 +118,9 @@ struct ExploreMapView: UIViewRepresentable {
         func apply(to map: MKMapView) {
             let p = parent
             let sig = [p.friendRoutes.map(\.id).joined(separator: ","), p.ownRoutes.map(\.id).joined(separator: ","),
-                       p.picks.map(\.id).joined(separator: ","), p.selectedId ?? "-", String(p.revealCount)]
+                       p.picks.map(\.id).joined(separator: ","), p.crowdRoutes.map(\.id).joined(separator: ","),
+                       p.heat.map { "\($0.coordinate.latitude),\($0.coordinate.longitude),\($0.strength)" }.joined(separator: ";"),
+                       p.selectedId ?? "-", String(p.revealCount)]
                 .joined(separator: "|")
             guard sig != signature else { return }
             signature = sig
@@ -123,11 +130,19 @@ struct ExploreMapView: UIViewRepresentable {
             let selected = p.selectedId
             let anySelected = selected != nil
             // Bottom to top: your faint nights, Picks, your people's nights, then the selected one.
+            // Heat first, under everything: light pooling where people go.
+            let glows = p.heat.map { cell -> ExploreHeatCircle in
+                let c = ExploreHeatCircle(center: ExploreMapView.cl(cell.coordinate), radius: 420)
+                c.strength = cell.strength
+                return c
+            }
+            map.addOverlays(glows, level: .aboveRoads)
             var lines: [ExploreRouteLine] = []
             for r in p.ownRoutes where r.id != selected { lines += line(r, dim: anySelected) }
+            for r in p.crowdRoutes where r.id != selected { lines += line(r, dim: anySelected) }
             for r in p.picks where r.id != selected { lines += line(r, dim: anySelected) }
             for r in p.friendRoutes where r.id != selected { lines += line(r, dim: anySelected) }
-            let all = p.friendRoutes + p.ownRoutes + p.picks
+            let all = p.friendRoutes + p.ownRoutes + p.picks + p.crowdRoutes
             let chosen = all.first { $0.id == selected }
             if let chosen {
                 lines += line(chosen, dim: false, selected: true, upTo: max(p.revealCount, 1))
@@ -172,6 +187,11 @@ struct ExploreMapView: UIViewRepresentable {
         // MARK: Drawing
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let heat = overlay as? ExploreHeatCircle {
+                let r = ExploreHeatRenderer(overlay: heat)
+                r.alpha = parent.selectedId == nil ? 1 : 0.5
+                return r
+            }
             guard let l = overlay as? ExploreRouteLine else { return MKOverlayRenderer(overlay: overlay) }
             let r = ExploreGlowRenderer(polyline: l)
             r.lineCap = .round
@@ -191,6 +211,13 @@ struct ExploreMapView: UIViewRepresentable {
                 r.lineDashPattern = [0.01, l.isSelected ? 9 : 8]
                 r.glowColor = ExploreInk.pick.withAlphaComponent((l.isSelected ? 0.35 : 0.18) * fade)
                 r.glowWidth = l.isSelected ? 10 : 6
+                r.glowBlur = 8
+            case .crowd:
+                r.strokeColor = ExploreInk.crowd.withAlphaComponent(0.95 * fade)
+                r.lineWidth = l.isSelected ? 4 : 3
+                r.lineDashPattern = [0.01, 7]
+                r.glowColor = ExploreInk.crowd.withAlphaComponent((l.isSelected ? 0.4 : 0.2) * fade)
+                r.glowWidth = l.isSelected ? 12 : 7
                 r.glowBlur = 8
             case .mine:
                 r.strokeColor = l.isSelected ? ExploreInk.routeSelected : ExploreInk.mine.withAlphaComponent(0.30 * fade)
@@ -275,6 +302,27 @@ private extension UIView {
 }
 
 // MARK: - Overlays and pins
+
+/// A lit ~500 m square (`heat_cells`), drawn as a soft pool of light.
+final class ExploreHeatCircle: MKCircle {
+    var strength = 1
+}
+
+final class ExploreHeatRenderer: MKOverlayRenderer {
+    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
+        let r = rect(for: overlay.boundingMapRect)
+        let center = CGPoint(x: r.midX, y: r.midY)
+        let strength = min(max((overlay as? ExploreHeatCircle)?.strength ?? 1, 1), 3)
+        let a: CGFloat = [0.20, 0.30, 0.42][strength - 1]
+        let colors = [ExploreInk.heat.withAlphaComponent(a).cgColor,
+                      ExploreInk.heat.withAlphaComponent(a * 0.4).cgColor,
+                      ExploreInk.heat.withAlphaComponent(0).cgColor] as CFArray
+        guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                 locations: [0, 0.55, 1]) else { return }
+        context.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center,
+                                   endRadius: r.width / 2, options: [])
+    }
+}
 
 final class ExploreRouteLine: MKPolyline {
     var routeId = ""
@@ -439,6 +487,7 @@ final class ExploreStopView: MKAnnotationView {
         case .friend: backgroundColor = ExploreInk.route
         case .pick: backgroundColor = ExploreInk.pick
         case .mine: backgroundColor = UIColor(white: 0.92, alpha: 1)
+        case .crowd: backgroundColor = ExploreInk.crowd
         }
         let small = pin.kind == .pick
         transform = small ? CGAffineTransform(scaleX: 0.85, y: 0.85) : .identity

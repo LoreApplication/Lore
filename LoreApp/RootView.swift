@@ -968,7 +968,7 @@ struct RootView: View {
         }
         .task {
             // The bell's dot: checked on launch, and again on coming back to Lore (below).
-            if LaunchFlags.exploreTab { await activity.refresh() }
+            if LaunchFlags.exploreTab { await activity.refreshForDot() }
         }
         .onAppear {
             PerfSignpost.endLaunch()
@@ -1018,7 +1018,7 @@ struct RootView: View {
             switch phase {
             case .active:
                 model.retryLoadIfNeeded()
-                if LaunchFlags.exploreTab { Task { await activity.refresh() } }
+                if LaunchFlags.exploreTab { Task { await activity.refreshForDot() } }
                 Task { await model.refreshJoinedOffers() }
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
@@ -1387,6 +1387,9 @@ struct TabBarView: View {
                 Rectangle().fill(Theme.border).frame(height: 1)
             }
         }
+        // Five slots don't fit at accessibility sizes: the bar stops growing at XL, as iOS's own
+        // tab bar does, and a long press shows the large content viewer instead.
+        .dynamicTypeSize(...(fiveSlots ? DynamicTypeSize.xLarge : DynamicTypeSize.accessibility5))
     }
 
     private func tabButton(_ t: AppTab, _ icon: String, _ label: String, fills: Bool = true,
@@ -1408,6 +1411,10 @@ struct TabBarView: View {
             .foregroundColor(tab == t ? Theme.accent : Theme.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
+        }
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: icon)
+            Text(label)
         }
         .accessibilityLabel(dot ? "\(label), new activity" : label)
         .accessibilityAddTraits(tab == t ? .isSelected : [])

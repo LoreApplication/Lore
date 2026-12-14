@@ -44,6 +44,11 @@ final class ZZExploreScreenshotTests: XCTestCase {
         try snap("explore-route", settle: 5) { self.explore(friends: true, selected: "friend:n-karaoke") }
         try snap("explore-half", settle: 4) { self.explore(friends: true, detent: .half) }
         try snap("explore-cold", settle: 5) { self.explore(friends: false, firstRun: true) }
+        // v2 (#240's live data, once its thresholds are met): heat, a crowd route, trends.
+        try snap("explore-v2", settle: 5) { self.explore(friends: true, modules: self.v2, detent: .half) }
+        try snap("explore-crowd", settle: 5) {
+            self.explore(friends: true, modules: self.v2, selected: "crowd:0:Lilia|Union Pool|Westlight")
+        }
         try snap("explore-pick", settle: 5) { self.explore(friends: false, selectFirstPick: true) }
         try snap("explore-search", settle: 2) {
             self.explore(friends: true, search: PeopleSearchFixture(recent: self.recent, suggestions: self.suggestions))
@@ -58,12 +63,14 @@ final class ZZExploreScreenshotTests: XCTestCase {
 
     // MARK: Screens
 
-    private func explore(friends: Bool, selected: String? = nil, selectFirstPick: Bool = false,
+    private func explore(friends: Bool, modules: ExploreServerModules = .none, selected: String? = nil,
+                         selectFirstPick: Bool = false,
                          detent: ExploreDetent = .peek, search: PeopleSearchFixture? = nil,
                          firstRun: Bool = false) -> some View {
         let app = AppModel()
         app.db = rileyNights
-        let model = ExploreModel(friendRoutes: friends ? friendRoutes : [], window: friends ? .weekend : .tonight)
+        let model = ExploreModel(friendRoutes: friends ? friendRoutes : [], window: friends ? .weekend : .tonight,
+                                 modules: modules)
         model.now = { self.now }
         var pick: String? = nil
         if selectFirstPick {
@@ -124,6 +131,22 @@ final class ZZExploreScreenshotTests: XCTestCase {
                 ownerDisplayName: "Jess Rivera", title: "Jazz at midnight, pizza at 3", score: 9.0, nightDate: "2026-12-13",
                 stops: [stop("Smalls", 0, 40.7346, -74.0027), stop("Joe's Pizza", 1, 40.7305, -74.0021)]),
         ].compactMap { $0 }
+    }
+
+    private var v2: ExploreServerModules {
+        func c(_ lat: Double, _ lng: Double) -> ExploreCoordinate { ExploreCoordinate(latitude: lat, longitude: lng) }
+        return ExploreServerModules(
+            hotPlaces: [.init(name: "Westlight", coordinate: c(40.722, -73.957), area: "Brooklyn"),
+                        .init(name: "Maison Premiere", coordinate: c(40.714, -73.961), area: "Brooklyn"),
+                        .init(name: "Bar Pisellino", coordinate: c(40.733, -74.003), area: "New York")],
+            heat: [.init(coordinate: c(40.718, -73.957), strength: 3), .init(coordinate: c(40.722, -73.955), strength: 2),
+                   .init(coordinate: c(40.714, -73.961), strength: 2), .init(coordinate: c(40.726, -73.985), strength: 1),
+                   .init(coordinate: c(40.733, -74.003), strength: 1)],
+            crowdRoutes: [.init(stops: [ExploreStop(name: "Lilia", coordinate: c(40.718, -73.952)),
+                                        ExploreStop(name: "Union Pool", coordinate: c(40.715, -73.952)),
+                                        ExploreStop(name: "Westlight", coordinate: c(40.722, -73.957))],
+                                bucket: "10+", title: "Dinner, a bar, then another bar")],
+            trends: ["Clubs are up this week", "Brooklyn is up this month"])
     }
 
     private var rileyNights: AppDatabase {

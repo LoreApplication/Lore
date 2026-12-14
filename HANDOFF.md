@@ -233,6 +233,10 @@ Rules: one primary accent action per screen; tap the thing, not a button; one â€
 - #208 test build 8e69881 GREEN (723/1013). It now includes #218 too. Everything from the overnight plan is built.
 - Next: Ben's decisions (decision page), Noah's answers (friend badges query? bio/taste tags?), then the merge order in DECISIONS.md. Remaining cuts: close #198 except author spread + arbitration; who-was-there on the log screen; shared night verdict SQL (Ben).
 
+## EXAMPLE CONTENT RULE (Noah, Dec 13)
+- Never use "Priya" or "Tacos and a long walk" as example people or nights in mockups, screenshots, prototypes or harness data. Avoid bland nights ("Late one after work").
+- Use vivid, specific nights: "Wrong bar, best night", "Jazz at midnight, pizza at 3", "Rooftop till sunrise", "Birthday that ended on a ferry", "Oysters, then a secret disco", "Karaoke for Kemi", "Last call at Smalls".
+
 ## SLACK RULES (Noah, Dec 13: "communicate in Slack effectively")
 - Ben's Build bot already posts a full summary in #merges for every merge. Our merge posts are ONE line (PR â†’ sha, why it was OK to merge), or none if Build covered it.
 - Every ask from Ben gets a reply in the same channel within one check-in: owner + ETA, then a follow-up when done. Use threads for follow-ups where possible.

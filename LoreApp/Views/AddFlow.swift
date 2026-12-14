@@ -191,7 +191,7 @@ struct LogNightView: View {
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Name the night (optional)")
-                    AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. Tacos and a long walk",
+                    AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
                                  text: $flow.title, wraps: true)
                 }
 
@@ -216,7 +216,8 @@ struct LogNightView: View {
             }
             .padding(.bottom, Theme.spaceLG)
         } actions: {
-            PrimaryButton(title: "Rank this night →", disabled: !ready) {
+            // A non-breaking space, so at XL the arrow never wraps onto a line of its own.
+            PrimaryButton(title: "Rank this night\u{00A0}→", disabled: !ready) {
                 // A night name is one line: no newline is ever saved (see `singleLineText`).
                 flow.title = singleLineText(flow.title)
                 if flow.title.isEmpty {

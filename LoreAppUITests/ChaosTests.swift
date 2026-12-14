@@ -276,10 +276,15 @@ final class ChaosTests: SimTestCase {
     /// else swipe the sheet down.
     private func goBack() {
         let back = app.navigationBars.buttons.element(boundBy: 0)
-        if back.exists && back.isHittable && !avoid.contains(back.label) {
-            back.tap()
-            log("\(step): back (\(back.label))")
-            return
+        if back.exists && back.isHittable {
+            // Read before tapping: the tap can close the sheet the bar belongs to.
+            let label = back.label
+            if !avoid.contains(label) {
+                back.tap()
+                lastAction = "back (\(label))"
+                log("\(step): back (\(label))")
+                return
+            }
         }
         for label in ["Close", "Cancel", "Done", "Back", "Skip", "Not now", "Keep editing"] {
             let b = button(label)

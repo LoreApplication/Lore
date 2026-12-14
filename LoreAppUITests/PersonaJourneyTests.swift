@@ -77,13 +77,14 @@ extension SimTestCase {
     func flip(_ toggle: XCUIElement) {
         reveal(toggle)
         let before = toggle.value as? String
+        let name = toggle.label
         let inner = toggle.switches.firstMatch
         if inner.exists && inner.isHittable {
             inner.tap()
         } else {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         }
-        log("flip \(toggle.label) from \(before ?? "?")")
+        log("flip \(name) from \(before ?? "?")")
         let deadline = Date().addingTimeInterval(10)
         while (toggle.value as? String) == before && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
     }

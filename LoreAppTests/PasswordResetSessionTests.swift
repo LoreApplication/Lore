@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// A password-reset link opened while signed in. Cancel, or a link that doesn't work, must
@@ -224,11 +225,35 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertNotNil(message)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(auth.isLoggedIn)
-        assertThisPhonesAccountDataCleared()
+        // The password change worked and the link was for this same account, so its half-logged
+        // night stays for the next sign-in. Everything else of the account is still cleared.
+        XCTAssertTrue(RankedCopies.all.isEmpty)
+        XCTAssertNil(LocationManager.shared.pendingVisit)
+        XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"))
+        XCTAssertEqual(LogDraftStore.shared.savedDraft()?.title, "Signed-in account's half-logged night")
         XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
         await waitUntil { !self.requests("/rest/v1/device_tokens").isEmpty }
         XCTAssertEqual(requests("/rest/v1/device_tokens").map(\.auth), ["Bearer old-access"],
                        "This phone's push token is removed for the account that was signed in.")
+    }
+
+    /// Regression: a failed username lookup after a same-account password change used to wipe the
+    /// half-logged night. The kept draft is stored with its account id, so a different account
+    /// signing in on this phone does not get it back.
+    func testKeptDraftOnlyReopensForItsOwnAccount() async {
+        stubReset(resetUser: uid, usersStatus: 500)
+        let auth = AuthModel()
+        seedThisPhonesAccountData()
+        await auth.handlePasswordResetLink(link)
+
+        _ = await auth.setNewPassword("new-password")
+
+        XCTAssertTrue(LogDraftStore.shared.hasDraft)
+        guard let draft = LogDraftStore.shared.savedDraft() else { return XCTFail("the draft was wiped") }
+        XCTAssertEqual(draft.ownerId, uid)
+        XCTAssertTrue(LogDraftRules.canRestore(draft, ownerId: uid))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: resetUid))
+        XCTAssertFalse(LogDraftRules.canRestore(draft, ownerId: nil))
     }
 
     /// BB-11: signed in as one account, a reset link for another account and a new password

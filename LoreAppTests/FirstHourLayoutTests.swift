@@ -47,6 +47,36 @@ final class FirstHourLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(xl.width, 358)
     }
 
+    /// Regression: the recap cut "Smalls Jazz Club" to "Smalls Jazz Cl…" at the normal text size.
+    /// A name that doesn't fit on the line with the rest now takes the room it needs.
+    func testOpenedNightStopShowsTheWholeName() {
+        func height(_ name: String) -> CGFloat {
+            let venue = Venue(id: "s", name: name, category: .activity, eveningId: "n", bucket: .loved,
+                              subtype: "Music venue", area: "New York, NY", timeMinutes: 21 * 60)
+            let row = RecapStopRow(venue: venue, isFirst: true, isLast: true, highlight: false)
+                .fixedSize(horizontal: false, vertical: true)
+            return XLLayoutProbe.fittingSize(row, width: 357, size: .large).height
+        }
+        let short = height("Dante"), moved = height("Smalls Jazz Club")
+        XCTAssertGreaterThan(moved, short + 10, "the kind of place moves under the name")
+        XCTAssertGreaterThan(height("The Metropolitan Museum of Art Roof Garden Bar"), moved + 15,
+                             "a name longer than the card wraps")
+    }
+
+    /// Regression: the log form's stop card broke "Stayed in" mid-word ("Staye / d in") at the
+    /// largest text, because the star and the X shared its line.
+    func testStayedInStaysOnOneLineAtLargeText() {
+        let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            func height(_ name: String) -> CGFloat {
+                var stop = StopDraft.stayedIn()
+                stop.name = name
+                return XLLayoutProbe.fittingSize(TimelineSection(stops: .constant([stop])), width: width, size: size).height
+            }
+            XCTAssertEqual(height(StopDraft.stayedInName), height("A"), accuracy: 0.5, "\(size)")
+        }
+    }
+
     /// Regression: Profile's category names broke in the middle of a word at large text.
     func testCategoryNamesStayOnOneLine() {
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3] {

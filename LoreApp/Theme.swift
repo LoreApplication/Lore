@@ -2,19 +2,22 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-/// Warm paper and ink, one rose accent, three score colors.
-/// Light and dark each resolve at render time.
+/// A white page with light grey cards (light) or warm dark paper (dark), warm ink, one rose
+/// accent, three score colors. Light and dark each resolve at render time.
+/// `LightModePaletteTests` pins the light page, card and hairline values and checks contrast.
 enum Theme {
-    // Page ground and the cards that sit on it.
-    static let background = adaptive(0xF3EEE6, 0x12100E)
-    static let surface = adaptive(0xFBF8F4, 0x1C1916)
+    // Page ground and the cards that sit on it. Light is a white page with Apple-style light
+    // grey cards (was cream F3EEE6 / FBF8F4); dark is unchanged.
+    static let background = adaptive(0xFFFFFF, 0x12100E)
+    static let surface = adaptive(0xF5F5F7, 0x1C1916)
 
     // Type.
     static let text = adaptive(0x1A1614, 0xF3EEE6)
     static let textSecondary = adaptive(0x6F675F, 0xA69C92)
 
-    // Hairlines.
-    static let border = adaptive(0xE3DBD1, 0x322C28)
+    // Hairlines. Light is a neutral grey (was beige E3DBD1, tuned to the cream page) at about
+    // the same strength: 1.26:1 on `surface`, 1.37:1 on `background`.
+    static let border = adaptive(0xDCDCE0, 0x322C28)
     /// Text-field outline. Darker than `border` so a field's edge passes 3:1 (WCAG 1.4.11)
     /// against both `surface` and `background`.
     static let fieldBorder = adaptive(0x8F8882, 0x6A645F)
@@ -22,13 +25,16 @@ enum Theme {
     // The add button, links, and other actions. One hue.
     // Assets.xcassets/AccentColor holds the same two values: it is the app's default tint, so
     // system controls (bordered buttons, menu pickers) that no `.tint` reaches aren't iOS blue.
+    // Light is 5.2:1 on `background` and 4.8:1 on `surface`.
     static let accent = adaptive(0xC23B56, 0xF2A8B4)
-    static let onAccent = adaptive(0xFFF8F6, 0x1A1614)
-    // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
+    // Light is plain white to match the white page (was warm FFF8F6): 5.2:1 on `accent`.
+    static let onAccent = adaptive(0xFFFFFF, 0x1A1614)
+    // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text): 4.59:1.
     static let accentWash = adaptive(0xFBEEF1, 0x3C242A)
 
-    // Destructive text (the Discard button). The light value is 5.7:1 on `background` (iOS's
-    // systemRed was 3.1:1 there); the dark value is 6.8:1 on dark `background`.
+    // Destructive text (the Discard button). The light value is 6.5:1 on `background` and
+    // 6.0:1 on `surface` (iOS's systemRed is under 4.5:1); the dark value is 6.8:1 on dark
+    // `background`.
     static let destructive = adaptive(0xB3261E, 0xFF6B61)
 
     // Loved / Fine / Meh. Not used for buttons or links.

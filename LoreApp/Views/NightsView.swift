@@ -30,6 +30,8 @@ struct NightsView: View {
     @State private var order: ProfileNightsOrder = .best
     /// The week closed this session, so the card hides without waiting on UserDefaults.
     @State private var closedWeek: String? = nil
+    /// Which of your nights are private: "Try this night" shows only on public ones.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
 
     /// Every ranked night, best first (the #1 included).
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
@@ -111,8 +113,13 @@ struct NightsView: View {
         .padding(.horizontal, simple ? Theme.pageEdge : Theme.spaceLG)
         .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
         .task(id: serverNightIds) {
-            guard !serverNightIds.isEmpty else { return }
+            // The simplified list shows no tags (Profile loads them for Your people).
+            guard !serverNightIds.isEmpty, !simple else { return }
             tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+        }
+        .task(id: serverNightIds) {
+            guard simple, !serverNightIds.isEmpty else { return }
+            await ownVisibility.load(serverNightIds)
         }
         .overlay {
             if preparingShare {
@@ -179,10 +186,20 @@ struct NightsView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the night's recap")
                     .contextMenu {
+                        if let route = tryRouteIfOffered(ev) {
+                            Button { TryThisNightSharer.present(route) } label: {
+                                Label(TryThisNight.title, systemImage: "paperplane")
+                            }
+                        }
                         Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                         Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
                         if model.rerankEnabled {
                             Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
+                        }
+                    }
+                    .accessibilityActions {
+                        if let route = tryRouteIfOffered(ev) {
+                            Button(TryThisNight.title) { TryThisNightSharer.present(route) }
                         }
                     }
                     .accessibilityAction(named: "Share") { prepareShare(ev) }
@@ -191,6 +208,14 @@ struct NightsView: View {
                 StopPhotoRetryBanner(nightId: ev.id)
             }
         }
+    }
+
+    /// "Try this night" on a night of yours: only a saved, public night with stops.
+    private func tryRouteIfOffered(_ ev: Evening) -> TryThisNightRoute? {
+        guard let route = tryRoute(evening: ev, db: model.db),
+              TryThisNight.isOffered(isServerNight: true, stopCount: route.stops.count, isOwnNight: true,
+                                     ownNightIsPrivate: ownVisibility.isPrivate(ev.id)) else { return nil }
+        return route
     }
 
     private func prepareShare(_ ev: Evening) {
@@ -264,7 +289,7 @@ struct NightCard: View {
     var body: some View {
         let stops = ev.stopIds.compactMap { sid in db.items[sid].map { venue in (id: sid, venue: venue) } }
         NightCardLayout(
-            rank: rank, title: ev.title, person: ev.person, dateLabel: formatDateLabel(ev.date),
+            rank: rank, title: ev.title, person: ev.person, dateLabel: formatNightDate(ev.date),
             tagged: tagged,
             start: stops.first?.venue.timeMinutes,
             stops: stops.map { RouteStop(name: keepingNumbersWithLabels($0.venue.name),
@@ -369,14 +394,21 @@ struct NightCardLayout<Footer: View>: View {
                 .font(Theme.title)
                 .foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            (withLine(person) == nil
-                ? Text(dateLabel).foregroundColor(Theme.textSecondary)
-                : Text("with ").foregroundColor(Theme.textSecondary) +
-                  Text(person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                  Text(" · \(dateLabel)").foregroundColor(Theme.textSecondary))
-                .font(Theme.caption)
-                .fixedSize(horizontal: false, vertical: true)
+            dateLine
         }
+    }
+
+    /// "with Sam · Dec 5". The date moves to its own line, without the dot, when both don't fit.
+    private var dateLine: some View {
+        let with = withLine(person)
+        var segments = [Text(dateLabel).foregroundColor(Theme.textSecondary)]
+        if with != nil {
+            segments.insert(Text("with ").foregroundColor(Theme.textSecondary) +
+                            Text(person).foregroundColor(Theme.accent).fontWeight(.semibold), at: 0)
+        }
+        return ChoiceCardView.MetaLine(segments: segments,
+                                       spokenLabel: [with, dateLabel].compactMap { $0 }.joined(separator: ", "))
+            .font(Theme.caption)
     }
 
     /// Tagged friends and the route.
@@ -389,6 +421,15 @@ struct NightCardLayout<Footer: View>: View {
                 RouteLine(start: start, stops: stops).padding(.top, 6)
             }
         }
+    }
+}
+
+/// The share or edit icon on a night card. Its circle has a fixed size (30pt), so the icon stops
+/// growing with the text before it spills out (see `StepHeaderIcon`).
+struct NightCardIcon: View {
+    let systemName: String
+    var body: some View {
+        StepHeaderIcon(systemName: systemName).font(Theme.caption).fontWeight(.semibold)
     }
 }
 
@@ -414,7 +455,7 @@ struct NightRankColumn: View {
     /// Rose for every trophy. It was accent, secondary ink, then `border` for third place,
     /// which is a hairline color (about 1.3:1 on a card) and left the #3 trophy nearly
     /// invisible. The three were a fade, not gold, silver and bronze, so they now match the
-    /// #1 trophy (4.9:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
+    /// #1 trophy (4.8:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
     /// the order of the list says which.
     static func trophyColor(rank: Int) -> Color? {
         (1...3).contains(rank) ? Theme.accent : nil

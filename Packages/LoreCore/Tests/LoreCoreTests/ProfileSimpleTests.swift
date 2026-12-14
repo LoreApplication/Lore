@@ -160,4 +160,40 @@ final class ProfileSimpleTests: XCTestCase {
         XCTAssertEqual(feedCardMenuItems(canModerate: true), [.share, .report, .block])
         XCTAssertEqual(feedCardMenuItems(canModerate: false), [.share])
     }
+
+    func testTryThisNightComesFirstInTheMenu() {
+        XCTAssertEqual(feedCardMenuItems(canModerate: true, canTry: true), [.tryThisNight, .share, .report, .block])
+        XCTAssertEqual(feedCardMenuItems(canModerate: false, canTry: true), [.tryThisNight, .share])
+        // Want to try is in no menu.
+        XCTAssertFalse(FeedCardMenuItem.allCases.map(\.rawValue).contains { $0.lowercased().contains("want") })
+    }
+
+    // MARK: Hidden from your people (Settings)
+
+    func testHiddenStoreKeepsNamesAndTellsProfile() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "ProfileSimpleTests.\(UUID().uuidString)"))
+        let store = HiddenPeopleStore(defaults: defaults, userId: "me")
+        let changed = expectation(forNotification: HiddenPeopleStore.didChange, object: nil)
+        changed.expectedFulfillmentCount = 2
+        store.hide("u:U-SAM", name: "Sam")
+        XCTAssertEqual(store.names(), ["u:u-sam": "Sam"])
+        store.unhide("u:u-sam")
+        XCTAssertEqual(store.names(), [:])
+        XCTAssertEqual(store.hidden(), [])
+        wait(for: [changed], timeout: 1)
+    }
+
+    func testHiddenRowsNameEveryoneAtoZ() {
+        let nights = [PeopleNight(nightId: "a", date: "2026-12-06", tagged: [sam], withText: "Theo"),
+                      PeopleNight(nightId: "b", date: "2026-12-01", tagged: [sam], withText: "")]
+        let everyone = profilePeople(nights)
+        let rows = hiddenPeopleRows(hidden: ["u:u-sam", "n:theo", "n:kemi ade", "u:gone", "u:kept"],
+                                    everyone: everyone, keptNames: ["u:kept": "Priya"])
+        XCTAssertEqual(rows.map(\.name), ["Kemi Ade", "Priya", "Sam", "Someone", "Theo"])
+        XCTAssertEqual(rows.first { $0.id == "u:u-sam" }?.detail, "2 nights")
+        XCTAssertEqual(rows.first { $0.id == "n:theo" }?.detail, "1 night")
+        XCTAssertNil(rows.first { $0.id == "u:kept" }?.detail)
+        XCTAssertEqual(rows.first { $0.id == "n:theo" }?.initial, "T")
+        XCTAssertTrue(hiddenPeopleRows(hidden: [], everyone: everyone).isEmpty)
+    }
 }

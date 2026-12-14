@@ -20,6 +20,7 @@ struct ScorePill: View {
     var small: Bool = false
     /// When true the number is replaced by the band label (Loved it / It was fine / Not great).
     var hidden: Bool = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         pill.accessibilityLabel(accessibilityText)
     }
@@ -49,12 +50,37 @@ struct ScorePill: View {
             Text(Self.text(score: score, band: band, hidden: false))
                 .font(Theme.score)
                 .foregroundColor(band.color)
+                // At accessibility sizes the number is wider than the minimum, so it needs its own
+                // room at the sides.
+                .padding(.horizontal, typeSize.isAccessibilitySize ? Theme.spaceSM : 0)
                 .frame(minWidth: small ? 40 : 50)
                 .padding(.vertical, small ? 3 : 6)
                 .background(band.color.opacity(0.08))
                 .cornerRadius(Theme.radiusMD)
         }
     }
+}
+
+/// The round background behind a small icon button on a card. It grows at accessibility text
+/// sizes, so the circle never cuts the icon off.
+private struct RoundGlyph: ViewModifier {
+    let filled: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var side: CGFloat {
+        guard filled, typeSize.isAccessibilitySize else { return 30 }
+        return typeSize >= .accessibility4 ? 66 : 56
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: side, height: side)
+            .background(filled ? Theme.background : Color.clear, in: Circle())
+    }
+}
+
+extension View {
+    func roundGlyph(filled: Bool = true) -> some View { modifier(RoundGlyph(filled: filled)) }
 }
 
 /// What a `ScorePill` is given, worked out apart from the view so tests can read it.

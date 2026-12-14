@@ -510,54 +510,39 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 9) {
-                // The avatar and the byline open the author's profile.
-                ProfileLink(ref: authorRef) {
-                    AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    ProfileLink(ref: authorRef) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            FeedByline(who: post.who, person: post.person)
-                                .multilineTextAlignment(.leading)
-                            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
+            // At accessibility text sizes the buttons and the score get their own rows, so the
+            // name, date and title keep the card's width.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(alignment: .top, spacing: 9) {
+                        avatar
+                        whoAndDate
                     }
-                    if !post.tagged.isEmpty {
-                        FeedTaggedRow(friends: post.tagged)
-                            .foregroundColor(Theme.textSecondary)
-                            .padding(.top, 3)
-                    }
+                    HStack(spacing: 9) { buttons }
                 }
-                Spacer()
-                SaveToListButton(draft: .night(post), title: "Save")
-                Button(action: { showShareCard = true }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.background)
-                        .clipShape(Circle())
+                .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    postTitle
+                    pill
                 }
-                .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights.
-                if let nightId = post.nightId, let ownerId = post.ownerId {
-                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+            } else {
+                HStack(alignment: .top, spacing: 9) {
+                    avatar
+                    whoAndDate
+                    Spacer()
+                    buttons
                 }
-            }
-            .padding(.bottom, 10)
-
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-                Text(post.title)
-                    .font(Theme.title)
-                    .foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
+                .padding(.bottom, 10)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    postTitle
+                    Spacer(minLength: 8)
+                    pill
+                }
             }
 
             HStack(spacing: 5) {
@@ -613,6 +598,58 @@ struct FeedPostCard: View {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
         }
+    }
+
+    /// The avatar and the byline open the author's profile.
+    private var avatar: some View {
+        ProfileLink(ref: authorRef) {
+            AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
+        }
+    }
+
+    private var whoAndDate: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ProfileLink(ref: authorRef) {
+                VStack(alignment: .leading, spacing: 1) {
+                    FeedByline(who: post.who, person: post.person)
+                        .multilineTextAlignment(.leading)
+                    Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            if !post.tagged.isEmpty {
+                FeedTaggedRow(friends: post.tagged)
+                    .foregroundColor(Theme.textSecondary)
+                    .padding(.top, 3)
+            }
+        }
+    }
+
+    /// Save, share, and report or block.
+    @ViewBuilder private var buttons: some View {
+        SaveToListButton(draft: .night(post), title: "Save")
+        Button(action: { showShareCard = true }) {
+            Image(systemName: "square.and.arrow.up")
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.textSecondary)
+                .roundGlyph()
+        }
+        .accessibilityLabel("Share night")
+        // Report or block. Shows nothing on your own nights.
+        if let nightId = post.nightId, let ownerId = post.ownerId {
+            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+        }
+    }
+
+    private var postTitle: some View {
+        Text(post.title)
+            .font(Theme.title)
+            .foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var pill: some View {
+        ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
     }
 
     /// The night's id when the signed-in user is tagged on someone else's real night.

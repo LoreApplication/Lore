@@ -66,10 +66,8 @@ struct ModerationMenu: View {
         Image(systemName: "ellipsis")
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
-            .frame(width: 30, height: 30)
-            .background(circled ? Theme.background : Color.clear)
-            .clipShape(Circle())
-            .frame(width: 34, height: 34)
+            .roundGlyph(filled: circled)
+            .frame(minWidth: 34, minHeight: 34)
             .contentShape(Rectangle())
     }
 

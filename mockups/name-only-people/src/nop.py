@@ -154,22 +154,23 @@ def add_small(name):
 # ------------------------------------------------------------------ final frames (round 3)
 
 def s1_search(theme):
-    """Typing "Theo": your contacts, then your own Theo from past nights, then the small last row."""
+    """Typing "Theo": your contacts, then your own Theo from past nights. He's reused, so there's
+    no "just a name" row: one Theo per name in your nights."""
     inner = (field("Theo")
              + '<div class="gt">Your contacts</div><div class="gn">Not on Lore yet? They get the night when they join.</div>'
              + row("Theo Lam", "(555) 201-0144", "name")
              + '<div class="gt">From your nights</div>'
-             + row("Theo", "On 3 of your nights", "name")
-             + add_small("Theo"))
+             + row("Theo", "On 3 of your nights", "name"))
     return page(theme, who(inner))
 
 
 def s2_reuse(theme):
-    """No contact, no account: your one Theo comes first, and "just a name" is the last, smaller row."""
-    inner = (field("theo")
-             + '<div class="gt">From your nights</div>'
-             + row("Theo", "On 3 of your nights", "name")
-             + add_small("theo").replace("“theo”", "“Theo”"))
+    """The first time: no Theo on your nights yet. The card comes first; "just a name" is the
+    last, smaller row."""
+    inner = (field("Theo")
+             + '<div class="gt">Your contacts</div><div class="gn">Not on Lore yet? They get the night when they join.</div>'
+             + row("Theo Lam", "(555) 201-0144", "name")
+             + add_small("Theo"))
     return page(theme, who(inner))
 
 
@@ -279,7 +280,7 @@ def r2_link(theme):
 
 
 FRAMES = {
-    "s1-search-theo": s1_search, "s2-search-reuse": s2_reuse, "s3-link-offer": s3_link, "s4-linked": s4_linked,
+    "s1-search-theo": s1_search, "s2-search-first-time": s2_reuse, "s3-link-offer": s3_link, "s4-linked": s4_linked,
     "s5-send-ask": s5_send, "s6-ask-share": s6_ask, "s7-joined-confirm": s7_joined,
     "r1-search": r1_search, "r1-link": r1_link, "r1-joined": r1_joined, "r2-search": r2_search, "r2-link": r2_link,
 }

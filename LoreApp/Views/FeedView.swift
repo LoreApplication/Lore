@@ -454,7 +454,8 @@ struct FeedView: View {
             repeat {
                 let page = try await EngagementFeedLoader.page(
                     source: feedSource, offset: nextOffset, followedIds: followedIds, service: engagement,
-                    newest: { try await SupabaseAPI.shared.fetchFeed(followedIds: $0, offset: $1) })
+                    newest: { try await SupabaseAPI.shared.fetchFeed(followedIds: $0, offset: $1) },
+                    previousAuthors: posts.suffix(feedSpreadMaxRun).map { $0.ownerId ?? "" })
                 guard gen == generation, !Task.isCancelled else { return }
                 var seen = Set(posts.map { $0.id })
                 let fresh = page.nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
@@ -512,8 +513,7 @@ extension FeedView {
         if !FeatureFlags.current.hintCards && !FeatureFlags.current.wereYouOut {
             EmptyView()
         } else if let info = wereYouOut {
-            WereYouOutCard(friendCount: info.friendCount,
-                           onOut: { answerWereYouOut(.out) },
+            WereYouOutCard(onOut: { answerWereYouOut(.out) },
                            onStayedIn: { answerWereYouOut(.stayedIn) },
                            onNotThisTime: { answerWereYouOut(.notThisTime) })
                 .transition(.opacity)

@@ -6,38 +6,67 @@ import Foundation
 
 // MARK: - Relevance feed
 
-/// At most this many nights by one person in the feed's top `feedSpreadWindow` (ALGORITHMS.md §1,
-/// "Diversity").
-public let feedSpreadMaxPerAuthor = 2
-/// The top of the feed the per-author spread applies to.
-public let feedSpreadWindow = 10
+/// Never more than this many nights in a row by the same person (Ben's pick, Dec 13: "never more
+/// than 2 in a row", over "at most 2 in the top 10"). The server's `ranked_feed` applies the same
+/// rule (`lore_private.feed_author_spread`, `algo_params.feed_max_run`).
+public let feedSpreadMaxRun = 2
 
-/// The order to show a page of ranked nights in, as indices into `authors` (one author id per
-/// night, in the server's order), or nil when the server already kept to the spread and nothing
-/// moves. Only the first `window` places are checked: a night that would be a third (or later) by
-/// the same person there moves to just after the window, and everything else keeps its order. A
-/// page with nothing to move comes back nil, so a server that spreads is never re-sorted.
-public func feedAuthorSpread(_ authors: [String], maxPerAuthor: Int = feedSpreadMaxPerAuthor,
-                             window: Int = feedSpreadWindow) -> [Int]? {
-    guard maxPerAuthor > 0, window > 0 else { return nil }
-    var kept: [Int] = []
-    var moved: [Int] = []
-    var counts: [String: Int] = [:]
-    for (i, author) in authors.enumerated() {
-        // Once the window is full, the rest keep their order after it.
-        if kept.count >= window { kept.append(i); continue }
-        let key = author.lowercased()
-        if counts[key, default: 0] >= maxPerAuthor {
-            moved.append(i)
-        } else {
-            counts[key, default: 0] += 1
-            kept.append(i)
+/// The order to show a page of nights in, as indices into `authors` (one author id per night, in
+/// the order the server sent them), or nil when nothing moves. The page is walked in order; a
+/// night that would make more than `maxRun` in a row by one person waits, and the next night by
+/// someone else goes first. Everything else keeps its order and nothing is dropped. Only when no
+/// one else is left on the page does a longer run stay. `previous` is the authors of the nights
+/// already on screen above this page (oldest first), so a run that started on the last page counts
+/// too. A page the server already spread comes back nil, so it's never re-sorted. Author ids are
+/// compared case-insensitively.
+public func feedAuthorSpread(_ authors: [String], maxRun: Int = feedSpreadMaxRun,
+                             after previous: [String] = []) -> [Int]? {
+    guard maxRun > 0, !authors.isEmpty else { return nil }
+    let keys = authors.map { $0.lowercased() }
+    // The run the page starts in: the last author on screen and how many in a row they have.
+    var runBy: String? = previous.last?.lowercased()
+    var runLength = 0
+    if let last = runBy {
+        for author in previous.reversed() {
+            guard author.lowercased() == last else { break }
+            runLength += 1
         }
     }
-    guard !moved.isEmpty else { return nil }
-    let head = Array(kept.prefix(window))
-    let tail = Array(kept.dropFirst(window))
-    return head + moved + tail
+    var used = [Bool](repeating: false, count: keys.count)
+    var order: [Int] = []
+    order.reserveCapacity(keys.count)
+    var first = 0
+    for _ in keys.indices {
+        while used[first] { first += 1 }
+        var pick = first
+        if runLength >= maxRun, keys[pick] == runBy {
+            var i = pick + 1
+            while i < keys.count, used[i] || keys[i] == runBy { i += 1 }
+            if i < keys.count { pick = i }
+        }
+        used[pick] = true
+        order.append(pick)
+        if keys[pick] == runBy {
+            runLength += 1
+        } else {
+            runBy = keys[pick]
+            runLength = 1
+        }
+    }
+    return order == Array(keys.indices) ? nil : order
+}
+
+/// The longest run of nights in a row by one person (case-insensitive). 0 for an empty feed.
+public func feedLongestAuthorRun(_ authors: [String]) -> Int {
+    var longest = 0
+    var current = 0
+    var last: String?
+    for author in authors.map({ $0.lowercased() }) {
+        current = author == last ? current + 1 : 1
+        last = author
+        longest = max(longest, current)
+    }
+    return longest
 }
 
 // MARK: - Hint cards
@@ -195,14 +224,10 @@ public struct HintDismissals: Equatable, Sendable {
 
 // MARK: - Copy
 
-/// "A friend" for one, "A few friends" for more. Never a name, never an exact count.
-public func friendsWentOutLead(friendCount: Int) -> String {
-    friendCount == 1 ? "A friend" : "A few friends"
-}
-
-/// The friends-went-out hint card's line.
+/// The friends'-nights hint card's line. Warm and about their stories: never "went out" next to
+/// a question about you, never a name, never a count (docs/emotion-guardrails.md, Feed).
 public func friendsOutHintTitle(friendCount: Int) -> String {
-    friendCount == 1 ? "A friend went out last night" : "A few friends went out last night 👀"
+    friendCount == 1 ? "A fresh story from last night" : "Fresh stories from last night"
 }
 
 /// Under it: what a tap does.
@@ -210,11 +235,9 @@ public func friendsOutHintSubtitle(friendCount: Int) -> String {
     friendCount == 1 ? "Tap to see their night" : "Tap to see their nights"
 }
 
-/// "Were you out?" card: the headline, then the question.
-public func wereYouOutTitle(friendCount: Int) -> String {
-    "\(friendsWentOutLead(friendCount: friendCount)) went out last night."
-}
-public let wereYouOutQuestion = "Were you out?"
+/// "Were you out?" card: the question, then a warm line. About you only: no friends, no count.
+public let wereYouOutTitle = "Were you out last night?"
+public let wereYouOutLine = "Every kind of night counts."
 
 /// "Saturday morning" over the card: today's weekday and part of the day.
 public func promptDayLabel(now: Date, calendar: Calendar) -> String {
@@ -398,15 +421,10 @@ public struct StayedInConfirmation: Equatable, Sendable {
     public let detail: String?
 }
 
-/// "Recharged. Your streak's safe ✨" only when there is a streak to keep (ALGORITHMS.md §4);
-/// otherwise "Recharged. Nights in count too."
-public func stayedInConfirmation(streak: Int) -> StayedInConfirmation {
-    guard streak > 0 else {
-        return StayedInConfirmation(title: "Recharged.", subtitle: "Nights in count too.", detail: nil)
-    }
-    let weeks = streak == 1 ? "1-week" : "\(streak)-week"
-    return StayedInConfirmation(title: "Recharged.", subtitle: "Your streak's safe ✨",
-                                detail: "A night in keeps this week going. Still a \(weeks) streak.")
+/// "Recharged. Nights in count too." No streak here: it shows only on the reveal, and a night in
+/// is never framed as saving one (docs/emotion-guardrails.md, Streak).
+public func stayedInConfirmation() -> StayedInConfirmation {
+    StayedInConfirmation(title: "Recharged.", subtitle: "Nights in count too.", detail: nil)
 }
 
 /// "Only you can see this."
@@ -556,4 +574,184 @@ public struct FeatureFlags: Equatable, Sendable {
                                              anonymousTrends: false)
     /// Every addition on (DEBUG screenshots).
     public static let allOn = FeatureFlags(hintCards: true, wereYouOut: true, stayedIn: true, anonymousTrends: true)
+}
+
+// MARK: - Engagement core (#201, main): models and helpers for its RPCs
+
+// Models and pure helpers for the engagement core RPCs: the relevance-ranked feed,
+// suggested follows and "Who was there?" suggestions
+// (supabase/migrations/20261212200000_engagement_core.sql). The server applies every
+// privacy rule; these types only read what it sends.
+
+// MARK: - Suggested follows (`suggested_follows`)
+
+/// One `suggested_follows(p_limit)` row. Tier 1 out together / tagged you, 2 out with your
+/// friends, 3 mutual friends, 4 contacts (merged on the phone, see `mergingContactMatches`).
+public struct SuggestedFollow: Decodable, Equatable, Identifiable {
+    public let userId: String
+    public let username: String
+    public let displayName: String?
+    public let avatarUrl: String?
+    public let tier: Int
+    public let reason: String
+    public let mutualCount: Int
+    public let score: Double
+
+    public var id: String { userId }
+
+    public init(userId: String, username: String, displayName: String? = nil, avatarUrl: String? = nil,
+                tier: Int, reason: String, mutualCount: Int = 0, score: Double = 0) {
+        self.userId = userId
+        self.username = username
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.tier = tier
+        self.reason = reason
+        self.mutualCount = mutualCount
+        self.score = score
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case username, tier, reason, score
+        case userId = "user_id"
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+        case mutualCount = "mutual_count"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        username = try c.decode(String.self, forKey: .username)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        tier = try c.decode(Int.self, forKey: .tier)
+        reason = try c.decode(String.self, forKey: .reason)
+        mutualCount = try c.decodeIfPresent(Int.self, forKey: .mutualCount) ?? 0
+        score = try c.decodeIfPresent(Double.self, forKey: .score) ?? 0
+    }
+}
+
+/// "1 mutual friend" / "14 mutual friends"; nil for 0.
+public func mutualFriendsText(_ count: Int) -> String? {
+    guard count >= 1 else { return nil }
+    return count == 1 ? "1 mutual friend" : "\(count) mutual friends"
+}
+
+/// A `match_contacts` hit to merge into suggested follows (tier 4). The server keeps no contact
+/// store, so contacts are merged on the phone.
+public struct ContactMatch: Equatable {
+    public let userId: String
+    public let username: String
+    public let displayName: String?
+    public let avatarUrl: String?
+    public let mutualCount: Int
+
+    public init(userId: String, username: String, displayName: String? = nil, avatarUrl: String? = nil,
+                mutualCount: Int = 0) {
+        self.userId = userId
+        self.username = username
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.mutualCount = mutualCount
+    }
+}
+
+/// Server suggestions with contact matches merged in (ALGORITHMS.md section 5):
+/// - a contact the server already suggests keeps its place and gets " · In your contacts";
+/// - other contacts go at the bottom as tier 4, ranked by mutual count (most first), reason
+///   "N mutual friends · In your contacts" or "In your contacts";
+/// - `excluding` (the user, people they follow or asked to follow, blocked accounts) and
+///   duplicates never appear.
+public func mergingContactMatches(_ suggestions: [SuggestedFollow], contacts: [ContactMatch],
+                                  excluding: Set<String> = [], limit: Int = 50) -> [SuggestedFollow] {
+    let skip = Set(excluding.map { $0.lowercased() })
+    let contactIds = Set(contacts.map { $0.userId.lowercased() })
+    var seen = Set<String>()
+    var out: [SuggestedFollow] = []
+    for s in suggestions {
+        let key = s.userId.lowercased()
+        guard !skip.contains(key), seen.insert(key).inserted else { continue }
+        guard contactIds.contains(key) else { out.append(s); continue }
+        out.append(SuggestedFollow(userId: s.userId, username: s.username, displayName: s.displayName,
+                                   avatarUrl: s.avatarUrl, tier: s.tier,
+                                   reason: s.reason + " · In your contacts",
+                                   mutualCount: s.mutualCount, score: s.score))
+    }
+    let extra = contacts
+        .filter { !skip.contains($0.userId.lowercased()) && !seen.contains($0.userId.lowercased()) }
+        .enumerated()
+        .sorted { a, b in
+            a.element.mutualCount != b.element.mutualCount ? a.element.mutualCount > b.element.mutualCount
+                                                           : a.offset < b.offset
+        }
+        .map { $0.element }
+    for c in extra {
+        guard seen.insert(c.userId.lowercased()).inserted else { continue }
+        let reason = mutualFriendsText(c.mutualCount).map { "\($0) · In your contacts" } ?? "In your contacts"
+        out.append(SuggestedFollow(userId: c.userId, username: c.username, displayName: c.displayName,
+                                   avatarUrl: c.avatarUrl, tier: 4, reason: reason,
+                                   mutualCount: c.mutualCount, score: Double(c.mutualCount)))
+    }
+    return Array(out.prefix(max(limit, 0)))
+}
+
+// MARK: - Who was there (`who_was_there_suggestions`)
+
+/// One `who_was_there_suggestions(p_with, p_limit)` row: "Out 6×", "with Sam" or "Mutual".
+public struct WhoWasThereSuggestion: Decodable, Equatable, Identifiable {
+    public let userId: String
+    public let username: String
+    public let displayName: String?
+    public let avatarUrl: String?
+    public let reason: String
+    public let score: Double
+
+    public var id: String { userId }
+
+    public init(userId: String, username: String, displayName: String? = nil, avatarUrl: String? = nil,
+                reason: String, score: Double = 0) {
+        self.userId = userId
+        self.username = username
+        self.displayName = displayName
+        self.avatarUrl = avatarUrl
+        self.reason = reason
+        self.score = score
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case username, reason, score
+        case userId = "user_id"
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        username = try c.decode(String.self, forKey: .username)
+        displayName = try c.decodeIfPresent(String.self, forKey: .displayName)
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl)
+        reason = try c.decode(String.self, forKey: .reason)
+        score = try c.decodeIfPresent(Double.self, forKey: .score) ?? 0
+    }
+}
+
+// MARK: - Ranked feed (`ranked_feed`)
+
+/// The ranking column of a `ranked_feed` row. The row's other columns are the app's feed night
+/// (SBNight), decoded separately from the same body.
+public struct RankedFeedScore: Decodable, Equatable {
+    public let id: String
+    public let feedScore: Double
+
+    public init(id: String, feedScore: Double) {
+        self.id = id
+        self.feedScore = feedScore
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case feedScore = "feed_score"
+    }
 }

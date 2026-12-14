@@ -744,9 +744,8 @@ struct RootView: View {
         }
         #endif
         // "I was out → Log it" and "Stayed in" (feed, add flow): the add flow dated to that night,
-        // and the Stayed-in sheet with your nights for the streak.
-        .engagementRoutes(showAddFlow: $showAddFlow, auth: auth,
-                          loggedNightDates: { model.db.evenings.values.map(\.date) })
+        // and the Stayed-in sheet.
+        .engagementRoutes(showAddFlow: $showAddFlow, auth: auth)
         .fullScreenCover(isPresented: $showDebrief, onDismiss: {
             markMorningDebriefShown()
             scheduleAlwaysAsk()
@@ -1084,9 +1083,10 @@ struct HeaderView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("Lore")
-                .font(Theme.display)
-                .foregroundColor(Theme.text)
+            // The app icon's wordmark. The padding gives it about the line height the "Lore"
+            // title had, so the header keeps its height.
+            LoreWordmark(isHeader: true)
+                .padding(.vertical, 7)
             Text(subtitle)
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)

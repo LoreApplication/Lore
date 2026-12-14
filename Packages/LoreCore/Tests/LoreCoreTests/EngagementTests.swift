@@ -5,20 +5,55 @@ import XCTest
 /// prompt a day, and suggestion merging.
 final class EngagementTests: XCTestCase {
 
-    // MARK: Per-author spread
+    // MARK: Per-author spread (never more than 2 in a row, Ben's pick Dec 13)
 
-    func testSpreadLeavesAPageTheServerAlreadySpreadAlone() {
+    func testSpreadLeavesAPageWithNoLongRunsAlone() {
         XCTAssertNil(feedAuthorSpread(["a", "b", "a", "c", "b", "d"]))
+        XCTAssertNil(feedAuthorSpread(["a", "a", "b", "b", "a", "a"]))
         XCTAssertNil(feedAuthorSpread([]))
     }
 
-    func testThirdNightByOneAuthorInTheTopTenMovesJustAfterIt() {
-        // a a a b c d e f g h i j: the third "a" moves to just after the top 10.
-        let authors = ["a", "a", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
+    func testThirdInARowWaitsUntilJustAfterSomeoneElse() {
+        // a a a b c: the third "a" waits for one night by someone else.
+        let authors = ["a", "a", "a", "b", "c"]
         let order = feedAuthorSpread(authors)
-        XCTAssertEqual(order, [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 2, 11])
-        let top10 = order!.prefix(10).map { authors[$0] }
-        XCTAssertEqual(top10.filter { $0 == "a" }.count, 2)
+        XCTAssertEqual(order, [0, 1, 3, 2, 4])
+        XCTAssertEqual(order.map { $0.map { authors[$0] } }, ["a", "a", "b", "a", "c"])
+    }
+
+    func testThreeInARowAnywhereOnThePageIsBrokenUp() {
+        // Not just the top 10: a run of 3 at places 11-13 moves too.
+        let authors = ["b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "a", "a", "a", "z"]
+        let order = feedAuthorSpread(authors)!
+        let shown = order.map { authors[$0] }
+        XCTAssertEqual(Array(shown.suffix(4)), ["a", "a", "z", "a"])
+        XCTAssertEqual(feedLongestAuthorRun(shown), 2)
+    }
+
+    func testALongRunIsWovenThroughEveryoneElse() {
+        // Same as the server's pgTAP case: a a a a b c -> a a b a a c.
+        let authors = ["a", "a", "a", "a", "b", "c"]
+        XCTAssertEqual(feedAuthorSpread(authors), [0, 1, 4, 2, 3, 5])
+        // Six by one person and two by others: a a b a a c a a.
+        let many = ["a", "a", "a", "a", "a", "a", "b", "c"]
+        let shown = feedAuthorSpread(many)!.map { many[$0] }
+        XCTAssertEqual(shown, ["a", "a", "b", "a", "a", "c", "a", "a"])
+        XCTAssertEqual(feedLongestAuthorRun(shown), 2)
+    }
+
+    func testWithNoOneElseLeftTheRestStillShow() {
+        // Nothing is ever dropped: with only one person left, their nights stay in order.
+        XCTAssertNil(feedAuthorSpread(["a", "a", "a"]))
+        let order = feedAuthorSpread(["a", "a", "a", "b", "a", "a"])!
+        XCTAssertEqual(Set(order), Set(0..<6))
+        XCTAssertEqual(order, [0, 1, 3, 2, 4, 5])
+    }
+
+    func testARunFromThePageAboveCounts() {
+        // The feed already ends "a a": this page's first "a" waits for "b".
+        XCTAssertEqual(feedAuthorSpread(["a", "b", "c"], after: ["x", "a", "a"]), [1, 0, 2])
+        // One "a" above: two more are fine.
+        XCTAssertNil(feedAuthorSpread(["a", "b"], after: ["x", "a"]))
     }
 
     func testSpreadIsCaseInsensitiveAndKeepsEveryNight() {
@@ -26,6 +61,16 @@ final class EngagementTests: XCTestCase {
         let order = feedAuthorSpread(authors)!
         XCTAssertEqual(Set(order), Set(0..<5))
         XCTAssertEqual(order, [0, 1, 4, 2, 3])
+    }
+
+    func testMaxRunZeroTurnsTheSpreadOff() {
+        XCTAssertNil(feedAuthorSpread(["a", "a", "a", "b"], maxRun: 0))
+        XCTAssertEqual(feedSpreadMaxRun, 2)
+    }
+
+    func testLongestRun() {
+        XCTAssertEqual(feedLongestAuthorRun([]), 0)
+        XCTAssertEqual(feedLongestAuthorRun(["a", "B", "b", "b", "a"]), 3)
     }
 
     // MARK: Hint kinds
@@ -173,23 +218,30 @@ final class EngagementTests: XCTestCase {
 
     // MARK: Copy
 
-    func testWereYouOutWordingOneVersusMany() {
-        XCTAssertEqual(wereYouOutTitle(friendCount: 1), "A friend went out last night.")
-        XCTAssertEqual(wereYouOutTitle(friendCount: 2), "A few friends went out last night.")
-        XCTAssertEqual(wereYouOutTitle(friendCount: 9), "A few friends went out last night.")
-        XCTAssertEqual(wereYouOutQuestion, "Were you out?")
+    /// "Were you out?" is about you only: no friends and no count (docs/emotion-guardrails.md, Feed).
+    func testWereYouOutWording() {
+        XCTAssertEqual(wereYouOutTitle, "Were you out last night?")
+        XCTAssertEqual(wereYouOutLine, "Every kind of night counts.")
+        for text in [wereYouOutTitle, wereYouOutLine] {
+            XCTAssertFalse(text.lowercased().contains("friend"), text)
+        }
     }
 
+    /// Friends' nights are warm stories, not "they went out" (no 👀, no "went out").
     func testFriendsOutHintWording() {
-        XCTAssertEqual(friendsOutHintTitle(friendCount: 1), "A friend went out last night")
-        XCTAssertEqual(friendsOutHintTitle(friendCount: 3), "A few friends went out last night 👀")
+        XCTAssertEqual(friendsOutHintTitle(friendCount: 1), "A fresh story from last night")
+        XCTAssertEqual(friendsOutHintTitle(friendCount: 3), "Fresh stories from last night")
         XCTAssertEqual(friendsOutHintSubtitle(friendCount: 1), "Tap to see their night")
         XCTAssertEqual(friendsOutHintSubtitle(friendCount: 4), "Tap to see their nights")
+        for n in 1...12 {
+            XCTAssertFalse(friendsOutHintTitle(friendCount: n).contains("went out"))
+            XCTAssertFalse(friendsOutHintTitle(friendCount: n).contains("👀"))
+        }
     }
 
     func testNoCopyCarriesACount() {
         for n in 1...12 {
-            for text in [wereYouOutTitle(friendCount: n), friendsOutHintTitle(friendCount: n)] {
+            for text in [wereYouOutTitle, friendsOutHintTitle(friendCount: n)] {
                 XCTAssertNil(text.rangeOfCharacter(from: .decimalDigits), text)
             }
         }
@@ -306,14 +358,14 @@ final class EngagementTests: XCTestCase {
                        ["🎬 Movie/TV", "🍝 Cooked", "🥡 Takeout", "🎮 Games", "👯 Friends over", "😴 Early night"])
     }
 
-    func testConfirmationOnlySaysStreakSafeWithAStreak() {
-        let five = stayedInConfirmation(streak: 5)
-        XCTAssertEqual(five.title, "Recharged.")
-        XCTAssertEqual(five.subtitle, "Your streak's safe ✨")
-        XCTAssertEqual(five.detail, "A night in keeps this week going. Still a 5-week streak.")
-        let none = stayedInConfirmation(streak: 0)
-        XCTAssertEqual(none.subtitle, "Nights in count too.")
-        XCTAssertNil(none.detail)
+    /// No streak on the Stayed-in confirmation: it shows only on the reveal, and a night in is
+    /// never framed as saving one (docs/emotion-guardrails.md, Streak).
+    func testConfirmationHasNoStreak() {
+        let copy = stayedInConfirmation()
+        XCTAssertEqual(copy.title, "Recharged.")
+        XCTAssertEqual(copy.subtitle, "Nights in count too.")
+        XCTAssertNil(copy.detail)
+        XCTAssertFalse((copy.title + copy.subtitle).lowercased().contains("streak"))
     }
 
     // MARK: Suggested follows

@@ -40,24 +40,4 @@ final class NightsInStreakTests: XCTestCase {
         XCTAssertEqual(recapWeekStreak(nightDates: nights, weekEnd: "2026-12-06"), 3)
         XCTAssertEqual(recapWeekStreak(nightDates: nights, nightsInDates: [], weekEnd: "2026-12-06"), 3)
     }
-
-    // MARK: The strip
-
-    func testStripShowsFlamesMoonAndGaps() {
-        // Saturday Dec 12: this week (from Dec 7) has only a night in.
-        let weeks = streakWeeks(nightDates: ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-05"],
-                                nightsInDates: ["2026-12-11"], through: "2026-12-11")
-        XCTAssertEqual(weeks.map(\.start), ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23",
-                                           "2026-11-30", "2026-12-07"])
-        XCTAssertEqual(weeks.map(\.mark), [.out, .out, .out, .out, .out, .stayedIn])
-        // The streak those weeks make: 5 counted, the moon week kept.
-        XCTAssertEqual(recapWeekStreak(nightDates: ["2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-12-05"],
-                                       nightsInDates: ["2026-12-11"], weekEnd: "2026-12-11"), 5)
-    }
-
-    func testStripMarksEmptyWeeks() {
-        let weeks = streakWeeks(nightDates: ["2026-11-03"], nightsInDates: [], through: "2026-12-11", count: 3)
-        XCTAssertEqual(weeks.map(\.mark), [.none, .none, .none])
-        XCTAssertEqual(streakWeeks(nightDates: [], nightsInDates: [], through: "not a date"), [])
-    }
 }

@@ -117,7 +117,7 @@ private extension HintKind {
 
 // MARK: - Hint cards
 
-/// "A few friends went out last night 👀": soft dots, the line, and what a tap does. The whole card
+/// "Fresh stories from last night": soft dots, the line, and what a tap does. The whole card
 /// opens last night's nights; "×" hides it for today. VoiceOver reads it as one button with a
 /// Dismiss action.
 struct FriendsOutHintCard: View {
@@ -161,7 +161,7 @@ struct FriendsOutHintCard: View {
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(friendsOutHintTitle(friendCount: friendCount).replacingOccurrences(of: " 👀", with: "")). \(friendsOutHintSubtitle(friendCount: friendCount))")
+        .accessibilityLabel("\(friendsOutHintTitle(friendCount: friendCount)). \(friendsOutHintSubtitle(friendCount: friendCount))")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onOpen() }
         .accessibilityAction(named: "Dismiss") { onDismiss() }
@@ -302,10 +302,9 @@ private struct PlaceHintActions: ViewModifier {
 
 // MARK: - "Were you out?"
 
-/// The morning card at the top of the feed: "A few friends went out last night. Were you out?"
-/// Three answers, each one tap. Never a name; the dots are color only.
+/// The morning card at the top of the feed: "Were you out last night?" Three answers, each one
+/// tap. It's about you only: no friends' dots or count beside the question.
 struct WereYouOutCard: View {
-    let friendCount: Int
     var now: Date = Date()
     let onOut: () -> Void
     let onStayedIn: () -> Void
@@ -319,15 +318,14 @@ struct WereYouOutCard: View {
                 Text(promptDayLabel(now: now, calendar: .current))
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                 Spacer(minLength: Theme.spaceSM)
-                BlurredDots(count: friendCount, size: 22, ring: Theme.accentWash)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(wereYouOutTitle(friendCount: friendCount))
+                Text(wereYouOutTitle)
                     .font(Theme.title).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(wereYouOutQuestion)
+                Text(wereYouOutLine)
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
             }
             .padding(.top, 10)
@@ -392,11 +390,9 @@ struct WereYouOutCard: View {
 // MARK: - Stayed in
 
 /// "Nice. What kind of night?": optional chips, Done or Skip (both save, with whatever was
-/// picked), then the confirmation with the week streak. Private: only you see it.
+/// picked), then the confirmation. Private: only you see it.
 struct StayedInSheet: View {
     let nightDate: String
-    /// Logged nights' dates, for the streak.
-    let loggedNightDates: [String]
     let onClose: () -> Void
     /// Starts on the confirmation (screenshots).
     var startConfirmed: Bool = false
@@ -411,8 +407,7 @@ struct StayedInSheet: View {
     var body: some View {
         Group {
             if let saved {
-                StayedInConfirmationView(nightDate: nightDate, kinds: saved,
-                                         loggedNightDates: loggedNightDates, onDone: onClose)
+                StayedInConfirmationView(nightDate: nightDate, kinds: saved, onDone: onClose)
             } else {
                 picker
             }
@@ -494,7 +489,7 @@ struct StayedInSheet: View {
     }
 
     /// Done and Skip both save, with whatever is picked (none is fine). It's kept on the phone
-    /// first, so the streak counts it even if the server can't take it yet.
+    /// first, so it counts even if the server can't take it yet.
     private func save() {
         guard !saving else { return }
         saving = true
@@ -508,29 +503,20 @@ struct StayedInSheet: View {
     }
 }
 
-/// "Recharged. Your streak's safe ✨": the flame with the streak, the last six weeks (a moon for a
-/// week kept by a night in), the picked kinds, and "Only you can see this."
+/// "Recharged. Nights in count too.": the picked kinds and "Only you can see this." No streak:
+/// it shows only on the reveal (docs/emotion-guardrails.md, Streak).
 struct StayedInConfirmationView: View {
     let nightDate: String
     let kinds: [NightInKind]
-    let loggedNightDates: [String]
     let onDone: () -> Void
-    var nightsInDates: [String] = NightsInStore.dates()
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var allNightsIn: [String] { Array(Set(nightsInDates + [String(nightDate.prefix(10))])) }
-    private var streak: Int {
-        recapWeekStreak(nightDates: loggedNightDates, nightsInDates: allNightsIn, weekEnd: nightDate)
-    }
-    private var copy: StayedInConfirmation { stayedInConfirmation(streak: streak) }
-    private var weeks: [StreakWeek] {
-        streakWeeks(nightDates: loggedNightDates, nightsInDates: allNightsIn, through: nightDate)
-    }
+    private var copy: StayedInConfirmation { stayedInConfirmation() }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                flame.padding(.top, Theme.spaceXL)
+                moon.padding(.top, Theme.spaceXL)
                 Text(copy.title)
                     .font(Theme.display).foregroundColor(Theme.text)
                     .padding(.top, Theme.spaceLG)
@@ -542,7 +528,6 @@ struct StayedInConfirmationView: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.top, 6)
                 }
-                if streak > 0 { strip.padding(.top, Theme.spaceXL) }
                 if !kinds.isEmpty {
                     WrapHStack(spacing: 6) {
                         ForEach(kinds, id: \.self) { kind in
@@ -576,67 +561,13 @@ struct StayedInConfirmationView: View {
         }
     }
 
-    private var flame: some View {
-        Image(systemName: "flame.fill")
+    private var moon: some View {
+        Image(systemName: "moon.stars.fill")
             .font(Theme.display).foregroundColor(Theme.accent)
             .frame(width: 76, height: 76)
             .background(Theme.accentWash).clipShape(Circle())
-            .overlay(alignment: .bottomTrailing) {
-                if streak > 0 {
-                    Text("\(streak)")
-                        .font(Theme.title)
-                        .foregroundColor(Theme.onAccent)
-                        .padding(.horizontal, Theme.spaceSM)
-                        .frame(minWidth: 30, minHeight: 30)
-                        .background(Theme.accent).clipShape(Capsule())
-                        .overlay(Capsule().stroke(Theme.background, lineWidth: 3))
-                        .offset(x: 4, y: 2)
-                }
-            }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(streak > 0 ? "\(streak)-week streak" : "Night in saved")
-    }
-
-    private var strip: some View {
-        WrapHStack(spacing: 6) {
-            ForEach(Array(weeks.enumerated()), id: \.offset) { i, week in
-                let thisWeek = i == weeks.count - 1
-                VStack(spacing: 6) {
-                    weekMark(week.mark, thisWeek: thisWeek)
-                    Text(thisWeek ? "This week" : formatDateLabel(week.start))
-                        .font(Theme.caption).fontWeight(thisWeek ? .semibold : .medium)
-                        .foregroundColor(thisWeek ? Theme.accent : Theme.textSecondary)
-                        .lineLimit(1).fixedSize()
-                }
-                .frame(minWidth: 50)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(weekLabel(week, thisWeek: thisWeek))
-            }
-        }
-        .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
-    }
-
-    @ViewBuilder private func weekMark(_ mark: StreakWeekMark, thisWeek: Bool) -> some View {
-        switch mark {
-        case .out:
-            Image(systemName: "flame.fill").font(Theme.body).foregroundColor(Theme.onAccent)
-                .frame(width: 36, height: 36).background(Theme.accent).clipShape(Circle())
-        case .stayedIn:
-            Image(systemName: "moon.fill").font(Theme.body).foregroundColor(Theme.accent)
-                .frame(width: 36, height: 36).background(Theme.accentWash).clipShape(Circle())
-                .overlay(Circle().stroke(Theme.accent, lineWidth: 2))
-        case .none:
-            Circle().stroke(Theme.border, lineWidth: 2).frame(width: 36, height: 36)
-        }
-    }
-
-    private func weekLabel(_ week: StreakWeek, thisWeek: Bool) -> String {
-        let when = thisWeek ? "This week" : "Week of \(formatDateLabel(week.start))"
-        switch week.mark {
-        case .out: return "\(when): out"
-        case .stayedIn: return "\(when): night in"
-        case .none: return "\(when): no nights"
-        }
+            .accessibilityLabel("Night in saved")
     }
 }
 
@@ -660,7 +591,7 @@ struct StayedInLastNightLink: View {
 // MARK: - Last night
 
 /// What the friends-went-out card opens: the nights from last night already in the feed, and a
-/// soft "Out too? Log your night →" at the bottom.
+/// soft "Log a night →" at the bottom.
 struct LastNightSheet: View {
     let nightDate: String
     @State var posts: [FeedPost]
@@ -677,7 +608,7 @@ struct LastNightSheet: View {
                     ForEach($posts) { $post in
                         FeedPostCard(post: $post, showScore: showScores)
                     }
-                    PrimaryButton(title: "Out too? Log your night →") {
+                    PrimaryButton(title: "Log a night →") {
                         EngagementRouter.shared.logNight = nightDate
                         onClose()
                     }

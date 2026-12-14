@@ -1,0 +1,36 @@
+    1.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   29.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   34.9s tap Sign up instead
+   41.0s tap field you@email.com
+   43.3s type "casey@fake.lore"
+   47.6s tap field From a friend
+   50.2s type "LOREFAKE"
+   53.5s tap field yourname
+   55.1s type "casey"
+   62.6s tap field Password
+   64.2s type "lorefake1"
+   64.4s probe sign-up-filled: 85 elements, snapshot 0.1 s
+   64.9s screenshot 01-sign-up-filled
+   67.9s tap Sign up
+   71.0s probe onboarding: 34 elements, snapshot 0.6 s
+   71.4s screenshot 02-onboarding
+   75.9s tap Log last night →
+   80.8s tap field e.g. Tacos and a long walk
+   82.7s type "First night out"
+   88.8s tap field 
+   99.7s type "Taco Spot"
+  103.9s tap add stop Taco Spot
+  109.3s tap field 
+  111.3s type "Corner Bar"
+  113.5s tap add stop Corner Bar
+  115.1s probe first-night-filled: 139 elements, snapshot 0.2 s
+  115.4s screenshot 03-first-night-filled
+  119.2s tap Rank this night
+  121.1s tap gut take rank.bucket.loved
+  123.4s tap gut take rank.bucket.loved
+  130.8s slow: 6.0 s scrolling to "rank.bucket.loved" Button
+  135.8s screenshot failure
+  135.8s FAILED
+  135.9s hangs: 2026-12-14T00:59:48.857Z main thread blocked 15.0 s
+2026-12-14T01:01:06.714Z main thread blocked 8.0 s
+

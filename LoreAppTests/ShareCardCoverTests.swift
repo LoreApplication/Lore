@@ -230,6 +230,21 @@ final class ShareCardCoverTests: XCTestCase {
         }
         var result = try XCTUnwrap(session.result)
         result.photos = revealPhotos(RankStepView.matchedStops(session, drafts: flow.stops), nightPhotos: [])
+        // Logging no longer stars a stop (#213, rank-fun R3: no best-stop star), but older nights
+        // keep their stars, so the card's rule still matters: star the bar on the result instead.
+        if starBar {
+            result = RevealResult(
+                nightScore: result.nightScore, position: result.position, total: result.total,
+                aggregate: result.aggregate,
+                stops: result.stops.map { s in
+                    RevealStopInfo(name: s.name, category: s.category, subtype: s.subtype, score: s.score,
+                                   highlight: s.name == "Rooftop Bar", bucket: s.bucket, timeMinutes: s.timeMinutes)
+                },
+                person: result.person, title: result.title, bucket: result.bucket,
+                showNightScore: result.showNightScore, showStopScores: result.showStopScores,
+                climb: result.climb, date: result.date, nightId: result.nightId,
+                rankedNights: result.rankedNights, photos: result.photos)
+        }
         return (RevealStepView.shareData(for: result), tacos, bar)
     }
 

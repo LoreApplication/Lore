@@ -247,7 +247,7 @@ struct ScreenshotHarness: View {
         ])
     }
     private static var nopInvitees: [PendingPerson] {
-        [PendingPerson(name: "Kemi Adeyemi", phone: "+15552010019"), PendingPerson(name: "Theo")]
+        [PendingPerson(name: "Kemi Adeyemi", phone: "(555) 201-0019"), PendingPerson(name: "Theo")]
     }
     private static var nopJoined: JoinedLinkOffer {
         let plan = nopPlan

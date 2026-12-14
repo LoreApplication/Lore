@@ -56,7 +56,16 @@ struct PersonCircle: View {
                 .lineLimit(1)
                 .padding(size * 0.12)
                 .foregroundColor(color)
+                // With a badge in the corner, the initials move up and left a little so the
+                // badge never covers a letter ("TL" read as "TI": Ben's #244 review).
+                .offset(x: WhoIconMetrics.initialsOffset(circle: size, badged: hasBadge),
+                        y: WhoIconMetrics.initialsOffset(circle: size, badged: hasBadge))
         }
+    }
+
+    private var hasBadge: Bool {
+        if showsBadge, case .pending = icon.kind { return true }
+        return false
     }
 
     @ViewBuilder private var badge: some View {
@@ -98,9 +107,15 @@ enum WhoIconMetrics {
         max(17, circle * 0.3)
     }
 
-    /// The paper plane or clock badge at the circle's lower right.
+    /// The paper plane or clock badge at the circle's lower right: about a third of the circle
+    /// (it was 0.4 and covered the initials' last letter, Ben's #244 review).
     static func badgeSize(circle: CGFloat) -> CGFloat {
-        max(16, circle * 0.4)
+        max(14, circle * 0.34)
+    }
+
+    /// How far the initials move up and left when a badge sits in the corner.
+    static func initialsOffset(circle: CGFloat, badged: Bool) -> CGFloat {
+        badged ? -circle * 0.07 : 0
     }
 
     /// How far the badge reaches past the circle's square: none. It sits in the lower right
@@ -417,6 +432,7 @@ struct BatchInviteView: View {
     @State private var askedSender = false
     /// "Ask Sam for Theo’s number", on its way out. Not one of the night's invites.
     @State private var ask: ShareDraft?
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The circles grow with the text, as on "Who was there?" (`WhoIconMetrics`).
     @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
 
@@ -502,7 +518,9 @@ struct BatchInviteView: View {
                     AskForNumberLink(friend: friend, name: person.name) {
                         ask = ShareDraft(text: askForNumberMessage(friend: friend, name: person.name))
                     }
-                    .padding(.vertical, -Theme.spaceSM)
+                    // Snug under the caption at standard sizes; its own space at XL, where it
+                    // sat tight under "Gets a link to share" (Ben's #244 review).
+                    .padding(.vertical, typeSize.isAccessibilitySize ? Theme.spaceXS : -Theme.spaceSM)
                 }
             }
             Spacer(minLength: 0)

@@ -2,8 +2,6 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-enum ProfileDestination: Hashable { case nights, spots }
-
 enum AppTab: String {
     case feed, profile
     /// Explore v1 (behind `LaunchFlags.exploreTab`): the map, and the Activity inbox. Both are
@@ -13,24 +11,47 @@ enum AppTab: String {
     var isFullBleed: Bool { self == .explore || self == .activity }
 }
 
-/// The selected tab plus the screens pushed on top of it (Nights, Spots). One
-/// `NavigationStack(path:)` holds both tabs' roots, so the two must change together.
+/// Where Profile scrolls to: its top, or a night's card (the #1 hero for the #1 night).
+enum ProfileScrollTarget: Equatable {
+    case top
+    case night(String)
+}
+
+/// The selected tab, the tab inside Profile (Nights, Spots, Map, Stats), and where Profile
+/// should scroll. Profile is one scrolling page with its own tabs now: Nights and Spots are no
+/// longer pushed, so there is no navigation path to pop.
 struct TabNavigation: Equatable {
     var tab: AppTab
-    var path: [ProfileDestination]
+    var profileTab: ProfileTab = .nights
+    /// Set when this change should scroll Profile; nil leaves it where it is.
+    var scrollTarget: ProfileScrollTarget? = nil
 
-    /// BB-42: a tab button pops to that tab's root and selects it, including the tab you're
-    /// already on (standard iOS). Just setting the tab left Nights or Spots on top: Feed swapped
-    /// the root underneath it and Profile did nothing.
+    /// BB-42: a tab button selects its tab, including the one you're already on (standard
+    /// iOS). Tapping Profile while on Profile scrolls it back to the top. Profile keeps the tab
+    /// it was on (Nights, Spots, Map, Stats) when you come back to it.
     static func afterTabTap(_ tapped: AppTab, from current: TabNavigation) -> TabNavigation {
         var next = current
         next.tab = tapped
-        next.path = []
+        next.scrollTarget = tapped == .profile && current.tab == .profile ? .top : nil
         return next
     }
 
-    /// Where closing the add flow lands after a night was logged: Profile → Nights.
-    static let afterLoggingNight = TabNavigation(tab: .profile, path: [.nights])
+    /// Where closing the add flow lands after a night was logged: Profile, on Nights, scrolled
+    /// to that night's card (which keeps its `fresh` highlight).
+    static func afterLoggingNight(_ nightId: String?, from current: TabNavigation) -> TabNavigation {
+        var next = current
+        next.tab = .profile
+        next.profileTab = .nights
+        next.scrollTarget = nightId.map { .night($0) } ?? .top
+        return next
+    }
+}
+
+/// One request to scroll Profile. `id` changes on every request, so asking for the same
+/// target twice (two taps on Profile) still scrolls.
+struct ProfileScrollRequest: Equatable {
+    let id: Int
+    let target: ProfileScrollTarget
 }
 
 /// True while `userId`, the account signed in when some work started, is still the signed-in
@@ -745,7 +766,16 @@ struct RootView: View {
     @State private var didKeepPastNight = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
-    @State private var profilePath: [ProfileDestination] = []
+    /// Profile's own tab (Nights, Spots, Map, Stats), kept while you're on Feed.
+    @State private var profileTab: ProfileTab = .nights
+    /// The last scroll Profile was asked for (a second tap on Profile, a night just logged).
+    @State private var profileScroll: ProfileScrollRequest? = nil
+    /// Want to try or Settings, from the header's buttons on Profile.
+    @State private var profileSheet: ProfileHeaderSheet? = nil
+    /// Follow requests waiting, as Profile last loaded them: the dot on the gear.
+    @State private var followRequests = 0
+    /// "Log a night with <name> →" on a friend's empty profile.
+    @ObservedObject private var logWith = LogNightWithRouter.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Explore v1: the map's nights and window survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
@@ -765,35 +795,37 @@ struct RootView: View {
                 if tab.isFullBleed {
                     fullBleedTab
                 } else {
-                HeaderView(tab: tab)
+                HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests)
                 if let message = model.syncMessage {
                     SyncBanner(message: message,
                                onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
                         model.syncMessage = nil
                     }
                 }
-                NavigationStack(path: $profilePath) {
-                    ScrollView {
-                        Group {
-                            switch tab {
-                            // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed: FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
-                            case .profile: ProfileView(model: model, auth: auth)
-                            case .explore, .activity: EmptyView()
+                NavigationStack {
+                    Group {
+                        switch tab {
+                        // Rebuilt when onboarding closes, so follows made there reach the feed.
+                        case .feed:
+                            ScrollView {
+                                FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
                             }
-                        }
-                    }
-                    .navigationDestination(for: ProfileDestination.self) { dest in
-                        switch dest {
-                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight, onAddPastNights: { showPastNights = true }) }.navigationTitle("Nights")
-                        case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
+                        // Profile is its own scroll view: its tab bar (Nights, Spots, Map, Stats)
+                        // pins under the header as it scrolls.
+                        case .profile:
+                            ProfileView(model: model, auth: auth, profileTab: $profileTab,
+                                        scrollRequest: $profileScroll, headerSheet: $profileSheet,
+                                        onLogLastNight: logLastNight,
+                                        onAddPastNights: { showPastNights = true },
+                                        onFollowRequests: { followRequests = $0 })
+                        case .explore, .activity:
+                            EmptyView()
                         }
                     }
                 }
                 }
-                // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
-                // Full-screen moments cover it: onboarding and the debrief are full-screen
-                // covers, and the add flow (logging, ranking, the reveal) is a sheet.
+                // The tab bar shows on both tabs. Full-screen moments cover it: onboarding and
+                // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
                 TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true },
                            activityDot: activity.hasUnread)
             }
@@ -816,7 +848,7 @@ struct RootView: View {
             auth.prefillNightDate = nil
             if didLogNight {
                 didLogNight = false
-                apply(.afterLoggingNight)
+                apply(.afterLoggingNight(model.justAdded, from: navigation))
             }
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
@@ -939,8 +971,16 @@ struct RootView: View {
         .onChange(of: model.serverLibraryApplied) { _, applied in
             if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
         }
-        .onChange(of: profilePath.isEmpty) { _, atRoot in
-            if atRoot { scheduleAlwaysAsk() }
+        // Friend profiles (sheets opened from anywhere) read your library from here.
+        .onReceive(model.$db) { db in MyNightsSnapshot.shared.db = db }
+        .onAppear {
+            MyNightsSnapshot.shared.userId = SupabaseAPI.shared.userId
+            MyNightsSnapshot.shared.initial = String(auth.currentUsername.prefix(1)).uppercased()
+        }
+        .onChange(of: logWith.request?.id) { _, id in
+            guard id != nil, let friend = logWith.request else { return }
+            logWith.request = nil
+            openAddFlow(loggingWith: friend)
         }
         // A friend's profile shows their nights the way the feed does: numbers once your own
         // scores unlock. Set here, after the sheets, so every way into a profile agrees,
@@ -970,7 +1010,6 @@ struct RootView: View {
             switch route {
             // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
             case .feedNight:
-                profilePath = []
                 tab = .feed
                 feedReload += 1
             // The "Out last night?" reminder: the morning debrief when the phone can draft that
@@ -1022,15 +1061,33 @@ struct RootView: View {
         }
     }
 
-    /// A tab button: back to that tab's root (BB-42). Not an `.onChange(of: tab)`, because
-    /// closing the add flow sets the tab and pushes Nights together.
+    /// A tab button (BB-42): selects the tab; a second tap on Profile scrolls it to the top.
+    /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
+    /// the scroll together.
     private func tapTab(_ tapped: AppTab) {
-        apply(TabNavigation.afterTabTap(tapped, from: TabNavigation(tab: tab, path: profilePath)))
+        apply(TabNavigation.afterTabTap(tapped, from: navigation))
+    }
+
+    private var navigation: TabNavigation {
+        TabNavigation(tab: tab, profileTab: profileTab)
     }
 
     private func apply(_ nav: TabNavigation) {
         tab = nav.tab
-        profilePath = nav.path
+        profileTab = nav.profileTab
+        if let target = nav.scrollTarget {
+            profileScroll = ProfileScrollRequest(id: (profileScroll?.id ?? 0) + 1, target: target)
+        }
+    }
+
+    /// "Log a night with <name> →": the add flow with them as who you were with, which the
+    /// "Who was there?" step shows filled in. The friend's profile sheet closes first, so the
+    /// add flow can come up (SwiftUI can't present it over another sheet).
+    private func openAddFlow(loggingWith friend: LogNightWithRouter.Request) {
+        var flow = FlowState()
+        flow.person = friend.name
+        addPrefill = flow
+        showAddFlow = true
     }
 
     private func scheduleAlwaysAsk() {
@@ -1050,7 +1107,7 @@ struct RootView: View {
                 onboardingDone: Onboarding.isDone,
                 somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
                     || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
-                atTabRoot: profilePath.isEmpty)
+                atTabRoot: true)
         else { return }
         alwaysAskContinued = false
         showAlwaysAsk = true
@@ -1199,29 +1256,30 @@ struct RootView: View {
 
 struct HeaderView: View {
     let tab: AppTab
-    var subtitle: String {
-        switch tab {
-        case .feed: return "What your friends are up to"
-        case .profile: return "Your taste, by the numbers"
-        case .explore, .activity: return ""
-        }
-    }
+    /// Profile's one header button: Settings (gear). Want to try moves to the feed card's •••
+    /// ("Try this night", not built yet).
+    var onProfileSheet: (ProfileHeaderSheet) -> Void = { _ in }
+    /// Follow requests waiting: a dot on the gear while there are any.
+    var followRequests: Int = 0
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            // The app icon's wordmark. The padding gives it about the line height the "Lore"
-            // title had, so the header keeps its height.
+        // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
+        HStack(alignment: .center, spacing: Theme.spaceSM) {
+            // The app icon's wordmark (main's #187). The padding gives it about the line height
+            // the "Lore" title had, so the header keeps its height.
             LoreWordmark(isHeader: true)
                 .padding(.vertical, 7)
-            Text(subtitle)
-                .font(Theme.caption)
-                .foregroundColor(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if tab == .profile {
+                HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
+                                   dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, Theme.spaceMD)
-        .background(Theme.surface)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        .frame(minHeight: 44)
+        .padding(.horizontal, Theme.pageEdge)
+        .padding(.top, Theme.spaceLG)
+        .padding(.bottom, Theme.spaceSM)
+        .background(Theme.background)
     }
 }
 

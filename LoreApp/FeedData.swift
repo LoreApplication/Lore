@@ -54,9 +54,21 @@ struct FeedPost: Identifiable {
     /// any one card view.
     var likes: Int = 0
     var likedByMe: Bool = false
+    /// The night's cover photo (`NightCover`): the one its owner chose, else the starred stop's
+    /// first photo, else the first photo. Nil with no photos.
+    var coverURL: String? = nil
 
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
+
+    /// Every photo of the night, each stop's in stop order then the whole-night ones, with the
+    /// cover first. What a friend's #1 hero and night cards show.
+    var photosCoverFirst: [String] {
+        var all: [String] = []
+        for stop in stops { all += stop.photoURLs }
+        all += photoURLs
+        return NightCover.leading(coverURL, in: all)
+    }
 
     /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
     var dateLine: String {
@@ -93,7 +105,11 @@ extension SBNight {
                   seenTagged.insert(userId).inserted else { return nil }
             return FeedTaggedFriend(id: userId, username: user.username, avatarURL: user.avatarUrl)
         }
-        return FeedPost(id: id, who: who, initials: initial,
+        // Photos are oldest first (the feed orders the embed by created_at).
+        let cover = NightCover.cover(in: photos.map { NightPhotoRef(id: $0.id, url: $0.url, stopId: $0.stopId) },
+                                     chosen: coverPhotoId,
+                                     starredStopIds: sorted.filter(\.highlight).compactMap(\.id))
+        var post = FeedPost(id: id, who: who, initials: initial,
                         avatarURL: users?.avatarUrl,
                         when: timeAgo(createdAt), dateLabel: formatNightDate(date, now: now), shareDateLabel: formatShareCardDate(date),
                         title: title, person: person,
@@ -101,5 +117,7 @@ extension SBNight {
                         tagged: tagged,
                         rankContext: rankCtx,
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
+        post.coverURL = cover?.url
+        return post
     }
 }

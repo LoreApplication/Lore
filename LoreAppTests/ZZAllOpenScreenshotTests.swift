@@ -334,7 +334,7 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         (s.work.evenings[s.eveningId]?.stopIds ?? []).first { s.work.items[$0]?.name == name } ?? ""
     }
 
-    /// The README's night: Lucien (Good), Dante and Insa (Loved it). Insa takes the showdown,
+    /// The README's night (named "Jazz at midnight, pizza at 3" here): Lucien (Good), Dante and Insa (Loved it). Insa takes the showdown,
     /// Lucien lands under Joe's Pizza, Dante lands #2, Insa is the new #1, and the night lands
     /// #2 after 2 face-offs: 11 taps.
     private func rankSession(steps: Int) -> RankSession {
@@ -355,9 +355,9 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
         add("shot-highline", "High Line Cafe", .dinner, .fine, area: "Chelsea")
         add("shot-nomwah", "Nom Wah", .dinner, .meh, area: "Chinatown")
         let nights: [(String, String, Bucket)] = [
-            ("Tacos and a long walk", "2026-12-06", .loved), ("Rooftop Fridays", "2026-11-27", .loved),
-            ("Karaoke on 2nd Ave", "2026-12-01", .fine), ("Birthday at Via Carota", "2026-11-24", .fine),
-            ("Jazz till 2", "2026-11-17", .fine), ("Quiet one", "2026-11-10", .meh)]
+            ("Rooftop till sunrise", "2026-12-06", .loved), ("Oysters, then a secret disco", "2026-11-27", .loved),
+            ("Karaoke for Kemi", "2026-12-01", .fine), ("Birthday that ended on a ferry", "2026-11-24", .fine),
+            ("Jazz till 2", "2026-11-17", .fine), ("Rain, one beer, home", "2026-11-10", .meh)]
         for (i, n) in nights.enumerated() {
             let id = i == 0 ? night0 : "shot-n\(i)"
             db.evenings[id] = Evening(id: id, title: n.0, person: "", date: n.1,
@@ -366,7 +366,7 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             db.eveningBucket[id] = n.2
         }
         var flow = FlowState()
-        flow.title = "Late one at Insa"
+        flow.title = "Jazz at midnight, pizza at 3"
         flow.date = "2026-12-12"
         var lucien = StopDraft(tmpId: "shot-t1", name: "Lucien", category: .dinner, area: "East Village",
                                timeMinutes: 19 * 60 + 30)
@@ -394,8 +394,8 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             { $0.answerCompare(newIsBetter: true) }, // 7 Dante beats Attaboy
             { $0.answerCompare(newIsBetter: false) },// 8 ...not Bar Pisellino: #2
             { $0.answerCompare(newIsBetter: true) }, // 9 Insa beats Bar Pisellino: New #1
-            { $0.answerCompare(newIsBetter: true) }, // 10 tonight beats Rooftop Fridays
-            { $0.answerCompare(newIsBetter: false) },// 11 ...not Tacos and a long walk: #2
+            { $0.answerCompare(newIsBetter: true) }, // 10 tonight beats Oysters, then a secret disco
+            { $0.answerCompare(newIsBetter: false) },// 11 ...not Rooftop till sunrise: #2
         ]
         for a in actions.prefix(steps) { a(s) }
         return s
@@ -415,7 +415,7 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
             db.catRanks[.drinks, default: []].append(id)
         }
         var flow = FlowState()
-        flow.title = "Dante again"
+        flow.title = "Last call at Smalls"
         flow.date = "2026-12-12"
         var dante = StopDraft(tmpId: "cap-t", name: "Dante", category: .drinks, timeMinutes: 22 * 60)
         dante.photos = [bokeh(.systemOrange, UIColor(red: 0.2, green: 0.08, blue: 0.02, alpha: 1))]

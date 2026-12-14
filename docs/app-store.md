@@ -31,11 +31,11 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
 - Private accounts and follow requests (#43, live) are now mentioned.
 - Two wrong paths are fixed. Report and block are in the ••• menu on a night and in Find Friends, not on a profile page. Delete account is in Settings, not on Profile itself.
 - The morning suggestion is described as what it is: a screen shown when you open the app, not a reminder notification.
-- The verdicts use the app's fixed labels (Loved it, It was fine, Not great). Only nights are ranked (Dec 12 rework); stops get a star.
+- The verdicts use the app's fixed labels (Loved it, It was fine, Not great), and stops are ranked as well as nights.
 - Two accurate lines from the Consultant draft were folded in: "Was last night better than your birthday?" and "The best recommendations come from people you actually know."
 - Leaderboards are still left out. The earlier note said they were hidden in the app. Only the feed leaderboard is hidden; Profile → Friend leaderboard is live. Adding a line for it is Noah's call.
 
-**Ranking rework (Dec 12, draft PR "Rank the night only"):** the "RANK IT" paragraph now says only nights are ranked ("Every night starts as…", was "Every stop and every night starts as…", 16 characters shorter). Recount before submitting.
+**Recheck after the ranking rework:** the "RANK IT" paragraph describes today's flow (each stop, then the night, triaged and then compared two at a time). If the rework changes that, rewrite the paragraph and recount.
 
   Lore turns your nights out into a story you can rank, relive and share.
 
@@ -43,7 +43,7 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
   Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop.
 
   RANK IT, TWO AT A TIME
-  Was last night better than your birthday? No star ratings. Lore asks one question: which was better? Every night starts as Loved it, It was fine or Not great, then you pick between two and your list sorts itself. Once you've ranked 10, real scores unlock.
+  Was last night better than your birthday? No star ratings. Lore asks one question: which was better? Every stop and every night starts as Loved it, It was fine or Not great, then you pick between two and your list sorts itself. Once you've ranked 10, real scores unlock.
 
   RELIVE THE GOOD ONES
   Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review. If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app.

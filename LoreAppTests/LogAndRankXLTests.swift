@@ -72,7 +72,7 @@ final class LogAndRankXLTests: XCTestCase {
         let old = CardData(title: "Rooftop Fridays", sub: "Nov 21, 2026", isNight: true,
                            stops: [("Westlight", .drinks, false)])
         let view = VStack(alignment: .leading, spacing: 0) {
-            StepHeader(title: "How did it stack up?")
+            StepHeader(title: "How did it stack up?", sub: "Now the night as a whole")
             CompareCardView(newCard: new, oppCard: old, canUndo: true, onChoose: { _ in })
         }
         XLLayoutProbe.assertButtonsBelowScroll(XLLayoutProbe.flowPage(view), size: .accessibility3,
@@ -91,9 +91,8 @@ final class LogAndRankXLTests: XCTestCase {
         let old = CardData(title: "Rooftop Fridays", sub: "Nov 21, 2026", isNight: true,
                            stops: [("Westlight", .drinks, false)])
         let screen = VStack(alignment: .leading, spacing: 0) {
-            // As the rank step draws it now: one step (the night), so no subtitle and no dots.
-            StepHeader(title: "How did it stack up?", onClose: {})
-                .padding(.bottom, Theme.spaceLG)
+            StepHeader(title: "How did it stack up?", sub: "Now the night as a whole", onClose: {})
+            ProgressDots(done: 2, total: 3).padding(.bottom, Theme.spaceLG)
             CompareCardView(newCard: new, oppCard: old, canUndo: true, onChoose: { _ in })
         }
         // The phone's safe areas (59pt status bar, 34pt home indicator), which a test window lacks.
@@ -105,9 +104,8 @@ final class LogAndRankXLTests: XCTestCase {
                                  "the two cards don't both fit on screen at AX3 (\(cards))")
     }
 
-    /// Round 4: at XL the triage tip pushed the first option below the fold. At accessibility
-    /// sizes it goes under the options; at standard sizes it stays above. (The add flow's night
-    /// step has no tip now; the re-rank sheet's "Pick a bucket…" still uses this.)
+    /// Round 4: at XL the "…a night is more than its parts." tip pushed the first option below
+    /// the fold. At accessibility sizes it goes under the options; at standard sizes it stays above.
     func testTriageTipMovesBelowOptionsAtXL() {
         XCTAssertTrue(TriageCardView.hintBelowOptions(at: .accessibility1))
         XCTAssertTrue(TriageCardView.hintBelowOptions(at: .accessibility3))
@@ -129,7 +127,8 @@ final class LogAndRankXLTests: XCTestCase {
         flow.date = "2026-12-06"
         flow.stops = [StopDraft(tmpId: "t1", name: "Los Tacos No. 1", category: .dinner)]
         let s = RankSession(flow: flow, db: db)
-        s.beginSearch(.loved)   // the night (stops aren't ranked): compared with "Rooftop Fridays"
+        s.beginSearch(.loved)   // the stop: nothing else in Dinner, placed without a comparison
+        s.beginSearch(.loved)   // the night: compared with "Rooftop Fridays"
         let cards = try XCTUnwrap(s.compareCards())
         XCTAssertEqual(cards.newCard.sub, "Dec 6, 2026 · with Sam")
         XCTAssertEqual(cards.oppCard.sub, "Nov 21, 2026")

@@ -116,6 +116,25 @@ final class RankSessionRerankTests: XCTestCase {
         XCTAssertEqual(eveningScoresFor(s.work), eveningScoresFor(db))
     }
 
+    func testSessionCancelStopRerankRestoresCategoryAndBucket() {
+        var db = nightsDB()
+        db.items["d1"] = Venue(id: "d1", name: "D1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "D2", category: .dinner, eveningId: "n2", bucket: .loved)
+        db.items["d3"] = Venue(id: "d3", name: "D3", category: .dinner, eveningId: "n3", bucket: .fine)
+        db.catRanks[.dinner] = ["d1", "d2", "d3"]
+        let s = RankSession(rerank: .stop("d1"), db: db)
+        s.engineConfig = rerankConfig()
+        s.beginSearch(.fine)
+        XCTAssertEqual(s.compareCards()?.oppCard.title, "D3")
+        XCTAssertEqual(s.work.items["d1"]?.bucket, .fine)
+        s.undoCompare()
+        XCTAssertEqual(s.mode, "triage")
+        XCTAssertFalse(s.finished)
+        XCTAssertEqual(s.work.catRanks[.dinner], ["d1", "d2", "d3"])
+        XCTAssertEqual(s.work.items["d1"]?.bucket, .loved)
+        XCTAssertEqual(venueScoresFor(s.work), venueScoresFor(db))
+    }
+
     /// Closing mid-compare must not reach the app's database: the session only ever edits its copy,
     /// and only `RerankView`'s `finished` handler calls `applyRerank`.
     func testClosingMidCompareLeavesModelUntouched() {
@@ -130,18 +149,62 @@ final class RankSessionRerankTests: XCTestCase {
         XCTAssertEqual(model.db.eveningBucket, mixedNightsDB().eveningBucket)
     }
 
-    // Stop re-rank tests (a stop in its category, a stop just added in Edit Night) were removed
-    // with stop ranking: only nights are ranked now. See RankNightOnlyTests.
+    func testSessionStopRerankStaysInItsCategory() {
+        var db = nightsDB()
+        db.items["d1"] = Venue(id: "d1", name: "D1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "D2", category: .dinner, eveningId: "n2", bucket: .loved)
+        db.items["k1"] = Venue(id: "k1", name: "K1", category: .drinks, eveningId: "n1", bucket: .loved)
+        db.catRanks[.dinner] = ["d1", "d2"]
+        db.catRanks[.drinks] = ["k1"]
+        let s = RankSession(rerank: .stop("d2"), db: db)
+        s.engineConfig = rerankConfig()
+        XCTAssertEqual(s.mode, "triage")
+        s.beginSearch(.loved)
+        XCTAssertEqual(s.compareCards()?.oppCard.title, "D1", "compared only with its own category")
+        s.answerCompare(newIsBetter: true)
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.work.catRanks[.dinner], ["d2", "d1"])
+        XCTAssertEqual(s.work.catRanks[.drinks], ["k1"])
+        XCTAssertEqual(s.work.eveningRank, db.eveningRank)
+    }
 
-    /// A ranked night shows where it sits.
-    func testRankedNightShowsItsPosition() {
-        XCTAssertEqual(RankSession(rerank: .night("n2"), db: nightsDB()).currentPositionText, "#2 of 3")
+    /// A stop added in Edit Night is appended to its category with no bucket in the rank
+    /// sheet's copy, then ranked. Before the fix the sheet called that spot "Now #3 of 3 in
+    /// Dinner", though the stop had never been ranked.
+    func testAddedStopWithNoBucketShowsNoPositionAndRanksIntoItsCategory() {
+        var db = nightsDB()
+        db.items["d1"] = Venue(id: "d1", name: "D1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "D2", category: .dinner, eveningId: "n2", bucket: .fine)
+        db.items["new"] = Venue(id: "new", name: "New", category: .dinner, eveningId: "n1", bucket: nil)
+        db.catRanks[.dinner] = ["d1", "d2", "new"]
+        let s = RankSession(rerank: .stop("new"), db: db)
+        s.engineConfig = rerankConfig()
+        XCTAssertTrue(s.isValid)
+        XCTAssertNil(s.originalBucket)
+        XCTAssertNil(s.currentPositionText)
+
+        s.beginSearch(.loved)
+        XCTAssertNil(s.currentPositionText, "still not a rank while comparing")
+        XCTAssertEqual(s.compareCards()?.oppCard.title, "D1")
+        s.answerCompare(newIsBetter: true)
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.work.catRanks[.dinner], ["new", "d1", "d2"])
+        XCTAssertEqual(s.work.items["new"]?.bucket, .loved)
+    }
+
+    /// An already-ranked stop still shows where it sits (unchanged).
+    func testRankedStopStillShowsItsPosition() {
+        var db = nightsDB()
+        db.items["d1"] = Venue(id: "d1", name: "D1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "D2", category: .dinner, eveningId: "n2", bucket: .fine)
+        db.catRanks[.dinner] = ["d1", "d2"]
+        XCTAssertEqual(RankSession(rerank: .stop("d2"), db: db).currentPositionText, "#2 of 2 in Dinner")
+        XCTAssertEqual(RankSession(rerank: .night("n2"), db: db).currentPositionText, "#2 of 3")
     }
 
     // MARK: Score visibility in the app model
 
-    /// Night numbers follow ranked nights only; stop numbers (stops ranked before nights became the
-    /// only thing ranked) follow ranked stops only.
+    /// Night numbers follow ranked nights only; stop numbers follow ranked stops only.
     func testModelUnlocksNightAndStopScoresSeparately() {
         let t = RankingConfig.standard.minRankedBeforeScores
         var db = emptyDatabase()
@@ -162,6 +225,7 @@ final class RankSessionRerankTests: XCTestCase {
         model.db = db
         XCTAssertTrue(model.nightScoresVisible)
         XCTAssertFalse(model.stopScoresVisible)
+        XCTAssertEqual(model.stopsToUnlockScores, 1)
 
         // One more stop unlocks stops.
         db.items["sx"] = Venue(id: "sx", name: "sx", category: .drinks, eveningId: "n0", bucket: .fine)

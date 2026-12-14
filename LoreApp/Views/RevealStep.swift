@@ -20,17 +20,26 @@ struct RankStepView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // One step: the night. Stops aren't ranked (their star is the highlight), so there
-            // is no "Stop 1 of 3" and no progress dots.
-            StepHeader(title: "How did it stack up?", onClose: onClose)
-                .padding(.bottom, Theme.spaceLG)
+            StepHeader(
+                title: "How did it stack up?",
+                sub: session.stage == "venue"
+                    ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
+                    : "Now the night as a whole",
+                onClose: onClose
+            )
+            ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
 
-            if session.mode == "eveningTriage" {
+            if session.mode == "triage" || session.mode == "eveningTriage" {
                 TriageCardView(
-                    name: session.flowTitle,
+                    name: session.mode == "triage" ? session.curName : session.flowTitle,
+                    isEvening: session.mode == "eveningTriage",
                     person: session.flowPerson,
-                    hint: nil,
-                    seed: nil,
+                    hint: session.mode == "eveningTriage" && !session.newStops.isEmpty
+                        ? (session.stopScoresVisible
+                            ? "Its stops average \(String(format: "%.1f", session.agg)) — but a night is more than its parts."
+                            : "You've ranked the stops — but a night is more than its parts.")
+                        : nil,
+                    seed: session.mode == "eveningTriage" ? session.seedBucket : nil,
                     onPick: { b in session.beginSearch(b) }
                 )
             }
@@ -127,9 +136,9 @@ struct RankWaitView: View {
     }
 }
 
-/// The gut take on a night: Loved it / Fine / Not great.
 struct TriageCardView: View {
     let name: String
+    let isEvening: Bool
     let person: String
     let hint: String?
     let seed: Bucket?
@@ -142,16 +151,18 @@ struct TriageCardView: View {
         ScrollView {
         VStack(spacing: 0) {
             VStack(spacing: Theme.spaceXS) {
-                HStack(spacing: Theme.spaceXS) {
-                    Image(systemName: "sparkles").foregroundColor(Theme.accent).font(Theme.caption)
-                        .accessibilityHidden(true)
-                    Text("The whole night").font(Theme.caption).bold().foregroundColor(Theme.accent)
-                }.padding(.bottom, Theme.spaceSM)
+                if isEvening {
+                    HStack(spacing: Theme.spaceXS) {
+                        Image(systemName: "sparkles").foregroundColor(Theme.accent).font(Theme.caption)
+                            .accessibilityHidden(true)
+                        Text("The whole night").font(Theme.caption).bold().foregroundColor(Theme.accent)
+                    }.padding(.bottom, Theme.spaceSM)
+                }
                 Text(name)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .multilineTextAlignment(.center)
-                if let line = withLine(person) {
+                if isEvening, let line = withLine(person) {
                     Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
@@ -159,7 +170,7 @@ struct TriageCardView: View {
             .padding(Theme.spaceXL)
             .background(Theme.surface)
             .cornerRadius(Theme.radiusLG)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.accent, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(isEvening ? Theme.accent : Theme.border, lineWidth: 1))
 
             if let hint = hint, !TriageCardView.hintBelowOptions(at: typeSize) {
                 hintView(hint).padding(.top, Theme.spaceMD)
@@ -167,7 +178,7 @@ struct TriageCardView: View {
 
             Spacer(minLength: Theme.spaceXL)
 
-            Text("Overall, how did it feel?")
+            Text(isEvening ? "Overall, how did it feel?" : "Your gut take?")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.bottom, Theme.spaceMD)
 
@@ -206,7 +217,7 @@ struct TriageCardView: View {
         }
     }
 
-    /// At accessibility text sizes the tip (the re-rank sheet's "Pick a bucket…") goes under the
+    /// At accessibility text sizes the tip ("…a night is more than its parts.") goes under the
     /// options: above them it pushed the first option off the first screen.
     static func hintBelowOptions(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 

@@ -15,6 +15,8 @@ final class EditNightStopSaveTests: XCTestCase {
     }
 
     /// A ranked stop with no row yet (say its insert failed last time) is inserted, rank and all.
+    /// Until this PR the stop here had no bucket and was still inserted; a stop is now never
+    /// inserted without its rank (see the next test), so this one is ranked.
     func testRankedStopWithNoRowIsInsertedAndKeepsItsPlaceOnTheTimeline() {
         let ordered = [
             stop(kept, name: "Ippudo", minutes: 19 * 60),
@@ -30,20 +32,20 @@ final class EditNightStopSaveTests: XCTestCase {
         XCTAssertEqual(plan.deleteIds, [removed])
     }
 
-    /// Rank the night only: a stop just added in Edit Night has no rank and is inserted by Save,
-    /// at its place on the timeline. (Before, it was held back until a forced stop ranking.)
-    func testNewStopWithNoRankIsInsertedAtSaveInItsSlot() {
+    /// The regression: Save used to insert a stop just added in Edit Night with no bucket and
+    /// rank it afterwards, so it could be left unranked on the server. Now such a stop is never
+    /// inserted by Save; it keeps its slot, so the others' sort_order leaves room for it, and it
+    /// is saved later, with its rank, through `saveRankedNewStop`.
+    func testStopWithNoRankIsNeverInsertedButKeepsItsSlot() {
         let ordered = [
             stop(kept, name: "Ippudo", minutes: 19 * 60, bucket: .loved),
             stop(added, name: "Tartine", minutes: 20 * 60),
             stop(removed, name: "Bar", minutes: 22 * 60, bucket: .fine)
         ]
         let plan = planEditedStopSync(ordered: ordered, serverStopIds: [kept, removed])
-        XCTAssertEqual(plan.insert.map { $0.stop.id }, [added])
-        XCTAssertEqual(plan.insert.map { $0.sortOrder }, [1])
-        XCTAssertNil(plan.insert[0].stop.bucket)
+        XCTAssertTrue(plan.insert.isEmpty, "no stop without a rank is ever inserted")
         XCTAssertEqual(plan.update.map { $0.stop.id }, [kept, removed])
-        XCTAssertEqual(plan.update.map { $0.sortOrder }, [0, 2])
+        XCTAssertEqual(plan.update.map { $0.sortOrder }, [0, 2], "the new stop's slot is kept")
         XCTAssertTrue(plan.deleteIds.isEmpty)
     }
 

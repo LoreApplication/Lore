@@ -72,6 +72,36 @@ extension SimTestCase {
         wait(removeButton, "a picked photo on the stop", timeout: 30)
     }
 
+    /// "Who was there?" (#200): search for someone on Lore and add them from the "On Lore" row.
+    func addPersonOnLore(_ query: String, shownName: String) {
+        type(query, into: field("Search people"))
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(shownName), on Lore")).firstMatch
+        tap(row, "add \(shownName) (on Lore)")
+    }
+
+    /// "Who was there?": add a name that isn't on Lore (they get the night when they join).
+    func addPersonNotOnLore(_ name: String) {
+        type(name, into: field("Search people"))
+        tap(button("Add \(name)"), "add \(name) (not on Lore)")
+    }
+
+    /// After Save on "Who was there?": people not on Lore get an invite step; skip it, as
+    /// someone sending the link later would. Returns once the add flow has closed.
+    func finishWhoWasThere(landingOn title: String) {
+        let deadline = Date().addingTimeInterval(40)
+        Thread.sleep(forTimeInterval: 1.5)
+        while Date() < deadline {
+            if text(containing: title).exists && !text(containing: "Who was there?").exists { return }
+            let skip = button("Skip")
+            if skip.exists && !text(containing: "Who was there?").exists {
+                tap(skip, "Skip the invite step")
+            } else {
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        wait(text(containing: title), "\(title) on Profile → Nights")
+    }
+
     /// Taps a switch on its right edge, where the knob is (the middle of a SwiftUI toggle row is
     /// its label, which doesn't toggle).
     func flip(_ toggle: XCUIElement) {
@@ -142,8 +172,11 @@ final class NewUserFirstNightTests: SimTestCase {
 
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
-        // Maya's invite made the new account follow her, so she is offered as a quick pick.
-        XCTAssertTrue(exists(button("Maya Chen"), within: 10), "The inviter shows up to tag")
+        // Maya's invite made the new account follow her, so searching finds her on Lore.
+        type("maya", into: field("Search people"))
+        let inviter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maya Chen, on Lore")).firstMatch
+        XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore")
+        shot("who-was-there-search")
         tap(button("Skip"))
 
         wait(text(containing: "First night out"), "the new night on Profile → Nights")
@@ -225,13 +258,12 @@ final class MultiStopNightTests: SimTestCase {
         shot("reveal")
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
-        tap(button("Maya Chen"), "tag Maya")
-        type("Grandma Rose", into: field("A name or nickname"))
+        addPersonOnLore("maya", shownName: "Maya Chen")
+        addPersonNotOnLore("Grandma Rose")
         dismissKeyboard()
         shot("who-was-there")
         tap(button("Save"))
-
-        wait(text(containing: "Four stop Friday"), "the night on Profile → Nights")
+        finishWhoWasThere(landingOn: "Four stop Friday")
         wait(text(containing: "Grandma Rose"), "the typed name on the night")
         wait(text(containing: "maya"), "Maya's tag on the night")
         XCTAssertFalse(text(containing: "didn't save").exists, "Nothing failed to save")

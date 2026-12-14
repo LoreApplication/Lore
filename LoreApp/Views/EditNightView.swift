@@ -67,10 +67,9 @@ struct EditNightView: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
-                        DatePicker("", selection: Binding(
-                            get: { isoDate(date) ?? Date() },
-                            set: { date = isoString($0) }
-                        ), displayedComponents: .date)
+                        // Like the logging screen's pill: no future days, and VoiceOver says "When".
+                        DatePicker(NightDate.accessibilityLabel, selection: NightDate.selection($date),
+                                   in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
                     }
 

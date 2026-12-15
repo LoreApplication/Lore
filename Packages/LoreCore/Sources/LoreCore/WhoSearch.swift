@@ -95,10 +95,17 @@ public func whoPastPeople(evenings: [Evening], nightTags: [String: [NightTag]],
     func bump(_ id: String, name: String, friend: SBFriend?, date: String) {
         if var t = tally[id] {
             t.nights += 1
-            if date >= t.lastDate {
+            let newer = date >= t.lastDate
+            if newer {
                 t.lastDate = date
                 // The latest night's record: a newer photo or display name.
                 if let friend { t.friend = friend; t.name = name }
+            }
+            if friend == nil {
+                // One name, spelled several ways ("theo", "Théo"): a spelling with capitals
+                // wins over one without, then the latest night's.
+                let capsNew = name.contains(where: \.isUppercase), capsOld = t.name.contains(where: \.isUppercase)
+                if capsNew != capsOld ? capsNew : newer { t.name = name }
             }
             tally[id] = t
         } else {
@@ -109,13 +116,15 @@ public func whoPastPeople(evenings: [Evening], nightTags: [String: [NightTag]],
     for e in evenings where e.id != excludingNight {
         var seenFriends = Set<String>()
         let friends = (nightTags[e.id] ?? []).map(\.friend).filter { seenFriends.insert($0.id).inserted }
-        var taken = Set(friends.map { whoKey(whoName(of: $0)) })
-        taken.formUnion(friends.map { whoKey($0.username) })
+        // Names compare as `nameOnlyKey` (case, accents and spacing ignored), so "Theo" and
+        // "théo" on two nights are one person.
+        var taken = Set(friends.map { nameOnlyKey(whoName(of: $0)) })
+        taken.formUnion(friends.map { nameOnlyKey($0.username) })
         for f in friends { bump("lore:" + f.id, name: whoName(of: f), friend: f, date: e.date) }
         var seenNames = Set<String>()
         for name in personNames(e.person) {
             let clean = whoSpaced(name)
-            let k = whoKey(clean)
+            let k = nameOnlyKey(clean)
             guard !taken.contains(k), isPersonName(clean), seenNames.insert(k).inserted else { continue }
             bump("name:" + k, name: clean, friend: nil, date: e.date)
         }
@@ -176,8 +185,11 @@ public struct WhoSearchResults: Equatable {
     public var contacts: [WhoContact] = []
     /// Names from your past nights who aren't on Lore.
     public var recent: [WhoPastPerson] = []
-    /// "+ Add 'Theo'": the typed name, tidied, when nothing matches it.
+    /// "Add 'Theo' as just a name", the last resort: the typed name, tidied (`whoAddableName`).
     public var addName: String?
+    /// Your own name-only person with exactly the typed name ("theo" finds your Theo): Return
+    /// adds them, so a second Theo is never made.
+    public var exactRecent: WhoPastPerson?
 
     public init(onLore: [SBFriend] = [], contacts: [WhoContact] = [], recent: [WhoPastPerson] = [],
                 addName: String? = nil) {
@@ -244,8 +256,27 @@ public func whoSearch(_ query: String, friends: [SBFriend], past: [WhoPastPerson
     .prefix(limit)
 
     var results = WhoSearchResults(onLore: Array(onLore), contacts: Array(cards), recent: Array(recent))
-    if results.isEmpty { results.addName = whoNameToAdd(query, onNight: onNight) }
+    let typed = nameOnlyKey(query)
+    results.exactRecent = results.recent.first { nameOnlyKey($0.name) == typed }
+    results.addName = whoAddableName(query, results: results, past: past, onNight: onNight)
     return results
+}
+
+/// When "Add 'Theo' as just a name" shows: the last resort, under every result. Never while one
+/// of your own name-only people has exactly that name (they're reused: one Theo per name in
+/// your nights), nor while any result has exactly that name. With other results it waits for 3
+/// letters, so "je" doesn't offer "Je".
+public func whoAddableName(_ query: String, results: WhoSearchResults, past: [WhoPastPerson],
+                           onNight: WhoPeople) -> String? {
+    guard let name = whoNameToAdd(query, onNight: onNight) else { return nil }
+    let k = nameOnlyKey(name)
+    if past.contains(where: { $0.friend == nil && nameOnlyKey($0.name) == k }) { return nil }
+    if results.isEmpty { return name }
+    guard name.filter(\.isLetter).count >= 3 else { return nil }
+    let exact = results.onLore.contains { nameOnlyKey(whoName(of: $0)) == k }
+        || results.contacts.contains { nameOnlyKey($0.name) == k }
+        || results.recent.contains { nameOnlyKey($0.name) == k }
+    return exact ? nil : name
 }
 
 /// The name "+ Add" puts on the night, from what was typed: tidied, and capitalized when it was
@@ -259,8 +290,8 @@ public func whoNameToAdd(_ typed: String, onNight: WhoPeople) -> String? {
     return t.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
 }
 
-/// The "+ Add" row's title: "Add “Theo”".
-public func whoAddTitle(_ name: String) -> String { "Add “\(name)”" }
+/// The last-resort row's title: "Add “Theo” as just a name".
+public func whoAddTitle(_ name: String) -> String { "Add “\(name)” as just a name" }
 
 // MARK: - The text that sends someone the night
 

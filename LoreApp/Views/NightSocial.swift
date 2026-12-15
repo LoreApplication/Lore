@@ -102,7 +102,7 @@ func commentsStackControls(at size: DynamicTypeSize) -> Bool {
     size.isAccessibilitySize
 }
 
-/// "priya · 2h", the same shape as the byline on a feed card. One line at every text size: a
+/// "niabrooks · 2h", the same shape as the byline on a feed card. One line at every text size: a
 /// long username is shortened in the middle ("alexandra…gomery") and "· 1h" always shows. It
 /// used to wrap, and at accessibility sizes "alexandra_montgomery" broke mid-word.
 struct CommentByline: View {

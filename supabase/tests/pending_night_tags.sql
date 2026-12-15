@@ -57,7 +57,7 @@ insert into public.users (id, username, display_name) values
   on conflict (id) do nothing;
 
 insert into public.nights (id, user_id, title, person, date, visibility) values
-  ('00000000-0000-4000-b000-000000000c01', '00000000-0000-4000-a000-000000000c0a', 'Friday at Trick Dog', 'Priya and Dev', '2026-12-11', 'public'),
+  ('00000000-0000-4000-b000-000000000c01', '00000000-0000-4000-a000-000000000c0a', 'Friday at Trick Dog', 'Nia and Dev', '2026-12-11', 'public'),
   ('00000000-0000-4000-b000-000000000c02', '00000000-0000-4000-a000-000000000c0a', 'Quiet one', 'Sam', '2026-12-10', 'private'),
   ('00000000-0000-4000-b000-000000000c03', '00000000-0000-4000-a000-000000000c0f', 'Not yours', '', '2026-12-09', 'public');
 
@@ -114,10 +114,10 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000c0a","r
 select lives_ok($$
   with ins as (
     insert into public.pending_night_tags (night_id, display_name, phone_hash)
-    values ('00000000-0000-4000-b000-000000000c01', 'Priya',
+    values ('00000000-0000-4000-b000-000000000c01', 'Nia',
             '74be353cde383ad65d836254153b9d25613fb7fbf989d172a643ce170e44791d')
     returning token)
-  insert into tok select 'priya', token from ins
+  insert into tok select 'nia', token from ins
 $$, 'the owner adds someone to their own night');
 
 select lives_ok($$
@@ -194,11 +194,11 @@ set local request.jwt.claims = '{"role":"authenticated"}';
 select throws_ok($$ select * from public.claim_pending_night_tag('00000000000000000000000000000000') $$,
                  '42501', null, 'a caller with no user id is refused');
 
--- b claims Priya's link: tagged on night 1 by a, and told the night's title.
+-- b claims Nia's link: tagged on night 1 by a, and told the night's title.
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000c0b","role":"authenticated"}';
-insert into got select 'b1', * from public.claim_pending_night_tag((select token from tok where k = 'priya'));
+insert into got select 'b1', * from public.claim_pending_night_tag((select token from tok where k = 'nia'));
 -- Again, uppercased with spaces around it: the same answer.
-insert into got select 'b2', * from public.claim_pending_night_tag(upper(' ' || (select token from tok where k = 'priya') || ' '));
+insert into got select 'b2', * from public.claim_pending_night_tag(upper(' ' || (select token from tok where k = 'nia') || ' '));
 reset role;
 set local request.jwt.claims = '';
 
@@ -212,7 +212,7 @@ select is((select count(*)::int from public.night_tags
              and stop_id is null), 1,
           'one normal whole-night tag, tagged by the inviter');
 select ok((select claimed_by = '00000000-0000-4000-a000-000000000c0b' and claimed_at is not null
-           from public.pending_night_tags where token = (select token from tok where k = 'priya')),
+           from public.pending_night_tags where token = (select token from tok where k = 'nia')),
           'the row is marked claimed by b');
 select is((select status || '/' || night_title from got where k = 'b2'), 'claimed/Friday at Trick Dog',
           'claiming again is idempotent (case and spaces ignored)');
@@ -222,11 +222,11 @@ delete from public.night_tags
 where night_id = '00000000-0000-4000-b000-000000000c01' and tagged_user_id = '00000000-0000-4000-a000-000000000c0b';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000c0b","role":"authenticated"}';
-insert into got select 'b3', * from public.claim_pending_night_tag((select token from tok where k = 'priya'));
+insert into got select 'b3', * from public.claim_pending_night_tag((select token from tok where k = 'nia'));
 
 -- c has b's link: reads as an unknown token.
 set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-000000000c0c","role":"authenticated"}';
-insert into got select 'c1', * from public.claim_pending_night_tag((select token from tok where k = 'priya'));
+insert into got select 'c1', * from public.claim_pending_night_tag((select token from tok where k = 'nia'));
 insert into got select 'c2', * from public.claim_pending_night_tag('ffffffffffffffffffffffffffffffff');
 insert into got select 'c3', * from public.claim_pending_night_tag('not a token; drop table x');
 insert into got select 'c4', * from public.claim_pending_night_tag(null);

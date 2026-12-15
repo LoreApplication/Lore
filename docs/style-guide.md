@@ -609,7 +609,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 **Placeholders** show an example or a plain description, never a repeat of the label.
 
-> "e.g. Tacos and a long walk" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
+> "e.g. WV Holiday Bar Crawl" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
 
 **Empty states** say what is missing, then the next move.
 

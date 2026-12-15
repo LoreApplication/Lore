@@ -107,15 +107,15 @@ final class WeeklyRecapTests: XCTestCase {
             night("b", "2026-12-02", person: " sam "),
             night("c", "2026-12-03", person: ""),
         ])
-        let r = weeklyRecap(db: d, today: "2026-12-09", extraPeople: ["b": ["Priya"], "c": ["Sam", "Jordan"]])
-        XCTAssertEqual(r?.people, ["Sam", "Priya", "Jordan"])
+        let r = weeklyRecap(db: d, today: "2026-12-09", extraPeople: ["b": ["Nia"], "c": ["Sam", "Jordan"]])
+        XCTAssertEqual(r?.people, ["Sam", "Nia", "Jordan"])
     }
 
     func testPeopleLine() {
         XCTAssertEqual(recapPeopleLine([]), "")
         XCTAssertEqual(recapPeopleLine(["Sam"]), "Sam")
-        XCTAssertEqual(recapPeopleLine(["Sam", "Priya"]), "Sam and Priya")
-        XCTAssertEqual(recapPeopleLine(["Sam", "Priya", "Jordan"]), "Sam, Priya and Jordan")
-        XCTAssertEqual(recapPeopleLine(["Sam", "Priya", "Jordan", "Mo", "Lee"]), "Sam, Priya, Jordan and 2 more")
+        XCTAssertEqual(recapPeopleLine(["Sam", "Nia"]), "Sam and Nia")
+        XCTAssertEqual(recapPeopleLine(["Sam", "Nia", "Jordan"]), "Sam, Nia and Jordan")
+        XCTAssertEqual(recapPeopleLine(["Sam", "Nia", "Jordan", "Mo", "Lee"]), "Sam, Nia, Jordan and 2 more")
     }
 }

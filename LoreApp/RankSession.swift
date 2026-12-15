@@ -214,7 +214,6 @@ final class RankSession: ObservableObject {
                                     latitude: s.latitude, longitude: s.longitude)
             // No best-stop star in the ranked flow: every stop is ranked instead.
             if let first = s.photos.first { stopImages[id] = first }
-            if s.highlight { work.highlights.insert(id) }
             if let take = s.take { stopTakes[id] = take }
             newStops.append((id, s.category))
             stopIds.append(id)
@@ -239,8 +238,11 @@ final class RankSession: ObservableObject {
         let nights = work.eveningRank.compactMap { id in
             work.eveningBucket[id].map { RankedItem(id: id, bucket: $0) }
         }
-        ranker = LogRanker(stops: newStops.map { LogRankStop(id: $0.id, category: $0.category) },
-                           nightId: eveningId, lists: lists, nights: nights, config: engineConfig)
+        // A suggested past night ("Add past nights", #231) keeps its one take: the night only.
+        if !flow.isImport {
+            ranker = LogRanker(stops: newStops.map { LogRankStop(id: $0.id, category: $0.category) },
+                               nightId: eveningId, lists: lists, nights: nights, config: engineConfig)
+        }
     }
 
     /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).

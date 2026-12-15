@@ -62,7 +62,7 @@ struct RankFunFlowView: View {
         case .compare(let i, let opp):
             if let v = session.work.items[r.stops[i].id], let o = session.work.items[opp] {
                 RankCompareView(
-                    newCard: RankCardModel(spot: v, sub: "Tonight · \(v.category.label)",
+                    newCard: RankCardModel(spot: v, sub: RankFunCopy.meta(["Tonight", v.category.label]),
                                            image: session.stopImages[v.id], url: nil),
                     oppCard: RankCardModel(spot: o, sub: historySub(o, list: r.lists[o.category] ?? []),
                                            image: session.stopImages[o.id], url: session.photoURLs[o.id]),
@@ -105,20 +105,20 @@ struct RankFunFlowView: View {
     private func historySub(_ v: Venue, list: [RankedItem]) -> String {
         let rank = list.firstIndex { $0.id == v.id }.map { "Your #\($0 + 1)" }
         let date = session.work.evenings[v.eveningId].map { formatDateLabel($0.date) }
-        return [rank, date].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return RankFunCopy.meta([rank, date])
     }
 
     private func nightSub(_ id: String, _ r: LogRanker) -> String {
         let rank = r.nights.firstIndex { $0.id == id }.map { "Your #\($0 + 1)" }
         let date = session.work.evenings[id].map { formatDateLabel($0.date) }
-        return [rank, date].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return RankFunCopy.meta([rank, date])
     }
 
     private func tonightCard(_ r: LogRanker) -> RankCardModel {
         let n = r.stops.count
         let image = r.stops.lazy.compactMap { session.stopImages[$0.id] }.first
         return RankCardModel(title: session.flowTitle.isEmpty ? "Tonight" : session.flowTitle,
-                             sub: n == 0 ? "Tonight" : "Tonight · \(n) stop\(n == 1 ? "" : "s")",
+                             sub: n == 0 ? "Tonight" : RankFunCopy.meta(["Tonight", "\(n) stop\(n == 1 ? "" : "s")"]),
                              category: nil, image: image, url: nil, isNight: true)
     }
 }
@@ -288,10 +288,19 @@ struct RankPhotoCard: View {
     let card: RankCardModel
     var corner: CGFloat = 22
     var titleFont: Font = .system(.title3, design: .serif, weight: .semibold)
+    /// The showdown's loser: its picture goes grey, its text keeps full contrast.
+    var faded: Bool = false
+
+    /// What fading touches: the picture's saturation, never the text's opacity (Ben, Dec 14: a
+    /// faded card's text fell to about 2:1).
+    static func fade(_ faded: Bool) -> (pictureSaturation: Double, textOpacity: Double) {
+        faded ? (0, 1) : (1, 1)
+    }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             background
+                .saturation(Self.fade(faded).pictureSaturation)
             if card.hasPhoto || card.isNight {
                 LinearGradient(colors: [.clear, .black.opacity(0.62)], startPoint: .center, endPoint: .bottom)
             }
@@ -306,8 +315,10 @@ struct RankPhotoCard: View {
                 }
             }
             .foregroundColor(textColor)
+            .opacity(Self.fade(faded).textOpacity)
             .multilineTextAlignment(.leading)
-            .padding(Theme.spaceLG)
+            // A drawn card's text sits inside its matchbook frame, not on it.
+            .padding(card.hasPhoto || card.isNight ? Theme.spaceLG : 24)
         }
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
@@ -462,12 +473,11 @@ struct RankGutView: View {
 
     /// "7:30 PM · Dinner · East Village".
     private var meta: String {
-        [venue.timeMinutes.map(shortTime), venue.category.label, venue.area]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        RankFunCopy.meta([venue.timeMinutes.map(shortTime), venue.category.label, venue.area])
     }
 
     private var sub: String {
-        [venue.category.label, venue.area].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        RankFunCopy.meta([venue.category.label, venue.area])
     }
 }
 
@@ -501,18 +511,24 @@ struct RankShowdownView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(RankFunCopy.showdownSub(bucket)).font(Theme.body).foregroundColor(Theme.textSecondary)
                 }
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: Theme.spaceMD) {
-                        card(left, isRight: false)
-                        card(right, isRight: true)
+                // Inset so the winner's 1.03 growth, ring, glow and sparkle stay inside the scroll
+                // view (it clips at the content edge).
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        VStack(spacing: Theme.spaceLG) {
+                            card(left, isRight: false)
+                            card(right, isRight: true)
+                        }
+                    } else {
+                        HStack(spacing: Theme.spaceMD) {
+                            card(left, isRight: false)
+                            card(right, isRight: true)
+                        }
                     }
-                } else {
-                    HStack(spacing: Theme.spaceMD) {
-                        card(left, isRight: false)
-                        card(right, isRight: true)
-                    }
-                    .padding(.top, Theme.spaceSM)
                 }
+                .padding(.horizontal, 10)
+                .padding(.top, 26)
+                .padding(.bottom, 12)
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
                     .disabled(winner != nil)
             }
@@ -526,7 +542,8 @@ struct RankShowdownView: View {
         let won = winner == isRight
         let lost = winner != nil && !won
         return Button(action: { pick(isRight) }) {
-            RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil))
+            RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil),
+                          faded: lost)
                 .aspectRatio(typeSize.isAccessibilitySize ? 1.3 : 0.62, contentMode: .fit)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -536,7 +553,7 @@ struct RankShowdownView: View {
                     if won {
                         Label(RankFunCopy.takesIt(v.name), systemImage: "sparkle")
                             .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(.white)
+                            .foregroundColor(Theme.onAccent)
                             .padding(.horizontal, 10).padding(.vertical, 6)
                             .background(Theme.accent).clipShape(Capsule())
                             .padding(Theme.spaceSM)
@@ -544,10 +561,9 @@ struct RankShowdownView: View {
                     }
                 }
                 .overlay(alignment: .topTrailing) {
-                    if won { RankSparkle().offset(x: 6, y: -26) }
+                    if won { RankSparkle().offset(x: 4, y: -24) }
                 }
                 .scaleEffect(won && !reduceMotion ? 1.03 : (lost && !reduceMotion ? 0.97 : 1))
-                .opacity(lost ? 0.55 : 1)
                 .shadow(color: Theme.accent.opacity(won ? 0.25 : 0), radius: 14, y: 6)
         }
         // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
@@ -558,7 +574,7 @@ struct RankShowdownView: View {
     }
 
     private func sub(_ v: Venue) -> String {
-        [v.category.label, v.area].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        RankFunCopy.meta([v.category.label, v.area])
     }
 
     private func pick(_ isRight: Bool) {
@@ -751,6 +767,9 @@ struct RankClimbView: View {
     var autoAdvance: Bool = true
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
     var reduceMotionOverride: Bool? = nil
+    /// False draws the end of the entrance at once (the row landed, the confetti out), so a
+    /// screenshot never catches it mid-slide.
+    var animatesIn: Bool = true
     @State private var landed = false
     @State private var confetti: Double = 0
     @State private var timer: Double = 0
@@ -774,11 +793,12 @@ struct RankClimbView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                         }
-                        .overlay(alignment: .trailing) {
+                        // Pinned to the headline's bottom, so it only rises into the space above.
+                        .overlay(alignment: .bottomTrailing) {
                             // None at accessibility sizes, where the headline wraps into that space.
                             if p.isNewNumberOne && !reduceMotion && !typeSize.isAccessibilitySize {
                                 RankInkConfetti(progress: confetti)
-                                    .frame(width: 170, height: 110)
+                                    .frame(width: 170, height: 90)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -861,17 +881,20 @@ struct RankClimbView: View {
     private func rowSub(_ row: ClimbInfo.Row, _ p: SpotPlacement) -> some View {
         if row.isNew {
             Text(p.estimated ? RankFunCopy.placedLine(faceOffs: p.faceOffs)
-                 : (climb.beatLine ?? "\(RankFunCopy.spotBand(row.bucket)) · tonight"))
+                 : (climb.beatLine ?? RankFunCopy.meta([RankFunCopy.spotBand(row.bucket), "tonight"])))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
         } else {
             (Text(RankFunCopy.spotBand(row.bucket)).foregroundColor(band(for: row.bucket).color)
-             + Text(row.tonight ? " · tonight" : "").foregroundColor(Theme.textSecondary))
+             + Text(row.tonight ? RankFunCopy.dot + "tonight" : "").foregroundColor(Theme.textSecondary))
                 .font(Theme.caption)
         }
     }
 
     private func start() {
-        if reduceMotion {
+        if !animatesIn {
+            landed = true
+            confetti = 1
+        } else if reduceMotion {
             landed = true
         } else {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { landed = true }
@@ -905,14 +928,15 @@ struct RankInkConfetti: View, Animatable {
         Canvas { ctx, size in
             let t = CGFloat(min(max(progress, 0), 1))
             // Bursts from the left edge of its frame (just after the headline) out to the right.
-            let origin = CGPoint(x: size.width * 0.08, y: size.height * 0.55)
+            let origin = CGPoint(x: size.width * 0.08, y: size.height * 0.75)
             var state: UInt64 = 0x9E3779B97F4A7C15
             func next() -> CGFloat {
                 state = state &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat((state >> 33) % 10_000) / 10_000
             }
             for k in 0..<26 {
-                let angle = (next() - 0.5) * .pi * 1.1
+                // Out to the right and up (never down onto the line below the headline).
+                let angle = -0.55 * .pi + next() * 0.65 * .pi
                 let dist = (14 + next() * size.width * 0.78) * t
                 let p = CGPoint(x: origin.x + cos(angle) * dist, y: origin.y + sin(angle) * dist * 0.75)
                 guard p.x > 0, p.x < size.width, p.y > 0, p.y < size.height else { continue }

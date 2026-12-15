@@ -154,6 +154,13 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertEqual(s.work.catRanks[.drinks], [id(s, "Insa"), id(s, "Dante")])
     }
 
+    /// Ben's XL review: the showdown's loser faded its text to about 2:1. Only its picture fades.
+    func testTheShowdownLoserKeepsFullTextContrast() {
+        XCTAssertEqual(RankPhotoCard.fade(true).textOpacity, 1)
+        XCTAssertEqual(RankPhotoCard.fade(true).pictureSaturation, 0)
+        XCTAssertEqual(RankPhotoCard.fade(false).pictureSaturation, 1)
+    }
+
     func testRevealCopyForTheSavedScreen() {
         XCTAssertEqual(RankClimbView.autoAdvanceSeconds, 1.2, accuracy: 0.001)
         XCTAssertEqual(RankFunCopy.savedRankSub(total: 1), "Your first night")

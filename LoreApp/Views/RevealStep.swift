@@ -22,7 +22,53 @@ struct RankStepView: View {
     @State private var pendingResult: RevealResult? = nil
 
     var body: some View {
-        RankFunFlowView(session: session, onClose: onClose)
+        Group {
+            if session.ranker != nil {
+                RankFunFlowView(session: session, onClose: onClose)
+            } else {
+                // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
+                VStack(alignment: .leading, spacing: 0) {
+                    StepHeader(
+                        title: "How did it stack up?",
+                        sub: session.stage == "venue"
+                            ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
+                            : session.oneTake ? "The night as a whole" : "Now the night as a whole",
+                        onClose: onClose
+                    )
+                    // One take is one step, so there is no progress to show.
+                    if !session.oneTake {
+                        ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
+                    }
+
+                    if session.mode == "triage" || session.mode == "eveningTriage" {
+                        TriageCardView(
+                            name: session.mode == "triage" ? session.curName : session.flowTitle,
+                            isEvening: session.mode == "eveningTriage",
+                            person: session.flowPerson,
+                            hint: triageHint,
+                            // One take suggests nothing. In the full ranking, a take picked on the card is
+                            // marked on its stop.
+                            seed: session.oneTake ? nil
+                                : session.mode == "eveningTriage" ? session.seedBucket : session.curStopTake,
+                            seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
+                            linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
+                            onLink: { session.rankEveryStop() },
+                            onPick: { b in session.beginSearch(b) }
+                        )
+                    }
+
+                    if session.mode == "compare", let cards = session.compareCards() {
+                        CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
+                                        canUndo: session.canUndo,
+                                        onUndo: { session.undoCompare() },
+                                        onSkip: { session.skipCompare() },
+                                        onTooTough: { session.tooTough() }) { newWins in
+                            session.answerCompare(newIsBetter: newWins)
+                        }
+                    }
+                }
+            }
+        }
         // The session ranks a copy of model.db; a library load waits until this closes.
         .onAppear { model.rankingSessionStarted() }
         .onDisappear { model.rankingSessionEnded() }
@@ -629,6 +675,8 @@ struct RevealStepView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
     var reduceMotionOverride: Bool? = nil
+    /// False draws the end of the entrance at once, so a screenshot never catches it midway.
+    var animatesIn: Bool = true
     @State private var confetti: Double = 0
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
@@ -645,6 +693,7 @@ struct RevealStepView: View {
             actionButtons
         }
         .onAppear {
+            if !animatesIn { popped = true; confetti = 1; return }
             guard !still else { popped = true; return }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
             // The first log's "Your first #1!": about 250 ms of ink-line confetti.
@@ -693,13 +742,10 @@ struct RevealStepView: View {
                 unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
             }
 
-            if result.taps > 0 {
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    Text(RankFunCopy.tapsLine(result.taps))
-                    if result.anyEstimated { Text(RankFunCopy.sharpen) }
-                }
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if result.anyEstimated {
+                Label(RankFunCopy.sharpen, systemImage: "sparkle")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -717,11 +763,12 @@ struct RevealStepView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .overlay(alignment: .trailing) {
+            // Pinned to the headline's bottom, so it only rises into the space above.
+            .overlay(alignment: .bottomTrailing) {
                 // None at accessibility sizes, where the headline wraps into that space.
                 if !still && !typeSize.isAccessibilitySize {
                     RankInkConfetti(progress: confetti)
-                        .frame(width: 110, height: 100)
+                        .frame(width: 96, height: 90)
                         .allowsHitTesting(false)
                 }
             }
@@ -764,7 +811,7 @@ struct RevealStepView: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                 if let label = label {
                     (Text(label).foregroundColor(color).fontWeight(.semibold)
-                     + Text(result.showNightScore ? " · \(String(format: "%.1f", result.nightScore))" : "")
+                     + Text(result.showNightScore ? RankFunCopy.dot + String(format: "%.1f", result.nightScore) : "")
                         .foregroundColor(Theme.textSecondary))
                         .font(Theme.body)
                 }
@@ -832,7 +879,13 @@ struct RevealStepView: View {
                 Text(who).font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
-        .accessibilityElement(children: .combine)
+        // Read with commas and the full date: "Friday dinner, Dec 4, 2026, with Sam, 1 stop".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([result.title,
+                             revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
+                                            person: result.person).replacingOccurrences(of: " · ", with: ", "),
+                             result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
@@ -851,7 +904,8 @@ struct RevealStepView: View {
                     unlockCount(progress)
                 }
             }
-            ProgressDots(done: progress.done, total: progress.threshold)
+            ProgressDots(done: progress.done, total: progress.threshold,
+                         emptyColor: Theme.textSecondary.opacity(0.35))
                 .accessibilityHidden(true)
             Text(progress.explanation)
                 .font(Theme.caption).foregroundColor(Theme.text)

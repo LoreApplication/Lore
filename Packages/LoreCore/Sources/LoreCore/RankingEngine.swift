@@ -206,7 +206,9 @@ public struct RankingEngine {
         let next = pickOpponent(s)
         let cap = s.limits.maxAnswers ?? (config.maxComparisonsPerInsert > 0 ? config.maxComparisonsPerInsert : nil)
         let capped = cap.map { s.answers >= $0 } ?? false
-        if capped, next != nil, config.capPlacesInMiddle == 1 {
+        // #231's imported nights: a cap with a question still open places in the middle slot.
+        // The log flow's estimate (below) has its own rule.
+        if capped, next != nil, config.capPlacesInMiddle == 1, !s.limits.estimateWhenCapped {
             return place(&s, at: Self.middleSlot(s.lo, s.hi))
         }
         if s.lo >= s.hi || next == nil || capped {

@@ -225,7 +225,7 @@ final class LogRankerTests: XCTestCase {
         r.choose(newIsBetter: true)
         XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "x15"))
         XCTAssertEqual(r.liveRange, 0...30, "it beat x30: it can still land anywhere from #1 to #31")
-        XCTAssertEqual(RankFunCopy.liveChip(name: "Dante", range: 0...30, listCount: 61), "Dante · top 31 so far")
+        XCTAssertEqual(RankFunCopy.liveChip(name: "Dante", range: 0...30, listCount: 61), "Dante\(RankFunCopy.dot)top 31 so far")
         r.choose(newIsBetter: true)
         XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "x7"))
         r.choose(newIsBetter: false)
@@ -485,7 +485,7 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.progress(.showdown(newId: "a", opponentId: "b"), stopCount: 3).label, "Tonight's spots")
         XCTAssertEqual(RankFunCopy.progress(.night(opponentId: "n"), stopCount: 3).label, "The night")
         XCTAssertNil(RankFunCopy.liveChip(name: "Dante", range: 0...3, listCount: 3), "not sure to beat anyone yet")
-        XCTAssertEqual(RankFunCopy.liveChip(name: "Dante", range: 0...2, listCount: 6), "Dante · top 3 so far")
+        XCTAssertEqual(RankFunCopy.liveChip(name: "Dante", range: 0...2, listCount: 6), "Dante\(RankFunCopy.dot)top 3 so far")
 
         let second = SpotPlacement(stopId: "d", category: LoreCore.Category.drinks, bucket: .loved, index: 1, total: 8,
                                    estimated: false, faceOffs: 2, firstInList: false)
@@ -493,7 +493,7 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.rankText(second), "#2")
         XCTAssertEqual(RankFunCopy.landsSub(name: "Dante", second), "of your 8 drinks spots")
         XCTAssertEqual(RankFunCopy.pill(second), "Top 3")
-        XCTAssertEqual(RankFunCopy.savedSpotLine(second), "#2 of 8 drinks spots · Loved it")
+        XCTAssertEqual(RankFunCopy.savedSpotLine(second), "#2 of 8 drinks spots\(RankFunCopy.dot)Loved it")
 
         let top = SpotPlacement(stopId: "i", category: LoreCore.Category.club, bucket: .loved, index: 0, total: 9,
                                 estimated: false, faceOffs: 1, firstInList: false)
@@ -506,10 +506,10 @@ final class LogRankerTests: XCTestCase {
         XCTAssertFalse(first.isNewNumberOne, "a first spot isn't a new #1: no confetti")
         XCTAssertEqual(RankFunCopy.landsSub(name: "Lucien", first), "Your first dinner spot")
         XCTAssertNil(RankFunCopy.pill(first))
-        XCTAssertEqual(RankFunCopy.savedSpotLine(first), "Your first dinner spot · Good")
+        XCTAssertEqual(RankFunCopy.savedSpotLine(first), "Your first dinner spot\(RankFunCopy.dot)Good")
         let firstOfTwo = SpotPlacement(stopId: "l", category: LoreCore.Category.dinner, bucket: .fine, index: 0,
                                        total: 2, estimated: false, faceOffs: 0, firstInList: true)
-        XCTAssertEqual(RankFunCopy.savedSpotLine(firstOfTwo), "#1 of 2 dinner spots · Good")
+        XCTAssertEqual(RankFunCopy.savedSpotLine(firstOfTwo), "#1 of 2 dinner spots\(RankFunCopy.dot)Good")
 
         XCTAssertEqual(RankFunCopy.beatLine(["Los Tacos No. 1", "Smalls", "Nom Wah"]), "Beat Los Tacos No. 1 and Smalls")
         XCTAssertNil(RankFunCopy.beatLine([]))
@@ -517,8 +517,18 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.nextLine(nil), "Next: the night")
         XCTAssertEqual(RankFunCopy.streak(weeks: 3), "3-week streak")
         XCTAssertNil(RankFunCopy.streak(weeks: 1))
-        XCTAssertEqual(RankFunCopy.tapsLine(11), "11 taps. Your spots list climbs as you log.")
-        XCTAssertEqual(RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3), "Sat, Dec 12 · 3 stops")
+        // Lines break only before a dot: never after one, never inside a segment ("11:45 PM").
+        XCTAssertEqual(RankFunCopy.meta(["11:45 PM", "Drinks", nil, "", "East Village"]),
+                       "11:45\u{00A0}PM ·\u{00A0}Drinks ·\u{00A0}East\u{00A0}Village")
+        for line in [RankFunCopy.meta(["11:45 PM", "Drinks", "Gowanus"]), RankFunCopy.fromSpots,
+                     RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3)] {
+            XCTAssertFalse(line.contains("· "), "a breakable space after a dot strands it: \(line)")
+            XCTAssertFalse(line.contains("\u{00A0}·"), "the break before a dot must stay allowed: \(line)")
+        }
+        let breakable = RankFunCopy.meta(["11:45 PM", "Drinks", "Gowanus"]).split(separator: " ").map(String.init)
+        XCTAssertEqual(breakable, ["11:45\u{00A0}PM", "·\u{00A0}Drinks", "·\u{00A0}Gowanus"],
+                       "the only break points are before the dots")
+        XCTAssertEqual(RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3), "Sat,\u{00A0}Dec\u{00A0}12 ·\u{00A0}3\u{00A0}stops")
         XCTAssertEqual(RankFunCopy.savedRankSub(total: 25), "of your nights")
     }
 }

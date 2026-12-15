@@ -54,6 +54,15 @@ struct FeedView: View {
         self.onAnswerJoined = onAnswerJoined
     }
 
+    /// Whose nights the feed shows: the people you follow, and you. Your own posts sit in the
+    /// feed like everyone else's; "Following" counts and the first-run screen still use the
+    /// follows alone.
+    static func feedAuthors(_ followed: [String], me: String?) -> [String] {
+        guard let me, !me.isEmpty,
+              !followed.contains(where: { $0.lowercased() == me.lowercased() }) else { return followed }
+        return followed + [me]
+    }
+
     static func newPager() -> FeedPager<SBNight> {
         FeedPager(pageSize: SupabaseAPI.feedPageSize, id: { $0.id.lowercased() },
                   author: { $0.userId.lowercased() })
@@ -330,7 +339,9 @@ struct FeedView: View {
         do {
             let ids = try await api.fetchFollowedIds()
             var fresh = FeedView.newPager()
-            let nights = try await fresh.load { try await api.fetchFeed(followedIds: ids, offset: $0) }
+            let nights = try await fresh.load {
+                try await api.fetchFeed(followedIds: FeedView.feedAuthors(ids, me: api.userId), offset: $0)
+            }
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             posts = nights.map { night in
@@ -426,7 +437,8 @@ struct FeedView: View {
             let people = followedIds
             var next = pager
             let nights = try await next.load {
-                try await SupabaseAPI.shared.fetchFeed(followedIds: people, offset: $0)
+                try await SupabaseAPI.shared.fetchFeed(followedIds: FeedView.feedAuthors(people, me: SupabaseAPI.shared.userId),
+                                                      offset: $0)
             }
             guard gen == generation, !Task.isCancelled else { return }
             posts.append(contentsOf: nights.map { $0.toFeedPost() })

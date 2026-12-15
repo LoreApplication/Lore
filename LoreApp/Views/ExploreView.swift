@@ -41,6 +41,7 @@ struct ExploreView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @State private var footerHeight: CGFloat = 0
+    @State private var noteHeight: CGFloat = 0
     @GestureState private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.nightScoresVisible) private var friendScoresVisible
@@ -179,8 +180,24 @@ struct ExploreView: View {
     /// The time tabs wrap onto more lines at the accessibility sizes instead of being cut off.
     static func timeTabsWrap(_ size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
+    /// On the peek the first-run privacy line is pinned under the scrolling content, above the
+    /// raised +, like a card's footer: at XL the tips above it fill the peek, and as the last
+    /// scrolled row the line ended under the tab bar with the + over "posted" (#239).
+    static func pinsFirstRunNote(shown: Bool, cardOpen: Bool, detent: ExploreDetent) -> Bool {
+        shown && !cardOpen && detent == .peek
+    }
+
+    private var notePinned: Bool {
+        Self.pinsFirstRunNote(shown: firstRunNote, cardOpen: selected != nil, detent: detent)
+    }
+
+    /// What's pinned below the sheet's scroll view: a card's footer, or the privacy line.
+    private var pinnedHeight: CGFloat {
+        selected != nil ? footerHeight : (notePinned ? noteHeight : 0)
+    }
+
     private func height(_ d: ExploreDetent, total: CGFloat) -> CGFloat {
-        let fit = max(peekHeight + (selected == nil ? 0 : footerHeight), peekFloor)
+        let fit = max(peekHeight + pinnedHeight, peekFloor)
         switch d {
         case .peek: return min(fit, peekCap(total))
         case .half: return max(total * 0.5, min(fit, peekCap(total)))
@@ -203,8 +220,8 @@ struct ExploreView: View {
                         if let route = selected { card(route) } else { peek }
                     }
                     // Room at the bottom for the + that rises out of the tab bar (a card's room is
-                    // under its footer).
-                    .padding(.bottom, selected == nil && detent == .peek ? Self.peekBottomRoom : 0)
+                    // under its footer, the privacy line's under the line).
+                    .padding(.bottom, selected == nil && detent == .peek && !notePinned ? Self.peekBottomRoom : 0)
                     .background(GeometryReader { g in
                         // Measured directly (not through a preference), so the sheet always fits
                         // the card or the peek, raised + included.
@@ -217,9 +234,18 @@ struct ExploreView: View {
                     }
                 }
             }
-            .scrollDisabled((selected != nil || detent == .peek) && height(.peek, total: total) >= peekHeight)
-            // A card's actions stay pinned at the bottom, above the raised +, however tall the card.
-            if let route = selected {
+            .scrollDisabled((selected != nil || detent == .peek) && height(.peek, total: total) >= peekHeight + pinnedHeight)
+            // A card's actions, or on the peek the privacy line, stay pinned at the bottom, above
+            // the raised +, however tall what scrolls above them.
+            if notePinned {
+                firstRunNoteRow
+                    .padding(.bottom, Self.peekBottomRoom)
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { noteHeight = g.size.height }
+                            .onChange(of: g.size.height) { _, h in noteHeight = h }
+                    })
+            } else if let route = selected {
                 cardFooter(route)
                     .background(GeometryReader { g in
                         Color.clear
@@ -283,7 +309,18 @@ struct ExploreView: View {
             }
             .buttonStyle(.plain)
         }
+        // Pinned under the scroll view on the peek (see `pinsFirstRunNote`); in the list otherwise.
         if firstRunNote {
+            if !notePinned { firstRunNoteRow }
+        } else {
+            Spacer().frame(height: 16)
+        }
+    }
+
+    /// "Only posted nights. Never where anyone is right now.", dismissible once, with the 16 pt
+    /// gap the peek ends with.
+    private var firstRunNoteRow: some View {
+        VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "lock").font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .accessibilityHidden(true)
@@ -302,8 +339,8 @@ struct ExploreView: View {
                 .accessibilityLabel("Dismiss")
             }
             .padding(.horizontal, 24).padding(.top, 10)
+            Spacer().frame(height: 16)
         }
-        Spacer().frame(height: 16)
     }
 
     /// One row; at the accessibility sizes the tabs wrap onto more lines, never cut off.

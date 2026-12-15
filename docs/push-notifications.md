@@ -135,7 +135,7 @@ Besides pushes, the app sets one local notification itself (`LastNightReminderSc
 ## Things to know
 
 - **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
-- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214060000_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
+- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214154032_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
 - **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.

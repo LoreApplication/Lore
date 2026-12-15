@@ -88,6 +88,8 @@ final class AppModel: ObservableObject {
     private let rankWrites = SerialTaskQueue()
     /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
     var editNightServer: EditNightServer = SupabaseAPI.shared
+    /// Where Delete night goes. Tests swap in a fake.
+    var nightExitServer: NightExitServer = SupabaseAPI.shared
     /// The first sentence of the banner when a night's or stop's new place in your rankings
     /// didn't reach the server (`saveFailureMessage` adds the reason).
     static let rankSaveLead = "Couldn't save your rankings."
@@ -670,6 +672,77 @@ final class AppModel: ObservableObject {
         return ordered.map { $0.tmpId }
     }
 
+    /// Deletes one of your nights for good. Returns nil once it is gone, or the line to show.
+    /// Unlike the edits above, the night leaves the phone only after the server has deleted it: a
+    /// night that looks deleted but is still in friends' feeds would be worse than a short wait.
+    /// A night whose first save failed goes from the phone either way. The server is still asked,
+    /// because a save can land and only its reply get lost.
+    @MainActor
+    func deleteNight(_ id: String) async -> String? {
+        // A photo that lands in Storage after its night is gone would be left behind.
+        guard !syncingNights.contains(id), !StopPhotoUploads.shared.isBusy(id) else {
+            return "This night is still saving. Give it a moment, then try again."
+        }
+        let onServer = isServerUUID(id)
+        let neverSaved = unsavedNights.contains(id)
+        let server = nightExitServer
+        let userId = SupabaseAPI.shared.userId
+        var failure: String? = nil
+        // Behind the writes already queued, so an earlier edit doesn't land on a deleted night.
+        await rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else {
+                failure = "Couldn't delete this night. Try again."
+                return
+            }
+            if onServer {
+                do {
+                    try await server.deleteNight(id: id)
+                } catch {
+                    if !neverSaved {
+                        failure = nightExitFailureMessage(error, .delete)
+                        return
+                    }
+                }
+                guard isStillSignedIn(as: userId) else { return }
+            }
+            self.forgetNight(id)
+        }.value
+        guard failure == nil, onServer, isStillSignedIn(as: userId) else { return failure }
+
+        // The nights and stops below it move up one. Then the files, which can take a while.
+        let rankServer = editNightServer
+        rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
+            let current = self.db
+            let waiting = self.nightsAwaitingInsert
+            let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
+            let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
+                                                      excludingStops: waitingStops)
+            do {
+                try await rankServer.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                self.report([saveFailureMessage(error, lead: AppModel.rankSaveLead)])
+            }
+        }
+        rankWrites.enqueue {
+            guard isStillSignedIn(as: userId) else { return }
+            await server.removeDeletedNightFiles()
+        }
+        return nil
+    }
+
+    /// Drops a deleted night from everything this phone keeps about it.
+    @MainActor
+    private func forgetNight(_ id: String) {
+        db = removingNight(id, from: db)
+        localEditCount += 1
+        unsavedNights.remove(id)
+        syncedNights.remove(id)
+        if justAdded == id { justAdded = nil }
+        StopPhotoUploads.shared.discard(nightId: id)
+        if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
+    }
+
     /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
     /// with the stop in it and ranked, and `params` the save-together call, both from
     /// `EditNightNewStops.finishRanking`. The stop reaches the server in that one call, stop and
@@ -724,6 +797,11 @@ struct RootView: View {
     /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
     /// over another sheet.
     @State private var addFlowOnScreen = false
+    /// Set by the Jan 1 prompt: the next add flow says "Log your New Year's Eve".
+    @State private var addFlowIsNewYearsEve = false
+    /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
+    /// in `NewYearsEvePromptStore` so closing it redraws the feed.
+    @State private var dismissedNewYearsEve: String? = nil
     @State private var showDebrief = false
     /// "The night writes itself": last night's draft, when the open debrief shows one. Set when
     /// the debrief is presented (`presentDebrief`).
@@ -764,7 +842,11 @@ struct RootView: View {
                         Group {
                             switch tab {
                             // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed: FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
+                            case .feed:
+                                VStack(spacing: 0) {
+                                    newYearsEvePrompt
+                                    FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
+                                }
                             case .profile: ProfileView(model: model, auth: auth)
                             }
                         }
@@ -789,11 +871,12 @@ struct RootView: View {
         }
         .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                        dateLabel: post.dateLabel ?? "",
+                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate,
                         isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
         }
         .sheet(isPresented: $showAddFlow, onDismiss: {
             addPrefill = nil
+            addFlowIsNewYearsEve = false
             addFlowOnScreen = false
             scheduleAlwaysAsk()
             // A reminder's date is for that one add flow, never the next "+".
@@ -804,7 +887,7 @@ struct RootView: View {
             }
         }) {
             AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
-                        prefill: addPrefill)
+                        prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
                 .onAppear { addFlowOnScreen = true }
         }
         #if DEBUG
@@ -849,6 +932,7 @@ struct RootView: View {
                             set: { if !$0 { debriefEditId = nil } }))
         }
         .fullScreenCover(isPresented: $showOnboarding, onDismiss: {
+            newYearsEvePromptSeen()
             if logLastNightAfterOnboarding {
                 logLastNightAfterOnboarding = false
                 openAddFlowForLastNight()
@@ -897,6 +981,10 @@ struct RootView: View {
         .onAppear {
             PerfSignpost.endLaunch()
             model.loadFromServer()
+            // Files of a night deleted earlier that couldn't be removed then, if any.
+            Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
+            // Friends' nights you left, for Rejoin.
+            Task { await LeftNightsStore.shared.refresh() }
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                 markMorningDebriefShown()
@@ -936,6 +1024,7 @@ struct RootView: View {
                 model.retryLoadIfNeeded()
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
+                newYearsEvePromptSeen()
                 scheduleAlwaysAsk()
             case .background:
                 LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
@@ -961,7 +1050,9 @@ struct RootView: View {
                     debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
                     locationAuthorized: draftNight != nil,
                     visitNightDate: draftNight)
-                switch destination {
+                // On January 1 the reminder is the New Year's Eve prompt: straight to logging it.
+                let isNewYearsEve = nightDate != nil && nightDate == unloggedNewYearsEve
+                switch isNewYearsEve ? .logFlow : destination {
                 case .morningDebrief:
                     // Not when it's already up (opening Lore brought it) or can't go over these.
                     if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
@@ -974,6 +1065,7 @@ struct RootView: View {
                 }
                 guard !showAddFlow, !showDebrief else { break }
                 auth.prefillNightDate = nightDate
+                addFlowIsNewYearsEve = isNewYearsEve
                 showAddFlow = true
                 // With another sheet open (Settings, Edit night, onboarding…) the add flow
                 // can't be presented. Then drop the date, so the next "+" isn't dated to
@@ -982,6 +1074,7 @@ struct RootView: View {
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     guard !addFlowOnScreen else { return }
                     auth.prefillNightDate = nil
+                    addFlowIsNewYearsEve = false
                     showAddFlow = false
                 }
             }
@@ -1047,6 +1140,60 @@ struct RootView: View {
         showAddFlow = true
     }
 
+    // MARK: New Year's Eve (the Jan 1 prompt; the rules are in LoreCore's NewYearsEve.swift)
+
+    /// Last night, when it was New Year's Eve and it isn't logged.
+    private var unloggedNewYearsEve: String? {
+        let now = Date()
+        guard newYearsEveOwnsTheMorning(now: now, calendar: .current, loggedNightDates: loggedNightDates)
+        else { return nil }
+        return newYearsEveToAskAbout(now: now, calendar: .current)
+    }
+
+    /// The night "Log your New Year's Eve" asks about now, or nil for no prompt.
+    private var newYearsEvePromptDate: String? {
+        newYearsEvePromptNight(
+            now: Date(), calendar: .current, libraryLoaded: model.libraryLoaded,
+            loggedNightDates: loggedNightDates,
+            dismissedNight: dismissedNewYearsEve
+                ?? NewYearsEvePromptStore().dismissedNight(userId: SupabaseAPI.shared.userId))
+    }
+
+    /// At the top of the feed on January 1, until that night is logged or the card is closed.
+    @ViewBuilder private var newYearsEvePrompt: some View {
+        if let night = newYearsEvePromptDate {
+            NewYearsEvePromptCard(
+                onLog: {
+                    auth.prefillNightDate = night
+                    addFlowIsNewYearsEve = true
+                    showAddFlow = true
+                },
+                onRegularNight: { showAddFlow = true },
+                onDismiss: {
+                    NewYearsEvePromptStore().dismiss(night: night, userId: SupabaseAPI.shared.userId)
+                    dismissedNewYearsEve = night
+                    // Closed at any hour is an answer: nothing asks about that night again.
+                    newYearsEveAsked(night)
+                })
+                .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM)
+                .onAppear { newYearsEvePromptSeen() }
+        }
+    }
+
+    /// One morning prompt a day: once the card has been on screen on the morning of January 1,
+    /// the morning debrief counts as shown and the "Out last night?" reminder for that night is
+    /// dropped. Not before 7 AM, while the night is still going: then the reminder stays set.
+    private func newYearsEvePromptSeen() {
+        guard let night = newYearsEvePromptDate, tab == .feed, profilePath.isEmpty, !showOnboarding,
+              nightIsOver(night, now: Date(), calendar: .current) else { return }
+        newYearsEveAsked(night)
+    }
+
+    private func newYearsEveAsked(_ night: String) {
+        markMorningDebriefShown()
+        LastNightReminderScheduler.debriefAsked(nightDate: night)
+    }
+
     /// Per-user key. A shared key would hide the debrief for everyone else on this phone.
     private var morningDebriefKey: String? {
         guard let uid = SupabaseAPI.shared.userId, !uid.isEmpty else { return nil }
@@ -1069,10 +1216,11 @@ struct RootView: View {
     }
 
     /// At most once per user per day, never over onboarding or the add flow, and only when
-    /// there is something to debrief.
+    /// there is something to debrief. Never on a January 1 with New Year's Eve still to log: that
+    /// prompt is the day's one.
     private func presentMorningDebriefIfNeeded() {
         guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, !morningDebriefShownToday,
-              shouldShowDebrief() else { return }
+              unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
         presentDebrief()
     }
 

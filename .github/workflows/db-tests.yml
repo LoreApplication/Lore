@@ -134,7 +134,7 @@ jobs:
               diag = [l for l in tests.splitlines()
                       if re.match(r"^\s*#\s+(Failed test|Looks like|\s{2,}\S)", l)
                       or "Parse errors" in l or "Bad plan" in l
-                      or re.match(r"^\s*(psql:|ERROR:|DETAIL:|CONTEXT:)", l)]
+                      or re.search(r"\b(ERROR|DETAIL|CONTEXT|FATAL):", l)]
               if diag:
                   out.append("")
                   out.append("### Failures")

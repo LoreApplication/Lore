@@ -151,14 +151,14 @@ final class FeedPostTests: XCTestCase {
         {"id":"\(nightId)","user_id":"\(ownerId)","title":"Tacos","person":"Devin","date":"2026-12-05",
          "score":8.6,"created_at":"x","stops":[]}
         """)
-        night.users = SBProfileSlim(username: "priya", avatarUrl: "p.jpg")
+        night.users = SBProfileSlim(username: "niabrooks", avatarUrl: "n.jpg")
         let post = night.toFeedPost()
         XCTAssertEqual(post.id, nightId)
         XCTAssertEqual(post.nightId, nightId)
         XCTAssertEqual(post.ownerId, ownerId)
-        XCTAssertEqual(post.who, "priya")
-        XCTAssertEqual(post.initials, "P")
-        XCTAssertEqual(post.avatarURL, "p.jpg")
+        XCTAssertEqual(post.who, "niabrooks")
+        XCTAssertEqual(post.initials, "N")
+        XCTAssertEqual(post.avatarURL, "n.jpg")
         XCTAssertEqual(post.title, "Tacos")
         XCTAssertEqual(post.person, "Devin")
         XCTAssertEqual(post.score, 8.6)

@@ -1,0 +1,49 @@
+# Reruns a Swift or Screenshots run that failed only because GitHub never gave one of its jobs a
+# macOS runner.
+#
+# GitHub's hosted macOS (arm64) pool is sometimes short on capacity. A job that no runner picks up
+# fails after ~15 minutes with "The job was not acquired by Runner of type hosted even after
+# multiple attempts" and shows as cancelled with no steps run. That says nothing about the code,
+# so this reruns the failed jobs (up to 2 extra attempts per run).
+#
+# Jobs that ran at least one step are never retried: a real build or test failure stays red.
+# Runs cancelled by a newer push to the same PR end as "cancelled", not "failure", so they are
+# skipped too.
+#
+# Note: workflow_run triggers only run from the default branch, so this takes effect once merged.
+
+name: Retry jobs that never got a runner
+
+on:
+  workflow_run:
+    workflows: [ "Swift", "Screenshots" ]
+    types: [ completed ]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Rerun jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          jobs=$(gh run view "$RUN_ID" -R "$REPO" --json jobs)
+          # Failed or cancelled jobs that ran no steps: never picked up by a runner.
+          unassigned=$(jq '[.jobs[] | select((.conclusion == "cancelled" or .conclusion == "failure") and ((.steps // []) | length) == 0)] | length' <<<"$jobs")
+          # Failed jobs that did run: a real failure.
+          real=$(jq '[.jobs[] | select(.conclusion == "failure" and ((.steps // []) | length) > 0)] | length' <<<"$jobs")
+          echo "Jobs that never got a runner: $unassigned; jobs that failed after running: $real"
+          if [[ "$unassigned" -gt 0 && "$real" -eq 0 ]]; then
+            gh run rerun "$RUN_ID" -R "$REPO" --failed
+            echo "Reran the failed jobs of run $RUN_ID."
+          else
+            echo "Nothing to retry."
+          fi

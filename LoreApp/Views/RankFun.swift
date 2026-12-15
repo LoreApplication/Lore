@@ -608,7 +608,7 @@ struct RankShowdownView: View {
 /// After the ranking, every stop on the night in one pick, across categories: "Which stop made
 /// the night?". The tap is the answer, with the showdown's win (1.03, rose ring, chip, sparkle,
 /// the others' pictures grey). It changes no rank. Two stops sit side by side like a showdown;
-/// three or more go in a 2-column grid; one column at accessibility text sizes. Skippable.
+/// three or more go in rows of 2; one column at accessibility text sizes. Skippable.
 struct RankBestStopView: View {
     /// Tonight's stops in route order.
     let stops: [Venue]
@@ -637,9 +637,17 @@ struct RankBestStopView: View {
                 }
                 // Inset, as in the showdown, so the winner's growth, ring and sparkle stay inside
                 // the scroll view.
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceMD), count: columns),
-                          spacing: Theme.spaceLG) {
-                    ForEach(stops, id: \.id) { card($0) }
+                // Plain stacks, not a lazy grid: a lazy grid's cells box in the winner's glow.
+                VStack(spacing: Theme.spaceLG) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                        HStack(alignment: .top, spacing: Theme.spaceMD) {
+                            ForEach(row, id: \.id) { card($0) }
+                            // An odd last stop keeps its column's width.
+                            ForEach(0..<(columns - row.count), id: \.self) { _ in
+                                Color.clear.aspectRatio(aspect, contentMode: .fit)
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.top, 26)
@@ -652,6 +660,11 @@ struct RankBestStopView: View {
     }
 
     private var columns: Int { typeSize.isAccessibilitySize ? 1 : 2 }
+
+    /// Tonight's stops in rows of `columns`, in route order.
+    private var rows: [[Venue]] {
+        stride(from: 0, to: stops.count, by: columns).map { Array(stops[$0..<min($0 + columns, stops.count)]) }
+    }
 
     /// Tall like the showdown's cards for two stops; shorter in a grid of three or more.
     private var aspect: CGFloat {

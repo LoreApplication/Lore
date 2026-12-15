@@ -690,7 +690,11 @@ struct FeedPostCard: View {
                          avatarURL: post.avatarURL)
     }
 
-    private var shareData: ShareCardData {
+    private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+
+    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
+    /// the night's cover first so the card opens with it as Main.
+    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
         for (i, stop) in post.stops.enumerated() {
@@ -700,12 +704,15 @@ struct FeedPostCard: View {
             }
         }
         urls += post.photoURLs.filter { photoStops[$0] == nil }
+        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: urls, photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? "",
+            coverURL: cover
         )
     }
 }
@@ -1037,14 +1044,10 @@ struct ItineraryLine: View {
     }
 }
 
-/// Short "9:00 PM" label from minutes-since-midnight.
+/// Short "9 PM" / "9:15 PM" label from minutes-since-midnight. The share card's route uses the
+/// same rule (`clockLabel` in LoreCore).
 func shortTime(_ minutes: Int) -> String {
-    let h24 = (minutes / 60) % 24
-    let m = minutes % 60
-    let ampm = h24 < 12 ? "AM" : "PM"
-    var h12 = h24 % 12
-    if h12 == 0 { h12 = 12 }
-    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
+    clockLabel(minutes)
 }
 
 // MARK: - Suggested to follow

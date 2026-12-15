@@ -26,6 +26,13 @@ struct LoginView: View {
     /// Sign-up's Lore username is a public handle, not what you log in with. Tagged `.nickname`
     /// so AutoFill never takes it for the login's user name and saves it with the password.
     static let usernameInput = AppFieldInput.username.withContentType(.nickname)
+    /// What the form keeps when it switches between Log in and Sign up: the email, never the
+    /// password. A failed log in (no such account) followed by Sign up used to carry the typed
+    /// password into the new account's password field, already filled in.
+    static func formAfterSwitch(email: String, password: String) -> (email: String, password: String) {
+        (email, "")
+    }
+
     /// Log in fills the saved password; sign up gets a new one (and iOS's strong password offer).
     static func passwordContentType(_ mode: Mode) -> UITextContentType {
         mode == .signIn ? .password : .newPassword
@@ -124,7 +131,10 @@ struct LoginView: View {
                     }
 
                     Button(action: {
+                        let next = LoginView.formAfterSwitch(email: email, password: password)
                         mode = mode == .signIn ? .signUp : .signIn
+                        email = next.email
+                        password = next.password
                         error = nil
                     }) {
                         Text(mode == .signIn

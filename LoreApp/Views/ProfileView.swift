@@ -658,7 +658,12 @@ struct RankedStatRow: View {
     var sub: String? = nil
     var starred: Bool = false
     let count: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
+        // At accessibility sizes the count moves under the text and the sub line wraps, so the
+        // name gets the row's width: beside the count it broke mid-word ("Dumplin g Den") and the
+        // sub line was cut to "Nights aver…".
+        let stacked = typeSize.isAccessibilitySize
         HStack(spacing: 10) {
             Text("\(index)").font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .frame(width: 22)
@@ -672,11 +677,18 @@ struct RankedStatRow: View {
                     }
                 }
                 if let sub = sub, !sub.isEmpty {
-                    Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                    Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .lineLimit(stacked ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: stacked)
+                }
+                if stacked {
+                    Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
             Spacer(minLength: 0)
-            Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if !stacked {
+                Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
         }
         .padding(.vertical, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)

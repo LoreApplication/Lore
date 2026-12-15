@@ -91,7 +91,8 @@ struct YearInReviewView: View {
 
 // MARK: - Content
 
-private struct YearReviewContent: View {
+/// Internal (not private) so tests can render it.
+struct YearReviewContent: View {
     let review: YearReview
     let calendar: Calendar
     let showScores: Bool
@@ -100,17 +101,13 @@ private struct YearReviewContent: View {
         let st = review.stats
         let highlights = highlightItems
 
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
-                StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
-            }
-            HStack(spacing: 10) {
-                StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
-                         value: showScores ? scoreText(st.avg) : "—", accent: true)
-                StatCard(icon: "flame", label: "Longest weekly streak",
-                         value: st.longestStreak.map { "\($0)" } ?? "—")
-            }
+        // Three tiles in one even row (stacked at accessibility sizes). No streak tile: streaks
+        // show only on the profile (Ben, Dec 14 2026).
+        StatRow {
+            StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
+            StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
+            StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
+                     value: showScores ? scoreText(st.avg) : "—", accent: true)
         }
 
         section("NIGHTS BY MONTH") {
@@ -216,18 +213,28 @@ private struct HighlightItem {
 private struct HighlightRow: View {
     let item: HighlightItem
     let isLast: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: item.icon).font(Theme.body)
+                // Its column is a fixed 22pt: past xLarge the glyph spilled over the text.
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundColor(item.isStar ? Theme.fine : Theme.accent)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.label).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 Text(item.value).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                // At accessibility sizes the count goes under the value, so the value gets the
+                // row's width instead of breaking mid-word ("Activi-ty") beside it.
+                if typeSize.isAccessibilitySize {
+                    Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
             }
             Spacer(minLength: 0)
-            Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if !typeSize.isAccessibilitySize {
+                Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) {
@@ -278,9 +285,15 @@ private struct MonthBars: View {
                 }
             }
         }
+        // Twelve one-line columns share the card's width (about 24pt each on a phone). At
+        // accessibility sizes the letters and counts didn't fit, so the chart pushed the whole
+        // page wider than the screen and cut off its left edge. VoiceOver reads `spokenSummary`.
+        .dynamicTypeSize(...Self.maxTextSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenSummary)
     }
+
+    static let maxTextSize = DynamicTypeSize.xxxLarge
 
     private var spokenSummary: String {
         let names = calendar.standaloneMonthSymbols
@@ -299,21 +312,30 @@ private struct YearNightCard: View {
     /// Position within the year. Nil hides the rank column.
     let rank: Int?
     let showScores: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // At accessibility sizes the card stacks like `NightCard` (rank, then the title and stops
+        // at full width, then the pill). Side by side, the title broke mid-word and the stop chips
+        // were squeezed to a letter per line.
+        let layout = nightCardStacks(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
             if let rank = rank {
                 Group {
                     if rank == 1 {
                         Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.fine)
                             .accessibilityLabel("Best night of the year")
                     } else {
+                        // One line: in a fixed 24pt column, "#2" broke into "#" over "2" at AX5.
                         Text("#\(rank)")
                             .font(Theme.title)
                             .foregroundColor(Theme.textSecondary)
+                            .fixedSize()
                     }
                 }
-                .frame(width: 24)
+                .frame(minWidth: 24, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)

@@ -87,6 +87,10 @@ final class ProfileBadgesModel: ObservableObject {
     @Published private(set) var earned: [BadgeProgress] = []
 
     func load() async {
+        #if DEBUG
+        // PR screenshots only (`StreakShotScreen`); nil on every other run.
+        if let shot = StreakShotScreen.demoBadges { earned = BadgeShelf.earned(shot); return }
+        #endif
         let api = SupabaseAPI.shared
         guard api.isLoggedIn else { return }
         // A failed recount still leaves progress readable: it is computed live.

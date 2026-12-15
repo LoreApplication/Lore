@@ -6,6 +6,9 @@ struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
+    /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
+    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    var visit: Int = 0
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
     @State private var isRefreshing = false
@@ -43,9 +46,10 @@ struct FeedView: View {
     var joinedOffers: [JoinedLinkOffer] = []
     var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
 
-    init(showScores: Bool, joinedOffers: [JoinedLinkOffer] = [],
+    init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
+        self.visit = visit
         self.joinedOffers = joinedOffers
         self.onAnswerJoined = onAnswerJoined
     }
@@ -127,6 +131,7 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .onChange(of: visit) { _, _ in Task { await refresh() } }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the

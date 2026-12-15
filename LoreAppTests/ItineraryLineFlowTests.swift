@@ -36,9 +36,21 @@ final class ItineraryLineFlowTests: XCTestCase {
     /// The example post's stops, as the example card builds them (the time on the first stop).
     private func exampleStops(withTime: Bool = true) -> [FeedStop] {
         let post = FirstRunExamples.feedPost
-        return post.stops.enumerated().map { i, s in
+        return feedStops(post.stops, start: withTime ? post.startMinutes : nil)
+    }
+
+    /// The route Ben reviewed: the example post's stops before #247 made it a two-bar West Village
+    /// crawl. Kept here because it has what the line's rules need: a numbered name, a three-word
+    /// stop, two arrows and a highlight note.
+    private func reviewStops(withTime: Bool = true) -> [FeedStop] {
+        feedStops([FirstRunExamples.losTacos, FirstRunExamples.highLine, FirstRunExamples.westlight],
+                  start: withTime ? 20 * 60 : nil)
+    }
+
+    private func feedStops(_ stops: [ExampleStop], start: Int?) -> [FeedStop] {
+        stops.enumerated().map { i, s in
             FeedStop(name: s.name, category: s.category, subtype: s.subtype, highlight: s.highlight,
-                     repeatCount: 1, timeMinutes: withTime && i == 0 ? post.startMinutes : nil)
+                     repeatCount: 1, timeMinutes: i == 0 ? start : nil)
         }
     }
 
@@ -158,29 +170,38 @@ final class ItineraryLineFlowTests: XCTestCase {
     }
 
     func testPartsAndJoins() {
-        let parts = ItineraryLine.parts(exampleStops())
+        let parts = ItineraryLine.parts(reviewStops())
         XCTAssertEqual(parts, [.icon, .time("8 PM"), .stop("Los Tacos No.\u{00A0}1"), .stop("High Line walk"),
                                .stop("Westlight"), .note("Westlight was the highlight")])
         XCTAssertEqual(ItineraryLine.joins(parts).dropFirst(), [.glue, .space, .arrow, .arrow, .dot])
         // No time: the first stop follows the icon with a space, so it can take a row of its own.
-        let untimed = ItineraryLine.parts(exampleStops(withTime: false))
+        let untimed = ItineraryLine.parts(reviewStops(withTime: false))
         XCTAssertEqual(ItineraryLine.joins(untimed).dropFirst(), [.space, .arrow, .arrow, .dot])
+        // The example post (#247): two West Village bars, Dante the highlight.
+        let example = ItineraryLine.parts(exampleStops())
+        XCTAssertEqual(example, [.icon, .time("8 PM"), .stop("Bar Pisellino"), .stop("Dante"),
+                                 .note("Dante was the highlight")])
+        XCTAssertEqual(ItineraryLine.joins(example).dropFirst(), [.glue, .space, .arrow, .dot])
     }
 
     func testVoiceOverReadsTheRouteOnce() {
-        XCTAssertEqual(ItineraryLine.spokenLabel(exampleStops()),
+        XCTAssertEqual(ItineraryLine.spokenLabel(reviewStops()),
                        "8 PM, Los Tacos No. 1, then High Line walk, then Westlight. Westlight was the highlight.")
-        XCTAssertEqual(ItineraryLine.spokenLabel(exampleStops(withTime: false)),
+        XCTAssertEqual(ItineraryLine.spokenLabel(reviewStops(withTime: false)),
                        "Los Tacos No. 1, then High Line walk, then Westlight. Westlight was the highlight.")
-        XCTAssertFalse(ItineraryLine.spokenLabel(exampleStops()).contains("→"))
+        XCTAssertFalse(ItineraryLine.spokenLabel(reviewStops()).contains("→"))
+        XCTAssertEqual(ItineraryLine.spokenLabel(exampleStops()),
+                       "8 PM, Bar Pisellino, then Dante. Dante was the highlight.")
         XCTAssertEqual(ItineraryLine.spokenLabel([]), "")
     }
 
-    /// The rules at standard, AX1, AX3 and AX5 across row widths 160–420pt, for the example night
-    /// (with and without a start time) and a night with a stop name too long for most rows.
+    /// The rules at standard, AX1, AX3 and AX5 across row widths 160–420pt, for the reviewed route
+    /// (with and without a start time), the example night, and a night with a stop name too long
+    /// for most rows.
     func testRowBreakingRules() {
         for category in sizes {
-            for (name, stops) in [("example", exampleStops()), ("untimed", exampleStops(withTime: false)),
+            for (name, stops) in [("review", reviewStops()), ("untimed", reviewStops(withTime: false)),
+                                  ("example", exampleStops()), ("example untimed", exampleStops(withTime: false)),
                                   ("long name", longNameStops)] {
                 let m = measure(stops, category)
                 for maxWidth in stride(from: CGFloat(160), through: 420, by: 5) {
@@ -194,7 +215,7 @@ final class ItineraryLineFlowTests: XCTestCase {
     /// Ben's XL case: at AX3 in the example card (about 328pt), "Los Tacos No. 1" and "High Line
     /// walk" each stay on one row, and "High Line walk" is led by its arrow.
     func testReviewCaseAtAX3() {
-        let m = measure(exampleStops(), .accessibilityExtraLarge)
+        let m = measure(reviewStops(), .accessibilityExtraLarge)
         let rows = rows(m, 328)
         assertRouteRules(rows, m, maxWidth: 328, "AX3 at 328")
         for i in [2, 3, 4] {
@@ -209,7 +230,7 @@ final class ItineraryLineFlowTests: XCTestCase {
     /// first and the note last. With room for the whole route, the note takes the next row with no
     /// dot.
     func testStandardSizeStaysCompact() {
-        let m = measure(exampleStops(), .large)
+        let m = measure(reviewStops(), .large)
         for maxWidth in stride(from: CGFloat(290), through: 420, by: 5) {
             let rows = rows(m, maxWidth)
             XCTAssertLessThanOrEqual(rows.count, 2, "at \(maxWidth): \(rows)")
@@ -226,12 +247,14 @@ final class ItineraryLineFlowTests: XCTestCase {
 
     /// The drawn line fits its width at every size, and at standard text it is at most two lines.
     func testDrawnLineFits() {
-        let line = ItineraryLine(stops: exampleStops())
-        for size in [DynamicTypeSize.large, .accessibility1, .accessibility3, .accessibility5] {
-            for width in [CGFloat(200), 328] {
-                let fitted = XLLayoutProbe.fittingSize(line, width: width, size: size)
-                XCTAssertLessThanOrEqual(fitted.width, width + 1, "\(size) at \(width)")
-                XCTAssertGreaterThan(fitted.height, 10, "\(size) at \(width)")
+        let line = ItineraryLine(stops: reviewStops())
+        for drawn in [line, ItineraryLine(stops: exampleStops())] {
+            for size in [DynamicTypeSize.large, .accessibility1, .accessibility3, .accessibility5] {
+                for width in [CGFloat(200), 328] {
+                    let fitted = XLLayoutProbe.fittingSize(drawn, width: width, size: size)
+                    XCTAssertLessThanOrEqual(fitted.width, width + 1, "\(size) at \(width)")
+                    XCTAssertGreaterThan(fitted.height, 10, "\(size) at \(width)")
+                }
             }
         }
         let standard = XLLayoutProbe.fittingSize(line, width: 328, size: .large)

@@ -1,11 +1,21 @@
 # Builds and tests Lore on GitHub's macOS runners, so nobody has to run xcodebuild on a laptop.
 # See docs/ci.md for how agents use it.
 #
-# Two jobs run side by side (each on its own runner; one failing never cancels the other):
-#   - core-tests: the LoreCore package's logic tests (`swift test`, no simulator).
-#   - app-tests:  builds the Lore app for an iPhone simulator and runs LoreAppTests on it.
+# One job, on one macOS runner, runs both suites:
+#   - the LoreCore package's logic tests (`swift test`, no simulator, ~1 min);
+#   - the Lore app built for an iPhone simulator, and LoreAppTests run on it.
+# A LoreCore failure doesn't stop the app tests: both always run, and the job fails at the end
+# if either failed.
 # The app has no Package.swift at the root, so it uses xcodebuild; xcodebuild builds the local
 # LoreCore package along with it.
+#
+# Why one job, not two side by side: GitHub's hosted macOS (arm64) pool is short on capacity. A job
+# that no runner picks up fails after ~15 minutes with "The job was not acquired by Runner of type
+# hosted even after multiple attempts", having run no steps (every push to main after #260 failed
+# this way, sometimes on one job and sometimes on the other). That limit isn't something
+# timeout-minutes or concurrency settings control. Asking for one runner per run instead of two
+# halves the chance of it, and leaves more of the 5 free macOS slots for other PRs.
+# retry-unassigned-runners.yml then reruns a run whose job never got a runner.
 #
 # Caching: no DerivedData cache. It was ~100 MB per entry, keyed per project file, and filled the
 # repo's 10 GB cache (Swift rebuilds most files after a fresh checkout anyway, so it saved little).
@@ -37,22 +47,18 @@ permissions:
   contents: read
 
 jobs:
-  core-tests:
-    name: LoreCore tests
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: LoreCore logic tests
-        run: swift test --package-path Packages/LoreCore
-
-  app-tests:
-    name: App build + unit tests
+  tests:
+    name: LoreCore + app tests
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      # continue-on-error so the app tests still run; the last step fails the job if this failed.
+      - name: LoreCore logic tests
+        id: core
+        continue-on-error: true
+        run: swift test --package-path Packages/LoreCore
 
       - name: Xcode version
         run: xcodebuild -version
@@ -123,3 +129,9 @@ jobs:
           path: TestResults.xcresult
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Fail if the LoreCore tests failed
+        if: ${{ !cancelled() && steps.core.outcome == 'failure' }}
+        run: |
+          echo "::error::LoreCore logic tests failed (see the 'LoreCore logic tests' step above)."
+          exit 1

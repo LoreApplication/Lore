@@ -27,7 +27,7 @@ final class RevealSharePhotosTests: XCTestCase {
         let tacos = [photo(21)]
         let night = [photo(31)]
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "Rooftop at Westlight → late dumplings in Chinatown"
         flow.date = "2026-12-06"
         flow.stops = [
             StopDraft(tmpId: "t1", name: "Rooftop Bar", category: .drinks, timeMinutes: 23 * 60, photos: bar),

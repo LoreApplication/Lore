@@ -275,7 +275,7 @@ final class ShareCardV2TextFitTests: XCTestCase {
     }
 
     func testShortTitleStaysBig() throws {
-        let size = try XCTUnwrap(fittingTitleSize("Tacos and a long walk"))
+        let size = try XCTUnwrap(fittingTitleSize("Rooftop at Westlight"))
         XCTAssertGreaterThanOrEqual(size, 80)
     }
 

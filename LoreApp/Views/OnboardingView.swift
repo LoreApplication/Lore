@@ -79,6 +79,10 @@ struct OnboardingView: View {
             onAddPastNights()
             isPresented = false
         }) {
+            if LaunchFlags.exploreTab {
+                // Explore v1: the people-first search, with contacts and invites inside it.
+                PeopleSearchSheet()
+            } else {
             NavigationStack {
                 FindFriendsView()
                     .navigationTitle("Find friends")
@@ -89,6 +93,7 @@ struct OnboardingView: View {
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
     }

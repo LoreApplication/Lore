@@ -36,6 +36,14 @@ struct LoginView: View {
         mode == .signIn ? .password : .newPassword
     }
 
+    /// The line under the wordmark. A night link opened signed out waits for the login, and says so.
+    static func subtitle(_ mode: Mode, nightHeld: Bool) -> String {
+        switch mode {
+        case .signIn: return nightHeld ? "Log in to see that night." : "Welcome back."
+        case .signUp: return nightHeld ? "Sign up to see that night." : "Create your account."
+        }
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -43,8 +51,9 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LoreWordmark(isHeader: true)
                         .padding(.top, 67).padding(.bottom, Theme.spaceXS + 7)
-                    Text(mode == .signIn ? "Welcome back." : "Create your account.")
+                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil))
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -128,10 +137,7 @@ struct LoginView: View {
                             .padding(.top, Theme.spaceSM)
                     }
 
-                    Button(action: {
-                        mode = mode == .signIn ? .signUp : .signIn
-                        error = nil
-                    }) {
+                    Button(action: switchForm) {
                         Text(mode == .signIn
                              ? "Don't have an account? Sign up"
                              : "Already have an account? Log in")
@@ -152,6 +158,11 @@ struct LoginView: View {
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.switchFormNotification)) { _ in
+                switchForm()
+            }
+            #endif
         }
         .overlay {
             if let dialog = ageGate.dialog {
@@ -162,11 +173,22 @@ struct LoginView: View {
         .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
     }
 
+    /// "Don't have an account? Sign up" / "Already have an account? Log in".
+    private func switchForm() {
+        show(mode == .signIn ? .signUp : .signIn)
+        error = nil
+    }
+
+    /// Changes between log in and sign up. The password never carries over (see `AccountForm.switching`).
+    private func show(_ target: Mode) {
+        (mode, email, password) = AccountForm.switching(to: target, from: (mode, email, password))
+    }
+
     /// A sign-up that stopped partway was found at launch: show why on the sign-up form.
     private func applySignUpNotice() {
         guard let notice = auth.signUpNotice else { return }
         auth.signUpNotice = nil
-        mode = .signUp
+        show(.signUp)
         error = notice
     }
 
@@ -174,7 +196,7 @@ struct LoginView: View {
         let code = auth.pendingInviteCode.trimmingCharacters(in: .whitespaces)
         guard !code.isEmpty else { return }
         inviteCode = code
-        mode = .signUp
+        show(.signUp)
     }
 
     private func submit() {
@@ -204,6 +226,19 @@ struct LoginView: View {
     }
 }
 
+#if DEBUG
+extension LoginView {
+    /// ScreenshotHarness only: the log in form after a failed try, with an email, a password and
+    /// the server's answer already there.
+    init(auth: AuthModel, failedLogInEmail: String, password: String, error: String) {
+        self.auth = auth
+        _email = State(initialValue: failedLogInEmail)
+        _password = State(initialValue: password)
+        _error = State(initialValue: error)
+    }
+}
+#endif
+
 /// What to fix on the log in or sign up form before asking the server. Without this an empty
 /// form went to Supabase, whose answer ("Anonymous sign-ins are disabled") means nothing to
 /// someone who forgot a field. Each check returns one sentence for the first thing to fix, from
@@ -212,6 +247,17 @@ enum AccountForm {
     /// Supabase Auth's own minimum.
     static let passwordMinimum = 6
     static let passwordHint = "At least \(passwordMinimum) characters."
+
+    typealias Fields = (mode: LoginView.Mode, email: String, password: String)
+
+    /// Log in ⇄ sign up (the link under the button, an invite link, a sign-up notice). The email
+    /// carries over; the password never does. A log in for an account that doesn't exist, then
+    /// "Sign up", used to keep the mistyped password, which became the new account's password
+    /// without the person choosing it. Going back to log in drops a sign-up password the same
+    /// way. Already on `target`: nothing changes.
+    static func switching(to target: LoginView.Mode, from fields: Fields) -> Fields {
+        target == fields.mode ? fields : (target, fields.email, "")
+    }
 
     static func logInProblem(email: String, password: String) -> String? {
         if let problem = emailProblem(email) { return problem }

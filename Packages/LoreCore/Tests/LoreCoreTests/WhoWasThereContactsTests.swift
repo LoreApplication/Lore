@@ -57,13 +57,13 @@ final class WhoWasThereContactsTests: XCTestCase {
         XCTAssertEqual(joinedPersonNames([]), "")
         XCTAssertEqual(joinedPersonNames(["Sam"]), personFromNames(["Sam"]))
         XCTAssertEqual(joinedPersonNames(["Sam", "Maya"]), personFromNames(["Sam", "Maya"]))
-        XCTAssertEqual(joinedPersonNames(["Sam", "Priya", "Maya"]), "Sam, Priya and Maya")
-        XCTAssertEqual(joinedPersonNames(["Sam", "Priya", "Devin", "Maya"]), "Sam, Priya, Devin and Maya",
+        XCTAssertEqual(joinedPersonNames(["Sam", "Nia", "Maya"]), "Sam, Nia and Maya")
+        XCTAssertEqual(joinedPersonNames(["Sam", "Nia", "Devin", "Maya"]), "Sam, Nia, Devin and Maya",
                        "never 'and 2 more': the typed person is the only record of someone not on Lore")
     }
 
     func testPersonNamesSplitsWhereNamesAreJoined() {
-        XCTAssertEqual(personNames("Sam, Priya and Maya"), ["Sam", "Priya", "Maya"])
+        XCTAssertEqual(personNames("Sam, Nia and Maya"), ["Sam", "Nia", "Maya"])
         XCTAssertEqual(personNames("Mom & Dad"), ["Mom", "Dad"])
         XCTAssertEqual(personNames("the crew"), ["the crew"])
         XCTAssertEqual(personNames("Anderson"), ["Anderson"], "'and' inside a name is not a join")
@@ -83,9 +83,9 @@ final class WhoWasThereContactsTests: XCTestCase {
 
     func testAddingANameWhenOnlyTagsAreShownKeepsTheTaggedNames() {
         // resolvedPerson: a typed name wins over tags, so the tags go in first.
-        let person = personAdding("Maya", typed: "", taggedNames: ["Sam", "Priya"])
-        XCTAssertEqual(person, "Sam, Priya and Maya")
-        XCTAssertEqual(resolvedPerson(typed: person, taggedNames: ["Sam", "Priya"]), "Sam, Priya and Maya")
+        let person = personAdding("Maya", typed: "", taggedNames: ["Sam", "Nia"])
+        XCTAssertEqual(person, "Sam, Nia and Maya")
+        XCTAssertEqual(resolvedPerson(typed: person, taggedNames: ["Sam", "Nia"]), "Sam, Nia and Maya")
     }
 
     func testANameAlreadyThereIsNotAddedTwice() {

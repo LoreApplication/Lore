@@ -56,7 +56,16 @@ struct PersonCircle: View {
                 .lineLimit(1)
                 .padding(size * 0.12)
                 .foregroundColor(color)
+                // With a badge in the corner, the initials move up and left a little so the
+                // badge never covers a letter ("TL" read as "TI": Ben's #244 review).
+                .offset(x: WhoIconMetrics.initialsOffset(circle: size, badged: hasBadge),
+                        y: WhoIconMetrics.initialsOffset(circle: size, badged: hasBadge))
         }
+    }
+
+    private var hasBadge: Bool {
+        if showsBadge, case .pending = icon.kind { return true }
+        return false
     }
 
     @ViewBuilder private var badge: some View {
@@ -98,9 +107,15 @@ enum WhoIconMetrics {
         max(17, circle * 0.3)
     }
 
-    /// The paper plane or clock badge at the circle's lower right.
+    /// The paper plane or clock badge at the circle's lower right: about a third of the circle
+    /// (it was 0.4 and covered the initials' last letter, Ben's #244 review).
     static func badgeSize(circle: CGFloat) -> CGFloat {
-        max(16, circle * 0.4)
+        max(14, circle * 0.34)
+    }
+
+    /// How far the initials move up and left when a badge sits in the corner.
+    static func initialsOffset(circle: CGFloat, badged: Bool) -> CGFloat {
+        badged ? -circle * 0.07 : 0
     }
 
     /// How far the badge reaches past the circle's square: none. It sits in the lower right
@@ -398,6 +413,11 @@ struct BatchInviteView: View {
     let onDone: () -> Void
     /// Screenshots: a queue part-way through.
     var initialQueue: BatchInviteQueue? = nil
+    /// For someone with only a name: the friend on this night to ask for their number
+    /// ("Ask Sam for Theo’s number"), by `whoKey` of their name.
+    var askFriends: [String: SBFriend] = [:]
+    /// Screenshots: the ask's share sheet already open.
+    var initialAsk: ShareDraft? = nil
 
     @State private var queue = BatchInviteQueue(names: [])
     @State private var code: String? = SupabaseAPI.shared.myInviteCode
@@ -410,6 +430,9 @@ struct BatchInviteView: View {
     /// Your display name, for the text's signature. Asked for on the first send.
     @State private var sender: String?
     @State private var askedSender = false
+    /// "Ask Sam for Theo’s number", on its way out. Not one of the night's invites.
+    @State private var ask: ShareDraft?
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// The circles grow with the text, as on "Who was there?" (`WhoIconMetrics`).
     @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
 
@@ -462,11 +485,15 @@ struct BatchInviteView: View {
                 finished(sent ? .sent : .skipped)
             }
         }
+        .sheet(item: $ask) { draft in
+            ShareSheet(items: [draft.text])
+        }
         .onAppear {
             canText = MessageComposer.canSendText
             guard !started else { return }
             started = true
             queue = initialQueue ?? BatchInviteQueue(names: names)
+            if let initialAsk { ask = initialAsk }
         }
     }
 
@@ -486,10 +513,20 @@ struct BatchInviteView: View {
                     Text(caption(i, person)).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // Only a name: one quiet ask to a friend who was there. Nothing is looked up.
+                if person.phone == nil, let friend = askFriends[person.key] {
+                    AskForNumberLink(friend: friend, name: person.name) {
+                        ask = ShareDraft(text: askForNumberMessage(friend: friend, name: person.name))
+                    }
+                    // Snug under the caption at standard sizes; its own space at XL, where it
+                    // sat tight under "Gets a link to share" (Ben's #244 review).
+                    .padding(.vertical, typeSize.isAccessibilitySize ? Theme.spaceXS : -Theme.spaceSM)
+                }
             }
             Spacer(minLength: 0)
         }
-        .accessibilityElement(children: .combine)
+        // The ask is a button of its own; otherwise the row reads as one.
+        .accessibilityElement(children: person.phone == nil && askFriends[person.key] != nil ? .contain : .combine)
     }
 
     private func status(_ i: Int) -> BatchInviteQueue.Result? {
@@ -657,5 +694,145 @@ struct PhoneNumberText: View {
 
     private var line: some View {
         Text(number).font(Theme.caption).foregroundColor(Theme.textSecondary)
+    }
+}
+
+// MARK: - Name-only people (NameOnlyPeople.swift in LoreCore)
+
+/// The last resort, last in the results and smaller than they are: "Add “Theo” as just a name".
+struct WhoJustANameRow: View {
+    let name: String
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .caption) private var circle: CGFloat = 22
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "plus")
+                    .font(.system(size: min(circle, 40) * 0.5, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: min(circle, 40), height: min(circle, 40))
+                    .overlay(Circle().strokeBorder(Theme.fieldBorder, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2])))
+                    .accessibilityHidden(true)
+                Text(whoAddTitle(name)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(name) as just a name")
+    }
+}
+
+/// One quiet question with two answers: "Link Theo on 3 other nights?" (Link · Someone else) on
+/// "Who was there?", and "Theo Lam joined from Karaoke for Kemi" on the feed.
+struct NameOnlyLinkCard: View {
+    let title: String
+    let detail: String
+    var icon: WhoIcon? = nil
+    var primary: String = "Link"
+    var secondary: String = "Someone else"
+    let onPrimary: () -> Void
+    let onSecondary: () -> Void
+    @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 40
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The buttons line up under the text beside the circle, except at accessibility sizes,
+    /// where they start at the card's edge so the words have the whole width.
+    static func buttonsIndent(hasIcon: Bool, circle: CGFloat, accessibilitySize: Bool) -> CGFloat {
+        hasIcon && !accessibilitySize ? circle + Theme.spaceMD : 0
+    }
+
+    private var primaryButton: some View {
+        Button(action: onPrimary) {
+            Text(primary).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize()
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                .overlay(Capsule().stroke(Theme.text, lineWidth: 1.5))
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var secondaryButton: some View {
+        Button(action: onSecondary) {
+            Text(secondary).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                .fixedSize()
+                .padding(.horizontal, Theme.spaceSM)
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            HStack(alignment: .top, spacing: Theme.spaceMD) {
+                if let icon {
+                    PersonCircle(icon: icon, size: min(circle, 64), showsBadge: false).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !detail.isEmpty {
+                        Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            // Side by side when they fit on one line each; stacked otherwise (XL), never broken
+            // mid-word ("Some-one else" at XL in the first render).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) {
+                    primaryButton
+                    secondaryButton
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    primaryButton
+                    secondaryButton
+                }
+            }
+            .padding(.leading, Self.buttonsIndent(hasIcon: icon != nil, circle: min(circle, 64),
+                                                  accessibilitySize: typeSize.isAccessibilitySize))
+        }
+        .padding(Theme.spaceMD + 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD + 2))
+    }
+}
+
+/// The feed's "Is this the Theo from your other 2 nights?": only you see it, and only you decide.
+struct JoinedLinkCards: View {
+    let offers: [JoinedLinkOffer]
+    let onAnswer: (JoinedLinkOffer, Bool) -> Void
+
+    var body: some View {
+        // One at a time: the next one shows once this one is answered.
+        if let offer = offers.first {
+            NameOnlyLinkCard(title: joinedLinkTitle(offer), detail: joinedLinkQuestion(offer),
+                             icon: WhoIcon(lore: offer.friend),
+                             onPrimary: { onAnswer(offer, true) }, onSecondary: { onAnswer(offer, false) })
+        }
+    }
+}
+
+/// "Ask Sam for Theo’s number": the share sheet with a short message. Nothing is looked up.
+struct AskForNumberLink: View {
+    let friend: SBFriend
+    let name: String
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            Text(askForNumberTitle(friend: friend, name: name))
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text).underline()
+                .fixedSize(horizontal: false, vertical: true)
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
     }
 }

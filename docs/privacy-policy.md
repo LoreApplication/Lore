@@ -57,7 +57,7 @@ See also Apple's requirement that account-bearing apps offer in-app deletion.
 - Revoke Location, Contacts, Photos, Calendar, or Notifications anytime in iOS Settings.
 - Make your account private, so new followers need your OK.
 - Block or report people from the menu on their night or in Find Friends.
-- Edit your nights and profile in the app.
+- Edit or delete your nights, and edit your profile, in the app.
 - Delete your account (above).
 - Ask us for a copy of your data, or to correct or delete it, by emailing nbutler070@gmail.com. We answer within 30 days.
 - If you're in the EU, UK or a similar region, you can also object to or restrict how we use your data, and complain to your local data protection authority.

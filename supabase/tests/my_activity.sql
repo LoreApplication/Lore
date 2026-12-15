@@ -1,7 +1,7 @@
 -- supabase/tests/my_activity.sql
 --
 -- pgTAP tests for public.my_activity as defined by
--- supabase/migrations/20261214120000_my_activity.sql: the Activity tab's events for the caller,
+-- supabase/migrations/20261214154247_my_activity.sql: the Activity tab's events for the caller,
 -- with the block, night-visibility, private-account and mute rules, and paging.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
@@ -25,7 +25,7 @@
 --   2  b  'Karaoke for Kemi'               public    tags a twice (whole night and a stop);
 --                                                     b adds a photo, a line and a stop to it
 --   3  d  'Jazz at midnight, pizza at 3'   public    d (private, not followed) tags a
---   4  e  'Rooftop till sunrise'           private   e tags a
+--   4  e  'WV Holiday Bar Crawl'           private   e tags a
 --   5  a  'Oysters, then a secret disco'   private   a's own private night: b likes it
 --   6  b  'Birthday that ended on a ferry' public    tags a; b nudges a; a muted nudges here
 --
@@ -82,7 +82,7 @@ insert into public.nights (id, user_id, title, person, date, visibility, created
   ('00000000-0000-4000-b000-000000000901', '00000000-0000-4000-a000-0000000009a1', 'Wrong bar, best night',          '', '2026-12-05', 'public',  now() - interval '8 days'),
   ('00000000-0000-4000-b000-000000000902', '00000000-0000-4000-a000-0000000009b1', 'Karaoke for Kemi',               '', '2026-12-06', 'public',  now() - interval '7 days'),
   ('00000000-0000-4000-b000-000000000903', '00000000-0000-4000-a000-0000000009d1', 'Jazz at midnight, pizza at 3',   '', '2026-12-06', 'public',  now() - interval '7 days'),
-  ('00000000-0000-4000-b000-000000000904', '00000000-0000-4000-a000-0000000009e1', 'Rooftop till sunrise',           '', '2026-12-07', 'private', now() - interval '6 days'),
+  ('00000000-0000-4000-b000-000000000904', '00000000-0000-4000-a000-0000000009e1', 'WV Holiday Bar Crawl',           '', '2026-12-07', 'private', now() - interval '6 days'),
   ('00000000-0000-4000-b000-000000000905', '00000000-0000-4000-a000-0000000009a1', 'Oysters, then a secret disco',   '', '2026-12-08', 'private', now() - interval '5 days'),
   ('00000000-0000-4000-b000-000000000906', '00000000-0000-4000-a000-0000000009b1', 'Birthday that ended on a ferry', '', '2026-12-09', 'public',  now() - interval '4 days');
 

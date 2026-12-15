@@ -766,6 +766,21 @@ enum OverlapDemo {
                                 timeMinutes: 21 * 60, peopleIds: [kemi, sam, ben, me], addedBy: kemi,
                                 isPrivatePlace: true, privateKind: "House party")])
 
+    /// WV Holiday Bar Crawl, Sat, Dec 12: your night, linked with Sam's and Maya's. Sam leaves after
+    /// the second bar; Maya catches up at the last one. For Leave and its Undo.
+    static let barCrawl = OverlapNight(
+        nightId: "0de00000-0000-4000-8000-0000000000d6", title: "WV Holiday Bar Crawl", date: "2026-12-12",
+        ownerId: me,
+        people: [OverlapPerson(id: me, name: "Riley", isMe: true, rankPosition: 3, rankedNightCount: 24),
+                 OverlapPerson(id: sam, name: "Sam", rankPosition: 2, rankedNightCount: 31),
+                 OverlapPerson(id: maya, name: "Maya", rankPosition: 1, rankedNightCount: 9)],
+        stops: [OverlapStop(id: "w-taproom", name: "Mountaineer Tap Room", category: .drinks,
+                            timeMinutes: 20 * 60 + 30, peopleIds: [me, sam], addedBy: me),
+                OverlapStop(id: "w-highst", name: "High Street Social", category: .drinks,
+                            timeMinutes: 22 * 60, peopleIds: [me, sam], addedBy: me),
+                OverlapStop(id: "w-porch", name: "Back Porch Bar", category: .drinks,
+                            timeMinutes: 23 * 60 + 45, peopleIds: [me, maya], addedBy: me)])
+
     static let suggestion = OverlapSuggestion(sourceNightId: samsNight.nightId, stopId: "s-pisellino",
                                               friendName: "Sam", placeName: "Bar Pisellino",
                                               timeMinutes: 22 * 60 + 15, date: samsNight.date)

@@ -483,6 +483,9 @@ enum OverlapShots {
         "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
         "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
         "overlap-morning", "overlap-morning-added",
+        // Ben's picks, Dec 13: one-tap Leave with Undo, and the Settings > Privacy switch.
+        "overlap-leave", "overlap-left", "overlap-leave-failed",
+        "overlap-settings", "overlap-settings-failed",
     ]
 
     static let sam = SBFriend(id: OverlapDemo.sam, username: "sam.k", displayName: "Sam", avatarUrl: nil)
@@ -601,6 +604,10 @@ struct OverlapShotScreen: View {
                 morning.undoWindow = 60_000_000_000
                 await morning.accept(OverlapDemo.suggestion)
             }
+        case "overlap-leave", "overlap-left", "overlap-leave-failed":
+            OverlapLeaveShot(name: name.replacingOccurrences(of: "-dark", with: ""))
+        case "overlap-settings", "overlap-settings-failed":
+            OverlapSettingsShot(failed: name.contains("failed"))
         default:
             EmptyView()
         }
@@ -627,6 +634,110 @@ struct OverlapShotScreen: View {
                 }
             }
             .padding(18)
+        }
+    }
+}
+
+/// `overlap-leave`, `overlap-left`, `overlap-leave-failed`: your night page for WV Holiday Bar Crawl
+/// (linked with Sam's and Maya's), with Leave; just after Leave, with Undo; and after a Leave that
+/// didn't reach the server (the shared night is back, with the quiet line). The real night page,
+/// on `FakeOverlapService`.
+private struct OverlapLeaveShot: View {
+    let name: String
+    @StateObject private var model = AppModel()
+    @StateObject private var shared: SharedNightModel
+    @State private var presented = true
+
+    init(name: String) {
+        self.name = name
+        let service = OverlapShots.service()
+        service.failLeaves = name == "overlap-leave-failed"
+        let preview = SharedNightModel(service: service,
+                                       preloaded: OverlapDemo.barCrawl.display(for: OverlapDemo.me))
+        _shared = StateObject(wrappedValue: preview)
+    }
+
+    var body: some View {
+        NightRecapView(eveningId: OverlapDemo.barCrawl.nightId, model: model, isPresented: $presented,
+                       sharedPreview: shared)
+            .onAppear { model.db = Self.library }
+            .task {
+                switch name {
+                case "overlap-left":
+                    shared.undoWindow = 600_000_000_000
+                    await shared.leave(nightId: OverlapDemo.barCrawl.nightId)
+                case "overlap-leave-failed":
+                    shared.undoWindow = 0
+                    shared.retryDelays = []
+                    await shared.leave(nightId: OverlapDemo.barCrawl.nightId)
+                default:
+                    break
+                }
+            }
+    }
+
+    /// Your copy of the night: the three bars you logged.
+    static var library: AppDatabase {
+        let night = OverlapDemo.barCrawl
+        var d = emptyDatabase()
+        var ids: [String] = []
+        for stop in night.stops where stop.peopleIds.contains(OverlapDemo.me) {
+            let id = "wv-" + stop.id
+            ids.append(id)
+            d.items[id] = Venue(id: id, name: stop.name, category: stop.category, eveningId: night.nightId,
+                                bucket: .loved, area: "Morgantown", timeMinutes: stop.timeMinutes)
+        }
+        d.evenings[night.nightId] = Evening(id: night.nightId, title: night.title, person: "Sam and Maya",
+                                            date: night.date, stopIds: ids)
+        d.eveningRank = [night.nightId]
+        d.eveningBucket[night.nightId] = .loved
+        return d
+    }
+}
+
+/// `overlap-settings`, `overlap-settings-failed`: Settings > Privacy with "Link my nights with
+/// friends automatically" (on, the default), and after turning it off failed to save (back on, with
+/// the quiet line). The real section, on a made-up server.
+private struct OverlapSettingsShot: View {
+    let failed: Bool
+    @StateObject private var autoLink: AutoLinkNightsModel
+
+    init(failed: Bool) {
+        self.failed = failed
+        let defaults = UserDefaults(suiteName: "overlap-shots-settings") ?? .standard
+        defaults.removeObject(forKey: autoLinkNightsStorageKey)
+        _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
+            defaults: defaults, fetch: { true },
+            write: { _ in throw OverlapServiceError.failed("offline") }))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(isOn: .constant(false)) { SettingsRowLabel(title: "Private account", icon: "lock") }
+                        .tint(Theme.accent)
+                } header: {
+                    Text("Privacy").foregroundColor(Theme.textSecondary)
+                } footer: {
+                    Text("Anyone on Lore can follow you and see your nights.")
+                        .font(.footnote).foregroundColor(Theme.textSecondary)
+                }
+                .listRowBackground(Theme.surface)
+                AutoLinkNightsSection(model: autoLink)
+                Section {
+                    SettingsRowLabel(title: "Blocked people", icon: "hand.raised")
+                }
+                .listRowBackground(Theme.surface)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .task {
+            await autoLink.load()
+            if failed { await autoLink.set(false) }
         }
     }
 }

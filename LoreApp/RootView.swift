@@ -527,8 +527,11 @@ final class AppModel: ObservableObject {
     private var nightsToLink: Set<String> = []
     var overlapService: OverlapService = OverlapServices.live
 
-    func linkAfterSave(nightId: String, flag: Bool = LaunchFlags.overlappingNights) {
-        guard flag else { return }
+    /// `LaunchFlags.overlappingNights` (off). Tests turn it on to follow a night through a relaunch.
+    var overlapLinkingOn = LaunchFlags.overlappingNights
+
+    func linkAfterSave(nightId: String, flag: Bool? = nil) {
+        guard flag ?? overlapLinkingOn else { return }
         nightsToLink.insert(nightId)
     }
 

@@ -174,46 +174,13 @@ struct SettingsView: View {
         .listRowBackground(Theme.surface)
 
         if OverlapUI.showsAutoLinkSetting() {
-            Section {
-                autoLinkToggle
-            } footer: {
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    footer(AutoLinkNightsCopy.footer)
-                    if let failure = autoLink.failure {
-                        Text(failure).font(.footnote).foregroundColor(Theme.accent)
-                    }
-                }
-            }
-            .listRowBackground(Theme.surface)
+            AutoLinkNightsSection(model: autoLink)
         }
 
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
         }
         .listRowBackground(Theme.surface)
-    }
-
-    /// Ben's pick (Dec 13): overlapping nights link on their own, default on. Off: ask first.
-    @ViewBuilder
-    private var autoLinkToggle: some View {
-        let isOn = Binding(get: { autoLink.isOn },
-                           set: { on in Task { await autoLink.set(on) } })
-        Group {
-            if SettingsView.toggleStacks(at: typeSize) {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    rowLabel(AutoLinkNightsCopy.title, icon: "link")
-                        .accessibilityHidden(true)
-                    Toggle(AutoLinkNightsCopy.title, isOn: isOn)
-                        .labelsHidden()
-                }
-            } else {
-                Toggle(isOn: isOn) {
-                    rowLabel(AutoLinkNightsCopy.title, icon: "link")
-                }
-            }
-        }
-        .tint(Theme.accent)
-        .disabled(!autoLink.available || autoLink.saving)
     }
 
     private var notificationsSection: some View {
@@ -411,6 +378,50 @@ struct SettingsView: View {
         openURL(url) { accepted in
             if !accepted { showFeedbackFallback = true }
         }
+    }
+}
+
+/// Settings > Privacy > "Link my nights with friends automatically" (overlapping nights, Ben's pick
+/// Dec 13): default on; off, nothing links on its own and the morning asks first. Its own view so
+/// the PR screenshots can show it with the flag off.
+struct AutoLinkNightsSection: View {
+    @ObservedObject var model: AutoLinkNightsModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Section {
+            toggle
+        } footer: {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text(AutoLinkNightsCopy.footer).font(.footnote).foregroundColor(Theme.textSecondary)
+                if let failure = model.failure {
+                    Text(failure).font(.footnote).foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    @ViewBuilder
+    private var toggle: some View {
+        let isOn = Binding(get: { model.isOn },
+                           set: { on in Task { await model.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    SettingsRowLabel(title: AutoLinkNightsCopy.title, icon: "link")
+                        .accessibilityHidden(true)
+                    Toggle(AutoLinkNightsCopy.title, isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    SettingsRowLabel(title: AutoLinkNightsCopy.title, icon: "link")
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .disabled(!model.available || model.saving)
     }
 }
 

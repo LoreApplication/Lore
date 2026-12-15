@@ -30,14 +30,23 @@ struct NightRecapView: View {
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
     /// Overlapping nights (flag off): friends' linked copies of this night. Nil keeps the page as today.
-    @StateObject private var shared = SharedNightModel()
+    @StateObject private var shared: SharedNightModel
+    /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
+    /// drawn as if the flag were on. Nil everywhere else.
+    private let sharedPreview: Bool
 
-    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>) {
+    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>,
+         sharedPreview: SharedNightModel? = nil) {
         self.eveningId = eveningId
         self._model = ObservedObject(wrappedValue: model)
         self._isPresented = isPresented
         _nudge = StateObject(wrappedValue: ShareNudgeModel(nightId: eveningId))
+        _shared = StateObject(wrappedValue: sharedPreview ?? SharedNightModel())
+        self.sharedPreview = sharedPreview != nil
     }
+
+    /// `LaunchFlags.overlappingNights`, or on for a screenshot preview.
+    private var overlapOn: Bool { sharedPreview || LaunchFlags.overlappingNights }
 
     /// The original night to compare on: this one, or the friend's night it was ranked from.
     /// Only shown when someone else could have ranked it (it has tags, or it's a copy).
@@ -66,8 +75,8 @@ struct NightRecapView: View {
                     if let ev = ev {
                         VStack(alignment: .leading, spacing: 20) {
                             header(ev)
-                            if OverlapUI.showsSharedSection(shared.display), let display = shared.display {
-                                SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting() ? {
+                            if OverlapUI.showsSharedSection(shared.display, flag: overlapOn), let display = shared.display {
+                                SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting(flag: overlapOn) ? {
                                     UIAccessibility.post(notification: .announcement, argument: AutoLinkNightsCopy.left)
                                     Task { await shared.leave(nightId: eveningId) }
                                 } : nil)
@@ -83,7 +92,7 @@ struct NightRecapView: View {
                             if !photoURLs.isEmpty || loadingPhotos { gallery }
                             // Overlapping nights (flag off): when paths differ, the route with faces
                             // (friends' stops too); otherwise today's route.
-                            if OverlapUI.showsSharedSection(shared.display), let display = shared.display,
+                            if OverlapUI.showsSharedSection(shared.display, flag: overlapOn), let display = shared.display,
                                display.pathsDiffer {
                                 SharedRouteList(display: display)
                             } else {
@@ -130,7 +139,10 @@ struct NightRecapView: View {
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
             }
             // Does nothing with the flag off.
-            .task { await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId) }
+            .task {
+                guard !sharedPreview else { return }
+                await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId)
+            }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
             }

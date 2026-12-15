@@ -1,7 +1,7 @@
 import Foundation
 
 // Overlapping nights: the shared view of a night (`shared_night`, from
-// supabase/migrations/20261212210000_overlapping_nights.sql), the per-stop people rule,
+// supabase/migrations/20261214015225_overlapping_nights.sql), the per-stop people rule,
 // the top-5 rank rule and the night map's lanes. Your night is always yours; people are
 // attached to stops, and stops link across friends.
 //

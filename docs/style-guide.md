@@ -288,7 +288,9 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
 | `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
-| `ModerationMenu(target:circled:onBlocked:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. |
+| `ModerationMenu(target:circled:onBlocked:confirmLeave:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. Pass `confirmLeave` on a night you're tagged on to add "Leave this night", with `.leaveNight(_:isPresented:onLeft:)` to ask first. |
+| `.question(_:message:action:isPresented:onConfirm:)` | A question before something is removed, in a sheet as tall as its text with the action and **Cancel** (`Shared.swift`). Use it instead of `confirmationDialog` when the message is more than a short line: iOS 26 cuts long ones off at the largest text sizes and shows no Cancel. |
+| `LeftNightLine(text:night:onRejoined:)` | "You left this night." with **Undo** right after leaving, or **Rejoin** later (`ReportBlock.swift`). Show it while `LeftNightsStore` has the night. |
 
 ### Buttons
 
@@ -521,6 +523,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
 | `flag` | Report |
 | `hand.raised` | Block, and the Blocked people list |
+| `person.crop.circle.badge.minus` | Leave a night you're tagged on |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
@@ -576,7 +579,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 - **Questions make good labels:** "Who with?" "When?" "What was the night?" "Which was better?"
 - **Ellipsis is one character, `…`,** and means in progress or keep typing: "Saving…", "Please wait…", "Search a place…".
 - **Em dash with spaces** for an aside: "Tag who you were with — naming it is optional."
-- **Middle dot** joins metadata: "with Maya · May 3", "3 nights · 7 spots ranked". `PlaceMeta` pads it with two spaces each side.
+- **Middle dot** joins metadata: "with Maya · May 3", "3 nights · 7 spots ranked". `PlaceMeta` pads it with two spaces each side. A line that can wrap uses `ChoiceCardView.MetaLine`, which drops the dot where the line breaks, so none is left at the end of a line.
 - **Arrow** joins stops in order, two spaces each side: "La Taqueria  →  El Techo". A trailing " →" on a button means "next step". With single spaces it spells a path through Settings: "Settings → Lore → Contacts".
 - **`×`** for counts ("4×"), not "x".
 
@@ -639,7 +642,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 **Generated text** follows the same voice.
 
-> Auto-title: "noah's Friday night" (the username as typed, plus the weekday), or "Your Friday night" with no username
+> Auto-title: "Noah's Friday night" (the username with its first letter capitalized, plus the weekday), or "Your Friday night" with no username
 > Rank context: "a standout night" (9+), "a great night" (7+), "a solid night" (5+), "a rough one"
 > Invite message: "Join me on Lore — log your nights out and see your friends' too."
 

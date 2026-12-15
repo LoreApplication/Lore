@@ -218,6 +218,14 @@ final class PasswordResetSessionTests: XCTestCase {
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         let auth = AuthModel()
         seedThisPhonesAccountData()
+        // A photo waiting to upload. The queue isn't tied to an account, so it must still go.
+        let queuedNight = "55555555-5555-4555-8555-555555555555"
+        defer { StopPhotoUploads.shared.discard(nightId: queuedNight) }
+        StopPhotoUploads.shared.stage([StopPhotoGroup(localStopId: "local-1", stopName: "Bar",
+                                                      sortOrder: 0, stopId: "66666666-6666-4666-8666-666666666666",
+                                                      jpegs: [Data([0xFF, 0xD8, 0xFF, 0xD9])])],
+                                      nightId: queuedNight)
+        XCTAssertFalse(StopPhotoUploads.shared.pending(for: queuedNight).isEmpty)
         await auth.handlePasswordResetLink(link)
 
         let message = await auth.setNewPassword("new-password")
@@ -227,6 +235,7 @@ final class PasswordResetSessionTests: XCTestCase {
         XCTAssertFalse(auth.isLoggedIn)
         // The password change worked and the link was for this same account, so its half-logged
         // night stays for the next sign-in. Everything else of the account is still cleared.
+        XCTAssertTrue(StopPhotoUploads.shared.pending(for: queuedNight).isEmpty, "the upload queue still goes")
         XCTAssertTrue(RankedCopies.all.isEmpty)
         XCTAssertNil(LocationManager.shared.pendingVisit)
         XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"))

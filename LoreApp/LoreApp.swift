@@ -64,7 +64,7 @@ struct LoreApp: App {
             )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("It's in your feed. Rank it too when you're ready.")
+                Text(OverlapUI.claimedNightMessage())
             }
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
@@ -142,9 +142,33 @@ struct LoreApp: App {
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
+/// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
+///   "Set as cover" (the first photo is the default cover).
+/// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
+/// - `feed-cards`: the round 3 feed cards (cover photo, title and score, route, heart, comments
+///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
+/// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
+///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
+/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
+/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
+///   fakes: see `OverlapShots.screens`.
+/// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
+///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
+/// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
+///   last row "Add “Theo” as just a name".
+/// - `name-only-link`: Theo Lam added from contacts: "Link Theo on 3 other nights?" (Link · Someone else).
+/// - `name-only-linked`: after Link: "Theo is Theo Lam on 3 more nights. Undo".
+/// - `name-only-ask`: "Send the night to Kemi and Theo": Theo has only a name, so his row offers
+///   "Ask Sam for Theo’s number".
+/// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
+/// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
+///   the Theo from your other 2 nights?" (Link · Someone else).
+/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
+///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
+///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 ///
-/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
-/// notifications that run the same code the buttons run.
+/// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
+/// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
     static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
     /// New night out treats it as a tap on its X.
@@ -155,6 +179,12 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
+    static let scrollFriendProfileNotification = Notification.Name("LoreShotScrollFriendProfile")
+    /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
+    static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
+    /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
+    static let tapFriendAvatarNotification = Notification.Name("LoreShotTapFriendAvatar")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {
@@ -189,6 +219,12 @@ struct ScreenshotHarness: View {
             _person = State(initialValue: picked.person)
             _tagged = State(initialValue: picked.tagged)
         }
+        if screen == "name-only-link" || screen == "name-only-linked" {
+            var people = WhoPeople(person: "", tagged: [Self.nopSam, Self.nopNia])
+            people.addPending("Theo Lam")
+            _person = State(initialValue: people.person)
+            _tagged = State(initialValue: people.tagged)
+        }
         if screen == "who-selected" {
             // Jess and Sam (on Lore); Priya (invited) and Theo (a name on its own).
             var people = WhoPeople(person: "", tagged: [Self.demoJess, Self.demoSam])
@@ -196,6 +232,39 @@ struct ScreenshotHarness: View {
             _person = State(initialValue: people.person)
             _tagged = State(initialValue: people.tagged)
         }
+    }
+
+    // Name-only people (`name-only-*`), from mockups/EXAMPLES.md's cast. Theo has no account and
+    // no card at first; Theo Lam is the card that turns up later.
+    private static let nopSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000c1", username: "samokafor",
+                                         displayName: "Sam Okafor", avatarUrl: nil)
+    private static let nopNia = SBFriend(id: "0de00000-0000-4000-8000-0000000000c2", username: "niabrooks",
+                                         displayName: "Nia Brooks", avatarUrl: nil)
+    private static let nopTheoLam = SBFriend(id: "0de00000-0000-4000-8000-0000000000c3", username: "theol",
+                                             displayName: "Theo Lam", avatarUrl: nil)
+    private static let nopTheoCard = WhoContact(id: "nop-theo", name: "Theo Lam", phone: "(555) 201-0144")
+    private static var nopPast: [WhoPastPerson] {
+        [WhoPastPerson(name: "Sam Okafor", friend: nopSam, nights: 5, lastDate: "2026-12-05"),
+         WhoPastPerson(name: "Nia Brooks", friend: nopNia, nights: 4, lastDate: "2026-12-05"),
+         WhoPastPerson(name: "Theo", friend: nil, nights: 3, lastDate: "2026-11-21")]
+    }
+    /// Theo on three of your nights.
+    private static var nopPlan: NameOnlyLinkPlan {
+        NameOnlyLinkPlan(name: "Theo", nights: [
+            NameOnlyEntry(nightId: "nop-n3", name: "Theo", nightTitle: "Karaoke for Kemi", date: "2026-11-21"),
+            NameOnlyEntry(nightId: "nop-n2", name: "Theo", nightTitle: "Rooftop till sunrise", date: "2026-10-04"),
+            NameOnlyEntry(nightId: "nop-n1", name: "Theo", nightTitle: "Jazz at midnight, pizza at 3", date: "2026-09-12"),
+        ])
+    }
+    private static var nopInvitees: [PendingPerson] {
+        [PendingPerson(name: "Kemi Adeyemi", phone: "(555) 201-0019"), PendingPerson(name: "Theo")]
+    }
+    private static var nopJoined: JoinedLinkOffer {
+        let plan = nopPlan
+        return JoinedLinkOffer(claim: ClaimedNightInvite(id: "nop-claim", nightId: "nop-n3", displayName: "Theo",
+                                                         claimedBy: nopTheoLam.id),
+                               friend: nopTheoLam, nightTitle: "Karaoke for Kemi",
+                               plan: NameOnlyLinkPlan(name: "Theo", nights: Array(plan.nights.dropFirst())))
     }
 
     private static let demoNightTitle = "Friday at Trick Dog"
@@ -278,12 +347,15 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
                                 friends: Self.demoFriends, contacts: Self.demoContacts,
                                 query: screen == "who-search" ? "je" : (screen == "who-add" ? "Theo" : ""))
                     .padding(18)
+            case "cover-pager", "cover-pager-set":
+                CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
             case "who-selected":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
@@ -303,12 +375,57 @@ struct ScreenshotHarness: View {
                 BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
                                 initialQueue: Self.demoBatchQueue)
                     .padding(18)
+            case let name where name.hasPrefix("overlap-"):
+                OverlapShotScreen(name: name)
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
+            case "feed-cards":
+                FeedCardsShot(posts: Self.demoFeedWithCovers)
+            case "name-only-search", "name-only-first":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: "Last call at Smalls",
+                                past: screen == "name-only-search" ? Self.nopPast : Array(Self.nopPast.prefix(2)),
+                                friends: [Self.nopSam, Self.nopNia], contacts: [Self.nopTheoCard], query: "Theo")
+                    .padding(18)
+            case "name-only-link", "name-only-linked":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: "Last call at Smalls", past: Array(Self.nopPast.prefix(2)),
+                                pendingPeople: [PendingPerson(name: "Theo Lam", phone: "+15552010144")],
+                                friends: [Self.nopSam, Self.nopNia],
+                                linkOffer: screen == "name-only-link"
+                                    ? WhoLinkOffer(plan: Self.nopPlan, target: .contact(name: "Theo Lam")) : nil,
+                                linked: screen == "name-only-linked"
+                                    ? WhoLinked(line: nameOnlyLinkedLine(Self.nopPlan, target: .contact(name: "Theo Lam")))
+                                    : nil)
+                    .padding(18)
+            case "name-only-ask", "name-only-ask-sheet":
+                BatchInviteView(invitees: Self.nopInvitees, nightTitle: "Karaoke for Kemi", onDone: {},
+                                askFriends: [whoKey("Theo"): Self.nopSam],
+                                initialAsk: screen == "name-only-ask-sheet"
+                                    ? ShareDraft(text: askForNumberMessage(friend: Self.nopSam, name: "Theo")) : nil)
+                    .padding(18)
+            case "name-only-joined":
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    Text("Lore").font(Theme.display).foregroundColor(Theme.text)
+                    JoinedLinkCards(offers: [Self.nopJoined], onAnswer: { _, _ in })
+                    Spacer()
+                }
+                .padding(18)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
-            default: EmptyView()
+            default:
+                // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
+                if screen.hasPrefix("profile-") {
+                    ProfileShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("night-page") {
+                    // The round 3 night page (`NightPageShots.screens`, NightRecapView.swift).
+                    NightPageShot(name: screen)
+                } else if ProfileShots.tryScreens.contains(screen) {
+                    TryShotScreen(name: screen, auth: auth)
+                } else {
+                    EmptyView()
+                }
             }
         }
         .sheet(item: $sheet) { shown in
@@ -361,6 +478,15 @@ struct ScreenshotHarness: View {
         }
     }
 
+    /// The made-up nights with a drawn photo each (`feed-cards`).
+    static var demoFeedWithCovers: [FeedPost] {
+        zip(demoFeed, ["karaoke", "neon"]).map { post, look in
+            var post = post
+            post.photoURLs = [ProfileShots.photos[look]].compactMap { $0 }
+            return post
+        }
+    }
+
     /// Two made-up friends' nights from last night: made-up names and places, no photos.
     private static let demoFeed: [FeedPost] = [
         FeedPost(id: "0de00000-0000-4000-8000-000000000001", who: "maya", initials: "M",
@@ -394,7 +520,7 @@ struct ScreenshotHarness: View {
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "Wrong bar, best night"
         flow.date = "2026-12-06"
         var tacos = StopDraft(tmpId: IDGen.next(), name: "Taco Spot", category: .dinner, area: "Chelsea",
                               price: 1, timeMinutes: 19 * 60 + 30)
@@ -420,6 +546,162 @@ struct ScreenshotHarness: View {
                 glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
                                        y: (size.height - glyph.size.height) / 2))
             }
+        }
+    }
+}
+
+/// Overlapping nights' screens for PR screenshots, on `FakeOverlapService` and `OverlapDemo`'s
+/// made-up nights: no network, no account. Drawn with the feature on, whatever the flag says.
+enum OverlapShots {
+    static let screens = [
+        "overlap-log", "overlap-log-split", "overlap-friend-night", "overlap-friend-night-added",
+        "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
+        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
+        "overlap-morning", "overlap-morning-added",
+    ]
+
+    static let sam = SBFriend(id: OverlapDemo.sam, username: "sam.k", displayName: "Sam", avatarUrl: nil)
+    static let ben = SBFriend(id: OverlapDemo.ben, username: "ben", displayName: "Ben", avatarUrl: nil)
+    static let maya = SBFriend(id: OverlapDemo.maya, username: "maya", displayName: "Maya", avatarUrl: nil)
+    static let mom = SBFriend(id: OverlapDemo.mom, username: "mom", displayName: "Mom", avatarUrl: nil)
+    static let dad = SBFriend(id: OverlapDemo.dad, username: "dad", displayName: "Dad", avatarUrl: nil)
+
+    /// Bar Pisellino, Le Bain, Pacha.
+    static let stops = [StopPeopleDraft(id: 0, name: "Bar Pisellino", timeMinutes: 22 * 60 + 40),
+                        StopPeopleDraft(id: 1, name: "Le Bain", timeMinutes: 23 * 60 + 30),
+                        StopPeopleDraft(id: 2, name: "Pacha", timeMinutes: 75)]
+
+    /// Dad's 60th: Lucien, then Pacha and Joe's Pizza.
+    static let twoGroupStops = [StopPeopleDraft(id: 0, name: "Lucien", timeMinutes: 19 * 60),
+                                StopPeopleDraft(id: 1, name: "Pacha", timeMinutes: 23 * 60),
+                                StopPeopleDraft(id: 2, name: "Joe's Pizza", timeMinutes: 2 * 60)]
+
+    /// Mom and Dad at dinner; "New group from here" before Pacha with Sam and Ben.
+    static var twoGroups: NightGroups {
+        var groups = NightGroups()
+        groups.split(at: 1, everyone: [mom, dad].map { WhoIcon(lore: $0).id })
+        for f in [sam, ben] { groups.add(WhoIcon(lore: f).id, to: .second) }
+        return groups
+    }
+
+    static func service() -> FakeOverlapService {
+        FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
+                                    OverlapDemo.diverging, OverlapDemo.together])
+    }
+
+    /// The confetti, mid-burst, so a still shows it.
+    static let burst = 0.45
+}
+
+/// One overlapping-nights screen by name (`OverlapShots.screens`).
+struct OverlapShotScreen: View {
+    let name: String
+    @State private var person = ""
+    @State private var tagged = [OverlapShots.sam, OverlapShots.ben, OverlapShots.maya]
+    @State private var taggedTwoGroups = [OverlapShots.mom, OverlapShots.dad, OverlapShots.sam, OverlapShots.ben]
+    @StateObject private var morning = MorningSuggestionsModel(service: OverlapShots.service(),
+                                                               preloaded: [OverlapDemo.suggestion],
+                                                               seen: OverlapSeen(defaults: UserDefaults(suiteName: "overlap-shots") ?? .standard))
+
+    private var me: String { OverlapDemo.me }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            content
+        }
+    }
+
+    private func friendNight(_ night: OverlapNight, owner: String, viewer: String = OverlapDemo.me,
+                             added: Bool = false) -> some View {
+        let model = AddToMyNightModel(sourceNightId: night.nightId, ownerName: owner,
+                                      service: OverlapShots.service(), meId: { viewer },
+                                      preloaded: night.display(for: viewer))
+        model.undoWindow = 60_000_000_000
+        return AddToMyNightView(model: model, frozenBurst: OverlapShots.burst)
+            .task { if added { await model.addAll() } }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "overlap-log":
+            WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Pisellino, then Pacha", friends: tagged,
+                            stops: OverlapShots.stops, overlapOn: true)
+                .padding(18)
+        case "overlap-log-split":
+            WhoWasThereView(person: $person, tagged: $taggedTwoGroups, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Dad's 60th, then Pacha", friends: taggedTwoGroups,
+                            stops: OverlapShots.twoGroupStops, overlapOn: true, groups: OverlapShots.twoGroups)
+                .padding(18)
+        case "overlap-friend-night":
+            friendNight(OverlapDemo.samsNight, owner: "Sam")
+        case "overlap-friend-night-added":
+            friendNight(OverlapDemo.samsNight, owner: "Sam", added: true)
+        case "overlap-private-place":
+            friendNight(OverlapDemo.kemisNight, owner: "Kemi")
+        case "overlap-shared-simple":
+            page(OverlapDemo.together.display(for: me))
+        case "overlap-shared-diverging":
+            page(OverlapDemo.diverging.display(for: me))
+        case "overlap-ranks":
+            SharedRanksSheet(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-two-groups":
+            page(OverlapDemo.twoGroups.display(for: me),
+                 note: "Mom and Dad see dinner. Sam and Ben see Pacha and Joe's Pizza. Neither group sees the other's people or places.")
+        case "overlap-two-groups-theirs":
+            friendNight(OverlapDemo.twoGroups, owner: "Riley", viewer: OverlapDemo.sam)
+        case "overlap-moment":
+            VStack {
+                Spacer()
+                if let moment = OverlapDemo.diverging.display(for: me).moment {
+                    OverlapMomentToast(moment: moment, frozenBurst: OverlapShots.burst, onDone: {})
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 84)
+                }
+            }
+        case "overlap-card":
+            GroupShareCard(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-morning", "overlap-morning-added":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    Text("Good morning, Riley").font(Theme.display).foregroundColor(Theme.text)
+                    Text("Here's last night.").font(Theme.body).foregroundColor(Theme.textSecondary)
+                    MorningSuggestionList(model: morning, meName: "riley", frozenBurst: OverlapShots.burst)
+                }
+                .padding(24)
+            }
+            .task {
+                guard name.contains("added") else { return }
+                morning.undoWindow = 60_000_000_000
+                await morning.accept(OverlapDemo.suggestion)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Your night page's new part: the verdict, the faces, then the route.
+    private func page(_ display: SharedNightDisplay, note: String? = nil) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(formatDateLabel(display.date).uppercased())
+                        .font(.system(size: 11.5, weight: .bold)).tracking(1.4).foregroundColor(Theme.accent)
+                    Text(display.title).font(.system(size: 26, weight: .bold, design: .serif))
+                        .foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+                SharedNightSection(display: display)
+                SharedRouteList(display: display)
+                if let note {
+                    Label(note, systemImage: "lock")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(Theme.spaceLG)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+                }
+            }
+            .padding(18)
         }
     }
 }

@@ -236,3 +236,99 @@ enum NightClaimRunner {
         }
     }
 }
+
+// MARK: - Name-only people: linking Theo once (NameOnlyPeople.swift in LoreCore)
+
+/// What "Link" changed, for Undo: each night's change, the waiting-invite tokens it made (for
+/// a contact) and its server writes, so Undo can wait for them before taking them back.
+final class NameOnlyLinkUndo {
+    let changes: [NameOnlyLinkChange]
+    var tokens: [String] = []
+    /// The card's number hash, for a contact link (its invites are remembered by it).
+    var phoneHash: String?
+    var writes: Task<Void, Never>?
+
+    init(changes: [NameOnlyLinkChange]) { self.changes = changes }
+}
+
+/// The server writes a link makes, swappable in tests (which never touch the network). Each
+/// returns a sentence for the sync banner when it fails.
+struct NameOnlyLinkWriter {
+    var person: (_ nightId: String, _ person: String) async -> String?
+    var tag: (_ nightId: String, _ friendId: String) async -> String?
+    /// A waiting invite row for a contact (no text is sent). Returns its token.
+    var invite: (_ nightId: String, _ name: String, _ phoneHash: String?) async -> String?
+    var untag: (_ nightId: String, _ friendId: String) async -> Void
+    var uninvite: (_ token: String) async -> Void
+    /// Once they're tagged by account: the night's waiting invite rows for that name go.
+    var clearInvites: (_ nightId: String, _ name: String) async -> Void
+
+    static let live = NameOnlyLinkWriter(
+        person: { night, person in
+            guard SupabaseAPI.isUUID(night) else { return nil }
+            do {
+                try await SupabaseAPI.shared.updateNightPerson(id: night, person: person)
+                return nil
+            } catch {
+                return saveFailureMessage(error, lead: "Who you were with didn't save.")
+            }
+        },
+        tag: { night, friend in await SupabaseAPI.shared.addNightTags(friendIds: [friend], nightId: night) },
+        invite: { night, name, hash in
+            guard SupabaseAPI.isUUID(night) else { return nil }
+            return try? await SupabaseAPI.shared.createPendingNightTag(nightId: night, displayName: name, phoneHash: hash)
+        },
+        untag: { night, friend in try? await SupabaseAPI.shared.removeNightTag(nightId: night, friendId: friend) },
+        uninvite: { token in await SupabaseAPI.shared.deletePendingNightTag(token: token) },
+        clearInvites: { night, name in
+            let key = nameOnlyKey(name)
+            for row in await SupabaseAPI.shared.fetchPendingNightTags(nightId: night) where nameOnlyKey(row.displayName) == key {
+                await SupabaseAPI.shared.deletePendingNightTag(token: row.token)
+            }
+        })
+
+    /// Writes nothing (tests and screenshots).
+    static let none = NameOnlyLinkWriter(person: { _, _ in nil }, tag: { _, _ in nil }, invite: { _, _, _ in nil },
+                                         untag: { _, _ in }, uninvite: { _ in }, clearInvites: { _, _ in })
+}
+
+/// The "Is this the Theo…?" questions you answered (Link or Someone else), so none is asked twice.
+/// Only on this phone.
+struct NameOnlyAnswerStore {
+    static let key = "lore.nameOnly.answeredOffers"
+    var defaults: UserDefaults = .standard
+
+    var answered: Set<String> { Set(defaults.stringArray(forKey: Self.key) ?? []) }
+
+    func answer(_ id: String) {
+        var ids = defaults.stringArray(forKey: Self.key) ?? []
+        guard !ids.contains(id) else { return }
+        ids.append(id)
+        // Old answers can go: their invite rows expire after 30 days anyway.
+        defaults.set(Array(ids.suffix(200)), forKey: Self.key)
+    }
+
+    static let invitesKey = "lore.nameOnly.contactInvites"
+
+    /// Nights where a linked card (by its number's hash) already has a waiting invite, so the
+    /// same link isn't offered twice.
+    func invitedNights(phoneHash: String) -> Set<String> {
+        Set((defaults.stringArray(forKey: Self.invitesKey) ?? []).compactMap { entry in
+            let parts = entry.split(separator: "|", maxSplits: 1).map(String.init)
+            return parts.count == 2 && parts[1] == phoneHash ? parts[0] : nil
+        })
+    }
+
+    func recordInvite(nightId: String, phoneHash: String) {
+        var all = defaults.stringArray(forKey: Self.invitesKey) ?? []
+        let entry = nightId + "|" + phoneHash
+        guard !all.contains(entry) else { return }
+        all.append(entry)
+        defaults.set(Array(all.suffix(500)), forKey: Self.invitesKey)
+    }
+
+    func forgetInvite(nightId: String, phoneHash: String) {
+        let entry = nightId + "|" + phoneHash
+        defaults.set((defaults.stringArray(forKey: Self.invitesKey) ?? []).filter { $0 != entry }, forKey: Self.invitesKey)
+    }
+}

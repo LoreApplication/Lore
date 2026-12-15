@@ -1,0 +1,211 @@
+import SwiftUI
+import LoreCore
+
+// Activity (behind `LaunchFlags.exploreTab`; mockups/people-search option B, `t02`): a calm inbox
+// of what people did with you and your nights, grouped Today / This week / Earlier. Every row
+// opens something: the night, its comments, the person, or your follow requests. The rows come
+// from `my_activity` (supabase/migrations/20261214120000_my_activity.sql); until Ben applies it,
+// this is the empty state.
+//
+// docs/emotion-guardrails.md, Activity: being seen, never guilt. Names, not counts.
+
+struct ActivityView: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var activity: ActivityModel
+    /// Screenshots: draw what's there without loading.
+    var loads = true
+    var now: () -> Date = { Date() }
+
+    @State private var recapId: String?
+    @State private var comments: FeedPost?
+    @State private var profile: FriendRef?
+    @State private var showRequests = false
+    @State private var following: Set<String> = []
+    @State private var followBusy: Set<String> = []
+    @State private var failure: String?
+    @ObservedObject private var blocks = BlockList.shared
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text("Activity")
+                    .font(Theme.display).foregroundColor(Theme.text)
+                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 4)
+                    .accessibilityAddTraits(.isHeader)
+                if let failure {
+                    Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
+                        .padding(.horizontal, 24).padding(.top, 4)
+                }
+                let rows = activity.rows
+                if rows.isEmpty {
+                    if activity.loading && loads {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                    } else {
+                        empty
+                    }
+                } else {
+                    ForEach(ActivityInbox.grouped(rows, now: now()), id: \.section) { group in
+                        Text(group.section.rawValue)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(group.rows) { row in
+                            rowView(row)
+                                .onAppear {
+                                    if row.id == rows.last?.id { Task { await activity.loadMore() } }
+                                }
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 32)
+        }
+        .refreshable { await activity.refresh() }
+        .background(Theme.background)
+        .task {
+            guard loads else { return }
+            await activity.refresh()
+            activity.markSeen()
+            await loadFollowing()
+        }
+        .onChange(of: blocks.ids) { _, _ in activity.removeBlocked() }
+        .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+            guard let change = followStateChange(note) else { return }
+            if change.state == .following { following.insert(change.userId) } else { following.remove(change.userId) }
+        }
+        .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
+            NightRecapView(eveningId: item.value, model: model,
+                           isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
+        }
+        .sheet(item: $comments) { post in
+            NightCommentsView(post: Binding(get: { comments ?? post }, set: { comments = $0 }),
+                              isPresented: Binding(get: { comments != nil }, set: { if !$0 { comments = nil } }))
+        }
+        .sheet(item: $profile) { ref in FriendProfileSheet(root: ref) }
+        .sheet(isPresented: $showRequests) { FollowRequestsView(isPresented: $showRequests) }
+    }
+
+    // MARK: Empty
+
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Likes, comments and tags on your nights show up here.")
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("So do new followers and the people who add to your nights.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 24).padding(.top, 28)
+    }
+
+    // MARK: Rows
+
+    private func rowView(_ row: ActivityRow) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            ProfileLink(ref: ref(row.lead)) {
+                AvatarView(url: row.lead.actorAvatarURL,
+                           initial: String(row.lead.actorShortName.first.map(String.init) ?? "?").uppercased(),
+                           size: 44, bg: Color(uiColor: ExploreInk.face(for: row.lead.actorId)))
+            }
+            Button(action: { open(row) }) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        words(row)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.leading)
+                        if row.kind == .followRequest {
+                            Text(ActivityInbox.requestsLine(row))
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if row.kind == .followRequest {
+                        Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if row.offersFollowBack && !following.contains(row.lead.actorId) {
+                Button(action: { followBack(row.lead) }) {
+                    Text("Follow back")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(Theme.surface, in: Capsule())
+                        .fixedSize()
+                }
+                .buttonStyle(.plain)
+                .disabled(followBusy.contains(row.lead.actorId))
+            }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 9)
+    }
+
+    /// "Nia and 3 others liked **Birthday that ended on a ferry** 5h".
+    private func words(_ row: ActivityRow) -> Text {
+        let t = ActivityInbox.text(row)
+        var out = Text(t.lead).foregroundColor(Theme.text)
+        if let title = t.title { out = out + Text(title).fontWeight(.semibold).foregroundColor(Theme.text) }
+        if !t.tail.isEmpty { out = out + Text(t.tail).foregroundColor(Theme.text) }
+        out = out + Text(" " + ActivityInbox.timeLabel(row.createdAt, now: now())).foregroundColor(Theme.textSecondary)
+        return out.font(Theme.body)
+    }
+
+    private func ref(_ e: ActivityEvent) -> FriendRef {
+        FriendRef(id: e.actorId, username: e.actorUsername, displayName: e.actorDisplayName, avatarURL: e.actorAvatarURL)
+    }
+
+    private func open(_ row: ActivityRow) {
+        switch row.target {
+        case .night(let id, _):
+            let me = SupabaseAPI.shared.userId
+            if row.nightIsMine(me: me), model.db.evenings[id] != nil {
+                recapId = id
+            } else if row.nightIsMine(me: me) {
+                comments = post(nightId: id, title: row.nightTitle, owner: me)
+            } else if let owner = row.nightOwnerId {
+                // Someone else's night: it lives on their profile.
+                profile = FriendRef(id: owner)
+            } else {
+                profile = ref(row.lead)
+            }
+        case .comments(let nightId):
+            comments = post(nightId: nightId, title: row.nightTitle,
+                            owner: row.nightOwnerId ?? SupabaseAPI.shared.userId)
+        case .profile:
+            profile = ref(row.lead)
+        case .followRequests:
+            showRequests = true
+        }
+    }
+
+    /// Enough of a feed post for the comments sheet.
+    private func post(nightId: String, title: String?, owner: String?) -> FeedPost {
+        FeedPost(id: nightId, who: "", initials: "", when: "", title: title ?? "", person: "", score: 0,
+                 stops: [], rankContext: "", comments: 0, ownerId: owner, nightId: nightId)
+    }
+
+    // MARK: Following back
+
+    private func loadFollowing() async {
+        let ids = activity.events.filter { $0.kind == .follower }.map(\.actorId)
+        guard !ids.isEmpty else { return }
+        following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
+    }
+
+    private func followBack(_ e: ActivityEvent) {
+        guard loads, !followBusy.contains(e.actorId) else { return }
+        followBusy.insert(e.actorId)
+        Task { @MainActor in
+            do {
+                let state = try await SupabaseAPI.shared.follow(e.actorId)
+                if state == .following { following.insert(e.actorId) }
+                failure = nil
+            } catch {
+                failure = followFailureMessage(error)
+            }
+            followBusy.remove(e.actorId)
+        }
+    }
+}

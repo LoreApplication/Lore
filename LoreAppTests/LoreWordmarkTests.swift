@@ -108,7 +108,7 @@ final class LoreWordmarkTests: XCTestCase {
         for tab in [AppTab.feed, .profile] {
             for size in [DynamicTypeSize.large, .accessibility3] {
                 let image = try XCTUnwrap(render(HeaderView(tab: tab), size: size, width: 390), "\(tab) \(size)")
-                // Wordmark, subtitle and padding: at least as tall as the mark plus the 18pt top.
+                // Wordmark and padding: at least as tall as the mark plus 18pt.
                 XCTAssertGreaterThan(image.size.height, LoreWordmark.baseHeight + 18, "\(tab) \(size)")
                 XCTAssertLessThanOrEqual(image.size.width, 390.5, "\(tab) \(size)")
             }

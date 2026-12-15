@@ -1,10 +1,30 @@
 import SwiftUI
 import LoreCore
 
+/// Where Edit night opens. The night page's ••• opens it on the part it named: "Add a stop" on
+/// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos).
+enum EditNightFocus: Equatable {
+    case details, addStop, photos
+
+    static let addStopAnchor = "edit-night-add-stop"
+    static let stopsAnchor = "edit-night-stops"
+
+    /// The section to scroll to, or nil to open at the top.
+    var anchor: String? {
+        switch self {
+        case .details: return nil
+        case .addStop: return Self.addStopAnchor
+        case .photos: return Self.stopsAnchor
+        }
+    }
+}
+
 struct EditNightView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    var focus: EditNightFocus = .details
+    @FocusState private var searchFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var title: String = ""
@@ -55,6 +75,7 @@ struct EditNightView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -117,7 +138,7 @@ struct EditNightView: View {
                     if let loose = photoIndex.unattached[eveningId], !loose.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             FieldLabel(label: "Night photos")
-                            PhotoStrip(urls: loose, size: 72)
+                            PhotoStrip(urls: loose, size: 72, cover: coverControl)
                         }
                     }
 
@@ -126,8 +147,8 @@ struct EditNightView: View {
                         VStack(alignment: .leading, spacing: Theme.spaceSM) {
                             FieldLabel(label: "Stops")
                             Text(model.rerankEnabled
-                                 ? "Set each stop's time with − / +, or drag the time to scrub. Star the highlight. Re-rank a stop within its category."
-                                 : "Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
+                                 ? "Set each stop's time with − / +, or drag the time to scrub. Re-rank a stop within its category."
+                                 : "Set each stop's time with − / +, or drag the time to scrub.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             if !nightIsOnServer {
                                 Text("Photos can't attach to this night. It only exists on this phone, so there's no server row to link them to.")
@@ -141,9 +162,11 @@ struct EditNightView: View {
                                 onRerank: { sid in rerank = .stop(sid) },
                                 savedPhotos: photoIndex.byStop,
                                 photosEnabled: nightIsOnServer,
-                                photoBlockers: photoBlockers
+                                photoBlockers: photoBlockers,
+                                cover: coverControl
                             )
                         }
+                        .id(EditNightFocus.stopsAnchor)
                     }
 
                     // Add another stop
@@ -177,6 +200,7 @@ struct EditNightView: View {
                                     .background(Theme.surface).cornerRadius(Theme.radiusMD)
                                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                                     .onChange(of: newName) { _, q in searcher.update(query: q) }
+                                    .focused($searchFocused)
                                 if searcher.isSearching {
                                     ProgressView().scaleEffect(0.7).padding(.trailing, 10)
                                 }
@@ -222,6 +246,7 @@ struct EditNightView: View {
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
+                    .id(EditNightFocus.addStopAnchor)
 
                     PrimaryButton(title: loading ? "Saving…" : "Save changes",
                                   disabled: loading || newStops != nil || photosLoading
@@ -231,6 +256,8 @@ struct EditNightView: View {
                     .padding(.top, Theme.spaceXS)
                 }
                 .padding(18)
+            }
+            .onAppear { openOnFocus(proxy) }
             }
             .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
             .background(Theme.background.ignoresSafeArea())
@@ -258,6 +285,15 @@ struct EditNightView: View {
                         set: { if !$0 { rerank = nil } }
                        ),
                        newStop: newStopRanking(for: target))
+        }
+    }
+
+    /// Opened from the night page's •••: scrolls to the part it named once the sheet is up.
+    private func openOnFocus(_ proxy: ScrollViewProxy) {
+        guard let anchor = focus.anchor else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            withAnimation { proxy.scrollTo(anchor, anchor: .top) }
+            if focus == .addStop { searchFocused = true }
         }
     }
 
@@ -291,9 +327,17 @@ struct EditNightView: View {
     @MainActor
     private func loadPhotos() async {
         guard nightIsOnServer, let ev = model.db.evenings[eveningId] else { return }
-        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
         photoIndex = index
+        await NightCoverStore.shared.load(nightIds: [eveningId])
+    }
+
+    /// "Set as cover" on a long press of a saved photo, or in its pager. Your own night only.
+    private var coverControl: NightCoverControl? {
+        guard nightIsOnServer, let photos = photoIndex.refsByNight[eveningId], !photos.isEmpty else { return nil }
+        return NightCoverControl.own(nightId: eveningId, photos: photos,
+                                     starredStopIds: photoIndex.starredStopIds[eveningId] ?? [])
     }
 
     /// Lore accounts tagged on this night, under the typed name. Read-only here.

@@ -39,7 +39,8 @@ final class FirstHourLayoutTests: XCTestCase {
     func testOpenedNightStopGrowsWithTheText() {
         let venue = Venue(id: "s", name: "Westlight", category: .drinks, eveningId: "n", bucket: .fine,
                           subtype: "Bar", timeMinutes: 20 * 60)
-        let row = RecapStopRow(venue: venue, isFirst: true, isLast: true, highlight: false)
+        // The round 3 night page (#218) shows each stop as a NightPageStopRow.
+        let row = NightPageStopRow(venue: venue, highlight: false)
             .fixedSize(horizontal: false, vertical: true)
         let standard = XLLayoutProbe.fittingSize(row, width: 357, size: .large)
         let xl = XLLayoutProbe.fittingSize(row, width: 357, size: .accessibility3)

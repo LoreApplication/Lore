@@ -16,6 +16,8 @@ struct AddFlowView: View {
     @State private var tokenMaker = PendingTokenMaker(nightId: nil)
     /// People not on Lore to send the night to, handed from "Who was there?" to the step after it.
     @State private var invitees: [PendingPerson] = []
+    /// "Ask Sam for Theo’s number": the friend to ask, by `whoKey` of each name-only invitee.
+    @State private var askFriends: [String: SBFriend] = [:]
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
@@ -73,6 +75,14 @@ struct AddFlowView: View {
                                     if invitees.isEmpty {
                                         finish()
                                     } else {
+                                        // Someone with only a name: the friend to ask for their
+                                        // number, from your own nights only.
+                                        askFriends = [:]
+                                        for p in invitees where p.phone == nil {
+                                            askFriends[p.key] = askForNumberFriend(
+                                                for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
+                                                nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
+                                        }
                                         self.invitees = invitees
                                         flow.phase = "invite"
                                     }
@@ -82,10 +92,20 @@ struct AddFlowView: View {
                                 tokenMaker: tokenMaker,
                                 past: whoPastPeople(evenings: Array(model.db.evenings.values),
                                                     nightTags: model.db.nightTags,
-                                                    excludingNight: flow.result?.nightId))
+                                                    excludingNight: flow.result?.nightId),
+                                nights: Array(model.db.evenings.values),
+                                nightTags: model.db.nightTags,
+                                nightId: flow.result?.nightId,
+                                onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
+                                onUndoLink: { model.undoLinkNameOnly($0) },
+                                stops: StopPeopleDraft.from(flow.stops),
+                                onStopPeople: { writes in
+                                    guard let id = flow.result?.nightId else { return }
+                                    model.setStopPeople(nightId: id, writes: writes)
+                                })
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker, onDone: finish)
+                                tokenMaker: tokenMaker, onDone: finish, askFriends: askFriends)
             default:
                 EmptyView()
             }
@@ -186,6 +206,12 @@ struct LogNightView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         TimelineSection(stops: $flow.stops)
                     }
+                }
+
+                // Nothing entered yet: a quiet way to say you stayed in instead.
+                if FeatureFlags.current.stayedIn, flow.stops.isEmpty, flow.title.isEmpty,
+                   flow.taggedFromNightId == nil {
+                    StayedInLastNightLink()
                 }
             }
             .padding(.bottom, Theme.spaceLG)
@@ -379,8 +405,41 @@ struct WhoWasThereView: View {
     var nightTitle: String = ""
     /// Makes claim tokens for the night these people are being added to.
     let tokenMaker: PendingTokenMaker
-    /// Everyone on your past nights (`whoPastPeople`): the faces before typing and "Recent".
+    /// Everyone on your past nights (`whoPastPeople`): the faces before typing and "From your
+    /// nights".
     var past: [WhoPastPerson] = []
+    /// Your nights and their tags, to find the name-only "Theo" on other nights when Theo Lam
+    /// is added (`nameOnlyLinkPlans`). Only your own nights.
+    var nights: [Evening] = []
+    var nightTags: [String: [NightTag]] = [:]
+    /// The night being edited, left out of "other nights".
+    var nightId: String? = nil
+    /// "Link": makes the other nights' Theo this person. Returns what Undo needs.
+    var onLink: (NameOnlyLinkPlan, NameOnlyTarget, String?) -> NameOnlyLinkUndo? = { _, _, _ in nil }
+    var onUndoLink: (NameOnlyLinkUndo) -> Void = { _ in }
+
+    /// "Link Theo on 3 other nights?", after Theo Lam was added.
+    @State private var linkOffer: WhoLinkOffer?
+    /// "Theo is Theo Lam on 3 more nights. Undo".
+    @State private var linked: WhoLinked?
+    /// Plans answered "Someone else" on this screen.
+    @State private var declinedLinks: Set<String> = []
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The night's stops in night order, for "New group from here" (overlapping nights).
+    var stops: [StopPeopleDraft] = []
+    /// `LaunchFlags.overlappingNights` unless a screenshot passes its own.
+    var overlapOn: Bool = LaunchFlags.overlappingNights
+    /// Each stop's people, called on Save only when the night was two groups.
+    var onStopPeople: ([StopPeopleWrite]) -> Void = { _ in }
+
+    /// "New group from here": one group all night unless a divider was used (the zero-tap default).
+    @State private var groups: NightGroups
+    /// The group new people join: the one whose "Add to this group" was tapped last, or the new
+    /// group right after "New group from here".
+    @State private var addTarget: NightGroups.Group = .first
+    /// The groups as they were before the last removal, for Undo.
+    @State private var undoGroups: NightGroups?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
@@ -415,7 +474,14 @@ struct WhoWasThereView: View {
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
          past: [WhoPastPerson] = [],
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
-         friends: [SBFriend] = [], contacts: [WhoContact] = [], query: String = "") {
+         friends: [SBFriend] = [], contacts: [WhoContact] = [], query: String = "",
+         nights: [Evening] = [], nightTags: [String: [NightTag]] = [:], nightId: String? = nil,
+         onLink: @escaping (NameOnlyLinkPlan, NameOnlyTarget, String?) -> NameOnlyLinkUndo? = { _, _, _ in nil },
+         onUndoLink: @escaping (NameOnlyLinkUndo) -> Void = { _ in },
+         linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil,
+         stops: [StopPeopleDraft] = [], overlapOn: Bool = LaunchFlags.overlappingNights,
+         groups: NightGroups = NightGroups(),
+         onStopPeople: @escaping ([StopPeopleWrite]) -> Void = { _ in }) {
         _person = person
         _tagged = tagged
         self.onSave = onSave
@@ -430,6 +496,17 @@ struct WhoWasThereView: View {
         _friends = State(initialValue: friends)
         _contacts = State(initialValue: contacts)
         _query = State(initialValue: query)
+        self.stops = stops
+        self.overlapOn = overlapOn
+        self.onStopPeople = onStopPeople
+        _groups = State(initialValue: groups)
+        self.nights = nights
+        self.nightTags = nightTags
+        self.nightId = nightId
+        self.onLink = onLink
+        self.onUndoLink = onUndoLink
+        _linkOffer = State(initialValue: linkOffer)
+        _linked = State(initialValue: linked)
     }
 
     /// Everyone on the night, read from the typed person and the tags.
@@ -454,9 +531,12 @@ struct WhoWasThereView: View {
 
     /// Changes who's on the night, and writes it back to the typed person, the tags and the rest.
     private func mutate(_ change: (inout WhoNightState) -> Void) {
+        let before = Set(icons.map(\.id))
         var s = state
         change(&s)
         write(s)
+        // Someone new joins the group being added to (two groups only).
+        for id in s.people.icons().map(\.id) where !before.contains(id) { groups.add(id, to: addTarget) }
     }
 
     private func write(_ s: WhoNightState) {
@@ -473,11 +553,36 @@ struct WhoWasThereView: View {
                     StepHeader(title: "Who was there?",
                                sub: "Optional. Anyone not on Lore yet gets the night when they join.")
 
-                    if !icons.isEmpty {
-                        WhoIconRow(icons: icons, onRemove: remove)
+                    // Overlapping nights (flag off): two groups get a heading and a row each, split
+                    // at a stop.
+                    if let at = groups.splitAt, stops.indices.contains(at), overlapOn {
+                        groupSection(.first, title: nightGroupTitle(stops.prefix(at).map(\.name)))
+                        NewGroupDivider(stopName: stops[at].name) {
+                            withAnimation(OverlapMotion.animation(reduceMotion)) {
+                                groups.unsplit()
+                                addTarget = .first
+                            }
+                        }
+                        groupSection(.second, title: nightGroupTitle(stops.dropFirst(at).map(\.name)))
+                    } else {
+                        if !icons.isEmpty {
+                            WhoIconRow(icons: icons, onRemove: { remove($0) })
+                        }
+                        // Overlapping nights (flag off): the stops, with "New group from here" between them.
+                        if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
+                            NewGroupStops(stops: stops) { index in startGroup(at: index) }
+                        }
                     }
                     if let undo {
                         undoLine(undo)
+                    }
+                    if let linkOffer {
+                        NameOnlyLinkCard(title: nameOnlyLinkTitle(linkOffer.plan),
+                                         detail: nameOnlyLinkDetail(linkOffer.plan),
+                                         onPrimary: { link(linkOffer) },
+                                         onSecondary: { declineLink(linkOffer) })
+                    } else if let linked {
+                        linkedLine(linked)
                     }
 
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
@@ -549,18 +654,57 @@ struct WhoWasThereView: View {
             }
         }
         if !r.recent.isEmpty {
-            WhoResultGroup(title: "Recent") {
+            WhoResultGroup(title: "From your nights") {
                 ForEach(r.recent) { p in
                     WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
                                  spoken: "not on Lore yet") { addPast(p) }
                 }
             }
         }
+        // The last resort, last and smaller: never while your own Theo matches exactly.
         if let name = r.addName {
-            WhoActionRow(symbol: "plus", title: whoAddTitle(name), accessibilityLabel: "Add \(name)") {
-                addTyped(name)
+            WhoJustANameRow(name: name) { addTyped(name) }
+        }
+    }
+
+    // MARK: Two groups ("New group from here")
+
+    /// A group's heading, its row (the × takes someone off that group, and off the night once
+    /// they're in neither) and "Add to this group", which points search, the faces and From
+    /// Contacts at it.
+    @ViewBuilder
+    private func groupSection(_ group: NightGroups.Group, title: String) -> some View {
+        NewGroupHeading(title: title)
+        let members = groupIcons(group)
+        if !members.isEmpty {
+            WhoIconRow(icons: members, onRemove: { remove($0, from: group) })
+        }
+        if addTarget == group {
+            Text("Adding to this group").font(Theme.caption).foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            WhoActionRow(symbol: "plus", title: "Add to this group",
+                         accessibilityLabel: "Add to \(title)") {
+                addTarget = group
+                searchFocused = true
             }
         }
+    }
+
+    /// "New group from here" before stop `index`: everyone so far stays in the first group, and
+    /// the people added next go in the new one.
+    private func startGroup(at index: Int) {
+        withAnimation(OverlapMotion.animation(reduceMotion)) {
+            groups.split(at: index, everyone: icons.map(\.id))
+        }
+        addTarget = .second
+        undo = nil
+        searchFocused = true
+    }
+
+    private func groupIcons(_ group: NightGroups.Group) -> [WhoIcon] {
+        let ids = Set(groups.people(in: group, everyone: icons.map(\.id)))
+        return icons.filter { ids.contains($0.id) }
     }
 
     // MARK: Changing who's there
@@ -573,7 +717,10 @@ struct WhoWasThereView: View {
 
     private func add(_ friend: SBFriend) {
         mutate { _ = $0.people.tag(friend) }
+        // Already on the night (Sam at dinner too): they join this group as well.
+        groups.add(WhoIcon(lore: friend).id, to: addTarget)
         added()
+        offerLink(.account(friend))
     }
 
     private func addPast(_ p: WhoPastPerson) {
@@ -582,6 +729,12 @@ struct WhoWasThereView: View {
 
     /// "+ Add 'Theo'", a recent name or a face: a name on its own, to invite after saving.
     private func addTyped(_ name: String) {
+        // Two groups: someone already on the night just joins this group too.
+        if groups.isSplit, let icon = icons.first(where: { whoKey($0.name) == whoKey(name) }) {
+            groups.add(icon.id, to: addTarget)
+            added()
+            return
+        }
         var problem: String?
         mutate { problem = $0.addNameOnly(name) }
         contactNote = problem
@@ -596,13 +749,93 @@ struct WhoWasThereView: View {
                                  textPhone: contact.phone)])
     }
 
-    /// Return on the keyboard adds the typed name when nothing matches it.
+    /// Return on the keyboard adds your own Theo when the typed name is exactly his, else the
+    /// typed name when that's offered.
     private func submit() {
-        if let name = results.addName { addTyped(name) }
+        let r = results
+        if let mine = r.exactRecent { addPast(mine) } else if let name = r.addName { addTyped(name) }
     }
 
-    private func remove(_ icon: WhoIcon) {
+    // MARK: One Theo, linked once
+
+    /// After Theo Lam is added (account or contact): the Theo on your other nights, if any, is
+    /// offered for linking. Only your own nights are read.
+    private func offerLink(_ target: NameOnlyTarget, phone: String? = nil) {
+        let entries = nameOnlyEntries(evenings: nights, nightTags: nightTags)
+        let hash = phone.flatMap(PhoneNumber.e164).map(PhoneHash.sha256Hex)
+        // Nights where this card already has a waiting invite from an earlier link.
+        let invited = hash.map { NameOnlyAnswerStore().invitedNights(phoneHash: $0) } ?? []
+        let declined = NameOnlyAnswerStore().answered
+        guard let plan = nameOnlyLinkPlans(for: target, entries: entries, nightTags: nightTags, excludingNight: nightId,
+                                           alreadyLinked: invited)
+            .first(where: { !declinedLinks.contains($0.id) && !declined.contains(Self.declineId($0, target)) })
+        else { return }
+        linkOffer = WhoLinkOffer(plan: plan, target: target, phoneHash: hash)
+        linked = nil
+    }
+
+    private func link(_ offer: WhoLinkOffer) {
+        // This night's own "Theo", if he's here as just a name too, is the account now. (A
+        // contact is already here under the name the night calls them.)
+        var removedHere: String?
+        if case .account = offer.target, nameOnlyKey(offer.plan.name) != nameOnlyKey(offer.target.fullName),
+           let spelled = people.pending.first(where: { nameOnlyKey($0) == nameOnlyKey(offer.plan.name) }) {
+            removedHere = spelled
+            mutate { s in
+                s.people.removePending(spelled)
+                s.pending[whoKey(spelled)] = nil
+            }
+        }
+        let undo = onLink(offer.plan, offer.target, offer.phoneHash)
+        linked = WhoLinked(line: nameOnlyLinkedLine(offer.plan, target: offer.target), undo: undo, removedHere: removedHere)
+        linkOffer = nil
+    }
+
+    /// "Someone else": not asked again for this person and this name.
+    private func declineLink(_ offer: WhoLinkOffer) {
+        declinedLinks.insert(offer.plan.id)
+        NameOnlyAnswerStore().answer(Self.declineId(offer.plan, offer.target))
+        linkOffer = nil
+    }
+
+    static func declineId(_ plan: NameOnlyLinkPlan, _ target: NameOnlyTarget) -> String {
+        switch target {
+        case .account(let f): return "decline|lore:\(f.id)|\(plan.id)"
+        case .contact(let name): return "decline|card:\(nameOnlyKey(name))|\(plan.id)"
+        }
+    }
+
+    private func undoLink(_ l: WhoLinked) {
+        if let u = l.undo { onUndoLink(u) }
+        if let name = l.removedHere { mutate { _ = $0.addNameOnly(name) } }
+        linked = nil
+    }
+
+    private func linkedLine(_ l: WhoLinked) -> some View {
+        HStack(spacing: Theme.spaceSM) {
+            Text(l.line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { undoLink(l) } label: {
+                Text("Undo").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .underline()
+                    .minTapTarget(alignment: .leading)
+            }
+            .accessibilityLabel("Undo the link")
+            Spacer(minLength: 0)
+        }
+        // At XL it needs its own room above the search field (Ben's #244 review).
+        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
+    }
+
+    private func remove(_ icon: WhoIcon, from group: NightGroups.Group = .first) {
         let before = state
+        let groupsBefore = groups
+        undoGroups = groupsBefore
+        // Two groups: off this group's row only, while they're still in the other one.
+        guard groups.remove(icon.id, from: group) else {
+            undo = WhoUndo(name: icon.shortName, before: before)
+            return
+        }
         mutate { $0.remove(icon) }
         undo = WhoUndo(name: icon.shortName, before: before)
         if case .pending = icon.kind {
@@ -616,7 +849,9 @@ struct WhoWasThereView: View {
     private func undoRemove() {
         guard let undo else { return }
         write(undo.before)
+        if let undoGroups { groups = undoGroups }
         self.undo = nil
+        undoGroups = nil
     }
 
     private func undoLine(_ undo: WhoUndo) -> some View {
@@ -658,6 +893,15 @@ struct WhoWasThereView: View {
         }
         mutate { $0.apply(results) }
         contactNote = note
+        // Theo Lam from your contacts: the Theo on your other nights can become him.
+        for r in results {
+            switch r.outcome {
+            case .tag(let friend, _): offerLink(.account(friend))
+            // The card's full name: the night calls them by their first name.
+            case .invite: offerLink(.contact(name: r.contact.title), phone: r.contact.textPhone)
+            case .follow: break
+            }
+        }
         await loadRequested(results)
     }
 
@@ -763,6 +1007,11 @@ struct WhoWasThereView: View {
                 _ = await maker.token(for: person)
             }
         }
+        // Two groups: each stop gets its group, one set_stop_people call per stop.
+        if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
+            let writes = stopPeopleWrites(groups, icons: icons, stops: stops)
+            if !writes.isEmpty { onStopPeople(writes) }
+        }
         onSave(resolvedPerson(typed: p.person, taggedNames: tagged.map(\.shownName)), tagged, invitees)
     }
 
@@ -774,6 +1023,21 @@ struct WhoWasThereView: View {
     }
 }
 
+/// "Link Theo on 3 other nights?": the plan, who Theo becomes, and (for a contact) the hash of
+/// the number for the invite rows. The number itself never leaves the phone.
+struct WhoLinkOffer {
+    let plan: NameOnlyLinkPlan
+    let target: NameOnlyTarget
+    var phoneHash: String? = nil
+}
+
+/// After Link: the line, what Undo takes back, and this night's own "Theo" if he went.
+struct WhoLinked {
+    let line: String
+    var undo: NameOnlyLinkUndo? = nil
+    var removedHere: String? = nil
+}
+
 /// The last removal on "Who was there?", for Undo.
 struct WhoUndo {
     /// Their first name: "Removed Jess".
@@ -781,7 +1045,7 @@ struct WhoUndo {
     let before: WhoNightState
 }
 
-/// The second line of a "Recent" result: "On 1 of your nights", "On 3 of your nights".
+/// The second line of a "From your nights" result: "On 1 of your nights", "On 3 of your nights".
 func whoPastNightsLine(_ nights: Int) -> String {
     "On \(nights) of your nights"
 }

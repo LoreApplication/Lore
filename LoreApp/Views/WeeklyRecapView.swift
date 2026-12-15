@@ -39,9 +39,11 @@ extension AppModel {
 
     /// Weeks in a row with a night as of the recap's last day, in the recap's own Monday-to-Sunday
     /// weeks (`recapWeekStreak`). It used the phone's weeks (Sunday-first in the US) and counted the
-    /// week still going, so a recap of one week could say "2-week streak" (BB-37).
-    func recapStreak(for recap: WeeklyRecap) -> Int {
-        recapWeekStreak(nightDates: db.evenings.values.map(\.date), weekEnd: recap.weekEnd)
+    /// week still going, so a recap of one week could say "2-week streak" (BB-37). A week kept by a
+    /// night in ("Stayed in") keeps the streak going without adding to it.
+    func recapStreak(for recap: WeeklyRecap, nightsInDates: [String] = NightsInStore.dates()) -> Int {
+        recapWeekStreak(nightDates: db.evenings.values.map(\.date), nightsInDates: nightsInDates,
+                        weekEnd: recap.weekEnd)
     }
 }
 
@@ -187,8 +189,8 @@ struct WeeklyRecapView: View {
     let recap: WeeklyRecap
     let streak: Int?
     @Binding var isPresented: Bool
-    @State private var shareImage: UIImage? = nil
-    @State private var sharing = false
+    /// Set by Share; presents the share sheet with the rendered card.
+    @State private var sharing: SharedImage? = nil
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
 
@@ -212,9 +214,7 @@ struct WeeklyRecapView: View {
         }
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
-        .sheet(isPresented: $sharing) {
-            if let img = shareImage { ShareSheet(items: [img]) }
-        }
+        .shareSheet($sharing)
     }
 
     private var recapContent: some View {
@@ -227,8 +227,7 @@ struct WeeklyRecapView: View {
     private var actionButtons: some View {
         VStack(spacing: Theme.spaceSM) {
             PrimaryButton(title: "Share") {
-                shareImage = render()
-                sharing = shareImage != nil
+                sharing = SharedImage(render())
             }
             Button { isPresented = false } label: {
                 Text("Not now").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)

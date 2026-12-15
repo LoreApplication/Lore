@@ -19,6 +19,8 @@ Every UI and copy change follows [docs/emotion-guardrails.md](docs/emotion-guard
 
 There are two test suites, and both run in CI (`.github/workflows/swift.yml`) on every PR. "The full test suite" in the rules above means both.
 
+**Prefer CI to local builds.** Push your branch and open the PR: GitHub's macOS runners build the app, run both suites and take simulator screenshots, so you don't run `xcodebuild` or a simulator on the Mac. See [docs/ci.md](docs/ci.md) for how to watch runs and download screenshots with `gh run download`. The local steps below are for when you really need them.
+
 ### 1. Logic tests: LoreCore (seconds, no simulator)
 
 Lore's pure logic (night and stop scores, the ranking engine, leaderboards, invite text, date and timeline labels, map place keys) lives in a local Swift package, `Packages/LoreCore`. It has no UI, no network and no database calls, so its tests (`Packages/LoreCore/Tests/LoreCoreTests/`) run on the Mac in a few seconds:

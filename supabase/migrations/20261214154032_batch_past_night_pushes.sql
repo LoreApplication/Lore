@@ -1,4 +1,4 @@
--- 20261214060000_batch_past_night_pushes.sql
+-- 20261214154032_batch_past_night_pushes.sql
 --
 -- Adding a run of past nights sends followers one push, not one per night.
 --

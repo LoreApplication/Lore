@@ -16,7 +16,7 @@ final class ProfileSimpleViewTests: XCTestCase {
     private func library() -> AppDatabase {
         var db = emptyDatabase()
         let sam = SBFriend(id: friend, username: "samokafor", displayName: "Sam Okafor", avatarUrl: "https://example.invalid/sam.jpg")
-        db.evenings["m1"] = Evening(id: "m1", title: "Tacos and a long walk", person: "Sam", date: "2026-12-06", stopIds: ["v1", "v2"])
+        db.evenings["m1"] = Evening(id: "m1", title: "WV Holiday Bar Crawl", person: "Sam", date: "2026-12-06", stopIds: ["v1", "v2"])
         db.evenings["m2"] = Evening(id: "m2", title: "Birthday at Bar Lucia", person: "Jess, Theo +3", date: "2026-11-21", stopIds: ["v3"])
         db.evenings["m3"] = Evening(id: "m3", title: "Karaoke till close", person: "Sam, Jess", date: "2026-09-25", stopIds: [])
         db.eveningRank = ["m1", "m2", "m3"]
@@ -57,7 +57,7 @@ final class ProfileSimpleViewTests: XCTestCase {
         let open = NightHeroContent.own(ev, db: db, score: 9.4, scoresVisible: true, total: 3,
                                         photoURLs: ["cover", "second"])
         let data = open.cardData(categories: [.dinner, .drinks])
-        XCTAssertEqual(data.title, "Tacos and a long walk")
+        XCTAssertEqual(data.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(data.score, 9.4)
         XCTAssertEqual(data.photoURLs.first, "cover")
         XCTAssertEqual(data.venues.map { $0.name }, [keepingNumbersWithLabels("Los Tacos No. 1"), "Dante"])

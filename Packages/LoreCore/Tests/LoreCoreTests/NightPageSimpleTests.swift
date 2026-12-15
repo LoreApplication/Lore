@@ -64,7 +64,7 @@ final class NightPageSimpleTests: XCTestCase {
     func testPeopleLineCountsUnnamedPeople() {
         let people = nightPeople(tagged: [], withText: "Jess, Theo +3")
         XCTAssertEqual(plain(people.line), "You, Jess, Theo and 3 more")
-        XCTAssertEqual(plain(nightPeople(tagged: [], withText: "Sam, Priya and 2 more").line), "You, Sam, Priya and 2 more")
+        XCTAssertEqual(plain(nightPeople(tagged: [], withText: "Sam, Nia and 2 more").line), "You, Sam, Nia and 2 more")
     }
 
     func testLinesNeverBreakBeforeADot() {

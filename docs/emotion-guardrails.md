@@ -47,7 +47,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
-- Streaks live on the **profile only** (Ben, Dec 14): not in the weekly recap, the share image or Year in Review.
+- Streaks live on the **profile only** (Ben, Dec 14): not on the reveal, the weekly recap, the share image, Year in Review or anywhere else.
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
 
 ### Map / Tonight / explore
@@ -79,7 +79,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Streak
 - **Evoke:** gentle momentum. **Avoid:** shame.
 - Weeks, not days: nobody goes out every night (already true).
-- Shown on the reveal, from 2 weeks in a row ("3-week streak · A night logged every week"), and on the profile. Not in the weekly recap, the share image, Year in Review or the feed (Ben, Dec 14).
+- Shown on the **profile only** (Ben, Dec 14). Not on the reveal after you log a night, the weekly recap, the share image, Year in Review, the feed or anywhere else.
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
 - No streak pushes, and no streak on the feed or a share card.
 

@@ -134,14 +134,18 @@ struct LoreApp: App {
 ///   Alex Jensen) and Recent (Jessie, not on Lore).
 /// - `who-add`: "Theo" typed, matching nobody: "+ Add “Theo”".
 /// - `who-selected`: four people on the night as faces at the top: Jess and Sam (on Lore),
-///   Priya (invited) and Theo (a name on its own).
+///   Nia (invited) and Theo (a name on its own).
 /// - `who-contacts`: after picking from Contacts: one on Lore you don't follow (tagged, with
 ///   Follow) and one not on Lore (on the night by name, with their number).
-/// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
+/// - `who-invite-batch`: after saving: "Send the night to Nia, Dev and Theo", Nia's sent
 ///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
+/// - `login-failed`: Log in with an email and a password typed and "That email and password
+///   don't match." under them.
+/// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
+///   sign-up form keeps the email, and its password field is empty.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -155,6 +159,8 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
+    static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {
@@ -190,7 +196,7 @@ struct ScreenshotHarness: View {
             _tagged = State(initialValue: picked.tagged)
         }
         if screen == "who-selected" {
-            // Jess and Sam (on Lore); Priya (invited) and Theo (a name on its own).
+            // Jess and Sam (on Lore); Nia (invited) and Theo (a name on its own).
             var people = WhoPeople(person: "", tagged: [Self.demoJess, Self.demoSam])
             for p in Self.demoSelectedPending { people.addPending(p.name) }
             _person = State(initialValue: people.person)
@@ -207,12 +213,12 @@ struct ScreenshotHarness: View {
                                             displayName: "DJ Marco", avatarUrl: nil)
     /// Who you follow on the made-up account (`who`, `who-search`, `who-add`).
     private static var demoFriends: [SBFriend] { [demoJess, demoSam, demoMarco, demoJordan] }
-    /// The made-up account's past nights: Jérémy was tagged before but isn't followed; Priya,
+    /// The made-up account's past nights: Jérémy was tagged before but isn't followed; Nia,
     /// Dev and Jessie aren't on Lore.
     private static let demoPast: [WhoPastPerson] = [
         WhoPastPerson(name: "Jess Rivera", friend: demoJess, nights: 6, lastDate: "2026-12-05"),
         WhoPastPerson(name: "Sam", friend: demoSam, nights: 4, lastDate: "2026-11-28"),
-        WhoPastPerson(name: "Priya Shah", friend: nil, nights: 3, lastDate: "2026-11-21"),
+        WhoPastPerson(name: "Nia Brooks", friend: nil, nights: 3, lastDate: "2026-11-21"),
         WhoPastPerson(name: "Jérémy Okafor", friend: demoJeremy, nights: 2, lastDate: "2026-11-14"),
         WhoPastPerson(name: "Dev", friend: nil, nights: 2, lastDate: "2026-10-31"),
         WhoPastPerson(name: "Jessie", friend: nil, nights: 1, lastDate: "2026-10-10"),
@@ -224,9 +230,9 @@ struct ScreenshotHarness: View {
         WhoContact(id: "demo-c3", name: "Jess Rivera", phone: "(555) 201-0013"),
         WhoContact(id: "demo-c4", name: "Bob Ortiz", phone: "(555) 201-0014"),
     ]
-    /// `who-selected`: Priya was sent her invite; Theo is a name on its own.
+    /// `who-selected`: Nia was sent her invite; Theo is a name on its own.
     private static let demoSelectedPending: [PendingPerson] = [
-        PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true),
+        PendingPerson(name: "Nia Brooks", phone: "+15552010001", invited: true),
         PendingPerson(name: "Theo"),
     ]
     private static let demoJordan = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee",
@@ -234,12 +240,12 @@ struct ScreenshotHarness: View {
     /// `who-invite-batch`: three people who aren't on Lore: two with made-up numbers, and Theo
     /// with none (he gets a link to share).
     private static let demoPending: [PendingPerson] = [
-        PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true),
+        PendingPerson(name: "Nia Brooks", phone: "+15552010001", invited: true),
         PendingPerson(name: "Dev", phone: "+15552010002"),
         PendingPerson(name: "Theo"),
     ]
 
-    /// `who-invite-batch`: part-way through, with Priya (invited) done.
+    /// `who-invite-batch`: part-way through, with Nia (invited) done.
     private static var demoBatchQueue: BatchInviteQueue {
         var queue = BatchInviteQueue(names: demoPending.map(\.name))
         for person in demoPending where person.invited { queue.finish(.sent) }
@@ -298,7 +304,7 @@ struct ScreenshotHarness: View {
                                 friends: Self.demoFriends)
                     .padding(18)
             case "who-invite-batch":
-                // Priya's invite already went out (she shows the paper plane, as on `who-selected`);
+                // Nia's invite already went out (she shows the paper plane, as on `who-selected`);
                 // Dev's text is next, then Theo's link.
                 BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
                                 initialQueue: Self.demoBatchQueue)
@@ -308,6 +314,9 @@ struct ScreenshotHarness: View {
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            case "login-failed", "signup-after-failed-login":
+                LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
+                          error: "That email and password don't match.")
             default: EmptyView()
             }
         }
@@ -316,6 +325,7 @@ struct ScreenshotHarness: View {
                         prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
+            if screen == "signup-after-failed-login" { post(Self.switchFormNotification, after: 1.0) }
             guard screen.hasPrefix("log-") else { return }
             // The real tabs don't show while signed in (see `body`), so nothing would open to
             // discard the made-up night: it would replace that account's own draft for good.
@@ -377,7 +387,7 @@ struct ScreenshotHarness: View {
                  rankContext: "a standout night", comments: 2,
                  ownerId: "0de00000-0000-4000-8000-0000000000a1",
                  nightId: "0de00000-0000-4000-8000-000000000001", likes: 5, likedByMe: true),
-        FeedPost(id: "0de00000-0000-4000-8000-000000000002", who: "priya", initials: "P",
+        FeedPost(id: "0de00000-0000-4000-8000-000000000002", who: "niabrooks", initials: "N",
                  when: "11h", dateLabel: "Dec 11", title: "Museum late, pizza later", person: "",
                  score: 7.6,
                  stops: [
@@ -394,16 +404,16 @@ struct ScreenshotHarness: View {
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "Oysters, then a secret disco"
         flow.date = "2026-12-06"
-        var tacos = StopDraft(tmpId: IDGen.next(), name: "Taco Spot", category: .dinner, area: "Chelsea",
-                              price: 1, timeMinutes: 19 * 60 + 30)
-        tacos.photos = [placeholderPhoto(.systemOrange, "fork.knife"), placeholderPhoto(.systemPink, "sparkles")]
-        let walk = StopDraft(tmpId: IDGen.next(), name: "Long Walk", category: .activity, area: "Hudson River",
-                             timeMinutes: 21 * 60)
-        let bar = StopDraft(tmpId: IDGen.next(), name: "Wine Bar", category: .drinks, highlight: true,
-                            area: "West Village", price: 2, timeMinutes: 22 * 60 + 30)
-        flow.stops = [tacos, walk, bar]
+        var oysters = StopDraft(tmpId: IDGen.next(), name: "Oyster Bar", category: .dinner, area: "Chelsea",
+                                price: 2, timeMinutes: 19 * 60 + 30)
+        oysters.photos = [placeholderPhoto(.systemOrange, "fork.knife"), placeholderPhoto(.systemPink, "sparkles")]
+        let bar = StopDraft(tmpId: IDGen.next(), name: "Wine Bar", category: .drinks, area: "West Village",
+                            price: 2, timeMinutes: 21 * 60 + 30)
+        let disco = StopDraft(tmpId: IDGen.next(), name: "Secret Disco", category: .club, highlight: true,
+                              area: "Lower East Side", timeMinutes: 23 * 60 + 30)
+        flow.stops = [oysters, bar, disco]
         return flow
     }()
 

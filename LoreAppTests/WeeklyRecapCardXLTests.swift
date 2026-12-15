@@ -9,8 +9,8 @@ import LoreCore
 final class WeeklyRecapCardXLTests: XCTestCase {
 
     private let recap = WeeklyRecap(weekStart: "2026-11-30", weekEnd: "2026-12-06", nights: 3, stops: 7,
-                                    best: RecapBest(title: "Dumplings, then the jazz bar", position: 1, total: 12),
-                                    newSpots: ["Dante", "Lucien"], people: ["Sam", "Maya", "Jordan", "Mo"])
+                                    best: RecapBest(title: "WV Holiday Bar Crawl", position: 1, total: 12),
+                                    newSpots: ["Dante", "Lucien"], people: ["Sam", "Nia", "Jordan", "Mo"])
 
     /// The card's width in the sheet on an iPhone 15: 393pt less the sheet's 18pt each side.
     private let width: CGFloat = 393 - 36

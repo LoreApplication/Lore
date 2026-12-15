@@ -31,6 +31,11 @@ enum ScreenElements {
             window.isHidden = true
             window.rootViewController = nil
         }
+        try body(elements(in: host.view))
+    }
+
+    /// Every labelled accessibility element under `root`.
+    static func elements(in root: NSObject) -> [NSObject] {
         var found: [NSObject] = []
         func visit(_ object: NSObject, depth: Int) {
             guard depth < 80 else { return }
@@ -50,8 +55,8 @@ enum ScreenElements {
                 for sub in view.subviews where !sub.isHidden { visit(sub, depth: depth + 1) }
             }
         }
-        visit(host.view, depth: 0)
-        try body(found)
+        visit(root, depth: 0)
+        return found
     }
 
     static func button(_ label: String, in elements: [NSObject]) -> NSObject? {

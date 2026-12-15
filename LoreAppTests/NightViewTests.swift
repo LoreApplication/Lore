@@ -209,23 +209,60 @@ final class NightViewTests: XCTestCase {
         XCTAssertFalse(model.sharing)
     }
 
-    /// Deleted on another phone while it was open here: the night goes, not "Try again".
-    func testANightDeletedSinceItOpenedIsNotAvailable() async throws {
+    /// Deleted on another phone while it was open here: the night goes, not "Try again", and its
+    /// owner is told they deleted it rather than to ask a friend about it.
+    func testYourNightDeletedSinceItOpenedSaysYouDeletedIt() async throws {
         let night = try await loadedNight()
         let model = NightViewModel(nightId: nightId, state: .loaded(night), fetch: { _ in nil })
         let url = await model.makeShareURL(viewerId: owner, blockedIds: [])
         XCTAssertNil(url)
         XCTAssertNil(model.shareError)
-        XCTAssertEqual(model.state, .notAvailable)
+        XCTAssertEqual(model.state, .deleted)
         XCTAssertFalse(model.sharing)
+    }
+
+    /// Anyone but the owner gets the one message that never says why.
+    func testSomeoneElsesNightGoneSinceItOpenedIsNotAvailable() async throws {
+        let night = try await loadedNight()
+        let model = NightViewModel(nightId: nightId, state: .loaded(night), fetch: { _ in nil })
+        _ = await model.makeShareURL(viewerId: sam, blockedIds: [])
+        XCTAssertEqual(model.state, .notAvailable)
+        let signedOut = NightViewModel(nightId: nightId, state: .loaded(night), fetch: { _ in nil })
+        _ = await signedOut.makeShareURL(viewerId: nil, blockedIds: [])
+        XCTAssertEqual(signedOut.state, .notAvailable)
+    }
+
+    /// Loading by id never says deleted, even for its owner: the load can't tell a deleted night
+    /// from one that was never there.
+    func testLoadingAMissingNightIsNeverDeleted() async {
+        serve("[]")
+        let model = NightViewModel(nightId: nightId)
+        await model.load()
+        XCTAssertNotEqual(model.state, .deleted)
     }
 
     // MARK: Layout
 
+    /// At the largest text a starred one-word name broke mid-word ("West-" / "light") because the
+    /// star took width from the name. Given just the room for the name, the name stays on one line
+    /// and only the small star wraps: shorter than two lines of the name.
+    func testTheStarNeverBreaksAStarredNameAtTheLargestText() {
+        let size = DynamicTypeSize.accessibility5
+        func fit(_ name: String, _ highlight: Bool, width: CGFloat) -> CGSize {
+            XLLayoutProbe.fittingSize(NightStopName(name: name, highlight: highlight), width: width, size: size)
+        }
+        _ = fit("Westlight", false, width: 2000) // warm up the fonts
+        let plain = fit("Westlight", false, width: 2000)
+        let twoLines = fit("Westlight Westlight", false, width: plain.width + 1).height
+        XCTAssertGreaterThan(twoLines, plain.height * 1.5, "the two-word name should wrap at this width")
+        XCTAssertLessThan(fit("Westlight", true, width: plain.width + 1).height, twoLines,
+                          "the starred name broke across two lines")
+    }
+
     /// At the largest text the screen scrolls down and never sideways.
     func testLargestTextFitsThePhonesWidth() async throws {
         let night = try await loadedNight()
-        for state in [NightViewModel.State.loaded(night), .notAvailable, .failed] {
+        for state in [NightViewModel.State.loaded(night), .notAvailable, .deleted, .failed] {
             let model = NightViewModel(nightId: nightId, state: state)
             let view = NightView(model: model, viewerId: owner)
             let main = try XCTUnwrap(XLLayoutProbe.scrollViews(view, size: .accessibility5).first)

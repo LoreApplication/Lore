@@ -83,6 +83,9 @@ final class NightViewModel: ObservableObject {
         case loaded(LinkedNight)
         /// Private, blocked, deleted, not followed or never there: one state, on purpose.
         case notAvailable
+        /// The viewer's own night came back empty: only its owner can delete it, so this tells
+        /// nobody anything they don't know. Everyone else gets `notAvailable`.
+        case deleted
         /// The request didn't get an answer. The same for every night, so it gives nothing away.
         case failed
     }
@@ -126,9 +129,14 @@ final class NightViewModel: ObservableObject {
             shareError = "Couldn't make the link. Try again."
             return nil
         }
-        // Deleted since the screen loaded: trying again wouldn't bring it back.
+        // Deleted since the screen loaded: trying again wouldn't bring it back. Its owner is told
+        // so; anyone else sees the same screen as any night they can't see.
         guard let fresh = found else {
-            state = .notAvailable
+            if case .loaded(let before) = state, before.isOwner(viewerId) {
+                state = .deleted
+            } else {
+                state = .notAvailable
+            }
             return nil
         }
         state = .loaded(fresh)
@@ -149,7 +157,10 @@ struct NightView: View {
 
     /// One message for every night that can't be shown. It must never say, or hint, why.
     static let notAvailableMessage = "This night isn't available. Ask your friend to tell you about it."
-    static let failedMessage = "Couldn't load this night. Try again."
+    /// Only ever shown to the night's owner.
+    static let deletedMessage = "You deleted this night."
+    /// The Try again button under it says what to do.
+    static let failedMessage = "Couldn't load this night."
 
     init(nightId: String) {
         self.init(model: NightViewModel(nightId: nightId), viewerId: SupabaseAPI.shared.userId)
@@ -191,6 +202,8 @@ struct NightView: View {
             loaded(night)
         case .notAvailable:
             message(Self.notAvailableMessage)
+        case .deleted:
+            message(Self.deletedMessage)
         case .failed:
             VStack(spacing: Theme.spaceSM) {
                 message(Self.failedMessage)
@@ -289,26 +302,38 @@ struct NightView: View {
 
 /// One stop: category icon, name, area, and the time on the trailing edge (under the name at the
 /// accessibility text sizes, where a column beside it would squeeze the name).
+/// A stop's name, and the star when it's the highlight. The star rides in the same text as the
+/// name, so at the largest sizes it wraps after the name instead of taking width from it and
+/// breaking a one-word name mid-word.
+struct NightStopName: View {
+    let name: String
+    let highlight: Bool
+
+    var body: some View {
+        (Text(name).fontWeight(.semibold).foregroundColor(Theme.text)
+            + (highlight
+                ? Text("  ") + Text(Image(systemName: "star.fill")).font(Theme.caption)
+                    .foregroundColor(Theme.accent).accessibilityLabel("Highlight")
+                : Text("")))
+            .font(Theme.body)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 private struct NightStopRow: View {
     let stop: LinkedNight.Stop
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// One width for every category icon, so the stop names line up. Grows with the text.
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
             Image(systemName: stop.category.icon)
                 .font(Theme.body).foregroundColor(Theme.accent)
+                .frame(width: iconWidth)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceXS) {
-                    Text(stop.name)
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if stop.highlight {
-                        Image(systemName: "star.fill")
-                            .font(Theme.caption).foregroundColor(Theme.accent)
-                            .accessibilityLabel("Highlight")
-                    }
-                }
+                NightStopName(name: stop.name, highlight: stop.highlight)
                 PlaceMeta(area: stop.area, price: nil)
                 if typeSize.isAccessibilitySize { time }
             }

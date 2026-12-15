@@ -20,6 +20,7 @@ struct ActivityView: View {
     @State private var comments: FeedPost?
     @State private var profile: FriendRef?
     @State private var showRequests = false
+    @State private var showSearch = false
     @State private var following: Set<String> = []
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
@@ -28,15 +29,27 @@ struct ActivityView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Text("Activity")
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .center) {
+                    Text("Activity")
+                        .font(Theme.display).foregroundColor(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button(action: { showSearch = true }) {
+                        Image(systemName: "magnifyingglass")
+                            .font(Theme.title).foregroundColor(Theme.text)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Search people")
+                }
+                .padding(.leading, 24).padding(.trailing, 14).padding(.top, 16).padding(.bottom, 4)
+                // Requests are answered here, so the inbox doesn't list them a second time.
+                ActivityRequestsSection(loads: loads, onSeeAll: { showRequests = true })
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)
                 }
-                let rows = activity.rows
+                let rows = activity.rows.filter { $0.kind != .followRequest }
                 if rows.isEmpty {
                     if activity.loading && loads {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
@@ -83,6 +96,9 @@ struct ActivityView: View {
         }
         .sheet(item: $profile) { ref in FriendProfileSheet(root: ref) }
         .sheet(isPresented: $showRequests) { FollowRequestsView(isPresented: $showRequests) }
+        .sheet(isPresented: $showSearch) {
+            PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db))
+        }
     }
 
     // MARK: Empty

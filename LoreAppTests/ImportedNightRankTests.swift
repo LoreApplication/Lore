@@ -362,18 +362,28 @@ final class ImportedNightRankTests: XCTestCase {
                         photoCount: 2, eventTitle: nil)
         })
         card.setTake("Westlight", .meh)
-        let view = ImportCardView(card: card, defaultTitle: "Sam's Friday night", title: .constant(""),
-                                  onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                                  onEdit: {}, onSkip: {}, onClose: {})
+        // The take menu is inside a stop opened with "Not here?"; a closed stop says its own take
+        // on its line.
+        func view(open: String?) -> ImportCardView {
+            ImportCardView(card: card, defaultTitle: "Sam's Friday night", title: .constant(""),
+                           onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
+                           onEdit: {}, onSkip: {}, onClose: {}, expandedStop: open)
+        }
         for size in [DynamicTypeSize.large, .accessibility3] {
-            try ScreenElements.read(view, size: size, height: 3_000) { elements in
+            try ScreenElements.read(view(open: "Dante"), size: size, height: 3_000) { elements in
                 func take(_ name: String) -> NSObject? {
                     for e in elements where e.accessibilityLabel == "Your take on \(name)" { return e }
                     return nil
                 }
                 XCTAssertEqual(take("Dante")?.accessibilityValue, "Same take as the night", "\(ScreenElements.labels(elements))")
-                XCTAssertEqual(take("Westlight")?.accessibilityValue, "Not great")
+                XCTAssertNil(take("Westlight"), "closed")
+                XCTAssertTrue(ScreenElements.labels(elements).contains { $0.hasPrefix("Westlight") && $0.hasSuffix("Not great") },
+                              "\(ScreenElements.labels(elements))")
                 XCTAssertGreaterThanOrEqual(take("Dante")?.accessibilityFrame.height ?? 0, 44)
+            }
+            try ScreenElements.read(view(open: "Westlight"), size: size, height: 3_000) { elements in
+                let take = elements.first { $0.accessibilityLabel == "Your take on Westlight" }
+                XCTAssertEqual(take?.accessibilityValue, "Not great", "\(ScreenElements.labels(elements))")
             }
         }
     }

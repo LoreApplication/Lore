@@ -91,8 +91,13 @@ struct RankStepView: View {
     /// don't share photos.
     @MainActor
     private func stageStopPhotos() {
-        let work = session.work
-        guard let ev = work.evenings[session.eveningId] else { return }
+        let groups = Self.stopPhotoGroups(flow: flow, work: session.work, eveningId: session.eveningId)
+        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+    }
+
+    /// Each stop's photos as JPEG, for the night `eveningId` in `work`.
+    static func stopPhotoGroups(flow: FlowState, work: AppDatabase, eveningId: String) -> [StopPhotoGroup] {
+        guard let ev = work.evenings[eveningId] else { return [] }
         var drafts = flow.stops
         var groups: [StopPhotoGroup] = []
         // Same list commit sends to syncNight, so the offset is the stop's sort_order.
@@ -108,7 +113,7 @@ struct RankStepView: View {
                 groups.append(StopPhotoGroup(localStopId: v.id, stopName: v.name, sortOrder: order, jpegs: jpegs))
             }
         }
-        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+        return groups
     }
 }
 

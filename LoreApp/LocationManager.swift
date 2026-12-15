@@ -60,6 +60,10 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         return status == .authorizedAlways || status == .authorizedWhenInUse
     }
 
+    /// Every recent visit (two weeks, oldest first), for the morning draft ("the night writes
+    /// itself"). Kept on this phone only, never sent anywhere; log out clears it.
+    @Published private(set) var visitLog: [DraftVisit] = []
+
     /// The night (yyyy-MM-dd, the evening) the fresh detected visit belongs to, or nil.
     var pendingVisitNightDate: String? {
         guard let arrivedAt = pendingVisit?.arrivedAt else { return nil }
@@ -82,12 +86,14 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     var now: () -> Date = { Date() }
     private let geocoder = CLGeocoder()
     private let key = "lore.pendingVisit"
+    private let visitLogKey = "lore.visitLog"
     private let minDwell: TimeInterval = 25 * 60
 
     override init() {
         super.init()
         manager.delegate = self
         loadPending()
+        loadVisitLog()
     }
 
     /// Asks for When In Use location, once someone is signed in and only while the phone hasn't
@@ -154,9 +160,32 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         alwaysAskStore.recordNotNow(userId: uid, at: now())
     }
 
+    /// Log out (and tests): forgets the detected visit and the visit log, which belong to the
+    /// account that left.
     func clearPending() {
         savedVisit = nil
         UserDefaults.standard.removeObject(forKey: key)
+        visitLog = []
+        UserDefaults.standard.removeObject(forKey: visitLogKey)
+    }
+
+    private func loadVisitLog() {
+        guard let data = UserDefaults.standard.data(forKey: visitLogKey),
+              let log = try? JSONDecoder().decode([DraftVisit].self, from: data) else { return }
+        visitLog = log
+    }
+
+    /// Adds a visit Core Location reported (or updates it: it reports arrival, then departure)
+    /// to the log the morning draft reads (`NightVisitLog`). Only while someone is signed in,
+    /// like the detected visit. `departure` is nil while the phone is still there.
+    func logVisit(latitude: Double, longitude: Double, arrival: Date, departure: Date?) {
+        // Core Location gives distantPast when it doesn't know when the visit began.
+        guard isSignedIn(), arrival != Date.distantPast else { return }
+        let visit = DraftVisit(arrival: arrival, departure: departure, latitude: latitude, longitude: longitude)
+        visitLog = NightVisitLog.upsert(visit, into: visitLog, now: now())
+        if let data = try? JSONEncoder().encode(visitLog) {
+            UserDefaults.standard.set(data, forKey: visitLogKey)
+        }
     }
 
     private func loadPending() {
@@ -178,7 +207,12 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
             : visit.departureDate.timeIntervalSince(visit.arrivalDate)
         let coord = visit.coordinate
         let arrival = visit.arrivalDate
+        // Core Location's arrival report has no departure yet (distantFuture).
+        let departure: Date? = visit.departureDate == Date.distantFuture ? nil : visit.departureDate
         Task { @MainActor in
+            // Every visit goes in the draft's log, short ones too ("Were you here?").
+            self.logVisit(latitude: coord.latitude, longitude: coord.longitude,
+                          arrival: arrival, departure: departure)
             await self.visitDetected(coord: coord, arrival: arrival, dwell: dwell)
         }
     }

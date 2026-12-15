@@ -91,7 +91,8 @@ struct YearInReviewView: View {
 
 // MARK: - Content
 
-private struct YearReviewContent: View {
+/// Internal (not private) on this screenshot branch only, so ZZGuardrailScreenshotTests can draw it.
+struct YearReviewContent: View {
     let review: YearReview
     let calendar: Calendar
     let showScores: Bool

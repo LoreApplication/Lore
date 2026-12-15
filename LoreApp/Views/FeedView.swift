@@ -143,6 +143,10 @@ struct FeedView: View {
         .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
         }) { entry in
+            if LaunchFlags.exploreTab {
+                // Explore v1: Find friends is gone; its contacts and invites live in search.
+                PeopleSearchSheet(startWithContacts: entry == .syncContacts)
+            } else {
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
                     .navigationTitle("Find friends")
@@ -153,6 +157,7 @@ struct FeedView: View {
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
         // Profiles opened from a card, a tag or a suggestion are presented from here, so a
@@ -187,6 +192,8 @@ struct FeedView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             Spacer()
+            // Explore v1: people are found from Explore's search bar, not a feed button.
+            if !LaunchFlags.exploreTab {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
@@ -195,6 +202,7 @@ struct FeedView: View {
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
                 .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
             }
         }
     }
@@ -376,6 +384,8 @@ struct FeedView: View {
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
         isRefreshing = true
+        // Its own request, so the feed never waits for it.
+        Task { await LeftNightsStore.shared.refresh() }
         repeat {
             refreshQueued = false
             await loadFirstPage()
@@ -515,9 +525,12 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// "You left this night." and the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // At accessibility text sizes the buttons and the score get their own rows, so the
@@ -570,6 +583,9 @@ struct FeedPostCard: View {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
                 .padding(.top, Theme.spaceMD)
+            } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
+                LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
+                    .padding(.top, Theme.spaceXS)
             }
 
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
@@ -601,8 +617,15 @@ struct FeedPostCard: View {
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                        dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
+        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
+    }
+
+    /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
+    private func showMeTagged(_ on: Bool) {
+        guard let me = SupabaseAPI.shared.userId else { return }
+        post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
     }
 
     /// The avatar and the byline open the author's profile.
@@ -631,7 +654,7 @@ struct FeedPostCard: View {
         }
     }
 
-    /// Save, share, and report or block.
+    /// Save, share, and report, block or leave.
     @ViewBuilder private var buttons: some View {
         SaveToListButton(draft: .night(post), title: "Save")
         Button(action: { showShareCard = true }) {
@@ -641,9 +664,10 @@ struct FeedPostCard: View {
                 .roundGlyph()
         }
         .accessibilityLabel("Share night")
-        // Report or block. Shows nothing on your own nights.
+        // Report, block, or leave a night you're tagged on. Shows nothing on your own nights.
         if let nightId = post.nightId, let ownerId = post.ownerId {
-            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who),
+                           confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
         }
     }
 

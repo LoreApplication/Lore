@@ -855,11 +855,11 @@ private struct SBErrorCode: Codable { let code: String? }
 
 /// Supabase Auth's error shape without an API version header puts its named code in
 /// `error_code` (`{"code":422,"error_code":"user_already_exists","msg":"User already registered"}`).
-private struct SBAuthErrorCode: Codable {
-    let error_code: String?
-    /// OAuth-style replies (`{"error":"invalid_grant"}`) carry the reason here instead.
-    let error: String?
-}
+private struct SBAuthErrorCode: Codable { let error_code: String? }
+
+/// OAuth-style Auth replies (`{"error":"invalid_grant"}`) carry the reason here instead. Decoded
+/// on its own, so an `error` that isn't a string can't hide a valid `error_code`.
+private struct SBOAuthError: Codable { let error: String? }
 
 extension Notification.Name {
     /// The server refused this phone's refresh token. `AuthModel` signs out and shows sign-in.
@@ -1191,12 +1191,24 @@ final class SupabaseAPI {
         let (data, resp) = try await send(rq, label: "\(method) \(path)")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = Self.errorMessage(path: path, status: h.statusCode, body: data)
-            let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
-                ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data)).flatMap { $0.error_code ?? $0.error }
+            let code = Self.errorCode(path: path, body: data)
             if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
         return data
+    }
+
+    /// The named code in an error reply: PostgREST and Postgres put it in `code`, Auth in
+    /// `error_code`. The OAuth-style `error` field is read only for Auth paths: a gateway's
+    /// `{"error":"Bad Gateway"}` on a database call must not look like a database error (account
+    /// deletion treats a coded error as a rolled-back transaction and skips its "did it go
+    /// through?" check).
+    static func errorCode(path: String, body: Data) -> String? {
+        let decoder = JSONDecoder()
+        if let code = (try? decoder.decode(SBErrorCode.self, from: body))?.code { return code }
+        if let code = (try? decoder.decode(SBAuthErrorCode.self, from: body))?.error_code { return code }
+        guard path.hasPrefix("/auth/v1/") else { return nil }
+        return (try? decoder.decode(SBOAuthError.self, from: body))?.error
     }
 
     /// The sentence an error reply becomes. Auth replies (`/auth/v1/...`) get short plain

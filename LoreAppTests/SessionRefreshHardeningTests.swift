@@ -127,7 +127,11 @@ final class SessionRefreshHardeningTests: XCTestCase {
         func http(_ status: Int, _ code: String? = nil) -> Error {
             SupabaseAPI.Err.http(status: status, code: code, message: "x")
         }
-        for code in SupabaseAPI.refusedRefreshCodes {
+        // Listed literally, so dropping a code from the production set fails this test.
+        let refused = ["refresh_token_not_found", "refresh_token_already_used", "session_not_found",
+                       "session_expired", "user_banned", "invalid_grant"]
+        XCTAssertEqual(SupabaseAPI.refusedRefreshCodes, Set(refused))
+        for code in refused {
             for status in [400, 401, 403] {
                 XCTAssertEqual(SupabaseAPI.refreshOutcome(forFailure: http(status, code)), .rejected, "\(status) \(code)")
             }
@@ -171,16 +175,78 @@ final class SessionRefreshHardeningTests: XCTestCase {
     }
 
     func testServerTroubleOrRateLimitNeverSignsAnyoneOut() async {
-        for status in [429, 500, 503] {
+        let replies: [(Int, String)] = [
+            (429, ""), (500, ""), (503, ""),
+            // A 400/401/403 that doesn't name a refusal: a gateway's HTML page, no code at all, or a
+            // code that isn't about the refresh token.
+            (400, "<html><body>Bad Request</body></html>"),
+            (401, "<html><body>Unauthorized</body></html>"),
+            (403, "<html><body>Forbidden</body></html>"),
+            (400, #"{"code":400,"msg":"Bad request"}"#),
+            (401, #"{"message":"Invalid API key"}"#),
+            (403, #"{"code":403,"error_code":"some_new_reason","msg":"Forbidden"}"#),
+            (400, #"{"error":"unsupported_grant_type"}"#),
+        ]
+        for (status, body) in replies {
             StubNetwork.start { rq in
-                (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (status, "") : (200, "[]")
+                (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (status, body) : (200, "[]")
             }
             let quiet = expectRejectionNotification(inverted: true)
             await SupabaseAPI.shared.refreshSessionIfExpiring()
             await fulfillment(of: [quiet], timeout: 0.3)
-            XCTAssertTrue(SupabaseAPI.shared.isLoggedIn, "status \(status)")
-            XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1")
+            XCTAssertTrue(SupabaseAPI.shared.isLoggedIn, "\(status) \(body)")
+            XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", "\(status) \(body)")
             StubNetwork.stop()
+        }
+    }
+
+    /// Supabase Auth's current reply for a dead refresh token (numeric `code`, named `error_code`).
+    func testAuthModelSignsOutOnTheCurrentAuthRefusalBody() async {
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token")
+                ? (400, #"{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"#)
+                : (200, "[]")
+        }
+        let auth = AuthModel()
+        XCTAssertTrue(auth.isLoggedIn)
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        for _ in 0..<100 where auth.isLoggedIn { try? await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertFalse(auth.isLoggedIn, "sign-in is shown")
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+    }
+
+    // MARK: Reading the error code
+
+    func testErrorCodeReadsEachShape() {
+        func code(_ path: String, _ body: String) -> String? {
+            SupabaseAPI.errorCode(path: path, body: Data(body.utf8))
+        }
+        XCTAssertEqual(code("/rest/v1/nights", #"{"code":"PGRST301","message":"JWT expired"}"#), "PGRST301")
+        XCTAssertEqual(code("/auth/v1/token", #"{"code":400,"error_code":"refresh_token_not_found","msg":"x"}"#),
+                       "refresh_token_not_found")
+        XCTAssertEqual(code("/auth/v1/token", #"{"error":"invalid_grant"}"#), "invalid_grant")
+        XCTAssertEqual(code("/auth/v1/token", #"{"error_code":"session_expired","error":"invalid_grant"}"#),
+                       "session_expired", "error_code wins over error")
+        XCTAssertEqual(code("/auth/v1/token", #"{"error_code":"session_expired","error":{"detail":1}}"#),
+                       "session_expired", "a non-string error doesn't hide error_code")
+        XCTAssertNil(code("/auth/v1/token", "<html>Bad Gateway</html>"))
+    }
+
+    /// Regression: the OAuth `error` fallback gave a gateway's `{"error":"..."}` a code on database
+    /// calls, so account deletion took a 502 for a rolled-back transaction.
+    func testGatewayErrorOnADatabaseCallHasNoCode() async {
+        XCTAssertNil(SupabaseAPI.errorCode(path: "/rest/v1/rpc/delete_my_account",
+                                           body: Data(#"{"error":"Bad Gateway"}"#.utf8)))
+        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600)), forKey: "sb.access")
+        StubNetwork.start { _ in (502, #"{"error":"Bad Gateway"}"#) }
+        do {
+            _ = try await SupabaseAPI.shared.fetchMyNights()
+            XCTFail("should throw")
+        } catch let SupabaseAPI.Err.http(status, code, _) {
+            XCTAssertEqual(status, 502)
+            XCTAssertNil(code, "a gateway reply is not a database error")
+        } catch {
+            XCTFail("unexpected \(error)")
         }
     }
 

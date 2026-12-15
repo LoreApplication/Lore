@@ -2,12 +2,13 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-/// Warm paper and ink, one rose accent, three score colors.
-/// Light and dark each resolve at render time.
+/// A white page with light grey cards (light) or warm dark paper (dark), warm ink, one rose
+/// accent, three score colors. Light and dark each resolve at render time.
+/// `LightModePaletteTests` pins the light page, card and hairline values and checks contrast.
 enum Theme {
     // The hex values live in LoreCore's `Palette`, where a unit test checks their contrast.
 
-    // Page ground and the cards that sit on it.
+    // Page ground and the cards that sit on it: a white page with light grey cards in light.
     static let background = adaptive(Palette.background)
     static let surface = adaptive(Palette.surface)
 
@@ -28,6 +29,9 @@ enum Theme {
     static let onAccent = adaptive(Palette.onAccent)
     // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     static let accentWash = adaptive(Palette.accentWash)
+
+    // Destructive text (the Discard button): 6.5:1 on the light page (`Palette.destructive`).
+    static let destructive = adaptive(Palette.destructive)
 
     // Loved / Fine / Meh. Not used for buttons or links.
     static let loved = adaptive(Palette.loved)

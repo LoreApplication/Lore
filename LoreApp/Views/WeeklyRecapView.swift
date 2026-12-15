@@ -30,15 +30,18 @@ enum WeeklyRecapStore {
 
 extension AppModel {
     /// Last full week's recap, with tagged friends counted as people. Nil when that week had no nights.
-    func lastWeekRecap(today: String = todayLabel()) -> WeeklyRecap? {
+    /// `today` is the night it is now (`currentNightDate`), so until 7 AM on Monday Sunday's night
+    /// is still going and the week it ends isn't recapped yet.
+    func lastWeekRecap(today: String = currentNightDate(now: Date(), calendar: .current)) -> WeeklyRecap? {
         let tagged = db.nightTags.mapValues { tags in tags.map { $0.friend.shownName } }
         return weeklyRecap(db: db, today: today, extraPeople: tagged)
     }
 
-    /// Weeks in a row with a night, counting this week while it's still going.
-    var currentWeekStreak: Int? {
-        NightStats.weekStreaks(days: db.evenings.values.compactMap { statDay($0.date) },
-                               now: Date(), calendar: .current)?.current
+    /// Weeks in a row with a night as of the recap's last day, in the recap's own Monday-to-Sunday
+    /// weeks (`recapWeekStreak`). It used the phone's weeks (Sunday-first in the US) and counted the
+    /// week still going, so a recap of one week could say "2-week streak" (BB-37).
+    func recapStreak(for recap: WeeklyRecap) -> Int {
+        recapWeekStreak(nightDates: db.evenings.values.map(\.date), weekEnd: recap.weekEnd)
     }
 }
 

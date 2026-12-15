@@ -14,8 +14,15 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     @State private var showEdit = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The friend's night you left, if this one was your copy of it: offers the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
@@ -38,6 +45,12 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
 
+    /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
+    /// compares as "Our NYE, ranked".
+    private var compareNightDate: String? {
+        ev.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: .current) }
+    }
+
     private var orderedStops: [Venue] {
         let venues = (ev?.stopIds ?? []).compactMap { model.db.items[$0] }
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
@@ -45,27 +58,34 @@ struct NightRecapView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let ev = ev {
-                    VStack(alignment: .leading, spacing: 20) {
-                        header(ev)
-                        if let line = nudge.message {
-                            ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
-                                           onMakePublic: { Task { await nudge.makePublic { id in
-                                               try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
-                                           } } },
-                                           onDismiss: { nudge.dismiss() })
+            ScrollViewReader { page in
+                ScrollView {
+                    if let ev = ev {
+                        VStack(alignment: .leading, spacing: 20) {
+                            header(ev)
+                            if let line = nudge.message {
+                                ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
+                                               onMakePublic: { Task { await nudge.makePublic { id in
+                                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                                               } } },
+                                               onDismiss: { nudge.dismiss() })
+                            }
+                            if !photoURLs.isEmpty || loadingPhotos { gallery }
+                            timeline
+                            actions(ev)
                         }
-                        if !photoURLs.isEmpty || loadingPhotos { gallery }
-                        timeline
-                        actions(ev)
+                        .padding(18)
+                        .padding(.bottom, 24)
+                    } else {
+                        Text("This night is no longer available.")
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                            .padding(40)
                     }
-                    .padding(18)
-                    .padding(.bottom, 24)
-                } else {
-                    Text("This night is no longer available.")
-                        .scaledFont(size: 14).foregroundColor(Theme.textSecondary)
-                        .padding(40)
+                }
+                // The line goes in under the last button, which can be the bottom of the screen.
+                .onChange(of: deleteError) { _, error in
+                    guard error != nil else { return }
+                    withAnimation { page.scrollTo(Self.deleteErrorID, anchor: .bottom) }
                 }
             }
             .background(Theme.background.ignoresSafeArea())
@@ -74,8 +94,13 @@ struct NightRecapView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                        .disabled(deleting)
                 }
             }
+            .interactiveDismissDisabled(deleting)
+            .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
+                      isPresented: $confirmDelete, onConfirm: deleteNight)
+            .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
             .task { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
@@ -93,7 +118,8 @@ struct NightRecapView: View {
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
                     CompareView(sourceNightId: source, title: ev?.title ?? "",
-                                dateLabel: formatDateLabel(ev?.date ?? ""), isPresented: $showCompare)
+                                dateLabel: formatDateLabel(ev?.date ?? ""), nightDate: compareNightDate,
+                                isPresented: $showCompare)
                 }
             }
             .sheet(isPresented: $showEdit) {
@@ -105,14 +131,18 @@ struct NightRecapView: View {
     // MARK: Header
 
     private func header(_ ev: Evening) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        // At accessibility text sizes the pill goes under the name, which keeps the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceMD))
+        return layout {
             VStack(alignment: .leading, spacing: 4) {
-                Text(formatDateLabel(ev.date).uppercased())
-                    .scaledFont(size: 11.5, weight: .bold).tracking(1.4)
+                Text(formatNightDate(ev.date).uppercased())
+                    .font(Theme.caption).fontWeight(.bold).tracking(1.4)
                     .foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(ev.title)
-                    .scaledFont(size: 26, weight: .bold, design: .serif)
+                    .font(Theme.score).fontWeight(.bold)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if withLine(ev.person) != nil {
@@ -122,9 +152,20 @@ struct NightRecapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 8)
-            ScorePill(score: model.eveningScores[ev.id], band: bandForScore(model.eveningScores[ev.id]))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ScorePill(Self.pill(ev.id, model: model))
         }
+    }
+
+    /// Loved / Fine / Meh until night scores unlock, as on the night's card in Nights.
+    static func pill(_ nightId: String, model: AppModel) -> ScorePillContent {
+        .night(score: model.eveningScores[nightId], bucket: model.db.eveningBucket[nightId],
+               scoresVisible: model.nightScoresVisible)
+    }
+
+    /// The share card's number: none until night scores unlock, as when sharing from Nights.
+    static func shareScore(_ nightId: String, model: AppModel) -> Double? {
+        model.nightScoresVisible ? model.eveningScores[nightId] : nil
     }
 
     // MARK: Photo gallery
@@ -160,7 +201,7 @@ struct NightRecapView: View {
                 .padding(.bottom, 8)
             if orderedStops.isEmpty {
                 Text("No stops on this night.")
-                    .scaledFont(size: 13).foregroundColor(Theme.textSecondary)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             } else {
                 ForEach(Array(orderedStops.enumerated()), id: \.element.id) { pos, v in
                     RecapStopRow(
@@ -180,19 +221,51 @@ struct NightRecapView: View {
         VStack(spacing: 10) {
             PrimaryButton(title: "Share this night") { showShareCard = true }
             if compareSourceId != nil {
-                Button(action: { showCompare = true }) {
-                    Text("Compare with friends")
-                        .font(Theme.body).fontWeight(.semibold)
-                        .foregroundColor(Theme.accent)
+                TextLinkButton(title: compareNightDate.map(isNewYearsEve) == true ? ourNYETitle : "Compare with friends") {
+                    showCompare = true
                 }
             }
-            Button(action: { showEdit = true }) {
-                Text("Edit night")
-                    .scaledFont(size: 14.5, weight: .semibold)
-                    .foregroundColor(Theme.accent)
+            TextLinkButton(title: "Edit night") { showEdit = true }
+            // Your copy of a friend's night: take yourself off theirs. Yours stays.
+            if RankedCopies.source(of: eveningId) != nil {
+                quietButton("Leave your friend's night") { confirmLeave = true }
+            } else if let left = leftNights.nights.left(copy: eveningId) {
+                LeftNightLine(text: "You left your friend's night.", night: left)
+            }
+            quietButton(deleting ? "Deleting…" : "Delete night") { confirmDelete = true }
+            if let deleteError {
+                Text(deleteError)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(Self.deleteErrorID)
             }
         }
+        .disabled(deleting)
         .padding(.top, 4)
+    }
+
+    /// A way out, kept quieter than Share and Edit.
+    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .minTapTarget()
+        }
+    }
+
+    static let deleteMessage = "Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night."
+    private static let deleteErrorID = "deleteError"
+
+    private func deleteNight() {
+        guard !deleting else { return }
+        deleting = true
+        deleteError = nil
+        Task { @MainActor in
+            deleteError = await model.deleteNight(eveningId)
+            deleting = false
+            if deleteError == nil { isPresented = false }
+        }
     }
 
     // MARK: Share data
@@ -200,7 +273,7 @@ struct NightRecapView: View {
     private var shareData: ShareCardData {
         ShareCardData(
             title: ev?.title ?? "", person: ev?.person ?? "",
-            score: model.eveningScores[eveningId],
+            score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
             photoURLs: photoURLs
@@ -216,6 +289,7 @@ struct NightRecapView: View {
 
 // MARK: - One read-only timeline row
 
+/// Internal, not private, so tests can measure it.
 struct RecapStopRow: View {
     let venue: Venue
     let isFirst: Bool
@@ -253,25 +327,40 @@ struct RecapStopRow: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 if Self.stacksTime(at: typeSize) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        nameLink
-                        if venue.subtype != nil || highlight {
-                            HStack(spacing: 6) { extras }
-                        }
+                    // Every part on its own line, so the name keeps the card's full width.
+                    VStack(alignment: .leading, spacing: 5) {
+                        name
+                        if let st = venue.subtype { kind(st) }
+                        if highlight { star }
                         time
                     }
                 } else {
-                    HStack(spacing: 6) {
-                        nameLink
-                        extras
-                        Spacer(minLength: 4)
-                        time
+                    // One line when the whole name fits. If not, the kind of place moves under the
+                    // name, which wraps rather than being cut ("Smalls Jazz Cl…").
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            name
+                            if let st = venue.subtype { kind("· \(st)") }
+                            if highlight { star }
+                            Spacer(minLength: 4)
+                            time
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                name
+                                if highlight { star }
+                                Spacer(minLength: 4)
+                                time
+                            }
+                            if let st = venue.subtype { kind(st) }
+                        }
                     }
                 }
                 if venue.area != nil || venue.price != nil {
                     PlaceMeta(area: venue.area, price: venue.price, compact: true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Theme.surface)
             .cornerRadius(12)
@@ -280,43 +369,39 @@ struct RecapStopRow: View {
         }
     }
 
-    /// One line at standard sizes, as before; wraps at accessibility sizes.
-    private var lineLimit: Int? { Self.stacksTime(at: typeSize) ? nil : 1 }
-
-    /// The name, a Maps link.
-    private var nameLink: some View {
-        let limit = lineLimit
-        return Link(destination: mapsURL(venue.name)) {
+    /// The place's name and its map pin, opening Maps.
+    private var name: some View {
+        Link(destination: mapsURL(venue.name)) {
             HStack(spacing: 4) {
                 Text(venue.name)
-                    .scaledFont(size: 15, weight: .semibold)
+                    .font(Theme.body).fontWeight(.semibold)
                     .foregroundColor(Theme.text)
-                    .lineLimit(limit)
-                    .fixedSize(horizontal: false, vertical: limit == nil)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "mappin.and.ellipse")
-                    .scaledFont(size: 10.5)
+                    .font(Theme.caption)
                     .foregroundColor(Theme.accent)
             }
         }
     }
 
-    /// Subtype and the highlight star.
-    @ViewBuilder private var extras: some View {
-        if let st = venue.subtype {
-            Text("· \(st)").scaledFont(size: 12).foregroundColor(Theme.textSecondary).lineLimit(lineLimit)
-        }
-        if highlight {
-            Image(systemName: "star.fill").scaledFont(size: 11).foregroundColor(Theme.fine)
-        }
+    private func kind(_ text: String) -> some View {
+        Text(text).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var star: some View {
+        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
     }
 
     @ViewBuilder private var time: some View {
         if let t = venue.timeMinutes {
-            Text(clockLabel(t))
-                .scaledFont(size: 12.5, weight: .semibold, design: .serif)
+            // LoreCore's `fullClockLabel`, shared with the time stepper.
+            Text(fullClockLabel(t))
+                .font(.system(.caption, design: .serif, weight: .semibold))
+                .fixedSize()
                 .foregroundColor(Theme.accent)
                 .monospacedDigit()
-                .fixedSize()
         }
     }
 }

@@ -318,7 +318,8 @@ private struct YearNightCard: View {
         // At accessibility sizes the card stacks like `NightCard` (rank, then the title and stops
         // at full width, then the pill). Side by side, the title broke mid-word and the stop chips
         // were squeezed to a letter per line.
-        let layout = nightCardStacks(at: dynamicTypeSize)
+        let stacked = nightCardStacks(at: dynamicTypeSize)
+        let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         layout {
@@ -335,7 +336,8 @@ private struct YearNightCard: View {
                             .fixedSize()
                     }
                 }
-                .frame(minWidth: 24, alignment: .leading)
+                // Centred in its column beside the title, as before; flush left when stacked.
+                .frame(minWidth: 24, alignment: stacked ? .leading : .center)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)

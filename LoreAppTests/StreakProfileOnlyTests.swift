@@ -79,6 +79,23 @@ final class StreakProfileOnlyTests: XCTestCase {
         }
     }
 
+    // MARK: Profile
+
+    /// The other half of the rule: the profile still shows both streak tiles. Without this, deleting
+    /// them would leave every other test here green.
+    func testProfileStillShowsTheStreakTiles() throws {
+        let model = AppModel()
+        // Twelve nights over eleven weeks in a row, ending last week: a live streak.
+        model.db = StreakShotScreen.demoDatabase()
+        let profile = NavigationStack { ScrollView { ProfileView(model: model, auth: AuthModel()) } }
+        try ScreenElements.read(profile, size: .large, height: 4_000) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains("Nights logged"), "the stat tiles drew: \(labels)")
+            XCTAssertTrue(labels.contains("Weeks in a row"), "\(labels)")
+            XCTAssertTrue(labels.contains("Longest weekly streak"), "\(labels)")
+        }
+    }
+
     // MARK: Year in Review
 
     private var cal: Calendar {

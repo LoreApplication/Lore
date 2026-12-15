@@ -170,6 +170,18 @@ final class ProfileYearXLLayoutTests: XCTestCase {
 
     // MARK: Year in review
 
+    /// A perfect "10.0" keeps room at both sides of its pill at standard text (it filled the pill
+    /// edge to edge on Year in review's best night), and short scores keep the 50pt pill.
+    func testTenPointZeroHasRoomInItsPill() {
+        let pill = ScorePill(score: 10.0, band: bandForScore(10.0))
+        let number = Text("10.0").font(Theme.score)
+        let pillWidth = XLLayoutProbe.fittingSize(pill, width: 300, size: .large).width
+        let numberWidth = XLLayoutProbe.fittingSize(number, width: 300, size: .large).width
+        XCTAssertGreaterThanOrEqual(pillWidth, numberWidth + 2 * ScorePill.standardSidePadding - 1)
+        XCTAssertEqual(XLLayoutProbe.fittingSize(ScorePill(score: 9.5, band: bandForScore(9.5)), width: 300,
+                                                 size: .large).width, 50, accuracy: 1)
+    }
+
     private var cal: Calendar {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = TimeZone(identifier: "UTC")!

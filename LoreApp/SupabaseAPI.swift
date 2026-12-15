@@ -82,8 +82,11 @@ struct SBStopRow: Codable {
     let longitude: Double?
     var bucket: String? = nil
     var categoryRank: Int? = nil
+    /// "venue" or "private" (a house party). Nil when the select didn't ask for it.
+    var placeKind: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, name, category, subtype, area, highlight, latitude, longitude, bucket
+        case placeKind = "place_kind"
         case sortOrder = "sort_order"
         case timeMinutes = "time_minutes"
         case categoryRank = "category_rank"
@@ -147,8 +150,10 @@ struct SBNight: Codable, Identifiable {
     /// on rows saved before the column existed, and when the original was deleted.
     /// Only `fetchMyLibrary`'s richest select asks for it.
     var taggedFromNightId: String? = nil
+    /// "public" or "private" ("Only me"). Nil when the select didn't ask for it.
+    var visibility: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id, title, person, date, score, stops, users, bucket
+        case id, title, person, date, score, stops, users, bucket, visibility
         case userId = "user_id"
         case createdAt = "created_at"
         case nightPhotos = "night_photos"
@@ -2450,6 +2455,24 @@ final class SupabaseAPI {
             "limit": "300"
         ])
         return try decode([SBNight].self, data)
+    }
+
+    // MARK: One night (lore://night/<id>)
+
+    /// One night by id, for the screen a night link opens: the night, its stops, and the people
+    /// who were there. The same read as a feed card's, so row level security decides everything
+    /// (followers, tags, private nights and accounts, blocks either way). Nil when the server
+    /// returns no night: it doesn't say why, and neither does the app.
+    func fetchLinkedNight(id: String) async throws -> LinkedNight? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        let data = try await call("/rest/v1/nights", params: [
+            "id": "eq.\(id)",
+            "select": "*,stops(*),night_tags(tagged_user_id)"
+        ])
+        guard let night = try decode([SBNight].self, data).first, !isBlocked(night.userId) else { return nil }
+        let tagged = (night.nightTags ?? []).compactMap(\.taggedUserId).filter { !isBlocked($0) }
+        let profiles = await publicProfiles(ids: [night.userId] + tagged)
+        return LinkedNight(night: night, taggedIds: tagged, profiles: profiles)
     }
 
     // MARK: Stats

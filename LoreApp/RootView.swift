@@ -835,6 +835,8 @@ struct RootView: View {
     @State private var alwaysAskOnScreen = false
     /// "Continue" was tapped: iOS's prompt comes up once the sheet has gone.
     @State private var alwaysAskContinued = false
+    /// The night a link opened (`lore://night/<id>`).
+    @State private var openNight: IdentifiableStr? = nil
 
     var body: some View {
         ZStack {
@@ -890,6 +892,14 @@ struct RootView: View {
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate,
                         isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
         }
+        .sheet(item: $openNight, onDismiss: {
+            // The debrief waited for the night to close.
+            presentMorningDebriefIfNeeded()
+            scheduleAlwaysAsk()
+        }) { night in
+            NightView(nightId: night.value).id(night.value)
+        }
+        .task(id: auth.pendingNightId) { await openPendingNight() }
         .sheet(isPresented: $showAddFlow, onDismiss: {
             addPrefill = nil
             addFlowIsNewYearsEve = false
@@ -1076,7 +1086,7 @@ struct RootView: View {
                 switch isNewYearsEve ? .logFlow : destination {
                 case .morningDebrief:
                     // Not when it's already up (opening Lore brought it) or can't go over these.
-                    if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
+                    if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil { presentDebrief() }
                     return
                 case .none:
                     // Logged already, or the debrief already asked: nothing more to ask.
@@ -1142,7 +1152,8 @@ struct RootView: View {
                 appActive: scenePhase == .active,
                 onboardingDone: Onboarding.isDone,
                 somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
-                    || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
+                    || compareSource != nil || debriefEditId != nil || openNight != nil
+                    || Self.windowIsPresenting(),
                 atTabRoot: profilePath.isEmpty)
         else { return }
         alwaysAskContinued = false
@@ -1162,6 +1173,26 @@ struct RootView: View {
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
+    }
+
+    /// Opens the night a link asked for (`AuthModel.pendingNightId`). SwiftUI can't present it over
+    /// another sheet, and closing one could lose what's in it, so the link waits until onboarding,
+    /// the debrief, a half-logged night or any other sheet is gone. A second night link replaces
+    /// the night that's open.
+    @MainActor
+    private func openPendingNight() async {
+        while let id = auth.pendingNightId {
+            // First, so that what opens with the app (onboarding, the debrief) is up already.
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            let busy = showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
+                || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting()
+            if openNight != nil || (!busy && UIApplication.shared.applicationState == .active) {
+                openNight = IdentifiableStr(value: id)
+                auth.pendingNightId = nil
+                return
+            }
+        }
     }
 
     /// "Log last night": the add flow with yesterday's date filled in.
@@ -1249,8 +1280,8 @@ struct RootView: View {
     /// there is something to debrief. Never on a January 1 with New Year's Eve still to log: that
     /// prompt is the day's one.
     private func presentMorningDebriefIfNeeded() {
-        guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, !morningDebriefShownToday,
-              unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
+        guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, openNight == nil,
+              !morningDebriefShownToday, unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
         presentDebrief()
     }
 

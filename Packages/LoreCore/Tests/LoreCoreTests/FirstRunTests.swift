@@ -147,4 +147,14 @@ final class FirstRunTests: XCTestCase {
         XCTAssertEqual(v.bucket, .loved)
         XCTAssertEqual(v.eveningId, "n")
     }
+
+    /// The example night is named a bar crawl, so every stop is a West Village bar (#247).
+    func testExampleNightStopsAreWestVillageBarsThatFitTheName() {
+        XCTAssertTrue(FirstRunExamples.nightTitle.contains("Bar Crawl"))
+        for stop in FirstRunExamples.nightStops + FirstRunExamples.feedPost.stops {
+            XCTAssertEqual(stop.category, .drinks, "\(stop.name) is a bar")
+            XCTAssertEqual(stop.area, "West Village", "\(stop.name) is in the West Village")
+        }
+        XCTAssertEqual(FirstRunExamples.nightStops.filter(\.highlight).count, 1)
+    }
 }

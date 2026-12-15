@@ -145,7 +145,7 @@ public func withLine(_ person: String) -> String? {
 }
 
 /// The person line a night gets from the friends picked in "Who was there?":
-/// "Sam", "Sam and Priya", "Sam, Priya and 2 more". Blank names are skipped.
+/// "Sam", "Sam and Nia", "Sam, Nia and 2 more". Blank names are skipped.
 public func personFromNames(_ names: [String]) -> String {
     let n = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     switch n.count {

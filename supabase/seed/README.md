@@ -8,7 +8,7 @@ been applied anywhere.
 
 | Table | Rows |
 | --- | --- |
-| auth.users / public.users | 5 (`perf_seed_maya`, `_jordan`, `_sam`, `_priya`, `_leo`) |
+| auth.users / public.users | 5 (`perf_seed_maya`, `_jordan`, `_sam`, `_nia`, `_leo`) |
 | follows | 20 (everyone follows everyone) |
 | nights | 261 (`perf_seed_maya` alone has 162) |
 | stops | 930 (2-6 per night, all six categories, real NYC venues, neighborhoods, coordinates, 78 after midnight) |

@@ -12,6 +12,8 @@ struct SettingsView: View {
     /// Profile's own model, so the Private account switch agrees in both places.
     @ObservedObject var privacy: AccountPrivacyModel
     @Binding var isPresented: Bool
+    /// Screenshots: open with Data and privacy pushed.
+    var opensDataPrivacy = false
 
     @ObservedObject private var push = PushManager.shared
     @AppStorage(AppearancePreference.storageKey)
@@ -26,6 +28,7 @@ struct SettingsView: View {
     @State private var showEdit = false
     @State private var showPastNights = false
     @State private var showBlocked = false
+    @State private var showDataPrivacy = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
     @State private var showFeedbackFallback = false
@@ -59,7 +62,9 @@ struct SettingsView: View {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
+            .navigationDestination(isPresented: $showDataPrivacy) { DataPrivacyView() }
         }
+        .onAppear { if opensDataPrivacy { showDataPrivacy = true } }
         .task { await loadEmail() }
         .task {
             // Profile loads this too. Only try again here if that load didn't get an answer.
@@ -169,6 +174,7 @@ struct SettingsView: View {
 
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
+            navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
         }
         .listRowBackground(Theme.surface)
     }
@@ -401,5 +407,191 @@ struct SettingsRowLabel: View {
     private var titleText: some View {
         Text(title).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The chevron at the end of a Settings row that opens something.
+struct SettingsChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundColor(Theme.textSecondary)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Settings → Privacy → Data and privacy
+
+/// Settings → Privacy → Data and privacy: the Privacy Policy, then, last and quiet, Anonymous
+/// trends. Ben (Dec 15): trends stay on by default and anyone can turn them off, but the switch
+/// isn't on the main Settings screen and nothing points to it (no banner, no prompt).
+struct DataPrivacyView: View {
+    /// The rows, top to bottom. Anonymous trends stays last.
+    static let rows = ["Privacy Policy", AnonymousTrendsView.rowTitle]
+
+    /// Screenshots: open with Anonymous trends pushed.
+    var opensTrends = false
+    /// The model Anonymous trends opens with. Screenshots pass a fixed one.
+    var makeTrendsModel: @MainActor () -> AnonymousTrendsModel = { AnonymousTrendsModel() }
+
+    @State private var showTrends = false
+
+    var body: some View {
+        List {
+            Section {
+                Link(destination: SettingsInfo.privacyPolicyURL) {
+                    HStack {
+                        SettingsRowLabel(title: Self.rows[0], icon: "hand.raised.square")
+                        Spacer(minLength: Theme.spaceSM)
+                        SettingsChevron()
+                    }
+                }
+            } footer: {
+                Text("What Lore collects, how it's used, and your choices.")
+                    .font(.footnote).foregroundColor(Theme.textSecondary)
+            }
+            .listRowBackground(Theme.surface)
+
+            // Low-key on purpose: no icon, smaller and quieter than the rows above.
+            Section {
+                Button(action: { showTrends = true }) {
+                    HStack {
+                        Text(Self.rows[1])
+                            .font(.subheadline)
+                            .foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: Theme.spaceSM)
+                        SettingsChevron()
+                    }
+                }
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle("Data and privacy")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showTrends) {
+            AnonymousTrendsView(model: makeTrendsModel())
+        }
+        .onAppear { if opensTrends { showTrends = true } }
+    }
+}
+
+// MARK: - Settings → Privacy → Data and privacy → Anonymous trends
+
+/// The one switch behind `users.share_in_trends`: whether your nights count toward Explore's
+/// anonymous trends (popular spots, heat, crowd routes, trend lines). On unless you turn it off.
+/// Off takes effect at once on the server: the Explore functions check it on every call.
+@MainActor
+final class AnonymousTrendsModel: ObservableObject {
+    @Published private(set) var isOn = true
+    /// False until the server has answered, and for as long as it has no such setting.
+    @Published private(set) var available = false
+    @Published private(set) var saving = false
+    /// Why the switch can't be used right now.
+    @Published private(set) var note: String?
+    /// A change that didn't go through. The switch is back where it was.
+    @Published private(set) var failure: String?
+
+    /// Where the setting is read and written. Tests and screenshots swap these.
+    var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchShareInTrends() }
+    var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setShareInTrends($0) }
+
+    static let unavailable = "This setting isn't available yet."
+    static let loadFailed = "Couldn't load this setting. Check your connection and try again."
+    static let saveFailed = "Couldn't save. Check your connection and try again."
+
+    func load() async {
+        do {
+            if let value = try await fetch() {
+                isOn = value
+                available = true
+                note = nil
+            } else {
+                available = false
+                note = Self.unavailable
+            }
+        } catch {
+            available = false
+            note = Self.loadFailed
+        }
+    }
+
+    /// Shows the new value straight away, and puts the old one back if the server didn't take it.
+    func set(_ on: Bool) async {
+        guard available, !saving, on != isOn else { return }
+        let before = isOn
+        isOn = on
+        saving = true
+        failure = nil
+        do {
+            isOn = try await save(on)
+        } catch {
+            isOn = before
+            failure = Self.saveFailed
+        }
+        saving = false
+    }
+}
+
+/// One switch and what it means. Ported from #198's screen, without its preview card, impact line
+/// and "Turn off?" sheet: Ben asked for a plain switch with no prompts.
+struct AnonymousTrendsView: View {
+    static let rowTitle = "Anonymous trends"
+    static let toggleTitle = "Include my nights"
+    static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it."
+
+    @StateObject private var model: AnonymousTrendsModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(model: AnonymousTrendsModel) {
+        _model = StateObject(wrappedValue: model)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                toggleRow
+            } footer: {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    Text(Self.explanation)
+                    if let note = model.note { Text(note) }
+                    if let failure = model.failure { Text(failure).foregroundColor(Theme.accent) }
+                }
+                .font(.footnote)
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(Self.rowTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await model.load() }
+    }
+
+    /// As Private account: the switch goes under its title at the accessibility sizes.
+    @ViewBuilder private var toggleRow: some View {
+        let isOn = Binding(get: { model.isOn }, set: { on in Task { await model.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    SettingsRowLabel(title: Self.toggleTitle, icon: "chart.line.uptrend.xyaxis")
+                        .accessibilityHidden(true)
+                    Toggle(Self.toggleTitle, isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    SettingsRowLabel(title: Self.toggleTitle, icon: "chart.line.uptrend.xyaxis")
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .disabled(!model.available || model.saving)
     }
 }

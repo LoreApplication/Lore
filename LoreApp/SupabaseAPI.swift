@@ -3807,6 +3807,41 @@ extension SupabaseAPI {
             throw unavailable ? Err.api(SupabaseAPI.privateAccountsUnavailable) : error
         }
     }
+
+    // MARK: Anonymous trends (`users.share_in_trends`)
+
+    /// Whether the signed-in person's nights count toward Explore's anonymous trends (popular
+    /// spots, heat, crowd routes, trend lines). On unless they turned it off. Nil when nobody is
+    /// signed in, there's no row, or the server has no `share_in_trends` column yet
+    /// (20261214045056_explore_v2_data.sql adds it).
+    func fetchShareInTrends() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users",
+                                      params: ["id": "eq.\(uid)", "select": "share_in_trends"])
+            struct Row: Decodable { let share_in_trends: Bool? }
+            guard let row = try decode([Row].self, data).first else { return nil }
+            return row.share_in_trends ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Turns anonymous trends on or off for the signed-in person (`PATCH users?id=eq.<me>`), and
+    /// returns what the server saved. Row level security lets this touch only your own row; the
+    /// column grant is 20261215190000_share_in_trends_opt_out.sql. Throws when nothing was saved.
+    func setShareInTrends(_ on: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/users", method: "PATCH",
+                                  params: ["id": "eq.\(uid)", "select": "share_in_trends"],
+                                  body: ["share_in_trends": on],
+                                  prefer: "return=representation")
+        struct Row: Decodable { let share_in_trends: Bool }
+        guard let saved = try decode([Row].self, data).first?.share_in_trends else {
+            throw Err.api(AnonymousTrendsModel.saveFailed)
+        }
+        return saved
+    }
 }
 
 // MARK: - Stop photo matching

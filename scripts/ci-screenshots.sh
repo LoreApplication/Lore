@@ -26,7 +26,8 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
-login-failed signup-after-failed-login"
+login-failed signup-after-failed-login settings settings-data-privacy settings-trends settings-trends-off
+explore explore-half"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -70,6 +71,8 @@ xcrun simctl install "$UDID" "$APP"
 wait_for() {
   case "$1" in
     log-*) echo 8 ;;
+    # Map tiles; and Settings screens that push one or two screens after they appear.
+    explore*|settings-*) echo 6 ;;
     *) echo 4 ;;
   esac
 }

@@ -58,11 +58,22 @@ struct LoreApp: App {
             .sheet(isPresented: $auth.passwordRecoveryPending) {
                 SetNewPasswordView(auth: auth)
             }
+            .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
+                get: { auth.claimedNightNotice != nil },
+                set: { if !$0 { auth.claimedNightNotice = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("It's in your feed. Rank it too when you're ready.")
+            }
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
                 // themselves (AuthModel), so someone who signs in later is asked too.
                 if auth.isLoggedIn {
                     location.sessionDidStart()
+                    // An invite link's night that couldn't be claimed before (offline, or the
+                    // server didn't have the function yet).
+                    await auth.claimPendingNight()
                 }
             }
             .task {
@@ -90,6 +101,12 @@ struct LoreApp: App {
         if let code = Invite.code(from: url) {
             auth.pendingInviteCode = code
         }
+        // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
+        // claimed after sign-up or log-in; claimed now if they're already signed in.
+        if let token = Invite.claimToken(from: url) {
+            PendingClaimStore().save(token)
+            if auth.isLoggedIn { Task { await auth.claimPendingNight() } }
+        }
     }
 }
 
@@ -111,9 +128,24 @@ struct LoreApp: App {
 /// - `log-discard-reopen`: `log-discard`, then Discard, then New night out opened again, empty.
 /// - `tap-targets`: the text buttons raised to a 44pt tap area, each outlined with its size.
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
-/// - `who`: "Who was there?" with "Find a friend".
-/// - `who-contacts`: "Who was there?" after picking contacts: one already followed (a chip),
-///   one on Lore you don't follow (tagged, with Follow) and one not on Lore (with an invite).
+/// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
+///   and From Contacts.
+/// - `who-search`: "je" typed: On Lore (Jess, Jérémy, DJ Marco by handle), Your contacts (Jenna,
+///   Alex Jensen) and Recent (Jessie, not on Lore).
+/// - `who-add`: "Theo" typed, matching nobody: "+ Add “Theo”".
+/// - `who-selected`: four people on the night as faces at the top: Jess and Sam (on Lore),
+///   Priya (invited) and Theo (a name on its own).
+/// - `who-contacts`: after picking from Contacts: one on Lore you don't follow (tagged, with
+///   Follow) and one not on Lore (on the night by name, with their number).
+/// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
+///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
+/// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
+///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
+///   draft (`AutoDraftShots.screens`).
+/// - `login-failed`: Log in with an email and a password typed and "That email and password
+///   don't match." under them.
+/// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
+///   sign-up form keeps the email, and its password field is empty.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -127,6 +159,8 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
+    static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {
@@ -161,10 +195,65 @@ struct ScreenshotHarness: View {
             _person = State(initialValue: picked.person)
             _tagged = State(initialValue: picked.tagged)
         }
+        if screen == "who-selected" {
+            // Jess and Sam (on Lore); Priya (invited) and Theo (a name on its own).
+            var people = WhoPeople(person: "", tagged: [Self.demoJess, Self.demoSam])
+            for p in Self.demoSelectedPending { people.addPending(p.name) }
+            _person = State(initialValue: people.person)
+            _tagged = State(initialValue: people.tagged)
+        }
     }
 
-    /// `who-contacts`: made-up people. Sam is followed; Jordan is on Lore but not followed;
-    /// Maya isn't on Lore.
+    private static let demoNightTitle = "Friday at Trick Dog"
+    private static let demoJess = SBFriend(id: "0de00000-0000-4000-8000-0000000000b3", username: "jessr",
+                                           displayName: "Jess Rivera", avatarUrl: nil)
+    private static let demoJeremy = SBFriend(id: "0de00000-0000-4000-8000-0000000000b4", username: "jbot",
+                                             displayName: "Jérémy Okafor", avatarUrl: nil)
+    private static let demoMarco = SBFriend(id: "0de00000-0000-4000-8000-0000000000b5", username: "jeffdj",
+                                            displayName: "DJ Marco", avatarUrl: nil)
+    /// Who you follow on the made-up account (`who`, `who-search`, `who-add`).
+    private static var demoFriends: [SBFriend] { [demoJess, demoSam, demoMarco, demoJordan] }
+    /// The made-up account's past nights: Jérémy was tagged before but isn't followed; Priya,
+    /// Dev and Jessie aren't on Lore.
+    private static let demoPast: [WhoPastPerson] = [
+        WhoPastPerson(name: "Jess Rivera", friend: demoJess, nights: 6, lastDate: "2026-12-05"),
+        WhoPastPerson(name: "Sam", friend: demoSam, nights: 4, lastDate: "2026-11-28"),
+        WhoPastPerson(name: "Priya Shah", friend: nil, nights: 3, lastDate: "2026-11-21"),
+        WhoPastPerson(name: "Jérémy Okafor", friend: demoJeremy, nights: 2, lastDate: "2026-11-14"),
+        WhoPastPerson(name: "Dev", friend: nil, nights: 2, lastDate: "2026-10-31"),
+        WhoPastPerson(name: "Jessie", friend: nil, nights: 1, lastDate: "2026-10-10"),
+    ]
+    /// Made-up cards, as if Contacts were already on.
+    private static let demoContacts: [WhoContact] = [
+        WhoContact(id: "demo-c1", name: "Jenna Park", phone: "(555) 201-0011"),
+        WhoContact(id: "demo-c2", name: "Alex Jensen", phone: "(555) 201-0012"),
+        WhoContact(id: "demo-c3", name: "Jess Rivera", phone: "(555) 201-0013"),
+        WhoContact(id: "demo-c4", name: "Bob Ortiz", phone: "(555) 201-0014"),
+    ]
+    /// `who-selected`: Priya was sent her invite; Theo is a name on its own.
+    private static let demoSelectedPending: [PendingPerson] = [
+        PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true),
+        PendingPerson(name: "Theo"),
+    ]
+    private static let demoJordan = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee",
+                                             displayName: "Jordan", avatarUrl: nil)
+    /// `who-invite-batch`: three people who aren't on Lore: two with made-up numbers, and Theo
+    /// with none (he gets a link to share).
+    private static let demoPending: [PendingPerson] = [
+        PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true),
+        PendingPerson(name: "Dev", phone: "+15552010002"),
+        PendingPerson(name: "Theo"),
+    ]
+
+    /// `who-invite-batch`: part-way through, with Priya (invited) done.
+    private static var demoBatchQueue: BatchInviteQueue {
+        var queue = BatchInviteQueue(names: demoPending.map(\.name))
+        for person in demoPending where person.invited { queue.finish(.sent) }
+        return queue
+    }
+
+    /// `who-contacts`: made-up people. Sam is followed and already on; Jordan is on Lore but not
+    /// followed; Maya isn't on Lore.
     private static let demoSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "sam.k",
                                           displayName: "Sam", avatarUrl: nil)
     private static let demoContactPicks: [ContactPickResult] = [
@@ -195,16 +284,39 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
-            case "who":
-                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {})
+            case "who", "who-search", "who-add":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: Self.demoNightTitle, past: Self.demoPast,
+                                friends: Self.demoFriends, contacts: Self.demoContacts,
+                                query: screen == "who-search" ? "je" : (screen == "who-add" ? "Theo" : ""))
+                    .padding(18)
+            case "who-selected":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: Self.demoNightTitle, past: Self.demoPast,
+                                pendingPeople: Self.demoSelectedPending,
+                                friends: Self.demoFriends, contacts: Self.demoContacts)
                     .padding(18)
             case "who-contacts":
-                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _ in }, onSkip: {},
-                                contactResults: Self.demoContactPicks)
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: Self.demoNightTitle, past: Self.demoPast,
+                                contactResults: Self.demoContactPicks,
+                                pendingPeople: [PendingPerson(name: "Maya", phone: "555-0102")],
+                                friends: Self.demoFriends)
                     .padding(18)
+            case "who-invite-batch":
+                // Priya's invite already went out (she shows the paper plane, as on `who-selected`);
+                // Dev's text is next, then Theo's link.
+                BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
+                                initialQueue: Self.demoBatchQueue)
+                    .padding(18)
+            case let name where name.hasPrefix("autodraft-"):
+                AutoDraftShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            case "login-failed", "signup-after-failed-login":
+                LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
+                          error: "That email and password don't match.")
             default: EmptyView()
             }
         }
@@ -213,6 +325,7 @@ struct ScreenshotHarness: View {
                         prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
+            if screen == "signup-after-failed-login" { post(Self.switchFormNotification, after: 1.0) }
             guard screen.hasPrefix("log-") else { return }
             // The real tabs don't show while signed in (see `body`), so nothing would open to
             // discard the made-up night: it would replace that account's own draft for good.

@@ -6,7 +6,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
 - `push-notify` is deployed (v1, JWT verification off), and it refuses every call until the secrets exist.
 - The app registers tokens and handles taps.
-- The webhook triggers are written in `supabase/migrations/20261209060000_push_webhooks.sql` but not applied yet (Ben applies migrations).
+- The webhook triggers are written in `supabase/migrations/20261210210002_push_webhooks.sql` but not applied yet (Ben applies migrations).
 
 ## How it works
 
@@ -82,10 +82,10 @@ select vault.create_secret('PASTE-THE-SAME-LONG-RANDOM-STRING', 'push_webhook_se
 
 ### 5. Ben: apply the webhook migration
 
-Apply `supabase/migrations/20261209060000_push_webhooks.sql`. It:
+Apply `supabase/migrations/20261210210002_push_webhooks.sql`. It:
 - enables `pg_net` (not enabled on this project yet);
 - adds `lore_private.push_notify_webhook()`;
-- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`).
+- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`). `20261214130000_leave_delete_night.sql` recreates the second one so that rejoining a night you left doesn't send you a push. Run that file again if you ever run this one again.
 
 It's safe before step 4: without the Vault secret, the triggers do nothing. **Don't** also create dashboard Database Webhooks, or every notification arrives twice.
 
@@ -123,26 +123,26 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 
 ## "Out last night?" reminder (local, no server)
 
-Besides pushes, the app sets one local notification itself (`LastNightReminderScheduler` in `LoreApp/PushNotifications.swift`; timing in `Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift`). It works alongside the morning debrief (location-based visit detection), not instead of it.
+Besides pushes, the app sets one local notification itself (`LastNightReminderScheduler` in `LoreApp/PushNotifications.swift`; timing in `Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift`). It works alongside the morning debrief (the night's draft from visits and photos), not instead of it.
 
 - **When it's set:** Lore goes to the background between 6 PM and 7 AM local time (the night ends at 7 AM, `nightAfterMidnightEndHour`, the same rule as night dates and timelines). It fires at 11:00 the next morning (or that same morning, after midnight), or at 13:00 when Lore went to the background between 4 and 7 AM, so a late one isn't woken up: **Out last night?** / Log it while it's fresh.
 - **One at a time:** it always uses the identifier `lore.lastNightReminder`, so leaving the app again replaces it.
 - **When it's dropped:** that night is logged (a night logged before 7 AM and dated that day counts as the evening before, the same after-midnight rule as timelines, so it never stands in for the next night); Lore is opened after that night is logged; the morning debrief asks about that night; or the person logs out or deletes the account. Just opening Lore the next morning keeps it.
 - **Permission:** only set when notifications are already allowed. It never shows the system prompt.
-- **With the morning debrief:** one rule decides (`lastNightPrompt` in LoreCore, tests in `LastNightPromptTests`). The reminder is set for every night that isn't logged, whether or not visit detection found a place. If location is allowed and a fresh detected visit belongs to that night, opening Lore that morning shows the debrief ("Looks like you were at …") once, and tapping the reminder opens the debrief too. Without such a visit, tapping it opens the add flow dated to that night. Never two asks for one night: when the debrief asks about a night (from the tap or from opening Lore), that night is saved (`lore.lastNightReminder.debriefNight`), its reminder is dropped (pending, or taken out of Notification Center), and the debrief cover doesn't come up for it again. The debrief can still show a recap of a night that's already logged; that isn't asking to log it.
+- **With the morning debrief:** one rule decides (`lastNightPrompt` in LoreCore, tests in `LastNightPromptTests`). The reminder is set for every night that isn't logged. The morning debrief now drafts the night itself ("the night writes itself", `NightDraftRules` in LoreCore, tests in `NightDraftTests` and `AutoDraftTests`): from 7 AM to 7 PM the day after, if the phone has something to draft that night from (a visit of 25 minutes or more, or photos taken at one place) and your nights have loaded, opening Lore shows the draft once, and tapping the reminder opens it too. Without that (no location, no photos, or nothing found), tapping it opens the add flow dated to that night. Never two asks for one night: when the debrief shows a night's draft (from the tap or from opening Lore), that night is saved (`lore.lastNightReminder.debriefNight`), its reminder is dropped (pending, or taken out of Notification Center), and the debrief cover doesn't come up for it again. The cover comes up at most once a day (`lastDebriefDate.<user id>`). The debrief can still show a recap of a night that's already logged; that isn't asking to log it.
 - **Tapping it** opens the debrief or the add flow, as above (`LastNightReminderScheduler.destination`). The payload is `{"type": "last_night", "night_date": "yyyy-MM-dd"}`, read by `PushRoute`.
 
 ## Things to know
 
 - **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
-- **No rate limit.** Someone who logs five nights in a row sends their followers five notifications.
+- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214154032_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
 - **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
 
 ## Copy library (for review)
 
-Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261209060000_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
+Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261210210002_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
 
 ### Rules for any push copy
 
@@ -181,7 +181,7 @@ Each of these needs new server work. None of the data or functions below exist o
 |---|---|
 | At most two non-transactional pushes a week; Friday or Saturday, not both; inactivity once per period | Today there are none, so this only matters once any of the proposed pushes ship. Adopt it as the cap. |
 | Batch joins; de-duplicate invite accepted and joined | Would apply to the proposed pushes. Today's two already de-duplicate: a tagged follower gets only the tag push, and `apns-collapse-id` is `night-<id>`. |
-| Local time, quiet hours | None. Pushes go out when the event happens. "No rate limit" under Things to know still applies. |
+| Local time, quiet hours | None. Pushes go out when the event happens. "Almost no rate limit" under Things to know still applies. |
 | Respect opt-outs | iOS Settings only. No per-type switch. |
 | 90-character cap after substitution | Not enforced (title clipped at 140). |
 | Only claims backed by real events | Holds for the two that exist. |

@@ -200,7 +200,7 @@ struct ContactPicker: UIViewControllerRepresentable {
 /// can never open without its text (the BB-41 Share bug).
 struct WhoInviteDraft: Identifiable {
     let id = UUID()
-    /// The contact row it came from, or `WhoWasThereView.anyoneRow`.
+    /// The person it is for (their `whoKey`), or the pending row's token on Edit Night.
     let rowId: String
     let recipients: [String]
     let message: String
@@ -229,8 +229,9 @@ struct ContactPickRow: View {
     var noteBlocking = true
     var onFollow: () -> Void = {}
     var onInvite: () -> Void = {}
-    /// Grows with the text, capped so the name keeps most of the row.
-    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 32
+    /// Grows with the text, capped so the name keeps most of the row: the same size as a search
+    /// result's circle (36 pt, at most 64), so at XL the initial isn't a dot beside huge text.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 36
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -260,6 +261,11 @@ struct ContactPickRow: View {
 
     private var title: String { result.account?.shownName ?? result.contact.title }
 
+    /// A Lore account's circle, drawn as on the rest of the screen (`PersonCircle`).
+    static func loreIcon(_ result: ContactPickResult) -> WhoIcon? {
+        result.account.map { WhoIcon(lore: $0) }
+    }
+
     private var caption: String {
         switch result.outcome {
         case .tag(let friend, _):
@@ -273,9 +279,12 @@ struct ContactPickRow: View {
     }
 
     @ViewBuilder private var avatar: some View {
-        let size = min(avatarSize, 52)
-        if let friend = result.account {
-            FriendAvatar(friend: friend, size: size)
+        let size = min(avatarSize, 64)
+        if let icon = Self.loreIcon(result) {
+            // The same circle as everywhere else on "Who was there?": their photo, else their
+            // initial in accent on the accent wash. (It was FriendAvatar's grey circle with a
+            // white initial, 1.6:1: CI who-contacts.)
+            PersonCircle(icon: icon, size: size, showsBadge: false)
         } else {
             // Not a Lore avatar: this person isn't on Lore yet.
             Text(String(result.contact.title.first(where: { $0.isLetter }) ?? "#").uppercased())
@@ -292,8 +301,22 @@ struct ContactPickRow: View {
             EmptyView()
         case .tag, .follow:
             if followState == .none {
-                FollowPill(state: .none, busy: followBusy, action: onFollow)
-                    .accessibilityLabel("Follow \(title)")
+                // Outlined, not filled: on "Who was there?" the accent is Save's alone.
+                Button(action: onFollow) {
+                    Group {
+                        if followBusy {
+                            ProgressView()
+                        } else {
+                            Text("Follow").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                        }
+                    }
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceXS)
+                    .overlay(Capsule().stroke(Theme.fieldBorder, lineWidth: 1))
+                    .minTapTarget(alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .disabled(followBusy)
+                .accessibilityLabel("Follow \(title)")
             } else {
                 Text(followState == .requested ? "Requested" : "Following")
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)

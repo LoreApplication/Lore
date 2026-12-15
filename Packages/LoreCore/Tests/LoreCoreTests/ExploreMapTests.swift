@@ -248,11 +248,8 @@ final class ExploreMapTests: XCTestCase {
         XCTAssertEqual(lit.heat[0].strength, 3, "strength is a bucket, 1...3")
     }
 
-    func testExploreIsOnInDebugBuilds() {
-        #if DEBUG
+    func testExploreIsOnInEveryBuild() {
+        // Explore ships at launch: on in Debug and Release alike.
         XCTAssertTrue(LaunchFlags.exploreTab)
-        #else
-        XCTAssertFalse(LaunchFlags.exploreTab)
-        #endif
     }
 }

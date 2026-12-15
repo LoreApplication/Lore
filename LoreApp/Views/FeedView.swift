@@ -536,9 +536,11 @@ struct FeedPostCard: View {
                     .frame(minHeight: 44)
                 }
                 Spacer(minLength: Theme.spaceSM)
-                Text(post.when)
+                // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
+                // added later can be a year old. Just "10h" for a night posted the day it happened.
+                ChoiceCardView.MetaLine(line: post.dateLine)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .accessibilityLabel("Posted \(post.when) ago")
+                    .multilineTextAlignment(.trailing)
             }
 
             if let cover = photos.first {

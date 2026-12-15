@@ -410,6 +410,16 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
+            // the under-18 line. Apple's sheet itself is system UI and can't be shown here.
+            case "age-gate-signup":
+                LoginView(auth: auth, ageGateDialog: nil)
+            case "age-gate-ask-again":
+                LoginView(auth: auth, ageGateDialog: .askAgain)
+            case "age-gate-confirm":
+                LoginView(auth: auth, ageGateDialog: .confirm)
+            case "age-gate-under-18":
+                LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             default: EmptyView()
             }
         }

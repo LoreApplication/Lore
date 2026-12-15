@@ -8,7 +8,7 @@ import Foundation
 //
 // This file is the gate's logic, kept apart from the app so it can be tested: what an answer from
 // the system means, what to do next, and the whole flow with the system sheet and the dialogs
-// passed in. The app side (`AgeGateModel` in LoreApp/Views/AgeGate.swift) asks the system and
+// passed in. The app side (`AgeGateModel` in LoreApp/Views/LoginView.swift) asks the system and
 // draws the dialogs.
 
 /// The only age facts Lore keeps: which side of 18 someone is on.

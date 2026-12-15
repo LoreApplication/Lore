@@ -207,9 +207,9 @@ struct LoginView: View {
         loading = true
         Task {
             // 18+ (LoreCore `AgeGate`): Apple's one-tap age range sheet, folded into the Sign up
-            // tap. A form still missing its invite code or username gets that error first.
-            if mode == .signUp, !inviteCode.trimmingCharacters(in: .whitespaces).isEmpty,
-               !username.trimmingCharacters(in: .whitespaces).isEmpty {
+            // tap. `AccountForm.signUpProblem` above has already passed, so every form error comes
+            // before the sheet, and every sign up goes through the gate.
+            if mode == .signUp {
                 let gate = await ageGate.run()
                 guard gate.passed else { error = gate.message; loading = false; return }
             }
@@ -236,6 +236,27 @@ extension LoginView {
         _password = State(initialValue: password)
         _error = State(initialValue: error)
     }
+
+    /// ScreenshotHarness only: the sign up form filled in with made-up values, with the 18+
+    /// check's card on screen (`dialog`) or its under-18 line under the form (`error`). Apple's
+    /// own sheet is system UI and can't be drawn here.
+    init(auth: AuthModel, ageGateDialog dialog: AgeGateDialog?, error: String? = nil) {
+        self.auth = auth
+        _mode = State(initialValue: .signUp)
+        _email = State(initialValue: "maya@example.com")
+        _username = State(initialValue: "maya.nights")
+        _inviteCode = State(initialValue: "K7QM4P")
+        _password = State(initialValue: "a-long-password")
+        _error = State(initialValue: error)
+        let gate = AgeGateModel()
+        gate.showForScreenshot(dialog)
+        _ageGate = StateObject(wrappedValue: gate)
+    }
+}
+
+extension AgeGateModel {
+    /// ScreenshotHarness only: puts a card on screen with nothing waiting for the answer.
+    func showForScreenshot(_ next: AgeGateDialog?) { dialog = next }
 }
 #endif
 

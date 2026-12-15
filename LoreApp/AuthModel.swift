@@ -1,4 +1,5 @@
 import Foundation
+import LoreCore
 
 /// The sentence a login, sign-up, password or delete-account screen shows for a failure. Pure, so
 /// it can be tested. Auth's own sentences (`SupabaseAPI.errorMessage`, BB-2) and the app's
@@ -16,6 +17,9 @@ final class AuthModel: ObservableObject {
     @Published var currentUsername: String = ""
     /// Set when the app is opened via an invite link, so the signup form can prefill.
     @Published var pendingInviteCode: String = ""
+    /// The night a link asked for, until RootView can open it: after signing in when the link
+    /// arrived signed out, or once whatever is on screen closes.
+    @Published var pendingNightId: String? = nil
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
@@ -47,6 +51,13 @@ final class AuthModel: ObservableObject {
     func signOutAfterRejectedSession() {
         guard isLoggedIn else { return }
         logOut()
+    }
+
+    /// Keeps what an invite or night link carries until it can be used. A night link can carry an
+    /// invite code too.
+    func holdLink(_ url: URL) {
+        if let code = Invite.code(from: url) { pendingInviteCode = code }
+        if let night = NightLink.nightId(from: url) { pendingNightId = night }
     }
 
     @MainActor
@@ -279,6 +290,9 @@ final class AuthModel: ObservableObject {
 
         // The account no longer exists. Nothing below can fail, so the phone is never left
         // half cleared.
+        // Nights this account logged that never reached the server: there is no account to
+        // send them to now. (Log out keeps them for when the account signs in again.)
+        if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
@@ -291,6 +305,7 @@ final class AuthModel: ObservableObject {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
         pendingInviteCode = ""
+        pendingNightId = nil
         prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
         // nights, profile and lists that RootView owned.

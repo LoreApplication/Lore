@@ -127,6 +127,9 @@ public enum FirstRunExamples {
                                               area: "Williamsburg", price: 3, highlight: true, bucket: .loved)
     public static let dante = ExampleStop(name: "Dante", category: .drinks, subtype: "Cocktails",
                                           area: "West Village", price: 3, bucket: .loved)
+    /// Dante as the night's highlight (the Spots example lists it without one).
+    public static let danteHighlight = ExampleStop(name: "Dante", category: .drinks, subtype: "Cocktails",
+                                                   area: "West Village", price: 3, highlight: true, bucket: .loved)
     public static let barPisellino = ExampleStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar",
                                                  area: "West Village", price: 2, bucket: .fine)
 
@@ -135,7 +138,7 @@ public enum FirstRunExamples {
     public static let nightPerson = "Maya"
     /// Shown as the night's date. Not a stored date: `formatDateLabel` passes it through.
     public static let nightDateLabel = "Saturday"
-    public static let nightStops: [ExampleStop] = [losTacos, westlight]
+    public static let nightStops: [ExampleStop] = [barPisellino, danteHighlight]
 
     /// The example night as a one-night database, so `NightCard` can draw it.
     public static var nightDatabase: AppDatabase {
@@ -161,7 +164,7 @@ public enum FirstRunExamples {
 
     /// Feed: what a friend's night looks like.
     public static let feedPost = ExampleFeedPost(
-        who: "Maya", person: "Sam", dateLine: "Saturday · 3 stops",
+        who: "Maya", person: "Sam", dateLine: "Saturday · 2 stops",
         title: nightTitle, bucket: .loved, rankContext: "#1 of 14 nights",
-        startMinutes: 20 * 60, stops: [losTacos, highLine, westlight])
+        startMinutes: 20 * 60, stops: nightStops)
 }

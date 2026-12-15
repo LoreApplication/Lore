@@ -258,13 +258,17 @@ final class EngagementTests: XCTestCase {
 
     // MARK: Trend cards
 
-    func testVenueNamedWithExactCountOnlyAtFiveOrMore() {
+    /// Emotion audit Dec 13, P3: "6 people loved it lately" was an exact stranger count. The venue
+    /// is still named only at 5 or more, but the line never carries the number, even when the
+    /// server's subtitle does.
+    func testVenueNamedOnlyAtFiveOrMoreAndNeverWithAnExactCount() {
         let named = trendCardText(kind: .trend, title: "Trending in the West Village",
                                   subtitle: "6 people loved it last weekend", placeName: "Bar Pisellino",
                                   neighborhood: "West Village", count: 6)
         XCTAssertTrue(named.namesVenue)
         XCTAssertEqual(named.headline, "Bar Pisellino")
-        XCTAssertEqual(named.line, "6 people loved it last weekend")
+        XCTAssertEqual(named.line, "Loved lately")
+        XCTAssertNil(named.line.rangeOfCharacter(from: .decimalDigits))
         XCTAssertEqual(named.source, "From anonymous nights on Lore")
 
         let areaOnly = trendCardText(kind: .trend, title: "Trending in the West Village",
@@ -294,8 +298,30 @@ final class EngagementTests: XCTestCase {
         let pop = trendCardText(kind: .popular, title: "", subtitle: "", placeName: "Los Tacos No. 1",
                                 neighborhood: nil, count: 23)
         XCTAssertEqual(pop.overline, "Popular on Lore this month")
-        XCTAssertEqual(pop.line, "23 people loved it lately")
+        // Strangers' nights: bucketed, not "23 people" (P3).
+        XCTAssertEqual(pop.line, "20+ people loved it lately")
         XCTAssertEqual(pop.source, "From public nights on Lore")
+    }
+
+    func testStrangerCountsAreBucketed() {
+        XCTAssertEqual(lovedLatelyLine(count: nil), "Loved lately")
+        XCTAssertEqual(lovedLatelyLine(count: 0), "Loved lately")
+        XCTAssertEqual(lovedLatelyLine(count: 3), "Loved lately")
+        XCTAssertEqual(lovedLatelyLine(count: 9), "Loved lately")
+        XCTAssertEqual(lovedLatelyLine(count: 10), "10+ people loved it lately")
+        XCTAssertEqual(lovedLatelyLine(count: 19), "10+ people loved it lately")
+        XCTAssertEqual(lovedLatelyLine(count: 20), "20+ people loved it lately")
+        XCTAssertEqual(lovedLatelyLine(count: 250), "20+ people loved it lately")
+        // Every anonymous kind ignores a server line with a number in it.
+        for kind in HintKind.allCases where kind.isAnonymousTrend {
+            let t = trendCardText(kind: kind, title: "", subtitle: "14 people loved it", placeName: "Dante",
+                                  neighborhood: "West Village", count: 14)
+            XCTAssertEqual(t.line, "10+ people loved it lately", "\(kind)")
+        }
+        // Friends' favorites keep the server's line (nights the person can already see).
+        let fav = trendCardText(kind: .friendsFavorite, title: "", subtitle: "", placeName: "Dante",
+                                neighborhood: nil, count: 4)
+        XCTAssertEqual(fav.line, "Loved lately")
     }
 
     // MARK: One morning prompt a day

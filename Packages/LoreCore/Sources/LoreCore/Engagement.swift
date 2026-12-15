@@ -267,10 +267,20 @@ public struct TrendCardText: Equatable, Sendable {
 /// A venue is named only when at least this many people went (ALGORITHMS.md, `trend_venue_min_people`).
 public let trendVenueMinPeople = 5
 
-/// Builds a place card's words. Anonymous trends name the venue and give an exact count only at
-/// `trendVenueMinPeople` or more; below that (or with no venue) the card names the neighborhood and
-/// says "A few people". Friends' favorites and popular cards come from nights that aren't private,
-/// so they keep the server's line.
+/// How many strangers loved a place, never as an exact number (emotion audit Dec 13, P3;
+/// docs/emotion-guardrails.md: counts are bucketed 10+, 20+). Under 10 it's just "Loved lately".
+public func lovedLatelyLine(count: Int?) -> String {
+    guard let count else { return "Loved lately" }
+    if count >= 20 { return "20+ people loved it lately" }
+    if count >= 10 { return "10+ people loved it lately" }
+    return "Loved lately"
+}
+
+/// Builds a place card's words. Anonymous trends name the venue only at `trendVenueMinPeople` or
+/// more; below that (or with no venue) the card names the neighborhood and says "A few people".
+/// Cards built from strangers' nights (trends, new neighborhoods, popular) never show an exact
+/// count: their line is the bucketed `lovedLatelyLine`, whatever the server's subtitle says.
+/// Friends' favorites come from nights the person can already see, so they keep the server's line.
 public func trendCardText(kind: HintKind, title: String, subtitle: String, placeName: String?,
                           neighborhood: String?, count: Int?) -> TrendCardText {
     let area = neighborhood?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -301,12 +311,12 @@ public func trendCardText(kind: HintKind, title: String, subtitle: String, place
                              source: source, namesVenue: false)
     }
     let line: String
-    if !serverLine.isEmpty {
+    if kind.isAnonymousTrend {
+        line = lovedLatelyLine(count: count)
+    } else if !serverLine.isEmpty {
         line = serverLine
-    } else if let count, count >= trendVenueMinPeople || !guarded {
-        line = "\(count) people loved it lately"
     } else {
-        line = "Loved lately"
+        line = lovedLatelyLine(count: count)
     }
     return TrendCardText(overline: serverTitle.isEmpty ? defaultOverline : serverTitle,
                          headline: venue, line: line, source: source, namesVenue: true)

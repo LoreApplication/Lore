@@ -82,8 +82,11 @@ struct SBStopRow: Codable {
     let longitude: Double?
     var bucket: String? = nil
     var categoryRank: Int? = nil
+    /// "venue" or "private" (a house party). Nil when the select didn't ask for it.
+    var placeKind: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, name, category, subtype, area, highlight, latitude, longitude, bucket
+        case placeKind = "place_kind"
         case sortOrder = "sort_order"
         case timeMinutes = "time_minutes"
         case categoryRank = "category_rank"
@@ -156,8 +159,10 @@ struct SBNight: Codable, Identifiable {
     /// `nights.cover_photo_id`: the photo its owner chose as the cover. Never in a nights select
     /// (the column may not exist yet); `fetchCoverPhotoIds` fills it in afterwards.
     var coverPhotoId: String? = nil
+    /// "public" or "private" ("Only me"). Nil when the select didn't ask for it.
+    var visibility: String? = nil
     enum CodingKeys: String, CodingKey {
-        case id, title, person, date, score, stops, users, bucket
+        case id, title, person, date, score, stops, users, bucket, visibility
         case userId = "user_id"
         case createdAt = "created_at"
         case nightPhotos = "night_photos"
@@ -715,7 +720,7 @@ struct SBNightTagRow: Decodable {
 
 /// A friend tag waiting for its night to reach the server. `stopIndex` is the
 /// stop's position in the night (its `sort_order`), nil for the whole night.
-struct PendingNightTag {
+struct PendingNightTag: Codable, Equatable {
     let taggedUserId: String
     let stopIndex: Int?
 }
@@ -737,6 +742,12 @@ final class NightTagQueue {
     func take(nightId: String) -> [PendingNightTag] {
         lock.lock(); defer { lock.unlock() }
         return pending.removeValue(forKey: nightId) ?? []
+    }
+
+    /// The night's staged tags, left in place (kept with a night that hasn't reached the server).
+    func peek(nightId: String) -> [PendingNightTag] {
+        lock.lock(); defer { lock.unlock() }
+        return pending[nightId] ?? []
     }
 }
 
@@ -1271,8 +1282,11 @@ final class SupabaseAPI {
             }
         } catch {
             ErrorReporter.shared.reportTransport(error, request: label)
+            ConnectionWatch.shared.requestFailed(error)
             throw error
         }
+        // Any answer means the server can be reached: nights kept on the phone can go now.
+        ConnectionWatch.shared.requestAnswered()
         if let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 {
             ErrorReporter.shared.reportHTTP(status: h.statusCode, body: result.0, request: label)
         }
@@ -2467,6 +2481,24 @@ final class SupabaseAPI {
         return try decode([SBNight].self, data)
     }
 
+    // MARK: One night (lore://night/<id>)
+
+    /// One night by id, for the screen a night link opens: the night, its stops, and the people
+    /// who were there. The same read as a feed card's, so row level security decides everything
+    /// (followers, tags, private nights and accounts, blocks either way). Nil when the server
+    /// returns no night: it doesn't say why, and neither does the app.
+    func fetchLinkedNight(id: String) async throws -> LinkedNight? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        let data = try await call("/rest/v1/nights", params: [
+            "id": "eq.\(id)",
+            "select": "*,stops(*),night_tags(tagged_user_id)"
+        ])
+        guard let night = try decode([SBNight].self, data).first, !isBlocked(night.userId) else { return nil }
+        let tagged = (night.nightTags ?? []).compactMap(\.taggedUserId).filter { !isBlocked($0) }
+        let profiles = await publicProfiles(ids: [night.userId] + tagged)
+        return LinkedNight(night: night, taggedIds: tagged, profiles: profiles)
+    }
+
     // MARK: Stats
 
     /// Every night the signed-in user has logged, newest first, with its stops.
@@ -3001,13 +3033,16 @@ final class SupabaseAPI {
         return stored.map { resolved[$0] ?? $0 }
     }
 
-    /// Uploads several photos for a night. Returns one message per failed photo.
+    /// Uploads several photos for a night. Returns one message per failed photo. `landed` is
+    /// called with each photo's index as soon as that photo is on the server.
     @discardableResult
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] {
+    func uploadNightPhotos(_ images: [Data], nightId: String,
+                           landed: @Sendable (Int) -> Void = { _ in }) async -> [String] {
         var errors: [String] = []
         for (i, data) in images.enumerated() {
             do {
                 _ = try await uploadNightPhoto(data, nightId: nightId)
+                landed(i)
             } catch {
                 errors.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
             }

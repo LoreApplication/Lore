@@ -35,7 +35,7 @@ struct NightPhotosSection: View {
                 Spacer()
                 Text("\(alreadySaved + images.count)/\(maxCount)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(Theme.textSecondary)
                     .monospacedDigit()
             }
 

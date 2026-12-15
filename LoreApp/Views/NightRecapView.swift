@@ -17,6 +17,11 @@ struct NightRecapView: View {
     /// DEBUG screenshots only: made-up photos, people, ranks and comments. Nothing loads.
     let fixture: NightPageFixture?
 
+    /// Leave your friend's night and Delete night, from the •••.
+    @State private var confirmLeave = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var covers = NightCoverStore.shared
     @ObservedObject private var uploads = StopPhotoUploads.shared
@@ -38,6 +43,8 @@ struct NightRecapView: View {
     @State private var commentsPost: FeedPost
     /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The friend's night you left, if this one was your copy of it: offers the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
@@ -64,6 +71,12 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
     private var onServer: Bool { isServerUUID(eveningId) }
+
+    /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
+    /// compares as "Our NYE, ranked".
+    private var compareNightDate: String? {
+        ev.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: .current) }
+    }
 
     private var orderedStops: [Venue] {
         let venues = (ev?.stopIds ?? []).compactMap { model.db.items[$0] }
@@ -153,10 +166,24 @@ struct NightRecapView: View {
                             .foregroundColor(Theme.text)
                     }
                     .accessibilityLabel("Close")
+                    .disabled(deleting)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if ev != nil { moreMenu }
                 }
+            }
+            .interactiveDismissDisabled(deleting)
+            .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
+                      isPresented: $confirmDelete, onConfirm: deleteNight)
+            .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
+            // The page has no button row to put the line under, so it comes up as an alert.
+            .alert("Couldn't delete this night", isPresented: Binding(
+                get: { deleteError != nil },
+                set: { if !$0 { deleteError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteError ?? "")
             }
             .task(id: uploads.landed) { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
@@ -178,7 +205,8 @@ struct NightRecapView: View {
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
                     CompareView(sourceNightId: source, title: ev?.title ?? "",
-                                dateLabel: formatDateLabel(ev?.date ?? ""), isPresented: $showCompare)
+                                dateLabel: formatDateLabel(ev?.date ?? ""), nightDate: compareNightDate,
+                                isPresented: $showCompare)
                 }
             }
             .sheet(item: $editing, onDismiss: { Task { await loadPhotos() } }) { opened in
@@ -229,6 +257,11 @@ struct NightRecapView: View {
             if let line = people.line {
                 peopleLine(line)
                     .padding(.top, Theme.spaceXL)
+            }
+            // Your copy of a friend's night you left: the line and the way back (main's #243).
+            if RankedCopies.source(of: eveningId) == nil, let left = leftNights.nights.left(copy: eveningId) {
+                LeftNightLine(text: "You left your friend's night.", night: left)
+                    .padding(.top, Theme.spaceLG)
             }
             route
                 .padding(.top, Theme.spaceXXL)
@@ -423,11 +456,23 @@ struct NightRecapView: View {
             ForEach(menuItems, id: \.self) { item in
                 Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
             }
+            // The ways out (main's #243), last and apart from the edits.
+            Divider()
+            // Your copy of a friend's night: take yourself off theirs. Yours stays.
+            if RankedCopies.source(of: eveningId) != nil {
+                Button { confirmLeave = true } label: {
+                    Label("Leave your friend's night", systemImage: "person.crop.circle.badge.minus")
+                }
+            }
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label("Delete night", systemImage: "trash")
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))
                 .foregroundColor(Theme.text)
         }
+        .disabled(deleting)
         .accessibilityLabel("More")
     }
 
@@ -439,6 +484,19 @@ struct NightRecapView: View {
         case .setCover: pager = PhotoPage(index: 0)
         case .rerank: showRerank = true
         case .editDetails: editing = EditNightOpen(focus: .details)
+        }
+    }
+
+    static let deleteMessage = "Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night."
+
+    private func deleteNight() {
+        guard !deleting else { return }
+        deleting = true
+        deleteError = nil
+        Task { @MainActor in
+            deleteError = await model.deleteNight(eveningId)
+            deleting = false
+            if deleteError == nil { isPresented = false }
         }
     }
 

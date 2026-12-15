@@ -4,6 +4,9 @@ import LoreCore
 struct ProfileView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
+    /// Goes up each time Profile is switched to. The tab stays built between visits (so it keeps
+    /// its scroll position), and its profile, history and badges reload where they are.
+    var visit: Int = 0
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
     @StateObject private var privacy = AccountPrivacyModel()
@@ -175,19 +178,19 @@ struct ProfileView: View {
         .onChange(of: stepsDone, initial: true) { _, done in
             if done { dismissGetStarted() }
         }
-        .task { await profile.load() }
-        .task { await history.load() }
-        .task { await privacy.load() }
+        .task(id: visit) { await profile.load() }
+        .task(id: visit) { await history.load() }
+        .task(id: visit) { await privacy.load() }
         .task(id: followChanges) { await loadFollowingCount() }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
-        .task { await badges.load() }
+        .task(id: visit) { await badges.load() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView(auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
+            SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: $showSettings)
         }
         // The year card above is the only way in, and it shows only once unlocked.
         .sheet(isPresented: $showYear) {
@@ -260,17 +263,8 @@ struct ProfileView: View {
 
     private func getStartedCard(_ steps: [GetStartedStep]) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(spacing: Theme.spaceMD) {
-                Text("GET STARTED")
-                    .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                Text("\(getStartedDoneCount(steps)) of \(steps.count)")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .lineLimit(1).fixedSize()
-                    .accessibilityLabel("\(getStartedDoneCount(steps)) of \(steps.count) done")
-                GetStartedHideButton { withAnimation { dismissGetStarted() } }
+            GetStartedHeader(done: getStartedDoneCount(steps), total: steps.count) {
+                withAnimation { dismissGetStarted() }
             }
             ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
                 GetStartedRow(step: step)
@@ -450,6 +444,46 @@ private enum GetStartedStore {
     static func markDismissed() {
         guard let key else { return }
         UserDefaults.standard.set(true, forKey: key)
+    }
+}
+
+/// The top of the Get started card: one line, or two when the text is too large for one. On one
+/// line at the largest sizes, "Hide" was drawn over the end of "3 of 4".
+struct GetStartedHeader: View {
+    let done: Int
+    let total: Int
+    let onHide: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.spaceMD) {
+                title
+                Spacer(minLength: 0)
+                count
+                GetStartedHideButton(action: onHide)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                title
+                HStack(spacing: Theme.spaceMD) {
+                    count
+                    Spacer(minLength: 0)
+                    GetStartedHideButton(action: onHide)
+                }
+            }
+        }
+    }
+
+    private var title: some View {
+        Text("GET STARTED")
+            .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).minimumScaleFactor(0.6)
+    }
+
+    private var count: some View {
+        Text("\(done) of \(total)")
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).fixedSize()
+            .accessibilityLabel("\(done) of \(total) done")
     }
 }
 
@@ -660,26 +694,56 @@ struct StatBarRow<Lead: View>: View {
     let fill: Color
     var labelWidth: CGFloat = 64
     @ViewBuilder var lead: () -> Lead
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// How much larger than standard the text is, so the name's column grows with it.
+    @ScaledMetric(relativeTo: .caption) private var textScale: CGFloat = 1
+
     var body: some View {
-        HStack(spacing: 10) {
-            lead()
-            Text(label).font(Theme.caption).foregroundColor(Theme.text)
-                .frame(width: labelWidth, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.border)
-                    if count > 0 {
-                        Capsule().fill(fill)
-                            .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+        // At accessibility text sizes the bar goes under the name, which then keeps its word whole.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    HStack(spacing: 10) {
+                        lead()
+                        name
+                        Spacer(minLength: 0)
+                        total
                     }
+                    bar
+                }
+            } else {
+                HStack(spacing: 10) {
+                    lead()
+                    name.frame(width: labelWidth * textScale, alignment: .leading)
+                    bar
+                    total
                 }
             }
-            .frame(height: 8)
-            Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .frame(minWidth: 24, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label), \(count)")
+    }
+
+    private var name: some View {
+        Text(label).font(Theme.caption).foregroundColor(Theme.text)
+    }
+
+    private var bar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.border)
+                if count > 0 {
+                    Capsule().fill(fill)
+                        .frame(width: geo.size.width * CGFloat(count) / CGFloat(max(1, maxCount)))
+                }
+            }
+        }
+        .frame(height: 8)
+    }
+
+    private var total: some View {
+        Text("\(count)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .frame(minWidth: 24, alignment: .trailing)
     }
 }
 
@@ -703,6 +767,8 @@ struct ScoreBandBars: View {
 /// Stops per category, skipping the categories with none.
 struct CategoryBars: View {
     let counts: [Category: Int]
+    /// As wide as the icons at the current text size, so the names line up.
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 20
     var body: some View {
         let maxCount = max(1, counts.values.max() ?? 1)
         VStack(spacing: 10) {
@@ -711,7 +777,7 @@ struct CategoryBars: View {
                 if n > 0 {
                     StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
                         Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
-                            .frame(width: 20)
+                            .frame(width: iconColumn)
                     }
                 }
             }

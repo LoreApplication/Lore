@@ -5,6 +5,8 @@ struct NightsView: View {
     @ObservedObject var model: AppModel
     /// "Log last night →" on the empty state: the add flow, dated yesterday.
     var onLogLastNight: () -> Void = {}
+    /// "Add past nights", shown while there are no nights.
+    var onAddPastNights: () -> Void = {}
     @State private var editingId: String? = nil
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Every saved photo of each night (night-level and stop photos), by night id.
@@ -38,7 +40,9 @@ struct NightsView: View {
         let showScores = model.nightScoresVisible
         let scores = model.eveningScores
         let weekRecap = model.lastWeekRecap()
-        VStack(spacing: 10) {
+        // Lazy: a card is built only as it scrolls into view. With every card built at once, 60
+        // nights made 924 accessibility elements and a 20 s VoiceOver read (#230 sim tests).
+        LazyVStack(spacing: 10) {
             if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
                 WeeklyRecapBanner(recap: recap,
                                   onOpen: { showWeekRecap = true },
@@ -52,7 +56,7 @@ struct NightsView: View {
             }
             if nightsShowsFirstRun(nightCount: rows.count) {
                 // No "0 NIGHTS" and no unlock hint until there's a night (design/v3 First5Nights).
-                NightsFirstRun(onLogLastNight: onLogLastNight)
+                NightsFirstRun(onLogLastNight: onLogLastNight, onAddPastNights: onAddPastNights)
             } else {
                 SectionLabel(n: rows.count, unit: "nights")
                 if !showScores {
@@ -188,6 +192,7 @@ struct NightsView: View {
 /// and "Log last night →".
 private struct NightsFirstRun: View {
     let onLogLastNight: () -> Void
+    let onAddPastNights: () -> Void
 
     var body: some View {
         VStack(spacing: Theme.spaceXL) {
@@ -204,7 +209,10 @@ private struct NightsFirstRun: View {
 
             exampleNight
 
-            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+            VStack(spacing: Theme.spaceSM) {
+                PrimaryButton(title: "Log last night →", action: onLogLastNight)
+                TextLinkButton(title: ImportSourcesView.title, action: onAddPastNights)
+            }
         }
     }
 
@@ -249,6 +257,20 @@ struct NightCard: View {
     var onEdit: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// "with Sam · Dec 5". The date moves to its own line, without the dot, when both don't fit.
+    private var dateLine: some View {
+        let with = withLine(ev.person)
+        let date = formatNightDate(ev.date)
+        var segments = [Text(date).foregroundColor(Theme.textSecondary)]
+        if with != nil {
+            segments.insert(Text("with ").foregroundColor(Theme.textSecondary) +
+                            Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold), at: 0)
+        }
+        return ChoiceCardView.MetaLine(segments: segments,
+                                       spokenLabel: [with, date].compactMap { $0 }.joined(separator: ", "))
+            .font(Theme.caption)
+    }
+
     var body: some View {
         // At accessibility sizes the row stacks (rank, then the title at full width, then the
         // pill), so the title isn't squeezed to one word per line between the rank and the pill.
@@ -260,18 +282,12 @@ struct NightCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 // Wraps instead of truncating: at accessibility sizes the stacked card offered the
-                // title one line, which cut "Tacos and a long walk" to "Tacos and a lo…".
+                // title one line, which cut a title like "Jazz at midnight, pizza at 3" to "Jazz at midni…".
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                (withLine(ev.person) == nil
-                    ? Text(formatDateLabel(ev.date)).foregroundColor(Theme.textSecondary)
-                    : Text("with ").foregroundColor(Theme.textSecondary) +
-                      Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold) +
-                      Text(" · \(formatDateLabel(ev.date))").foregroundColor(Theme.textSecondary))
-                    .font(Theme.caption)
-                    .fixedSize(horizontal: false, vertical: true)
+                dateLine
                 if !tagged.isEmpty {
                     TaggedFriendsRow(friends: tagged).padding(.top, 4)
                 }
@@ -287,8 +303,7 @@ struct NightCard: View {
                     HStack(spacing: 6) {
                         if let onShare {
                             Button(action: onShare) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(Theme.caption).fontWeight(.semibold)
+                                NightCardIcon(systemName: "square.and.arrow.up")
                                     .foregroundColor(Theme.accent)
                                     .frame(width: 30, height: 30)
                                     .background(Theme.accentWash)
@@ -299,8 +314,7 @@ struct NightCard: View {
                         }
                         if let onEdit {
                             Button(action: onEdit) {
-                                Image(systemName: "pencil")
-                                    .font(Theme.caption).fontWeight(.semibold)
+                                NightCardIcon(systemName: "pencil")
                                     .foregroundColor(Theme.textSecondary)
                                     .frame(width: 30, height: 30)
                                     .background(Theme.background)
@@ -319,6 +333,15 @@ struct NightCard: View {
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: 16)
             .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
+    }
+}
+
+/// The share or edit icon on a night card. Its circle has a fixed size (30pt), so the icon stops
+/// growing with the text before it spills out (see `StepHeaderIcon`).
+struct NightCardIcon: View {
+    let systemName: String
+    var body: some View {
+        StepHeaderIcon(systemName: systemName).font(Theme.caption).fontWeight(.semibold)
     }
 }
 
@@ -344,7 +367,7 @@ struct NightRankColumn: View {
     /// Rose for every trophy. It was accent, secondary ink, then `border` for third place,
     /// which is a hairline color (about 1.3:1 on a card) and left the #3 trophy nearly
     /// invisible. The three were a fade, not gold, silver and bronze, so they now match the
-    /// #1 trophy (4.9:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
+    /// #1 trophy (4.8:1 light, 9.2:1 dark on `surface`). The trophy already says "top three";
     /// the order of the list says which.
     static func trophyColor(rank: Int) -> Color? {
         (1...3).contains(rank) ? Theme.accent : nil

@@ -103,6 +103,8 @@ final class ImportedNightRankTests: XCTestCase {
         XCTAssertNotNil(s.ranker, "a night you log yourself uses the capped flow")
         var takes = 0, asked = 0
         while !s.finished && takes + asked < 30 {
+            // Showdown B's best-stop moment comes after the ranking and is no rank tap: skip it.
+            if s.bestStopOpen { s.skipBestStop(); continue }
             if s.mode == "compare" { s.answerCompare(newIsBetter: true); asked += 1 } else { s.beginSearch(.loved); takes += 1 }
         }
         XCTAssertTrue(s.finished)

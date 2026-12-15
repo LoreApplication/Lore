@@ -10,16 +10,20 @@ struct FriendLeaderboardView: View {
     let scoresVisible: Bool
     /// Nights the signed-in user still has to rank before scores unlock.
     let nightsToUnlock: Int
+    /// "Top x% in NYC" (`my_city_rank()`), shown above the board. Nil: no row.
+    let cityRank: CityRankBucket?
 
     @StateObject private var board: LeaderboardModel
     @State private var metric: LeaderboardMetric = .nights
     @State private var showFindFriends = false
 
     /// `board` is for screenshots: a board already filled in, which isn't loaded again.
-    init(isPresented: Binding<Bool>, scoresVisible: Bool, nightsToUnlock: Int, board: LeaderboardModel? = nil) {
+    init(isPresented: Binding<Bool>, scoresVisible: Bool, nightsToUnlock: Int,
+         cityRank: CityRankBucket? = nil, board: LeaderboardModel? = nil) {
         _isPresented = isPresented
         self.scoresVisible = scoresVisible
         self.nightsToUnlock = nightsToUnlock
+        self.cityRank = cityRank
         _board = StateObject(wrappedValue: board ?? LeaderboardModel())
     }
 
@@ -94,6 +98,9 @@ struct FriendLeaderboardView: View {
 
     @ViewBuilder
     private var standings: some View {
+        if let cityRank {
+            CityRankRow(bucket: cityRank).padding(.bottom, Theme.spaceMD)
+        }
         LeaderboardMetricPicker(metric: $metric)
 
         Text(caption)

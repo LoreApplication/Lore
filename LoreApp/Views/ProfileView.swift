@@ -208,7 +208,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showLeaderboard) {
             FriendLeaderboardView(isPresented: $showLeaderboard,
                                   scoresVisible: model.nightScoresVisible,
-                                  nightsToUnlock: model.nightsToUnlockScores)
+                                  nightsToUnlock: model.nightsToUnlockScores,
+                                  cityRank: cityRank)
         }
     }
 

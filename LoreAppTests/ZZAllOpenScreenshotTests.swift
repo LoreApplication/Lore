@@ -175,7 +175,7 @@ final class ZZAllOpenScreenshotTests: XCTestCase {
     private func settings() -> some View {
         let auth = AuthModel()
         auth.currentUsername = "maya_f"
-        return SettingsView(auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
+        return SettingsView(model: AppModel(), auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
                             isPresented: .constant(true))
     }
 

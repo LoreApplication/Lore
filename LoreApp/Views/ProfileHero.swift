@@ -395,6 +395,9 @@ struct HeroPlaceholder: View {
 
     let kind: Kind
     let onAction: () -> Void
+    /// "Add past nights" under "Log last night →" on your own empty frame (main's #231 put it
+    /// under the empty Nights list, which this page replaces). Hidden when nil.
+    var onAddPastNights: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -421,6 +424,10 @@ struct HeroPlaceholder: View {
             case .own:
                 PrimaryButton(title: "Log last night →", action: onAction)
                     .padding(.top, Theme.spaceSM)
+                if let onAddPastNights {
+                    TextLinkButton(title: ImportSourcesView.title, action: onAddPastNights)
+                        .frame(maxWidth: .infinity)
+                }
             case .friend(let name):
                 TextLinkButton(title: "Log a night with \(name) →", action: onAction)
             }

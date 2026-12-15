@@ -102,6 +102,23 @@ final class ZZRankFunScreenshotTests: XCTestCase {
         try climbShot("rank-climb-new1", after: 9, stop: 3)
         try climbShot("rank-new1-reduce-motion", after: 9, stop: 3, reduceMotion: true)
         try flowShot("rank-night", after: 9)
+        // Showdown B (#254): the best stop of the night, after the ranking.
+        try flowShot("rank-best-stop", after: 11)
+        try snap("rank-best-stop-won", settle: 0.8) { () -> AnyView in
+            let s = self.rankSession(steps: 11)
+            let stops = s.ranker!.stops.compactMap { s.work.items[$0.id] }
+            return page(AnyView(VStack(alignment: .leading, spacing: 0) {
+                RankProgressHeader(label: "The night", fraction: 1, onClose: {})
+                RankBestStopView(stops: stops, images: s.stopImages, canUndo: true,
+                                 onPick: { _ in }, onSkip: {}, onUndo: {},
+                                 initialWinner: self.stopId(s, "Lucien"))
+            }))
+        }
+        try snap("rank-best-stop-two", settle: 0.8) { () -> AnyView in
+            let s = self.twoStopSession()
+            s.climbs = []
+            return page(AnyView(RankFunFlowView(session: s, onClose: {}, loadsPhotos: false)))
+        }
         try snap("rank-saved", settle: 1.0) { () -> AnyView in
             let s = self.rankSession(steps: 12)
             var result = s.result!
@@ -140,7 +157,7 @@ final class ZZRankFunScreenshotTests: XCTestCase {
             // The first log: the same night with no history. Gut takes, then the showdown.
             let s = RankSession(flow: rankFlow(), db: emptyDatabase())
             s.beginSearch(.fine); s.beginSearch(.loved); s.beginSearch(.loved)
-            if steps > 3 { s.answerCompare(newIsBetter: true) }
+            if steps > 3 { s.answerCompare(newIsBetter: true); s.skipBestStop() }
             return s
         }
         var db = emptyDatabase()
@@ -190,6 +207,7 @@ final class ZZRankFunScreenshotTests: XCTestCase {
             { $0.answerCompare(newIsBetter: true) }, // 9 Insa beats Bar Pisellino: New #1
             { $0.answerCompare(newIsBetter: true) }, // 10 tonight beats Oysters, then a secret disco
             { $0.answerCompare(newIsBetter: false) },// 11 ...not Rooftop till sunrise: #2
+            { $0.pickBestStop(self.stopId($0, "Lucien")) }, // 12 Showdown B: Lucien made the night
         ]
         for a in actions.prefix(steps) { a(s) }
         return s
@@ -210,6 +228,25 @@ final class ZZRankFunScreenshotTests: XCTestCase {
                              timeMinutes: 23 * 60 + 45)
         flow.stops = [lucien, dante, insa]
         return flow
+    }
+
+    /// Showdown B, a mixed night with no showdown: Westlight (drinks), then Nom Wah (dinner), on a
+    /// first log. Two gut takes, then the best stop of the night.
+    private func twoStopSession() -> RankSession {
+        var flow = FlowState()
+        flow.title = "Rooftop at Westlight → late dumplings in Chinatown"
+        flow.date = "2026-12-12"
+        var westlight = StopDraft(tmpId: "two-t1", name: "Westlight", category: .drinks, area: "Williamsburg",
+                                  timeMinutes: 21 * 60)
+        westlight.photos = [bokeh(.systemPurple, UIColor(red: 0.08, green: 0.04, blue: 0.18, alpha: 1))]
+        var nomWah = StopDraft(tmpId: "two-t2", name: "Nom Wah Tea Parlor", category: .dinner, area: "Chinatown",
+                               timeMinutes: 30)
+        nomWah.photos = [bokeh(.systemRed, UIColor(red: 0.2, green: 0.04, blue: 0.03, alpha: 1))]
+        flow.stops = [westlight, nomWah]
+        let s = RankSession(flow: flow, db: emptyDatabase())
+        s.beginSearch(.loved)
+        s.beginSearch(.loved)
+        return s
     }
 
     /// One stop against 60 drinks spots, 3 face-offs: the cap leaves a window, so it's estimated.

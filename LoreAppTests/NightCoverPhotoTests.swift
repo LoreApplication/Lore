@@ -25,7 +25,7 @@ final class NightCoverPhotoTests: XCTestCase {
     /// photos 2 and 3 on B, oldest first.
     private func nightJSON(starB: Bool = true) -> [String: Any] {
         [
-            "id": nightId, "user_id": owner, "title": "Tacos and a long walk", "person": "Sam",
+            "id": nightId, "user_id": owner, "title": "WV Holiday Bar Crawl", "person": "Sam",
             "date": "2026-12-06", "score": 9.1, "created_at": "2026-12-07T02:00:00Z",
             "stops": [
                 ["id": stopA, "name": "Los Tacos No. 1", "category": "Dinner", "highlight": false, "sort_order": 0],

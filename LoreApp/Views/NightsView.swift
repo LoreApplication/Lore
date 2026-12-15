@@ -389,7 +389,7 @@ struct NightCardLayout<Footer: View>: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 3) {
             // Wraps instead of truncating: at accessibility sizes the stacked card offered the
-            // title one line, which cut "Tacos and a long walk" to "Tacos and a lo…".
+            // title one line, which cut "WV Holiday Bar Crawl" to "WV Holiday Bar C…".
             Text(title)
                 .font(Theme.title)
                 .foregroundColor(Theme.text)

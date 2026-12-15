@@ -12,7 +12,7 @@
 #
 # 2. No baseline schema. users, nights, stops, night_photos, invites and follows were created
 #    in the dashboard before migrations existed; the first migration ALTERs night_photos.
-#    supabase/ci/bootstrap_schema.sql recreates them (hand-reconstructed, see its header) and
+#    supabase/ci/bootstrap_schema.sql recreates them (from a live schema read, see its header) and
 #    is copied in as the earliest migration. It lives outside supabase/migrations so that
 #    `supabase db push` can never send it to the live project.
 #

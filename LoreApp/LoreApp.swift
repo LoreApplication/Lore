@@ -145,9 +145,17 @@ struct LoreApp: App {
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
+/// - `feed-cards`: the round 3 feed cards (cover photo, title and score, route, heart, comments
+///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
+/// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
+///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
+/// - `login-failed`: Log in with an email and a password typed and "That email and password
+///   don't match." under them.
+/// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
+///   sign-up form keeps the email, and its password field is empty.
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -161,10 +169,14 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
+    static let scrollFriendProfileNotification = Notification.Name("LoreShotScrollFriendProfile")
     /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
     static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
     /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
     static let tapFriendAvatarNotification = Notification.Name("LoreShotTapFriendAvatar")
+    /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
+    static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {
@@ -317,13 +329,23 @@ struct ScreenshotHarness: View {
                     .padding(18)
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
+            case "feed-cards":
+                FeedCardsShot(posts: Self.demoFeedWithCovers)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            case "login-failed", "signup-after-failed-login":
+                LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
+                          error: "That email and password don't match.")
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("night-page") {
+                    // The round 3 night page (`NightPageShots.screens`, NightRecapView.swift).
+                    NightPageShot(name: screen)
+                } else if ProfileShots.tryScreens.contains(screen) {
+                    TryShotScreen(name: screen, auth: auth)
                 } else {
                     EmptyView()
                 }
@@ -334,6 +356,7 @@ struct ScreenshotHarness: View {
                         prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
+            if screen == "signup-after-failed-login" { post(Self.switchFormNotification, after: 1.0) }
             guard screen.hasPrefix("log-") else { return }
             // The real tabs don't show while signed in (see `body`), so nothing would open to
             // discard the made-up night: it would replace that account's own draft for good.
@@ -376,6 +399,15 @@ struct ScreenshotHarness: View {
     private func post(_ name: Notification.Name, after seconds: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             NotificationCenter.default.post(name: name, object: nil)
+        }
+    }
+
+    /// The made-up nights with a drawn photo each (`feed-cards`).
+    static var demoFeedWithCovers: [FeedPost] {
+        zip(demoFeed, ["karaoke", "neon"]).map { post, look in
+            var post = post
+            post.photoURLs = [ProfileShots.photos[look]].compactMap { $0 }
+            return post
         }
     }
 

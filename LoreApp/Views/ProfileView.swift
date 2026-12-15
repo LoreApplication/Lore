@@ -205,7 +205,7 @@ struct ProfileView: View {
     /// A new account: the empty #1 frame, then Get started.
     @ViewBuilder
     private func newAccountPage(steps: [GetStartedStep], showGetStarted: Bool) -> some View {
-        HeroPlaceholder(kind: .own, onAction: onLogLastNight, onAddPastNights: onAddPastNights)
+        HeroPlaceholder(kind: .own, onAction: onLogLastNight)
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
         if showGetStarted {
             getStartedCard(steps).padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)

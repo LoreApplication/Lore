@@ -234,6 +234,8 @@ final class AuthModel: ObservableObject {
         RankedCopies.removeAll()
         // The covers this account chose for its nights.
         NightCoverStore.shared.removeAll()
+        // The friends' nights this account left.
+        LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.
         LastNightReminderScheduler.cancel()
         // Photos and avatars the image loader kept. The cache is large; don't leave this

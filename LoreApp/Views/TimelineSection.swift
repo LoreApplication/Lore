@@ -125,12 +125,7 @@ private struct TimelineStopCard: View {
                             }
                         }
                         Spacer(minLength: 4)
-                        Button(action: { stop.highlight.toggle() }) {
-                            Image(systemName: stop.highlight ? "star.fill" : "star")
-                                .font(Theme.caption)
-                                .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
-                        }
-                        .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
+                        // No best-stop star (rank-fun R3): every stop is ranked, and a new #1 is the highlight.
                         Button(action: onRemove) {
                             Image(systemName: "xmark")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)

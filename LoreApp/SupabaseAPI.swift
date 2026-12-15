@@ -2731,6 +2731,13 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(uid)"], body: body, prefer: "return=minimal")
     }
 
+    /// Saves a new avatar URL and nothing else, for Change photo outside Edit profile.
+    func updateAvatarUrl(_ url: String) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/users", method: "PATCH",
+                           params: ["id": "eq.\(uid)"], body: ["avatar_url": url], prefer: "return=minimal")
+    }
+
     /// Uploads JPEG data to the public `avatars` bucket, returns the public URL.
     /// Longest side, in pixels, of an uploaded avatar.
     static let avatarMaxPixels: CGFloat = 1024
@@ -3135,12 +3142,15 @@ final class SupabaseAPI {
         return "ilike.*\(escaped)*"
     }
 
+    /// People whose username or real name (display name) contains `query`: "okafor" finds
+    /// Jérémy Okafor (@jbot). Escaping and quoting are `PeopleSearch.serverFilter`'s. You and
+    /// anyone you blocked are left out.
     func searchUsers(_ query: String) async throws -> [SBProfile] {
-        guard let uid = userId, let filter = Self.usernameSearchFilter(query) else { return [] }
+        guard let uid = userId, let filter = PeopleSearch.serverFilter(query) else { return [] }
         let perf = PerfSignpost.begin("search.users")
         defer { PerfSignpost.end(perf) }
         let data = try await call("/rest/v1/public_profiles", params: [
-            "username": filter,
+            "or": filter,
             "id": "neq.\(uid)",
             "select": "id,username,display_name,avatar_url",
             "limit": "20"
@@ -3490,7 +3500,7 @@ extension SupabaseAPI {
     /// a block either way gives zeros. An id that isn't a server account id (a sample profile)
     /// is `.empty` without a request. Throws `Err.isMissingFunction` until that migration is
     /// applied.
-    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStats {
+    func fetchTogetherStats(otherUser id: String) async throws -> TogetherStatsRow {
         guard isLoggedIn else { throw Err.api("Log in to see profiles.") }
         guard UUID(uuidString: id) != nil else { return .empty }
         let data = try await call("/rest/v1/rpc/together_stats", method: "POST",
@@ -3659,6 +3669,22 @@ struct NightPhotoIndex {
     var serverStopIds: [String: String] = [:]
     /// The stops fetch worked, so a stop missing from `serverStopIds` really has no server row.
     var stopsLoaded = false
+
+    /// A night's photos for the share card: each stop's photos in `stopIds` order, then the
+    /// night's other photos, each once. A photo's stop is its index in `stopIds`, the card's list.
+    func shareCardPhotos(nightId: String, stopIds: [String]) -> (urls: [String], stops: [String: Int]) {
+        var urls: [String] = []
+        var stops: [String: Int] = [:]
+        for (i, id) in stopIds.enumerated() {
+            for url in byStop[id] ?? [] where stops[url] == nil {
+                urls.append(url)
+                stops[url] = i
+            }
+        }
+        var seen = Set(urls)
+        urls += (unattached[nightId] ?? []).filter { seen.insert($0).inserted }
+        return (urls, stops)
+    }
 }
 
 // MARK: - Stop photo uploads (queue + retry)
@@ -4445,5 +4471,143 @@ extension SupabaseAPI {
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
+    }
+}
+
+// MARK: - Explore v1 (behind `LaunchFlags.exploreTab`)
+
+/// Your people's public posted nights for the Explore map, with who posted each.
+struct ExploreNightsPage {
+    let nights: [SBNight]
+    /// `public_profiles` rows of the nights' owners, by lowercased id.
+    let owners: [String: SBProfile]
+}
+
+extension SupabaseAPI {
+    /// The most nights the map asks for at once (a month of your people's nights).
+    static let exploreNightsLimit = 200
+
+    /// Public nights posted by people you follow, dated on or after `since` ("yyyy-MM-dd"),
+    /// newest first, with their stops' places. Only `visibility = public`: RLS already hides
+    /// private nights and private accounts you don't follow, and this asks for public ones on
+    /// top. Blocked accounts are left out. Never anything live: only posted nights.
+    func fetchExploreNights(since: String) async throws -> ExploreNightsPage {
+        guard isLoggedIn else { return ExploreNightsPage(nights: [], owners: [:]) }
+        let authors = try await fetchFollowedIds().filter { !isBlocked($0) }
+        guard !authors.isEmpty else { return ExploreNightsPage(nights: [], owners: [:]) }
+        let perf = PerfSignpost.begin("explore.nights")
+        defer { PerfSignpost.end(perf) }
+        let data = try await call("/rest/v1/nights", params: [
+            "user_id": "in.(\(authors.joined(separator: ",")))",
+            "visibility": "eq.public",
+            "date": "gte.\(since)",
+            "order": "date.desc,created_at.desc",
+            "limit": "\(SupabaseAPI.exploreNightsLimit)",
+            "select": "id,user_id,title,person,date,score,created_at,"
+                + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
+        ])
+        let nights = try decode([SBNight].self, data).filter { !isBlocked($0.userId) }
+        var owners: [String: SBProfile] = [:]
+        let ids = Array(Set(nights.map { $0.userId.lowercased() }))
+        if !ids.isEmpty,
+           let rows = try? await call("/rest/v1/public_profiles", params: [
+               "id": "in.(\(ids.joined(separator: ",")))",
+               "select": "id,username,display_name,avatar_url",
+           ]),
+           let profiles = try? decode([SBProfile].self, rows) {
+            for p in profiles { owners[p.id.lowercased()] = p }
+        }
+        return ExploreNightsPage(nights: nights, owners: owners)
+    }
+
+    /// One page of the Activity inbox from `my_activity` (supabase/migrations/
+    /// 20261214120000_my_activity.sql), newest first, older than `before` when given. Nil until
+    /// that migration is applied (`Err.isMissingFunction`): Activity then shows its empty state.
+    func fetchMyActivity(before: Date? = nil, limit: Int = ActivityInbox.pageSize) async throws -> [ActivityEvent]? {
+        guard isLoggedIn else { return [] }
+        var body: [String: Any] = ["p_limit": min(max(limit, 1), 100)]
+        if let before {
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            body["p_before"] = f.string(from: before)
+        }
+        do {
+            let data = try await call("/rest/v1/rpc/my_activity", method: "POST", body: body)
+            return try ActivityEvent.decodeList(data).filter { !isBlocked($0.actorId) }
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Explore's v2 layers (#240, docs/explore-v2-data.md): `popular_spots`, `heat_cells`,
+    /// `hot_routes` and `trend_lines` around `center`, for a named window. Each returns no rows
+    /// until its threshold is met, and any failure (offline, the function missing) is treated the
+    /// same: an empty layer, so Picks stay there.
+    func fetchExploreModules(center: ExploreCoordinate, window: ExploreTimeWindow) async -> ExploreServerModules {
+        guard isLoggedIn else { return .none }
+        let c = ExploreServerRequest.coordinate(center)
+        let w = ExploreServerRequest.window(window)
+        async let spots = rpcRows("popular_spots", ["p_lat": c.lat, "p_lng": c.lng, "p_limit": 12, "p_window": w],
+                                  as: PopularSpotRow.self)
+        async let heat = rpcRows("heat_cells", ["p_lat": c.lat, "p_lng": c.lng, "p_window": w,
+                                                "p_radius_km": 10, "p_limit": 300], as: HeatCellRow.self)
+        async let routes = rpcRows("hot_routes", ["p_lat": c.lat, "p_lng": c.lng, "p_window": w,
+                                                  "p_radius_km": 10, "p_limit": 10], as: HotRouteRow.self)
+        async let trends = rpcRows("trend_lines", ["p_lat": c.lat, "p_lng": c.lng, "p_limit": 6],
+                                   as: TrendLineRow.self)
+        return ExploreServerData.modules(spots: await spots, heat: await heat, routes: await routes,
+                                         trends: await trends)
+    }
+
+    /// One read-only RPC's rows, or none on any failure.
+    private func rpcRows<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async -> [T] {
+        guard let data = try? await call("/rest/v1/rpc/\(name)", method: "POST", body: body) else { return [] }
+        return ExploreServerData.rows(T.self, from: data)
+    }
+}
+
+// MARK: - Name-only people: joined from your links, and undoing a link
+
+/// One of your own `pending_night_tags` rows that someone claimed (RLS: only the inviter reads
+/// their rows).
+struct SBClaimedPendingNightTag: Decodable, Equatable {
+    let id: String
+    let nightId: String
+    let displayName: String
+    let claimedBy: String?
+    enum CodingKeys: String, CodingKey {
+        case id
+        case nightId = "night_id"
+        case displayName = "display_name"
+        case claimedBy = "claimed_by"
+    }
+}
+
+extension SupabaseAPI {
+    /// The people who joined from your night links: your own claimed rows, newest first. Read
+    /// only from your own rows; nothing about anyone else's nights or contacts. Empty on any error.
+    func fetchClaimedNightInvites() async -> [ClaimedNightInvite] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/pending_night_tags",
+                                      params: ["claimed_at": "not.is.null",
+                                               "select": "id,night_id,display_name,claimed_by",
+                                               "order": "claimed_at.desc", "limit": "50"])
+            return try decode([SBClaimedPendingNightTag].self, data).compactMap { row in
+                guard let by = row.claimedBy, !isBlocked(by) else { return nil }
+                return ClaimedNightInvite(id: row.id, nightId: row.nightId, displayName: row.displayName, claimedBy: by)
+            }
+        } catch {
+            return []
+        }
+    }
+
+    /// Takes one account's whole-night tag off one of your nights (Undo after a link).
+    func removeNightTag(nightId: String, friendId: String) async throws {
+        guard SupabaseAPI.isUUID(nightId) else { return }
+        _ = try await call("/rest/v1/night_tags", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "tagged_user_id": "eq.\(friendId)",
+                                    "stop_id": "is.null"],
+                           prefer: "return=minimal")
     }
 }

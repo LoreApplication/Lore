@@ -99,7 +99,7 @@ final class TogetherStatsAPITests: XCTestCase {
         XCTAssertEqual(server.requests.first?.path, "/rest/v1/rpc/together_stats")
         XCTAssertEqual(server.requests.first?.body["other_user"] as? String, friend)
         XCTAssertEqual(server.requests.first?.body.count, 1, "only other_user is sent; the caller comes from the token")
-        XCTAssertEqual(stats, TogetherStats(nightsTogether: 5, matchedSpots: 4, sameBandSpots: 3,
+        XCTAssertEqual(stats, TogetherStatsRow(nightsTogether: 5, matchedSpots: 4, sameBandSpots: 3,
                                             lovedTogether: ["Cafe Rose", "Trick Dog"]))
         XCTAssertEqual(try XCTUnwrap(stats.tasteMatch), 0.75, accuracy: 1e-9)
     }
@@ -107,13 +107,13 @@ final class TogetherStatsAPITests: XCTestCase {
     func testZerosRowReadsAsEmpty() async throws {
         server.reply = #"[{"nights_together":0,"matched_spots":0,"same_band_spots":0,"loved_together":[]}]"#
         let stats = try await api.fetchTogetherStats(otherUser: friend)
-        XCTAssertEqual(stats, TogetherStats.empty)
+        XCTAssertEqual(stats, TogetherStatsRow.empty)
         XCTAssertNil(stats.tasteMatch)
     }
 
     func testSampleProfileIdMakesNoRequest() async throws {
         let stats = try await api.fetchTogetherStats(otherUser: "sample-friend")
-        XCTAssertEqual(stats, TogetherStats.empty)
+        XCTAssertEqual(stats, TogetherStatsRow.empty)
         XCTAssertTrue(server.requests.isEmpty)
     }
 

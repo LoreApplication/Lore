@@ -18,44 +18,54 @@ struct RankStepView: View {
         _session = ObservedObject(wrappedValue: session)
     }
 
+    /// The finished session's reveal, held until the last climb screen has moved on.
+    @State private var pendingResult: RevealResult? = nil
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            StepHeader(
-                title: "How did it stack up?",
-                sub: session.stage == "venue"
-                    ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
-                    : session.oneTake ? "The night as a whole" : "Now the night as a whole",
-                onClose: onClose
-            )
-            // One take is one step, so there is no progress to show.
-            if !session.oneTake {
-                ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
-            }
+        Group {
+            if session.ranker != nil {
+                RankFunFlowView(session: session, onClose: onClose)
+            } else {
+                // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
+                VStack(alignment: .leading, spacing: 0) {
+                    StepHeader(
+                        title: "How did it stack up?",
+                        sub: session.stage == "venue"
+                            ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
+                            : session.oneTake ? "The night as a whole" : "Now the night as a whole",
+                        onClose: onClose
+                    )
+                    // One take is one step, so there is no progress to show.
+                    if !session.oneTake {
+                        ProgressDots(done: session.progress.done, total: session.progress.total).padding(.bottom, Theme.spaceLG)
+                    }
 
-            if session.mode == "triage" || session.mode == "eveningTriage" {
-                TriageCardView(
-                    name: session.mode == "triage" ? session.curName : session.flowTitle,
-                    isEvening: session.mode == "eveningTriage",
-                    person: session.flowPerson,
-                    hint: triageHint,
-                    // One take suggests nothing. In the full ranking, a take picked on the card is
-                    // marked on its stop.
-                    seed: session.oneTake ? nil
-                        : session.mode == "eveningTriage" ? session.seedBucket : session.curStopTake,
-                    seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
-                    linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
-                    onLink: { session.rankEveryStop() },
-                    onPick: { b in session.beginSearch(b) }
-                )
-            }
+                    if session.mode == "triage" || session.mode == "eveningTriage" {
+                        TriageCardView(
+                            name: session.mode == "triage" ? session.curName : session.flowTitle,
+                            isEvening: session.mode == "eveningTriage",
+                            person: session.flowPerson,
+                            hint: triageHint,
+                            // One take suggests nothing. In the full ranking, a take picked on the card is
+                            // marked on its stop.
+                            seed: session.oneTake ? nil
+                                : session.mode == "eveningTriage" ? session.seedBucket : session.curStopTake,
+                            seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
+                            linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
+                            onLink: { session.rankEveryStop() },
+                            onPick: { b in session.beginSearch(b) }
+                        )
+                    }
 
-            if session.mode == "compare", let cards = session.compareCards() {
-                CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
-                                canUndo: session.canUndo,
-                                onUndo: { session.undoCompare() },
-                                onSkip: { session.skipCompare() },
-                                onTooTough: { session.tooTough() }) { newWins in
-                    session.answerCompare(newIsBetter: newWins)
+                    if session.mode == "compare", let cards = session.compareCards() {
+                        CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
+                                        canUndo: session.canUndo,
+                                        onUndo: { session.undoCompare() },
+                                        onSkip: { session.skipCompare() },
+                                        onTooTough: { session.tooTough() }) { newWins in
+                            session.answerCompare(newIsBetter: newWins)
+                        }
+                    }
                 }
             }
         }
@@ -63,15 +73,38 @@ struct RankStepView: View {
         .onAppear { model.rankingSessionStarted() }
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
-            if finished, let result = session.result {
+            if finished, var result = session.result {
+                let matched = Self.matchedStops(session, drafts: flow.stops)
                 // Before commit: commit starts syncNight, which claims these once stop ids exist.
-                stageStopPhotos()
+                stageStopPhotos(matched)
                 model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
                              taggedFromNightId: flow.taggedFromNightId)
-                flow.result = result
-                flow.phase = "reveal"
+                // The share card on the reveal uses the photos on the phone: they upload a moment
+                // after the night saves, so the server doesn't have them yet (BB-40).
+                result.photos = revealPhotos(matched, nightPhotos: flow.photos)
+                result.spotImages = session.stopImages
+                pendingResult = result
+                revealWhenClimbsAreDone()
             }
         }
+        .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
+    }
+
+    /// Saved first, then the reveal once the climb on screen (if any) has moved on.
+    private func revealWhenClimbsAreDone() {
+        guard let result = pendingResult, session.climbs.isEmpty else { return }
+        pendingResult = nil
+        flow.result = result
+        flow.phase = "reveal"
+    }
+
+    /// The new night's stops, each with the draft it was logged from (`draftsForStops`).
+    static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [RevealMatchedStop] {
+        let work = session.work
+        guard let ev = work.evenings[session.eveningId] else { return [] }
+        // Same list commit sends to syncNight, so the offset is the stop's sort_order.
+        let venues = ev.stopIds.compactMap { work.items[$0] }
+        return draftsForStops(venues: venues, drafts: drafts, highlights: work.highlights)
     }
 
     /// On a suggested past night: ranks its stops one by one instead.
@@ -86,30 +119,51 @@ struct RankStepView: View {
     }
 
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
-    /// RankSession built the venues from the drafts without keeping `tmpId`, so each venue is
-    /// matched back to its draft by name + time. A draft is used once, so two identical stops
-    /// don't share photos.
     @MainActor
-    private func stageStopPhotos() {
-        let work = session.work
-        guard let ev = work.evenings[session.eveningId] else { return }
-        var drafts = flow.stops
+    private func stageStopPhotos(_ matched: [RevealMatchedStop]) {
         var groups: [StopPhotoGroup] = []
-        // Same list commit sends to syncNight, so the offset is the stop's sort_order.
-        let venues = ev.stopIds.compactMap { work.items[$0] }
-        for (order, v) in venues.enumerated() {
-            let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
-            let starred = work.highlights.contains(v.id)
-            guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
-                    ?? same.first else { continue }
-            let draft = drafts.remove(at: pick)
-            let jpegs = draft.photos.compactMap { $0.uploadJPEG() }
+        for m in matched {
+            let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
             if !jpegs.isEmpty {
-                groups.append(StopPhotoGroup(localStopId: v.id, stopName: v.name, sortOrder: order, jpegs: jpegs))
+                groups.append(StopPhotoGroup(localStopId: m.venue.id, stopName: m.venue.name,
+                                             sortOrder: m.order, jpegs: jpegs))
             }
         }
         if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
     }
+}
+
+/// One of a new night's stops and the draft it was logged from.
+struct RevealMatchedStop {
+    /// The stop's place in `stopIds`: its `sort_order`, and its index in `RevealResult.stops`.
+    let order: Int
+    let venue: Venue
+    let draft: StopDraft
+}
+
+/// Pairs each venue (in `stopIds` order) with the draft it was logged from. RankSession built the
+/// venues from the drafts without keeping `tmpId`, so each is matched back by name + time, then
+/// category and star. A draft is used once, so two identical stops don't share photos. A venue
+/// with no draft left is skipped.
+func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String>) -> [RevealMatchedStop] {
+    var drafts = drafts
+    var out: [RevealMatchedStop] = []
+    for (order, v) in venues.enumerated() {
+        let same = drafts.indices.filter { drafts[$0].name == v.name && drafts[$0].timeMinutes == v.timeMinutes }
+        let starred = highlights.contains(v.id)
+        guard let pick = same.first(where: { drafts[$0].category == v.category && drafts[$0].highlight == starred })
+                ?? same.first else { continue }
+        out.append(RevealMatchedStop(order: order, venue: v, draft: drafts.remove(at: pick)))
+    }
+    return out
+}
+
+/// The photos for the reveal's share card: each stop's photos in stop order, then the night's
+/// other photos (the order the Nights tab's card uses).
+func revealPhotos(_ matched: [RevealMatchedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
+    matched.sorted { $0.order < $1.order }
+        .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0, stop: m.order) } }
+        + nightPhotos.map { RevealPhoto(image: $0, stop: nil) }
 }
 
 /// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked
@@ -616,6 +670,15 @@ struct RevealStepView: View {
     @State private var showShareCard = false
     @State private var popped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The big "#2", scaled with the text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var rankSize: CGFloat = 60
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Screenshots of the Reduce Motion version (the environment value can't be set).
+    var reduceMotionOverride: Bool? = nil
+    /// False draws the end of the entrance at once, so a screenshot never catches it midway.
+    var animatesIn: Bool = true
+    @State private var confetti: Double = 0
+    private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
     var body: some View {
         let band = displayBand(bucket: result.bucket, score: result.nightScore,
@@ -630,8 +693,11 @@ struct RevealStepView: View {
             actionButtons
         }
         .onAppear {
-            guard !reduceMotion else { popped = true; return }
+            if !animatesIn { popped = true; confetti = 1; return }
+            guard !still else { popped = true; return }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
+            // The first log's "Your first #1!": about 250 ms of ink-line confetti.
+            if result.isFirstLog { withAnimation(.easeOut(duration: 0.25)) { confetti = 1 } }
         }
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
@@ -639,45 +705,168 @@ struct RevealStepView: View {
         }
     }
 
+    /// Saved (rank-fun R3): the rank big, "Great night · 9.1" small, the weekly streak (shown
+    /// only here), tonight's spots with their new ranks. Done is the only accent action.
     private func revealContent(band: Band) -> some View {
-        VStack(spacing: Theme.spaceLG) {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Text("Saved").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .accessibilityAddTraits(.isHeader)
             header
-            VStack(spacing: Theme.spaceSM) {
-                Text("#\(result.position)")
-                    .font(Theme.display).foregroundColor(Theme.accent)
-                ScorePill(score: result.nightScore, band: band, hidden: !result.showNightScore)
-                Text(revealHeadline(position: result.position, total: result.total))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
+            if result.isFirstLog { firstLogRow } else { rankRow }
+            if let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
+                // The chip and its line side by side; the line goes under the chip when they don't fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceSM) { streakChip(streak); streakLine.fixedSize() }
+                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                        streakChip(streak)
+                        streakLine.fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
-            .padding(.vertical, Theme.spaceXL)
-            .scaleEffect(popped || reduceMotion ? 1 : 0.85)
-            .opacity(popped || reduceMotion ? 1 : 0)
-            .accessibilityElement(children: .combine)
 
-            // First night ever, and every night until scores unlock (design/v3 First5Reveal).
+
+            if !result.spots.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("TONIGHT'S SPOTS").font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
+                        .padding(.bottom, Theme.spaceSM)
+                    ForEach(result.spots) { spot in spotRow(spot) }
+                }
+                .padding(.top, Theme.spaceSM)
+            }
+
+            // First night ever, and every night until scores unlock (design/v3 First5Reveal). Under
+            // tonight's spots, so the rank, the streak and the spots come first.
             if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
                 unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
             }
-            if let climb = result.climb { climbCard(climb) }
+
+            if result.anyEstimated {
+                Label(RankFunCopy.sharpen, systemImage: "sparkle")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(.top, Theme.spaceXL)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The first log (no history to compare against): a celebration instead of "#1 of 1".
+    /// Ink-line confetti for about 250 ms; under Reduce Motion the headline alone, no confetti.
+    private var firstLogRow: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            // The confetti bursts in the space after the headline, never over text.
+            HStack(spacing: 0) {
+                Text(RankFunCopy.firstLogTitle)
+                    .font(.system(size: rankSize * 0.6, weight: .semibold, design: .serif))
+                    .foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            // Pinned to the headline's bottom, so it only rises into the space above.
+            .overlay(alignment: .bottomTrailing) {
+                // None at accessibility sizes, where the headline wraps into that space.
+                if !still && !typeSize.isAccessibilitySize {
+                    RankInkConfetti(progress: confetti)
+                        .frame(width: 96, height: 90)
+                        .allowsHitTesting(false)
+                }
+            }
+            if let bucket = result.bucket {
+                Text(RankFunCopy.nightBand(bucket)).font(Theme.body).fontWeight(.semibold)
+                    .foregroundColor(band(for: bucket).color)
+            }
+            Text(RankFunCopy.firstLogSub).font(Theme.body).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, Theme.spaceSM)
+        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
+        .opacity(popped || still ? 1 : 0)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func streakChip(_ streak: String) -> some View {
+        Label(streak, systemImage: "flame")
+            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Theme.accentWash).clipShape(Capsule())
+            .fixedSize()
+    }
+
+    private var streakLine: some View {
+        Text(RankFunCopy.streakSub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+    }
+
+    /// "#2" big, with "of your nights" and "Great night · 9.1" beside it.
+    private var rankRow: some View {
+        let label = result.bucket.map(RankFunCopy.nightBand)
+        let color = result.bucket.map { band(for: $0).color } ?? Theme.textSecondary
+        return HStack(alignment: .center, spacing: Theme.spaceMD) {
+            Text("#\(result.position)")
+                .font(.system(size: rankSize, weight: .semibold, design: .serif))
+                .foregroundColor(Theme.accent)
+                .fixedSize()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(RankFunCopy.savedRankSub(total: result.total))
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                if let label = label {
+                    (Text(label).foregroundColor(color).fontWeight(.semibold)
+                     + Text(result.showNightScore ? RankFunCopy.dot + String(format: "%.1f", result.nightScore) : "")
+                        .foregroundColor(Theme.textSecondary))
+                        .font(Theme.body)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
+        .opacity(popped || still ? 1 : 0)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func spotRow(_ spot: RevealSpot) -> some View {
+        let p = spot.placement
+        let isNewOne = p.isNewNumberOne
+        return HStack(spacing: Theme.spaceMD) {
+            Text(p.estimated ? "~\(p.position)" : "\(p.position)")
+                .font(.system(.title3, design: .serif))
+                .foregroundColor(isNewOne ? Theme.accent : Theme.textSecondary)
+                .frame(minWidth: 26)
+            if !typeSize.isAccessibilitySize {
+                RankThumb(category: spot.category, image: result.spotImages[spot.id], url: nil)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(spot.name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(RankFunCopy.savedSpotLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Theme.spaceSM)
+            if isNewOne {
+                Text("New #1").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.accent).clipShape(Capsule())
+                    .fixedSize()
+            }
+        }
+        .padding(Theme.spaceSM)
+        .background(isNewOne ? Theme.accentWash : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private var actionButtons: some View {
         VStack(spacing: Theme.spaceSM) {
-            PrimaryButton(title: "Share the card") { showShareCard = true }
-            Button(action: onDone) {
-                Text("Done").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                    .padding(.vertical, 10).frame(maxWidth: .infinity)
+            PrimaryButton(title: "Done", action: onDone)
+            Button { showShareCard = true } label: {
+                Text("Share the card").font(Theme.body).fontWeight(.medium).foregroundColor(Theme.textSecondary)
+                    .padding(.vertical, 8).frame(maxWidth: .infinity)
             }
         }
     }
 
     private var header: some View {
-        VStack(spacing: Theme.spaceSM) {
-            let sub = revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
-                                     person: result.person)
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            let sub = RankFunCopy.savedDateLine(date: result.date, stopCount: result.stopCount)
             if !sub.isEmpty {
                 ChoiceCardView.MetaLine(line: sub, centered: true)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -685,10 +874,18 @@ struct RevealStepView: View {
             }
             Text(result.title)
                 .font(Theme.display).foregroundColor(Theme.text)
-                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if let who = withLine(result.person) {
+                Text(who).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        // Read with commas and the full date: "Friday dinner, Dec 4, 2026, with Sam, 1 stop".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([result.title,
+                             revealSubtitle(dateLabel: result.date.isEmpty ? "" : formatDateLabelLong(result.date),
+                                            person: result.person).replacingOccurrences(of: " · ", with: ", "),
+                             result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
+            .filter { !$0.isEmpty }.joined(separator: ", "))
     }
 
     /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
@@ -707,7 +904,8 @@ struct RevealStepView: View {
                     unlockCount(progress)
                 }
             }
-            ProgressDots(done: progress.done, total: progress.threshold)
+            ProgressDots(done: progress.done, total: progress.threshold,
+                         emptyColor: Theme.textSecondary.opacity(0.35))
                 .accessibilityHidden(true)
             Text(progress.explanation)
                 .font(Theme.caption).foregroundColor(Theme.text)
@@ -743,15 +941,31 @@ struct RevealStepView: View {
         RevealClimbCard(position: result.position, title: result.title, climb: climb)
     }
 
-    private var shareData: ShareCardData {
-        ShareCardData(
+    private var shareData: ShareCardData { Self.shareData(for: result) }
+
+    /// The card for the night just logged. Its photos are the ones picked while logging, still
+    /// on the phone (they may not have uploaded yet), each under a "local:" key with its stop.
+    static func shareData(for result: RevealResult) -> ShareCardData {
+        var keys: [String] = []
+        var photoStops: [String: Int] = [:]
+        var images: [String: UIImage] = [:]
+        for (i, photo) in result.photos.enumerated() {
+            let key = "local:\(i)"
+            keys.append(key)
+            images[key] = photo.image
+            if let stop = photo.stop, result.stops.indices.contains(stop) { photoStops[key] = stop }
+        }
+        return ShareCardData(
             title: result.title, person: result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.
             score: result.showNightScore ? result.nightScore : nil,
-            dateLabel: result.date.isEmpty ? "" : formatDateLabel(result.date),
-            venues: result.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: [],
-            bandLabel: result.bucket.map { band(for: $0).label }
+            // With the year, like every other share card (#140).
+            dateLabel: formatShareCardDate(result.date),
+            venues: result.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: keys, photoStops: photoStops,
+            bandLabel: result.bucket.map { band(for: $0).label },
+            localImages: images,
+            nightDate: result.date
         )
     }
 }

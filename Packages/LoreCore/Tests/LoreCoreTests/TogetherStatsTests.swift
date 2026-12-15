@@ -5,7 +5,7 @@ import XCTest
 /// match worked out from it.
 final class TogetherStatsTests: XCTestCase {
 
-    private func stats(_ json: String) -> TogetherStats? {
+    private func stats(_ json: String) -> TogetherStatsRow? {
         togetherStats(fromRPCBody: Data(json.utf8))
     }
 
@@ -24,16 +24,16 @@ final class TogetherStatsTests: XCTestCase {
 
     func testSingleObjectDecodes() {
         XCTAssertEqual(stats(#"{"nights_together":1,"matched_spots":0,"same_band_spots":0,"loved_together":[]}"#),
-                       TogetherStats(nightsTogether: 1, matchedSpots: 0, sameBandSpots: 0, lovedTogether: []))
+                       TogetherStatsRow(nightsTogether: 1, matchedSpots: 0, sameBandSpots: 0, lovedTogether: []))
     }
 
     func testZerosRowIsEmpty() {
         XCTAssertEqual(stats(#"[{"nights_together":0,"matched_spots":0,"same_band_spots":0,"loved_together":[]}]"#),
-                       TogetherStats.empty)
+                       TogetherStatsRow.empty)
     }
 
     func testEmptyArrayIsEmpty() {
-        XCTAssertEqual(stats("[]"), TogetherStats.empty)
+        XCTAssertEqual(stats("[]"), TogetherStatsRow.empty)
     }
 
     func testMissingOrNullLovedTogetherIsNoNames() {
@@ -52,23 +52,23 @@ final class TogetherStatsTests: XCTestCase {
     }
 
     func testDirectDecodeUsesSnakeCaseKeys() throws {
-        let s = try JSONDecoder().decode(TogetherStats.self, from: Data(
+        let s = try JSONDecoder().decode(TogetherStatsRow.self, from: Data(
             #"{"nights_together":7,"matched_spots":10,"same_band_spots":6,"loved_together":["A","B","C"]}"#.utf8))
-        XCTAssertEqual(s, TogetherStats(nightsTogether: 7, matchedSpots: 10, sameBandSpots: 6,
+        XCTAssertEqual(s, TogetherStatsRow(nightsTogether: 7, matchedSpots: 10, sameBandSpots: 6,
                                         lovedTogether: ["A", "B", "C"]))
     }
 
     // MARK: Taste match
 
     private func match(matched: Int, same: Int) -> Double? {
-        TogetherStats(nightsTogether: 0, matchedSpots: matched, sameBandSpots: same, lovedTogether: []).tasteMatch
+        TogetherStatsRow(nightsTogether: 0, matchedSpots: matched, sameBandSpots: same, lovedTogether: []).tasteMatch
     }
 
     func testTasteMatchIsNilBelowThreeMatchedSpots() {
         XCTAssertNil(match(matched: 0, same: 0))
         XCTAssertNil(match(matched: 1, same: 1))
         XCTAssertNil(match(matched: 2, same: 2))
-        XCTAssertEqual(TogetherStats.minimumSpotsForTasteMatch, 3)
+        XCTAssertEqual(TogetherStatsRow.minimumSpotsForTasteMatch, 3)
     }
 
     func testTasteMatchIsSameBandOverMatched() throws {
@@ -85,7 +85,7 @@ final class TogetherStatsTests: XCTestCase {
     }
 
     func testEmptyHasNoTasteMatch() {
-        XCTAssertNil(TogetherStats.empty.tasteMatch)
-        XCTAssertEqual(TogetherStats.empty.lovedTogether, [])
+        XCTAssertNil(TogetherStatsRow.empty.tasteMatch)
+        XCTAssertEqual(TogetherStatsRow.empty.lovedTogether, [])
     }
 }

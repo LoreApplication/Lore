@@ -139,14 +139,30 @@ struct LoreApp: App {
 ///   Follow) and one not on Lore (on the night by name, with their number).
 /// - `who-invite-batch`: after saving: "Send the night to Priya, Dev and Theo", Priya's sent
 ///   (paper plane), Dev's next (a text) and Theo's after (a link to share: no number).
+/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
+///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
+///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
+/// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
+///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
+/// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
+///   last row "Add “Theo” as just a name".
+/// - `name-only-link`: Theo Lam added from contacts: "Link Theo on 3 other nights?" (Link · Someone else).
+/// - `name-only-linked`: after Link: "Theo is Theo Lam on 3 more nights. Undo".
+/// - `name-only-ask`: "Send the night to Kemi and Theo": Theo has only a name, so his row offers
+///   "Ask Sam for Theo’s number".
+/// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
+/// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
+///   the Theo from your other 2 nights?" (Link · Someone else).
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
 ///
-/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
-/// notifications that run the same code the buttons run.
+/// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
+/// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
-    static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
+    /// A `var` only so the screenshot test (`ZZAllOpenScreenshotTests`, [DO NOT MERGE]) can draw the
+    /// `log-empty-close` feed in a test window; the app sets it once from the launch arguments.
+    static var screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
     /// New night out treats it as a tap on its X.
     static let tapCloseNotification = Notification.Name("LoreShotTapClose")
     /// New night out treats it as a tap on "Keep editing".
@@ -155,6 +171,10 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
+    static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
+    /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
+    static let tapFriendAvatarNotification = Notification.Name("LoreShotTapFriendAvatar")
 
     /// The screens that show what New night out closes to: the real tabs.
     private static func showsRealTabs(_ screen: String) -> Bool {
@@ -189,6 +209,12 @@ struct ScreenshotHarness: View {
             _person = State(initialValue: picked.person)
             _tagged = State(initialValue: picked.tagged)
         }
+        if screen == "name-only-link" || screen == "name-only-linked" {
+            var people = WhoPeople(person: "", tagged: [Self.nopSam, Self.nopNia])
+            people.addPending("Theo Lam")
+            _person = State(initialValue: people.person)
+            _tagged = State(initialValue: people.tagged)
+        }
         if screen == "who-selected" {
             // Jess and Sam (on Lore); Priya (invited) and Theo (a name on its own).
             var people = WhoPeople(person: "", tagged: [Self.demoJess, Self.demoSam])
@@ -196,6 +222,39 @@ struct ScreenshotHarness: View {
             _person = State(initialValue: people.person)
             _tagged = State(initialValue: people.tagged)
         }
+    }
+
+    // Name-only people (`name-only-*`), from mockups/EXAMPLES.md's cast. Theo has no account and
+    // no card at first; Theo Lam is the card that turns up later.
+    private static let nopSam = SBFriend(id: "0de00000-0000-4000-8000-0000000000c1", username: "samokafor",
+                                         displayName: "Sam Okafor", avatarUrl: nil)
+    private static let nopNia = SBFriend(id: "0de00000-0000-4000-8000-0000000000c2", username: "niabrooks",
+                                         displayName: "Nia Brooks", avatarUrl: nil)
+    private static let nopTheoLam = SBFriend(id: "0de00000-0000-4000-8000-0000000000c3", username: "theol",
+                                             displayName: "Theo Lam", avatarUrl: nil)
+    private static let nopTheoCard = WhoContact(id: "nop-theo", name: "Theo Lam", phone: "(555) 201-0144")
+    private static var nopPast: [WhoPastPerson] {
+        [WhoPastPerson(name: "Sam Okafor", friend: nopSam, nights: 5, lastDate: "2026-12-05"),
+         WhoPastPerson(name: "Nia Brooks", friend: nopNia, nights: 4, lastDate: "2026-12-05"),
+         WhoPastPerson(name: "Theo", friend: nil, nights: 3, lastDate: "2026-11-21")]
+    }
+    /// Theo on three of your nights.
+    private static var nopPlan: NameOnlyLinkPlan {
+        NameOnlyLinkPlan(name: "Theo", nights: [
+            NameOnlyEntry(nightId: "nop-n3", name: "Theo", nightTitle: "Karaoke for Kemi", date: "2026-11-21"),
+            NameOnlyEntry(nightId: "nop-n2", name: "Theo", nightTitle: "Rooftop till sunrise", date: "2026-10-04"),
+            NameOnlyEntry(nightId: "nop-n1", name: "Theo", nightTitle: "Jazz at midnight, pizza at 3", date: "2026-09-12"),
+        ])
+    }
+    private static var nopInvitees: [PendingPerson] {
+        [PendingPerson(name: "Kemi Adeyemi", phone: "(555) 201-0019"), PendingPerson(name: "Theo")]
+    }
+    private static var nopJoined: JoinedLinkOffer {
+        let plan = nopPlan
+        return JoinedLinkOffer(claim: ClaimedNightInvite(id: "nop-claim", nightId: "nop-n3", displayName: "Theo",
+                                                         claimedBy: nopTheoLam.id),
+                               friend: nopTheoLam, nightTitle: "Karaoke for Kemi",
+                               plan: NameOnlyLinkPlan(name: "Theo", nights: Array(plan.nights.dropFirst())))
     }
 
     private static let demoNightTitle = "Friday at Trick Dog"
@@ -303,12 +362,48 @@ struct ScreenshotHarness: View {
                 BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
                                 initialQueue: Self.demoBatchQueue)
                     .padding(18)
+            case "name-only-search", "name-only-first":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: "Last call at Smalls",
+                                past: screen == "name-only-search" ? Self.nopPast : Array(Self.nopPast.prefix(2)),
+                                friends: [Self.nopSam, Self.nopNia], contacts: [Self.nopTheoCard], query: "Theo")
+                    .padding(18)
+            case "name-only-link", "name-only-linked":
+                WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                                nightTitle: "Last call at Smalls", past: Array(Self.nopPast.prefix(2)),
+                                pendingPeople: [PendingPerson(name: "Theo Lam", phone: "+15552010144")],
+                                friends: [Self.nopSam, Self.nopNia],
+                                linkOffer: screen == "name-only-link"
+                                    ? WhoLinkOffer(plan: Self.nopPlan, target: .contact(name: "Theo Lam")) : nil,
+                                linked: screen == "name-only-linked"
+                                    ? WhoLinked(line: nameOnlyLinkedLine(Self.nopPlan, target: .contact(name: "Theo Lam")))
+                                    : nil)
+                    .padding(18)
+            case "name-only-ask", "name-only-ask-sheet":
+                BatchInviteView(invitees: Self.nopInvitees, nightTitle: "Karaoke for Kemi", onDone: {},
+                                askFriends: [whoKey("Theo"): Self.nopSam],
+                                initialAsk: screen == "name-only-ask-sheet"
+                                    ? ShareDraft(text: askForNumberMessage(friend: Self.nopSam, name: "Theo")) : nil)
+                    .padding(18)
+            case "name-only-joined":
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    Text("Lore").font(Theme.display).foregroundColor(Theme.text)
+                    JoinedLinkCards(offers: [Self.nopJoined], onAnswer: { _, _ in })
+                    Spacer()
+                }
+                .padding(18)
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
-            default: EmptyView()
+            default:
+                // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
+                if screen.hasPrefix("profile-") {
+                    ProfileShotScreen(name: screen, auth: auth)
+                } else {
+                    EmptyView()
+                }
             }
         }
         .sheet(item: $sheet) { shown in
@@ -394,7 +489,7 @@ struct ScreenshotHarness: View {
     /// A made-up night: no real people, and drawn placeholder photos.
     static let demoNight: FlowState = {
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "Wrong bar, best night"
         flow.date = "2026-12-06"
         var tacos = StopDraft(tmpId: IDGen.next(), name: "Taco Spot", category: .dinner, area: "Chelsea",
                               price: 1, timeMinutes: 19 * 60 + 30)

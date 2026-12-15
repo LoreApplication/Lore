@@ -38,8 +38,16 @@ struct FeedView: View {
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool) {
+    /// "Is this the Theo from your other 2 nights?" after someone joined from your link
+    /// (`AppModel.joinedOffers`), and what to do with the answer.
+    var joinedOffers: [JoinedLinkOffer] = []
+    var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
+
+    init(showScores: Bool, joinedOffers: [JoinedLinkOffer] = [],
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
+        self.joinedOffers = joinedOffers
+        self.onAnswerJoined = onAnswerJoined
     }
 
     static func newPager() -> FeedPager<SBNight> {
@@ -60,6 +68,8 @@ struct FeedView: View {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
+            // Only you see this, about your own nights, and only you decide.
+            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
             if showsFirstRun {
                 firstRun
             } else {
@@ -138,6 +148,10 @@ struct FeedView: View {
         .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
         }) { entry in
+            if LaunchFlags.exploreTab {
+                // Explore v1: Find friends is gone; its contacts and invites live in search.
+                PeopleSearchSheet(startWithContacts: entry == .syncContacts)
+            } else {
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
                     .navigationTitle("Find friends")
@@ -148,6 +162,7 @@ struct FeedView: View {
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
         // Profiles opened from a card, a tag or a suggestion are presented from here, so a
@@ -182,6 +197,8 @@ struct FeedView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             Spacer()
+            // Explore v1: people are found from Explore's search bar, not a feed button.
+            if !LaunchFlags.exploreTab {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
@@ -190,6 +207,7 @@ struct FeedView: View {
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
                 .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
             }
         }
     }
@@ -682,9 +700,10 @@ struct FeedPostCard: View {
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category) },
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: urls, photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? ""
         )
     }
 }
@@ -1016,14 +1035,10 @@ struct ItineraryLine: View {
     }
 }
 
-/// Short "9:00 PM" label from minutes-since-midnight.
+/// Short "9 PM" / "9:15 PM" label from minutes-since-midnight. The share card's route uses the
+/// same rule (`clockLabel` in LoreCore).
 func shortTime(_ minutes: Int) -> String {
-    let h24 = (minutes / 60) % 24
-    let m = minutes % 60
-    let ampm = h24 < 12 ? "AM" : "PM"
-    var h12 = h24 % 12
-    if h12 == 0 { h12 = 12 }
-    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
+    clockLabel(minutes)
 }
 
 // MARK: - Suggested to follow

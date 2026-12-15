@@ -91,7 +91,8 @@ struct YearInReviewView: View {
 
 // MARK: - Content
 
-private struct YearReviewContent: View {
+/// Internal (not private) on this screenshot branch only, so `ZZAllOpenScreenshotTests` can draw it.
+struct YearReviewContent: View {
     let review: YearReview
     let calendar: Calendar
     let showScores: Bool
@@ -108,8 +109,9 @@ private struct YearReviewContent: View {
             HStack(spacing: 10) {
                 StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                          value: showScores ? scoreText(st.avg) : "—", accent: true)
-                StatCard(icon: "flame", label: "Longest weekly streak",
-                         value: st.longestStreak.map { "\($0)" } ?? "—")
+                // #241: what you did, not a streak.
+                StatCard(icon: "calendar", label: "Most nights in a month",
+                         value: review.monthCounts.max().flatMap { $0 > 0 ? "\($0)" : nil } ?? "—")
             }
         }
 

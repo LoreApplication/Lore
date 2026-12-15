@@ -184,7 +184,7 @@ final class ProfileRedesignTests: XCTestCase {
     func testCardWithStubUnderTheTitleFitsAtAccessibility5() {
         let db = myLibrary()
         var long = db.evenings["m1"]!
-        long.title = "Tacos and a long walk through the whole West Village"
+        long.title = "Jazz at midnight, pizza at 3, then the long walk home"
         var brief = db.evenings["m1"]!
         brief.title = "Tacos"
         let card = NightCard(ev: long, rank: 12, score: 8.1, db: db, fresh: false, bucket: .loved)

@@ -137,7 +137,7 @@ enum ProfileShots {
 
     private static let rileyNights: [ShotNight] = {
         var nights: [ShotNight] = [
-            ShotNight(id: "n1", title: "Tacos and a long walk", person: "Sam", date: "2026-12-06", bucket: .loved,
+            ShotNight(id: "n1", title: "WV Holiday Bar Crawl", person: "Sam", date: "2026-12-06", bucket: .loved,
                       stops: [("Los Tacos No. 1", .dinner, "Chelsea Market", 20 * 60, false),
                               ("High Line", .activity, "Chelsea", nil, false),
                               ("Dante", .drinks, "West Village", nil, true),
@@ -147,7 +147,7 @@ enum ProfileShots {
                       stops: [("Bar Lucia", .drinks, "East Village", 19 * 60 + 30, false),
                               ("Bar Pisellino", .drinks, "West Village", nil, true)],
                       photos: ["lucia", "pisellino", "karaoke", "neon", "roof", "dante"], likes: 6, comments: 0),
-            ShotNight(id: "n3", title: "Wildair and a nightcap", person: "Priya", date: "2026-11-07", bucket: .loved,
+            ShotNight(id: "n3", title: "Wildair and a nightcap", person: "Nia", date: "2026-11-07", bucket: .loved,
                       stops: [("Wildair", .dinner, "Lower East Side", 19 * 60, true),
                               ("Attaboy", .drinks, "Lower East Side", nil, false)],
                       photos: ["roof", "lucien"], likes: 9, comments: 2),
@@ -160,7 +160,7 @@ enum ProfileShots {
                       photos: ["karaoke", "neon", "lucien"], likes: 14, comments: 6, tagsSam: true, tagsJordan: true),
             ShotNight(id: "n6", title: "Pizza on the stoop", person: "", date: "2026-09-13", bucket: .fine,
                       stops: [("Joe's Pizza", .dinner, "Greenwich Village", 20 * 60, false)], likes: 2),
-            ShotNight(id: "n7", title: "Late one after work", person: "Priya", date: "2026-12-10", bucket: .fine,
+            ShotNight(id: "n7", title: "Late one after work", person: "Nia", date: "2026-12-10", bucket: .fine,
                       stops: [("Dante", .drinks, "West Village", 21 * 60 + 40, false),
                               ("Los Tacos No. 1", .dinner, "Chelsea Market", nil, false)],
                       photos: ["neon"], likes: 3, comments: 1),
@@ -185,7 +185,7 @@ enum ProfileShots {
         var db = emptyDatabase()
         let sam = SBFriend(id: samId, username: "samokafor", displayName: "Sam Okafor", avatarUrl: nil)
         let jordan = SBFriend(id: jordanId, username: "jordan_r", displayName: "Jordan Reyes-Castillo", avatarUrl: nil)
-        // Ranked best first in this order, so the #1 is "Tacos and a long walk".
+        // Ranked best first in this order, so the #1 is "WV Holiday Bar Crawl".
         let order = ["n1", "n2", "n3", "n4", "n5"] + (8...15).map { "n\($0)" } + ["n6", "n7"]
             + (16...24).map { "n\($0)" }
         for night in rileyNights {
@@ -284,7 +284,7 @@ enum ProfileShots {
                         stops: [("Nom Wah", "Dinner", "Chinatown", 20 * 60, false, "loved"),
                                 ("Insa", "Club", "Gowanus", nil, true, "loved")],
                         photos: ["karaoke", "neon"], tagsRiley: true),
-            serverNight("0de00000-0000-4000-8000-00000000d003", owner: samId, title: "Tacos and a long walk",
+            serverNight("0de00000-0000-4000-8000-00000000d003", owner: samId, title: "WV Holiday Bar Crawl",
                         person: "Riley", date: "2026-12-06", score: 9.0,
                         stops: [("Los Tacos No. 1", "Dinner", "Chelsea Market", 20 * 60, false, "loved"),
                                 ("Dante", "Drinks", "West Village", nil, true, "loved"),

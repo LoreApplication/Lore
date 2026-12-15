@@ -16,10 +16,10 @@ Lore is invite-only. Ask a friend on Lore to send you an invite. Their invite li
 Check it for typos. Codes are long, so it's easiest to tap the invite link or copy the code from the message. If it still says "That invite code isn't valid", ask your friend to send their invite again from **Find Friends → Text an invite**.
 
 ### 4. Can a night have more than one stop?
-Yes. Add every place you went (dinner, drinks, a show, the late-night slice), set the times, and star the one that made the night. Each stop can have up to 6 photos.
+Yes. Add every place you went (dinner, drinks, a show, the late-night slice), and set the times. Each stop can have up to 6 photos.
 
 ### 5. How does ranking work?
-No star ratings. For each stop, then for the night as a whole, you pick **Loved it**, **It was fine** or **Not great**. Then Lore asks "Which was better?" against others in the same group, until it knows where the new one goes. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
+No star ratings. For each stop you tap **Loved it**, **Good** or **Meh**. If two of tonight's spots tie, they face off first. Then Lore asks "Which was better?" against a few of your other spots, and each one climbs into your list. The night's verdict (**Great night**, **Good night** or **Meh**) is filled in from your spots, and you can change it with a tap; a couple of face-offs place it among your nights. A whole night takes 12 taps at most; when that isn't enough to be sure, Lore estimates the spot and sharpens it as you log more. **Skip** passes on one comparison, **Too tough** puts them side by side, and **Undo** takes back your last pick. Once you've ranked 10 nights, scores out of 10 appear.
 
 ### 6. What happens with my first night?
 It goes straight onto your list. There's nothing to compare it with yet. Scores stay hidden until you've ranked 10 nights; until then you'll see where each night ranks.

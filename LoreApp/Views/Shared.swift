@@ -688,11 +688,14 @@ struct FieldLabel: View {
 struct ProgressDots: View {
     let done: Int
     let total: Int
+    /// The colour of a segment not reached yet. `border` by default; a tinted card passes a
+    /// stronger one, since `border` all but disappears on `accentWash` in dark mode.
+    var emptyColor: Color = Theme.border
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(i < done ? Theme.accent : Theme.border)
+                    .fill(i < done ? Theme.accent : emptyColor)
                     .frame(height: 3.5)
             }
         }

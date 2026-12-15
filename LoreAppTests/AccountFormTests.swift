@@ -34,6 +34,35 @@ final class AccountFormTests: XCTestCase {
         XCTAssertEqual(AccountForm.logInProblem(email: "maya", password: "x"), expected)
     }
 
+    /// A log in for an account that doesn't exist, then "Sign up": the email comes along, the
+    /// mistyped password doesn't, so it can't become the new account's password unchosen.
+    func testSwitchingToSignUpKeepsTheEmailButNotThePassword() {
+        let failedLogIn: AccountForm.Fields = (.signIn, "maya@example.com", "mistyped-pw")
+        let signUp = AccountForm.switching(to: .signUp, from: failedLogIn)
+        XCTAssertEqual(signUp.mode, .signUp)
+        XCTAssertEqual(signUp.email, "maya@example.com")
+        XCTAssertEqual(signUp.password, "")
+        XCTAssertEqual(AccountForm.signUpProblem(email: signUp.email, inviteCode: "LORE42", username: "maya",
+                                                 password: signUp.password),
+                       "Choose a password.", "sign up asks for a password of its own")
+    }
+
+    /// Back to log in from sign up: a password chosen for the new account doesn't come along.
+    func testSwitchingBackToLogInDropsTheSignUpPassword() {
+        let logIn = AccountForm.switching(to: .signIn, from: (.signUp, "maya@example.com", "new-account-pw"))
+        XCTAssertEqual(logIn.mode, .signIn)
+        XCTAssertEqual(logIn.email, "maya@example.com")
+        XCTAssertEqual(logIn.password, "")
+    }
+
+    /// An invite link or sign-up notice that arrives while sign up is already showing changes nothing.
+    func testShowingTheFormAlreadyOnScreenKeepsWhatWasTyped() {
+        let typing: AccountForm.Fields = (.signUp, "maya@example.com", "half-typed")
+        let after = AccountForm.switching(to: .signUp, from: typing)
+        XCTAssertEqual(after.mode, .signUp)
+        XCTAssertEqual(after.password, "half-typed")
+    }
+
     /// Someone who came in through a link already has a code, so they aren't told to ask for one.
     func testTheInviteCaptionFollowsWhereTheCodeCameFrom() {
         let ask = "Lore is invite-only. Ask a friend for their code."

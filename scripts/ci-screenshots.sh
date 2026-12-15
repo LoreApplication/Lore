@@ -26,7 +26,7 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
-login-failed signup-after-failed-login settings settings-data-privacy settings-trends settings-trends-off
+login-failed signup-after-failed-login settings settings-privacy settings-data-privacy settings-trends settings-trends-off
 explore explore-half"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 

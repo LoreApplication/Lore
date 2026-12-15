@@ -148,6 +148,8 @@ struct LoreApp: App {
 ///   sign-up form keeps the email, and its password field is empty.
 /// - `settings`: Settings, signed out (no email, nothing loaded). Privacy has Blocked people and
 ///   Data and privacy.
+/// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
+///   shows at every text size (at the accessibility sizes it's below the first screen).
 /// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the quiet
 ///   Anonymous trends row last.
 /// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
@@ -328,10 +330,11 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
-            case "settings", "settings-data-privacy":
+            case "settings", "settings-privacy", "settings-data-privacy":
                 SettingsView(model: model, auth: auth, profile: profile, privacy: accountPrivacy,
                              isPresented: .constant(true),
-                             opensDataPrivacy: screen == "settings-data-privacy")
+                             opensDataPrivacy: screen == "settings-data-privacy",
+                             scrollsToPrivacy: screen == "settings-privacy")
             case "settings-trends", "settings-trends-off":
                 let on = screen == "settings-trends"
                 NavigationStack {

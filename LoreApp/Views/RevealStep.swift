@@ -122,6 +122,12 @@ struct RankStepView: View {
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
     @MainActor
     private func stageStopPhotos(_ matched: [DraftedStop]) {
+        let groups = Self.stopPhotoGroups(matched)
+        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+    }
+
+    /// Each stop's photos as JPEG, for the stop it was logged on.
+    static func stopPhotoGroups(_ matched: [DraftedStop]) -> [StopPhotoGroup] {
         var groups: [StopPhotoGroup] = []
         for m in matched {
             let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
@@ -130,7 +136,14 @@ struct RankStepView: View {
                                              sortOrder: m.order, jpegs: jpegs))
             }
         }
-        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+        return groups
+    }
+
+    /// `stopPhotoGroups` for the night `eveningId` in `work`.
+    static func stopPhotoGroups(flow: FlowState, work: AppDatabase, eveningId: String) -> [StopPhotoGroup] {
+        guard let ev = work.evenings[eveningId] else { return [] }
+        let venues = ev.stopIds.compactMap { work.items[$0] }
+        return stopPhotoGroups(draftsForStops(venues: venues, drafts: flow.stops, highlights: work.highlights))
     }
 }
 

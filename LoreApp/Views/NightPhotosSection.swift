@@ -208,6 +208,9 @@ struct PhotoPage: Identifiable {
 struct PhotoPagerView: View {
     let urls: [String]
     var cover: NightCoverControl? = nil
+    /// Pages that aren't uploaded photos (the photos on the phone that "Add past nights" shows).
+    /// Nil shows `urls`.
+    private var localPages: (count: Int, page: (Int) -> AnyView)? = nil
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     /// The close circle grows with its glyph so the xmark never spills out of it.
@@ -219,32 +222,53 @@ struct PhotoPagerView: View {
         _index = State(initialValue: min(max(startIndex, 0), max(urls.count - 1, 0)))
     }
 
+    init(count: Int, startIndex: Int, page: @escaping (Int) -> AnyView) {
+        urls = []
+        localPages = (count, page)
+        _index = State(initialValue: min(max(startIndex, 0), max(count - 1, 0)))
+    }
+
+    static var couldNotLoad: some View {
+        Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+    }
+
+    private var count: Int { localPages?.count ?? urls.count }
+
+    @ViewBuilder
+    private func pageView(_ i: Int) -> some View {
+        if let localPages {
+            localPages.page(i)
+        } else {
+            AsyncImage(url: URL(string: urls[i])) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFit()
+                case .failure:
+                    PhotoPagerView.couldNotLoad
+                default:
+                    ProgressView()
+                }
+            }
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             Color.black.ignoresSafeArea()
 
             TabView(selection: $index) {
-                ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
-                    AsyncImage(url: URL(string: url)) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit()
-                        case .failure:
-                            Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        default:
-                            ProgressView()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tag(i)
+                ForEach(0..<count, id: \.self) { i in
+                    pageView(i)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .tag(i)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
+            .tabViewStyle(.page(indexDisplayMode: count > 1 ? .always : .never))
 
             HStack {
-                Text("\(index + 1) of \(urls.count)")
+                Text("\(index + 1) of \(count)")
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

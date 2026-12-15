@@ -134,13 +134,19 @@ struct PeopleSearchView: View {
         .foregroundColor(Theme.text)
     }
 
+    /// The field's hint: the full line, or "Search" at the accessibility sizes.
+    static func hint(_ size: DynamicTypeSize) -> String {
+        size.isAccessibilitySize ? "Search" : ExplorePeekCopy.searchPlaceholder
+    }
+
     private var searchField: some View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
                     .accessibilityHidden(true)
                 // The hint is drawn by us at the field's size, in textSecondary (6.5:1 dark, 5.1:1
                 // light on the box); iOS's own placeholder grey is about 2.6:1 and doesn't scale here.
-                TextField(text: $query, prompt: Text(ExplorePeekCopy.searchPlaceholder)
+                // At the accessibility sizes the hint is the one word, so iOS never shrinks it to fit.
+                TextField(text: $query, prompt: Text(Self.hint(typeSize))
                             .font(Theme.fieldBody(at: typeSize))
                             .foregroundColor(Theme.textSecondary)) {
                     Text(ExplorePeekCopy.searchPlaceholder)

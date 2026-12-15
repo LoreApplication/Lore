@@ -24,13 +24,13 @@ final class NightCardLayoutTests: XCTestCase {
     }
 
     /// At accessibility sizes the stacked card offered the title a single line, so the Nights list
-    /// showed "Tacos and a lo…" and "Karaoke on 2n…" (preview round 9, edge-rank-column XL). A
+    /// cut night names to one line ("Karaoke on 2n…") (preview round 9, edge-rank-column XL). A
     /// title too long for one line must make the card taller, not be cut off.
     func testLongTitleWrapsAtAccessibilitySizes() {
         let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
         for size: DynamicTypeSize in [.accessibility1, .accessibility3, .accessibility5] {
             let short = XLLayoutProbe.fittingSize(card(title: "Tacos"), width: width, size: size).height
-            let long = XLLayoutProbe.fittingSize(card(title: "Tacos and a long walk through the West Village"),
+            let long = XLLayoutProbe.fittingSize(card(title: "Jazz at midnight, pizza at 3, then the long walk home"),
                                                  width: width, size: size).height
             XCTAssertGreaterThan(long, short + 10, "\(size): the long title was cut to one line")
         }

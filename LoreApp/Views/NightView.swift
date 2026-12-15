@@ -119,8 +119,16 @@ final class NightViewModel: ObservableObject {
         sharing = true
         shareError = nil
         defer { sharing = false }
-        guard let fresh = try? await fetch(nightId) else {
+        let found: LinkedNight?
+        do {
+            found = try await fetch(nightId)
+        } catch {
             shareError = "Couldn't make the link. Try again."
+            return nil
+        }
+        // Deleted since the screen loaded: trying again wouldn't bring it back.
+        guard let fresh = found else {
+            state = .notAvailable
             return nil
         }
         state = .loaded(fresh)

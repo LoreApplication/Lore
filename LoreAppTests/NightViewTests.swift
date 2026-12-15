@@ -209,6 +209,17 @@ final class NightViewTests: XCTestCase {
         XCTAssertFalse(model.sharing)
     }
 
+    /// Deleted on another phone while it was open here: the night goes, not "Try again".
+    func testANightDeletedSinceItOpenedIsNotAvailable() async throws {
+        let night = try await loadedNight()
+        let model = NightViewModel(nightId: nightId, state: .loaded(night), fetch: { _ in nil })
+        let url = await model.makeShareURL(viewerId: owner, blockedIds: [])
+        XCTAssertNil(url)
+        XCTAssertNil(model.shareError)
+        XCTAssertEqual(model.state, .notAvailable)
+        XCTAssertFalse(model.sharing)
+    }
+
     // MARK: Layout
 
     /// At the largest text the screen scrolls down and never sideways.

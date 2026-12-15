@@ -3,9 +3,16 @@
 -- pgTAP tests for supabase/migrations/20261214130000_leave_delete_night.sql, the
 -- part after someone leaves: they can rejoin on their own, nobody and nothing else
 -- puts them back, and their likes and comments stay. leave_delete_night.sql tests
--- deleting and leaving themselves.
+-- deleting and leaving themselves. Also tests the follow-up
+-- 20261215120000_leave_delete_night_fixes.sql: rejoin_night doesn't link you with
+-- someone you now have a block with or can't see (section 9), and a deleted night
+-- gives its leavers their automatic linking back (end of section 8).
 --
--- NOT APPLIED. Ben applies the migration by hand; this file only tests it.
+-- NOT APPLIED. Ben applies the migrations by hand; this file only tests them.
+--
+-- Every insert, update and delete here names this file's own ids, so it never writes
+-- to or locks a real row. (The functions under test still take link_my_night's
+-- advisory lock for the fixture dates while the transaction is open.)
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after
 -- every file in supabase/migrations is applied there:
@@ -38,7 +45,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(85);
+select plan(100);
 
 -- Helpers ----------------------------------------------------------------------------------
 create function pg_temp.u(i integer) returns uuid language sql immutable as $$
@@ -110,11 +117,11 @@ create function pg_temp.lines() returns text language sql as $$
 insert into auth.users (id, email)
 select pg_temp.u(i), 'rej-' || i || '@test.local' from generate_series(1, 8) as i;
 
+-- Only this file's ids, never a real account that happens to match an email pattern.
 insert into public.invites (inviter_id, invitee_id, code_used)
-select null, u.id, 'REJ-TEST'
-from auth.users u
-where u.email like 'rej-%@test.local'
-  and not exists (select 1 from public.invites i where i.invitee_id = u.id);
+select null, pg_temp.u(i), 'REJ-TEST'
+from generate_series(1, 8) as i
+where not exists (select 1 from public.invites v where v.invitee_id = pg_temp.u(i));
 
 insert into public.users (id, username, display_name) values
   (pg_temp.u(1), 'test_rej_owner', 'Owner'),
@@ -180,10 +187,17 @@ select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
                       where p.oid in ('public.rejoin_night(uuid)'::regprocedure, 'public.my_left_nights()'::regprocedure)
                         and a.grantee = 0),
           '1: nor can PUBLIC');
-select is((select count(*)::int from pg_proc p, unnest(p.proconfig) as cfg
-           where p.oid in ('public.rejoin_night(uuid)'::regprocedure, 'public.my_left_nights()'::regprocedure)
-             and p.prosecdef and cfg = 'search_path=pg_catalog, public, pg_temp'), 2,
-          '1: both are SECURITY DEFINER with a pinned search_path');
+-- 20261215120000 replaced rejoin_night with an empty search_path; my_left_nights keeps #243's.
+select ok(exists (select 1 from pg_proc p, unnest(p.proconfig) as cfg
+                  where p.oid = 'public.rejoin_night(uuid)'::regprocedure
+                    and p.prosecdef and cfg in ('search_path=""', 'search_path=')),
+          '1: rejoin_night is SECURITY DEFINER with an empty search_path');
+select ok(exists (select 1 from pg_proc p, unnest(p.proconfig) as cfg
+                  where p.oid = 'public.my_left_nights()'::regprocedure
+                    and p.prosecdef and cfg = 'search_path=pg_catalog, public, pg_temp'),
+          '1: my_left_nights is SECURITY DEFINER with a pinned search_path');
+select ok(not has_function_privilege('service_role', 'public.rejoin_night(uuid)', 'EXECUTE'),
+          '1: rejoin_night is for authenticated only, not service_role');
 select ok(not has_table_privilege('authenticated', 'lore_private.night_leaves', 'SELECT')
           and not has_table_privilege('authenticated', 'lore_private.night_leave_links', 'SELECT')
           and not has_table_privilege('anon', 'lore_private.night_leaves', 'SELECT'),
@@ -252,8 +266,19 @@ select is(pg_temp.act(pg_temp.u(8), format('select c.status from public.claim_pe
 
 update public.nights set tagged_from_night_id = pg_temp.n(1) where id = pg_temp.n(2);
 select ok(pg_temp.copy_of(2) is null, '3: her night can''t be made a copy of it again');
-do $$ begin perform lore_private.backfill_rank_it_too_links(); end $$;
-select ok(pg_temp.grp(4) is null and pg_temp.grp(6) is null, '3: the Rank it too backfill doesn''t link it');
+-- The two writes lore_private.backfill_rank_it_too_links() makes, limited to this file's
+-- stops. The function itself is not called: it scans every real Rank it too copy and can
+-- update (and lock) real users' stops until the ROLLBACK.
+update public.stops s set linked_group_id = s.id
+where s.id in (pg_temp.s(1), pg_temp.s(2)) and s.linked_group_id is null;
+update public.stops s
+set linked_group_id = o.linked_group_id
+from (values (pg_temp.s(4), pg_temp.s(1)), (pg_temp.s(6), pg_temp.s(2))) as p(copy_stop, orig_stop)
+join public.stops o on o.id = p.orig_stop
+where s.id = p.copy_stop
+  and s.id in (pg_temp.s(4), pg_temp.s(6))
+  and s.linked_group_id is null and o.linked_group_id is not null;
+select ok(pg_temp.grp(4) is null and pg_temp.grp(6) is null, '3: the Rank it too backfill''s writes don''t link it');
 select is(pg_temp.link(2, pg_temp.n(2)), '0', '3: nor does her next save');
 select is(pg_temp.link(1, pg_temp.n(1)), '0', '3: nor the owner''s');
 
@@ -412,6 +437,81 @@ select ok(pg_temp.rejoin(3, pg_temp.n(1)) = 'false' and pg_temp.mine(3) = 'nothi
           and not exists (select 1 from lore_private.night_leave_links where night_id = pg_temp.n(1))
           and exists (select 1 from public.nights where id = pg_temp.n(3)),
           '8: there is nothing to rejoin, nothing recorded, and her own night is kept');
+select ok(not exists (select 1 from lore_private.left_shared_nights where night_id = pg_temp.n(3)),
+          '8: and her night, which leaving took out of automatic linking, is back in it (20261215120000)');
+
+
+-- 9. Rejoining doesn't link you with someone you now have a block with or can't see (20261215120000) ------
+-- A second night of the owner's. Ana has a night that day with a stop linked to each of its
+-- five stops; at four of them one more friend is linked too. Two-digit ids, 10 to 99, so
+-- nothing clashes with the ids above.
+create function pg_temp.n2(i integer) returns uuid language sql immutable as $$
+  select ('00000000-0000-4000-b000-0000000eef' || i)::uuid $$;
+create function pg_temp.s2(i integer) returns uuid language sql immutable as $$
+  select ('00000000-0000-4000-c000-0000000eef' || i)::uuid $$;
+create function pg_temp.grp2(i integer) returns uuid language sql as $$
+  select linked_group_id from public.stops where id = pg_temp.s2(i) $$;
+
+--   night 10 owner's   20 ana's   30 gus's   31 dan's   32 sid's   33 cal's
+--   group A: stops 11 (owner), 21 (ana), 31 (gus)     B: 12, 22, 32 (dan)
+--         C: 13, 23, 33 (sid)                         D: 14, 24, 34 (cal)
+--         E: 15, 25 (the owner's and ana's only)
+insert into public.nights (id, user_id, title, person, date, bucket, rank_index, visibility) values
+  (pg_temp.n2(10), pg_temp.u(1), 'REJ second', '', '2026-12-05', 'loved', 0, 'public'),
+  (pg_temp.n2(20), pg_temp.u(2), 'REJ ana second', '', '2026-12-05', 'loved', 0, 'public'),
+  (pg_temp.n2(30), pg_temp.u(8), 'REJ gus second', '', '2026-12-05', 'loved', 1, 'public'),
+  (pg_temp.n2(31), pg_temp.u(6), 'REJ dan second', '', '2026-12-05', 'loved', 0, 'public'),
+  (pg_temp.n2(32), pg_temp.u(7), 'REJ sid second', '', '2026-12-05', 'loved', 0, 'public'),
+  (pg_temp.n2(33), pg_temp.u(5), 'REJ cal second', '', '2026-12-05', 'loved', 0, 'public');
+insert into public.stops (id, night_id, name, category, sort_order, bucket, category_rank)
+select pg_temp.s2(x.stop), pg_temp.n2(x.night), 'REJ second ' || x.stop, 'Bar', x.pos, 'loved', x.pos
+from (values (11, 10, 0), (12, 10, 1), (13, 10, 2), (14, 10, 3), (15, 10, 4),
+             (21, 20, 0), (22, 20, 1), (23, 20, 2), (24, 20, 3), (25, 20, 4),
+             (31, 30, 0), (32, 31, 0), (33, 32, 0), (34, 33, 0)) as x(stop, night, pos);
+update public.stops s set linked_group_id = pg_temp.s2(10 + (right(s.id::text, 1))::int)
+where s.id in (pg_temp.s2(11), pg_temp.s2(12), pg_temp.s2(13), pg_temp.s2(14), pg_temp.s2(15),
+               pg_temp.s2(21), pg_temp.s2(22), pg_temp.s2(23), pg_temp.s2(24), pg_temp.s2(25),
+               pg_temp.s2(31), pg_temp.s2(32), pg_temp.s2(33), pg_temp.s2(34));
+insert into public.night_tags (night_id, tagged_user_id, tagged_by) values
+  (pg_temp.n2(10), pg_temp.u(2), pg_temp.u(1));
+
+select is(pg_temp.leave(2, pg_temp.n2(10)), 'left', '9: ana leaves the owner''s second night');
+select ok(pg_temp.grp2(21) is null and pg_temp.grp2(22) is null and pg_temp.grp2(23) is null
+          and pg_temp.grp2(24) is null and pg_temp.grp2(25) is null
+          and pg_temp.grp2(31) = pg_temp.s2(11) and pg_temp.grp2(34) = pg_temp.s2(14),
+          '9: all five of her stops are unlinked, and the others stay linked');
+
+-- While she is away: gus blocks her, dan makes his account private (she doesn't follow him),
+-- and sid makes his night private.
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.u(8), pg_temp.u(2));
+update public.users set is_private = true where id = pg_temp.u(6);
+update public.nights set visibility = 'private' where id = pg_temp.n2(32);
+
+select is(pg_temp.rejoin(2, pg_temp.n2(10)), 'true', '9: ana rejoins');
+select ok(pg_temp.grp2(21) is null and pg_temp.grp2(31) = pg_temp.s2(11),
+          '9: she is not put back in a group with gus, who blocked her');
+select ok(pg_temp.grp2(22) is null and pg_temp.grp2(32) = pg_temp.s2(12),
+          '9: nor with dan, now a private account she doesn''t follow');
+select ok(pg_temp.grp2(23) is null and pg_temp.grp2(33) = pg_temp.s2(13),
+          '9: nor with sid, whose night is now private');
+select ok(pg_temp.grp2(24) = pg_temp.s2(14) and pg_temp.grp2(25) = pg_temp.s2(15),
+          '9: but she is back with cal, and at the stop only the owner shares');
+select ok(exists (select 1 from public.night_tags
+                      where night_id = pg_temp.n2(10) and tagged_user_id = pg_temp.u(2) and stop_id is null)
+          and not exists (select 1 from lore_private.night_leave_links where night_id = pg_temp.n2(10)),
+          '9: her tag is back, and no saved link is kept for later');
+
+-- The other side: a private account is put back only beside people who follow them.
+delete from public.blocks where blocker_id = pg_temp.u(8) and blocked_id = pg_temp.u(2);
+update public.users set is_private = false where id = pg_temp.u(6);
+update public.nights set visibility = 'public' where id = pg_temp.n2(32);
+select is(pg_temp.leave(2, pg_temp.n2(10)), 'left', '9: ana leaves again');
+update public.users set is_private = true where id = pg_temp.u(2);
+select is(pg_temp.rejoin(2, pg_temp.n2(10)), 'true', '9: and rejoins as a private account');
+select ok(pg_temp.grp2(24) is null and pg_temp.grp2(34) = pg_temp.s2(14),
+          '9: not back beside cal, who doesn''t follow her and so can''t see her account');
+select is(pg_temp.grp2(25), pg_temp.s2(15), '9: but back beside the owner, who follows her');
+update public.users set is_private = false where id = pg_temp.u(2);
 
 select * from finish();
 

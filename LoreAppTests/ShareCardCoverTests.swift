@@ -169,7 +169,7 @@ final class ShareCardCoverTests: XCTestCase {
 
     private func feedNight(cover: String?) throws -> FeedPost {
         let json: [String: Any] = [
-            "id": nightId, "user_id": owner, "title": "Tacos and a long walk", "person": "Sam",
+            "id": nightId, "user_id": owner, "title": "WV Holiday Bar Crawl", "person": "Sam",
             "date": "2026-12-06", "score": 9.1, "created_at": "2026-12-07T02:00:00Z",
             "stops": [
                 ["id": stopA, "name": "Los Tacos No. 1", "category": "Dinner", "highlight": false, "sort_order": 0],
@@ -215,7 +215,7 @@ final class ShareCardCoverTests: XCTestCase {
     private func revealData(starBar: Bool) throws -> (data: ShareCardData, tacos: UIImage, bar: UIImage) {
         let tacos = image(21), bar = image(11)
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "WV Holiday Bar Crawl"
         flow.date = "2026-12-06"
         flow.stops = [
             StopDraft(tmpId: "t1", name: "Los Tacos No. 1", category: .dinner, timeMinutes: 19 * 60, photos: [tacos]),

@@ -18,6 +18,9 @@
 #   4. A summary (files, tests, passed, failed, and each failing test) goes to the job summary.
 #
 # Manual run: Actions > DB tests > Run workflow, with test_ref set to a branch name or sha.
+# Migrations, held migrations, tests and docs come from test_ref; the helpers in supabase/ci
+# always come from the commit the workflow itself runs from, so branches cut before
+# supabase/ci existed can still be tested.
 
 name: DB tests
 
@@ -52,10 +55,32 @@ jobs:
     timeout-minutes: 25
 
     steps:
+      # The code under test (supabase/migrations, supabase/held, supabase/tests, docs) comes
+      # from test_ref on a manual run.
       - uses: actions/checkout@v4
         with:
           # Empty means the default: the PR merge commit, or the pushed commit.
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.test_ref || '' }}
+
+      # The CI helpers (supabase/ci) always come from the workflow's own commit, so a manual
+      # run can test a branch cut before they existed (or with an older copy of them). On a PR
+      # or push this is the same commit as above, so the copy changes nothing. This checkout
+      # must come after the one above, which cleans the workspace.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-helpers
+          sparse-checkout: supabase/ci
+          persist-credentials: false
+
+      - name: Use the workflow's CI helpers
+        run: |
+          set -euo pipefail
+          mkdir -p supabase/ci
+          cp -R .ci-helpers/supabase/ci/. supabase/ci/
+          echo "Code under test: $(git rev-parse HEAD)"
+          echo "CI helpers from: $(git -C .ci-helpers rev-parse HEAD)"
+          ls -1 supabase/ci
 
       - uses: supabase/setup-cli@v1
         with:

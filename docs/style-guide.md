@@ -113,7 +113,7 @@ These are in the app today. They are listed so you can recognize them, not so yo
 
 | Literal | Where | What it is |
 |---|---|---|
-| `Color(hex:)` values on `CardTheme` | `ShareCard.swift` | The exported share card's own light and dark palette. The card is an image, not app chrome, and does not follow `Theme`. `Color.init(hex: String)` exists for that card. New chrome does not call it. |
+| `Color(hex:)` values on `CardInk` | `ShareCard.swift` | The exported share card's own fixed palette (Night mode): Lore's colours pinned so the image doesn't change with the phone's light or dark mode. The card is an image, not app chrome, and does not follow `Theme`. `Color.init(hex: String)` exists for that card. New chrome does not call it. |
 | `.red` `.orange` `.gray` | `pinColor` in `PlacesMapView.swift` | Map pins. New score color uses `loved`, `fine`, `meh`. |
 | `.font(.system(size:))` | Map, search, spot detail, want-to-try, night recap, the share-card editor, and the share card | Fixed sizes that skipped the text styles. New text uses the five styles in section 2. The share card is an exported image and keeps fixed sizes on purpose. |
 
@@ -288,7 +288,9 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
 | `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
-| `ModerationMenu(target:circled:onBlocked:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. |
+| `ModerationMenu(target:circled:onBlocked:confirmLeave:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. Pass `confirmLeave` on a night you're tagged on to add "Leave this night", with `.leaveNight(_:isPresented:onLeft:)` to ask first. |
+| `.question(_:message:action:isPresented:onConfirm:)` | A question before something is removed, in a sheet as tall as its text with the action and **Cancel** (`Shared.swift`). Use it instead of `confirmationDialog` when the message is more than a short line: iOS 26 cuts long ones off at the largest text sizes and shows no Cancel. |
+| `LeftNightLine(text:night:onRejoined:)` | "You left this night." with **Undo** right after leaving, or **Rejoin** later (`ReportBlock.swift`). Show it while `LeftNightsStore` has the night. |
 
 ### Buttons
 
@@ -521,6 +523,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
 | `flag` | Report |
 | `hand.raised` | Block, and the Blocked people list |
+| `person.crop.circle.badge.minus` | Leave a night you're tagged on |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
@@ -668,7 +671,7 @@ These exist in the code at `65ed768`. Do not treat them as precedent, and do not
 - **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.
 - **Highlight and `accent` are the same hue.** On the reveal, a starred stop's category icon and an ordinary one are both `accent`. The star is what marks the highlight. Do not invent a second hue to tell them apart.
-- **The share card is a separate palette.** `CardTheme` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
+- **The share card is a separate palette.** `CardInk` in `ShareCard.swift` has its own hex colors, fixed type, and shadows, and it calls `Color(hex:)`. Do not copy that palette into chrome.
 - **Fields restyled by hand.** `SecureField` repeats `AppTextField`'s modifiers inline.
 - **The rank step has no exit.** No back or close once ranking starts, and swipe-to-dismiss is disabled for the whole add flow.
 - **The failed-upload banner uses system chrome.** `StopPhotoRetryBanner` fills with `.secondarySystemBackground`, tints text with `.secondary`, and uses `.borderedProminent` / `.bordered` buttons. New chrome uses `Theme` tokens and `PrimaryButton` or a pill instead.

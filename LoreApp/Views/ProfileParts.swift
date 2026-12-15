@@ -904,11 +904,13 @@ enum HeroCardCache {
 
     static func cached(_ key: String) -> UIImage? { cache.object(forKey: key as NSString) }
 
-    static func image(for key: String, data: ShareCardData, theme: CardTheme) async -> UIImage? {
+    static func image(for key: String, data: ShareCardData) async -> UIImage? {
         if let hit = cached(key) { return hit }
         let images = await loadImages(Array(data.photoURLs.prefix(ShareCardView.maxPhotos)))
         guard !Task.isCancelled else { return nil }
-        let renderer = ImageRenderer(content: ShareCardView(data: data, theme: theme, images: images,
+        // Night mode (#185): the background comes from the main photo, as on the shared card.
+        let backdrop = data.photoURLs.first.flatMap { images[$0] }.flatMap(NightBackdrop.make(from:))
+        let renderer = ImageRenderer(content: ShareCardView(data: data, images: images, backdrop: backdrop,
                                                             showsWordmark: false))
         renderer.scale = 2
         guard let image = renderer.uiImage else { return nil }
@@ -971,7 +973,7 @@ struct HeroNightCard: View {
         .accessibilityAddTraits(onOpen == nil ? .isImage : [.isButton, .isImage])
         .accessibilityHint(onOpen == nil ? "" : "Opens the night")
         .task(id: cacheKey) {
-            if let made = await HeroCardCache.image(for: cacheKey, data: data, theme: .dark) {
+            if let made = await HeroCardCache.image(for: cacheKey, data: data) {
                 image = made
             }
         }
@@ -986,10 +988,15 @@ extension NightHeroContent {
             score: scoresVisible ? score : nil,
             dateLabel: formatShareCardDate(date),
             venues: stops.enumerated().map { i, stop in
-                (name: stop.name, category: i < categories.count ? categories[i] : LoreCore.Category.drinks)
+                // Only the first stop's time is known here (`start`).
+                (name: stop.name, category: i < categories.count ? categories[i] : LoreCore.Category.drinks,
+                 timeMinutes: i == 0 ? start : nil)
             },
             photoURLs: photoURLs,
-            bandLabel: band.label)
+            bandLabel: band.label,
+            nightDate: date,
+            // The photos come cover first: the card's Main.
+            coverURL: photoURLs.first)
     }
 
     var cardCacheKey: String {

@@ -19,6 +19,19 @@ struct NightRecapView: View {
     /// DEBUG screenshots only: made-up photos, people, ranks and comments. Nothing loads.
     let fixture: NightPageFixture?
 
+    /// The share card's photos: each stop's in timeline order, then the night's others.
+    @State private var sharePhotoURLs: [String] = []
+    /// The stop each share-card photo was taken at, as an index into `orderedStops`.
+    @State private var sharePhotoStops: [String: Int] = [:]
+    /// The night's cover among `sharePhotoURLs`: the card's Main to start with.
+    @State private var shareCoverURL: String? = nil
+    /// Saves the share card's Main as this night's cover.
+    @State private var shareCover: NightCoverControl? = nil
+    /// Leave your friend's night and Delete night, from the •••.
+    @State private var confirmLeave = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @ObservedObject private var covers = NightCoverStore.shared
     @ObservedObject private var uploads = StopPhotoUploads.shared
@@ -40,6 +53,8 @@ struct NightRecapView: View {
     @State private var commentsPost: FeedPost
     /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The friend's night you left, if this one was your copy of it: offers the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
@@ -77,6 +92,12 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
     private var onServer: Bool { isServerUUID(eveningId) }
+
+    /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
+    /// compares as "Our NYE, ranked".
+    private var compareNightDate: String? {
+        ev.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: .current) }
+    }
 
     private var orderedStops: [Venue] {
         let venues = (ev?.stopIds ?? []).compactMap { model.db.items[$0] }
@@ -166,10 +187,24 @@ struct NightRecapView: View {
                             .foregroundColor(Theme.text)
                     }
                     .accessibilityLabel("Close")
+                    .disabled(deleting)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if ev != nil { moreMenu }
                 }
+            }
+            .interactiveDismissDisabled(deleting)
+            .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
+                      isPresented: $confirmDelete, onConfirm: deleteNight)
+            .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
+            // The page has no button row to put the line under, so it comes up as an alert.
+            .alert("Couldn't delete this night", isPresented: Binding(
+                get: { deleteError != nil },
+                set: { if !$0 { deleteError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteError ?? "")
             }
             .task(id: uploads.landed) { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
@@ -193,12 +228,14 @@ struct NightRecapView: View {
             .background(contributionSheets)
             .onAppear(perform: openFixtureSheet)
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
+                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
+                                cover: shareCover)
             }
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
                     CompareView(sourceNightId: source, title: ev?.title ?? "",
-                                dateLabel: formatDateLabel(ev?.date ?? ""), isPresented: $showCompare)
+                                dateLabel: formatDateLabel(ev?.date ?? ""), nightDate: compareNightDate,
+                                isPresented: $showCompare)
                 }
             }
             .sheet(item: $editing, onDismiss: { Task { await loadPhotos() } }) { opened in
@@ -263,6 +300,11 @@ struct NightRecapView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceSM)
+            }
+            // Your copy of a friend's night you left: the line and the way back (main's #243).
+            if RankedCopies.source(of: eveningId) == nil, let left = leftNights.nights.left(copy: eveningId) {
+                LeftNightLine(text: "You left your friend's night.", night: left)
+                    .padding(.top, Theme.spaceLG)
             }
             route
                 .padding(.top, Theme.spaceXXL)
@@ -492,11 +534,23 @@ struct NightRecapView: View {
                     Label("Mute nudges for this night", systemImage: "bell.slash")
                 }
             }
+            // The ways out (main's #243), last and apart from the edits.
+            Divider()
+            // Your copy of a friend's night: take yourself off theirs. Yours stays.
+            if RankedCopies.source(of: eveningId) != nil {
+                Button { confirmLeave = true } label: {
+                    Label("Leave your friend's night", systemImage: "person.crop.circle.badge.minus")
+                }
+            }
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label("Delete night", systemImage: "trash")
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))
                 .foregroundColor(Theme.text)
         }
+        .disabled(deleting)
         .accessibilityLabel("More")
     }
 
@@ -511,6 +565,19 @@ struct NightRecapView: View {
         }
     }
 
+    static let deleteMessage = "Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night."
+
+    private func deleteNight() {
+        guard !deleting else { return }
+        deleting = true
+        deleteError = nil
+        Task { @MainActor in
+            deleteError = await model.deleteNight(eveningId)
+            deleting = false
+            if deleteError == nil { isPresented = false }
+        }
+    }
+
     // MARK: Share data
 
     private var shareData: ShareCardData {
@@ -518,31 +585,47 @@ struct NightRecapView: View {
             title: ev?.title ?? "", person: ev?.person ?? "",
             score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
-            venues: orderedStops.map { (name: $0.name, category: $0.category) },
-            photoURLs: photoURLs
+            venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            // The share card's own pick (#216: each stop's photos, cover first) once loaded; the
+            // page's photos, cover first, until then (and on screenshot fixtures).
+            photoURLs: sharePhotoURLs.isEmpty ? photoURLs : sharePhotoURLs,
+            photoStops: sharePhotoStops,
+            bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
+            nightDate: ev?.date ?? "",
+            coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL
         )
     }
 
     // MARK: Loading
 
-    /// The night's photos with their ids and stops, ready to show, then its chosen cover.
+    /// The night's photos with their ids and stops, ready to show, then its chosen cover. Also
+    /// the share card's photos (#216), spread across the stops like the Nights tab's card, with
+    /// the cover first so the card opens with it as Main.
     @MainActor
     private func loadPhotos() async {
         guard fixture == nil, onServer, let ev = model.db.evenings[eveningId] else { return }
         let api = SupabaseAPI.shared
-        let index = await api.photoIndex(for: [ev], db: model.db, perStop: false, covers: true)
+        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
+        var signed: [String: String] = [:]
         if refs.isEmpty, let urls = try? await api.fetchNightPhotos(nightId: eveningId) {
             refs = urls.map { NightPhotoRef(id: nil, url: $0) }
         } else if !refs.isEmpty {
-            let resolved = await api.resolveNightPhotoURLs(refs.map(\.url))
-            refs = refs.map { NightPhotoRef(id: $0.id, url: resolved[$0.url] ?? $0.url, stopId: $0.stopId) }
+            signed = await api.resolveNightPhotoURLs(refs.map(\.url))
+            refs = refs.map { NightPhotoRef(id: $0.id, url: signed[$0.url] ?? $0.url, stopId: $0.stopId) }
         }
         guard !Task.isCancelled else { return }
         photoRefs = refs
         starredStopIds = index.starredStopIds[eveningId] ?? []
         await NightCoverStore.shared.load(nightIds: [eveningId])
+        let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: orderedStops.map(\.id),
+                                                   chosen: NightCoverStore.shared.chosen(for: ev.id))
+        sharePhotoURLs = card.urls.map { signed[$0] ?? $0 }
+        shareCoverURL = card.cover.map { signed[$0] ?? $0 }
+        shareCover = index.shareCoverControl(nightId: ev.id) { signed[$0] ?? $0 }
+        sharePhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
+                                     uniquingKeysWith: { first, _ in first })
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.

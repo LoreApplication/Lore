@@ -73,9 +73,9 @@ final class ProfileSimpleViewTests: XCTestCase {
 
     func testCardDrawsWithoutTheWordmark() throws {
         let data = ShareCardData(title: "Tacos", person: "Sam", score: 9.4, dateLabel: "Dec 6, 2026",
-                                 venues: [(name: "Dante", category: .drinks)], photoURLs: [])
+                                 venues: [(name: "Dante", category: .drinks, timeMinutes: nil)], photoURLs: [])
         func png(_ wordmark: Bool) throws -> Data {
-            let renderer = ImageRenderer(content: ShareCardView(data: data, theme: .dark, images: [:],
+            let renderer = ImageRenderer(content: ShareCardView(data: data, images: [:],
                                                                 showsWordmark: wordmark))
             renderer.scale = 1
             let image = try XCTUnwrap(renderer.uiImage)

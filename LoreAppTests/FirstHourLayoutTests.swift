@@ -48,6 +48,38 @@ final class FirstHourLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(xl.width, 358)
     }
 
+    /// Regression: the recap cut "Smalls Jazz Club" to "Smalls Jazz Cl…" at the normal text size.
+    /// The round 3 night page (#218) shows each stop as a NightPageStopRow, whose kind of place
+    /// is always on its own line under the name, so the name has the whole width: a name that
+    /// fits stays on one line, and a name longer than the page wraps instead of being cut.
+    func testOpenedNightStopShowsTheWholeName() {
+        func height(_ name: String) -> CGFloat {
+            let venue = Venue(id: "s", name: name, category: .activity, eveningId: "n", bucket: .loved,
+                              subtype: "Music venue", area: "New York, NY", timeMinutes: 21 * 60)
+            let row = NightPageStopRow(venue: venue, highlight: false)
+                .fixedSize(horizontal: false, vertical: true)
+            return XLLayoutProbe.fittingSize(row, width: 357, size: .large).height
+        }
+        let short = height("Dante")
+        XCTAssertEqual(height("Smalls Jazz Club"), short, accuracy: 0.5, "a name that fits keeps one line")
+        XCTAssertGreaterThan(height("The Metropolitan Museum of Art Roof Garden Bar"), short + 15,
+                             "a name longer than the page wraps")
+    }
+
+    /// Regression: the log form's stop card broke "Stayed in" mid-word ("Staye / d in") at the
+    /// largest text, because the star and the X shared its line.
+    func testStayedInStaysOnOneLineAtLargeText() {
+        let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            func height(_ name: String) -> CGFloat {
+                var stop = StopDraft.stayedIn()
+                stop.name = name
+                return XLLayoutProbe.fittingSize(TimelineSection(stops: .constant([stop])), width: width, size: size).height
+            }
+            XCTAssertEqual(height(StopDraft.stayedInName), height("A"), accuracy: 0.5, "\(size)")
+        }
+    }
+
     /// Regression: Profile's category names broke in the middle of a word at large text.
     func testCategoryNamesStayOnOneLine() {
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3] {

@@ -136,6 +136,10 @@ struct FeedView: View {
         .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
         }) { entry in
+            if LaunchFlags.exploreTab {
+                // Explore v1: Find friends is gone; its contacts and invites live in search.
+                PeopleSearchSheet(startWithContacts: entry == .syncContacts)
+            } else {
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
                     .navigationTitle("Find friends")
@@ -146,6 +150,7 @@ struct FeedView: View {
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
         // Profiles opened from a card, a tag or a suggestion are presented from here, so a
@@ -180,6 +185,8 @@ struct FeedView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             Spacer()
+            // Explore v1: people are found from Explore's search bar, not a feed button.
+            if !LaunchFlags.exploreTab {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
@@ -188,6 +195,7 @@ struct FeedView: View {
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
                 .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
             }
         }
     }
@@ -369,6 +377,8 @@ struct FeedView: View {
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
         isRefreshing = true
+        // Its own request, so the feed never waits for it.
+        Task { await LeftNightsStore.shared.refresh() }
         repeat {
             refreshQueued = false
             await loadFirstPage()
@@ -508,6 +518,7 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
@@ -515,9 +526,11 @@ struct FeedPostCard: View {
     @State private var showPhotos = false
     /// Whether your own nights are private, for "Try this night" on a night of yours.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
+    /// "You left this night." and the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
 
     /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
-    /// heart, comments and one ••• (Try this night, Share, Report, Block). No box around it.
+    /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). No box around it.
     var body: some View {
         let photos = post.photosCoverFirst
         VStack(alignment: .leading, spacing: 0) {
@@ -597,6 +610,9 @@ struct FeedPostCard: View {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
                 .padding(.top, Theme.spaceXS)
+            } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
+                LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
+                    .padding(.top, Theme.spaceXS)
             }
 
             HStack(alignment: .top, spacing: Theme.spaceSM) {
@@ -604,8 +620,10 @@ struct FeedPostCard: View {
                     NightSocialRow(post: $post, simple: true)
                 }
                 Spacer(minLength: 0)
+                // Leave this night too, on a night you're tagged on.
                 ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
-                               onTry: tryAction)
+                               onTry: tryAction,
+                               confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
             }
             .padding(.top, Theme.spaceSM)
         }
@@ -620,11 +638,18 @@ struct FeedPostCard: View {
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                        dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)
         }
+        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
+    }
+
+    /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
+    private func showMeTagged(_ on: Bool) {
+        guard let me = SupabaseAPI.shared.userId else { return }
+        post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
     }
 
     private var isOwnPost: Bool {
@@ -660,7 +685,11 @@ struct FeedPostCard: View {
                          avatarURL: post.avatarURL)
     }
 
-    private var shareData: ShareCardData {
+    private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+
+    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
+    /// the night's cover first so the card opens with it as Main.
+    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
         for (i, stop) in post.stops.enumerated() {
@@ -670,12 +699,15 @@ struct FeedPostCard: View {
             }
         }
         urls += post.photoURLs.filter { photoStops[$0] == nil }
+        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: urls, photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? "",
+            coverURL: cover
         )
     }
 }
@@ -1007,14 +1039,10 @@ struct ItineraryLine: View {
     }
 }
 
-/// Short "9:00 PM" label from minutes-since-midnight.
+/// Short "9 PM" / "9:15 PM" label from minutes-since-midnight. The share card's route uses the
+/// same rule (`clockLabel` in LoreCore).
 func shortTime(_ minutes: Int) -> String {
-    let h24 = (minutes / 60) % 24
-    let m = minutes % 60
-    let ampm = h24 < 12 ? "AM" : "PM"
-    var h12 = h24 % 12
-    if h12 == 0 { h12 = 12 }
-    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
+    clockLabel(minutes)
 }
 
 // MARK: - Suggested to follow

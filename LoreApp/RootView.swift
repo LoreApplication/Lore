@@ -103,6 +103,15 @@ final class AppModel: ObservableObject {
     /// The same for a new night whose first save failed.
     static let nightSaveLead = "Your night didn't save to the server."
 
+    /// Where new nights wait on disk until the server has them (`UnsentNightStore`), so a night
+    /// logged offline survives a relaunch. The app passes `.shared`; tests pass a store in a
+    /// temporary folder, or nothing to keep nothing on disk.
+    let unsentStore: UnsentNightStore?
+
+    init(unsentStore: UnsentNightStore? = nil) {
+        self.unsentStore = unsentStore
+    }
+
     /// Waits until every server write queued so far has run. Used by tests.
     func serverWritesDone() async {
         await rankWrites.enqueue {}.value
@@ -241,12 +250,17 @@ final class AppModel: ObservableObject {
         if outcome != .waitForRanking { libraryLoadInFlight = false }
         if outcome == .apply { serverLibraryApplied = true }
         if outcome == .keepLocal { libraryLoadFailed = true }
+        var resend: [FirstSave] = []
         switch outcome {
         case .waitForRanking:
             deferredLoad = (lib, editsAtStart, userId)
             return
         case .apply:
-            db = lib.db
+            // Nights kept on this phone that the server doesn't have yet go back in, in their
+            // places, and are sent again below.
+            var library = lib.db
+            resend = restoreUnsentNights(into: &library, ownerId: userId)
+            db = library
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true
         case .keepLocal:
@@ -263,7 +277,76 @@ final class AppModel: ObservableObject {
         if !lib.rankingColumnsAvailable {
             report(["Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."])
         }
+        // A night logged in an earlier run that never reached the server.
+        for save in resend {
+            if let source = save.taggedFromNightId { RankedCopies.record(source: source, copy: save.nightId) }
+            syncingNights.insert(save.nightId)
+            sendFirstSave(save)
+        }
     }
+
+    /// Puts the account's kept nights (`unsentStore`) into a library that just loaded, and
+    /// returns the ones to send again. A night this run is already sending (or has sent) is put
+    /// back in place but not sent twice. Only `ownerId`'s own folder is read.
+    ///
+    /// A kept night the library already has is sent again too, in full. `syncNight` saves in
+    /// separate calls (the night row, its friend tags, then each stop), so a try whose reply was
+    /// lost, or a relaunch partway through, can leave the server with the night row and none of
+    /// its stops. The kept record is the night as it was logged: it goes back in over the
+    /// library's copy and through `syncNight` again, which turns the repeat into an update and
+    /// skips the stops already saved.
+    @MainActor
+    private func restoreUnsentNights(into d: inout AppDatabase, ownerId: String?) -> [FirstSave] {
+        guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return [] }
+        var resend: [FirstSave] = []
+        for night in store.nights(for: owner) {
+            let id = night.nightId
+            let handledThisRun = syncingNights.contains(id) || syncedNights.contains(id)
+                || unsavedNights.contains(id) || failedFirstSaves.contains { $0.nightId == id }
+            // The server's copy may be missing stops; the kept one has them all.
+            if d.evenings[id] != nil, !handledThisRun { d.evenings[id] = nil }
+            insertUnsentNight(night, into: &d)
+            guard !handledThisRun, let atCommit = newNightSave(d, nightId: id) else { continue }
+            unsavedNights.insert(id)
+            if !night.tags.isEmpty { NightTagQueue.shared.stage(night.tags, nightId: id) }
+            // Only the photos not yet on the server: each one goes from the record as it lands.
+            let photos = store.keptPhotos(of: night)
+            resend.append(FirstSave(nightId: id, atCommit: atCommit, photoData: photos.map(\.data),
+                                    photoFiles: photos.map(\.file),
+                                    taggedFromNightId: night.taggedFromNightId, userId: owner))
+        }
+        return resend
+    }
+
+    /// Writes a new night to `unsentStore` before its first save is sent, with its photos and the
+    /// friends tagged in the add flow, so it survives a relaunch. Returns each photo's file name
+    /// (nil where none was written), for `FirstSave.photoFiles`.
+    private func keepUnsent(_ first: FirstSave) -> [String?] {
+        guard let store = unsentStore, let owner = first.userId, !owner.isEmpty else { return [] }
+        let photos = store.writePhotos(first.photoData, nightId: first.nightId, ownerId: owner)
+        guard let night = unsentNight(db, nightId: first.nightId, ownerId: owner,
+                                      taggedFromNightId: first.taggedFromNightId,
+                                      tags: NightTagQueue.shared.peek(nightId: first.nightId),
+                                      photoFiles: photos.compactMap { $0 }) else { return [] }
+        store.save(night)
+        return photos
+    }
+
+    /// Brings the kept records of these nights up to date with `db` (Edit Night, a re-rank, who
+    /// was there), so a relaunch sends the night as it stands. Nights with no record are skipped.
+    private func refreshUnsent(_ ids: Set<String>, ownerId: String?) {
+        guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return }
+        for id in ids {
+            guard let kept = store.night(id, ownerId: owner),
+                  let fresh = unsentNight(db, nightId: id, ownerId: owner,
+                                          taggedFromNightId: kept.taggedFromNightId, tags: kept.tags,
+                                          photoFiles: kept.photoFiles, savedAt: kept.savedAt) else { continue }
+            store.save(fresh)
+        }
+    }
+
+    /// New nights whose first save hasn't landed yet, sent or waiting.
+    private var nightsNotYetSaved: Set<String> { unsavedNights.union(syncingNights).subtracting(syncedNights) }
 
     /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
     /// on a copy of `db` and save it back, so a load must not land while one is open.
@@ -369,6 +452,9 @@ final class AppModel: ObservableObject {
         /// The night as it was logged, if it is no longer in `db` when the save runs.
         let atCommit: NewNightSave
         let photoData: [Data]
+        /// Each photo's file in the night's kept record (`unsentStore`), in the same order as
+        /// `photoData`: nil, or missing, where it has none. A photo's file goes as soon as it lands.
+        var photoFiles: [String?] = []
         let taggedFromNightId: String?
         /// The account that logged the night. Nothing is sent once it has signed out.
         let userId: String?
@@ -392,6 +478,14 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let ids = fresh.map(\.id)
+        // A night not on the server yet keeps who was there in its record, for after a relaunch.
+        if nightsNotYetSaved.contains(nightId), let store = unsentStore,
+           let owner = SupabaseAPI.shared.userId, var kept = store.night(nightId, ownerId: owner) {
+            let known = Set(kept.tags.filter { $0.stopIndex == nil }.map(\.taggedUserId))
+            kept.tags += ids.filter { !known.contains($0) }.map { PendingNightTag(taggedUserId: $0, stopIndex: nil) }
+            store.save(kept)
+            refreshUnsent([nightId], ownerId: owner)
+        }
         let job: () async -> [String] = {
             var out: [String] = []
             if !who.isEmpty {
@@ -444,9 +538,13 @@ final class AppModel: ObservableObject {
                     ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                     : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
             }
-            sendFirstSave(FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
-                                    taggedFromNightId: taggedFromNightId,
-                                    userId: SupabaseAPI.shared.userId), notes: notes)
+            var first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
+                                  taggedFromNightId: taggedFromNightId,
+                                  userId: SupabaseAPI.shared.userId)
+            // On disk first: if the save fails, or the app is closed before it lands, the night
+            // is sent again from here (on reconnect, foreground, the next launch, or Try again).
+            first.photoFiles = keepUnsent(first)
+            sendFirstSave(first, notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
@@ -459,19 +557,63 @@ final class AppModel: ObservableObject {
     /// second tap sends nothing twice.
     @MainActor
     func retryUnsavedNights() {
+        syncMessage = nil
+        // One already on its way again (sent on reconnect) says so if that try fails: the banner
+        // that would have shown it is gone now.
+        announceNextFailure.formUnion(unsavedNights.intersection(syncingNights))
+        resendFailedFirstSaves(announceFailure: true)
+    }
+
+    /// On reconnect and on coming to the foreground: sends every night whose first save failed,
+    /// as Try again does, but quietly. The banner is left as it is, and a try that fails again
+    /// adds nothing to it: the night stays kept, and goes on the next trigger or Try again.
+    @MainActor
+    func retryUnsavedNightsQuietly() {
+        guard !failedFirstSaves.isEmpty else { return }
+        resendFailedFirstSaves(announceFailure: false)
+    }
+
+    /// The connection came back (`ConnectionWatch`): a failed launch load and every night whose
+    /// first save failed are tried again.
+    @MainActor
+    func connectionCameBack() {
+        retryLoadIfNeeded()
+        retryUnsavedNightsQuietly()
+    }
+
+    /// The list is emptied first and a night is back in it only once its try has failed, so two
+    /// triggers close together (a tap and a reconnect) never send the same night twice at once.
+    /// A night logged by another account stays on disk for that account.
+    @MainActor
+    private func resendFailedFirstSaves(announceFailure: Bool) {
         let saves = failedFirstSaves
         failedFirstSaves = []
-        syncMessage = nil
         for save in saves where isStillSignedIn(as: save.userId) {
             if let source = save.taggedFromNightId { RankedCopies.record(source: source, copy: save.nightId) }
             syncingNights.insert(save.nightId)
-            sendFirstSave(save)
+            sendFirstSave(save, announceFailure: announceFailure)
         }
     }
 
+    /// Nights on their way again whose failure must show on the banner (`retryUnsavedNights`).
+    private var announceNextFailure: Set<String> = []
+
+    /// Takes the unsaved-night lines (and their Try again) off the banner once every night has
+    /// landed. Other lines stay.
+    @MainActor
+    private func clearNightRetryLines() {
+        guard bannerRetriesNights, let message = syncMessage else { return }
+        let rest = message.components(separatedBy: "\n").filter {
+            !$0.hasPrefix(Self.nightSaveLead) && $0 != Self.peopleWaitLine
+        }
+        syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
+    }
+
     /// Queues a new night's first save (see `commit`). `notes` are banner lines to show whether or
-    /// not it works. A night that doesn't reach the server waits in `failedFirstSaves`.
-    private func sendFirstSave(_ first: FirstSave, notes: [String] = []) {
+    /// not it works. A night that doesn't reach the server waits in `failedFirstSaves` (and on
+    /// disk, in `unsentStore`); `announceFailure` false keeps that failure off the banner. Once
+    /// it lands, with its photos, its record on disk goes.
+    private func sendFirstSave(_ first: FirstSave, notes: [String] = [], announceFailure: Bool = true) {
         let addedId = first.nightId
         let userId = first.userId
         nightsAwaitingInsert.insert(addedId)
@@ -522,26 +664,40 @@ final class AppModel: ObservableObject {
                 guard isStillSignedIn(as: userId) else { return }
                 var messages = soFar
                 if saved && !first.photoData.isEmpty {
-                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId)
+                    // Each photo leaves the kept record the moment it lands, not when the record
+                    // goes after who was there: an app closed in between would upload it again.
+                    let store = self.unsentStore
+                    let files = first.photoFiles
+                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId) { i in
+                        guard let owner = userId, i < files.count, let file = files[i] else { return }
+                        store?.dropPhoto(file, nightId: addedId, ownerId: owner)
+                    }
                 }
                 self.syncingNights.remove(addedId)
+                let announce = self.announceNextFailure.remove(addedId) != nil || announceFailure
                 guard saved else {
                     self.unsavedNights.insert(addedId)
                     self.failedFirstSaves.append(first)
-                    // A copy that never saved can't be compared, and the night is gone after a
-                    // relaunch: without this the feed card would say "Compare your ranks" for good.
+                    // A copy that never saved can't be compared until it is sent again: without
+                    // this the feed card would say "Compare your ranks" for a night not there.
                     if let source = first.taggedFromNightId {
                         RankedCopies.forget(source: source, copy: addedId)
                     }
+                    // The record on disk follows edits made since it was kept.
+                    self.refreshUnsent([addedId], ownerId: userId)
+                    guard announce else { return }
                     // Who was there stays in `afterSync` and goes with Try again.
                     if self.afterSync[addedId]?.isEmpty == false { messages.append(Self.peopleWaitLine) }
                     self.report(messages, offerRetry: true)
                     return
                 }
                 self.syncedNights.insert(addedId)
-                // Saved by Try again: its stop photos failed with the first try, so send them now.
+                // Saved by a second try: its stop photos failed with the first, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
                 for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
+                // On the server with its photos: nothing left to keep on the phone.
+                if let owner = userId { self.unsentStore?.remove(addedId, ownerId: owner) }
+                if self.failedFirstSaves.isEmpty && self.unsavedNights.isEmpty { self.clearNightRetryLines() }
                 self.report(messages)
             }
         }
@@ -569,6 +725,7 @@ final class AppModel: ObservableObject {
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
@@ -654,6 +811,7 @@ final class AppModel: ObservableObject {
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
@@ -745,6 +903,12 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         unsavedNights.remove(id)
         syncedNights.remove(id)
+        // A night whose first save failed is sent again on its own (reconnect, foreground, the
+        // next launch): once deleted, nothing may bring it back.
+        failedFirstSaves.removeAll { $0.nightId == id }
+        afterSync[id] = nil
+        if let owner = SupabaseAPI.shared.userId { unsentStore?.remove(id, ownerId: owner) }
+        if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
@@ -791,7 +955,8 @@ final class AppModel: ObservableObject {
 
 struct RootView: View {
     @ObservedObject var auth: AuthModel
-    @StateObject private var model = AppModel()
+    /// Keeps new nights on disk until the server has them, so one logged offline isn't lost.
+    @StateObject private var model = AppModel(unsentStore: .shared)
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
@@ -824,6 +989,9 @@ struct RootView: View {
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
+    /// Bumped each time a tab is switched to, so it reloads its data in place (`TabScrollPages`).
+    @State private var feedVisits = 0
+    @State private var profileVisits = 0
     @Environment(\.scenePhase) private var scenePhase
     /// Explore v1: the map's nights and window survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
@@ -853,20 +1021,18 @@ struct RootView: View {
                     }
                 }
                 NavigationStack(path: $profilePath) {
-                    ScrollView {
-                        Group {
-                            switch tab {
+                    // Each tab has its own ScrollView, so switching tabs keeps each one's place.
+                    // Explore and Activity are full-bleed (`fullBleedTab`), outside this stack.
+                    TabScrollPages(tab: tab, feed: {
+                        VStack(spacing: 0) {
+                            newYearsEvePrompt
                             // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed:
-                                VStack(spacing: 0) {
-                                    newYearsEvePrompt
-                                    FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
-                                }
-                            case .profile: ProfileView(model: model, auth: auth)
-                            case .explore, .activity: EmptyView()
-                            }
+                            FeedView(showScores: model.nightScoresVisible, visit: feedVisits)
+                                .id("\(showOnboarding)-\(feedReload)")
                         }
-                    }
+                    }, profile: {
+                        ProfileView(model: model, auth: auth, visit: profileVisits)
+                    })
                     .navigationDestination(for: ProfileDestination.self) { dest in
                         switch dest {
                         case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight, onAddPastNights: { showPastNights = true }) }.navigationTitle("Nights")
@@ -1010,6 +1176,7 @@ struct RootView: View {
         }
         .onAppear {
             PerfSignpost.endLaunch()
+            ConnectionWatch.shared.start()
             model.loadFromServer()
             // Files of a night deleted earlier that couldn't be removed then, if any.
             Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
@@ -1052,6 +1219,7 @@ struct RootView: View {
             switch phase {
             case .active:
                 model.retryLoadIfNeeded()
+                model.retryUnsavedNightsQuietly()
                 if LaunchFlags.exploreTab { Task { await activity.refreshForDot() } }
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
@@ -1062,6 +1230,10 @@ struct RootView: View {
             default:
                 break
             }
+        }
+        // Back online: nights kept on the phone go now, without waiting for Try again.
+        .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+            model.connectionCameBack()
         }
         .onReceive(PushManager.shared.$pendingRoute) { route in
             guard let route else { return }
@@ -1132,6 +1304,16 @@ struct RootView: View {
     }
 
     private func apply(_ nav: TabNavigation) {
+        // Coming back to a tab that stayed built refreshes its data where it is (it used to be
+        // rebuilt, scrolled to the top, on every switch).
+        if nav.tab != tab {
+            switch nav.tab {
+            case .feed: feedVisits += 1
+            case .profile: profileVisits += 1
+            // Full-bleed, outside TabScrollPages: they load on their own.
+            case .explore, .activity: break
+            }
+        }
         tab = nav.tab
         profilePath = nav.path
     }
@@ -1373,6 +1555,37 @@ struct RootView: View {
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
         return model.db.evenings.values.contains { recent.contains($0.date) }
+    }
+}
+
+/// The two tabs' roots, each in its own ScrollView. A tab is built the first time it's shown and
+/// then kept while the other one is on screen, so each keeps its own scroll position: Profile
+/// no longer opens as far down as the feed was scrolled (one ScrollView used to hold both). The
+/// tab not shown is invisible, takes no taps and is hidden from VoiceOver.
+struct TabScrollPages<Feed: View, Profile: View>: View {
+    let tab: AppTab
+    @ViewBuilder let feed: () -> Feed
+    @ViewBuilder let profile: () -> Profile
+    /// Tabs shown at least once, so built.
+    @State private var opened: Set<AppTab> = []
+
+    var body: some View {
+        let built = opened.union([tab])
+        ZStack {
+            if built.contains(.feed) { page(.feed, feed()) }
+            if built.contains(.profile) { page(.profile, profile()) }
+        }
+        .onAppear { opened.insert(tab) }
+        .onChange(of: tab) { _, t in opened.insert(t) }
+    }
+
+    private func page<Content: View>(_ t: AppTab, _ content: Content) -> some View {
+        let shown = t == tab
+        return ScrollView { content }
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+            .zIndex(shown ? 1 : 0)
     }
 }
 

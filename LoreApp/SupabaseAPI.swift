@@ -711,7 +711,7 @@ struct SBNightTagRow: Decodable {
 
 /// A friend tag waiting for its night to reach the server. `stopIndex` is the
 /// stop's position in the night (its `sort_order`), nil for the whole night.
-struct PendingNightTag {
+struct PendingNightTag: Codable, Equatable {
     let taggedUserId: String
     let stopIndex: Int?
 }
@@ -733,6 +733,12 @@ final class NightTagQueue {
     func take(nightId: String) -> [PendingNightTag] {
         lock.lock(); defer { lock.unlock() }
         return pending.removeValue(forKey: nightId) ?? []
+    }
+
+    /// The night's staged tags, left in place (kept with a night that hasn't reached the server).
+    func peek(nightId: String) -> [PendingNightTag] {
+        lock.lock(); defer { lock.unlock() }
+        return pending[nightId] ?? []
     }
 }
 
@@ -1267,8 +1273,11 @@ final class SupabaseAPI {
             }
         } catch {
             ErrorReporter.shared.reportTransport(error, request: label)
+            ConnectionWatch.shared.requestFailed(error)
             throw error
         }
+        // Any answer means the server can be reached: nights kept on the phone can go now.
+        ConnectionWatch.shared.requestAnswered()
         if let h = result.1 as? HTTPURLResponse, h.statusCode >= 400 {
             ErrorReporter.shared.reportHTTP(status: h.statusCode, body: result.0, request: label)
         }
@@ -3002,13 +3011,16 @@ final class SupabaseAPI {
         return stored.map { resolved[$0] ?? $0 }
     }
 
-    /// Uploads several photos for a night. Returns one message per failed photo.
+    /// Uploads several photos for a night. Returns one message per failed photo. `landed` is
+    /// called with each photo's index as soon as that photo is on the server.
     @discardableResult
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] {
+    func uploadNightPhotos(_ images: [Data], nightId: String,
+                           landed: @Sendable (Int) -> Void = { _ in }) async -> [String] {
         var errors: [String] = []
         for (i, data) in images.enumerated() {
             do {
                 _ = try await uploadNightPhoto(data, nightId: nightId)
+                landed(i)
             } catch {
                 errors.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
             }

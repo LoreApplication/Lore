@@ -272,6 +272,9 @@ final class AuthModel: ObservableObject {
 
         // The account no longer exists. Nothing below can fail, so the phone is never left
         // half cleared.
+        // Nights this account logged that never reached the server: there is no account to
+        // send them to now. (Log out keeps them for when the account signs in again.)
+        if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()

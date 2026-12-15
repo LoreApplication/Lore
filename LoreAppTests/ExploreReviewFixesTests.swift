@@ -41,6 +41,12 @@ final class ExploreReviewFixesTests: XCTestCase {
         XCTAssertFalse(ExploreView.timeTabsWrap(.xxxLarge))
     }
 
+    /// 3: at XL the field's hint is one word, so it's drawn at full size instead of shrunk to fit.
+    func testXLSearchHintIsShort() {
+        XCTAssertEqual(PeopleSearchView.hint(.accessibility3), "Search")
+        XCTAssertEqual(PeopleSearchView.hint(.large), "Search people, places, nights")
+    }
+
     /// 4: the search hints (the field's own prompt and the map's bar) use textSecondary on the
     /// surface box: 4.5:1 or better in both modes (iOS's placeholder grey was about 2.6:1).
     func testSearchHintContrast() {

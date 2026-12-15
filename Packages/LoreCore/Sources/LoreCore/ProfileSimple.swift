@@ -101,8 +101,8 @@ public struct ProfilePerson: Equatable, Identifiable {
     }
 }
 
-/// The names in a night's "with" line: "Jess, Theo +3" is Jess and Theo; "Sam & Priya",
-/// "Sam and Priya" and "you, Kemi" (you're left out) work too. "+3" counts people with no name,
+/// The names in a night's "with" line: "Jess, Theo +3" is Jess and Theo; "Sam & Nia",
+/// "Sam and Nia" and "you, Kemi" (you're left out) work too. "+3" counts people with no name,
 /// so they are left out.
 public func peopleNames(fromWithText text: String) -> [String] {
     var s = text.replacingOccurrences(of: #"\+\s*\d+"#, with: ",", options: .regularExpression)

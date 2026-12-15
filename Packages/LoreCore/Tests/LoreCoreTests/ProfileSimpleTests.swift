@@ -26,8 +26,8 @@ final class ProfileSimpleTests: XCTestCase {
 
     func testNamesFromTheWithLine() {
         XCTAssertEqual(peopleNames(fromWithText: "Jess, Theo +3"), ["Jess", "Theo"])
-        XCTAssertEqual(peopleNames(fromWithText: "Sam & Priya"), ["Sam", "Priya"])
-        XCTAssertEqual(peopleNames(fromWithText: "Sam and Priya"), ["Sam", "Priya"])
+        XCTAssertEqual(peopleNames(fromWithText: "Sam & Nia"), ["Sam", "Nia"])
+        XCTAssertEqual(peopleNames(fromWithText: "Sam and Nia"), ["Sam", "Nia"])
         XCTAssertEqual(peopleNames(fromWithText: "you, Kemi"), ["Kemi"])
         XCTAssertEqual(peopleNames(fromWithText: "Sam, sam, +2"), ["Sam"])
         XCTAssertEqual(peopleNames(fromWithText: ""), [])
@@ -42,12 +42,12 @@ final class ProfileSimpleTests: XCTestCase {
         let nights = [
             PeopleNight(nightId: "a", date: "2026-12-06", tagged: [], withText: "Jess"),
             PeopleNight(nightId: "b", date: "2026-11-21", tagged: [], withText: "Jess, Theo"),
-            PeopleNight(nightId: "c", date: "2026-10-01", tagged: [], withText: "Priya"),
+            PeopleNight(nightId: "c", date: "2026-10-01", tagged: [], withText: "Nia"),
             PeopleNight(nightId: "d", date: "2026-12-01", tagged: [], withText: "Theo"),
             PeopleNight(nightId: "e", date: "2026-09-01", tagged: [], withText: "Lee"),
         ]
         let people = profilePeople(nights)
-        XCTAssertEqual(people.map(\.name), ["Jess", "Theo", "Priya", "Lee"])
+        XCTAssertEqual(people.map(\.name), ["Jess", "Theo", "Nia", "Lee"])
         XCTAssertEqual(people.map(\.nights), [2, 2, 1, 1])
         // Jess's newest night (Dec 6) is newer than Theo's (Dec 1).
         XCTAssertEqual(people[0].lastDate, "2026-12-06")
@@ -188,8 +188,8 @@ final class ProfileSimpleTests: XCTestCase {
                       PeopleNight(nightId: "b", date: "2026-12-01", tagged: [sam], withText: "")]
         let everyone = profilePeople(nights)
         let rows = hiddenPeopleRows(hidden: ["u:u-sam", "n:theo", "n:kemi ade", "u:gone", "u:kept"],
-                                    everyone: everyone, keptNames: ["u:kept": "Priya"])
-        XCTAssertEqual(rows.map(\.name), ["Kemi Ade", "Priya", "Sam", "Someone", "Theo"])
+                                    everyone: everyone, keptNames: ["u:kept": "Nia"])
+        XCTAssertEqual(rows.map(\.name), ["Kemi Ade", "Nia", "Sam", "Someone", "Theo"])
         XCTAssertEqual(rows.first { $0.id == "u:u-sam" }?.detail, "2 nights")
         XCTAssertEqual(rows.first { $0.id == "n:theo" }?.detail, "1 night")
         XCTAssertNil(rows.first { $0.id == "u:kept" }?.detail)

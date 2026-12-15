@@ -43,7 +43,7 @@ final class TryThisNightAppTests: XCTestCase {
 
     func testRouteFromYourNightFollowsTheTimeline() throws {
         var db = emptyDatabase()
-        db.evenings[nightId] = Evening(id: nightId, title: "Tacos and a long walk", person: "", date: "2026-12-06",
+        db.evenings[nightId] = Evening(id: nightId, title: "WV Holiday Bar Crawl", person: "", date: "2026-12-06",
                                        stopIds: ["late", "early"])
         db.items["late"] = Venue(id: "late", name: "Wine Bar", category: .drinks, eveningId: nightId,
                                  timeMinutes: 24 * 60 + 30)

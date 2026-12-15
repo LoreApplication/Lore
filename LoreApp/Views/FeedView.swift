@@ -734,7 +734,12 @@ struct FeedPostCard: View {
     var body: some View {
         let photos = post.photosCoverFirst
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: Theme.spaceSM) {
+            // At accessibility sizes the date line goes under the byline, so the name keeps the
+            // card's width (main's XL rule for the feed card).
+            let headerRow = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
+            headerRow {
                 // The avatar and the byline open the author's profile.
                 ProfileLink(ref: authorRef) {
                     HStack(spacing: Theme.spaceSM) {
@@ -748,12 +753,12 @@ struct FeedPostCard: View {
                     }
                     .frame(minHeight: 44)
                 }
-                Spacer(minLength: Theme.spaceSM)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
                 // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
                 // added later can be a year old. Just "10h" for a night posted the day it happened.
                 ChoiceCardView.MetaLine(line: post.dateLine)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.trailing)
+                    .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
             }
 
             if let cover = photos.first {

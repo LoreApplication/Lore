@@ -487,7 +487,7 @@ struct OwnNightMenuShot: View {
             SimpleSectionHeading(title: "Your nights", count: 24)
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
             VStack(alignment: .leading, spacing: 0) {
-                SimpleNightRow(rank: 2, coverURL: ProfileShots.photos["tacos"], title: "Tacos and a long walk",
+                SimpleNightRow(rank: 2, coverURL: ProfileShots.photos["tacos"], title: "WV Holiday Bar Crawl",
                                meta: nightRowMeta(person: "Sam, Jess", date: "2026-12-06"), score: "9.1")
                     .background(Theme.background)
                     .clipShape(RoundedRectangle(cornerRadius: 12))

@@ -14,9 +14,15 @@ struct NightRecapView: View {
     @State private var showShareCard = false
     @State private var showEdit = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The friend's night you left, if this one was your copy of it: offers the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
@@ -52,27 +58,34 @@ struct NightRecapView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let ev = ev {
-                    VStack(alignment: .leading, spacing: 20) {
-                        header(ev)
-                        if let line = nudge.message {
-                            ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
-                                           onMakePublic: { Task { await nudge.makePublic { id in
-                                               try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
-                                           } } },
-                                           onDismiss: { nudge.dismiss() })
+            ScrollViewReader { page in
+                ScrollView {
+                    if let ev = ev {
+                        VStack(alignment: .leading, spacing: 20) {
+                            header(ev)
+                            if let line = nudge.message {
+                                ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
+                                               onMakePublic: { Task { await nudge.makePublic { id in
+                                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                                               } } },
+                                               onDismiss: { nudge.dismiss() })
+                            }
+                            if !photoURLs.isEmpty || loadingPhotos { gallery }
+                            timeline
+                            actions(ev)
                         }
-                        if !photoURLs.isEmpty || loadingPhotos { gallery }
-                        timeline
-                        actions(ev)
+                        .padding(18)
+                        .padding(.bottom, 24)
+                    } else {
+                        Text("This night is no longer available.")
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                            .padding(40)
                     }
-                    .padding(18)
-                    .padding(.bottom, 24)
-                } else {
-                    Text("This night is no longer available.")
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
-                        .padding(40)
+                }
+                // The line goes in under the last button, which can be the bottom of the screen.
+                .onChange(of: deleteError) { _, error in
+                    guard error != nil else { return }
+                    withAnimation { page.scrollTo(Self.deleteErrorID, anchor: .bottom) }
                 }
             }
             .background(Theme.background.ignoresSafeArea())
@@ -81,8 +94,13 @@ struct NightRecapView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                        .disabled(deleting)
                 }
             }
+            .interactiveDismissDisabled(deleting)
+            .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
+                      isPresented: $confirmDelete, onConfirm: deleteNight)
+            .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
             .task { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
@@ -207,8 +225,46 @@ struct NightRecapView: View {
                 }
             }
             TextLinkButton(title: "Edit night") { showEdit = true }
+            // Your copy of a friend's night: take yourself off theirs. Yours stays.
+            if RankedCopies.source(of: eveningId) != nil {
+                quietButton("Leave your friend's night") { confirmLeave = true }
+            } else if let left = leftNights.nights.left(copy: eveningId) {
+                LeftNightLine(text: "You left your friend's night.", night: left)
+            }
+            quietButton(deleting ? "Deleting…" : "Delete night") { confirmDelete = true }
+            if let deleteError {
+                Text(deleteError)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .id(Self.deleteErrorID)
+            }
         }
+        .disabled(deleting)
         .padding(.top, 4)
+    }
+
+    /// A way out, kept quieter than Share and Edit.
+    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .minTapTarget()
+        }
+    }
+
+    static let deleteMessage = "Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night."
+    private static let deleteErrorID = "deleteError"
+
+    private func deleteNight() {
+        guard !deleting else { return }
+        deleting = true
+        deleteError = nil
+        Task { @MainActor in
+            deleteError = await model.deleteNight(eveningId)
+            deleting = false
+            if deleteError == nil { isPresented = false }
+        }
     }
 
     // MARK: Share data

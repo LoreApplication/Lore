@@ -371,6 +371,8 @@ struct FeedView: View {
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
         isRefreshing = true
+        // Its own request, so the feed never waits for it.
+        Task { await LeftNightsStore.shared.refresh() }
         repeat {
             refreshQueued = false
             await loadFirstPage()
@@ -510,9 +512,12 @@ struct FeedPostCard: View {
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    @State private var confirmLeave = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// "You left this night." and the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // At accessibility text sizes the buttons and the score get their own rows, so the
@@ -565,6 +570,9 @@ struct FeedPostCard: View {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
                 .padding(.top, Theme.spaceMD)
+            } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
+                LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
+                    .padding(.top, Theme.spaceXS)
             }
 
             ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
@@ -598,6 +606,13 @@ struct FeedPostCard: View {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
+        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
+    }
+
+    /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
+    private func showMeTagged(_ on: Bool) {
+        guard let me = SupabaseAPI.shared.userId else { return }
+        post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
     }
 
     /// The avatar and the byline open the author's profile.
@@ -626,7 +641,7 @@ struct FeedPostCard: View {
         }
     }
 
-    /// Save, share, and report or block.
+    /// Save, share, and report, block or leave.
     @ViewBuilder private var buttons: some View {
         SaveToListButton(draft: .night(post), title: "Save")
         Button(action: { showShareCard = true }) {
@@ -636,9 +651,10 @@ struct FeedPostCard: View {
                 .roundGlyph()
         }
         .accessibilityLabel("Share night")
-        // Report or block. Shows nothing on your own nights.
+        // Report, block, or leave a night you're tagged on. Shows nothing on your own nights.
         if let nightId = post.nightId, let ownerId = post.ownerId {
-            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
+            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who),
+                           confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
         }
     }
 

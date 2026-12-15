@@ -88,6 +88,8 @@ final class AppModel: ObservableObject {
     private let rankWrites = SerialTaskQueue()
     /// Where Edit Night's server writes go. Tests swap in a fake so nothing goes over the network.
     var editNightServer: EditNightServer = SupabaseAPI.shared
+    /// Where Delete night goes. Tests swap in a fake.
+    var nightExitServer: NightExitServer = SupabaseAPI.shared
     /// The first sentence of the banner when a night's or stop's new place in your rankings
     /// didn't reach the server (`saveFailureMessage` adds the reason).
     static let rankSaveLead = "Couldn't save your rankings."
@@ -670,6 +672,77 @@ final class AppModel: ObservableObject {
         return ordered.map { $0.tmpId }
     }
 
+    /// Deletes one of your nights for good. Returns nil once it is gone, or the line to show.
+    /// Unlike the edits above, the night leaves the phone only after the server has deleted it: a
+    /// night that looks deleted but is still in friends' feeds would be worse than a short wait.
+    /// A night whose first save failed goes from the phone either way. The server is still asked,
+    /// because a save can land and only its reply get lost.
+    @MainActor
+    func deleteNight(_ id: String) async -> String? {
+        // A photo that lands in Storage after its night is gone would be left behind.
+        guard !syncingNights.contains(id), !StopPhotoUploads.shared.isBusy(id) else {
+            return "This night is still saving. Give it a moment, then try again."
+        }
+        let onServer = isServerUUID(id)
+        let neverSaved = unsavedNights.contains(id)
+        let server = nightExitServer
+        let userId = SupabaseAPI.shared.userId
+        var failure: String? = nil
+        // Behind the writes already queued, so an earlier edit doesn't land on a deleted night.
+        await rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else {
+                failure = "Couldn't delete this night. Try again."
+                return
+            }
+            if onServer {
+                do {
+                    try await server.deleteNight(id: id)
+                } catch {
+                    if !neverSaved {
+                        failure = nightExitFailureMessage(error, .delete)
+                        return
+                    }
+                }
+                guard isStillSignedIn(as: userId) else { return }
+            }
+            self.forgetNight(id)
+        }.value
+        guard failure == nil, onServer, isStillSignedIn(as: userId) else { return failure }
+
+        // The nights and stops below it move up one. Then the files, which can take a while.
+        let rankServer = editNightServer
+        rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
+            let current = self.db
+            let waiting = self.nightsAwaitingInsert
+            let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
+            let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
+                                                      excludingStops: waitingStops)
+            do {
+                try await rankServer.syncRankPositions(nights: nightRows, stops: stopRows)
+            } catch {
+                self.report([saveFailureMessage(error, lead: AppModel.rankSaveLead)])
+            }
+        }
+        rankWrites.enqueue {
+            guard isStillSignedIn(as: userId) else { return }
+            await server.removeDeletedNightFiles()
+        }
+        return nil
+    }
+
+    /// Drops a deleted night from everything this phone keeps about it.
+    @MainActor
+    private func forgetNight(_ id: String) {
+        db = removingNight(id, from: db)
+        localEditCount += 1
+        unsavedNights.remove(id)
+        syncedNights.remove(id)
+        if justAdded == id { justAdded = nil }
+        StopPhotoUploads.shared.discard(nightId: id)
+        if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
+    }
+
     /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
     /// with the stop in it and ranked, and `params` the save-together call, both from
     /// `EditNightNewStops.finishRanking`. The stop reaches the server in that one call, stop and
@@ -908,6 +981,10 @@ struct RootView: View {
         .onAppear {
             PerfSignpost.endLaunch()
             model.loadFromServer()
+            // Files of a night deleted earlier that couldn't be removed then, if any.
+            Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
+            // Friends' nights you left, for Rejoin.
+            Task { await LeftNightsStore.shared.refresh() }
             if !Onboarding.isDone {
                 // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                 markMorningDebriefShown()

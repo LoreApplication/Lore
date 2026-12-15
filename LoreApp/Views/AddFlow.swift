@@ -20,6 +20,8 @@ struct AddFlowView: View {
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
     @StateObject private var draft: LogDraftSession
+    /// Opened from the Jan 1 prompt: the logging screen says "Log your New Year's Eve".
+    private let newYearsEve: Bool
 
     /// The space around every step of the flow.
     static let edgePadding: CGFloat = 18
@@ -27,9 +29,10 @@ struct AddFlowView: View {
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
     /// `draftStore` is the phone's own store unless a test passes one.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
-         prefill: FlowState? = nil, draftStore: LogDraftStore? = nil) {
+         prefill: FlowState? = nil, newYearsEve: Bool = false, draftStore: LogDraftStore? = nil) {
         self.model = model
         self.auth = auth
+        self.newYearsEve = newYearsEve
         _isPresented = isPresented
         _didLogNight = didLogNight
         let start = prefill ?? FlowState()
@@ -42,7 +45,8 @@ struct AddFlowView: View {
         VStack {
             switch flow.phase {
             case "log":
-                LogNightView(flow: $flow, auth: auth, draft: draft, onClose: { isPresented = false })
+                LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
+                             onClose: { isPresented = false })
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
@@ -145,6 +149,8 @@ struct LogNightView: View {
     /// Saves what's entered as a draft on this phone and decides what the X does. The default
     /// keeps no draft (layout tests).
     @ObservedObject var draft = LogDraftSession(store: nil)
+    /// Opened from the Jan 1 prompt (see `asksAboutNewYearsEve`).
+    var newYearsEve: Bool = false
     var onClose: () -> Void
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     @State private var photosLoading = false
@@ -156,21 +162,37 @@ struct LogNightView: View {
         !flow.stops.isEmpty && !flow.stops.contains(where: { $0.pending }) && !photosLoading
     }
 
+    /// The New Year's Eve wording and "Stayed in". Only while the form is dated Dec 31: changing the
+    /// date, or getting back a draft of another night, makes it an ordinary New night out.
+    static func asksAboutNewYearsEve(openedFromPrompt: Bool, date: String) -> Bool {
+        openedFromPrompt && isNewYearsEve(date)
+    }
+    private var isNYE: Bool { Self.asksAboutNewYearsEve(openedFromPrompt: newYearsEve, date: flow.date) }
+
+    static let newYearsEveNote = "Same as any night. Stayed in counts too."
+    static let newYearsEveName = "New Year's Eve"
+
+    private var subtitle: String? {
+        if draft.restored { return LogDraftSession.restoredNote }
+        return isNYE ? Self.newYearsEveNote : nil
+    }
+
     var body: some View {
         // Standard text: the form scrolls above "Rank this night", which sits in a bar with a
         // hairline, so it never covers a stop or a photo. Accessibility text: the button follows
         // the form inside the scroll view, so the helper text is never cut by a pinned bar.
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                StepHeader(title: "New night out",
-                           sub: draft.restored ? LogDraftSession.restoredNote : nil,
+                StepHeader(title: isNYE ? NewYearsEvePromptCard.title : "New night out",
+                           sub: subtitle,
                            onClose: closeTapped)
 
                 dateRow
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Name the night (optional)")
-                    AppTextField(placeholder: "e.g. Tacos and a long walk", text: $flow.title, wraps: true)
+                    AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
+                                 text: $flow.title, wraps: true)
                 }
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -180,6 +202,10 @@ struct LogNightView: View {
                         Text("Search each place the night took you.")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        if isNYE {
+                            TextLinkButton(title: StopDraft.stayedInName) { flow.stops.append(.stayedIn()) }
+                                .accessibilityHint("Adds it as the night's stop")
+                        }
                     } else {
                         Text("Star the stop that made the night. Times reorder the list.")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -196,11 +222,13 @@ struct LogNightView: View {
             }
             .padding(.bottom, Theme.spaceLG)
         } actions: {
-            PrimaryButton(title: "Rank this night →", disabled: !ready) {
+            // A non-breaking space, so at XL the arrow never wraps onto a line of its own.
+            PrimaryButton(title: "Rank this night\u{00A0}→", disabled: !ready) {
                 // A night name is one line: no newline is ever saved (see `singleLineText`).
                 flow.title = singleLineText(flow.title)
                 if flow.title.isEmpty {
-                    flow.title = autoTitle(date: flow.date, username: auth.currentUsername)
+                    flow.title = isNYE ? Self.newYearsEveName
+                        : autoTitle(date: flow.date, username: auth.currentUsername)
                 }
                 flow.phase = "rank"
             }
@@ -820,6 +848,8 @@ func isoString(_ d: Date) -> String { storedDayString(d) }
 /// The search box on the logging screen. A picked result or a typed name becomes a stop
 /// right away; search fills in the details. The category menu is for typed names only.
 struct StopSearchField: View {
+    /// The field's placeholder, and what VoiceOver calls it.
+    static let label = "Search a place"
     @Binding var stops: [StopDraft]
     @State private var name = ""
     @State private var cat: Category = .dinner
@@ -834,9 +864,12 @@ struct StopSearchField: View {
             HStack(spacing: Theme.spaceSM) {
                 ZStack(alignment: .trailing) {
                     TextField("Search a place", text: $name, prompt: Text(""))
+                        // The empty prompt hides iOS's grey placeholder (drawn below instead), and
+                        // with it the field's name: VoiceOver read just "text field". As AppTextField.
+                        .accessibilityLabel(StopSearchField.label)
                         .focused($searchFocused)
                         // Secondary text, not iOS's placeholder grey (1.8:1 light, 2.7:1 dark).
-                        .modifier(WrappingPlaceholder(text: "Search a place", isShown: name.isEmpty,
+                        .modifier(WrappingPlaceholder(text: StopSearchField.label, isShown: name.isEmpty,
                                                       color: Theme.textSecondary) {
                             searchFocused = true
                         })

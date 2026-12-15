@@ -686,11 +686,14 @@ struct FieldLabel: View {
 struct ProgressDots: View {
     let done: Int
     let total: Int
+    /// The colour of a segment not reached yet. `border` by default; a tinted card passes a
+    /// stronger one, since `border` all but disappears on `accentWash` in dark mode.
+    var emptyColor: Color = Theme.border
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(i < done ? Theme.accent : Theme.border)
+                    .fill(i < done ? Theme.accent : emptyColor)
                     .frame(height: 3.5)
             }
         }
@@ -832,4 +835,152 @@ func appFieldUIFont(at size: DynamicTypeSize) -> UIFont {
     UIFont.preferredFont(forTextStyle: .body,
                          compatibleWith: UITraitCollection(preferredContentSizeCategory:
                                                                Theme.contentSizeCategory(size)))
+}
+
+// MARK: - A question before something is removed
+
+extension View {
+    /// Asks a question in a sheet that shows all of its text: a title, what will happen, the action
+    /// and Cancel. For a question too long for `confirmationDialog`: iOS 26 draws that as a narrow
+    /// bubble with no Cancel button, and at the largest text sizes it cuts the message off.
+    /// `onConfirm` runs once the sheet has closed, so it can show an alert or close the screen.
+    func question(_ title: String, message: String, action: String, isPresented: Binding<Bool>,
+                  onConfirm: @escaping () -> Void) -> some View {
+        modifier(QuestionModifier(title: title, message: message, action: action,
+                                  isPresented: isPresented, onConfirm: onConfirm))
+    }
+}
+
+private struct QuestionModifier: ViewModifier {
+    let title: String
+    let message: String
+    let action: String
+    @Binding var isPresented: Bool
+    let onConfirm: () -> Void
+    @State private var confirmed = false
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: {
+            guard confirmed else { return }
+            confirmed = false
+            onConfirm()
+        }) {
+            QuestionSheet(title: title, message: message, action: action,
+                          onConfirm: { confirmed = true; isPresented = false },
+                          onCancel: { isPresented = false })
+        }
+    }
+}
+
+/// The sheet `question` shows, as tall as its text. If that is taller than the phone it scrolls, with
+/// a "More" bar under the text until the end (the buttons) is on screen.
+struct QuestionSheet: View {
+    let title: String
+    let message: String
+    let action: String
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var contentHeight: CGFloat = 300
+    /// The bottom of the buttons, from the top of the sheet's area.
+    @State private var contentEnd: CGFloat = 0
+    /// The whole area, with the "More" bar. Without the bar's height, a bar shown while the sheet
+    /// was still opening would keep the room it needs to go away.
+    @State private var areaHeight: CGFloat = 0
+
+    private static let space = "question"
+    private static let endID = "question.end"
+    /// Room for the drag handle, so scrolled text never runs under it.
+    private static let handleSpace: CGFloat = 20
+
+    /// True while some of the text or buttons is still below the edge.
+    static func hasMore(contentEnd: CGFloat, areaHeight: CGFloat) -> Bool {
+        areaHeight > 0 && contentEnd > areaHeight + 1
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                ScrollView {
+                    page
+                        .id(Self.endID)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).maxY }) {
+                            contentEnd = $0
+                        }
+                }
+                .coordinateSpace(.named(Self.space))
+                .scrollBounceBehavior(.basedOnSize)
+                if Self.hasMore(contentEnd: contentEnd, areaHeight: areaHeight) {
+                    moreBar { withAnimation { proxy.scrollTo(Self.endID, anchor: .bottom) } }
+                }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { areaHeight = $0 }
+        }
+        .padding(.top, Self.handleSpace)
+        .background(Theme.background.ignoresSafeArea())
+        .presentationDetents([.height(contentHeight + Self.handleSpace)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.background)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text(title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            // `caption` is still large at accessibility sizes, and keeps more of the words on one
+            // screen with the buttons.
+            Text(message)
+                .font(typeSize.isAccessibilitySize ? Theme.caption : Theme.body)
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Theme.spaceXS) {
+                Button(action: onConfirm) {
+                    Text(action)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.destructive)
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, Theme.spaceMD)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
+                            .stroke(Theme.fieldBorder, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                Button(action: onCancel) {
+                    Text("Cancel")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, Theme.spaceXS)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.top, Theme.spaceXS)
+        .padding(.bottom, Theme.spaceSM)
+    }
+
+    /// Hidden from VoiceOver, which reads on past the edge by itself.
+    private func moreBar(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.spaceSM) {
+                Text("More")
+                Image(systemName: "chevron.down")
+            }
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.accent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(Theme.surface.ignoresSafeArea())
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+        .accessibilityHidden(true)
+    }
 }

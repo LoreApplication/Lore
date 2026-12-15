@@ -173,7 +173,7 @@ private func recapStreakWeeks(_ dates: [String], through end: Date) -> Set<Date>
         .compactMap { cal.dateInterval(of: .weekOfYear, for: $0)?.start })
 }
 
-/// "Sam, Priya and 2 more" for the recap's "Out with" line.
+/// "Sam, Nia and 2 more" for the recap's "Out with" line.
 public func recapPeopleLine(_ people: [String], shown: Int = 3) -> String {
     switch people.count {
     case 0: return ""

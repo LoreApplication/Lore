@@ -288,7 +288,9 @@ Shared components live in `LoreApp/Views/Shared.swift` unless noted. Use them be
 | `NightPhotosSection(images:)` | Photo picker strip (`NightPhotosSection.swift`) |
 | `ShareCardEditor(nightId:data:isPresented:)` | The share-card sheet. Pass `nightId: nil` for a night the user does not own. |
 | `ShareSheet(items:)` | The iOS share sheet (`ShareSheet.swift`) |
-| `ModerationMenu(target:circled:onBlocked:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. |
+| `ModerationMenu(target:circled:onBlocked:confirmLeave:)` | The "…" menu with Report and Block for someone else's night, comment or account (`ReportBlock.swift`). Hides itself on your own content. Pass `confirmLeave` on a night you're tagged on to add "Leave this night", with `.leaveNight(_:isPresented:onLeft:)` to ask first. |
+| `.question(_:message:action:isPresented:onConfirm:)` | A question before something is removed, in a sheet as tall as its text with the action and **Cancel** (`Shared.swift`). Use it instead of `confirmationDialog` when the message is more than a short line: iOS 26 cuts long ones off at the largest text sizes and shows no Cancel. |
+| `LeftNightLine(text:night:onRejoined:)` | "You left this night." with **Undo** right after leaving, or **Rejoin** later (`ReportBlock.swift`). Show it while `LeftNightsStore` has the night. |
 
 ### Buttons
 
@@ -521,6 +523,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `ellipsis` | More options on a row or card: a `Menu` (`ModerationMenu`, the want-to-do row) |
 | `flag` | Report |
 | `hand.raised` | Block, and the Blocked people list |
+| `person.crop.circle.badge.minus` | Leave a night you're tagged on |
 
 The arrows in "Rank this night →" and "Ippudo  →  Westlight" are text characters, not symbols.
 
@@ -606,7 +609,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 **Placeholders** show an example or a plain description, never a repeat of the label.
 
-> "e.g. Tacos and a long walk" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
+> "e.g. WV Holiday Bar Crawl" · "A name or nickname" · "you@example.com" · "A sentence about your taste…"
 
 **Empty states** say what is missing, then the next move.
 

@@ -79,6 +79,10 @@ struct OnboardingView: View {
             onAddPastNights()
             isPresented = false
         }) {
+            if LaunchFlags.exploreTab {
+                // Explore v1: the people-first search, with contacts and invites inside it.
+                PeopleSearchSheet()
+            } else {
             NavigationStack {
                 FindFriendsView()
                     .navigationTitle("Find friends")
@@ -89,6 +93,7 @@ struct OnboardingView: View {
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
     }
@@ -105,17 +110,17 @@ struct OnboardingView: View {
         }
     }
 
-    private static let exampleNight = Evening(id: "example", title: "Tacos and a long walk",
-                                              person: "Maya", date: "May 3",
+    static let exampleNight = Evening(id: "example", title: "WV Holiday Bar Crawl",
+                                              person: "Maya", date: "2026-12-12",
                                               stopIds: ["example-1", "example-2"])
 
-    private static let exampleDB: AppDatabase = {
+    static let exampleDB: AppDatabase = {
         var db = AppDatabase()
         // Real NYC spots: Lore launches in New York.
-        db.items["example-1"] = Venue(id: "example-1", name: "Los Tacos No. 1",
-                                      category: .dinner, eveningId: "example", area: "Chelsea")
-        db.items["example-2"] = Venue(id: "example-2", name: "Westlight",
-                                      category: .drinks, eveningId: "example", area: "Williamsburg")
+        db.items["example-1"] = Venue(id: "example-1", name: "Bar Pisellino",
+                                      category: .drinks, eveningId: "example", area: "West Village")
+        db.items["example-2"] = Venue(id: "example-2", name: "Dante",
+                                      category: .drinks, eveningId: "example", area: "West Village")
         db.highlights = ["example-2"]
         return db
     }()

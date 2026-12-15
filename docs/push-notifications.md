@@ -20,8 +20,8 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 
 | Event | Who is notified | What they see |
 |---|---|---|
-| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / Tacos and a long walk |
-| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / Tacos and a long walk |
+| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
+| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / WV Holiday Bar Crawl |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
 - **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).
@@ -85,7 +85,7 @@ select vault.create_secret('PASTE-THE-SAME-LONG-RANDOM-STRING', 'push_webhook_se
 Apply `supabase/migrations/20261210210002_push_webhooks.sql`. It:
 - enables `pg_net` (not enabled on this project yet);
 - adds `lore_private.push_notify_webhook()`;
-- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`).
+- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`). `20261214130000_leave_delete_night.sql` recreates the second one so that rejoining a night you left doesn't send you a push. Run that file again if you ever run this one again.
 
 It's safe before step 4: without the Vault secret, the triggers do nothing. **Don't** also create dashboard Database Webhooks, or every notification arrives twice.
 

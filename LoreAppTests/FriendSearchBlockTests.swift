@@ -118,11 +118,15 @@ final class FriendSearchEscapeTests: XCTestCase {
         let url = try XCTUnwrap(seen.all.first { $0.path == "/rest/v1/public_profiles" })
         let comps = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
         let items = comps.queryItems ?? []
-        XCTAssertEqual(items.first { $0.name == "username" }?.value, #"ilike.*a\_b\%c\\d+e&f*"#)
+        // Explore v1: username OR real name, each value quoted for PostgREST's or=(…) list, so its
+        // backslashes are doubled once more inside the quotes.
+        XCTAssertNil(items.first { $0.name == "username" })
+        XCTAssertEqual(items.first { $0.name == "or" }?.value,
+                       #"(username.ilike."*a\\_b\\%c\\\\d+e&f*",display_name.ilike."*a\\_b\\%c\\\\d+e&f*")"#)
         XCTAssertEqual(items.first { $0.name == "id" }?.value, "neq.11111111-1111-4111-8111-111111111111")
         XCTAssertEqual(items.first { $0.name == "limit" }?.value, "20")
         let raw = try XCTUnwrap(comps.percentEncodedQuery)
-        XCTAssertTrue(raw.contains("username=ilike.*a%5C_b%5C%25c%5C%5Cd%2Be%26f*"), raw)
+        XCTAssertTrue(raw.contains("or=(username.ilike.%22*a%5C%5C_b%5C%5C%25c%5C%5C%5C%5Cd%2Be%26f*%22,display_name.ilike."), raw)
         XCTAssertFalse(raw.contains("+"), "a bare + reads as a space on the server")
     }
 

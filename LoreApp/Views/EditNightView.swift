@@ -59,7 +59,7 @@ struct EditNightView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "What was the night?")
-                        AppTextField(placeholder: "e.g. Tacos and a long walk", text: $title)
+                        AppTextField(placeholder: "e.g. WV Holiday Bar Crawl", text: $title)
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Who with? (optional)")
@@ -126,8 +126,8 @@ struct EditNightView: View {
                         VStack(alignment: .leading, spacing: Theme.spaceSM) {
                             FieldLabel(label: "Stops")
                             Text(model.rerankEnabled
-                                 ? "Set each stop's time with − / +, or drag the time to scrub. Star the highlight. Re-rank a stop within its category."
-                                 : "Set each stop's time with − / +, or drag the time to scrub. Star the highlight.")
+                                 ? "Set each stop's time with − / +, or drag the time to scrub. Re-rank a stop within its category."
+                                 : "Set each stop's time with − / +, or drag the time to scrub.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             if !nightIsOnServer {
                                 Text("Photos can't attach to this night. It only exists on this phone, so there's no server row to link them to.")

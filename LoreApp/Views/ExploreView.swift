@@ -39,6 +39,8 @@ struct ExploreView: View {
     /// The peek's floor at this text size, so large text never squeezes it before it's measured.
     @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 170
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    @State private var footerHeight: CGFloat = 0
     @GestureState private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.nightScoresVisible) private var friendScoresVisible
@@ -76,7 +78,7 @@ struct ExploreView: View {
             let total = geo.size.height
             ZStack(alignment: .top) {
                 ExploreMapView(friendRoutes: friendRoutes, ownRoutes: ownRoutes, picks: picks,
-                               crowdRoutes: crowd, heat: explore.modules.heat,
+                               crowdRoutes: crowd, heat: explore.modules.heat, dark: scheme == .dark,
                                selectedId: selectedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,
                                onSelect: { select($0) },
@@ -87,7 +89,8 @@ struct ExploreView: View {
                     .accessibilityLabel("Map of nights")
 
                 // A soft scrim under the status bar and the search bar.
-                LinearGradient(colors: [Color.black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [(scheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.7)), .clear],
+                               startPoint: .top, endPoint: .bottom)
                     .frame(height: geo.safeAreaInsets.top + 90)
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
@@ -112,8 +115,6 @@ struct ExploreView: View {
                 }
             }
         }
-        .environment(\.colorScheme, .dark)
-        .preferredColorScheme(.dark)
         .friendProfileHost()
         .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
@@ -147,8 +148,10 @@ struct ExploreView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.09)))
+            // A solid box, so the hint keeps 4.5:1 whatever the map shows under it.
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.border))
+            .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(ExplorePeekCopy.searchPlaceholder)
@@ -157,10 +160,30 @@ struct ExploreView: View {
 
     // MARK: The sheet
 
+    /// The tallest the peek (or a card) gets: most of the screen at the accessibility sizes, so
+    /// the first-run tips and a card's button are all on screen, and 62% otherwise.
+    private func peekCap(_ total: CGFloat) -> CGFloat {
+        Self.peekCap(total: total, accessibility: typeSize.isAccessibilitySize)
+    }
+
+    static func peekCap(total: CGFloat, accessibility: Bool) -> CGFloat {
+        accessibility ? total - 96 : total * 0.62
+    }
+
+    /// How far the tab bar's + rises into the sheet: its 22 pt offset plus its 6 pt ring.
+    static let plusOverhang: CGFloat = 28
+    /// Room under the peek's content and under a card's footer, so the + never covers either.
+    static let peekBottomRoom: CGFloat = 30
+    static let footerBottomRoom: CGFloat = 34
+
+    /// The time tabs wrap onto more lines at the accessibility sizes instead of being cut off.
+    static func timeTabsWrap(_ size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     private func height(_ d: ExploreDetent, total: CGFloat) -> CGFloat {
+        let fit = max(peekHeight + (selected == nil ? 0 : footerHeight), peekFloor)
         switch d {
-        case .peek: return min(max(peekHeight, peekFloor), total * 0.62)
-        case .half: return max(total * 0.5, min(max(peekHeight, peekFloor), total * 0.62))
+        case .peek: return min(fit, peekCap(total))
+        case .half: return max(total * 0.5, min(fit, peekCap(total)))
         case .full: return max(total - 72, total * 0.5)
         }
     }
@@ -169,7 +192,7 @@ struct ExploreView: View {
         let base = height(selected == nil ? detent : .peek, total: total)
         let h = min(max(base - drag, height(.peek, total: total) * 0.85), total - 40)
         return VStack(spacing: 0) {
-            Capsule().fill(Color.white.opacity(0.22)).frame(width: 36, height: 5)
+            Capsule().fill(Theme.textSecondary.opacity(0.4)).frame(width: 36, height: 5)
                 .padding(.top, 8).padding(.bottom, 6)
                 .accessibilityHidden(true)
             // One scroll view for the sheet's content: at peek it only scrolls when the content is
@@ -179,8 +202,9 @@ struct ExploreView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if let route = selected { card(route) } else { peek }
                     }
-                    // Room at the bottom for the + that rises out of the tab bar.
-                    .padding(.bottom, 26)
+                    // Room at the bottom for the + that rises out of the tab bar (a card's room is
+                    // under its footer).
+                    .padding(.bottom, selected == nil && detent == .peek ? Self.peekBottomRoom : 0)
                     .background(GeometryReader { g in
                         // Measured directly (not through a preference), so the sheet always fits
                         // the card or the peek, raised + included.
@@ -189,11 +213,20 @@ struct ExploreView: View {
                             .onChange(of: g.size.height) { _, h in peekHeight = h + 19 }
                     })
                     if selected == nil && detent != .peek {
-                        list.padding(.bottom, 24)
+                        list.padding(.bottom, 40)
                     }
                 }
             }
-            .scrollDisabled((selected != nil || detent == .peek) && peekHeight <= total * 0.62)
+            .scrollDisabled((selected != nil || detent == .peek) && height(.peek, total: total) >= peekHeight)
+            // A card's actions stay pinned at the bottom, above the raised +, however tall the card.
+            if let route = selected {
+                cardFooter(route)
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { footerHeight = g.size.height }
+                            .onChange(of: g.size.height) { _, h in footerHeight = h }
+                    })
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: h, alignment: .top)
@@ -273,13 +306,19 @@ struct ExploreView: View {
         Spacer().frame(height: 16)
     }
 
-    private var timeControl: some View {
-        ScrollView(.horizontal, showsIndicators: false) { timeButtons }
-            .scrollDisabled(!typeSize.isAccessibilitySize)
+    /// One row; at the accessibility sizes the tabs wrap onto more lines, never cut off.
+    @ViewBuilder private var timeControl: some View {
+        if Self.timeTabsWrap(typeSize) {
+            WrapHStack(spacing: 4) { timeButtonItems }
+        } else {
+            HStack(spacing: 4) {
+                timeButtonItems
+                Spacer(minLength: 0)
+            }
+        }
     }
 
-    private var timeButtons: some View {
-        HStack(spacing: 4) {
+    @ViewBuilder private var timeButtonItems: some View {
             ForEach(ExploreTimeWindow.allCases) { w in
                 let on = explore.window == w
                 Button(action: { explore.window = w }) {
@@ -289,13 +328,11 @@ struct ExploreView: View {
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(on ? Color.white.opacity(0.10) : .clear, in: Capsule())
+                        .background(on ? Theme.textSecondary.opacity(0.18) : .clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-            Spacer(minLength: 0)
-        }
     }
 
     // MARK: Half and full
@@ -399,18 +436,18 @@ struct ExploreView: View {
                        initial: String(r.ownerShortName.first.map(String.init) ?? "?").uppercased(),
                        size: size, bg: Color(uiColor: ExploreInk.face(for: r.ownerId ?? r.id)))
         case .pick:
-            Circle().fill(Color(uiColor: ExploreInk.pick).opacity(0.18))
-                .overlay(Image(systemName: "sparkle").foregroundColor(Color(uiColor: ExploreInk.pick)))
+            Circle().fill(Color(uiColor: ExploreInk.pick(scheme == .dark)).opacity(0.18))
+                .overlay(Image(systemName: "sparkle").foregroundColor(Color(uiColor: ExploreInk.pickText(scheme == .dark))))
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         case .crowd:
-            Circle().fill(Color(uiColor: ExploreInk.crowd).opacity(0.18))
+            Circle().fill(Color(uiColor: ExploreInk.crowd(scheme == .dark)).opacity(0.18))
                 .overlay(Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
-                    .foregroundColor(Color(uiColor: ExploreInk.crowd)))
+                    .foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark))))
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         case .mine:
-            Circle().fill(Color.white.opacity(0.08))
+            Circle().fill(Theme.textSecondary.opacity(0.14))
                 .overlay(Image(systemName: "moon.stars").foregroundColor(Theme.textSecondary))
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
@@ -431,10 +468,10 @@ struct ExploreView: View {
         VStack(alignment: .leading, spacing: 10) {
             if r.kind == .pick {
                 Text(ExplorePeekCopy.pickLabel)
-                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.pick))
+                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.pickText(scheme == .dark)))
             } else if r.kind == .crowd {
                 Text(ExplorePeekCopy.crowdLabel(explore.window))
-                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.crowd))
+                    .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.crowdText(scheme == .dark)))
             }
             HStack(alignment: .top, spacing: 12) {
                 if r.kind == .friend {
@@ -466,6 +503,14 @@ struct ExploreView: View {
                 Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 8)
+    }
+
+    /// Try this night (and See the night on your own), pinned under the card. The bottom padding
+    /// keeps it clear of the + that rises out of the tab bar.
+    private func cardFooter(_ r: ExploreRoute) -> some View {
+        VStack(spacing: 8) {
             Button(action: { share = ExploreShareItem(text: exploreTryThisNightText(route: r)) }) {
                 HStack(spacing: 8) {
                     Image(systemName: "paperplane")
@@ -477,14 +522,13 @@ struct ExploreView: View {
                 .padding(.vertical, 14)
                 .background(Theme.accent, in: Capsule())
             }
-            .padding(.top, 4)
             if r.kind == .mine, let id = r.nightId {
                 Button("See the night") { recapId = id }
                     .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                     .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 18)
+        .padding(.horizontal, 24).padding(.top, 6).padding(.bottom, Self.footerBottomRoom)
     }
 
     private func ownerRef(_ r: ExploreRoute) -> FriendRef? {

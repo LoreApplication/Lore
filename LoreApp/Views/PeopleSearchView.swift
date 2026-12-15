@@ -106,12 +106,45 @@ struct PeopleSearchView: View {
 
     // MARK: Bar
 
-    private var searchBar: some View {
-        HStack(spacing: 10) {
+    /// The field and Cancel side by side; at the accessibility sizes Cancel goes under the field,
+    /// so what you type keeps the whole width.
+    @ViewBuilder private var searchBar: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .trailing, spacing: 6) {
+                    searchField
+                    cancelButton
+                }
+            } else {
+                HStack(spacing: 10) {
+                    searchField
+                    cancelButton
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") {
+            focused = false
+            onClose()
+        }
+        .font(Theme.body)
+        .foregroundColor(Theme.text)
+    }
+
+    private var searchField: some View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundColor(Theme.textSecondary)
                     .accessibilityHidden(true)
-                TextField(ExplorePeekCopy.searchPlaceholder, text: $query)
+                // The hint is drawn by us at the field's size, in textSecondary (6.5:1 dark, 5.1:1
+                // light on the box); iOS's own placeholder grey is about 2.6:1 and doesn't scale here.
+                TextField(text: $query, prompt: Text(ExplorePeekCopy.searchPlaceholder)
+                            .font(Theme.fieldBody(at: typeSize))
+                            .foregroundColor(Theme.textSecondary)) {
+                    Text(ExplorePeekCopy.searchPlaceholder)
+                }
                     .font(Theme.fieldBody(at: typeSize))
                     .foregroundColor(Theme.text)
                     .focused($focused)
@@ -129,14 +162,6 @@ struct PeopleSearchView: View {
             .padding(.horizontal, 14).padding(.vertical, 11)
             .background(Theme.surface)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            Button("Cancel") {
-                focused = false
-                onClose()
-            }
-            .font(Theme.body)
-            .foregroundColor(Theme.text)
-        }
-        .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 8)
     }
 
     // MARK: Before typing
@@ -382,26 +407,40 @@ struct PeopleSearchView: View {
 
     // MARK: Rows
 
+    /// At the accessibility sizes the Follow pill goes under the name, so a name never breaks
+    /// mid-word for want of width.
     private func personRow(_ p: SearchPerson, highlight: String?) -> some View {
-        HStack(spacing: 12) {
-            ProfileLink(ref: FriendRef(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL)) {
-                HStack(spacing: 12) {
-                    AvatarView(url: p.avatarURL, initial: p.initial, size: 40,
-                               bg: Color(uiColor: ExploreInk.face(for: p.id)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        highlighted(p.name, query: highlight)
-                            .font(.system(.body, design: .serif, weight: .semibold))
-                        Text(personLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
+        let link = ProfileLink(ref: FriendRef(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL)) {
+            HStack(spacing: 12) {
+                AvatarView(url: p.avatarURL, initial: p.initial, size: 40,
+                           bg: Color(uiColor: ExploreInk.face(for: p.id)))
+                VStack(alignment: .leading, spacing: 2) {
+                    highlighted(p.name, query: highlight)
+                        .font(.system(.body, design: .serif, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(personLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 0)
             }
-            .simultaneousGesture(TapGesture().onEnded {
-                remember(.person(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL))
-            })
-            FollowPill(state: state(for: p.id), busy: followBusy.contains(p.id)) { toggleFollow(p) }
+            .contentShape(Rectangle())
+        }
+        .simultaneousGesture(TapGesture().onEnded {
+            remember(.person(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL))
+        })
+        let pill = FollowPill(state: state(for: p.id), busy: followBusy.contains(p.id)) { toggleFollow(p) }
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    link
+                    pill
+                }
+            } else {
+                HStack(spacing: 12) {
+                    link
+                    pill
+                }
+            }
         }
         .padding(.horizontal, 24).padding(.vertical, 9)
     }

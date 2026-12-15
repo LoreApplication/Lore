@@ -15,16 +15,22 @@ struct ExploreCameraRequest: Equatable {
     var animated: Bool = true
 }
 
-/// The palette of the night map. Fixed: the map is always dark.
+/// The map's palette: the mockups' night inks in dark mode, deeper ones on the light map.
 enum ExploreInk {
-    static let route = UIColor(red: 1.0, green: 0.561, blue: 0.639, alpha: 1)        // #FF8FA3
-    static let routeSelected = UIColor(red: 1.0, green: 0.820, blue: 0.855, alpha: 1) // #FFD1DA
-    static let pin = UIColor(red: 0.910, green: 0.271, blue: 0.416, alpha: 1)        // #E8456A
-    static let pick = UIColor(red: 0.953, green: 0.788, blue: 0.412, alpha: 1)       // #F3C969
-    static let mine = UIColor(white: 1, alpha: 0.30)
-    static let crowd = UIColor(red: 1.0, green: 0.722, blue: 0.420, alpha: 1)        // #FFB86B
+    private static func hex(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+    }
+    static func route(_ dark: Bool) -> UIColor { hex(dark ? 0xFF8FA3 : 0xC23B56) }
+    static func routeSelected(_ dark: Bool) -> UIColor { hex(dark ? 0xFFD1DA : 0x8E1F3A) }
+    static func pick(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0xB8862A) }
+    static func crowd(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0xC9741F) }
+    static func mine(_ dark: Bool) -> UIColor { dark ? .white : .black }
     static let heat = UIColor(red: 1.0, green: 0.478, blue: 0.349, alpha: 1)         // #FF7A59
     static let ink = UIColor(red: 0.102, green: 0.086, blue: 0.078, alpha: 1)        // #1A1614
+    /// Label text on the sheet, 4.5:1 or better on its background in both modes.
+    static func pickText(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0x7A5A12) }
+    static func crowdText(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0x8A4A10) }
 
     /// A person's fallback face color, from their id, so it stays the same everywhere.
     static func face(for id: String) -> UIColor {
@@ -51,6 +57,8 @@ struct ExploreMapView: UIViewRepresentable {
     /// v2: crowd routes (`hot_routes`) and lit squares (`heat_cells`). Empty until the server has them.
     var crowdRoutes: [ExploreRoute] = []
     var heat: [ExploreServerModules.HeatCell] = []
+    /// Follows the app's appearance: Apple's dark map in dark mode, its light map in light mode.
+    var dark: Bool = true
     var selectedId: String?
     /// How many of the selected route's stops are drawn (the stop-by-stop reveal).
     var revealCount: Int
@@ -63,7 +71,7 @@ struct ExploreMapView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
-        map.overrideUserInterfaceStyle = .dark
+        map.overrideUserInterfaceStyle = dark ? .dark : .light
         let config = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         config.pointOfInterestFilter = .excludingAll
         config.showsTraffic = false
@@ -88,6 +96,7 @@ struct ExploreMapView: UIViewRepresentable {
     func updateUIView(_ map: MKMapView, context: Context) {
         let c = context.coordinator
         c.parent = self
+        map.overrideUserInterfaceStyle = dark ? .dark : .light
         map.showsUserLocation = showsUserLocation
         if let camera, camera.id != c.lastCameraId {
             c.lastCameraId = camera.id
@@ -120,7 +129,7 @@ struct ExploreMapView: UIViewRepresentable {
             let sig = [p.friendRoutes.map(\.id).joined(separator: ","), p.ownRoutes.map(\.id).joined(separator: ","),
                        p.picks.map(\.id).joined(separator: ","), p.crowdRoutes.map(\.id).joined(separator: ","),
                        p.heat.map { "\($0.coordinate.latitude),\($0.coordinate.longitude),\($0.strength)" }.joined(separator: ";"),
-                       p.selectedId ?? "-", String(p.revealCount)]
+                       p.selectedId ?? "-", String(p.revealCount), p.dark ? "d" : "l"]
                 .joined(separator: "|")
             guard sig != signature else { return }
             signature = sig
@@ -153,7 +162,8 @@ struct ExploreMapView: UIViewRepresentable {
             // Pick stops: small gold numbered dots, always (they're the Pick's whole look).
             for r in p.picks where r.id != selected {
                 for (i, s) in r.stops.enumerated() {
-                    pins.append(ExploreStopPin(routeId: r.id, number: i + 1, kind: .pick, stop: s, dim: anySelected))
+                    pins.append(ExploreStopPin(routeId: r.id, number: i + 1, kind: .pick, stop: s, dim: anySelected,
+                                               dark: p.dark))
                 }
             }
             // Faces at your people's first stops.
@@ -166,7 +176,8 @@ struct ExploreMapView: UIViewRepresentable {
             if let chosen {
                 let shown = chosen.stops.prefix(max(p.revealCount, 1))
                 for (i, s) in shown.enumerated() where !(chosen.kind == .friend && i == 0) {
-                    pins.append(ExploreStopPin(routeId: chosen.id, number: i + 1, kind: chosen.kind, stop: s, dim: false))
+                    pins.append(ExploreStopPin(routeId: chosen.id, number: i + 1, kind: chosen.kind, stop: s, dim: false,
+                                               dark: p.dark))
                 }
             }
             map.addAnnotations(pins)
@@ -197,33 +208,35 @@ struct ExploreMapView: UIViewRepresentable {
             r.lineCap = .round
             r.lineJoin = .round
             let fade: CGFloat = l.isDimmed ? 0.3 : 1
+            let dark = parent.dark
             switch l.kind {
             case .friend:
-                let ink = l.isSelected ? ExploreInk.routeSelected : ExploreInk.route
+                let ink = l.isSelected ? ExploreInk.routeSelected(dark) : ExploreInk.route(dark)
                 r.strokeColor = ink.withAlphaComponent(0.95 * fade)
                 r.lineWidth = l.isSelected ? 4 : 3
-                r.glowColor = ExploreInk.route.withAlphaComponent((l.isSelected ? 0.55 : 0.35) * fade)
+                r.glowColor = ExploreInk.route(dark).withAlphaComponent((l.isSelected ? 0.55 : 0.35) * (dark ? 1 : 0.6) * fade)
                 r.glowWidth = l.isSelected ? 14 : 9
                 r.glowBlur = l.isSelected ? 14 : 9
             case .pick:
-                r.strokeColor = ExploreInk.pick.withAlphaComponent(0.95 * fade)
+                r.strokeColor = ExploreInk.pick(dark).withAlphaComponent(0.95 * fade)
                 r.lineWidth = l.isSelected ? 4.5 : 3.5
                 r.lineDashPattern = [0.01, l.isSelected ? 9 : 8]
-                r.glowColor = ExploreInk.pick.withAlphaComponent((l.isSelected ? 0.35 : 0.18) * fade)
+                r.glowColor = ExploreInk.pick(dark).withAlphaComponent((l.isSelected ? 0.35 : 0.18) * fade)
                 r.glowWidth = l.isSelected ? 10 : 6
                 r.glowBlur = 8
             case .crowd:
-                r.strokeColor = ExploreInk.crowd.withAlphaComponent(0.95 * fade)
+                r.strokeColor = ExploreInk.crowd(dark).withAlphaComponent(0.95 * fade)
                 r.lineWidth = l.isSelected ? 4 : 3
                 r.lineDashPattern = [0.01, 7]
-                r.glowColor = ExploreInk.crowd.withAlphaComponent((l.isSelected ? 0.4 : 0.2) * fade)
+                r.glowColor = ExploreInk.crowd(dark).withAlphaComponent((l.isSelected ? 0.4 : 0.2) * fade)
                 r.glowWidth = l.isSelected ? 12 : 7
                 r.glowBlur = 8
             case .mine:
-                r.strokeColor = l.isSelected ? ExploreInk.routeSelected : ExploreInk.mine.withAlphaComponent(0.30 * fade)
+                r.strokeColor = l.isSelected ? ExploreInk.routeSelected(dark)
+                                             : ExploreInk.mine(dark).withAlphaComponent((dark ? 0.30 : 0.28) * fade)
                 r.lineWidth = l.isSelected ? 3.5 : 2
                 if l.isSelected {
-                    r.glowColor = UIColor.white.withAlphaComponent(0.3)
+                    r.glowColor = ExploreInk.mine(dark).withAlphaComponent(dark ? 0.3 : 0.12)
                     r.glowWidth = 10
                     r.glowBlur = 10
                 }
@@ -385,14 +398,16 @@ final class ExploreStopPin: NSObject, MKAnnotation {
     let coordinate: CLLocationCoordinate2D
     let name: String
     let dim: Bool
+    let dark: Bool
 
-    init(routeId: String, number: Int, kind: ExploreRouteKind, stop: ExploreStop, dim: Bool) {
+    init(routeId: String, number: Int, kind: ExploreRouteKind, stop: ExploreStop, dim: Bool, dark: Bool = true) {
         self.routeId = routeId
         self.number = number
         self.kind = kind
         coordinate = ExploreMapView.cl(stop.coordinate)
         name = stop.name
         self.dim = dim
+        self.dark = dark
     }
 }
 
@@ -484,11 +499,14 @@ final class ExploreStopView: MKAnnotationView {
         annotation = pin
         label.text = String(pin.number)
         switch pin.kind {
-        case .friend: backgroundColor = ExploreInk.route
-        case .pick: backgroundColor = ExploreInk.pick
-        case .mine: backgroundColor = UIColor(white: 0.92, alpha: 1)
-        case .crowd: backgroundColor = ExploreInk.crowd
+        case .friend: backgroundColor = ExploreInk.route(pin.dark)
+        case .pick: backgroundColor = ExploreInk.pick(pin.dark)
+        case .mine: backgroundColor = pin.dark ? UIColor(white: 0.92, alpha: 1) : UIColor(white: 0.25, alpha: 1)
+        case .crowd: backgroundColor = ExploreInk.crowd(pin.dark)
         }
+        // Dark ink on the night map's light dots; white on the light map's deeper ones.
+        label.textColor = pin.dark ? ExploreInk.ink : .white
+        layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
         let small = pin.kind == .pick
         transform = small ? CGAffineTransform(scaleX: 0.85, y: 0.85) : .identity
         alpha = pin.dim ? 0.35 : 1

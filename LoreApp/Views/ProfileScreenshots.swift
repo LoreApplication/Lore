@@ -321,7 +321,7 @@ enum ProfileShots {
     static let leeFixture = FriendProfileFixture(profile: profile(leeId, "leetran", "Lee Tran", following: true))
 }
 
-/// The `cover-pager` screens: Riley's #1 night ("Tacos and a long walk") in the full-screen pager,
+/// The `cover-pager` screens: Riley's #1 night ("WV Holiday Bar Crawl") in the full-screen pager,
 /// as its owner sees it. No photo is chosen, so the first one is the cover.
 struct CoverPagerShot: View {
     let startIndex: Int

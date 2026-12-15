@@ -163,6 +163,10 @@ func isMissingEngagementFunction(_ error: Error) -> Bool {
 protocol EngagementService {
     /// The same nights as `fetchFeed`, ordered by relevance, a page at a time.
     func fetchRankedFeed(offset: Int) async throws -> [RankedFeedNight]
+    /// A ranked page and how many rows the server sent for it. The live service drops blocked
+    /// people's nights before returning, so the page can be shorter than what the server sent;
+    /// paging (the next offset, "is this the last page?") has to go by the server's count.
+    func fetchRankedFeedBatch(offset: Int) async throws -> RankedFeedBatch
     func fetchSuggestedFollows() async throws -> [SuggestedFollow]
     func fetchMyHints() async throws -> [EngagementHint]
     func fetchWereYouOutPrompt() async throws -> WereYouOutPromptInfo
@@ -174,14 +178,49 @@ protocol EngagementService {
     func fetchTrendImpact() async throws -> Int
 }
 
-/// The app's service. Until the backend's Swift wrappers (branch `claude/engagement-backend`)
-/// are on main, each call goes to `EngagementBackendStub`, which throws `missingFunction`, so
-/// every screen shows its fallback. When they land, each line here calls `SupabaseAPI.shared`.
+/// A ranked page: the nights to show, and how many rows the server sent (blocked people's nights
+/// included) for paging.
+struct RankedFeedBatch {
+    var nights: [RankedFeedNight]
+    var serverCount: Int
+}
+
+extension EngagementService {
+    /// Services that don't filter anything: the server's count is the page's count.
+    func fetchRankedFeedBatch(offset: Int) async throws -> RankedFeedBatch {
+        let nights = try await fetchRankedFeed(offset: offset)
+        return RankedFeedBatch(nights: nights, serverCount: nights.count)
+    }
+}
+
+extension RankedFeedBatch {
+    /// The engagement view of `SupabaseAPI.fetchRankedFeed`'s page. A page that isn't ranked
+    /// (`ranked_feed` isn't on the server) is `missingFunction`, so the feed hands over to
+    /// main's newest-first pager for good instead of mixing the two orders.
+    init(_ page: RankedFeedPage) throws {
+        guard page.isRanked else { throw EngagementError.missingFunction }
+        nights = page.nights.map { RankedFeedNight(night: $0, score: page.scores[$0.id.lowercased()]) }
+        serverCount = page.serverCount ?? page.nights.count
+    }
+}
+
+/// The app's service. The relevance feed and suggested follows call main's wrappers for
+/// `ranked_feed` and `suggested_follows` (#201, supabase/migrations/20261213235415_engagement_core.sql).
+/// The rest (hints, "Were you out?", Stayed in, anonymous trends) have no server functions yet
+/// and are behind `FeatureFlags` that are off; they go to `EngagementBackendStub`, which throws
+/// `missingFunction`, so those screens show their fallback.
 struct LiveEngagementService: EngagementService {
     func fetchRankedFeed(offset: Int) async throws -> [RankedFeedNight] {
-        try await EngagementBackendStub.call()
+        try await fetchRankedFeedBatch(offset: offset).nights
     }
-    func fetchSuggestedFollows() async throws -> [SuggestedFollow] { try await EngagementBackendStub.call() }
+    func fetchRankedFeedBatch(offset: Int) async throws -> RankedFeedBatch {
+        try RankedFeedBatch(await SupabaseAPI.shared.fetchRankedFeed(offset: offset))
+    }
+    /// Empty (not an error) until `suggested_follows` is on the server: the row is then
+    /// contacts only, as before.
+    func fetchSuggestedFollows() async throws -> [SuggestedFollow] {
+        try await SupabaseAPI.shared.fetchSuggestedFollows()
+    }
     func fetchMyHints() async throws -> [EngagementHint] { try await EngagementBackendStub.call() }
     func fetchWereYouOutPrompt() async throws -> WereYouOutPromptInfo { try await EngagementBackendStub.call() }
     func answerWereYouOut(nightDate: String, answer: WereYouOutAnswer) async throws {
@@ -270,10 +309,11 @@ enum EngagementFeedLoader {
         let size = SupabaseAPI.feedPageSize
         if source == .ranked {
             do {
-                let rows = try await service.fetchRankedFeed(offset: offset)
-                let nights = spread(rows.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
-                if rows.count == size {
-                    return FeedPage(nights: nights, nextSource: .ranked, nextOffset: offset + rows.count, hasMore: true)
+                let batch = try await service.fetchRankedFeedBatch(offset: offset)
+                let nights = spread(batch.nights.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
+                if batch.serverCount >= size {
+                    return FeedPage(nights: nights, nextSource: .ranked, nextOffset: offset + batch.serverCount,
+                                    hasMore: true)
                 }
                 return FeedPage(nights: nights, nextSource: .newest, nextOffset: 0, hasMore: !followedIds.isEmpty)
             } catch let error where isMissingEngagementFunction(error) {
@@ -317,15 +357,26 @@ enum EngagementFeedLoader {
                      newest: ([String], Int) async throws -> [SBNight],
                      previousAuthors: [String] = [],
                      isBlocked: (String?) -> Bool = { SupabaseAPI.shared.isBlocked($0) }) async throws -> [SBNight] {
-        if cursor.source == .ranked {
+        // A ranked page with nothing to show (no nights in the server's 30 days, or only blocked
+        // people's) would leave an empty feed with nothing on screen to ask for the next page, so
+        // the loader carries straight on: the next ranked page, or main's pager once ranked ends.
+        // `ranked_feed` stops at 300 nights (15 pages); the bound only guards against a server that
+        // never sends a short page.
+        var rankedPages = 0
+        while cursor.source == .ranked {
+            rankedPages += 1
+            if rankedPages > 16 { return [] }
             do {
-                let rows = try await service.fetchRankedFeed(offset: cursor.rankedOffset)
-                cursor.rankedOffset += rows.count
-                if rows.count < SupabaseAPI.feedPageSize {
+                // Paging goes by what the server sent, so a page with a blocked person's night
+                // in it doesn't look like the last one or shift the next offset.
+                let batch = try await service.fetchRankedFeedBatch(offset: cursor.rankedOffset)
+                cursor.rankedOffset += batch.serverCount
+                if batch.serverCount < SupabaseAPI.feedPageSize {
                     cursor.source = .newest
                     cursor.hasMore = !followedIds.isEmpty
                 }
-                return spread(rows.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
+                let shown = spread(batch.nights.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
+                if !shown.isEmpty || !cursor.hasMore { return shown }
             } catch let error where isMissingEngagementFunction(error) {
                 cursor.source = .newest
             }

@@ -21,9 +21,17 @@ final class FakeEngagementService: EngagementService {
 
     init() {}
 
+    /// How many rows the "server" sent for each ranked page; nil means `ranked`'s count (set it
+    /// higher to stand for blocked people's nights the live service drops).
+    var rankedServerCount: Int? = nil
+
     func fetchRankedFeed(offset: Int) async throws -> [RankedFeedNight] {
         rankedOffsets.append(offset)
         return try ranked.get()
+    }
+    func fetchRankedFeedBatch(offset: Int) async throws -> RankedFeedBatch {
+        let nights = try await fetchRankedFeed(offset: offset)
+        return RankedFeedBatch(nights: nights, serverCount: rankedServerCount ?? nights.count)
     }
     func fetchSuggestedFollows() async throws -> [SuggestedFollow] { try suggestions.get() }
     func fetchMyHints() async throws -> [EngagementHint] { try hints.get() }
@@ -74,8 +82,8 @@ enum EngagementShots {
 
     static let hints: [EngagementHint] = [
         EngagementHint(kind: .friendsOut, title: "", subtitle: "", count: 3, nightDate: "2026-12-11"),
-        EngagementHint(kind: .trend, title: "Trending in the West Village", subtitle: "6 people loved it last weekend",
-                       placeName: "Little Wine Bar", neighborhood: "West Village", count: 6),
+        EngagementHint(kind: .trend, title: "Trending in the West Village", subtitle: "",
+                       placeName: "Little Wine Bar", neighborhood: "West Village", count: 12),
         EngagementHint(kind: .newNeighborhood, title: "New neighborhood for you", subtitle: "",
                        placeName: nil, neighborhood: "Fort Greene", count: 4),
     ]
@@ -111,8 +119,8 @@ enum EngagementShots {
             FeedStop(name: name, category: c, subtype: nil, highlight: star, repeatCount: 1, timeMinutes: t)
         }
         let rows: [(String, String, String, Double, [FeedStop], String)] = [
-            ("sam", "Karaoke for Kemi", "Kemi", 9.2, [stop("Noodle Bar", .dinner, 20 * 60), stop("Song Room", .activity, 22 * 60, star: true)], "2026-12-11"),
-            ("priya", "Late one after work", "", 6.2, [stop("Corner Bar", .drinks, 21 * 60 + 40), stop("Taco Window", .dinner, 23 * 60)], "2026-12-11"),
+            ("sam", "WV Holiday Bar Crawl", "Kemi", 9.2, [stop("Bar Pisellino", .drinks, 20 * 60), stop("Dante", .drinks, 21 * 60 + 30, star: true), stop("Employees Only", .drinks, 23 * 60)], "2026-12-11"),
+            ("nia", "Late one after work", "", 6.2, [stop("Corner Bar", .drinks, 21 * 60 + 40), stop("Noodle Window", .dinner, 23 * 60)], "2026-12-11"),
             ("jess", "Wine on the corner", "Lena", 7.4, [stop("Little Wine Bar", .drinks, 19 * 60, star: true)], "2026-12-11"),
             ("theo", "Jazz downstairs", "Ben", 7.8, [stop("Basement Jazz", .activity, 21 * 60, star: true), stop("Late Pizza", .dinner, 23 * 60 + 30)], "2026-12-09"),
             ("maya", "Dumplings, then dancing", "Leo", 8.9, [stop("Dumpling House", .dinner, 19 * 60), stop("Disco Basement", .activity, 23 * 60, star: true)], "2026-12-08"),

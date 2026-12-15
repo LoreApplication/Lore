@@ -213,12 +213,88 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertEqual(page.nights.map(\.id), ["1"])
     }
 
-    func testLiveServiceFallsBackUntilTheBackendMerges() async {
+    /// The flagged-off features have no server functions yet: the live service still says
+    /// "missing" for them. (The relevance feed and suggested follows now call #201's wrappers;
+    /// see `EngagementLiveServiceTests`, which answers them from a stub, never the network.)
+    func testLiveServiceFallsBackForFeaturesWithNoServerFunction() async {
         let live = LiveEngagementService()
         do { _ = try await live.fetchMyHints(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
         do { _ = try await live.fetchWereYouOutPrompt(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
-        do { _ = try await live.fetchSuggestedFollows(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
+        do { _ = try await live.fetchShareInTrends(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
+        do { _ = try await live.fetchTrendImpact(); XCTFail() } catch { XCTAssertTrue(isMissingEngagementFunction(error)) }
         XCTAssertFalse(isMissingEngagementFunction(URLError(.timedOut)))
+    }
+
+    // MARK: Feed: an empty ranked page never leaves an empty feed
+
+    func testEmptyRankedFirstPageCarriesOnToNewestInTheSameLoad() async throws {
+        // Friends with no nights in ranked_feed's 30 days: the first load still shows their
+        // older nights (before, it returned nothing and the feed showed its empty state with
+        // nothing on screen to load the next page).
+        let fake = FakeEngagementService()
+        fake.ranked = .success([])
+        var cursor = EngagementFeedLoader.Cursor()
+        var asked: [Int] = []
+        let shown = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a", "b"], service: fake,
+            newest: { _, offset in asked.append(offset); return self.nights(4, prefix: "old") },
+            isBlocked: { _ in false })
+        XCTAssertEqual(fake.rankedOffsets, [0])
+        XCTAssertEqual(asked, [0])
+        XCTAssertEqual(shown.map(\.id), ["old0", "old1", "old2", "old3"])
+        XCTAssertEqual(cursor.source, .newest)
+    }
+
+    func testARankedPageOfOnlyBlockedNightsReadsOn() async throws {
+        let fake = FakeEngagementService()
+        let size = SupabaseAPI.feedPageSize
+        fake.ranked = .success(nights(size, authors: ["blocked"]).map { RankedFeedNight(night: $0, score: 1) })
+        var cursor = EngagementFeedLoader.Cursor()
+        let shown = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a"], service: fake,
+            newest: { _, _ in [self.night("x", by: "a")] }, isBlocked: { $0 == "blocked" })
+        // A server that never sends a short page: bounded, and the feed can still page on.
+        XCTAssertTrue(shown.isEmpty)
+        XCTAssertEqual(fake.rankedOffsets.count, 16)
+        XCTAssertTrue(cursor.hasMore)
+        // Normally the next ranked page has someone to show, and it's returned in the same load.
+        let fake2 = FakeEngagementService()
+        fake2.ranked = .success(nights(size, authors: ["blocked"]).map { RankedFeedNight(night: $0, score: 1) })
+        var cursor2 = EngagementFeedLoader.Cursor()
+        // The first page's 20 nights are blocked; by the second page that person isn't.
+        var calls = 0
+        _ = try await EngagementFeedLoader.next(
+            &cursor2, followedIds: ["a"], service: fake2,
+            newest: { _, _ in XCTFail("still ranked"); return [] },
+            isBlocked: { id in calls += 1; return id == "blocked" && calls <= size })
+        XCTAssertEqual(fake2.rankedOffsets, [0, size], "read on past the all-blocked page")
+    }
+
+    // MARK: Feed: paging goes by what the server sent
+
+    func testABlockedNightDoesNotEndTheRankedFeedEarly() async throws {
+        // The server sent a full page; the live service dropped one blocked person's night.
+        let fake = FakeEngagementService()
+        let size = SupabaseAPI.feedPageSize
+        fake.ranked = .success(nights(size - 1).map { RankedFeedNight(night: $0, score: 0.5) })
+        fake.rankedServerCount = size
+        var cursor = EngagementFeedLoader.Cursor()
+        let shown = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a"], service: fake,
+            newest: { _, _ in XCTFail("still ranked"); return [] }, isBlocked: { _ in false })
+        XCTAssertEqual(shown.count, size - 1)
+        XCTAssertEqual(cursor.source, .ranked, "a full server page isn't the last one")
+        XCTAssertEqual(cursor.rankedOffset, size, "the next page starts after every row the server sent")
+        _ = try await EngagementFeedLoader.next(
+            &cursor, followedIds: ["a"], service: fake,
+            newest: { _, _ in XCTFail("still ranked"); return [] }, isBlocked: { _ in false })
+        XCTAssertEqual(fake.rankedOffsets, [0, size])
+
+        let page = try await EngagementFeedLoader.page(
+            source: .ranked, offset: size, followedIds: ["a"], service: fake,
+            newest: { _, _ in XCTFail("still ranked"); return [] }, isBlocked: { _ in false })
+        XCTAssertEqual(page.nextSource, .ranked)
+        XCTAssertEqual(page.nextOffset, 2 * size)
     }
 
     // MARK: Suggestions

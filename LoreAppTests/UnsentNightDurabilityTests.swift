@@ -14,14 +14,18 @@ import LoreCore
 @MainActor
 final class UnsentNightDurabilityTests: XCTestCase {
 
-    /// The server's `nights` table, as far as a new night's first save goes.
-    private final class TableServer: EditNightServer, @unchecked Sendable {
+    /// The server's `nights` table, and the stops saved on each night, as far as a new night's
+    /// first save goes. Like `syncNight`, a save writes the night row first and its stops after,
+    /// and a repeat updates the row and adds only the stops not saved yet.
+    private final class TableServer: EditNightServer, NightExitServer, @unchecked Sendable {
         struct Row { var title: String; var person: String; var ownerId: String? }
         private let lock = NSLock()
         private var _offline = false
         private var _loseNextReply = false
+        private var _rowOnlyNextSave = false
         private var _slowFirstCall = false
         private var _rows: [String: Row] = [:]
+        private var _stops: [String: [String]] = [:]
         private var _inserts: [String] = []
         private var _calls: [(id: String, account: String?)] = []
         private var _rankWrites: [[String]] = []
@@ -35,12 +39,20 @@ final class UnsentNightDurabilityTests: XCTestCase {
             get { lock.withLock { _loseNextReply } }
             set { lock.withLock { _loseNextReply = newValue } }
         }
+        /// The next save writes the night row, then the connection drops: its stops are never
+        /// saved and the reply never arrives.
+        var rowOnlyNextSave: Bool {
+            get { lock.withLock { _rowOnlyNextSave } }
+            set { lock.withLock { _rowOnlyNextSave = newValue } }
+        }
         /// The first `syncNight` takes half a second to answer.
         var slowFirstCall: Bool {
             get { lock.withLock { _slowFirstCall } }
             set { lock.withLock { _slowFirstCall = newValue } }
         }
         var rows: [String: Row] { lock.withLock { _rows } }
+        /// Stop ids saved on each night.
+        var stops: [String: [String]] { lock.withLock { _stops } }
         /// Ids of rows created (not updated) by a save.
         var inserts: [String] { lock.withLock { _inserts } }
         /// Every `syncNight`, with the account signed in when it was sent.
@@ -61,6 +73,12 @@ final class UnsentNightDurabilityTests: XCTestCase {
             let lost = lock.withLock { () -> Bool in
                 if _rows[id] == nil { _inserts.append(id) }
                 _rows[id] = Row(title: title, person: person, ownerId: me)
+                if _rowOnlyNextSave {
+                    _rowOnlyNextSave = false
+                    return true
+                }
+                let saved = _stops[id] ?? []
+                _stops[id] = saved + stops.map(\.id).filter { !saved.contains($0) }
                 let lost = _loseNextReply
                 _loseNextReply = false
                 return lost
@@ -68,6 +86,14 @@ final class UnsentNightDurabilityTests: XCTestCase {
             if lost { throw URLError(.networkConnectionLost) }
             return []
         }
+        func deleteNight(id: String) async throws {
+            if offline { throw URLError(.notConnectedToInternet) }
+            lock.withLock { _ = _rows.removeValue(forKey: id) }
+        }
+        func removeDeletedNightFiles() async {}
+        func leaveNight(id: String) async throws {}
+        func rejoinNight(id: String) async throws -> Bool { false }
+        func leftNights() async throws -> [LeftNightRow] { [] }
         func updateNight(id: String, title: String, person: String, date: String) async throws {}
         func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
         func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
@@ -296,8 +322,9 @@ final class UnsentNightDurabilityTests: XCTestCase {
     }
 
     /// The app was closed after the save landed but before the phone heard: the next launch's
-    /// library has the night, so the kept copy is dropped without sending anything.
-    func testAKeptNightTheServerAlreadyHasIsDropped() async {
+    /// library has the night. The library can't show whether all of it landed, so the kept copy
+    /// is sent again in full, as an update (it used to be dropped unsent: review of #252, finding 1).
+    func testAKeptNightTheServerAlreadyHasIsSentAgainAsAnUpdate() async {
         let server = TableServer()
         server.loseNextReply = true
         let first = launch(server)
@@ -307,9 +334,37 @@ final class UnsentNightDurabilityTests: XCTestCase {
 
         let second = launch(server, library: serverLibrary(including: true))
         await second.serverWritesDone()
-        XCTAssertTrue(store.nights(for: accountA).isEmpty)
-        XCTAssertEqual(server.calls.count, 1)
-        XCTAssertTrue(second.unsavedNights.isEmpty)
+        await waitUntil { second.unsavedNights.isEmpty && store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(server.calls.count, 2)
+        XCTAssertEqual(server.inserts, [night], "an update, not a second night")
+        XCTAssertEqual(server.rows.count, 1)
+        XCTAssertEqual(server.stops[night], [stop], "the stop isn't saved twice")
+        XCTAssertEqual(second.db.eveningRank, [night, old], "listed once")
+    }
+
+    /// Regression (review of #252, finding 1): the night row landed, then the connection dropped
+    /// before its stops were saved, and the app was closed. The next launch's library has the
+    /// night with no stops. The kept record used to be dropped there, and the stops with it; now
+    /// the night is sent again through `syncNight`, and its stops reach the server.
+    func testANightRowSavedWithoutItsStopsGetsThemAfterARelaunch() async {
+        let server = TableServer()
+        server.rowOnlyNextSave = true
+        let first = launch(server)
+        logNight(first)
+        await waitUntil { first.bannerRetriesNights }
+        XCTAssertNotNil(server.rows[night], "the night row landed")
+        XCTAssertNil(server.stops[night], "its stop didn't")
+
+        // Closed before anything sent it again. The library has the row, with no stops.
+        let second = launch(server, library: serverLibrary(including: true))
+        XCTAssertEqual(second.db.evenings[night]?.stopIds, [stop], "the kept stop is back in the night")
+        XCTAssertEqual(second.db.catRanks[.drinks], [stop])
+        await second.serverWritesDone()
+        await waitUntil { second.unsavedNights.isEmpty && store.nights(for: accountA).isEmpty }
+
+        XCTAssertEqual(server.stops[night], [stop], "the stop reached the server")
+        XCTAssertEqual(server.calls.count, 2)
+        XCTAssertEqual(server.inserts, [night], "an update, not a second night")
         XCTAssertEqual(second.db.eveningRank, [night, old], "listed once")
     }
 
@@ -378,6 +433,92 @@ final class UnsentNightDurabilityTests: XCTestCase {
         XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/storage/v1/object/night-photos/") }.count, 2)
         let left = (FileManager.default.enumerator(atPath: folder.path)?.allObjects as? [String]) ?? []
         XCTAssertTrue(left.filter { $0.hasSuffix(".jpg") }.isEmpty, "the photo files go with the record: \(left)")
+    }
+
+    /// The kept record as it was on disk when a request went out: what a relaunch would find if
+    /// the app were closed right then.
+    private final class RecordAtRequest: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _seen: [(path: String, method: String, record: UnsentNight?)] = []
+        func add(_ path: String, _ method: String, _ record: UnsentNight?) {
+            lock.withLock { _seen.append((path, method, record)) }
+        }
+        var seen: [(path: String, method: String, record: UnsentNight?)] { lock.withLock { _seen } }
+    }
+
+    /// Regression (review of #252, finding 2): the night's photos went up, then "who was there"
+    /// ran, and only then did the record go. Closed anywhere in between, even partway through the
+    /// photos, the next launch uploaded every photo again (each upload adds a `night_photos` row,
+    /// so the night showed them twice). Now each photo leaves the record as soon as it lands.
+    func testAPhotoThatLandedIsNeverSentAgainAfterARelaunch() async {
+        let store = self.store!
+        let nightId = night
+        let owner = accountA
+        let snapshots = RecordAtRequest()
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path.hasPrefix("/storage/v1/object/night-photos/") || path == "/rest/v1/nights" {
+                snapshots.add(path, rq.httpMethod ?? "", store.night(nightId, ownerId: owner))
+            }
+            return (200, "[]")
+        }
+        let server = TableServer()
+        let first = launch(server)
+        logNight(first, photos: [photo(), photo()])
+        // Who was there waits for the night's save, so it runs after the photos.
+        first.addPeople(nightId: night, person: "Maya", friends: [])
+        await first.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+
+        let uploads = snapshots.seen.filter { $0.path.hasPrefix("/storage/") }
+        XCTAssertEqual(uploads.count, 2)
+        XCTAssertEqual(uploads.map { $0.record?.photoFiles.count }, [2, 1],
+                       "the first photo left the record as soon as it landed")
+        let whoWasThere = snapshots.seen.first { $0.path == "/rest/v1/nights" && $0.method == "PATCH" }
+        let keptThen = try? XCTUnwrap(whoWasThere?.record, "the record is still kept while who was there saves")
+        XCTAssertEqual(keptThen?.photoFiles, [], "every photo is up, so none is left to send")
+
+        // The app is closed right then: the next launch finds the record as it was.
+        guard let keptThen else { return }
+        XCTAssertTrue(store.save(keptThen))
+        let second = launch(server, library: serverLibrary(including: true))
+        await second.serverWritesDone()
+        await waitUntil { second.unsavedNights.isEmpty && store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/storage/v1/object/night-photos/") }.count, 2,
+                       "no photo is uploaded twice")
+        XCTAssertEqual(server.inserts, [night])
+        XCTAssertEqual(server.rows[night]?.person, "Maya")
+    }
+
+    /// Delete night (#243) on a night whose first save failed: it goes from the phone, its kept
+    /// record and photos with it, and nothing sends it again (reconnect, foreground, Try again or
+    /// the next launch). Without this, the night came back on the server after it was deleted.
+    func testADeletedNightThatNeverSavedIsNotSentAgain() async {
+        let server = TableServer()
+        server.offline = true
+        let m = launch(server)
+        m.nightExitServer = server
+        logNight(m, photos: [photo()])
+        await waitUntil { m.bannerRetriesNights }
+        XCTAssertEqual(store.nights(for: accountA).count, 1)
+
+        let failure = await m.deleteNight(night)
+        XCTAssertNil(failure)
+        XCTAssertNil(m.db.evenings[night])
+        XCTAssertTrue(store.nights(for: accountA).isEmpty, "the kept record goes with the night")
+        let left = (FileManager.default.enumerator(atPath: folder.path)?.allObjects as? [String]) ?? []
+        XCTAssertTrue(left.filter { $0.hasSuffix(".jpg") }.isEmpty, "and its photos: \(left)")
+
+        server.offline = false
+        m.connectionCameBack()
+        m.retryUnsavedNightsQuietly()
+        m.retryUnsavedNights()
+        await m.serverWritesDone()
+        let next = launch(server)
+        await next.serverWritesDone()
+        XCTAssertNil(next.db.evenings[night])
+        XCTAssertEqual(server.calls.count, 1, "only the offline try")
+        XCTAssertTrue(server.rows.isEmpty)
     }
 
     /// Friends tagged in the add flow, and who was there, are kept with the night.

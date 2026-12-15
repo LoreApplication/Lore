@@ -121,12 +121,13 @@ final class UnsentNightStore: @unchecked Sendable {
         return accountFolder(ownerId)?.appendingPathComponent("\(name).json")
     }
 
-    /// Writes the night's photos (once, when it is first kept), returning their file names.
-    func writePhotos(_ photos: [Data], nightId: String, ownerId: String) -> [String] {
-        guard !photos.isEmpty, let dir = accountFolder(ownerId) else { return [] }
-        return lock.withLock { () -> [String] in
+    /// Writes the night's photos (once, when it is first kept). Returns one file name per photo,
+    /// in order, or nil for a photo that couldn't be written.
+    func writePhotos(_ photos: [Data], nightId: String, ownerId: String) -> [String?] {
+        guard !photos.isEmpty, let dir = accountFolder(ownerId) else { return photos.map { _ in nil } }
+        return lock.withLock { () -> [String?] in
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            var files: [String] = []
+            var files: [String?] = []
             for (i, data) in photos.enumerated() {
                 let file = "\(Self.safe(nightId))-\(i).jpg"
                 do {
@@ -134,6 +135,7 @@ final class UnsentNightStore: @unchecked Sendable {
                     files.append(file)
                 } catch {
                     ErrorReporter.shared.report(error, source: "UnsentNightStore.writePhotos")
+                    files.append(nil)
                 }
             }
             return files
@@ -181,8 +183,39 @@ final class UnsentNightStore: @unchecked Sendable {
     }
 
     func photos(of night: UnsentNight) -> [Data] {
+        keptPhotos(of: night).map(\.data)
+    }
+
+    /// The night's photos still to send, each with its file name (for `dropPhoto`). A file
+    /// that can't be read is skipped.
+    func keptPhotos(of night: UnsentNight) -> [(file: String, data: Data)] {
         guard let dir = accountFolder(night.ownerId) else { return [] }
-        return night.photoFiles.compactMap { try? Data(contentsOf: dir.appendingPathComponent($0)) }
+        return lock.withLock { () -> [(file: String, data: Data)] in
+            night.photoFiles.compactMap { file in
+                (try? Data(contentsOf: dir.appendingPathComponent(file))).map { (file, $0) }
+            }
+        }
+    }
+
+    /// One of the night's photos has reached the server: it goes from the disk and the record at
+    /// once, so a relaunch before the night's record is removed can't upload it a second time
+    /// (each upload adds a `night_photos` row). The file goes first: a record naming a file that
+    /// is gone just skips it (`keptPhotos`). Only that night's own photo files are touched.
+    func dropPhoto(_ file: String, nightId: String, ownerId: String) {
+        let prefix = Self.safe(nightId)
+        guard !prefix.isEmpty, file.hasPrefix("\(prefix)-"), file.hasSuffix(".jpg"), !file.contains("/"),
+              let dir = accountFolder(ownerId), let url = recordURL(nightId, ownerId: ownerId) else { return }
+        lock.withLock { () -> Void in
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(file))
+            guard var night = (try? Data(contentsOf: url)).flatMap({ try? JSONDecoder().decode(UnsentNight.self, from: $0) }),
+                  night.photoFiles.contains(file) else { return }
+            night.photoFiles.removeAll { $0 == file }
+            do {
+                try JSONEncoder().encode(night).write(to: url, options: .atomic)
+            } catch {
+                ErrorReporter.shared.report(error, source: "UnsentNightStore.dropPhoto")
+            }
+        }
     }
 
     /// The night has landed: deletes its record and photos.

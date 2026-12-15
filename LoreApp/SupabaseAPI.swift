@@ -2988,13 +2988,16 @@ final class SupabaseAPI {
         return stored.map { resolved[$0] ?? $0 }
     }
 
-    /// Uploads several photos for a night. Returns one message per failed photo.
+    /// Uploads several photos for a night. Returns one message per failed photo. `landed` is
+    /// called with each photo's index as soon as that photo is on the server.
     @discardableResult
-    func uploadNightPhotos(_ images: [Data], nightId: String) async -> [String] {
+    func uploadNightPhotos(_ images: [Data], nightId: String,
+                           landed: @Sendable (Int) -> Void = { _ in }) async -> [String] {
         var errors: [String] = []
         for (i, data) in images.enumerated() {
             do {
                 _ = try await uploadNightPhoto(data, nightId: nightId)
+                landed(i)
             } catch {
                 errors.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
             }

@@ -286,10 +286,15 @@ final class AppModel: ObservableObject {
     }
 
     /// Puts the account's kept nights (`unsentStore`) into a library that just loaded, and
-    /// returns the ones to send again. A kept night the library already has reached the server
-    /// on an earlier try whose reply never came: only its photos are left to send, then its record
-    /// goes. A night this run is already sending (or has sent) is put back in place but not sent
-    /// twice. Only `ownerId`'s own folder is read.
+    /// returns the ones to send again. A night this run is already sending (or has sent) is put
+    /// back in place but not sent twice. Only `ownerId`'s own folder is read.
+    ///
+    /// A kept night the library already has is sent again too, in full. `syncNight` saves in
+    /// separate calls (the night row, its friend tags, then each stop), so a try whose reply was
+    /// lost, or a relaunch partway through, can leave the server with the night row and none of
+    /// its stops. The kept record is the night as it was logged: it goes back in over the
+    /// library's copy and through `syncNight` again, which turns the repeat into an update and
+    /// skips the stops already saved.
     @MainActor
     private func restoreUnsentNights(into d: inout AppDatabase, ownerId: String?) -> [FirstSave] {
         guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return [] }
@@ -298,47 +303,33 @@ final class AppModel: ObservableObject {
             let id = night.nightId
             let handledThisRun = syncingNights.contains(id) || syncedNights.contains(id)
                 || unsavedNights.contains(id) || failedFirstSaves.contains { $0.nightId == id }
-            if d.evenings[id] != nil {
-                guard !handledThisRun, !sendingKeptPhotos.contains(id) else { continue }
-                let photos = store.photos(of: night)
-                guard !photos.isEmpty else {
-                    store.remove(id, ownerId: owner)
-                    continue
-                }
-                sendingKeptPhotos.insert(id)
-                Task { @MainActor in
-                    guard isStillSignedIn(as: owner) else { return }
-                    let messages = await SupabaseAPI.shared.uploadNightPhotos(photos, nightId: id)
-                    self.sendingKeptPhotos.remove(id)
-                    guard isStillSignedIn(as: owner) else { return }
-                    store.remove(id, ownerId: owner)
-                    self.report(messages)
-                }
-                continue
-            }
+            // The server's copy may be missing stops; the kept one has them all.
+            if d.evenings[id] != nil, !handledThisRun { d.evenings[id] = nil }
             insertUnsentNight(night, into: &d)
             guard !handledThisRun, let atCommit = newNightSave(d, nightId: id) else { continue }
             unsavedNights.insert(id)
             if !night.tags.isEmpty { NightTagQueue.shared.stage(night.tags, nightId: id) }
-            resend.append(FirstSave(nightId: id, atCommit: atCommit, photoData: store.photos(of: night),
+            // Only the photos not yet on the server: each one goes from the record as it lands.
+            let photos = store.keptPhotos(of: night)
+            resend.append(FirstSave(nightId: id, atCommit: atCommit, photoData: photos.map(\.data),
+                                    photoFiles: photos.map(\.file),
                                     taggedFromNightId: night.taggedFromNightId, userId: owner))
         }
         return resend
     }
 
-    /// Kept nights the server already has, whose photos are uploading (`restoreUnsentNights`).
-    private var sendingKeptPhotos: Set<String> = []
-
     /// Writes a new night to `unsentStore` before its first save is sent, with its photos and the
-    /// friends tagged in the add flow, so it survives a relaunch.
-    private func keepUnsent(_ first: FirstSave) {
-        guard let store = unsentStore, let owner = first.userId, !owner.isEmpty else { return }
+    /// friends tagged in the add flow, so it survives a relaunch. Returns each photo's file name
+    /// (nil where none was written), for `FirstSave.photoFiles`.
+    private func keepUnsent(_ first: FirstSave) -> [String?] {
+        guard let store = unsentStore, let owner = first.userId, !owner.isEmpty else { return [] }
         let photos = store.writePhotos(first.photoData, nightId: first.nightId, ownerId: owner)
         guard let night = unsentNight(db, nightId: first.nightId, ownerId: owner,
                                       taggedFromNightId: first.taggedFromNightId,
                                       tags: NightTagQueue.shared.peek(nightId: first.nightId),
-                                      photoFiles: photos) else { return }
+                                      photoFiles: photos.compactMap { $0 }) else { return [] }
         store.save(night)
+        return photos
     }
 
     /// Brings the kept records of these nights up to date with `db` (Edit Night, a re-rank, who
@@ -461,6 +452,9 @@ final class AppModel: ObservableObject {
         /// The night as it was logged, if it is no longer in `db` when the save runs.
         let atCommit: NewNightSave
         let photoData: [Data]
+        /// Each photo's file in the night's kept record (`unsentStore`), in the same order as
+        /// `photoData`: nil, or missing, where it has none. A photo's file goes as soon as it lands.
+        var photoFiles: [String?] = []
         let taggedFromNightId: String?
         /// The account that logged the night. Nothing is sent once it has signed out.
         let userId: String?
@@ -544,12 +538,12 @@ final class AppModel: ObservableObject {
                     ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                     : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
             }
-            let first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
+            var first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
                                   taggedFromNightId: taggedFromNightId,
                                   userId: SupabaseAPI.shared.userId)
             // On disk first: if the save fails, or the app is closed before it lands, the night
             // is sent again from here (on reconnect, foreground, the next launch, or Try again).
-            keepUnsent(first)
+            first.photoFiles = keepUnsent(first)
             sendFirstSave(first, notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -670,7 +664,14 @@ final class AppModel: ObservableObject {
                 guard isStillSignedIn(as: userId) else { return }
                 var messages = soFar
                 if saved && !first.photoData.isEmpty {
-                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId)
+                    // Each photo leaves the kept record the moment it lands, not when the record
+                    // goes after who was there: an app closed in between would upload it again.
+                    let store = self.unsentStore
+                    let files = first.photoFiles
+                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId) { i in
+                        guard let owner = userId, i < files.count, let file = files[i] else { return }
+                        store?.dropPhoto(file, nightId: addedId, ownerId: owner)
+                    }
                 }
                 self.syncingNights.remove(addedId)
                 let announce = self.announceNextFailure.remove(addedId) != nil || announceFailure
@@ -902,6 +903,12 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         unsavedNights.remove(id)
         syncedNights.remove(id)
+        // A night whose first save failed is sent again on its own (reconnect, foreground, the
+        // next launch): once deleted, nothing may bring it back.
+        failedFirstSaves.removeAll { $0.nightId == id }
+        afterSync[id] = nil
+        if let owner = SupabaseAPI.shared.userId { unsentStore?.remove(id, ownerId: owner) }
+        if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }

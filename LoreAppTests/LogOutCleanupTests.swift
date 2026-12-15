@@ -113,6 +113,16 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertNil(RankedCopies.copy(of: "source-1"))
     }
 
+    /// The friends' nights this account left ("Rejoin").
+    func testLogOutForgetsTheNightsYouLeft() async {
+        LeftNightsStore.shared.left("night-1", copy: nil)
+        XCTAssertFalse(LeftNightsStore.shared.nights.isEmpty)
+
+        await AuthModel().logOut()
+
+        XCTAssertTrue(LeftNightsStore.shared.nights.isEmpty)
+    }
+
     /// New night out's draft (a half-logged night, with its photos) is this account's too.
     func testLogOutDeletesTheNewNightDraft() async {
         var flow = FlowState()

@@ -73,7 +73,7 @@ insert into seed_users values
       'Perf seed account.', array['Dive bars','Comedy']),
   (3, 'f0000000-5eed-4000-8000-000000000003', 'perf_seed_sam',    'Sam (perf seed)',    'Sam',     16,
       'Perf seed account.', array['Omakase','Rooftops']),
-  (4, 'f0000000-5eed-4000-8000-000000000004', 'perf_seed_priya',  'Priya (perf seed)',  'Priya',   10,
+  (4, 'f0000000-5eed-4000-8000-000000000004', 'perf_seed_nia',    'Nia (perf seed)',    'Nia',     10,
       'Perf seed account.', array['Dancing','Street food']),
   (5, 'f0000000-5eed-4000-8000-000000000005', 'perf_seed_leo',    'Leo (perf seed)',    'Leo',      6,
       null, null);

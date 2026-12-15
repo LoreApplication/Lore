@@ -1,0 +1,184 @@
+# Runs the Supabase database tests (pgTAP files in supabase/tests) against a throwaway local
+# Supabase Postgres on a GitHub Linux runner. It never connects to the live project: there are
+# no secrets here, and everything runs inside the runner's own Docker containers.
+#
+# Steps:
+#   1. supabase/ci/prepare.sh makes the repo's supabase/ folder buildable on an empty
+#      database (in the runner's checkout only, nothing is committed back):
+#        - the repo has no supabase/config.toml, so `supabase init` writes a default one;
+#        - the repo has no baseline schema migration (the first migrations ALTER tables that
+#          were created in the dashboard, see supabase/tests/private_nights_audit.sql), so
+#          supabase/ci/bootstrap_schema.sql is copied in as the earliest migration. It lives
+#          outside supabase/migrations, so `supabase db push` can never send it to live;
+#        - 22 migrations are renamed to the versions live applied them under
+#          (docs/migration-history-repair.md), because some files depend on that order.
+#   2. `supabase db start`: starts Postgres only (no API, Studio, etc.) and applies every
+#      migration in filename order. A migration that fails fails this step.
+#   3. `supabase test db`: runs every file in supabase/tests with pg_prove.
+#   4. A summary (files, tests, passed, failed, and each failing test) goes to the job summary.
+#
+# Manual run: Actions > DB tests > Run workflow, with test_ref set to a branch name or sha.
+# Migrations, held migrations, tests and docs come from test_ref; the helpers in supabase/ci
+# always come from the commit the workflow itself runs from, so branches cut before
+# supabase/ci existed can still be tested.
+
+name: DB tests
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-tests.yml'
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-tests.yml'
+  workflow_dispatch:
+    inputs:
+      test_ref:
+        description: 'Branch name or commit sha to test'
+        type: string
+        required: true
+        default: 'main'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-tests-${{ github.event_name == 'workflow_dispatch' && inputs.test_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  db-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      # The code under test (supabase/migrations, supabase/held, supabase/tests, docs) comes
+      # from test_ref on a manual run.
+      - uses: actions/checkout@v4
+        with:
+          # Empty means the default: the PR merge commit, or the pushed commit.
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.test_ref || '' }}
+
+      # The CI helpers (supabase/ci) always come from the workflow's own commit, so a manual
+      # run can test a branch cut before they existed (or with an older copy of them). On a PR
+      # or push this is the same commit as above, so the copy changes nothing. This checkout
+      # must come after the one above, which cleans the workspace.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci-helpers
+          sparse-checkout: supabase/ci
+          persist-credentials: false
+
+      - name: Use the workflow's CI helpers
+        run: |
+          set -euo pipefail
+          mkdir -p supabase/ci
+          cp -R .ci-helpers/supabase/ci/. supabase/ci/
+          echo "Code under test: $(git rev-parse HEAD)"
+          echo "CI helpers from: $(git -C .ci-helpers rev-parse HEAD)"
+          ls -1 supabase/ci
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+          # Resolving "latest" calls the GitHub API; without a token shared runners hit the
+          # unauthenticated rate limit. This is the job's own read-only token.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare the local Supabase project (CI only)
+        run: |
+          set -euo pipefail
+          supabase --version
+          bash supabase/ci/prepare.sh
+          echo "Migrations to apply, in order:"
+          ls -1 supabase/migrations
+          echo "Test files:"
+          ls -1 supabase/tests
+
+      - name: Start Postgres and apply migrations
+        run: |
+          set -euo pipefail
+          supabase db start 2>&1 | tee db-start.txt
+
+      - name: Run pgTAP tests
+        id: tests
+        run: |
+          set -euo pipefail
+          supabase test db 2>&1 | tee test-output.txt
+
+      - name: Summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, re
+
+          def read(name):
+              try:
+                  with open(name, encoding="utf-8", errors="replace") as f:
+                      return f.read()
+              except FileNotFoundError:
+                  return None
+
+          out = []
+          start = read("db-start.txt")
+          tests = read("test-output.txt")
+
+          if tests is None:
+              out.append("## DB tests: did not run")
+              if start is not None:
+                  out.append("`supabase db start` failed, so no tests ran. Last lines:")
+                  out.append("```")
+                  out.extend(start.strip().splitlines()[-40:])
+                  out.append("```")
+              else:
+                  out.append("The job stopped before the database started. See the step logs.")
+          else:
+              files = []  # (file, status)
+              for line in tests.splitlines():
+                  m = re.match(r"^(\S+\.sql)\s+\.+\s*(.*)$", line.strip())
+                  if m:
+                      files.append((m.group(1), m.group(2) or "(see log)"))
+              total = re.search(r"Files=(\d+),\s*Tests=(\d+)", tests)
+              result = re.search(r"Result:\s*(\w+)", tests)
+              failed = sum(int(n) for n in re.findall(r"\(Wstat:.*?Failed:\s*(\d+)\)", tests))
+              n_tests = int(total.group(2)) if total else 0
+              verdict = result.group(1) if result else "UNKNOWN"
+              out.append(f"## DB tests: {verdict}")
+              if total:
+                  out.append(f"Files: {total.group(1)}, tests: {n_tests}, "
+                             f"passed: {n_tests - failed}, failed: {failed}")
+              out.append("")
+              out.append("| File | Result |")
+              out.append("|---|---|")
+              for f, s in files:
+                  out.append(f"| `{os.path.basename(f)}` | {s} |")
+              diag = [l for l in tests.splitlines()
+                      if re.match(r"^\s*#\s+(Failed test|Looks like|\s{2,}\S)", l)
+                      or "Parse errors" in l or "Bad plan" in l
+                      or re.search(r"\b(ERROR|DETAIL|CONTEXT|FATAL):", l)]
+              if diag:
+                  out.append("")
+                  out.append("### Failures")
+                  out.append("```")
+                  out.extend(diag[:300])
+                  out.append("```")
+
+          text = "\n".join(out) + "\n"
+          print(text)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(text)
+          PY
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-tests-output
+          path: |
+            db-start.txt
+            test-output.txt
+          if-no-files-found: ignore

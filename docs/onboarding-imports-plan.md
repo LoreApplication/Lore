@@ -2,7 +2,7 @@
 
 A new Lore account starts empty, and scores don't show until 10 nights are ranked. Beli gets past this by suggesting places you've probably already been. Lore can do the same for nights: read the calendar and photo library on the phone, suggest likely past nights, and let the person keep or skip each one. A kept night is a normal night, with every stop ranked. It takes one gut take and at most two comparisons.
 
-**Status:** phase 1 and the lighter ranking are built in the PR that adds this file, with Ben's answers from Dec 13. The app works without any database change. One migration, `20261214060000_batch_past_night_pushes.sql`, keeps a run of past nights from sending a push each. It is written but not applied.
+**Status:** phase 1 and the lighter ranking are built in the PR that adds this file, with Ben's answers from Dec 13. The app works without any database change. One migration, `20261214154032_batch_past_night_pushes.sql`, keeps a run of past nights from sending a push each. It is written but not applied.
 
 ## The flow
 
@@ -108,7 +108,7 @@ Past nights behave like new ones: followers hear about them and see them in thei
 
 The ranked feed on the server (`ranked_feed`, #201) has the same limit (`feed_author_spread`, `feed_max_run`). It goes by when a night was saved, not its date, so it covers past nights too. The app doesn't call it yet, which is why the app spreads the feed itself.
 
-**Pushes (on the server).** The `push_nights` trigger asks for a push for every new night, and SQL decides who gets it, so the app can't batch them. `20261214060000_batch_past_night_pushes.sql` does:
+**Pushes (on the server).** The `push_nights` trigger asks for a push for every new night, and SQL decides who gets it, so the app can't batch them. `20261214154032_batch_past_night_pushes.sql` does:
 - A night counts as past when its date is 3 or more days before the day it was saved.
 - A past night sends nothing if the same person saved another public night in the 6 hours before. So the first one is announced and the rest of the session is quiet.
 - Tags work the same way, for each friend tagged.

@@ -47,7 +47,7 @@ final class WhoIconMetricsTests: XCTestCase {
     /// At AX3 the row of four people is laid out in more lines than at standard text.
     @MainActor
     func testRowWrapsToMoreLinesAtAccessibilitySizes() {
-        let icons = ["Sam", "Jordan", "Priya Shah", "Dev"].map { WhoIcon(pending: $0) }
+        let icons = ["Sam", "Jordan", "Nia Brooks", "Dev"].map { WhoIcon(pending: $0) }
         let row = WhoIconRow(icons: icons, onRemove: { _ in })
         let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
         let standard = XLLayoutProbe.fittingSize(row, width: width, size: .large)
@@ -61,14 +61,14 @@ final class WhoIconMetricsTests: XCTestCase {
 
 /// The invite badge is the same on every screen: the paper plane once their invite went out
 /// (before the invite step or during it), the clock until then (CI screenshots who-people and
-/// who-invite-batch showed Priya both ways).
+/// who-invite-batch showed Nia both ways).
 final class BatchInviteBadgeTests: XCTestCase {
-    private let priya = PendingPerson(name: "Priya Shah", phone: "+15552010001", invited: true)
+    private let nia = PendingPerson(name: "Nia Brooks", phone: "+15552010001", invited: true)
     private let dev = PendingPerson(name: "Dev", phone: "+15552010002")
 
     func testSomeoneAlreadyInvitedShowsThePlane() {
-        XCTAssertTrue(BatchInviteView.showsInvited(priya, result: nil))
-        XCTAssertEqual(BatchInviteView.caption(priya, result: nil), "Invite sent")
+        XCTAssertTrue(BatchInviteView.showsInvited(nia, result: nil))
+        XCTAssertEqual(BatchInviteView.caption(nia, result: nil), "Invite sent")
     }
 
     func testSomeoneNotInvitedShowsTheClockUntilTheirTextGoes() {
@@ -90,10 +90,10 @@ final class BatchInviteBadgeTests: XCTestCase {
     /// "Who was there?" draws the same state from the same person.
     func testWhoWasThereAgreesWithTheInviteStep() {
         var people = WhoPeople(person: "", tagged: [])
-        people.addPending(priya.name)
+        people.addPending(nia.name)
         people.addPending(dev.name)
-        let icons = people.icons(invited: [priya.key])
-        for (icon, person) in zip(icons, [priya, dev]) {
+        let icons = people.icons(invited: [nia.key])
+        for (icon, person) in zip(icons, [nia, dev]) {
             XCTAssertEqual(icon.kind, .pending(invited: BatchInviteView.showsInvited(person, result: nil)), person.name)
         }
     }
@@ -168,7 +168,7 @@ final class WhoAuditDec13Tests: XCTestCase {
         XCTAssertTrue(BatchInviteView.captionIsNumber(PendingPerson(name: "Dev", phone: "+15552010002"), result: nil))
         XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Theo"), result: nil))
         XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Dev", phone: "+15552010002"), result: .sent))
-        XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Priya", phone: "+15552010001", invited: true),
+        XCTAssertFalse(BatchInviteView.captionIsNumber(PendingPerson(name: "Nia", phone: "+15552010001", invited: true),
                                                        result: nil))
     }
 }

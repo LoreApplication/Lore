@@ -1,7 +1,7 @@
 -- supabase/tests/my_activity.sql
 --
 -- pgTAP tests for public.my_activity as defined by
--- supabase/migrations/20261214120000_my_activity.sql: the Activity tab's events for the caller,
+-- supabase/migrations/20261214154247_my_activity.sql: the Activity tab's events for the caller,
 -- with the block, night-visibility, private-account and mute rules, and paging.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in

@@ -47,7 +47,13 @@
 --   6. The owner deletes: the night and everything on it go, contributions
 --      included. Friends' nights stay, unlinked from it and still linked with
 --      each other. Saved places and reports stay, other nights are untouched.
---      People who had left keep their nights as they were.
+--      People who had left keep their nights, unlinked, and get automatic
+--      linking back for them, except a night they tapped Leave on themselves
+--      (20261215120000_leave_delete_night_fixes.sql).
+--
+-- Every insert and update here names this file's own ids, so it never writes to
+-- or locks a real row. (The functions under test still take link_my_night's
+-- advisory lock for the fixture dates while the transaction is open.)
 --   7. The answer lists only the caller's own files for that night, and only once
 --      the night is gone. Asking again gives the same list.
 --   8. The plain table delete is still not possible from the app.
@@ -58,18 +64,19 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set local lock_timeout = '5s';
 
-select plan(77);
+select plan(84);
 
 -- Setup ------------------------------------------------------------------------------------
 insert into auth.users (id, email)
 select ('00000000-0000-4000-a000-0000000ded0' || i)::uuid, 'ded-' || i || '@test.local'
 from generate_series(1, 7) as i;
 
+-- Only this file's ids, never a real account that happens to match an email pattern.
 insert into public.invites (inviter_id, invitee_id, code_used)
-select null, u.id, 'DED-TEST'
-from auth.users u
-where u.email like 'ded-%@test.local'
-  and not exists (select 1 from public.invites i where i.invitee_id = u.id);
+select null, ('00000000-0000-4000-a000-0000000ded0' || i)::uuid, 'DED-TEST'
+from generate_series(1, 7) as i
+where not exists (select 1 from public.invites v
+                  where v.invitee_id = ('00000000-0000-4000-a000-0000000ded0' || i)::uuid);
 
 insert into public.users (id, username, display_name) values
   ('00000000-0000-4000-a000-0000000ded01', 'test_ded_owner', 'Owner'),
@@ -150,9 +157,11 @@ insert into public.reports (reporter_id, target_type, target_user_id, target_nig
 insert into public.blocks (blocker_id, blocked_id) values
   ('00000000-0000-4000-a000-0000000ded01', '00000000-0000-4000-a000-0000000ded05');
 
+-- Only where a bucket is missing (a fresh local stack): a real bucket row is never written.
 insert into storage.buckets (id, name, public)
-values ('night-photos', 'night-photos', true), ('night-cards', 'night-cards', true)
-on conflict (id) do nothing;
+select b.id, b.id, true
+from (values ('night-photos'), ('night-cards')) as b(id)
+where not exists (select 1 from storage.buckets x where x.id = b.id);
 insert into storage.objects (bucket_id, name) values
   ('night-photos', '00000000-0000-4000-a000-0000000ded01/00000000-0000-4000-b000-0000000ded01/n.jpg'),
   -- The app has written night folders in upper case too.
@@ -257,10 +266,17 @@ select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
                       where p.oid in ('public.delete_night(uuid)'::regprocedure, 'public.leave_night(uuid)'::regprocedure)
                         and a.grantee = 0),
           '1: PUBLIC can run neither');
-select is((select count(*)::int from pg_proc p, unnest(p.proconfig) as cfg
-           where p.oid in ('public.delete_night(uuid)'::regprocedure, 'public.leave_night(uuid)'::regprocedure)
-             and p.prosecdef and cfg = 'search_path=pg_catalog, public, pg_temp'), 2,
-          '1: both are SECURITY DEFINER with a pinned search_path');
+-- 20261215120000 replaced delete_night with an empty search_path; leave_night keeps #243's.
+select ok(exists (select 1 from pg_proc p, unnest(p.proconfig) as cfg
+                  where p.oid = 'public.delete_night(uuid)'::regprocedure
+                    and p.prosecdef and cfg in ('search_path=""', 'search_path=')),
+          '1: delete_night is SECURITY DEFINER with an empty search_path');
+select ok(exists (select 1 from pg_proc p, unnest(p.proconfig) as cfg
+                  where p.oid = 'public.leave_night(uuid)'::regprocedure
+                    and p.prosecdef and cfg = 'search_path=pg_catalog, public, pg_temp'),
+          '1: leave_night is SECURITY DEFINER with a pinned search_path');
+select ok(not has_function_privilege('service_role', 'public.delete_night(uuid)', 'EXECUTE'),
+          '1: delete_night is for authenticated only, not service_role');
 
 
 -- 2. Nobody but the owner can delete -----------------------------------------------------------
@@ -404,6 +420,12 @@ insert into public.user_follow_suggestions (user_id, candidate_id, tier, reason,
    '00000000-0000-4000-b000-0000000ded01');
 select is(pg_temp.extras(), 7, '6: fixture: one row in each of the newer tables');
 select is(pg_temp.left_people(), 3, '6: three people have left one of the owner''s nights, two of them this one');
+-- Tagged has since tapped Leave on their copy themselves. leave_shared_night would move
+-- left_at to now(), which is the same instant inside this one transaction, so move it by hand.
+update lore_private.left_shared_nights
+set left_at = left_at + interval '1 minute'
+where night_id = '00000000-0000-4000-b000-0000000ded04'
+  and user_id = '00000000-0000-4000-a000-0000000ded02';
 
 select is(pg_temp.del('00000000-0000-4000-a000-0000000ded01', '00000000-0000-4000-b000-0000000ded01'),
           'night-cards/card_1.jpg,night-photos/n.jpg,night-photos/s.jpg',
@@ -458,12 +480,31 @@ select ok((select count(*) from public.nights
            where id in ('00000000-0000-4000-b000-0000000ded04', '00000000-0000-4000-b000-0000000ded06')) = 2
           and (select count(*) from public.stops
                where id in ('00000000-0000-4000-c000-0000000ded04', '00000000-0000-4000-c000-0000000ded06')
-                 and linked_group_id is null) = 2
-          and pg_temp.left_nights() = 2,
-          '6: the nights of the two who had left are as they were, still recorded as left');
+                 and linked_group_id is null) = 2,
+          '6: the nights of the two who had left are kept, their stops unlinked');
+-- 20261215120000: the delete gives them their automatic linking back.
+select ok(not exists (select 1 from lore_private.left_shared_nights
+                      where night_id = '00000000-0000-4000-b000-0000000ded06'),
+          '6: mutual''s night, which leaving took out of automatic linking, is back in it');
+select ok(exists (select 1 from lore_private.left_shared_nights
+                  where night_id = '00000000-0000-4000-b000-0000000ded04'
+                    and user_id = '00000000-0000-4000-a000-0000000ded02'),
+          '6: tagged''s copy stays out, because they tapped Leave on it themselves since');
+select is(pg_temp.left_nights(), 1, '6: nothing else is recorded as left');
+-- A new night of the owner's that day, with a stop at the same place and time as mutual's.
+insert into public.nights (id, user_id, title, person, date, bucket, rank_index, visibility) values
+  ('00000000-0000-4000-b000-0000000ded08', '00000000-0000-4000-a000-0000000ded01', 'DED new night', '', '2026-12-01', 'loved', 2, 'public');
+insert into public.stops (id, night_id, name, category, sort_order, bucket, category_rank,
+                          latitude, longitude, time_minutes) values
+  ('00000000-0000-4000-c000-0000000ded09', '00000000-0000-4000-b000-0000000ded08', 'DED stop one', 'Dinner', 0, 'loved', 0,
+   40.71901, -73.99101, 1200);
+select is(pg_temp.link('00000000-0000-4000-a000-0000000ded06', '00000000-0000-4000-b000-0000000ded06'), '1',
+          '6: mutual''s next save links their night automatically again');
+select ok(pg_temp.grp(6) is not null and pg_temp.grp(6) = pg_temp.grp(9),
+          '6: with the owner''s new night, at the stop they share');
 select is(pg_temp.leave('00000000-0000-4000-a000-0000000ded03', '00000000-0000-4000-b000-0000000ded01'), 'left',
           '6: leaving a night that has been deleted is fine');
-select is(pg_temp.left_nights(), 2, '6: and records nothing');
+select is(pg_temp.left_nights(), 1, '6: and records nothing');
 
 
 -- 7. The list of files ---------------------------------------------------------------------------------
@@ -483,7 +524,7 @@ select is(pg_temp.del('00000000-0000-4000-a000-0000000ded03', '00000000-0000-400
 select is(pg_temp.del('00000000-0000-4000-a000-0000000ded02', '00000000-0000-4000-b000-0000000ded04'), 'nothing',
           '7: so can the person who left (no files)');
 select ok(not exists (select 1 from public.nights where id = '00000000-0000-4000-b000-0000000ded04')
-          and pg_temp.left_nights() = 1,
+          and pg_temp.left_nights() = 0,
           '7: it is gone, and its Leave with it');
 
 

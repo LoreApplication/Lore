@@ -1127,7 +1127,7 @@ struct RootView: View {
                 scheduleAlwaysAsk()
                 if didKeepPastNight {
                     didKeepPastNight = false
-                    apply(.afterLoggingNight)
+                    apply(.afterLoggingNight(nil, from: navigation))
                 }
             }) {
                 ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,

@@ -517,10 +517,18 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(RankFunCopy.nextLine(nil), "Next: the night")
         XCTAssertEqual(RankFunCopy.streak(weeks: 3), "3-week streak")
         XCTAssertNil(RankFunCopy.streak(weeks: 1))
-        XCTAssertEqual(RankFunCopy.meta(["7:30 PM", "Dinner", nil, "", "East Village"]),
-                       "7:30 PM\u{00A0}·\u{00A0}Dinner\u{00A0}·\u{00A0}East Village", "no breakable space next to a dot")
-        XCTAssertFalse(RankFunCopy.fromSpots.contains(" ·") || RankFunCopy.fromSpots.contains("· "))
-        XCTAssertEqual(RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3), "Sat, Dec 12\(RankFunCopy.dot)3 stops")
+        // Lines break only before a dot: never after one, never inside a segment ("11:45 PM").
+        XCTAssertEqual(RankFunCopy.meta(["11:45 PM", "Drinks", nil, "", "East Village"]),
+                       "11:45\u{00A0}PM ·\u{00A0}Drinks ·\u{00A0}East\u{00A0}Village")
+        for line in [RankFunCopy.meta(["11:45 PM", "Drinks", "Gowanus"]), RankFunCopy.fromSpots,
+                     RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3)] {
+            XCTAssertFalse(line.contains("· "), "a breakable space after a dot strands it: \(line)")
+            XCTAssertFalse(line.contains("\u{00A0}·"), "the break before a dot must stay allowed: \(line)")
+        }
+        let breakable = RankFunCopy.meta(["11:45 PM", "Drinks", "Gowanus"]).split(separator: " ").map(String.init)
+        XCTAssertEqual(breakable, ["11:45\u{00A0}PM", "·\u{00A0}Drinks", "·\u{00A0}Gowanus"],
+                       "the only break points are before the dots")
+        XCTAssertEqual(RankFunCopy.savedDateLine(date: "2026-12-12", stopCount: 3), "Sat,\u{00A0}Dec\u{00A0}12 ·\u{00A0}3\u{00A0}stops")
         XCTAssertEqual(RankFunCopy.savedRankSub(total: 25), "of your nights")
     }
 }

@@ -20,6 +20,9 @@ struct RankStepView: View {
 
     /// The finished session's reveal, held until the last climb screen has moved on.
     @State private var pendingResult: RevealResult? = nil
+    /// The finished night has been handed to `model.commit` (once only).
+    @State private var saved = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -73,18 +76,28 @@ struct RankStepView: View {
         .onAppear { model.rankingSessionStarted() }
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
-            if finished, let result = session.result {
-                // Before commit: commit starts syncNight, which claims these once stop ids exist.
-                stageStopPhotos()
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
-                             taggedFromNightId: flow.taggedFromNightId)
-                var shown = result
-                shown.spotImages = session.stopImages
-                pendingResult = shown
-                revealWhenClimbsAreDone()
-            }
+            if finished { saveFinishedNight() }
+        }
+        // Leaving Lore on "Which stop made the night?" saves the ranked night now (as Skip), in
+        // this handler rather than on the next render, which never comes if iOS closes the app.
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, session.appLeftScreen() { saveFinishedNight() }
         }
         .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
+    }
+
+    /// Commits the finished night (kept on the phone until the server has it), then the reveal.
+    private func saveFinishedNight() {
+        guard !saved, session.finished, let result = session.result else { return }
+        saved = true
+        // Before commit: commit starts syncNight, which claims these once stop ids exist.
+        stageStopPhotos()
+        model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                     taggedFromNightId: flow.taggedFromNightId)
+        var shown = result
+        shown.spotImages = session.stopImages
+        pendingResult = shown
+        revealWhenClimbsAreDone()
     }
 
     /// Saved first, then the reveal once the climb on screen (if any) has moved on.

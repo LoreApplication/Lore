@@ -147,7 +147,7 @@ final class RankSession: ObservableObject {
     /// Climb screens waiting to show, oldest first. The view shows the first and drops it.
     @Published var climbs: [ClimbInfo] = []
     /// Showdown B: the ranking is done and "Which stop made the night?" is open (2+ stops only).
-    /// Nothing is saved until it is answered or skipped.
+    /// Nothing is saved until it is answered or skipped, or Lore leaves the screen (`appLeftScreen`).
     @Published private(set) var bestStopOpen = false
     /// The stop picked as the best of the night, once picked.
     private(set) var bestStopId: String? = nil
@@ -554,6 +554,17 @@ final class RankSession: ObservableObject {
         guard bestStopOpen, !finished else { return }
         bestStopOpen = false
         finishLog()
+    }
+
+    /// Lore left the screen (backgrounded, the app switcher, or about to be closed) while the
+    /// best-stop moment is open. The ranking is done, so the night is saved now, as ranked, with
+    /// no best stop (as Skip), instead of being held only in memory where closing the app loses
+    /// it. True if this finished the night; the caller saves it straight away.
+    @discardableResult
+    func appLeftScreen() -> Bool {
+        guard bestStopOpen, !finished else { return false }
+        skipBestStop()
+        return finished
     }
 
     /// Keeps `stage` / `mode` meaningful for code that still reads them.

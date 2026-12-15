@@ -3240,7 +3240,7 @@ final class SupabaseAPI {
 
     /// The chosen cover of each night that has one, keyed by lowercased night id. Asked for in its
     /// own select, never in a nights select, so nights load the same before
-    /// 20261212220000_night_cover_photo.sql is applied. Nil when it couldn't tell (the column
+    /// 20261213225937_night_cover_photo.sql is applied. Nil when it couldn't tell (the column
     /// isn't there yet, or the request failed): callers keep the default cover.
     func fetchCoverPhotoIds(nightIds: [String]) async -> [String: String]? {
         guard !coverColumnMissing else { return nil }

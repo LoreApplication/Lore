@@ -288,10 +288,19 @@ struct RankPhotoCard: View {
     let card: RankCardModel
     var corner: CGFloat = 22
     var titleFont: Font = .system(.title3, design: .serif, weight: .semibold)
+    /// The showdown's loser: its picture goes grey, its text keeps full contrast.
+    var faded: Bool = false
+
+    /// What fading touches: the picture's saturation, never the text's opacity (Ben, Dec 14: a
+    /// faded card's text fell to about 2:1).
+    static func fade(_ faded: Bool) -> (pictureSaturation: Double, textOpacity: Double) {
+        faded ? (0, 1) : (1, 1)
+    }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             background
+                .saturation(Self.fade(faded).pictureSaturation)
             if card.hasPhoto || card.isNight {
                 LinearGradient(colors: [.clear, .black.opacity(0.62)], startPoint: .center, endPoint: .bottom)
             }
@@ -306,6 +315,7 @@ struct RankPhotoCard: View {
                 }
             }
             .foregroundColor(textColor)
+            .opacity(Self.fade(faded).textOpacity)
             .multilineTextAlignment(.leading)
             // A drawn card's text sits inside its matchbook frame, not on it.
             .padding(card.hasPhoto || card.isNight ? Theme.spaceLG : 24)
@@ -532,7 +542,8 @@ struct RankShowdownView: View {
         let won = winner == isRight
         let lost = winner != nil && !won
         return Button(action: { pick(isRight) }) {
-            RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil))
+            RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil),
+                          faded: lost)
                 .aspectRatio(typeSize.isAccessibilitySize ? 1.3 : 0.62, contentMode: .fit)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -553,7 +564,6 @@ struct RankShowdownView: View {
                     if won { RankSparkle().offset(x: 4, y: -24) }
                 }
                 .scaleEffect(won && !reduceMotion ? 1.03 : (lost && !reduceMotion ? 0.97 : 1))
-                .opacity(lost ? 0.55 : 1)
                 .shadow(color: Theme.accent.opacity(won ? 0.25 : 0), radius: 14, y: 6)
         }
         // Not disabled after the tap: a disabled plain button fades the winner too. `pick`

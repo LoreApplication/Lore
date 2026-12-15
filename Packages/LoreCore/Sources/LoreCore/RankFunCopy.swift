@@ -3,13 +3,17 @@ import Foundation
 /// The words of the capped, fun ranking inside logging (mockups/rank-fun, R3).
 /// Spots: Loved it / Good / Meh. Nights: Great night / Good night / Meh (Ben).
 public enum RankFunCopy {
-    /// The separator between meta segments ("7:30 PM · Dinner · East Village"): non-breaking
-    /// spaces on both sides, so a line never starts or ends with a stranded "·" at large text.
-    public static let dot = "\u{00A0}·\u{00A0}"
+    /// The separator between meta segments ("7:30 PM · Dinner · East Village"): a line may break
+    /// before the dot, never after it (a no-break space glues the dot to the next segment), so a
+    /// line never ends with "·" at large text.
+    public static let dot = " ·\u{00A0}"
 
-    /// Segments joined with `dot`; empty ones are left out.
+    /// Segments joined with `dot`; empty ones are left out. Each segment's own spaces are no-break
+    /// spaces, so "11:45 PM" or "East Village" never splits: lines break only before a dot.
     public static func meta(_ parts: [String?]) -> String {
-        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: dot)
+        parts.compactMap { $0 }.filter { !$0.isEmpty }
+            .map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }
+            .joined(separator: dot)
     }
 
     public static func spotBand(_ b: Bucket) -> String {

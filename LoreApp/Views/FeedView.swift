@@ -55,9 +55,17 @@ struct FeedView: View {
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool, visit: Int = 0) {
+    /// "Is this the Theo from your other 2 nights?" after someone joined from your link
+    /// (`AppModel.joinedOffers`), and what to do with the answer.
+    var joinedOffers: [JoinedLinkOffer] = []
+    var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
+
+    init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
         self.visit = visit
+        self.joinedOffers = joinedOffers
+        self.onAnswerJoined = onAnswerJoined
     }
 
     static func newPager() -> FeedPager<SBNight> {
@@ -84,6 +92,8 @@ struct FeedView: View {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
+            // Only you see this, about your own nights, and only you decide.
+            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
             if showsFirstRun {
                 firstRun
             } else {

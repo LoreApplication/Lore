@@ -25,6 +25,15 @@ struct RankFunFlowView: View {
                 RankClimbView(climb: climb, images: session.stopImages, urls: session.photoURLs,
                               onDone: { session.climbShown() })
                     .id(climb.id)
+            } else if session.bestStopOpen, let r = session.ranker {
+                // Showdown B: after the ranking, the best stop of the night (2+ stops only).
+                RankProgressHeader(label: "The night", fraction: 1, onClose: onClose)
+                RankBestStopView(stops: r.stops.compactMap { session.work.items[$0.id] },
+                                 images: session.stopImages, canUndo: session.canUndo,
+                                 onPick: { session.pickBestStop($0) },
+                                 onSkip: { session.skipBestStop() },
+                                 onUndo: { session.undoCompare() })
+                    .id("best-stop")
             } else if let r = session.ranker {
                 let p = RankFunCopy.progress(r.step, stopCount: r.stops.count)
                 RankProgressHeader(label: p.label, fraction: p.fraction, onClose: onClose)
@@ -385,6 +394,8 @@ struct RankThumb: View {
 
 struct RankQuietActions: View {
     var showsPass: Bool = true
+    /// False shows Skip without Too tough (the best-stop moment has nothing to tie).
+    var showsTooTough: Bool = true
     let canUndo: Bool
     var onTooTough: () -> Void = {}
     var onSkip: () -> Void = {}
@@ -402,7 +413,9 @@ struct RankQuietActions: View {
     @ViewBuilder
     private var buttons: some View {
         if showsPass {
-            Button("Too tough", action: onTooTough).minTapTarget(alignment: .leading)
+            if showsTooTough {
+                Button("Too tough", action: onTooTough).minTapTarget(alignment: .leading)
+            }
             Button("Skip", action: onSkip).minTapTarget(alignment: .leading)
         }
         if canUndo {
@@ -587,6 +600,114 @@ struct RankShowdownView: View {
         }
         // The tap is the answer: the win shows for a beat, then the flow moves on.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { onPick(isRight) }
+    }
+}
+
+// MARK: - Showdown B: the best stop of the night
+
+/// After the ranking, every stop on the night in one pick, across categories: "Which stop made
+/// the night?". The tap is the answer, with the showdown's win (1.03, rose ring, chip, sparkle,
+/// the others' pictures grey). It changes no rank. Two stops sit side by side like a showdown;
+/// three or more go in a 2-column grid; one column at accessibility text sizes. Skippable.
+struct RankBestStopView: View {
+    /// Tonight's stops in route order.
+    let stops: [Venue]
+    let images: [String: UIImage]
+    let canUndo: Bool
+    let onPick: (String) -> Void
+    let onSkip: () -> Void
+    let onUndo: () -> Void
+    /// Screenshots show the tapped state.
+    var initialWinner: String? = nil
+    @State private var winner: String? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    Text(RankFunCopy.bestStopKicker.uppercased())
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    Text(RankFunCopy.bestStopTitle)
+                        .font(Theme.display).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(RankFunCopy.bestStopSub).font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // Inset, as in the showdown, so the winner's growth, ring and sparkle stay inside
+                // the scroll view.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceMD), count: columns),
+                          spacing: Theme.spaceLG) {
+                    ForEach(stops, id: \.id) { card($0) }
+                }
+                .padding(.horizontal, 10)
+                .padding(.top, 26)
+                .padding(.bottom, 12)
+                RankQuietActions(showsTooTough: false, canUndo: canUndo, onSkip: onSkip, onUndo: onUndo)
+                    .disabled(winner != nil)
+            }
+        }
+        .onAppear { if winner == nil { winner = initialWinner } }
+    }
+
+    private var columns: Int { typeSize.isAccessibilitySize ? 1 : 2 }
+
+    /// Tall like the showdown's cards for two stops; shorter in a grid of three or more.
+    private var aspect: CGFloat {
+        if typeSize.isAccessibilitySize { return 1.3 }
+        return stops.count <= 2 ? 0.62 : 0.8
+    }
+
+    private func card(_ v: Venue) -> some View {
+        let won = winner == v.id
+        let lost = winner != nil && !won
+        return Button(action: { pick(v.id) }) {
+            RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil), faded: lost)
+                .aspectRatio(aspect, contentMode: .fit)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(Theme.accent, lineWidth: won ? 3 : 0)
+                )
+                .overlay(alignment: .topLeading) {
+                    if won {
+                        Label(RankFunCopy.bestStopTag, systemImage: "sparkle")
+                            .font(Theme.caption).fontWeight(.semibold)
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                            .foregroundColor(Theme.onAccent)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Theme.accent).clipShape(Capsule())
+                            .padding(Theme.spaceSM)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if won { RankSparkle().offset(x: 4, y: -24) }
+                }
+                .scaleEffect(won && !reduceMotion ? 1.03 : (lost && !reduceMotion ? 0.97 : 1))
+                .shadow(color: Theme.accent.opacity(won ? 0.25 : 0), radius: 14, y: 6)
+        }
+        // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
+        // ignores a second tap.
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(v.name), \(sub(v))")
+        .accessibilityHint("Tap if it made the night")
+    }
+
+    private func sub(_ v: Venue) -> String {
+        RankFunCopy.meta([v.category.label, v.area])
+    }
+
+    private func pick(_ id: String) {
+        guard winner == nil else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if reduceMotion {
+            winner = id
+        } else {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { winner = id }
+        }
+        // The tap is the answer: the win shows for a beat, then Saved.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { onPick(id) }
     }
 }
 

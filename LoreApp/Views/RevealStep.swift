@@ -804,6 +804,12 @@ struct RevealStepView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(spot.name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                // Showdown B: the best stop of the night, picked after the ranking.
+                if spot.id == result.bestStopId {
+                    Label(RankFunCopy.bestStopTag, systemImage: "star.fill")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(RankFunCopy.savedSpotLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -50,6 +50,13 @@ public enum RankFunCopy {
 
     public static func takesIt(_ name: String) -> String { "\(displayName(name)) takes it" }
 
+    /// Showdown B: the best stop of the night, across categories. Ranks don't change.
+    public static let bestStopKicker = "Best of the night"
+    public static let bestStopTitle = "Which stop made the night?"
+    public static let bestStopSub = "Pick one. Your ranks stay as they are."
+    /// The winner's chip, and the line on its row on Saved.
+    public static let bestStopTag = "Best of the night"
+
     public static let compareQuestion = "Which was better?"
     public static let nightQuestion = "Which night was better?"
     public static let fromSpots = "from your spots" + dot + "tap to change"

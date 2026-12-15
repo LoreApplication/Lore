@@ -74,6 +74,8 @@ struct RevealResult {
     var anyEstimated: Bool = false
     /// No history before tonight: the reveal is "Your first #1!".
     var isFirstLog: Bool = false
+    /// The stop picked as the best of the night (Showdown B), or nil when skipped or not offered.
+    var bestStopId: String? = nil
     /// Tonight's stop photos by venue id, for the reveal's spot rows.
     var spotImages: [String: UIImage] = [:]
 }
@@ -144,6 +146,11 @@ final class RankSession: ObservableObject {
     @Published private(set) var ranker: LogRanker? = nil
     /// Climb screens waiting to show, oldest first. The view shows the first and drops it.
     @Published var climbs: [ClimbInfo] = []
+    /// Showdown B: the ranking is done and "Which stop made the night?" is open (2+ stops only).
+    /// Nothing is saved until it is answered or skipped.
+    @Published private(set) var bestStopOpen = false
+    /// The stop picked as the best of the night, once picked.
+    private(set) var bestStopId: String? = nil
     /// The first photo of each of tonight's stops, by venue id (also fixtures in screenshots).
     var stopImages: [String: UIImage] = [:]
     /// Saved photos by venue id (spots) and night id, loaded once for the face-off cards.
@@ -433,6 +440,8 @@ final class RankSession: ObservableObject {
         if ranker != nil {
             guard !finished else { return }
             climbs = []
+            // From the best-stop moment, Undo takes back the ranking's last tap.
+            bestStopOpen = false
             updateLog { $0.undo() }
             return
         }
@@ -520,7 +529,31 @@ final class RankSession: ObservableObject {
         }
         syncStageFromLog(r.step)
         revision += 1
-        if r.isDone { finishLog() }
+        guard r.isDone else { return }
+        // Showdown B: a night with 2+ stops picks its best stop first; it changes no rank.
+        if BestStopOfNight.isOffered(stopCount: r.stops.count) {
+            bestStopOpen = true
+        } else {
+            finishLog()
+        }
+    }
+
+    /// Showdown B: `stopId` made the night. Saved as that stop's highlight (the night's other
+    /// stops lose theirs); ranks, buckets and lists stay exactly as the ranking left them.
+    func pickBestStop(_ stopId: String) {
+        guard bestStopOpen, !finished, let r = ranker, r.stops.contains(where: { $0.id == stopId }) else { return }
+        work.highlights = BestStopOfNight.highlights(work.highlights, picking: stopId,
+                                                     nightStopIds: r.stops.map(\.id))
+        bestStopId = stopId
+        bestStopOpen = false
+        finishLog()
+    }
+
+    /// Showdown B: no best stop tonight. Saves the night as ranked, with no highlight.
+    func skipBestStop() {
+        guard bestStopOpen, !finished else { return }
+        bestStopOpen = false
+        finishLog()
     }
 
     /// Keeps `stage` / `mode` meaningful for code that still reads them.
@@ -645,6 +678,7 @@ final class RankSession: ObservableObject {
             result?.anyEstimated = r.anyEstimated
             result?.stopCount = r.stops.count
             result?.isFirstLog = r.isFirstLog
+            result?.bestStopId = bestStopId
             result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)
         }
         finished = true

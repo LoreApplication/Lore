@@ -1,4 +1,4 @@
--- 20261214120000_my_activity.sql
+-- 20261214154247_my_activity.sql
 --
 -- my_activity(p_limit, p_before): the Activity tab's inbox (Explore v1, mockups/people-search
 -- option B). Read-only: it creates one function and changes no table, row, policy or grant.
@@ -255,7 +255,7 @@ as $$
 $$;
 
 comment on function public.my_activity(integer, timestamptz) is
-  'The Activity tab: likes, comments, tags, shared-night contributions, verdict nudges, followers and follow requests for auth.uid(), newest first. Read-only. Respects blocks and night visibility (caller_can_read_night). 20261214120000_my_activity.sql';
+  'The Activity tab: likes, comments, tags, shared-night contributions, verdict nudges, followers and follow requests for auth.uid(), newest first. Read-only. Respects blocks and night visibility (caller_can_read_night). 20261214154247_my_activity.sql';
 
 revoke all on function public.my_activity(integer, timestamptz) from public, anon;
 grant execute on function public.my_activity(integer, timestamptz) to authenticated;

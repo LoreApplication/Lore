@@ -1658,41 +1658,30 @@ struct TabScrollPages<Feed: View, Profile: View>: View {
 
 struct HeaderView: View {
     let tab: AppTab
-    /// Profile's header buttons: Want to try (bookmark) and Settings (gear).
+    /// Profile's one header button: Settings (gear). Want to try moves to the feed card's •••
+    /// ("Try this night", not built yet).
     var onProfileSheet: (ProfileHeaderSheet) -> Void = { _ in }
     /// Follow requests waiting: a dot on the gear while there are any.
     var followRequests: Int = 0
-    var subtitle: String {
-        switch tab {
-        case .feed: return "What your friends are up to"
-        case .profile: return "Your taste, by the numbers"
-        case .explore, .activity: return ""
-        }
-    }
     var body: some View {
+        // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
-            VStack(alignment: .leading, spacing: 1) {
-                // The app icon's wordmark. The padding gives it about the line height the "Lore"
-                // title had, so the header keeps its height.
-                LoreWordmark(isHeader: true)
-                    .padding(.vertical, 7)
-                Text(subtitle)
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // The app icon's wordmark (main's #187). The padding gives it about the line height
+            // the "Lore" title had, so the header keeps its height.
+            LoreWordmark(isHeader: true)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .profile {
-                HeaderCircleButton(symbol: "bookmark", label: "Want to try") { onProfileSheet(.wantToTry) }
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
                                    dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, Theme.spaceMD)
-        .background(Theme.surface)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        .frame(minHeight: 44)
+        .padding(.horizontal, Theme.pageEdge)
+        .padding(.top, Theme.spaceLG)
+        .padding(.bottom, Theme.spaceSM)
+        .background(Theme.background)
     }
 }
 

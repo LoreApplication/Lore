@@ -92,20 +92,28 @@ final class ImportedNightRankTests: XCTestCase {
         XCTAssertTrue(other.finished, "no Loved night to compare with")
     }
 
-    /// A night you log yourself is ranked as before: every stop, then as many comparisons as it takes.
-    func testANightYouLogYourselfIsStillRankedInFull() {
+    /// A night you log yourself is ranked in full, every stop and the night, through #213's capped
+    /// flow (rank-fun R3): a gut take per stop, the night's take pre-filled from its stops, and at
+    /// most 12 taps. (Before #213 it asked every comparison it took, 9 or more here; R3 caps that.)
+    func testANightYouLogYourselfIsStillRankedInFull() throws {
         let s = RankSession(flow: flow(isImport: false), db: library(30))
         XCTAssertFalse(s.oneTake)
         XCTAssertNil(s.sameTakeNote)
         XCTAssertFalse(s.canRankEveryStop)
-        XCTAssertEqual(s.progress.total, 4)
+        XCTAssertNotNil(s.ranker, "a night you log yourself uses the capped flow")
         var takes = 0, asked = 0
-        while !s.finished {
+        while !s.finished && takes + asked < 30 {
+            // Showdown B's best-stop moment comes after the ranking and is no rank tap: skip it.
+            if s.bestStopOpen { s.skipBestStop(); continue }
             if s.mode == "compare" { s.answerCompare(newIsBetter: true); asked += 1 } else { s.beginSearch(.loved); takes += 1 }
         }
-        XCTAssertEqual(takes, 4)
-        XCTAssertGreaterThan(asked, 8)
-        XCTAssertEqual(s.work.eveningRank.first, s.eveningId)
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(takes, 3, "a gut take per stop; the night's is pre-filled")
+        XCTAssertGreaterThan(asked, 2)
+        XCTAssertLessThanOrEqual(takes + asked, 12)
+        XCTAssertTrue(s.work.eveningRank.contains(s.eveningId))
+        let ids = try XCTUnwrap(s.work.evenings[s.eveningId]?.stopIds)
+        XCTAssertTrue(ids.allSatisfy { s.work.items[$0]?.bucket == .loved }, "every stop is ranked")
     }
 
     func testStopsLandInTheMiddleOfTheirGroup() throws {
@@ -163,7 +171,9 @@ final class ImportedNightRankTests: XCTestCase {
 
     // MARK: Rank every stop
 
-    /// The same questions, in the same order, with the same result as a night you log yourself.
+    /// The full ranking: a take on every stop and the night, and as many comparisons as it takes.
+    /// (It used to be compared with a night you log yourself, question for question; since #213 a
+    /// night you log runs the capped rank-fun flow, while "Rank every stop" stays this full ranking.)
     func testRankEveryStopIsTheFullRanking() {
         func run(_ s: RankSession) -> (log: [String], ranks: [Int]) {
             var log: [String] = []
@@ -184,10 +194,10 @@ final class ImportedNightRankTests: XCTestCase {
         past.rankEveryStop()
         XCTAssertFalse(past.oneTake)
         XCTAssertEqual(past.stage, "venue")
-        let mine = RankSession(flow: flow(isImport: false), db: library(20))
-        let a = run(past), b = run(mine)
-        XCTAssertEqual(a.log, b.log)
-        XCTAssertEqual(a.ranks, b.ranks)
+        let a = run(past)
+        XCTAssertEqual(a.log.filter { $0.hasPrefix("take on ") },
+                       ["take on Dante", "take on Westlight", "take on Smalls", "take on Friday dinner"])
+        XCTAssertTrue(a.ranks.allSatisfy { $0 >= 0 }, "every stop and the night are ranked")
         XCTAssertGreaterThan(a.log.filter { $0.hasPrefix("Friday dinner or") }.count, 2, "no cap in the full ranking")
     }
 

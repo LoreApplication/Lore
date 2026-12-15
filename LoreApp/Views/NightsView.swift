@@ -49,7 +49,7 @@ struct NightsView: View {
                                       closedWeek = recap.weekStart
                                   })
                 .sheet(isPresented: $showWeekRecap) {
-                    WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: $showWeekRecap)
+                    WeeklyRecapView(recap: recap, isPresented: $showWeekRecap)
                 }
             }
             if nightsShowsFirstRun(nightCount: rows.count) {

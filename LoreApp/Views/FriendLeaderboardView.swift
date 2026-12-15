@@ -10,10 +10,22 @@ struct FriendLeaderboardView: View {
     let scoresVisible: Bool
     /// Nights the signed-in user still has to rank before scores unlock.
     let nightsToUnlock: Int
+    /// "Top x% in NYC" (`my_city_rank()`), shown above the board. Nil: no row.
+    let cityRank: CityRankBucket?
 
-    @StateObject private var board = LeaderboardModel()
+    @StateObject private var board: LeaderboardModel
     @State private var metric: LeaderboardMetric = .nights
     @State private var showFindFriends = false
+
+    /// `board` is for screenshots: a board already filled in, which isn't loaded again.
+    init(isPresented: Binding<Bool>, scoresVisible: Bool, nightsToUnlock: Int,
+         cityRank: CityRankBucket? = nil, board: LeaderboardModel? = nil) {
+        _isPresented = isPresented
+        self.scoresVisible = scoresVisible
+        self.nightsToUnlock = nightsToUnlock
+        self.cityRank = cityRank
+        _board = StateObject(wrappedValue: board ?? LeaderboardModel())
+    }
 
     var body: some View {
         NavigationStack {
@@ -43,7 +55,7 @@ struct FriendLeaderboardView: View {
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
-        .task { await board.load() }
+        .task { if !board.hasLoaded { await board.load() } }
         // Following or blocking someone in Find friends changes who belongs on the board.
         .onChange(of: showFindFriends) { _, showing in
             if !showing { Task { await board.load() } }
@@ -86,6 +98,9 @@ struct FriendLeaderboardView: View {
 
     @ViewBuilder
     private var standings: some View {
+        if let cityRank {
+            CityRankRow(bucket: cityRank).padding(.bottom, Theme.spaceMD)
+        }
         LeaderboardMetricPicker(metric: $metric)
 
         Text(caption)
@@ -335,5 +350,31 @@ struct LeaderboardRow: View {
         case .average: what = entry.average.map { "average night \(scoreText($0))" } ?? "no average yet"
         }
         return "\(placed), \(who), \(what)"
+    }
+}
+
+// MARK: - City rank row
+
+/// Profile's "Top 5% in NYC" row (Ben's pick, Dec 14): a bucket by nights logged, only when
+/// `my_city_rank()` sends one. Nothing shows below the top half; there is no "bottom".
+struct CityRankRow: View {
+    let bucket: CityRankBucket
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            Image(systemName: "trophy.fill").foregroundColor(Theme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(cityRankLine(bucket))
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("By nights logged")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.spaceMD)
+        .background(Theme.accentWash)
+        .cornerRadius(Theme.radiusMD)
+        .accessibilityElement(children: .combine)
     }
 }

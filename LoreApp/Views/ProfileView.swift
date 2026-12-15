@@ -15,6 +15,8 @@ struct ProfileView: View {
     @State private var showMap = false
     @State private var showWantToTry = false
     @State private var showLeaderboard = false
+    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or not loaded.
+    @State private var cityRank: CityRankBucket? = nil
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
@@ -108,6 +110,9 @@ struct ProfileView: View {
                 emptyStatTiles
             } else {
                 statTiles(st)
+                if let cityRank {
+                    CityRankRow(bucket: cityRank).padding(.top, 10)
+                }
             }
             if unlocks.yearInReview {
                 yearCard(nights)
@@ -183,6 +188,7 @@ struct ProfileView: View {
             followChanges += 1
         }
         .task { await badges.load() }
+        .task { cityRank = await SupabaseAPI.shared.fetchMyCityRank() }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
@@ -202,7 +208,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showLeaderboard) {
             FriendLeaderboardView(isPresented: $showLeaderboard,
                                   scoresVisible: model.nightScoresVisible,
-                                  nightsToUnlock: model.nightsToUnlockScores)
+                                  nightsToUnlock: model.nightsToUnlockScores,
+                                  cityRank: cityRank)
         }
     }
 

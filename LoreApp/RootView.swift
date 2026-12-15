@@ -4,7 +4,14 @@ import LoreCore
 
 enum ProfileDestination: Hashable { case nights, spots }
 
-enum AppTab: String { case feed, profile }
+enum AppTab: String {
+    case feed, profile
+    /// Explore v1 (behind `LaunchFlags.exploreTab`): the map, and the Activity inbox. Both are
+    /// drawn full-bleed, without the header.
+    case explore, activity
+
+    var isFullBleed: Bool { self == .explore || self == .activity }
+}
 
 /// The selected tab plus the screens pushed on top of it (Nights, Spots). One
 /// `NavigationStack(path:)` holds both tabs' roots, so the two must change together.
@@ -740,6 +747,9 @@ struct RootView: View {
     @State private var didLogNight = false
     @State private var profilePath: [ProfileDestination] = []
     @Environment(\.scenePhase) private var scenePhase
+    /// Explore v1: the map's nights and window survive switching tabs; Activity's dot.
+    @StateObject private var explore = ExploreModel()
+    @ObservedObject private var activity = ActivityModel.shared
     /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
     @ObservedObject private var location = LocationManager.shared
     @State private var showAlwaysAsk = false
@@ -752,6 +762,9 @@ struct RootView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
+                if tab.isFullBleed {
+                    fullBleedTab
+                } else {
                 HeaderView(tab: tab)
                 if let message = model.syncMessage {
                     SyncBanner(message: message,
@@ -766,6 +779,7 @@ struct RootView: View {
                             // Rebuilt when onboarding closes, so follows made there reach the feed.
                             case .feed: FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
                             case .profile: ProfileView(model: model, auth: auth)
+                            case .explore, .activity: EmptyView()
                             }
                         }
                     }
@@ -776,10 +790,12 @@ struct RootView: View {
                         }
                     }
                 }
+                }
                 // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
                 // Full-screen moments cover it: onboarding and the debrief are full-screen
                 // covers, and the add flow (logging, ranking, the reveal) is a sheet.
-                TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true })
+                TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true },
+                           activityDot: activity.hasUnread)
             }
         }
         .onChange(of: rankToo.request?.id) { _, id in
@@ -894,6 +910,10 @@ struct RootView: View {
                 onNotNow: { showAlwaysAsk = false })
                 .onAppear { alwaysAskOnScreen = true }
         }
+        .task {
+            // The bell's dot: checked on launch, and again on coming back to Lore (below).
+            if LaunchFlags.exploreTab { await activity.refreshForDot() }
+        }
         .onAppear {
             PerfSignpost.endLaunch()
             model.loadFromServer()
@@ -934,6 +954,7 @@ struct RootView: View {
             switch phase {
             case .active:
                 model.retryLoadIfNeeded()
+                if LaunchFlags.exploreTab { Task { await activity.refreshForDot() } }
                 LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
                 presentMorningDebriefIfNeeded()
                 scheduleAlwaysAsk()
@@ -992,6 +1013,15 @@ struct RootView: View {
     /// gone and anything that opens next (the add flow after onboarding, the morning debrief)
     /// goes first. Then only at a calm moment (`AlwaysLocationAsk.isCalmMoment`); otherwise the
     /// next trigger (a tab, coming back to Lore, a sheet closing) tries again.
+    /// Explore and Activity: full-bleed, no header.
+    @ViewBuilder private var fullBleedTab: some View {
+        switch tab {
+        case .explore: ExploreView(model: model, explore: explore, onLogNight: { showAddFlow = true })
+        case .activity: ActivityView(model: model, activity: activity)
+        case .feed, .profile: EmptyView()
+        }
+    }
+
     /// A tab button: back to that tab's root (BB-42). Not an `.onChange(of: tab)`, because
     /// closing the add flow sets the tab and pushes Nights together.
     private func tapTab(_ tapped: AppTab) {
@@ -1173,6 +1203,7 @@ struct HeaderView: View {
         switch tab {
         case .feed: return "What your friends are up to"
         case .profile: return "Your taste, by the numbers"
+        case .explore, .activity: return ""
         }
     }
     var body: some View {
@@ -1251,10 +1282,18 @@ struct TabBarView: View {
     /// Called with the tapped tab; RootView pops to that tab's root and selects it.
     var onTab: (AppTab) -> Void
     var onAdd: () -> Void
+    /// Something new in Activity (Explore v1).
+    var activityDot = false
+    /// Explore v1: Feed · Explore · + · Activity · Profile. Off: Feed · + · Profile.
+    var fiveSlots = LaunchFlags.exploreTab
 
     var body: some View {
         HStack(spacing: 2) {
             tabButton(.feed, "newspaper", "Feed")
+            if fiveSlots {
+                // The compass stays outlined when selected (mockups/people-search, tab name).
+                tabButton(.explore, "safari", "Explore", fills: false)
+            }
             Button(action: onAdd) {
                 Image(systemName: "plus")
                     .font(Theme.title)
@@ -1269,6 +1308,9 @@ struct TabBarView: View {
             .clipShape(Circle())
             .offset(y: -22)
             .zIndex(1)
+            if fiveSlots {
+                tabButton(.activity, "bell", "Activity", dot: activityDot)
+            }
             tabButton(.profile, "person", "Profile")
         }
         .padding(.horizontal, Theme.spaceSM)
@@ -1280,19 +1322,37 @@ struct TabBarView: View {
                 Rectangle().fill(Theme.border).frame(height: 1)
             }
         }
+        // Five slots don't fit at accessibility sizes: the bar stops growing at XL, as iOS's own
+        // tab bar does, and a long press shows the large content viewer instead.
+        .dynamicTypeSize(...(fiveSlots ? DynamicTypeSize.xLarge : DynamicTypeSize.accessibility5))
     }
 
-    private func tabButton(_ t: AppTab, _ icon: String, _ label: String) -> some View {
+    private func tabButton(_ t: AppTab, _ icon: String, _ label: String, fills: Bool = true,
+                           dot: Bool = false) -> some View {
         Button(action: { onTab(t) }) {
             VStack(spacing: 3) {
-                Image(systemName: tab == t ? icon + ".fill" : icon)
+                Image(systemName: tab == t && fills ? icon + ".fill" : icon)
                     .font(Theme.body)
+                    .overlay(alignment: .topTrailing) {
+                        if dot {
+                            Circle().fill(Theme.accent).frame(width: 7, height: 7)
+                                .offset(x: 3, y: -1)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 Text(label).font(Theme.caption).fontWeight(.semibold)
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundColor(tab == t ? Theme.accent : Theme.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
         }
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: icon)
+            Text(label)
+        }
+        .accessibilityLabel(dot ? "\(label), new activity" : label)
+        .accessibilityAddTraits(tab == t ? .isSelected : [])
     }
 }
 

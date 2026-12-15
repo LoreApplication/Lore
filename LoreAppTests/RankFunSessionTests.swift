@@ -1,0 +1,174 @@
+import XCTest
+import UIKit
+import LoreCore
+@testable import LoreApp
+
+/// The add flow's rank step drives LoreCore's capped `LogRanker` (mockups/rank-fun, R3): gut
+/// takes, tonight's showdown, history face-offs, climb screens, the night pre-filled from its
+/// stops, and the Saved reveal. Offline: a local library only.
+final class RankFunSessionTests: XCTestCase {
+
+    /// Dinner: d1 (Loved), d2 (Good). One Great night, n1.
+    private func library() -> AppDatabase {
+        var db = emptyDatabase()
+        db.evenings["n1"] = Evening(id: "n1", title: "Last call at Smalls", person: "", date: "2026-12-06",
+                                    stopIds: ["d1", "d2"])
+        db.items["d1"] = Venue(id: "d1", name: "Los Tacos No. 1", category: .dinner, eveningId: "n1", bucket: .loved)
+        db.items["d2"] = Venue(id: "d2", name: "Joe's Pizza", category: .dinner, eveningId: "n1", bucket: .fine)
+        db.catRanks[.dinner] = ["d1", "d2"]
+        db.eveningRank = ["n1"]
+        db.eveningBucket["n1"] = .loved
+        return db
+    }
+
+    private func photo() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { ctx in
+            UIColor.red.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+    }
+
+    /// Lucien (dinner, 7:30 PM), Dante (drinks, 10 PM), Insa (drinks, 11:45 PM), listed out of order.
+    private func flow() -> FlowState {
+        var f = FlowState()
+        f.title = "Jazz at midnight, pizza at 3"
+        f.date = "2026-12-12"
+        var insa = StopDraft(tmpId: "t3", name: "Insa", category: .drinks, timeMinutes: 23 * 60 + 45)
+        insa.photos = [photo()]
+        f.stops = [insa,
+                   StopDraft(tmpId: "t1", name: "Lucien", category: .dinner, highlight: true, timeMinutes: 19 * 60 + 30),
+                   StopDraft(tmpId: "t2", name: "Dante", category: .drinks, timeMinutes: 22 * 60)]
+        return f
+    }
+
+    private func id(_ s: RankSession, _ name: String) -> String {
+        (s.work.evenings[s.eveningId]?.stopIds ?? []).first { s.work.items[$0]?.name == name } ?? "missing"
+    }
+
+    func testThreeStopNightRunsTheCappedFlow() throws {
+        let s = RankSession(flow: flow(), db: library())
+        let r0 = try XCTUnwrap(s.ranker)
+        XCTAssertEqual(r0.stops.map { s.work.items[$0.id]?.name }, ["Lucien", "Dante", "Insa"], "route order")
+        XCTAssertEqual(r0.step, .gut(stop: 0), "it opens on the first stop's gut take")
+        XCTAssertNotNil(s.stopImages[id(s, "Insa")], "a stop's first photo is on its card")
+        XCTAssertTrue(s.work.highlights.isEmpty, "no best-stop star")
+
+        // Gut takes: one tap each, the tap is the answer.
+        s.beginSearch(.fine)
+        s.beginSearch(.loved)
+        s.beginSearch(.loved)
+        XCTAssertEqual(s.ranker?.step, .showdown(newId: id(s, "Insa"), opponentId: id(s, "Dante")))
+        XCTAssertEqual(s.compareCards()?.newCard.title, "Insa")
+        XCTAssertEqual(s.compareCards()?.oppCard.title, "Dante")
+
+        // Undo takes back the gut take... and the showdown is asked again after it.
+        s.undoCompare()
+        XCTAssertEqual(s.ranker?.step, .gut(stop: 2))
+        s.beginSearch(.loved)
+
+        // Insa takes the showdown.
+        s.answerCompare(newIsBetter: true)
+        // Lucien (Good) against the one Good dinner.
+        XCTAssertEqual(s.ranker?.step, .compare(stop: 0, opponentId: "d2"))
+        XCTAssertEqual(s.compareCards()?.oppCard.title, "Joe's Pizza")
+        XCTAssertTrue(s.climbs.isEmpty)
+        XCTAssertFalse(s.finished)
+
+        s.answerCompare(newIsBetter: false)
+        // Lucien lands under Joe's; Dante is the first drinks spot; Insa goes above Dante with no
+        // question (the showdown decided it). The stops average 6.7, a Good night, and there is
+        // no other Good night, so the night needs no face-off. Showdown B: with 3 stops, the best
+        // stop of the night is asked before the night is saved; skipped here.
+        XCTAssertTrue(s.bestStopOpen)
+        XCTAssertFalse(s.finished)
+        s.skipBestStop()
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.climbs.map(\.name), ["Lucien", "Insa"],
+                       "a climb screen per stop with something to climb past (Dante is alone in Drinks)")
+        XCTAssertEqual(s.climbs.last?.placement.isNewNumberOne, true, "Insa tops Dante: New #1")
+        XCTAssertEqual(s.climbs.first?.nextName, "Dante")
+        XCTAssertNil(s.climbs.last?.nextName, "after the last stop comes the night")
+
+        XCTAssertEqual(s.work.catRanks[.dinner], ["d1", "d2", id(s, "Lucien")])
+        XCTAssertEqual(s.work.catRanks[.drinks], [id(s, "Insa"), id(s, "Dante")])
+        XCTAssertEqual(s.work.items[id(s, "Lucien")]?.bucket, .fine)
+        XCTAssertEqual(s.work.items[id(s, "Insa")]?.bucket, .loved)
+        XCTAssertEqual(s.work.eveningRank, ["n1", s.eveningId])
+        XCTAssertEqual(s.work.eveningBucket[s.eveningId], .fine)
+
+        let result = try XCTUnwrap(s.result)
+        XCTAssertEqual(result.position, 2)
+        XCTAssertEqual(result.taps, 5, "3 gut takes, 1 showdown, 1 face-off")
+        XCTAssertEqual(result.stopCount, 3)
+        XCTAssertEqual(result.spots.map(\.name), ["Insa", "Dante", "Lucien"], "best rank first")
+        XCTAssertEqual(result.spots.first?.placement.position, 1)
+        XCTAssertFalse(result.anyEstimated)
+
+        XCTAssertFalse(result.isFirstLog)
+
+        // The climbs move on one by one.
+        s.climbShown()
+        s.climbShown()
+        XCTAssertTrue(s.climbs.isEmpty)
+        // A late Undo after saving changes nothing.
+        s.undoCompare()
+        XCTAssertTrue(s.finished)
+    }
+
+    func testNightFaceOffStartsFromTheStopsBand() throws {
+        var db = library()
+        db.evenings["n2"] = Evening(id: "n2", title: "Rooftop Fridays", person: "", date: "2026-11-21", stopIds: [])
+        db.eveningRank = ["n1", "n2"]
+        db.eveningBucket["n2"] = .loved
+        var f = FlowState()
+        f.title = "Dinner first"
+        f.date = "2026-12-12"
+        f.stops = [StopDraft(tmpId: "t1", name: "Lucien", category: .coffee)]
+        let s = RankSession(flow: f, db: db)
+        s.beginSearch(.loved)   // the only coffee spot: no face-off, scores 10: a Great night
+        XCTAssertEqual(s.ranker?.nightBand, .loved)
+        guard case .night = s.ranker?.step else { return XCTFail("a night face-off") }
+        XCTAssertEqual(s.mode, "compare")
+        XCTAssertEqual(s.stage, "evening")
+        XCTAssertEqual(s.compareCards()?.newCard.title, "Dinner first")
+        // Changing the band is a tap; Meh has no other nights, so the night is saved.
+        s.beginSearch(.meh)
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.work.eveningBucket[s.eveningId], .meh)
+        XCTAssertEqual(s.result?.position, 3)
+        XCTAssertEqual(s.result?.taps, 2)
+    }
+
+    /// The first log: nothing to compare against, so no face-offs and no climb screens; only
+    /// tonight's showdown asks, and the reveal is "Your first #1!".
+    func testFirstLogAsksOnlyTheShowdownAndCelebrates() throws {
+        let s = RankSession(flow: flow(), db: emptyDatabase())
+        XCTAssertEqual(s.ranker?.isFirstLog, true)
+        s.beginSearch(.fine)    // Lucien
+        s.beginSearch(.loved)   // Dante
+        s.beginSearch(.loved)   // Insa: Dante and Insa share Drinks and Loved it
+        XCTAssertEqual(s.ranker?.step, .showdown(newId: id(s, "Insa"), opponentId: id(s, "Dante")))
+        s.answerCompare(newIsBetter: true)
+        XCTAssertTrue(s.bestStopOpen, "no history face-offs, and no other nights: the best stop is next")
+        s.skipBestStop()
+        XCTAssertTrue(s.finished)
+        XCTAssertTrue(s.climbs.isEmpty, "no climb screens on the first log")
+        let result = try XCTUnwrap(s.result)
+        XCTAssertTrue(result.isFirstLog)
+        XCTAssertEqual(result.position, 1)
+        XCTAssertEqual(result.taps, 4, "3 gut takes and the showdown")
+        XCTAssertEqual(s.work.catRanks[.drinks], [id(s, "Insa"), id(s, "Dante")])
+    }
+
+    /// Ben's XL review: the showdown's loser faded its text to about 2:1. Only its picture fades.
+    func testTheShowdownLoserKeepsFullTextContrast() {
+        XCTAssertEqual(RankPhotoCard.fade(true).textOpacity, 1)
+        XCTAssertEqual(RankPhotoCard.fade(true).pictureSaturation, 0)
+        XCTAssertEqual(RankPhotoCard.fade(false).pictureSaturation, 1)
+    }
+
+    func testRevealCopyForTheSavedScreen() {
+        XCTAssertEqual(RankClimbView.autoAdvanceSeconds, 1.2, accuracy: 0.001)
+        XCTAssertEqual(RankFunCopy.savedRankSub(total: 1), "Your first night")
+    }
+}

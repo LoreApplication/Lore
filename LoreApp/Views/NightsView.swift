@@ -63,7 +63,9 @@ struct NightsView: View {
         let showScores = model.nightScoresVisible
         let scores = model.eveningScores
         let weekRecap = showsWeekRecap ? model.lastWeekRecap() : nil
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+        // Lazy: a card is built only as it scrolls into view. With every card built at once, 60
+        // nights made 924 accessibility elements and a 20 s VoiceOver read (#230 sim tests).
+        LazyVStack(alignment: .leading, spacing: Theme.spaceMD) {
             if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
                 WeeklyRecapBanner(recap: recap,
                                   onOpen: { showWeekRecap = true },

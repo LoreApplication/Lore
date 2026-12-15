@@ -26,6 +26,9 @@ struct ProfileView: View {
     var onFollowRequests: (Int) -> Void = { _ in }
     /// Screenshot screens only: everything the page would load, given up front. Nothing loads.
     var fixture: ProfileFixture? = nil
+    /// Goes up each time Profile is switched to. The tab stays built between visits (so it keeps
+    /// its scroll position), and its profile, history and badges reload where they are.
+    var visit: Int = 0
 
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
@@ -145,9 +148,9 @@ struct ProfileView: View {
         .onChange(of: stepsDone, initial: true) { _, done in
             if done && fixture == nil { dismissGetStarted() }
         }
-        .task { if fixture == nil { await profile.load() } }
-        .task { if fixture == nil { await history.load() } }
-        .task { if fixture == nil { await privacy.load() } }
+        .task(id: visit) { if fixture == nil { await profile.load() } }
+        .task(id: visit) { if fixture == nil { await history.load() } }
+        .task(id: visit) { if fixture == nil { await privacy.load() } }
         // The gear's dot: the same count the Settings row shows, loaded with the privacy model
         // (here and again when Settings' follow requests close). Gone as soon as it's 0.
         .onChange(of: fixture?.followRequests ?? privacy.incomingCount, initial: true) { _, count in
@@ -167,7 +170,7 @@ struct ProfileView: View {
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
-        .task { if fixture == nil { await badges.load() } }
+        .task(id: visit) { if fixture == nil { await badges.load() } }
         .sheet(isPresented: $showBadges) {
             BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)
         }

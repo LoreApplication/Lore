@@ -60,6 +60,9 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          # Resolving "latest" calls the GitHub API; without a token shared runners hit the
+          # unauthenticated rate limit. This is the job's own read-only token.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prepare the local Supabase project (CI only)
         run: |

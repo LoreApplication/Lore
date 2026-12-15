@@ -19,6 +19,8 @@ struct TimelineSection: View {
     var photosEnabled: Bool = true
     /// Stops that can't take photos, with the reason to show instead of the picker.
     var photoBlockers: [String: String] = [:]
+    /// "Set as cover" on a long press of a saved photo (Edit night, your own night).
+    var cover: NightCoverControl? = nil
 
     /// Stop ids, sorted into night order (after-midnight hours last).
     private var orderedIds: [String] {
@@ -37,6 +39,7 @@ struct TimelineSection: View {
                     savedPhotos: savedPhotos[id] ?? [],
                     photosEnabled: photosEnabled,
                     photoBlocker: photoBlockers[id],
+                    cover: cover,
                     onRemove: { removeStop(id: id) },
                     rankLabel: rerankable ? rankLabel(id) : nil,
                     onRerank: rerankable ? { onRerank(id) } : nil
@@ -75,6 +78,7 @@ private struct TimelineStopCard: View {
     var savedPhotos: [String] = []
     var photosEnabled: Bool = true
     var photoBlocker: String? = nil
+    var cover: NightCoverControl? = nil
     let onRemove: () -> Void
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
@@ -173,7 +177,7 @@ private struct TimelineStopCard: View {
                 TimeStepper(minutes: $stop.timeMinutes)
 
                 if !savedPhotos.isEmpty {
-                    PhotoStrip(urls: savedPhotos, size: 56)
+                    PhotoStrip(urls: savedPhotos, size: 56, cover: cover)
                 }
                 if photosEnabled {
                     if let note = photoBlocker {

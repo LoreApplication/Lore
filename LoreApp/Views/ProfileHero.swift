@@ -86,9 +86,7 @@ struct NightHeroContent {
 
     /// A friend's best loaded night.
     static func friend(_ post: FeedPost, scoresVisible: Bool, total: Int?) -> NightHeroContent {
-        var photos: [String] = []
-        for stop in post.stops { photos += stop.photoURLs }
-        photos += post.photoURLs
+        let photos = post.photosCoverFirst
         return NightHeroContent(
             nightId: post.id, title: post.title, person: post.person, date: post.nightDate ?? "",
             start: post.stops.first?.timeMinutes,

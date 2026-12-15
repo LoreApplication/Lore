@@ -2,8 +2,6 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-enum ProfileDestination: Hashable { case nights, spots }
-
 enum AppTab: String {
     case feed, profile
     /// Explore v1 (behind `LaunchFlags.exploreTab`): the map, and the Activity inbox. Both are
@@ -13,24 +11,47 @@ enum AppTab: String {
     var isFullBleed: Bool { self == .explore || self == .activity }
 }
 
-/// The selected tab plus the screens pushed on top of it (Nights, Spots). One
-/// `NavigationStack(path:)` holds both tabs' roots, so the two must change together.
+/// Where Profile scrolls to: its top, or a night's card (the #1 hero for the #1 night).
+enum ProfileScrollTarget: Equatable {
+    case top
+    case night(String)
+}
+
+/// The selected tab, the tab inside Profile (Nights, Spots, Map, Stats), and where Profile
+/// should scroll. Profile is one scrolling page with its own tabs now: Nights and Spots are no
+/// longer pushed, so there is no navigation path to pop.
 struct TabNavigation: Equatable {
     var tab: AppTab
-    var path: [ProfileDestination]
+    var profileTab: ProfileTab = .nights
+    /// Set when this change should scroll Profile; nil leaves it where it is.
+    var scrollTarget: ProfileScrollTarget? = nil
 
-    /// BB-42: a tab button pops to that tab's root and selects it, including the tab you're
-    /// already on (standard iOS). Just setting the tab left Nights or Spots on top: Feed swapped
-    /// the root underneath it and Profile did nothing.
+    /// BB-42: a tab button selects its tab, including the one you're already on (standard
+    /// iOS). Tapping Profile while on Profile scrolls it back to the top. Profile keeps the tab
+    /// it was on (Nights, Spots, Map, Stats) when you come back to it.
     static func afterTabTap(_ tapped: AppTab, from current: TabNavigation) -> TabNavigation {
         var next = current
         next.tab = tapped
-        next.path = []
+        next.scrollTarget = tapped == .profile && current.tab == .profile ? .top : nil
         return next
     }
 
-    /// Where closing the add flow lands after a night was logged: Profile → Nights.
-    static let afterLoggingNight = TabNavigation(tab: .profile, path: [.nights])
+    /// Where closing the add flow lands after a night was logged: Profile, on Nights, scrolled
+    /// to that night's card (which keeps its `fresh` highlight).
+    static func afterLoggingNight(_ nightId: String?, from current: TabNavigation) -> TabNavigation {
+        var next = current
+        next.tab = .profile
+        next.profileTab = .nights
+        next.scrollTarget = nightId.map { .night($0) } ?? .top
+        return next
+    }
+}
+
+/// One request to scroll Profile. `id` changes on every request, so asking for the same
+/// target twice (two taps on Profile) still scrolls.
+struct ProfileScrollRequest: Equatable {
+    let id: Int
+    let target: ProfileScrollTarget
 }
 
 /// True while `userId`, the account signed in when some work started, is still the signed-in
@@ -102,6 +123,15 @@ final class AppModel: ObservableObject {
     static let rankSaveLead = "Couldn't save your rankings."
     /// The same for a new night whose first save failed.
     static let nightSaveLead = "Your night didn't save to the server."
+
+    /// Where new nights wait on disk until the server has them (`UnsentNightStore`), so a night
+    /// logged offline survives a relaunch. The app passes `.shared`; tests pass a store in a
+    /// temporary folder, or nothing to keep nothing on disk.
+    let unsentStore: UnsentNightStore?
+
+    init(unsentStore: UnsentNightStore? = nil) {
+        self.unsentStore = unsentStore
+    }
 
     /// Waits until every server write queued so far has run. Used by tests.
     func serverWritesDone() async {
@@ -241,12 +271,17 @@ final class AppModel: ObservableObject {
         if outcome != .waitForRanking { libraryLoadInFlight = false }
         if outcome == .apply { serverLibraryApplied = true }
         if outcome == .keepLocal { libraryLoadFailed = true }
+        var resend: [FirstSave] = []
         switch outcome {
         case .waitForRanking:
             deferredLoad = (lib, editsAtStart, userId)
             return
         case .apply:
-            db = lib.db
+            // Nights kept on this phone that the server doesn't have yet go back in, in their
+            // places, and are sent again below.
+            var library = lib.db
+            resend = restoreUnsentNights(into: &library, ownerId: userId)
+            db = library
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true
         case .keepLocal:
@@ -263,7 +298,76 @@ final class AppModel: ObservableObject {
         if !lib.rankingColumnsAvailable {
             report(["Rankings aren't saved on the server yet. Your order will reset after relaunch until the ranking migration is applied."])
         }
+        // A night logged in an earlier run that never reached the server.
+        for save in resend {
+            if let source = save.taggedFromNightId { RankedCopies.record(source: source, copy: save.nightId) }
+            syncingNights.insert(save.nightId)
+            sendFirstSave(save)
+        }
     }
+
+    /// Puts the account's kept nights (`unsentStore`) into a library that just loaded, and
+    /// returns the ones to send again. A night this run is already sending (or has sent) is put
+    /// back in place but not sent twice. Only `ownerId`'s own folder is read.
+    ///
+    /// A kept night the library already has is sent again too, in full. `syncNight` saves in
+    /// separate calls (the night row, its friend tags, then each stop), so a try whose reply was
+    /// lost, or a relaunch partway through, can leave the server with the night row and none of
+    /// its stops. The kept record is the night as it was logged: it goes back in over the
+    /// library's copy and through `syncNight` again, which turns the repeat into an update and
+    /// skips the stops already saved.
+    @MainActor
+    private func restoreUnsentNights(into d: inout AppDatabase, ownerId: String?) -> [FirstSave] {
+        guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return [] }
+        var resend: [FirstSave] = []
+        for night in store.nights(for: owner) {
+            let id = night.nightId
+            let handledThisRun = syncingNights.contains(id) || syncedNights.contains(id)
+                || unsavedNights.contains(id) || failedFirstSaves.contains { $0.nightId == id }
+            // The server's copy may be missing stops; the kept one has them all.
+            if d.evenings[id] != nil, !handledThisRun { d.evenings[id] = nil }
+            insertUnsentNight(night, into: &d)
+            guard !handledThisRun, let atCommit = newNightSave(d, nightId: id) else { continue }
+            unsavedNights.insert(id)
+            if !night.tags.isEmpty { NightTagQueue.shared.stage(night.tags, nightId: id) }
+            // Only the photos not yet on the server: each one goes from the record as it lands.
+            let photos = store.keptPhotos(of: night)
+            resend.append(FirstSave(nightId: id, atCommit: atCommit, photoData: photos.map(\.data),
+                                    photoFiles: photos.map(\.file),
+                                    taggedFromNightId: night.taggedFromNightId, userId: owner))
+        }
+        return resend
+    }
+
+    /// Writes a new night to `unsentStore` before its first save is sent, with its photos and the
+    /// friends tagged in the add flow, so it survives a relaunch. Returns each photo's file name
+    /// (nil where none was written), for `FirstSave.photoFiles`.
+    private func keepUnsent(_ first: FirstSave) -> [String?] {
+        guard let store = unsentStore, let owner = first.userId, !owner.isEmpty else { return [] }
+        let photos = store.writePhotos(first.photoData, nightId: first.nightId, ownerId: owner)
+        guard let night = unsentNight(db, nightId: first.nightId, ownerId: owner,
+                                      taggedFromNightId: first.taggedFromNightId,
+                                      tags: NightTagQueue.shared.peek(nightId: first.nightId),
+                                      photoFiles: photos.compactMap { $0 }) else { return [] }
+        store.save(night)
+        return photos
+    }
+
+    /// Brings the kept records of these nights up to date with `db` (Edit Night, a re-rank, who
+    /// was there), so a relaunch sends the night as it stands. Nights with no record are skipped.
+    private func refreshUnsent(_ ids: Set<String>, ownerId: String?) {
+        guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return }
+        for id in ids {
+            guard let kept = store.night(id, ownerId: owner),
+                  let fresh = unsentNight(db, nightId: id, ownerId: owner,
+                                          taggedFromNightId: kept.taggedFromNightId, tags: kept.tags,
+                                          photoFiles: kept.photoFiles, savedAt: kept.savedAt) else { continue }
+            store.save(fresh)
+        }
+    }
+
+    /// New nights whose first save hasn't landed yet, sent or waiting.
+    private var nightsNotYetSaved: Set<String> { unsavedNights.union(syncingNights).subtracting(syncedNights) }
 
     /// The add flow's rank step and re-rank call these as they appear and disappear. They rank
     /// on a copy of `db` and save it back, so a load must not land while one is open.
@@ -369,6 +473,9 @@ final class AppModel: ObservableObject {
         /// The night as it was logged, if it is no longer in `db` when the save runs.
         let atCommit: NewNightSave
         let photoData: [Data]
+        /// Each photo's file in the night's kept record (`unsentStore`), in the same order as
+        /// `photoData`: nil, or missing, where it has none. A photo's file goes as soon as it lands.
+        var photoFiles: [String?] = []
         let taggedFromNightId: String?
         /// The account that logged the night. Nothing is sent once it has signed out.
         let userId: String?
@@ -392,6 +499,14 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let ids = fresh.map(\.id)
+        // A night not on the server yet keeps who was there in its record, for after a relaunch.
+        if nightsNotYetSaved.contains(nightId), let store = unsentStore,
+           let owner = SupabaseAPI.shared.userId, var kept = store.night(nightId, ownerId: owner) {
+            let known = Set(kept.tags.filter { $0.stopIndex == nil }.map(\.taggedUserId))
+            kept.tags += ids.filter { !known.contains($0) }.map { PendingNightTag(taggedUserId: $0, stopIndex: nil) }
+            store.save(kept)
+            refreshUnsent([nightId], ownerId: owner)
+        }
         let job: () async -> [String] = {
             var out: [String] = []
             if !who.isEmpty {
@@ -416,6 +531,113 @@ final class AppModel: ObservableObject {
         } else {
             Task { @MainActor in self.report(await job()) }
         }
+    }
+
+    // MARK: Name-only people: one Theo, linked once
+
+    /// "Link Theo on 3 other nights?": every one of those nights' "Theo" becomes the account
+    /// (tagged, the name out of the "with" text) or the contact (a waiting invite row with the
+    /// number's hash, no text sent). The local nights change at once; the server writes follow.
+    /// Returns what Undo needs.
+    @discardableResult
+    func linkNameOnly(_ plan: NameOnlyLinkPlan, to target: NameOnlyTarget, phoneHash: String? = nil,
+                      answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                      writer: NameOnlyLinkWriter = .live) -> NameOnlyLinkUndo {
+        let changes = nameOnlyLinkChanges(plan, to: target, evenings: db.evenings, nightTags: db.nightTags)
+        let undo = NameOnlyLinkUndo(changes: changes)
+        undo.phoneHash = phoneHash
+        guard !changes.isEmpty else { return undo }
+        var next = db
+        for c in changes {
+            next.evenings[c.nightId]?.person = c.newPerson
+            if let f = c.tag { next.nightTags[c.nightId, default: []].append(NightTag(friend: f, stopId: nil)) }
+        }
+        db = next
+        localEditCount += 1
+        undo.writes = Task { @MainActor in
+            var out: [String] = []
+            for c in changes {
+                if c.newPerson != c.oldPerson, let w = await writer.person(c.nightId, c.newPerson) { out.append(w) }
+                if let f = c.tag, let w = await writer.tag(c.nightId, f.id) { out.append(w) }
+                if case .account = target { await writer.clearInvites(c.nightId, c.name) }
+                // The row carries the night's own spelling, so the claim tidies that name.
+                if case .contact = target, let token = await writer.invite(c.nightId, c.name, phoneHash) {
+                    undo.tokens.append(token)
+                    if let phoneHash { answers.recordInvite(nightId: c.nightId, phoneHash: phoneHash) }
+                }
+            }
+            self.report(out)
+        }
+        return undo
+    }
+
+    /// Undo after "Link": each night's "with" text goes back, and the tags and invite rows the
+    /// link made are taken back (after its writes have finished).
+    @discardableResult
+    func undoLinkNameOnly(_ undo: NameOnlyLinkUndo, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                          writer: NameOnlyLinkWriter = .live) -> Task<Void, Never>? {
+        guard !undo.changes.isEmpty else { return nil }
+        var next = db
+        for c in undo.changes {
+            next.evenings[c.nightId]?.person = c.oldPerson
+            if let f = c.tag { next.nightTags[c.nightId]?.removeAll { $0.friend.id == f.id && $0.stopId == nil } }
+        }
+        db = next
+        localEditCount += 1
+        return Task { @MainActor in
+            await undo.writes?.value
+            var out: [String] = []
+            for c in undo.changes where c.newPerson != c.oldPerson || c.tag != nil {
+                if let w = await writer.person(c.nightId, c.oldPerson) { out.append(w) }
+                if let f = c.tag { await writer.untag(c.nightId, f.id) }
+            }
+            for token in undo.tokens { await writer.uninvite(token) }
+            if let hash = undo.phoneHash, !undo.tokens.isEmpty {
+                for c in undo.changes { answers.forgetInvite(nightId: c.nightId, phoneHash: hash) }
+            }
+            self.report(out)
+        }
+    }
+
+    /// "Is this the Theo from your other 2 nights?": asked only of you, about your own nights.
+    @Published private(set) var joinedOffers: [JoinedLinkOffer] = []
+
+    /// Reads who joined from your links (your own claimed invite rows), tidies the night each
+    /// claimed (the name you gave them comes out of its "with" text, since the claim tagged them
+    /// there), and works out what to ask. Only once your nights are in.
+    @MainActor
+    func refreshJoinedOffers(claims: [ClaimedNightInvite]? = nil, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                             writer: NameOnlyLinkWriter = .live) async {
+        guard serverLibraryApplied || claims != nil else { return }
+        let found: [ClaimedNightInvite]
+        if let claims { found = claims } else { found = await SupabaseAPI.shared.fetchClaimedNightInvites() }
+        var next = db
+        var tidied: [(String, String)] = []
+        for c in found {
+            guard let e = next.evenings[c.nightId] else { continue }
+            let tagged = (next.nightTags[c.nightId] ?? []).map(\.friend)
+            guard tagged.contains(where: { $0.id == c.claimedBy }),
+                  let person = personAfterClaim(person: e.person, tagged: tagged, displayName: c.displayName) else { continue }
+            next.evenings[c.nightId]?.person = person
+            tidied.append((c.nightId, person))
+        }
+        if !tidied.isEmpty {
+            db = next
+            localEditCount += 1
+            var out: [String] = []
+            for (night, person) in tidied { if let w = await writer.person(night, person) { out.append(w) } }
+            report(out)
+        }
+        joinedOffers = joinedLinkOffers(claims: found, evenings: Array(db.evenings.values), nightTags: db.nightTags,
+                                        answered: answers.answered)
+    }
+
+    /// Link or Someone else. Either way it's never asked again.
+    func answerJoinedOffer(_ offer: JoinedLinkOffer, link: Bool, answers: NameOnlyAnswerStore = NameOnlyAnswerStore(),
+                           writer: NameOnlyLinkWriter = .live) {
+        answers.answer(offer.id)
+        joinedOffers.removeAll { $0.id == offer.id }
+        if link { linkNameOnly(offer.plan, to: .account(offer.friend), writer: writer) }
     }
 
     /// Saves a newly logged night. The local database changes right away; the server writes go
@@ -444,9 +666,13 @@ final class AppModel: ObservableObject {
                     ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                     : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
             }
-            sendFirstSave(FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
-                                    taggedFromNightId: taggedFromNightId,
-                                    userId: SupabaseAPI.shared.userId), notes: notes)
+            var first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
+                                  taggedFromNightId: taggedFromNightId,
+                                  userId: SupabaseAPI.shared.userId)
+            // On disk first: if the save fails, or the app is closed before it lands, the night
+            // is sent again from here (on reconnect, foreground, the next launch, or Try again).
+            first.photoFiles = keepUnsent(first)
+            sendFirstSave(first, notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
@@ -459,19 +685,63 @@ final class AppModel: ObservableObject {
     /// second tap sends nothing twice.
     @MainActor
     func retryUnsavedNights() {
+        syncMessage = nil
+        // One already on its way again (sent on reconnect) says so if that try fails: the banner
+        // that would have shown it is gone now.
+        announceNextFailure.formUnion(unsavedNights.intersection(syncingNights))
+        resendFailedFirstSaves(announceFailure: true)
+    }
+
+    /// On reconnect and on coming to the foreground: sends every night whose first save failed,
+    /// as Try again does, but quietly. The banner is left as it is, and a try that fails again
+    /// adds nothing to it: the night stays kept, and goes on the next trigger or Try again.
+    @MainActor
+    func retryUnsavedNightsQuietly() {
+        guard !failedFirstSaves.isEmpty else { return }
+        resendFailedFirstSaves(announceFailure: false)
+    }
+
+    /// The connection came back (`ConnectionWatch`): a failed launch load and every night whose
+    /// first save failed are tried again.
+    @MainActor
+    func connectionCameBack() {
+        retryLoadIfNeeded()
+        retryUnsavedNightsQuietly()
+    }
+
+    /// The list is emptied first and a night is back in it only once its try has failed, so two
+    /// triggers close together (a tap and a reconnect) never send the same night twice at once.
+    /// A night logged by another account stays on disk for that account.
+    @MainActor
+    private func resendFailedFirstSaves(announceFailure: Bool) {
         let saves = failedFirstSaves
         failedFirstSaves = []
-        syncMessage = nil
         for save in saves where isStillSignedIn(as: save.userId) {
             if let source = save.taggedFromNightId { RankedCopies.record(source: source, copy: save.nightId) }
             syncingNights.insert(save.nightId)
-            sendFirstSave(save)
+            sendFirstSave(save, announceFailure: announceFailure)
         }
     }
 
+    /// Nights on their way again whose failure must show on the banner (`retryUnsavedNights`).
+    private var announceNextFailure: Set<String> = []
+
+    /// Takes the unsaved-night lines (and their Try again) off the banner once every night has
+    /// landed. Other lines stay.
+    @MainActor
+    private func clearNightRetryLines() {
+        guard bannerRetriesNights, let message = syncMessage else { return }
+        let rest = message.components(separatedBy: "\n").filter {
+            !$0.hasPrefix(Self.nightSaveLead) && $0 != Self.peopleWaitLine
+        }
+        syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
+    }
+
     /// Queues a new night's first save (see `commit`). `notes` are banner lines to show whether or
-    /// not it works. A night that doesn't reach the server waits in `failedFirstSaves`.
-    private func sendFirstSave(_ first: FirstSave, notes: [String] = []) {
+    /// not it works. A night that doesn't reach the server waits in `failedFirstSaves` (and on
+    /// disk, in `unsentStore`); `announceFailure` false keeps that failure off the banner. Once
+    /// it lands, with its photos, its record on disk goes.
+    private func sendFirstSave(_ first: FirstSave, notes: [String] = [], announceFailure: Bool = true) {
         let addedId = first.nightId
         let userId = first.userId
         nightsAwaitingInsert.insert(addedId)
@@ -522,26 +792,40 @@ final class AppModel: ObservableObject {
                 guard isStillSignedIn(as: userId) else { return }
                 var messages = soFar
                 if saved && !first.photoData.isEmpty {
-                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId)
+                    // Each photo leaves the kept record the moment it lands, not when the record
+                    // goes after who was there: an app closed in between would upload it again.
+                    let store = self.unsentStore
+                    let files = first.photoFiles
+                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId) { i in
+                        guard let owner = userId, i < files.count, let file = files[i] else { return }
+                        store?.dropPhoto(file, nightId: addedId, ownerId: owner)
+                    }
                 }
                 self.syncingNights.remove(addedId)
+                let announce = self.announceNextFailure.remove(addedId) != nil || announceFailure
                 guard saved else {
                     self.unsavedNights.insert(addedId)
                     self.failedFirstSaves.append(first)
-                    // A copy that never saved can't be compared, and the night is gone after a
-                    // relaunch: without this the feed card would say "Compare your ranks" for good.
+                    // A copy that never saved can't be compared until it is sent again: without
+                    // this the feed card would say "Compare your ranks" for a night not there.
                     if let source = first.taggedFromNightId {
                         RankedCopies.forget(source: source, copy: addedId)
                     }
+                    // The record on disk follows edits made since it was kept.
+                    self.refreshUnsent([addedId], ownerId: userId)
+                    guard announce else { return }
                     // Who was there stays in `afterSync` and goes with Try again.
                     if self.afterSync[addedId]?.isEmpty == false { messages.append(Self.peopleWaitLine) }
                     self.report(messages, offerRetry: true)
                     return
                 }
                 self.syncedNights.insert(addedId)
-                // Saved by Try again: its stop photos failed with the first try, so send them now.
+                // Saved by a second try: its stop photos failed with the first, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
                 for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
+                // On the server with its photos: nothing left to keep on the phone.
+                if let owner = userId { self.unsentStore?.remove(addedId, ownerId: owner) }
+                if self.failedFirstSaves.isEmpty && self.unsavedNights.isEmpty { self.clearNightRetryLines() }
                 self.report(messages)
             }
         }
@@ -569,6 +853,7 @@ final class AppModel: ObservableObject {
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
@@ -654,6 +939,7 @@ final class AppModel: ObservableObject {
         let (nightRows, stopRows) = rankRows(next)
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
+        refreshUnsent(nightsNotYetSaved, ownerId: userId)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
@@ -745,6 +1031,12 @@ final class AppModel: ObservableObject {
         localEditCount += 1
         unsavedNights.remove(id)
         syncedNights.remove(id)
+        // A night whose first save failed is sent again on its own (reconnect, foreground, the
+        // next launch): once deleted, nothing may bring it back.
+        failedFirstSaves.removeAll { $0.nightId == id }
+        afterSync[id] = nil
+        if let owner = SupabaseAPI.shared.userId { unsentStore?.remove(id, ownerId: owner) }
+        if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
@@ -791,7 +1083,8 @@ final class AppModel: ObservableObject {
 
 struct RootView: View {
     @ObservedObject var auth: AuthModel
-    @StateObject private var model = AppModel()
+    /// Keeps new nights on disk until the server has them, so one logged offline isn't lost.
+    @StateObject private var model = AppModel(unsentStore: .shared)
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
@@ -823,7 +1116,19 @@ struct RootView: View {
     @State private var didKeepPastNight = false
     @State private var debriefEditId: String? = nil
     @State private var didLogNight = false
-    @State private var profilePath: [ProfileDestination] = []
+    /// Bumped each time a tab is switched to, so it reloads its data in place (`TabScrollPages`).
+    @State private var feedVisits = 0
+    @State private var profileVisits = 0
+    /// Profile's own tab (Nights, Spots, Map, Stats), kept while you're on Feed.
+    @State private var profileTab: ProfileTab = .nights
+    /// The last scroll Profile was asked for (a second tap on Profile, a night just logged).
+    @State private var profileScroll: ProfileScrollRequest? = nil
+    /// Want to try or Settings, from the header's buttons on Profile.
+    @State private var profileSheet: ProfileHeaderSheet? = nil
+    /// Follow requests waiting, as Profile last loaded them: the dot on the gear.
+    @State private var followRequests = 0
+    /// "Log a night with <name> →" on a friend's empty profile.
+    @ObservedObject private var logWith = LogNightWithRouter.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Explore v1: the map's nights and window survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
@@ -837,267 +1142,319 @@ struct RootView: View {
     @State private var alwaysAskContinued = false
 
     var body: some View {
+        lifecycle(moreModifiers(presentations(mainContent)))
+    }
+
+    // The body is split into parts the type checker takes one at a time: as one expression,
+    // with every sheet and handler inline, it was "unable to type-check this expression in
+    // reasonable time". No behaviour change.
+
+    /// Rebuilds the feed when onboarding closes or a push asks for it.
+    private var feedIdentity: String { "\(showOnboarding)-\(feedReload)" }
+
+    private var mainContent: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 if tab.isFullBleed {
                     fullBleedTab
                 } else {
-                HeaderView(tab: tab)
-                if let message = model.syncMessage {
-                    SyncBanner(message: message,
-                               onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
-                        model.syncMessage = nil
-                    }
+                    headerTab
                 }
-                NavigationStack(path: $profilePath) {
-                    ScrollView {
-                        Group {
-                            switch tab {
-                            // Rebuilt when onboarding closes, so follows made there reach the feed.
-                            case .feed:
-                                VStack(spacing: 0) {
-                                    newYearsEvePrompt
-                                    FeedView(showScores: model.nightScoresVisible).id("\(showOnboarding)-\(feedReload)")
-                                }
-                            case .profile: ProfileView(model: model, auth: auth)
-                            case .explore, .activity: EmptyView()
-                            }
-                        }
-                    }
-                    .navigationDestination(for: ProfileDestination.self) { dest in
-                        switch dest {
-                        case .nights: ScrollView { NightsView(model: model, onLogLastNight: logLastNight, onAddPastNights: { showPastNights = true }) }.navigationTitle("Nights")
-                        case .spots: ScrollView { SpotsView(model: model, onLogLastNight: logLastNight) }.navigationTitle("Spots")
-                        }
-                    }
-                }
-                }
-                // The tab bar shows on the tabs and the screens pushed from them (Nights, Spots).
-                // Full-screen moments cover it: onboarding and the debrief are full-screen
-                // covers, and the add flow (logging, ranking, the reveal) is a sheet.
+                // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
+                // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
                 TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true },
                            activityDot: activity.hasUnread)
             }
         }
-        .onChange(of: rankToo.request?.id) { _, id in
-            guard id != nil, let post = rankToo.request else { return }
-            rankToo.request = nil
-            Task { @MainActor in await openRankToo(post) }
-        }
-        .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
-            CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate,
-                        isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
-        }
-        .sheet(isPresented: $showAddFlow, onDismiss: {
-            addPrefill = nil
-            addFlowIsNewYearsEve = false
-            addFlowOnScreen = false
-            scheduleAlwaysAsk()
-            // A reminder's date is for that one add flow, never the next "+".
-            auth.prefillNightDate = nil
-            if didLogNight {
-                didLogNight = false
-                apply(.afterLoggingNight)
+    }
+
+    /// Feed and Profile: under the header.
+    @ViewBuilder private var headerTab: some View {
+        HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests)
+        if let message = model.syncMessage {
+            SyncBanner(message: message,
+                       onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
+                model.syncMessage = nil
             }
-        }) {
-            AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
-                        prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
-                .onAppear { addFlowOnScreen = true }
         }
-        #if DEBUG
-        // PR screenshots only: opens New night out as "+" does.
-        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.openNewNightNotification)) { _ in
-            showAddFlow = true
-        }
-        #endif
-        .fullScreenCover(isPresented: $showDebrief, onDismiss: {
-            markMorningDebriefShown()
-            debriefDraft = nil
-            scheduleAlwaysAsk()
-        }) {
-            MorningDebriefView(
-                model: model, auth: auth,
-                isPresented: $showDebrief,
-                onEditNight: { id in debriefEditId = id },
-                onStartNight: {
-                    // "Log it myself" on a draft: that night, empty. Otherwise last night.
-                    if let night = debriefDraft?.nightDate {
-                        auth.prefillNightDate = night
-                        showAddFlow = true
-                    } else {
-                        openAddFlowForLastNight()
-                    }
-                },
-                draft: debriefDraft,
-                onOpenDraft: { flow in
-                    // "Review and post": New night out, filled in from the draft.
-                    addPrefill = flow
-                    showAddFlow = true
+        NavigationStack {
+            // Each tab keeps its own scroll position while the other is shown (`TabScrollPages`).
+            // Explore and Activity are full-bleed (`fullBleedTab`), outside this stack.
+            TabScrollPages(tab: tab, profileScrollsItself: true, feed: {
+                VStack(spacing: 0) {
+                    newYearsEvePrompt
+                    // Rebuilt when onboarding closes, so follows made there reach the feed.
+                    FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
+                             joinedOffers: model.joinedOffers,
+                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) })
+                        .id(feedIdentity)
                 }
-            )
+            }, profile: {
+                // Profile is its own scroll view: its tab bar (Nights, Spots, Map, Stats)
+                // pins under the header as it scrolls.
+                ProfileView(model: model, auth: auth, profileTab: $profileTab,
+                            scrollRequest: $profileScroll, headerSheet: $profileSheet,
+                            onLogLastNight: logLastNight,
+                            onAddPastNights: { showPastNights = true },
+                            onFollowRequests: { followRequests = $0 },
+                            visit: profileVisits)
+            })
         }
-        .sheet(item: Binding(
-            get: { debriefEditId.map { IdentifiableStr(value: $0) } },
-            set: { debriefEditId = $0?.value }
-        ), onDismiss: scheduleAlwaysAsk) { item in
-            EditNightView(eveningId: item.value, model: model,
-                          isPresented: Binding(
-                            get: { debriefEditId != nil },
-                            set: { if !$0 { debriefEditId = nil } }))
-        }
-        .fullScreenCover(isPresented: $showOnboarding, onDismiss: {
-            newYearsEvePromptSeen()
-            if logLastNightAfterOnboarding {
-                logLastNightAfterOnboarding = false
-                openAddFlowForLastNight()
-            } else if pastNightsAfterOnboarding {
-                pastNightsAfterOnboarding = false
-                showPastNights = true
-            } else {
+    }
+
+    private func presentations<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: rankToo.request?.id) { _, id in
+                guard id != nil, let post = rankToo.request else { return }
+                rankToo.request = nil
+                Task { @MainActor in await openRankToo(post) }
+            }
+            .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
+                CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                            dateLabel: post.dateLabel ?? "", nightDate: post.nightDate,
+                            isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
+            }
+            .sheet(isPresented: $showAddFlow, onDismiss: {
+                addPrefill = nil
+                addFlowIsNewYearsEve = false
+                addFlowOnScreen = false
                 scheduleAlwaysAsk()
+                // A reminder's date is for that one add flow, never the next "+".
+                auth.prefillNightDate = nil
+                if didLogNight {
+                    didLogNight = false
+                    apply(.afterLoggingNight(model.justAdded, from: navigation))
+                }
+            }) {
+                AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
+                            prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
+                    .onAppear { addFlowOnScreen = true }
             }
-        }) {
-            OnboardingView(isPresented: $showOnboarding,
-                           onLogLastNight: { logLastNightAfterOnboarding = true },
-                           onAddPastNights: { pastNightsAfterOnboarding = true })
-        }
-        .sheet(isPresented: $showPastNights, onDismiss: {
-            scheduleAlwaysAsk()
-            if didKeepPastNight {
-                didKeepPastNight = false
-                apply(.afterLoggingNight)
+            #if DEBUG
+            // PR screenshots only: opens New night out as "+" does.
+            .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.openNewNightNotification)) { _ in
+                showAddFlow = true
             }
-        }) {
-            ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
-                             onKept: { didKeepPastNight = true })
-        }
-        .sheet(isPresented: $showAlwaysAsk, onDismiss: {
-            let wasOnScreen = alwaysAskOnScreen
-            alwaysAskOnScreen = false
-            guard wasOnScreen else { return }
-            if alwaysAskContinued {
-                // iOS's prompt goes over the main screen, not over the closing sheet.
-                alwaysAskContinued = false
-                location.alwaysAskContinue()
-            } else {
-                // "Not now", or swiped away.
-                location.alwaysAskNotNow()
-            }
-        }) {
-            AlwaysLocationAskView(
-                onContinue: {
-                    alwaysAskContinued = true
-                    showAlwaysAsk = false
-                },
-                onNotNow: { showAlwaysAsk = false })
-                .onAppear { alwaysAskOnScreen = true }
-        }
-        .task {
-            // The bell's dot: checked on launch, and again on coming back to Lore (below).
-            if LaunchFlags.exploreTab { await activity.refreshForDot() }
-        }
-        .onAppear {
-            PerfSignpost.endLaunch()
-            model.loadFromServer()
-            // Files of a night deleted earlier that couldn't be removed then, if any.
-            Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
-            // Friends' nights you left, for Rejoin.
-            Task { await LeftNightsStore.shared.refresh() }
-            if !Onboarding.isDone {
-                // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
+            #endif
+            .fullScreenCover(isPresented: $showDebrief, onDismiss: {
                 markMorningDebriefShown()
-                showOnboarding = true
-            } else if ImportResumeStore().take() {
-                // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
-                showPastNights = true
-            } else {
-                presentMorningDebriefIfNeeded()
-            }
-            scheduleAlwaysAsk()
-        }
-        // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
-        // grant, or a session start), and again on coming back to a tab.
-        .onChange(of: location.alwaysAskDue) { _, due in
-            if due { scheduleAlwaysAsk() }
-        }
-        .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
-        // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
-        .onChange(of: model.serverLibraryApplied) { _, applied in
-            if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
-        }
-        .onChange(of: profilePath.isEmpty) { _, atRoot in
-            if atRoot { scheduleAlwaysAsk() }
-        }
-        // A friend's profile shows their nights the way the feed does: numbers once your own
-        // scores unlock. Set here, after the sheets, so every way into a profile agrees,
-        // including Profile → Follow requests and Edit night opened from the debrief.
-        .environment(\.nightScoresVisible, model.nightScoresVisible)
-        // The morning debrief comes up when Lore comes forward. The "Out last night?" reminder
-        // is set when Lore leaves the screen during a night out (detected visit or not), and
-        // dropped when Lore comes forward and that night is already logged or the debrief
-        // already asked about it (`lastNightPrompt`).
-        .onChange(of: scenePhase) { _, phase in
-            switch phase {
-            case .active:
-                model.retryLoadIfNeeded()
-                if LaunchFlags.exploreTab { Task { await activity.refreshForDot() } }
-                LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
-                presentMorningDebriefIfNeeded()
-                newYearsEvePromptSeen()
+                debriefDraft = nil
                 scheduleAlwaysAsk()
-            case .background:
-                LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
-            default:
+            }) {
+                MorningDebriefView(
+                    model: model, auth: auth,
+                    isPresented: $showDebrief,
+                    onEditNight: { id in debriefEditId = id },
+                    onStartNight: {
+                        // "Log it myself" on a draft: that night, empty. Otherwise last night.
+                        if let night = debriefDraft?.nightDate {
+                            auth.prefillNightDate = night
+                            showAddFlow = true
+                        } else {
+                            openAddFlowForLastNight()
+                        }
+                    },
+                    draft: debriefDraft,
+                    onOpenDraft: { flow in
+                        // "Review and post": New night out, filled in from the draft.
+                        addPrefill = flow
+                        showAddFlow = true
+                    }
+                )
+            }
+            .sheet(item: Binding(
+                get: { debriefEditId.map { IdentifiableStr(value: $0) } },
+                set: { debriefEditId = $0?.value }
+            ), onDismiss: scheduleAlwaysAsk) { item in
+                EditNightView(eveningId: item.value, model: model,
+                              isPresented: Binding(
+                                get: { debriefEditId != nil },
+                                set: { if !$0 { debriefEditId = nil } }))
+            }
+            .fullScreenCover(isPresented: $showOnboarding, onDismiss: {
+                newYearsEvePromptSeen()
+                if logLastNightAfterOnboarding {
+                    logLastNightAfterOnboarding = false
+                    openAddFlowForLastNight()
+                } else if pastNightsAfterOnboarding {
+                    pastNightsAfterOnboarding = false
+                    showPastNights = true
+                } else {
+                    scheduleAlwaysAsk()
+                }
+            }) {
+                OnboardingView(isPresented: $showOnboarding,
+                               onLogLastNight: { logLastNightAfterOnboarding = true },
+                               onAddPastNights: { pastNightsAfterOnboarding = true })
+            }
+    }
+
+    private func moreModifiers<Content: View>(_ content: Content) -> some View {
+        content
+            .sheet(isPresented: $showPastNights, onDismiss: {
+                scheduleAlwaysAsk()
+                if didKeepPastNight {
+                    didKeepPastNight = false
+                    apply(.afterLoggingNight(nil, from: navigation))
+                }
+            }) {
+                ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
+                                 onKept: { didKeepPastNight = true })
+            }
+            .sheet(isPresented: $showAlwaysAsk, onDismiss: {
+                let wasOnScreen = alwaysAskOnScreen
+                alwaysAskOnScreen = false
+                guard wasOnScreen else { return }
+                if alwaysAskContinued {
+                    // iOS's prompt goes over the main screen, not over the closing sheet.
+                    alwaysAskContinued = false
+                    location.alwaysAskContinue()
+                } else {
+                    // "Not now", or swiped away.
+                    location.alwaysAskNotNow()
+                }
+            }) {
+                AlwaysLocationAskView(
+                    onContinue: {
+                        alwaysAskContinued = true
+                        showAlwaysAsk = false
+                    },
+                    onNotNow: { showAlwaysAsk = false })
+                    .onAppear { alwaysAskOnScreen = true }
+            }
+            .task {
+                // The bell's dot: checked on launch, and again on coming back to Lore (below).
+                if LaunchFlags.exploreTab { await activity.refreshForDot() }
+            }
+            .onAppear {
+                PerfSignpost.endLaunch()
+                ConnectionWatch.shared.start()
+                model.loadFromServer()
+                // Files of a night deleted earlier that couldn't be removed then, if any.
+                Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
+                // Friends' nights you left, for Rejoin.
+                Task { await LeftNightsStore.shared.refresh() }
+                if !Onboarding.isDone {
+                    // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
+                    markMorningDebriefShown()
+                    showOnboarding = true
+                } else if ImportResumeStore().take() {
+                    // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
+                    showPastNights = true
+                } else {
+                    presentMorningDebriefIfNeeded()
+                }
+                scheduleAlwaysAsk()
+            }
+            // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
+            // grant, or a session start), and again on coming back to a tab.
+            .onChange(of: location.alwaysAskDue) { _, due in
+                if due { scheduleAlwaysAsk() }
+            }
+            .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
+            // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
+            .onChange(of: model.serverLibraryApplied) { _, applied in
+                if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
+                // Someone joined from one of your night links: is it the name-only person on your
+                // other nights? (Asked of you only.)
+                if applied { Task { await model.refreshJoinedOffers() } }
+            }
+    }
+
+    private func lifecycle<Content: View>(_ content: Content) -> some View {
+        content
+            // Friend profiles (sheets opened from anywhere) read your library from here.
+            .onReceive(model.$db) { db in MyNightsSnapshot.shared.db = db }
+            .onAppear {
+                MyNightsSnapshot.shared.userId = SupabaseAPI.shared.userId
+                MyNightsSnapshot.shared.initial = String(auth.currentUsername.prefix(1)).uppercased()
+            }
+            .onChange(of: logWith.request?.id) { _, id in
+                guard id != nil, let friend = logWith.request else { return }
+                logWith.request = nil
+                openAddFlow(loggingWith: friend)
+            }
+            // A friend's profile shows their nights the way the feed does: numbers once your own
+            // scores unlock. Set here, after the sheets, so every way into a profile agrees,
+            // including Profile → Follow requests and Edit night opened from the debrief.
+            .environment(\.nightScoresVisible, model.nightScoresVisible)
+            // The morning debrief comes up when Lore comes forward. The "Out last night?" reminder
+            // is set when Lore leaves the screen during a night out (detected visit or not), and
+            // dropped when Lore comes forward and that night is already logged or the debrief
+            // already asked about it (`lastNightPrompt`).
+            .onChange(of: scenePhase) { _, phase in scenePhaseChanged(phase) }
+            // Back online: nights kept on the phone go now, without waiting for Try again.
+            .onReceive(NotificationCenter.default.publisher(for: ConnectionWatch.cameBack)) { _ in
+                model.connectionCameBack()
+            }
+            .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
+    }
+
+    // Kept out of `body`: with every sheet and handler inline, the modifier chain was too long
+    // for the type checker ("unable to type-check this expression in reasonable time").
+
+    private func scenePhaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            model.retryLoadIfNeeded()
+            model.retryUnsavedNightsQuietly()
+            Task { await model.refreshJoinedOffers() }
+            if LaunchFlags.exploreTab { Task { await activity.refreshForDot() } }
+            LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
+            presentMorningDebriefIfNeeded()
+            newYearsEvePromptSeen()
+            scheduleAlwaysAsk()
+        case .background:
+            LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
+        default:
+            break
+        }
+    }
+
+    private func openPushRoute(_ route: PushRoute?) {
+        guard let route else { return }
+        PushManager.shared.pendingRoute = nil
+        switch route {
+        // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
+        case .feedNight:
+            tab = .feed
+            feedReload += 1
+        // The "Out last night?" reminder: the morning debrief when the phone can draft that
+        // night (`autoDraftNight`), otherwise start logging that night.
+        case .logLastNight(let nightDate):
+            let draftNight = autoDraftNight()
+            let destination = LastNightReminderScheduler.destination(
+                nightDate: nightDate, loggedNightDates: loggedNightDates,
+                debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+                locationAuthorized: draftNight != nil,
+                visitNightDate: draftNight)
+            // On January 1 the reminder is the New Year's Eve prompt: straight to logging it.
+            let isNewYearsEve = nightDate != nil && nightDate == unloggedNewYearsEve
+            switch isNewYearsEve ? .logFlow : destination {
+            case .morningDebrief:
+                // Not when it's already up (opening Lore brought it) or can't go over these.
+                if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
+                return
+            case .none:
+                // Logged already, or the debrief already asked: nothing more to ask.
+                return
+            case .logFlow:
                 break
             }
-        }
-        .onReceive(PushManager.shared.$pendingRoute) { route in
-            guard let route else { return }
-            PushManager.shared.pendingRoute = nil
-            switch route {
-            // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
-            case .feedNight:
-                profilePath = []
-                tab = .feed
-                feedReload += 1
-            // The "Out last night?" reminder: the morning debrief when the phone can draft that
-            // night (`autoDraftNight`), otherwise start logging that night.
-            case .logLastNight(let nightDate):
-                let draftNight = autoDraftNight()
-                let destination = LastNightReminderScheduler.destination(
-                    nightDate: nightDate, loggedNightDates: loggedNightDates,
-                    debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
-                    locationAuthorized: draftNight != nil,
-                    visitNightDate: draftNight)
-                // On January 1 the reminder is the New Year's Eve prompt: straight to logging it.
-                let isNewYearsEve = nightDate != nil && nightDate == unloggedNewYearsEve
-                switch isNewYearsEve ? .logFlow : destination {
-                case .morningDebrief:
-                    // Not when it's already up (opening Lore brought it) or can't go over these.
-                    if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights { presentDebrief() }
-                    return
-                case .none:
-                    // Logged already, or the debrief already asked: nothing more to ask.
-                    return
-                case .logFlow:
-                    break
-                }
-                guard !showAddFlow, !showDebrief else { break }
-                auth.prefillNightDate = nightDate
-                addFlowIsNewYearsEve = isNewYearsEve
-                showAddFlow = true
-                // With another sheet open (Settings, Edit night, onboarding…) the add flow
-                // can't be presented. Then drop the date, so the next "+" isn't dated to
-                // this night, and reset the flag so "+" still opens it.
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    guard !addFlowOnScreen else { return }
-                    auth.prefillNightDate = nil
-                    addFlowIsNewYearsEve = false
-                    showAddFlow = false
-                }
+            guard !showAddFlow, !showDebrief else { break }
+            auth.prefillNightDate = nightDate
+            addFlowIsNewYearsEve = isNewYearsEve
+            showAddFlow = true
+            // With another sheet open (Settings, Edit night, onboarding…) the add flow
+            // can't be presented. Then drop the date, so the next "+" isn't dated to
+            // this night, and reset the flag so "+" still opens it.
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !addFlowOnScreen else { return }
+                auth.prefillNightDate = nil
+                addFlowIsNewYearsEve = false
+                showAddFlow = false
             }
         }
     }
@@ -1115,15 +1472,43 @@ struct RootView: View {
         }
     }
 
-    /// A tab button: back to that tab's root (BB-42). Not an `.onChange(of: tab)`, because
-    /// closing the add flow sets the tab and pushes Nights together.
+    /// A tab button (BB-42): selects the tab; a second tap on Profile scrolls it to the top.
+    /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
+    /// the scroll together.
     private func tapTab(_ tapped: AppTab) {
-        apply(TabNavigation.afterTabTap(tapped, from: TabNavigation(tab: tab, path: profilePath)))
+        apply(TabNavigation.afterTabTap(tapped, from: navigation))
+    }
+
+    private var navigation: TabNavigation {
+        TabNavigation(tab: tab, profileTab: profileTab)
     }
 
     private func apply(_ nav: TabNavigation) {
+        // Coming back to a tab that stayed built refreshes its data where it is (it used to be
+        // rebuilt, scrolled to the top, on every switch).
+        if nav.tab != tab {
+            switch nav.tab {
+            case .feed: feedVisits += 1
+            case .profile: profileVisits += 1
+            // Full-bleed, outside TabScrollPages: they load on their own.
+            case .explore, .activity: break
+            }
+        }
         tab = nav.tab
-        profilePath = nav.path
+        profileTab = nav.profileTab
+        if let target = nav.scrollTarget {
+            profileScroll = ProfileScrollRequest(id: (profileScroll?.id ?? 0) + 1, target: target)
+        }
+    }
+
+    /// "Log a night with <name> →": the add flow with them as who you were with, which the
+    /// "Who was there?" step shows filled in. The friend's profile sheet closes first, so the
+    /// add flow can come up (SwiftUI can't present it over another sheet).
+    private func openAddFlow(loggingWith friend: LogNightWithRouter.Request) {
+        var flow = FlowState()
+        flow.person = friend.name
+        addPrefill = flow
+        showAddFlow = true
     }
 
     private func scheduleAlwaysAsk() {
@@ -1143,7 +1528,7 @@ struct RootView: View {
                 onboardingDone: Onboarding.isDone,
                 somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
                     || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting(),
-                atTabRoot: profilePath.isEmpty)
+                atTabRoot: true)
         else { return }
         alwaysAskContinued = false
         showAlwaysAsk = true
@@ -1214,7 +1599,7 @@ struct RootView: View {
     /// the morning debrief counts as shown and the "Out last night?" reminder for that night is
     /// dropped. Not before 7 AM, while the night is still going: then the reminder stays set.
     private func newYearsEvePromptSeen() {
-        guard let night = newYearsEvePromptDate, tab == .feed, profilePath.isEmpty, !showOnboarding,
+        guard let night = newYearsEvePromptDate, tab == .feed, !showOnboarding,
               nightIsOver(night, now: Date(), calendar: .current) else { return }
         newYearsEveAsked(night)
     }
@@ -1345,31 +1730,72 @@ struct RootView: View {
     }
 }
 
+/// The two tabs' roots, each in its own ScrollView. A tab is built the first time it's shown and
+/// then kept while the other one is on screen, so each keeps its own scroll position: Profile
+/// no longer opens as far down as the feed was scrolled (one ScrollView used to hold both). The
+/// tab not shown is invisible, takes no taps and is hidden from VoiceOver.
+struct TabScrollPages<Feed: View, Profile: View>: View {
+    let tab: AppTab
+    /// Profile brings its own ScrollView (its Nights | Spots | Map | Stats bar pins as it
+    /// scrolls), so it isn't wrapped in another one. Kept alive the same way as the feed.
+    var profileScrollsItself = false
+    @ViewBuilder let feed: () -> Feed
+    @ViewBuilder let profile: () -> Profile
+    /// Tabs shown at least once, so built.
+    @State private var opened: Set<AppTab> = []
+
+    var body: some View {
+        let built = opened.union([tab])
+        ZStack {
+            if built.contains(.feed) { page(.feed, ScrollView { feed() }) }
+            if built.contains(.profile) {
+                if profileScrollsItself {
+                    page(.profile, profile())
+                } else {
+                    page(.profile, ScrollView { profile() })
+                }
+            }
+        }
+        .onAppear { opened.insert(tab) }
+        .onChange(of: tab) { _, t in opened.insert(t) }
+    }
+
+    private func page<Content: View>(_ t: AppTab, _ content: Content) -> some View {
+        let shown = t == tab
+        return content
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+            .zIndex(shown ? 1 : 0)
+    }
+}
+
 struct HeaderView: View {
     let tab: AppTab
-    var subtitle: String {
-        switch tab {
-        case .feed: return "What your friends are up to"
-        case .profile: return "Your taste, by the numbers"
-        case .explore, .activity: return ""
-        }
-    }
+    /// Profile's one header button: Settings (gear). Want to try moves to the feed card's •••
+    /// ("Try this night", not built yet).
+    var onProfileSheet: (ProfileHeaderSheet) -> Void = { _ in }
+    /// Follow requests waiting: a dot on the gear while there are any.
+    var followRequests: Int = 0
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            // The app icon's wordmark. The padding gives it about the line height the "Lore"
-            // title had, so the header keeps its height.
+        // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
+        HStack(alignment: .center, spacing: Theme.spaceSM) {
+            // The app icon's wordmark (main's #187). The padding gives it about the line height
+            // the "Lore" title had, so the header keeps its height.
             LoreWordmark(isHeader: true)
                 .padding(.vertical, 7)
-            Text(subtitle)
-                .font(Theme.caption)
-                .foregroundColor(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if tab == .profile {
+                HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
+                                   dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, Theme.spaceMD)
-        .background(Theme.surface)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        .frame(minHeight: 44)
+        .padding(.horizontal, Theme.pageEdge)
+        .padding(.top, Theme.spaceLG)
+        .padding(.bottom, Theme.spaceSM)
+        .background(Theme.background)
     }
 }
 

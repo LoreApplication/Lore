@@ -39,7 +39,8 @@ final class FirstHourLayoutTests: XCTestCase {
     func testOpenedNightStopGrowsWithTheText() {
         let venue = Venue(id: "s", name: "Westlight", category: .drinks, eveningId: "n", bucket: .fine,
                           subtype: "Bar", timeMinutes: 20 * 60)
-        let row = RecapStopRow(venue: venue, isFirst: true, isLast: true, highlight: false)
+        // The round 3 night page (#218) shows each stop as a NightPageStopRow.
+        let row = NightPageStopRow(venue: venue, highlight: false)
             .fixedSize(horizontal: false, vertical: true)
         let standard = XLLayoutProbe.fittingSize(row, width: 357, size: .large)
         let xl = XLLayoutProbe.fittingSize(row, width: 357, size: .accessibility3)
@@ -48,19 +49,21 @@ final class FirstHourLayoutTests: XCTestCase {
     }
 
     /// Regression: the recap cut "Smalls Jazz Club" to "Smalls Jazz Cl…" at the normal text size.
-    /// A name that doesn't fit on the line with the rest now takes the room it needs.
+    /// The round 3 night page (#218) shows each stop as a NightPageStopRow, whose kind of place
+    /// is always on its own line under the name, so the name has the whole width: a name that
+    /// fits stays on one line, and a name longer than the page wraps instead of being cut.
     func testOpenedNightStopShowsTheWholeName() {
         func height(_ name: String) -> CGFloat {
             let venue = Venue(id: "s", name: name, category: .activity, eveningId: "n", bucket: .loved,
                               subtype: "Music venue", area: "New York, NY", timeMinutes: 21 * 60)
-            let row = RecapStopRow(venue: venue, isFirst: true, isLast: true, highlight: false)
+            let row = NightPageStopRow(venue: venue, highlight: false)
                 .fixedSize(horizontal: false, vertical: true)
             return XLLayoutProbe.fittingSize(row, width: 357, size: .large).height
         }
-        let short = height("Dante"), moved = height("Smalls Jazz Club")
-        XCTAssertGreaterThan(moved, short + 10, "the kind of place moves under the name")
-        XCTAssertGreaterThan(height("The Metropolitan Museum of Art Roof Garden Bar"), moved + 15,
-                             "a name longer than the card wraps")
+        let short = height("Dante")
+        XCTAssertEqual(height("Smalls Jazz Club"), short, accuracy: 0.5, "a name that fits keeps one line")
+        XCTAssertGreaterThan(height("The Metropolitan Museum of Art Roof Garden Bar"), short + 15,
+                             "a name longer than the page wraps")
     }
 
     /// Regression: the log form's stop card broke "Stayed in" mid-word ("Staye / d in") at the

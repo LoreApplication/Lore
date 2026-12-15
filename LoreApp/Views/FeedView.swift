@@ -6,6 +6,9 @@ struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
+    /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
+    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    var visit: Int = 0
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
     @State private var isRefreshing = false
@@ -38,8 +41,17 @@ struct FeedView: View {
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool) {
+    /// "Is this the Theo from your other 2 nights?" after someone joined from your link
+    /// (`AppModel.joinedOffers`), and what to do with the answer.
+    var joinedOffers: [JoinedLinkOffer] = []
+    var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
+
+    init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
+        self.visit = visit
+        self.joinedOffers = joinedOffers
+        self.onAnswerJoined = onAnswerJoined
     }
 
     static func newPager() -> FeedPager<SBNight> {
@@ -60,6 +72,8 @@ struct FeedView: View {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
+            // Only you see this, about your own nights, and only you decide.
+            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
             if showsFirstRun {
                 firstRun
             } else {
@@ -68,9 +82,7 @@ struct FeedView: View {
                 // Offers push notifications; gone once iOS has an answer. Not while following
                 // nobody: Find friends offers it after the first follow.
                 NotificationPrompt()
-
-                // Suggested to follow (empty for now until contacts/graph populate)
-                SuggestedRow(suggested: suggested, following: $followingSuggested)
+                // "People you might know" lives in Find Friends now (round 3), not in the feed.
             }
 
             if isLoading {
@@ -86,7 +98,7 @@ struct FeedView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                LazyVStack(spacing: Theme.spaceMD) {
+                LazyVStack(spacing: Theme.spaceXXL) {
                     ForEach(posts) { p in
                         FeedPostCard(post: binding(for: p), showScore: showScores)
                             .onAppear {
@@ -110,13 +122,14 @@ struct FeedView: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .background(alignment: .top) {
             PullToRefreshProbe(onPull: { Task { await refresh() } })
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .onChange(of: visit) { _, _ in Task { await refresh() } }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -524,52 +537,86 @@ struct FeedPostCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The night's photos full screen, from a tap on the cover.
+    @State private var showPhotos = false
+    /// Whether your own nights are private, for "Try this night" on a night of yours.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// "You left this night." and the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
+
+    /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
+    /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). No box around it.
     var body: some View {
+        let photos = post.photosCoverFirst
         VStack(alignment: .leading, spacing: 0) {
-            // At accessibility text sizes the buttons and the score get their own rows, so the
-            // name, date and title keep the card's width.
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    HStack(alignment: .top, spacing: 9) {
-                        avatar
-                        whoAndDate
+            // At accessibility sizes the date line goes under the byline, so the name keeps the
+            // card's width (main's XL rule for the feed card).
+            let headerRow = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
+            headerRow {
+                // The avatar and the byline open the author's profile.
+                ProfileLink(ref: authorRef) {
+                    HStack(spacing: Theme.spaceSM) {
+                        AvatarView(url: post.avatarURL, initial: post.initials, size: 28,
+                                   bg: personFaceColor(post.ownerId ?? post.who))
+                        (Text(post.who).fontWeight(.semibold).foregroundColor(Theme.text) +
+                         Text(withLine(post.person).map { " \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                            .font(Theme.body)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    HStack(spacing: 9) { buttons }
+                    .frame(minHeight: 44)
                 }
-                .padding(.bottom, 10)
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    postTitle
-                    pill
-                }
-            } else {
-                HStack(alignment: .top, spacing: 9) {
-                    avatar
-                    whoAndDate
-                    Spacer()
-                    buttons
-                }
-                .padding(.bottom, 10)
-                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-                    postTitle
-                    Spacer(minLength: 8)
-                    pill
-                }
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
+                // added later can be a year old. Just "10h" for a night posted the day it happened.
+                ChoiceCardView.MetaLine(line: post.dateLine)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
             }
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            if let cover = photos.first {
+                Button { showPhotos = true } label: {
+                    Color.clear
+                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                        .overlay(ProfilePhoto(url: cover))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
+                .accessibilityHint("Opens the photos")
+                .padding(.top, Theme.spaceSM)
             }
-            .padding(.top, 6)
 
-            HStack(spacing: 6) {
-                ItineraryLine(stops: post.stops)
-                Spacer(minLength: 4)
-                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
+            // At accessibility text sizes the score goes under the title, so the title keeps the
+            // card's width (main's XL fix for the feed card).
+            let titleRow = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
+            titleRow {
+                Text(post.title)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(showScore ? String(format: "%.1f", post.score) : bandForScore(post.score).label)
+                    .font(showScore ? Theme.rowScore : Theme.meta)
+                    .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
+                    .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
+                                                  : bandForScore(post.score).label)
             }
-            .padding(.top, 11)
+            .padding(.top, Theme.spaceLG)
+
+            let route = feedRouteLine(post.stops.map(\.name))
+            if !route.isEmpty {
+                Text(route)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXS)
+            }
 
             // You were tagged: rank the night as your own, then compare ranks.
             if let source = taggedSourceId {
@@ -577,42 +624,39 @@ struct FeedPostCard: View {
                 TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
                     if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
-                .padding(.top, Theme.spaceMD)
+                .padding(.top, Theme.spaceXS)
             } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
                 LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
                     .padding(.top, Theme.spaceXS)
             }
 
-            ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
-                if !stop.photoURLs.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(stop.name, systemImage: stop.category.icon)
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.textSecondary)
-                        PhotoStrip(urls: stop.photoURLs, size: 96)
-                    }
-                    .padding(.top, 11)
+            HStack(alignment: .top, spacing: Theme.spaceSM) {
+                if post.isServerNight {
+                    NightSocialRow(post: $post, simple: true)
                 }
+                Spacer(minLength: 0)
+                // Leave this night too, on a night you're tagged on.
+                ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
+                               onTry: tryAction,
+                               confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
             }
-
-            if !post.photoURLs.isEmpty {
-                PhotoStrip(urls: post.photoURLs, size: 130)
-                    .padding(.top, 11)
-            }
-            if post.isServerNight {
-                NightSocialRow(post: $post).padding(.top, Theme.spaceMD)
+            .padding(.top, Theme.spaceSM)
+        }
+        .task(id: post.nightId) {
+            // A night of yours: find out whether it's private before offering Try this night.
+            if isOwnPost, let id = post.nightId, ownVisibility.isPrivate(id) == nil {
+                await ownVisibility.load([id])
             }
         }
-        .padding(Theme.spaceLG)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
+        }
+        .fullScreenCover(isPresented: $showPhotos) {
+            PhotoPagerView(urls: photos, startIndex: 0)
         }
         .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
     }
@@ -623,58 +667,21 @@ struct FeedPostCard: View {
         post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
     }
 
-    /// The avatar and the byline open the author's profile.
-    private var avatar: some View {
-        ProfileLink(ref: authorRef) {
-            AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
-        }
+    private var isOwnPost: Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return post.ownerId?.lowercased() == me
     }
 
-    private var whoAndDate: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ProfileLink(ref: authorRef) {
-                VStack(alignment: .leading, spacing: 1) {
-                    FeedByline(who: post.who, person: post.person)
-                        .multilineTextAlignment(.leading)
-                    ChoiceCardView.MetaLine(line: post.dateLine)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(.leading)
-                }
-            }
-            if !post.tagged.isEmpty {
-                FeedTaggedRow(friends: post.tagged)
-                    .foregroundColor(Theme.textSecondary)
-                    .padding(.top, 3)
-            }
-        }
+    /// "Try this night", first in the •••, on a night that offers it (never your private one).
+    private var tryAction: (() -> Void)? {
+        guard post.offersTryThisNight(me: SupabaseAPI.shared.userId, ownPrivate: ownVisibility.isPrivate(post.nightId)),
+              let route = post.tryRoute else { return nil }
+        return { TryThisNightSharer.present(route) }
     }
 
-    /// Save, share, and report, block or leave.
-    @ViewBuilder private var buttons: some View {
-        SaveToListButton(draft: .night(post), title: "Save")
-        Button(action: { showShareCard = true }) {
-            Image(systemName: "square.and.arrow.up")
-                .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(Theme.textSecondary)
-                .roundGlyph()
-        }
-        .accessibilityLabel("Share night")
-        // Report, block, or leave a night you're tagged on. Shows nothing on your own nights.
-        if let nightId = post.nightId, let ownerId = post.ownerId {
-            ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who),
-                           confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
-        }
-    }
-
-    private var postTitle: some View {
-        Text(post.title)
-            .font(Theme.title)
-            .foregroundColor(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var pill: some View {
-        ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
+    /// Report and Block in the •••: someone else's real night. Otherwise the ••• has Share only.
+    private var moderationTarget: ReportTarget {
+        .night(id: post.nightId ?? post.id, ownerId: post.ownerId ?? "", ownerName: post.who)
     }
 
     /// The night's id when the signed-in user is tagged on someone else's real night.
@@ -693,7 +700,11 @@ struct FeedPostCard: View {
                          avatarURL: post.avatarURL)
     }
 
-    private var shareData: ShareCardData {
+    private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+
+    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
+    /// the night's cover first so the card opens with it as Main.
+    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
         for (i, stop) in post.stops.enumerated() {
@@ -703,12 +714,15 @@ struct FeedPostCard: View {
             }
         }
         urls += post.photoURLs.filter { photoStops[$0] == nil }
+        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category) },
-            photoURLs: urls, photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? "",
+            coverURL: cover
         )
     }
 }
@@ -1040,14 +1054,10 @@ struct ItineraryLine: View {
     }
 }
 
-/// Short "9:00 PM" label from minutes-since-midnight.
+/// Short "9 PM" / "9:15 PM" label from minutes-since-midnight. The share card's route uses the
+/// same rule (`clockLabel` in LoreCore).
 func shortTime(_ minutes: Int) -> String {
-    let h24 = (minutes / 60) % 24
-    let m = minutes % 60
-    let ampm = h24 < 12 ? "AM" : "PM"
-    var h12 = h24 % 12
-    if h12 == 0 { h12 = 12 }
-    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
+    clockLabel(minutes)
 }
 
 // MARK: - Suggested to follow

@@ -143,7 +143,7 @@ final class WhoSearchTests: XCTestCase {
                           onNight: WhoPeople(person: "", tagged: []))
         XCTAssertTrue(r.isEmpty)
         XCTAssertEqual(r.addName, "Theo", "typed in lowercase, added capitalized")
-        XCTAssertEqual(whoAddTitle("Theo"), "Add “Theo”")
+        XCTAssertEqual(whoAddTitle("Theo"), "Add “Theo” as just a name", "the last resort says so (name-only people)")
     }
 
     func testTheAddedNameKeepsWhatWasTyped() {

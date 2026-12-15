@@ -103,6 +103,6 @@ Each screen or permission someone meets between "Sign up" and the feed, on a pho
 | K2 | MED | people-search `n05` | "Hot right now" and "Williamsburg is on fire tonight" add urgency and imply near-live data (heat counts nights ≥ 3 h old). | "Glowing lately" / "Williamsburg's been glowing". Keep "tonight" for ideas ("an idea for tonight"). |
 | K3 | MED | people-search `n05` | "Your people out" with nights from Wed and Thu implies they're out now. | "Your people's nights". |
 | K4 | LOW | people-search README, thresholds | It meets the rules (heat ≥ 3 people, routes ≥ 3 the next day, endpoints < 5 dropped, bucketed counts). | Keep it, and keep Picks labelled as suggestions. |
-| K5 | LOW | people-search `u04` (Activity) | It meets the rules: "Priya and 3 others liked", no counts, "Follow back". "Rank yours?" is fine once per night. | Never send "Rank yours?" as its own push. |
+| K5 | LOW | people-search `u04` (Activity) | It meets the rules: "[name] and 3 others liked", no counts, "Follow back". "Rank yours?" is fine once per night. | Never send "Rank yours?" as its own push. |
 | K6 | LOW | people-search `d04` (profile) | "31 nights · 5 badges" and no follower count: it meets the rules. | None. |
 | K7 | LOW | rank-fun `f09`, `s01` | It meets the rules: the streak is on the reveal only, from 2 weeks, and the cap estimate is shown. | None. |

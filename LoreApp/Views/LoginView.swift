@@ -31,6 +31,14 @@ struct LoginView: View {
         mode == .signIn ? .password : .newPassword
     }
 
+    /// The line under the wordmark. A night link opened signed out waits for the login, and says so.
+    static func subtitle(_ mode: Mode, nightHeld: Bool) -> String {
+        switch mode {
+        case .signIn: return nightHeld ? "Log in to see that night." : "Welcome back."
+        case .signUp: return nightHeld ? "Sign up to see that night." : "Create your account."
+        }
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
@@ -38,8 +46,9 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LoreWordmark(isHeader: true)
                         .padding(.top, 67).padding(.bottom, Theme.spaceXS + 7)
-                    Text(mode == .signIn ? "Welcome back." : "Create your account.")
+                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil))
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
 
                     VStack(alignment: .leading, spacing: 6) {

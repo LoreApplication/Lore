@@ -6,6 +6,9 @@ struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
+    /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
+    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    var visit: Int = 0
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
     @State private var isRefreshing = false
@@ -38,8 +41,17 @@ struct FeedView: View {
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool) {
+    /// "Is this the Theo from your other 2 nights?" after someone joined from your link
+    /// (`AppModel.joinedOffers`), and what to do with the answer.
+    var joinedOffers: [JoinedLinkOffer] = []
+    var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
+
+    init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
+        self.visit = visit
+        self.joinedOffers = joinedOffers
+        self.onAnswerJoined = onAnswerJoined
     }
 
     static func newPager() -> FeedPager<SBNight> {
@@ -60,6 +72,8 @@ struct FeedView: View {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
+            // Only you see this, about your own nights, and only you decide.
+            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
             if showsFirstRun {
                 firstRun
             } else {
@@ -117,6 +131,7 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .onChange(of: visit) { _, _ in Task { await refresh() } }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -138,6 +153,10 @@ struct FeedView: View {
         .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
         }) { entry in
+            if LaunchFlags.exploreTab {
+                // Explore v1: Find friends is gone; its contacts and invites live in search.
+                PeopleSearchSheet(startWithContacts: entry == .syncContacts)
+            } else {
             NavigationStack {
                 FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
                     .navigationTitle("Find friends")
@@ -148,6 +167,7 @@ struct FeedView: View {
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
         // Profiles opened from a card, a tag or a suggestion are presented from here, so a
@@ -182,6 +202,8 @@ struct FeedView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
             Spacer()
+            // Explore v1: people are found from Explore's search bar, not a feed button.
+            if !LaunchFlags.exploreTab {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
@@ -190,6 +212,7 @@ struct FeedView: View {
                 .foregroundColor(Theme.accent)
                 .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
                 .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
             }
         }
     }

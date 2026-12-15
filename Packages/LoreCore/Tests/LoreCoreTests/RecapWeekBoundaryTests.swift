@@ -2,8 +2,9 @@ import XCTest
 @testable import LoreCore
 
 /// The weekly recap covers its own Monday-to-Sunday week, never the phone's week (Sunday-first in
-/// the US). Kept from BB-37's tests; the recap's streak itself is gone (streaks show only on the
-/// profile, Ben's rule of Dec 14 2026), so `recapWeekStreak` and its tests were removed.
+/// the US). Kept from BB-37's tests; the recap card's streak itself is gone (Ben's rule of Dec 14
+/// 2026). `recapWeekStreak` stays for the ranking's Saved screen and is tested in
+/// `RecapWeekStreakTests`.
 final class RecapWeekBoundaryTests: XCTestCase {
 
     /// A US phone's calendar: Sunday-first weeks.

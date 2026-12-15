@@ -35,7 +35,7 @@ public let compareAnonymousName = "Someone else who was there"
 /// Under that line: why there's no place.
 public let compareAnonymousCaption = "Kept theirs private"
 
-/// The friends named in the subtitle ("you and Sam were there"): named friends in order,
+/// The friends named in the subtitle ("You and Sam were there"): named friends in order,
 /// then "someone else" or "2 others" for friends whose copies are private.
 public func compareFriendNames(_ sides: [CompareSide]) -> [String] {
     let friends = sides.filter { !$0.isMe }
@@ -48,12 +48,13 @@ public func compareFriendNames(_ sides: [CompareSide]) -> [String] {
     }
 }
 
-/// Who was there, for the subtitle: "you and Sam were there", "you, Sam and Maya were there".
-/// Empty when it was only you.
+/// Who was there, for the subtitle: "You and Sam were there", "You, Sam and Maya were there".
+/// Empty when it was only you. It starts with a capital: at large text it goes on its own line
+/// under the date.
 public func compareWhoLine(_ sides: [CompareSide]) -> String {
     let names = compareFriendNames(sides).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     guard !names.isEmpty else { return "" }
-    return "you\(names.count == 1 ? " and" : ",") \(personFromNames(names)) were there"
+    return "You\(names.count == 1 ? " and" : ",") \(personFromNames(names)) were there"
 }
 
 /// One verdict line per friend who has a name: none for friends whose copies are private.

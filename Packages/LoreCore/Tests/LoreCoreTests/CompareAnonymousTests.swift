@@ -57,14 +57,15 @@ final class CompareAnonymousTests: XCTestCase {
         XCTAssertEqual(personFromNames(compareFriendNames([me, mollie, .anonymous])), "Mollie and someone else")
     }
 
-    /// Regression: two friends read "you and Mollie and Sam were there".
+    /// Regression: two friends read "you and Mollie and Sam were there". It also starts with a
+    /// capital, since at large text it starts its own line under the date.
     func testWhoLineJoinsTheNamesWithOneAnd() {
         XCTAssertEqual(compareWhoLine([me]), "")
-        XCTAssertEqual(compareWhoLine([me, mollie]), "you and Mollie were there")
-        XCTAssertEqual(compareWhoLine([me, mollie, sam]), "you, Mollie and Sam were there")
-        XCTAssertEqual(compareWhoLine([me, mollie, .anonymous]), "you, Mollie and someone else were there")
-        XCTAssertEqual(compareWhoLine([me, mollie, sam, .anonymous]), "you, Mollie, Sam and 1 more were there")
-        XCTAssertEqual(compareWhoLine([me, .anonymous, .anonymous]), "you and 2 others were there")
+        XCTAssertEqual(compareWhoLine([me, mollie]), "You and Mollie were there")
+        XCTAssertEqual(compareWhoLine([me, mollie, sam]), "You, Mollie and Sam were there")
+        XCTAssertEqual(compareWhoLine([me, mollie, .anonymous]), "You, Mollie and someone else were there")
+        XCTAssertEqual(compareWhoLine([me, mollie, sam, .anonymous]), "You, Mollie, Sam and 1 more were there")
+        XCTAssertEqual(compareWhoLine([me, .anonymous, .anonymous]), "You and 2 others were there")
     }
 
     func testAnonymousCaption() {

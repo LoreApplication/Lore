@@ -25,11 +25,11 @@ final class WhoWasTherePeopleTests: XCTestCase {
 
     func testTwoPeopleNotOnLoreAddedInARow() {
         var p = WhoPeople(person: "", tagged: [sam])
-        XCTAssertTrue(p.addPending("Priya"))
+        XCTAssertTrue(p.addPending("Nia"))
         XCTAssertTrue(p.addPending("Dev"))
-        XCTAssertEqual(p.pending, ["Priya", "Dev"])
-        XCTAssertEqual(p.person, "Sam, Priya and Dev")
-        XCTAssertEqual(p.icons().map(\.id), ["lore:sam-id", "name:priya", "name:dev"])
+        XCTAssertEqual(p.pending, ["Nia", "Dev"])
+        XCTAssertEqual(p.person, "Sam, Nia and Dev")
+        XCTAssertEqual(p.icons().map(\.id), ["lore:sam-id", "name:nia", "name:dev"])
         // Read back as the night would be: the same people.
         XCTAssertEqual(WhoPeople(person: p.person, tagged: p.tagged), p)
     }
@@ -43,8 +43,8 @@ final class WhoWasTherePeopleTests: XCTestCase {
     }
 
     func testRemovingAnIcon() {
-        var p = WhoPeople(person: "Sam, Priya and Dev", tagged: [sam])
-        p.remove(WhoIcon(pending: "Priya"))
+        var p = WhoPeople(person: "Sam, Nia and Dev", tagged: [sam])
+        p.remove(WhoIcon(pending: "Nia"))
         XCTAssertEqual(p.person, "Sam and Dev")
         p.remove(WhoIcon(lore: sam))
         XCTAssertEqual(p.tagged, [])
@@ -68,12 +68,12 @@ final class WhoWasTherePeopleTests: XCTestCase {
         XCTAssertTrue(lore.isOnLore)
         XCTAssertEqual(lore.accessibilityLabel, "Sam, on Lore, remove")
 
-        let priya = WhoIcon(pending: "Priya  Shah", invited: true)
-        XCTAssertEqual(priya.name, "Priya Shah")
-        XCTAssertEqual(priya.shortName, "Priya", "the first name goes under the circle")
-        XCTAssertEqual(priya.initials, "PS")
-        XCTAssertEqual(priya.kind, .pending(invited: true))
-        XCTAssertEqual(priya.accessibilityLabel, "Priya Shah, invited, not on Lore yet, remove")
+        let nia = WhoIcon(pending: "Nia  Brooks", invited: true)
+        XCTAssertEqual(nia.name, "Nia Brooks")
+        XCTAssertEqual(nia.shortName, "Nia", "the first name goes under the circle")
+        XCTAssertEqual(nia.initials, "NB")
+        XCTAssertEqual(nia.kind, .pending(invited: true))
+        XCTAssertEqual(nia.accessibilityLabel, "Nia Brooks, invited, not on Lore yet, remove")
 
         let jordan = WhoIcon(pending: "Jordan")
         XCTAssertEqual(jordan.accessibilityLabel, "Jordan, not on Lore yet, remove")
@@ -84,8 +84,8 @@ final class WhoWasTherePeopleTests: XCTestCase {
     }
 
     func testInvitedMarkersComeFromTheInvitedKeys() {
-        let p = WhoPeople(person: "Sam, Priya and Dev", tagged: [sam])
-        let icons = p.icons(invited: ["priya"])
+        let p = WhoPeople(person: "Sam, Nia and Dev", tagged: [sam])
+        let icons = p.icons(invited: ["nia"])
         XCTAssertEqual(icons.map(\.kind), [.lore(sam), .pending(invited: true), .pending(invited: false)])
     }
 
@@ -180,7 +180,7 @@ final class WhoWasTherePeopleTests: XCTestCase {
     }
 
     func testPendingInviteTitle() {
-        XCTAssertEqual(pendingInviteTitle("Priya"), "Text Priya an invite")
+        XCTAssertEqual(pendingInviteTitle("Nia"), "Text Nia an invite")
         XCTAssertEqual(pendingInviteTitle(" "), "Text them an invite")
     }
 
@@ -200,7 +200,7 @@ final class WhoWasTherePeopleTests: XCTestCase {
     }
 
     func testOneTextPerPersonInTurn() {
-        var q = BatchInviteQueue(names: ["Priya", "Dev"])
+        var q = BatchInviteQueue(names: ["Nia", "Dev"])
         XCTAssertEqual(q.next, 0)
         q.finish(.sent)
         XCTAssertEqual(q.next, 1)
@@ -214,7 +214,7 @@ final class WhoWasTherePeopleTests: XCTestCase {
     }
 
     func testSkipTheRest() {
-        var q = BatchInviteQueue(names: ["Priya", "Dev", "Sam"])
+        var q = BatchInviteQueue(names: ["Nia", "Dev", "Sam"])
         q.finish(.sent)
         q.skipRest()
         XCTAssertEqual(q.results, [.sent, .skipped, .skipped])

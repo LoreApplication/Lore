@@ -288,7 +288,7 @@ struct NightCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 // Wraps instead of truncating: at accessibility sizes the stacked card offered the
-                // title one line, which cut "Tacos and a long walk" to "Tacos and a lo…".
+                // title one line, which cut a title like "Jazz at midnight, pizza at 3" to "Jazz at midni…".
                 Text(ev.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)

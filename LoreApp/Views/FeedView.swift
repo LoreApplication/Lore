@@ -6,6 +6,9 @@ struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
+    /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
+    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    var visit: Int = 0
     @State private var posts: [FeedPost] = []
     @State private var isLoading = true
     @State private var isRefreshing = false
@@ -38,8 +41,9 @@ struct FeedView: View {
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool) {
+    init(showScores: Bool, visit: Int = 0) {
         self.showScores = showScores
+        self.visit = visit
     }
 
     static func newPager() -> FeedPager<SBNight> {
@@ -117,6 +121,7 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .onChange(of: visit) { _, _ in Task { await refresh() } }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the

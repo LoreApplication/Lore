@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lore's one invite mechanism: a personal code carried in a link.
-/// `LoreApp.handleInvite` reads the code back out of the link, and signup checks it.
+/// `AuthModel.holdLink` reads the code back out of the link, and signup checks it.
 /// Every place that sends an invite (share sheet, Messages) builds its text here.
 public enum Invite {
     public static let baseURL = "https://loreapplication.github.io/Lore/invite.html"

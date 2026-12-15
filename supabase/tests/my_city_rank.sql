@@ -15,6 +15,8 @@
 -- People (fixed uuids). a is the caller. f01..f29 are fillers: f<i> has i public NYC nights, so
 -- with a, 30 people are counted. n has nights outside NYC only (Los Angeles).
 -- The caller's night count changes between steps (as postgres, inside the transaction).
+-- Isolated from whatever the database already holds (a live copy, the perf seed): every account
+-- that isn't one of these is made private for the transaction, so only these people are counted.
 
 begin;
 
@@ -22,9 +24,10 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 -- pg_temp helpers are called from DO blocks, so nothing but TAP lines is printed.
 
-select plan(18);
+select plan(19);
 
--- The floor starts high, so nothing is ranked yet.
+-- The floor starts high, so nothing is ranked yet. (The isolation update runs after the test
+-- people exist; see below.)
 update public.algo_params set value = 50 where key = 'city_rank_min_users';
 
 create temp table people (tag text, id uuid) on commit drop;
@@ -47,6 +50,10 @@ where not exists (select 1 from public.invites i where i.invitee_id = p.id);
 insert into public.users (id, username, display_name)
 select p.id, 'test_cr_' || p.tag, 'City rank ' || p.tag from people p
 on conflict (id) do nothing;
+
+-- Isolation: nobody else's nights are counted (private accounts are left out).
+update public.users set is_private = true
+where id not in (select id from people) and not coalesce(is_private, false);
 
 -- f<i>: i public nights, each with one stop in the West Village.
 create temp table filler_nights (night_id uuid, user_id uuid) on commit drop;
@@ -112,22 +119,25 @@ $$;
 do $$ begin perform pg_temp.rank_as('floor50', '00000000-0000-4000-a000-00000000c0a1'); end $$;
 update public.algo_params set value = 20 where key = 'city_rank_min_users';
 
--- 2. Buckets, floor 20. a's count changes; fillers have 1..29.
-do $$ begin perform pg_temp.rank_as('a30', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 0 above: 1/30 = 3.3% -> 5
-do $$ begin perform pg_temp.set_a_nights(27); end $$;
-do $$ begin perform pg_temp.rank_as('a27', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 2 above: 3/30 = 10% -> 10
+-- 2. Buckets, floor 20. a's count changes; fillers have 1..29. Ties rank at the worse place:
+-- top% = people with at least as many nights as a (a included) / 30.
+do $$ begin perform pg_temp.rank_as('a30', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 1/30 = 3.3% -> 5
+do $$ begin perform pg_temp.set_a_nights(29); end $$;
+do $$ begin perform pg_temp.rank_as('a29', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- tied with f29: 2/30 = 6.7% -> 10
+do $$ begin perform pg_temp.set_a_nights(28); end $$;
+do $$ begin perform pg_temp.rank_as('a28', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 3/30 = 10% -> 10
 do $$ begin perform pg_temp.set_a_nights(24); end $$;
-do $$ begin perform pg_temp.rank_as('a24', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 5 above: 6/30 = 20% -> 25
+do $$ begin perform pg_temp.rank_as('a24', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 7/30 = 23.3% -> 25
+do $$ begin perform pg_temp.set_a_nights(16); end $$;
+do $$ begin perform pg_temp.rank_as('a16', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 15/30 = 50% -> 50
 do $$ begin perform pg_temp.set_a_nights(15); end $$;
-do $$ begin perform pg_temp.rank_as('a15', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 14 above: 15/30 = 50% -> 50
-do $$ begin perform pg_temp.set_a_nights(14); end $$;
-do $$ begin perform pg_temp.rank_as('a14', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 15 above: 53% -> nothing
+do $$ begin perform pg_temp.rank_as('a15', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 16/30 = 53% -> nothing
 
--- 3. Private accounts and blocks are not counted. a back to 27 (f28, f29 above).
-do $$ begin perform pg_temp.set_a_nights(27); end $$;
+-- 3. Private accounts and blocks are not counted. a at 28 (f28 tied, f29 above).
+do $$ begin perform pg_temp.set_a_nights(28); end $$;
 update public.users set is_private = true
 where id in ('00000000-0000-4000-a000-00000000c128', '00000000-0000-4000-a000-00000000c129');
-do $$ begin perform pg_temp.rank_as('private', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 28 counted, 0 above -> 5
+do $$ begin perform pg_temp.rank_as('private', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 28 counted, only a at 28+ -> 1/28 -> 5
 update public.users set is_private = false
 where id in ('00000000-0000-4000-a000-00000000c128', '00000000-0000-4000-a000-00000000c129');
 insert into public.blocks (blocker_id, blocked_id) values
@@ -139,7 +149,7 @@ delete from public.blocks where blocker_id in ('00000000-0000-4000-a000-00000000
 
 -- 4. A private-account caller still gets their own rank.
 update public.users set is_private = true where id = '00000000-0000-4000-a000-00000000c0a1';
-do $$ begin perform pg_temp.rank_as('a-private', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 2 above, 30 counted -> 10
+do $$ begin perform pg_temp.rank_as('a-private', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 3/30 -> 10
 update public.users set is_private = false where id = '00000000-0000-4000-a000-00000000c0a1';
 
 -- 5. No NYC night (n), nobody signed in.
@@ -184,11 +194,12 @@ select is((select value from public.algo_params where key = 'city_rank_min_users
 select is((select count(*)::int from got where step = 'floor50'), 0, '1: under the floor: no row');
 
 -- 2. Buckets -------------------------------------------------------------------------
-select is((select bucket from got where step = 'a30'), 5, '2: nobody above, 30 counted: Top 5%');
-select is((select bucket from got where step = 'a27'), 10, '2: 2 above: Top 10%');
-select is((select bucket from got where step = 'a24'), 25, '2: 5 above: Top 25%');
-select is((select bucket from got where step = 'a15'), 50, '2: exactly 50%: Top 50%');
-select is((select count(*)::int from got where step = 'a14'), 0, '2: below the top half: no row, never "bottom"');
+select is((select bucket from got where step = 'a30'), 5, '2: nobody at or above, 30 counted: Top 5%');
+select is((select bucket from got where step = 'a29'), 10, '2: tied with one person: the worse place, Top 10% (not 5%)');
+select is((select bucket from got where step = 'a28'), 10, '2: 3 of 30 at or above: Top 10%');
+select is((select bucket from got where step = 'a24'), 25, '2: 7 of 30: Top 25%');
+select is((select bucket from got where step = 'a16'), 50, '2: exactly 50%: Top 50%');
+select is((select count(*)::int from got where step = 'a15'), 0, '2: below the top half: no row, never "bottom"');
 select ok((select bool_and(bucket in (1, 5, 10, 25, 50)) from got), '2: only bucket values ever come back');
 
 -- 3. Private accounts and blocks -------------------------------------------------------

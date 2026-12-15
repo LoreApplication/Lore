@@ -26,8 +26,10 @@
 --     the caller blocked or who blocked the caller (lore_private.block_between), as the rest of
 --     the app hides them. The caller is always counted with their own public NYC nights, even
 --     with a private account (a private account is hidden from others, not from itself).
---   * top percent = 100 * (people with more NYC nights than the caller + 1) / people counted.
---     The bucket is the smallest of 1, 5, 10, 25, 50 at or above it. Ties share the better place.
+--   * top percent = 100 * (people with at least as many NYC nights as the caller, the caller
+--     included) / people counted. The bucket is the smallest of 1, 5, 10, 25, 50 at or above it.
+--     Ties rank at the worse place (Ben's review, Dec 14), so 20 people with 1 night each are all
+--     at 100% and none sees a rank.
 --
 -- SECURITY DEFINER with search_path = '' (every name is schema-qualified), STABLE. It has to count
 -- other people's nights, which RLS hides from the caller; it returns only the caller's bucket.
@@ -96,7 +98,7 @@ as $$
     select c.nights from counted c join me on c.user_id = me.uid
   ),
   ranked as (
-    select 100.0 * ((select count(*) from counted c where c.nights > mine.nights) + 1)
+    select 100.0 * (select count(*) from counted c where c.nights >= mine.nights)
                  / (select count(*) from counted) as top_percent
     from mine
     where (select count(*) from counted) >= (select min_users from floor_value)

@@ -56,7 +56,7 @@ private func singleSpaced(_ s: String) -> String {
 // MARK: Names in the typed person
 
 /// The names in a typed person, split where `personFromNames` joins them: at commas, " and "
-/// and " & ". "Sam, Priya and Maya" gives ["Sam", "Priya", "Maya"]; "the crew" stays whole.
+/// and " & ". "Sam, Nia and Maya" gives ["Sam", "Nia", "Maya"]; "the crew" stays whole.
 public func personNames(_ typed: String) -> [String] {
     var text = " " + singleSpaced(typed) + " "
     for joiner in [" and ", " And ", " AND ", " & "] {
@@ -68,7 +68,7 @@ public func personNames(_ typed: String) -> [String] {
 }
 
 /// Every name, joined as `personFromNames` joins them ("Sam", "Sam and Maya",
-/// "Sam, Priya and Maya"), but never shortened to "and 2 more": for someone who isn't on Lore,
+/// "Sam, Nia and Maya"), but never shortened to "and 2 more": for someone who isn't on Lore,
 /// the typed person is the night's only record of them.
 public func joinedPersonNames(_ names: [String]) -> String {
     let n = names.map(singleSpaced).filter { !$0.isEmpty }

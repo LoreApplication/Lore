@@ -6,11 +6,14 @@ Lore builds, tests and takes simulator screenshots on GitHub's macOS runners. Th
 
 | Workflow | File | When | Jobs |
 | --- | --- | --- | --- |
-| Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. Skipped when only `docs/` or `.md` files change. | `LoreCore tests` (`swift test`) and `App build + unit tests` (xcodebuild on an iPhone simulator), in parallel. |
+| Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. Skipped when only `docs/` or `.md` files change. | `LoreCore + app tests`: the LoreCore tests (`swift test`), then the app build and LoreAppTests (xcodebuild on an iPhone simulator), on one runner. |
 | Screenshots | `.github/workflows/screenshots.yml` | PRs that change `LoreApp/**`; PRs with the `screenshots` label (adding the label starts a run); or by hand. | `Screenshots (standard + XL text)`: every screen of the Debug-only screenshot harness, at standard text and at the XL accessibility size (`accessibility-extra-large`). |
+| Retry jobs that never got a runner | `.github/workflows/retry-unassigned-runners.yml` | When a Swift or Screenshots run fails. | Reruns the failed jobs (up to 2 extra attempts) only when a job never got a macOS runner (ran no steps). Real build or test failures are left alone. |
 | Cache cleanup | `.github/workflows/cache-cleanup.yml` | Mondays, or by hand. | Deletes repo caches created more than 7 days ago. |
 
-A newer push to the same PR cancels that PR's older runs. The two Swift jobs are independent: one failing never cancels the other.
+A newer push to the same PR cancels that PR's older runs. In the Swift job a LoreCore failure doesn't stop the app tests: both suites always run, and the job fails if either did.
+
+GitHub's macOS pool is sometimes short on capacity. A job that no runner picks up fails after ~15 minutes with "The job was not acquired by Runner of type hosted even after multiple attempts", having run no steps. That isn't your code: the retry workflow reruns it, or you can rerun it yourself with `gh run rerun <run-id> --failed`.
 
 ## How an agent uses it
 
@@ -28,7 +31,7 @@ A newer push to the same PR cancels that PR's older runs. The two Swift jobs are
    ```
    The app test job uploads `TestResults` (an `.xcresult` bundle) for a closer look:
    `gh run download <run-id> -n TestResults -D results` then `xcrun xcresulttool get test-results summary --path results/TestResults.xcresult` (or open it in Xcode).
-5. Put the pass result from the `App build + unit tests` and `LoreCore tests` jobs in the PR description (AGENTS.md's "run the full test suite" rule).
+5. Put the pass result of the `LoreCore + app tests` job (both suites' counts) in the PR description (AGENTS.md's "run the full test suite" rule).
 
 ## Screenshots
 

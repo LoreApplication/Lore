@@ -125,12 +125,12 @@ public struct WhoIcon: Identifiable, Equatable {
         kind = .pending(invited: invited)
     }
 
-    /// The name under the circle: the first word ("Priya" for "Priya Shah").
+    /// The name under the circle: the first word ("Nia" for "Nia Brooks").
     public var shortName: String {
         name.split(separator: " ").first.map(String.init) ?? name
     }
 
-    /// Up to two letters: first and last word's first letter ("PS"), one for a single word, "#"
+    /// Up to two letters: first and last word's first letter ("NB"), one for a single word, "#"
     /// for a name without letters.
     public var initials: String { whoInitials(name) }
 
@@ -165,7 +165,7 @@ func whoSpaced(_ s: String) -> String {
     s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
 }
 
-/// "Priya Shah" -> "PS", "Dev" -> "D", "the crew" -> "TC", "42" -> "#".
+/// "Nia Brooks" -> "NB", "Dev" -> "D", "the crew" -> "TC", "42" -> "#".
 public func whoInitials(_ name: String) -> String {
     let words = whoSpaced(name).split(separator: " ")
     let letters = words.compactMap { $0.first(where: { $0.isLetter }) }
@@ -297,7 +297,7 @@ public func pendingInviteAction(code: String?, senderName: String?, nightTitle: 
     return .share(message: nightInviteMessage(senderName: senderName, nightTitle: nightTitle, link: link))
 }
 
-/// The button on someone added who isn't on Lore yet: "Text Priya an invite".
+/// The button on someone added who isn't on Lore yet: "Text Nia an invite".
 public func pendingInviteTitle(_ name: String) -> String {
     let n = whoSpaced(name)
     return n.isEmpty ? "Text them an invite" : "Text \(n) an invite"

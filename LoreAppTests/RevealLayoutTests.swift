@@ -11,7 +11,7 @@ import LoreCore
 final class RevealLayoutTests: XCTestCase {
     private let result = RevealResult(
         nightScore: 9.4, position: 1, total: 12, aggregate: 8.8,
-        stops: [], person: "Sam", title: "Tacos and a long walk", bucket: .loved,
+        stops: [], person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
         showNightScore: true, showStopScores: true,
         climb: RevealClimb(title: "Rooftop Fridays", wasPosition: 1, nowPosition: 2),
         date: "2026-12-06")

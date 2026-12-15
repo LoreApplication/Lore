@@ -1,6 +1,6 @@
 -- supabase/tests/batch_past_night_pushes.sql
 --
--- pgTAP tests for supabase/migrations/20261214060000_batch_past_night_pushes.sql:
+-- pgTAP tests for supabase/migrations/20261214154032_batch_past_night_pushes.sql:
 -- a run of past nights gives followers one push, and new nights still push as usual.
 --
 -- NOT RUN YET. There is no Postgres or Docker on the machine this was written

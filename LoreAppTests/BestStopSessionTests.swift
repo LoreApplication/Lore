@@ -110,7 +110,11 @@ final class BestStopSessionTests: XCTestCase {
         XCTAssertEqual(picked.nightScore, plain.nightScore)
         XCTAssertEqual(picked.taps, plain.taps, "the pick is not a ranking tap")
         XCTAssertEqual(picked.spots.map(\.name), plain.spots.map(\.name))
-        XCTAssertEqual(picked.spots.map(\.placement), plain.spots.map(\.placement))
+        // Each session makes its own stop ids, so placements are compared without them.
+        let where_: (SpotPlacement) -> String = {
+            "\($0.category.rawValue) #\($0.position) of \($0.total), \($0.bucket.rawValue), est \($0.estimated), \($0.faceOffs)"
+        }
+        XCTAssertEqual(picked.spots.map { where_($0.placement) }, plain.spots.map { where_($0.placement) })
     }
 
     // MARK: Skip

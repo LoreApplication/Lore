@@ -74,7 +74,7 @@ final class ShareCardNightModeTests: XCTestCase {
     private let colors: [UIColor] = [.orange, .systemBlue, .systemPink, .purple, .brown]
 
     private func card(photos n: Int, score: Double? = 9.4, band: String? = "Loved it",
-                      title: String = "Tacos and a long walk", stops: Int = 4) -> (ShareCardData, [String: UIImage]) {
+                      title: String = "WV Holiday Bar Crawl", stops: Int = 4) -> (ShareCardData, [String: UIImage]) {
         let names = ["Los Tacos No. 1", "High Line", "Dante", "Lucien", "Bemelmans", "Joe's Pub",
                      "Katz's", "Smalls", "Russ & Daughters", "Veselka"]
         let times: [Int?] = [20 * 60, 21 * 60 + 15, 22 * 60 + 40, 10, nil, 60, 90, 120, 150, 180]
@@ -155,7 +155,7 @@ final class ShareCardNightModeTests: XCTestCase {
     /// line, and the score stays hidden while night scores are locked (a first night).
     func testRevealSharesTimesDateAndHidesALockedScore() throws {
         var flow = FlowState()
-        flow.title = "Tacos and a long walk"
+        flow.title = "WV Holiday Bar Crawl"
         flow.date = "2026-12-06"
         flow.stops = [
             StopDraft(tmpId: "t1", name: "Rooftop Bar", category: .drinks, timeMinutes: 23 * 60),

@@ -596,7 +596,7 @@ struct FeedPostCard: View {
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                        dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
     }
 

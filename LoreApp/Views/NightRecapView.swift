@@ -39,6 +39,12 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
 
+    /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
+    /// compares as "Our NYE, ranked".
+    private var compareNightDate: String? {
+        ev.map { nightOfDate($0.date, loggedAt: $0.loggedAt, calendar: .current) }
+    }
+
     private var orderedStops: [Venue] {
         let venues = (ev?.stopIds ?? []).compactMap { model.db.items[$0] }
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
@@ -94,7 +100,8 @@ struct NightRecapView: View {
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
                     CompareView(sourceNightId: source, title: ev?.title ?? "",
-                                dateLabel: formatDateLabel(ev?.date ?? ""), isPresented: $showCompare)
+                                dateLabel: formatDateLabel(ev?.date ?? ""), nightDate: compareNightDate,
+                                isPresented: $showCompare)
                 }
             }
             .sheet(isPresented: $showEdit) {
@@ -195,7 +202,9 @@ struct NightRecapView: View {
         VStack(spacing: 10) {
             PrimaryButton(title: "Share this night") { showShareCard = true }
             if compareSourceId != nil {
-                TextLinkButton(title: "Compare with friends") { showCompare = true }
+                TextLinkButton(title: compareNightDate.map(isNewYearsEve) == true ? ourNYETitle : "Compare with friends") {
+                    showCompare = true
+                }
             }
             TextLinkButton(title: "Edit night") { showEdit = true }
         }
@@ -232,12 +241,7 @@ struct RecapStopRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At accessibility text sizes the kind of place and the time go on their own lines, so
-        // the name keeps the card's full width.
-        let stacked = typeSize.isAccessibilitySize
-        let details = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
-            : AnyLayout(HStackLayout(spacing: 6))
-        return HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             // Vertical rail with a node
             VStack(spacing: 0) {
                 Rectangle()
@@ -259,34 +263,34 @@ struct RecapStopRow: View {
             .frame(width: 30)
 
             VStack(alignment: .leading, spacing: 5) {
-                details {
-                    Link(destination: mapsURL(venue.name)) {
-                        HStack(spacing: 4) {
-                            Text(venue.name)
-                                .font(Theme.body).fontWeight(.semibold)
-                                .foregroundColor(Theme.text)
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(stacked ? nil : 1)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Image(systemName: "mappin.and.ellipse")
-                                .font(Theme.caption)
-                                .foregroundColor(Theme.accent)
+                if typeSize.isAccessibilitySize {
+                    // Every part on its own line, so the name keeps the card's full width.
+                    VStack(alignment: .leading, spacing: 5) {
+                        name
+                        if let st = venue.subtype { kind(st) }
+                        if highlight { star }
+                        time
+                    }
+                } else {
+                    // One line when the whole name fits. If not, the kind of place moves under the
+                    // name, which wraps rather than being cut ("Smalls Jazz Cl…").
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            name
+                            if let st = venue.subtype { kind("· \(st)") }
+                            if highlight { star }
+                            Spacer(minLength: 4)
+                            time
                         }
-                    }
-                    if let st = venue.subtype {
-                        Text(stacked ? st : "· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .lineLimit(stacked ? nil : 1)
-                    }
-                    if highlight {
-                        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
-                    }
-                    if !stacked { Spacer(minLength: 4) }
-                    if let t = venue.timeMinutes {
-                        Text(timeLabel(t))
-                            .font(.system(.caption, design: .serif, weight: .semibold))
-                            .fixedSize()
-                            .foregroundColor(Theme.accent)
-                            .monospacedDigit()
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                name
+                                if highlight { star }
+                                Spacer(minLength: 4)
+                                time
+                            }
+                            if let st = venue.subtype { kind(st) }
+                        }
                     }
                 }
                 if venue.area != nil || venue.price != nil {
@@ -299,6 +303,41 @@ struct RecapStopRow: View {
             .cornerRadius(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
             .padding(.bottom, isLast ? 0 : 10)
+        }
+    }
+
+    /// The place's name and its map pin, opening Maps.
+    private var name: some View {
+        Link(destination: mapsURL(venue.name)) {
+            HStack(spacing: 4) {
+                Text(venue.name)
+                    .font(Theme.body).fontWeight(.semibold)
+                    .foregroundColor(Theme.text)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "mappin.and.ellipse")
+                    .font(Theme.caption)
+                    .foregroundColor(Theme.accent)
+            }
+        }
+    }
+
+    private func kind(_ text: String) -> some View {
+        Text(text).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var star: some View {
+        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
+    }
+
+    @ViewBuilder private var time: some View {
+        if let t = venue.timeMinutes {
+            Text(timeLabel(t))
+                .font(.system(.caption, design: .serif, weight: .semibold))
+                .fixedSize()
+                .foregroundColor(Theme.accent)
+                .monospacedDigit()
         }
     }
 

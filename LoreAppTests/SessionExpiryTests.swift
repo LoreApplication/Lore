@@ -267,7 +267,11 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         XCTAssertNil(SupabaseAPI.shared.accessToken)
         XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
                        "one refresh try, no loop")
-        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1,
-                       "the request is not retried when the refresh failed")
+        // Changed in #298 too: this was 1 (the request went out once, with the refused token).
+        // The refusal takes the session off the phone before the waiting request goes out, and
+        // early renewal doesn't send a request whose session is gone, so the revoked access token
+        // never leaves the phone (ea8a83d). Still never retried.
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 0,
+                       "not sent with the revoked session, and not retried")
     }
 }

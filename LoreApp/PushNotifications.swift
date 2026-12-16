@@ -114,8 +114,10 @@ final class PushManager: NSObject, ObservableObject {
     /// and the push function removes a token Apple reports unregistered (log out unregistered
     /// this phone from APNs before anything else).
     func finishPendingTokenDelete() async {
-        guard let pending = PendingPushTokenDelete.load() else { return }
-        guard pending.belongs(to: SupabaseAPI.shared.userId) else {
+        // Nobody signed in (a log out started before this ran): nothing to decide yet. The record
+        // waits for the next sign-in.
+        guard let pending = PendingPushTokenDelete.load(), let signedIn = SupabaseAPI.shared.userId else { return }
+        guard pending.belongs(to: signedIn) else {
             PendingPushTokenDelete.clear()
             return
         }

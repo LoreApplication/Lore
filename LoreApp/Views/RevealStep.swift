@@ -38,12 +38,16 @@ struct RankStepView: View {
     /// Made by the add flow (which keeps it) only once the library has loaded, so the night is
     /// ranked against every night you have (`AppModel.newNightRankSession`).
     @ObservedObject private var session: RankSession
+    /// Runs right after the night is committed (New night out deletes its draft here), so a night
+    /// saved as Lore leaves the screen never also comes back as a draft.
+    var onNightSaved: (() -> Void)? = nil
 
     init(flow: Binding<FlowState>, session: RankSession, model: AppModel,
-         onClose: (() -> Void)? = nil) {
+         onClose: (() -> Void)? = nil, onNightSaved: (() -> Void)? = nil) {
         _flow = flow
         self.model = model
         self.onClose = onClose
+        self.onNightSaved = onNightSaved
         _session = ObservedObject(wrappedValue: session)
     }
 
@@ -123,6 +127,7 @@ struct RankStepView: View {
         stageStopPhotos()
         model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
                      taggedFromNightId: flow.taggedFromNightId)
+        onNightSaved?()
         var shown = result
         shown.spotImages = session.stopImages
         pendingResult = shown

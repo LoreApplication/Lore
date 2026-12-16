@@ -54,7 +54,8 @@ struct AddFlowView: View {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
                     // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: opensOnRanking ? closeFlow : nil)
+                                 onClose: opensOnRanking ? closeFlow : nil,
+                                 onNightSaved: { draft.nightSaved() })
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,

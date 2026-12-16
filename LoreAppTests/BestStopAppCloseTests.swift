@@ -44,8 +44,9 @@ final class BestStopAppCloseTests: XCTestCase {
         @ObservedObject var box: Box
         let session: RankSession
         let model: AppModel
+        var onNightSaved: (() -> Void)? = nil
         var body: some View {
-            RankStepView(flow: $box.flow, session: session, model: model)
+            RankStepView(flow: $box.flow, session: session, model: model, onNightSaved: onNightSaved)
                 .environment(\.scenePhase, box.phase)
         }
     }
@@ -203,6 +204,35 @@ final class BestStopAppCloseTests: XCTestCase {
             XCTAssertEqual(second.db.catRanks[v.category]?.contains(id), true, "\(v.name) is in its list")
         }
         await second.serverWritesDone()
+    }
+
+    /// New night out's draft goes in the same step that saves the night on leaving, not on a
+    /// later screen change, so a closed app never brings the saved night back as a draft too
+    /// ("Picked up where you left off", then logged twice).
+    func testTheDraftGoesWhenTheNightIsSavedOnLeaving() async throws {
+        let drafts = LogDraftStore(folder: folder.appendingPathComponent("LogDraft", isDirectory: true),
+                                   ownerId: { [account] in account })
+        let draft = LogDraftSession(store: drafts)
+        var typed = barCrawl()
+        typed.phase = "log"
+        draft.begin(&typed, prefillDate: nil)
+        XCTAssertTrue(drafts.hasDraft, "the night's details are a draft while it's ranked")
+
+        let model = launch(OfflineServer())
+        let session = try XCTUnwrap(model.newNightRankSession(barCrawl()))
+        rankAll(session)
+        session.climbs = []
+        XCTAssertTrue(session.bestStopOpen)
+        let box = Box(barCrawl())
+        await show(Host(box: box, session: session, model: model, onNightSaved: { draft.nightSaved() }))
+        XCTAssertTrue(drafts.hasDraft, "still a draft on the pick screen")
+
+        box.phase = .inactive
+        await settle()
+
+        XCTAssertEqual(store.nights(for: account).map(\.nightId), [session.eveningId], "the night is kept")
+        XCTAssertFalse(drafts.hasDraft, "and is no longer a draft")
+        await model.serverWritesDone()
     }
 
     /// Only the best-stop moment saves on leaving: mid-ranking the night isn't ranked yet (New

@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreLocation
 import LoreCore
 
 @main
@@ -160,6 +161,10 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
+///   Suggested for you), `place-callout` (the map's callout on a long place name),
+///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
+///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -410,6 +415,8 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            case "feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor":
+                ShotXLFollowup(screen: screen)
             default: EmptyView()
             }
         }
@@ -534,7 +541,7 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
-    private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -547,6 +554,110 @@ struct ScreenshotHarness: View {
                 glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
                                        y: (size.height - glyph.size.height) / 2))
             }
+        }
+    }
+}
+
+/// #177's XL follow-up screens, on made-up data (WV Holiday Bar Crawl), never loaded.
+private struct ShotXLFollowup: View {
+    let screen: String
+    @State private var following: Set<String> = []
+    @State private var post = ShotXLFollowup.feedPost
+    @State private var unfollow: UnfollowPrompt? =
+        UnfollowPrompt(userId: "0de00000-0000-4000-8000-0000000000d1", username: "alexandra.montgomery",
+                       isPrivate: true)
+
+    private static func profile(_ n: Int, _ username: String, _ name: String) -> SBProfile {
+        SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n), username: username, phone: nil,
+                  displayName: name, bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+    }
+
+    private static let people = [
+        profile(1, "alexandra.montgomery", "Alexandra Montgomery-Whitfield"),
+        profile(2, "jordanlee", "Jordan Lee"),
+        profile(3, "mayaf", "Maya Fields"),
+    ]
+
+    /// No rank line: the empty "✦" line that ran into the stop line at XL is hidden.
+    private static let feedPost = FeedPost(
+        id: "shot-wv", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
+        title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+        stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
+                FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
+                FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
+        rankContext: "", comments: 3)
+
+    private static var pin: PlacePin {
+        let night = SBNight(id: "0de00000-0000-4000-8000-0000000000e1", userId: "0de00000-0000-4000-8000-0000000000d2",
+                            title: "WV Holiday Bar Crawl", person: "Sam and Maya", date: "2026-12-12", score: 8.4,
+                            createdAt: "2026-12-13T02:00:00Z", stops: nil,
+                            users: SBProfileSlim(username: "jordanlee", avatarUrl: nil))
+        return PlacePin(id: "pisellino", name: "Bar Pisellino and the Little Branch Back Room", category: .drinks,
+                        coordinate: CLLocationCoordinate2D(latitude: 40.7331, longitude: -74.0040), visits: 3,
+                        bestScore: 8.4, bestNight: night)
+    }
+
+    /// Four drawn photos written to the temporary folder; the editor loads them like any URL.
+    private static let photoURLs: [String] = {
+        let looks: [(UIColor, String)] = [(.systemOrange, "wineglass"), (.systemTeal, "fork.knife"),
+                                          (.systemPurple, "music.note"), (.systemPink, "sparkles")]
+        return looks.enumerated().compactMap { i, look in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("shot-177-\(i).png")
+            guard let data = ScreenshotHarness.placeholderPhoto(look.0, look.1).pngData(),
+                  (try? data.write(to: url)) != nil else { return nil }
+            return url.absoluteString
+        }
+    }()
+
+    var body: some View {
+        switch screen {
+        case "feed-card":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    FeedPostCard(post: $post)
+                    SuggestedRow(suggested: Self.people, following: $following)
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        case "place-callout":
+            VStack {
+                Spacer()
+                PlaceCallout(pin: Self.pin, showsOwner: true, onOpen: {})
+                    .padding(18)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+        case "follow-requests":
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.people.map { FollowRequest(profile: $0, createdAt: "2026-12-15T20:00:00Z") }) { request in
+                        FollowRequestRow(request: request, actions: HStack(spacing: Theme.spaceSM) {
+                            RequestPill(title: "Accept", filled: true) {}
+                            RequestPill(title: "Decline") {}
+                        })
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        case "unfollow-confirm":
+            VStack(alignment: .leading) {
+                Text("Alexandra Montgomery-Whitfield").font(Theme.title).foregroundColor(Theme.text)
+                Spacer()
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background.ignoresSafeArea())
+            .unfollowConfirmation($unfollow) { _ in }
+        default:
+            ShareCardEditor(nightId: nil,
+                            data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+                                                dateLabel: "Dec 12, 2026",
+                                                venues: [("Dante", .drinks), ("Bar Pisellino", .drinks),
+                                                         ("Employees Only", .drinks)],
+                                                photoURLs: Self.photoURLs),
+                            isPresented: .constant(true))
         }
     }
 }

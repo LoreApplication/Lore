@@ -207,20 +207,49 @@ struct PhotoPage: Identifiable {
     var id: Int { index }
 }
 
-/// Full-screen, swipeable viewer for a set of photos. With `cover` (your own night only) it has
-/// "Set as cover" under the photo, or "Cover ★" on the photo that already is the cover.
+/// Full-screen, swipeable viewer for a set of photos: uploaded ones by URL, or any other pages
+/// (the photos on the phone that "Add past nights" shows). With `cover` (your own night's
+/// uploaded photos only) it has "Set as cover" under the photo, or "Cover ★" on the photo that
+/// already is the cover.
 struct PhotoPagerView: View {
-    let urls: [String]
-    var cover: NightCoverControl? = nil
+    let count: Int
+    private let page: (Int) -> AnyView
+    /// The pages' URLs when they are uploaded photos; empty for other pages (no cover controls).
+    private let urls: [String]
+    private let cover: NightCoverControl?
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     /// The close circle grows with its glyph so the xmark never spills out of it.
     @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
 
     init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil) {
+        self.init(count: urls.count, startIndex: startIndex, urls: urls, cover: cover) { i in
+            AnyView(AsyncImage(url: URL(string: urls[i])) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFit()
+                case .failure:
+                    PhotoPagerView.couldNotLoad
+                default:
+                    ProgressView()
+                }
+            })
+        }
+    }
+
+    init(count: Int, startIndex: Int, urls: [String] = [], cover: NightCoverControl? = nil,
+         page: @escaping (Int) -> AnyView) {
+        self.count = count
+        self.page = page
         self.urls = urls
         self.cover = cover
-        _index = State(initialValue: min(max(startIndex, 0), max(urls.count - 1, 0)))
+        _index = State(initialValue: min(max(startIndex, 0), max(count - 1, 0)))
+    }
+
+    static var couldNotLoad: some View {
+        Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 
     var body: some View {
@@ -228,27 +257,16 @@ struct PhotoPagerView: View {
             Color.black.ignoresSafeArea()
 
             TabView(selection: $index) {
-                ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
-                    AsyncImage(url: URL(string: url)) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFit()
-                        case .failure:
-                            Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        default:
-                            ProgressView()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tag(i)
+                ForEach(0..<count, id: \.self) { i in
+                    page(i)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .tag(i)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
+            .tabViewStyle(.page(indexDisplayMode: count > 1 ? .always : .never))
 
             HStack {
-                Text("\(index + 1) of \(urls.count)")
+                Text("\(index + 1) of \(count)")
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -268,7 +286,7 @@ struct PhotoPagerView: View {
                 CoverPagerBar(cover: cover, url: urls[index])
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     // Clear of the page dots.
-                    .padding(.bottom, urls.count > 1 ? 36 : Theme.spaceLG)
+                    .padding(.bottom, count > 1 ? 36 : Theme.spaceLG)
             }
         }
         .foregroundStyle(.white)

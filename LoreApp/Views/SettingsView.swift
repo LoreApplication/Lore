@@ -17,7 +17,7 @@ struct SettingsView: View {
     /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
     var scrollsToPrivacy = false
     static let privacyHeaderID = "settings-privacy-header"
-    static let appearanceRowID = "settings-appearance-row"
+    static let dataPrivacyRowID = "settings-data-privacy-row"
 
     @ObservedObject private var push = PushManager.shared
     @AppStorage(AppearancePreference.storageKey)
@@ -63,14 +63,17 @@ struct SettingsView: View {
                 .task {
                     // Screenshots: bring the Privacy section, down to its Data and privacy row,
                     // into view. At the accessibility sizes it's well below the first screen.
-                    // List's .top puts the target just under the status bar, so behind the title.
-                    // Standard text: the Privacy header goes there (left of the title, clear of
-                    // it). Accessibility sizes: that header is big enough to run into the title,
-                    // so the Appearance row goes there instead; only its icon sits under the bar.
+                    // Standard text: the Privacy header to the top (it sits left of the title,
+                    // clear of it). Accessibility sizes: that header is big enough to run into
+                    // the title, so put the Data and privacy row at the bottom instead; the
+                    // whole section fits above it with its header below the bar.
                     guard scrollsToPrivacy else { return }
                     try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo(typeSize.isAccessibilitySize ? Self.appearanceRowID : Self.privacyHeaderID,
-                                   anchor: .top)
+                    if typeSize.isAccessibilitySize {
+                        proxy.scrollTo(Self.dataPrivacyRowID, anchor: .bottom)
+                    } else {
+                        proxy.scrollTo(Self.privacyHeaderID, anchor: .top)
+                    }
                 }
             }
             .navigationTitle("Settings")
@@ -167,7 +170,6 @@ struct SettingsView: View {
                 rowLabel("Appearance", icon: "circle.lefthalf.filled")
             }
             .pickerStyle(.menu)
-            .id(Self.appearanceRowID)
         } header: {
             header("Display")
         }
@@ -195,6 +197,7 @@ struct SettingsView: View {
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
             navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
+                .id(Self.dataPrivacyRowID)
         }
         .listRowBackground(Theme.surface)
     }

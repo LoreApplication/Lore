@@ -21,6 +21,8 @@ struct ScorePill: View {
     /// When true the number is replaced by the band label (Loved it / It was fine / Not great).
     var hidden: Bool = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The least room at each side of the number at standard text sizes.
+    static let standardSidePadding: CGFloat = 6
     var body: some View {
         pill.accessibilityLabel(accessibilityText)
     }
@@ -51,8 +53,9 @@ struct ScorePill: View {
                 .font(Theme.score)
                 .foregroundColor(band.color)
                 // At accessibility sizes the number is wider than the minimum, so it needs its own
-                // room at the sides.
-                .padding(.horizontal, typeSize.isAccessibilitySize ? Theme.spaceSM : 0)
+                // room at the sides. At standard size "10.0" is too: with no padding it filled the
+                // pill edge to edge. Short scores still get the 50pt minimum.
+                .padding(.horizontal, typeSize.isAccessibilitySize ? Theme.spaceSM : Self.standardSidePadding)
                 .frame(minWidth: small ? 40 : 50)
                 .padding(.vertical, small ? 3 : 6)
                 .background(band.color.opacity(0.08))
@@ -686,11 +689,14 @@ struct FieldLabel: View {
 struct ProgressDots: View {
     let done: Int
     let total: Int
+    /// The colour of a segment not reached yet. `border` by default; a tinted card passes a
+    /// stronger one, since `border` all but disappears on `accentWash` in dark mode.
+    var emptyColor: Color = Theme.border
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(i < done ? Theme.accent : Theme.border)
+                    .fill(i < done ? Theme.accent : emptyColor)
                     .frame(height: 3.5)
             }
         }

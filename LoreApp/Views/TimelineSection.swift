@@ -19,6 +19,8 @@ struct TimelineSection: View {
     var photosEnabled: Bool = true
     /// Stops that can't take photos, with the reason to show instead of the picker.
     var photoBlockers: [String: String] = [:]
+    /// "Set as cover" on a long press of a saved photo (Edit night, your own night).
+    var cover: NightCoverControl? = nil
 
     /// Stop ids, sorted into night order (after-midnight hours last).
     private var orderedIds: [String] {
@@ -37,6 +39,7 @@ struct TimelineSection: View {
                     savedPhotos: savedPhotos[id] ?? [],
                     photosEnabled: photosEnabled,
                     photoBlocker: photoBlockers[id],
+                    cover: cover,
                     onRemove: { removeStop(id: id) },
                     rankLabel: rerankable ? rankLabel(id) : nil,
                     onRerank: rerankable ? { onRerank(id) } : nil
@@ -75,6 +78,7 @@ private struct TimelineStopCard: View {
     var savedPhotos: [String] = []
     var photosEnabled: Bool = true
     var photoBlocker: String? = nil
+    var cover: NightCoverControl? = nil
     let onRemove: () -> Void
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
@@ -84,7 +88,7 @@ private struct TimelineStopCard: View {
     @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
 
     var body: some View {
-        // At accessibility sizes the place type and the star and remove buttons go under the name,
+        // At accessibility sizes the place type and the remove button go under the name,
         // and Re-rank under the rank, so names don't break mid-word ("Staye / d in") and the
         // button isn't cut off.
         let large = typeSize.isAccessibilitySize
@@ -127,19 +131,12 @@ private struct TimelineStopCard: View {
                             }
                         }
                         if !large { Spacer(minLength: 4) }
-                        HStack(spacing: large ? 20 : 6) {
-                            Button(action: { stop.highlight.toggle() }) {
-                                Image(systemName: stop.highlight ? "star.fill" : "star")
-                                    .font(Theme.caption)
-                                    .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
-                            }
-                            .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
-                            Button(action: onRemove) {
-                                Image(systemName: "xmark")
-                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            }
-                            .accessibilityLabel("Remove \(stop.name)")
+                        // No best-stop star (rank-fun R3): every stop is ranked, and a new #1 is the highlight.
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
+                        .accessibilityLabel("Remove \(stop.name)")
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -173,7 +170,7 @@ private struct TimelineStopCard: View {
                 TimeStepper(minutes: $stop.timeMinutes)
 
                 if !savedPhotos.isEmpty {
-                    PhotoStrip(urls: savedPhotos, size: 56)
+                    PhotoStrip(urls: savedPhotos, size: 56, cover: cover)
                 }
                 if photosEnabled {
                     if let note = photoBlocker {

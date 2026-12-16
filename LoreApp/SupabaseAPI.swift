@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 import LoreCore
 
 // MARK: - Response models
@@ -1049,6 +1050,27 @@ func isPlainSentence(_ text: String) -> Bool {
     return !raw.contains { lower.contains($0) }
 }
 
+/// One `beginBackgroundTask` hold: iOS keeps the app running (about 30 s at most) until `end`,
+/// or until its time runs out, whichever comes first. `SupabaseAPI.holdAppAwake` uses it so a
+/// session refresh gets its reply even if the app goes to the background meanwhile.
+@MainActor
+final class BackgroundHold {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            // iOS calls this on the main thread when the time is up.
+            MainActor.assumeIsolated { () -> Void in self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 // MARK: - API Client
 
 final class SupabaseAPI {
@@ -1072,6 +1094,8 @@ final class SupabaseAPI {
         ud.set(auth.refreshToken, forKey: kRefresh)
         ud.set(auth.user.id, forKey: kUID)
         ud.set(username, forKey: kUsername)
+        // A session is stored again: a refused one held for log out no longer applies.
+        refusedSessionLock.withLock { refusedSession = nil }
     }
 
     func clearSession() {
@@ -1084,6 +1108,20 @@ final class SupabaseAPI {
     struct EndingSession: Sendable {
         let accessToken: String
         let refreshToken: String?
+    }
+
+    /// A session the server refused, already taken off the phone by `endRefusedSession`, held in
+    /// memory only for the sign-out that follows (`AuthModel.signOutAfterRejectedSession`, for
+    /// its push-token delete). Without a refresh token.
+    private var refusedSession: EndingSession?
+    private let refusedSessionLock = NSLock()
+
+    /// The refused session `endRefusedSession` held, handed over once. Nil if there is none.
+    func takeRefusedSession() -> EndingSession? {
+        refusedSessionLock.withLock {
+            defer { refusedSession = nil }
+            return refusedSession
+        }
     }
 
     /// Log out's first step, before anything goes over the network: clears the stored session
@@ -1201,12 +1239,13 @@ final class SupabaseAPI {
 
     /// `bearer` sends that token instead of the stored session's (the password-reset session).
     /// A request sent with it is never refresh-and-retried by `send`, which only does that for the
-    /// stored session's own token.
+    /// stored session's own token. `timeout` replaces URLSession's default 60 s wait.
     private func call(_ path: String, method: String = "GET", params: [String: String] = [:],
                       body: Any? = nil, prefer: String? = nil, authd: Bool = true,
-                      bearer: String? = nil) async throws -> Data {
+                      bearer: String? = nil, timeout: TimeInterval? = nil) async throws -> Data {
         var rq = URLRequest(url: makeURL(path, params: params))
         rq.httpMethod = method
+        if let timeout { rq.timeoutInterval = timeout }
         rq.setValue(anon, forHTTPHeaderField: "apikey")
         rq.setValue("application/json", forHTTPHeaderField: "Content-Type")
         rq.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -1275,8 +1314,10 @@ final class SupabaseAPI {
             triedRenewal = true
             let sentUser = userId
             _ = await refreshSessionShared(replacing: old)
-            // The same checks as the retry path below: a request cancelled while it waited (log
-            // out gave up on it), or whose account signed out while it waited, isn't sent.
+            // A request cancelled while it waited (log out gave up on it), or whose account signed
+            // out or switched while it waited, isn't sent. Neither is one whose renewal the server
+            // refused: that took the session off the phone, so the revoked access token never
+            // goes out again.
             switch EarlyRenewal.step(isCancelled: Task.isCancelled, sentUser: sentUser,
                                      storedToken: accessToken, storedUser: userId) {
             case .stop:
@@ -1294,7 +1335,8 @@ final class SupabaseAPI {
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
         guard !triedRenewal,
-              await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
+              await refreshSessionShared(replacing: sentToken) == .renewed,
+              let fresh = accessToken, fresh != sentToken else { return first }
         // A request cancelled while it waited for the refresh (log out gave up on it) isn't sent
         // again: a push-token upload retried after log out's delete would put the row back (BB-38).
         try Task.checkCancellation()
@@ -1345,38 +1387,50 @@ final class SupabaseAPI {
     /// stops together). They all wait on one refresh instead of each spending the refresh token,
     /// which is single-use: a second swap with the same token would fail and sign the user out.
     private let refreshLock = NSLock()
-    private var refreshTask: Task<Bool, Never>?
+    private var refreshTask: Task<RefreshOutcome, Never>?
+
+    /// Asks iOS to keep the app running while a refresh is out, and returns the call that lets
+    /// it go. A refresh started just before the app went to the background otherwise lost its
+    /// reply when iOS suspended the app; the next try came after Auth's reuse window and got
+    /// `refresh_token_already_used`, which signs out (#298 review, finding 3). Tests swap it.
+    static var holdAppAwake: (String) async -> (() async -> Void) = { name in
+        let hold = await MainActor.run { BackgroundHold(name: name) }
+        return { await MainActor.run { hold.end() } }
+    }
 
     /// `stale` is the token the caller found expired or expiring. If the stored token has already
     /// changed by the time this runs, someone else renewed it, so there is nothing to do and no
-    /// second refresh is spent.
-    private func refreshSessionShared(replacing stale: String? = nil) async -> Bool {
+    /// second refresh is spent (`.renewed`).
+    private func refreshSessionShared(replacing stale: String? = nil) async -> RefreshOutcome {
         var alreadyRenewed = false
-        let started: Task<Bool, Never>? = refreshLock.withLock {
+        let started: Task<RefreshOutcome, Never>? = refreshLock.withLock {
             if let running = refreshTask { return running }
             if let stale, let current = accessToken, current != stale {
                 alreadyRenewed = true
                 return nil
             }
-            let new = Task { [weak self] () -> Bool in
-                guard let self else { return false }
+            let new = Task { [weak self] () -> RefreshOutcome in
+                guard let self else { return .unavailable }
+                let release = await SupabaseAPI.holdAppAwake("Lore session refresh")
                 let outcome = await self.refreshSession()
-                // The server refused the refresh token, and it is still this phone's session:
-                // the person has to sign in again. Posted once, however many requests waited.
+                await release()
+                // The server refused the refresh token, and it was still this phone's session
+                // (now taken off it): the person has to sign in again. Posted once, however many
+                // requests waited.
                 if outcome == .rejected {
                     NotificationCenter.default.post(name: .loreSessionRejected, object: nil)
                 }
-                return outcome == .renewed
+                return outcome
             }
             refreshTask = new
             return new
         }
-        guard let task = started else { return alreadyRenewed }
-        let ok = await task.value
+        guard let task = started else { return alreadyRenewed ? .renewed : .unavailable }
+        let outcome = await task.value
         refreshLock.withLock {
             if refreshTask == task { refreshTask = nil }
         }
-        return ok
+        return outcome
     }
 
     private func sendOnce(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
@@ -1771,8 +1825,16 @@ final class SupabaseAPI {
     /// Throws `DeleteAccountError`. The stored session is left alone: the caller clears this phone
     /// once this returns.
     func deleteAccount() async throws {
-        guard isLoggedIn else { throw DeleteAccountError.sessionExpired }
-        _ = await refreshSessionShared()
+        guard isLoggedIn, let startedUser = userId else { throw DeleteAccountError.sessionExpired }
+        // A fresh session for the steps below. If the server refused it (`refresh_token_already_used`
+        // means Auth revoked the session, though its access token may have most of an hour left),
+        // or the session went away meanwhile, nothing is deleted (#298 review, finding 7).
+        let refresh = await refreshSessionShared()
+        guard SessionRefreshRecovery.mayGoAhead(refreshRefused: refresh == .rejected, startedUser: startedUser,
+                                                storedRefresh: UserDefaults.standard.string(forKey: kRefresh),
+                                                storedUser: userId) else {
+            throw DeleteAccountError.sessionExpired
+        }
         var filesRemoved = false
         do {
             _ = try await call("/rest/v1/rpc/delete_my_account", method: "POST", body: ["p_dry_run": true])
@@ -1862,8 +1924,9 @@ final class SupabaseAPI {
     enum RefreshOutcome: Equatable {
         /// A new session was stored.
         case renewed
-        /// The server refused the refresh token (revoked, unknown, or already used with nothing
-        /// left to recover: see `SessionRefreshRecovery`). Signing in again is the only way forward.
+        /// The server refused the refresh token (revoked, unknown, or already used, which means
+        /// Auth revoked the session: see `SessionRefreshRecovery`). The session has already been
+        /// taken off the phone; signing in again is the only way forward.
         case rejected
         /// No answer, or trouble that may pass (offline, timeout, 429, 5xx, an unreadable reply).
         /// The stored session is kept: being offline never signs anyone out.
@@ -1989,38 +2052,49 @@ final class SupabaseAPI {
 
     /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through
     /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
-    /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
-    /// the original expired-session error. A reply that arrives after the person logged out or
-    /// switched accounts is dropped, never saved.
+    /// calls it up front. If the swap fails for a passing reason, the stored token is left alone
+    /// and the caller sees the original expired-session error. A reply that arrives after the
+    /// person logged out or switched accounts is dropped, never saved.
     ///
-    /// A failed refresh doesn't sign out when the session can still be saved
-    /// (`SessionRefreshRecovery`): a lost reply is retried (twice at most, 1 s apart) while still
-    /// inside the server's reuse window; a newer stored session is used; and `refresh_token_already_used` (an earlier
-    /// refresh worked but its reply was lost) keeps the session while its access token works.
+    /// What a failure does is `SessionRefreshRecovery`'s call: a lost reply is retried (twice at
+    /// most, `lostReplyRetryPause` apart) while still inside the server's reuse window; a newer
+    /// stored session is used. A refused token, `refresh_token_already_used` included (Auth has
+    /// revoked the whole session), takes the session off the phone right here, before any waiting
+    /// request can go out with its access token (`endRefusedSession`).
     private func refreshSession() async -> RefreshOutcome {
         var retries = 0
-        let firstTry = Date()
+        // Uptime, not the wall clock: setting the phone's time mustn't stretch or shrink the window.
+        let firstTry = ProcessInfo.processInfo.systemUptime
+        func sinceFirstTry() -> TimeInterval { ProcessInfo.processInfo.systemUptime - firstTry }
         while true {
             guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
-                  let uid = userId, let username = storedUsername else { return .unavailable }
+                  let uid = userId, let username = storedUsername else {
+                // Gone during a retry's pause (log out): the same answer as a session gone mid-try.
+                return retries > 0 ? .superseded : .unavailable
+            }
             let data: Data
             do {
+                // A retry only waits for what is left of the reuse window (#298 review, finding 12).
                 data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
-                                      body: ["refresh_token": token], authd: false)
+                                      body: ["refresh_token": token], authd: false,
+                                      timeout: retries > 0
+                                        ? SessionRefreshRecovery.retryTimeout(sinceFirstTry: sinceFirstTry()) : nil)
             } catch {
                 let step = SessionRefreshRecovery.step(
                     after: Self.refreshFailure(error), sentRefresh: token, sentUser: uid,
                     storedRefresh: UserDefaults.standard.string(forKey: kRefresh), storedUser: userId,
-                    storedAccessExpiry: accessToken.flatMap(Self.tokenExpiry), retries: retries,
-                    sinceFirstTry: Date().timeIntervalSince(firstTry))
+                    retries: retries, sinceFirstTry: sinceFirstTry())
                 switch step {
                 case .useStoredSession: return .renewed
                 case .retryNow:
                     retries += 1
-                    try? await Task.sleep(nanoseconds: UInt64(SessionRefreshRecovery.retryPause * 1_000_000_000))
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, Self.lostReplyRetryPause) * 1_000_000_000))
                     continue
                 case .keepSession: return .unavailable
-                case .signOut: return .rejected
+                case .signOut:
+                    // Not announced if the session changed in between: that would sign out the
+                    // new one.
+                    return endRefusedSession(refresh: token) ? .rejected : .superseded
                 case .sessionGone: return .superseded
                 }
             }
@@ -2036,9 +2110,31 @@ final class SupabaseAPI {
         }
     }
 
+    /// The pause before each retry of a lost refresh reply. Tests shorten it.
+    static var lostReplyRetryPause: TimeInterval = SessionRefreshRecovery.retryPause
+
+    /// The server refused this session's refresh token (`refresh_token_already_used` means Auth
+    /// revoked the whole session). Its access token can still pass PostgREST and Storage until it
+    /// expires, so the session comes off the phone now, written through, instead of waiting for
+    /// `AuthModel` to hear about it: no request goes out with it again, and a force-quit can't
+    /// bring it back. The sign-out that follows still gets the access token once, for the
+    /// push-token delete (`takeRefusedSession`), with no refresh token: that one is dead. False,
+    /// and nothing touched, when the stored session is no longer the refused one.
+    private func endRefusedSession(refresh: String) -> Bool {
+        guard UserDefaults.standard.string(forKey: kRefresh) == refresh else { return false }
+        let access = accessToken
+        clearSession()
+        UserDefaults.standard.synchronize()
+        refusedSessionLock.withLock {
+            refusedSession = access.map { EndingSession(accessToken: $0, refreshToken: nil) }
+        }
+        return true
+    }
+
     /// Reads a failed refresh for `SessionRefreshRecovery`. A dropped connection or a timeout may
     /// have lost a reply the server already sent; `refresh_token_already_used` comes as an
     /// `error_code` or, from older Auth, as `invalid_grant` with "Already Used" in its text.
+    /// Both refusals sign out, so if that text ever changes it is still read as a refusal.
     static func refreshFailure(_ error: Error) -> SessionRefreshFailure {
         if let e = error as? URLError, e.code == .networkConnectionLost || e.code == .timedOut {
             return .replyLost
@@ -3040,11 +3136,12 @@ final class SupabaseAPI {
                            body: ["p_token": token, "p_environment": environment])
     }
 
-    /// Removes this device's token at log out. Log out awaits it before clearing the session
-    /// (BB-38), so it goes through `call` with the stored session: an expired access token is
-    /// refreshed and the delete retried once, as for any other request. `bearer` is only for
-    /// when the stored session is already gone (a sign-in after a password reset that failed);
-    /// that token is sent as it is, with no refresh.
+    /// Removes this device's token when a session ends without log out's held session (account
+    /// deletion, which clears the session after this). It goes through `call` with the stored
+    /// session: an expired access token is refreshed and the delete retried once, as for any
+    /// other request. `bearer` is only for when the stored session is already gone (a sign-in
+    /// after a password reset that failed); that token is sent as it is, with no refresh. Log out
+    /// uses `deleteDeviceToken(_:endingSession:)` instead (BB-38).
     func deleteDeviceToken(_ token: String, bearer: String? = nil) async {
         // Best effort: the person is logging out either way. `send` reports a failure to
         // ErrorReporter, since a token left behind means this phone may still get pushes for

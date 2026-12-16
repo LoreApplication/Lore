@@ -260,7 +260,11 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         }
         do { _ = try await SupabaseAPI.shared.fetchMyNights(); XCTFail("should throw") }
         catch { /* sign-in is the caller's job; no crash, no loop */ }
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", "stored session untouched")
+        // Changed in #298 (Ben's decision): this asserted "stored session untouched", but the
+        // refused session is revoked on the server, so leaving it stored let other requests keep
+        // using it. A refused refresh token now takes the session off the phone at once.
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"), "the refused session is gone")
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
         XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
                        "one refresh try, no loop")
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1,

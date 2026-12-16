@@ -1,33 +1,53 @@
 import XCTest
 @testable import LoreCore
 
-/// Sign-in fixes from the #278 review: a lost refresh reply doesn't sign anyone out, and the early
-/// renewal path checks for cancellation and sign-out like the retry path does.
+/// Sign-in fixes from the #278 review: a lost refresh reply is retried inside Auth's reuse window,
+/// a session the server refused or revoked (`refresh_token_already_used`) is not used again, and
+/// the early renewal path checks for cancellation and sign-out.
 final class SessionRecoveryTests: XCTestCase {
-    private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let uid = "11111111-1111-4111-8111-111111111111"
 
     private func step(_ failure: SessionRefreshFailure, storedRefresh: String? = "r1",
                       storedUser: String? = "11111111-1111-4111-8111-111111111111",
-                      accessExpiresIn: TimeInterval? = -60, retries: Int = 0,
-                      sinceFirstTry: TimeInterval = 0.2) -> SessionRefreshStep {
+                      retries: Int = 0, sinceFirstTry: TimeInterval = 0.2) -> SessionRefreshStep {
         SessionRefreshRecovery.step(after: failure, sentRefresh: "r1", sentUser: uid,
                                     storedRefresh: storedRefresh, storedUser: storedUser,
-                                    storedAccessExpiry: accessExpiresIn.map { now.addingTimeInterval($0) },
-                                    retries: retries, sinceFirstTry: sinceFirstTry, now: now)
+                                    retries: retries, sinceFirstTry: sinceFirstTry)
     }
 
-    // MARK: Lost refresh reply
+    // MARK: A revoked session
 
-    /// Regression: `refresh_token_already_used` signed out even while the access token still worked.
-    func testAlreadyUsedKeepsTheSessionWhileTheAccessTokenWorks() {
-        XCTAssertEqual(step(.alreadyUsed, accessExpiresIn: 240), .keepSession)
+    /// Regression (#298 review, the revoked-session gap): `refresh_token_already_used` kept the
+    /// session while its access token hadn't expired, up to about 5 minutes on a session Auth has
+    /// revoked. It now signs out at once.
+    func testAlreadyUsedSignsOutAtOnce() {
+        XCTAssertEqual(step(.alreadyUsed), .signOut)
     }
 
-    func testAlreadyUsedSignsOutOnlyWhenNothingCanBeRecovered() {
-        XCTAssertEqual(step(.alreadyUsed, accessExpiresIn: -60), .signOut, "access token expired")
-        XCTAssertEqual(step(.alreadyUsed, accessExpiresIn: 0), .signOut, "expires right now")
-        XCTAssertEqual(step(.alreadyUsed, accessExpiresIn: nil), .signOut, "unreadable access token")
+    /// Regression (#298 review, finding 5): every request in the gap made another refresh that
+    /// was bound to fail. The first already-used reply now ends the session, whatever the retry
+    /// state, so there is no second one.
+    func testAlreadyUsedEndsTheSessionOnTheFirstReply() {
+        for retries in 0...SessionRefreshRecovery.maxLostReplyRetries {
+            for since: TimeInterval in [0, 1.2, 5, 60] {
+                XCTAssertEqual(step(.alreadyUsed, retries: retries, sinceFirstTry: since), .signOut,
+                               "retries \(retries), \(since) s")
+            }
+        }
+    }
+
+    /// Regression (#298 review, finding 6): the decision read the access token's expiry against
+    /// the phone's clock, so a clock running behind kept a revoked session "signed in" while every
+    /// request failed. The step no longer takes a clock or an expiry at all, and a clock set back
+    /// while a refresh was out (a negative elapsed time) can't buy extra retries or a longer wait.
+    func testAPhoneClockThatIsWrongChangesNothing() {
+        XCTAssertEqual(step(.alreadyUsed, sinceFirstTry: -3600), .signOut, "clock set back an hour")
+        XCTAssertEqual(step(.refused, sinceFirstTry: -3600), .signOut)
+        XCTAssertEqual(step(.replyLost, retries: 2, sinceFirstTry: -3600), .keepSession,
+                       "still two retries at most")
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: -3600),
+                       SessionRefreshRecovery.reuseWindow - SessionRefreshRecovery.retryPause,
+                       "a negative elapsed time doesn't stretch the retry's timeout")
     }
 
     /// Regression: a refresh whose token changed while it was out (a newer session already
@@ -39,6 +59,55 @@ final class SessionRecoveryTests: XCTestCase {
         XCTAssertEqual(step(.alreadyUsed, storedRefresh: "r2", storedUser: uid.uppercased()),
                        .useStoredSession, "user ids compare without case")
     }
+
+    func testOtherRefusalsStillSignOutAndTroubleStillKeeps() {
+        XCTAssertEqual(step(.refused), .signOut)
+        XCTAssertEqual(step(.temporary), .keepSession)
+        XCTAssertEqual(step(.temporary, retries: 2, sinceFirstTry: 60), .keepSession,
+                       "being offline never signs out")
+    }
+
+    func testLoggedOutOrSwitchedAccountDropsTheResult() {
+        for failure: SessionRefreshFailure in [.alreadyUsed, .refused, .replyLost, .temporary] {
+            XCTAssertEqual(step(failure, storedRefresh: nil, storedUser: nil), .sessionGone, "logged out")
+            XCTAssertEqual(step(failure, storedRefresh: "", storedUser: uid), .sessionGone, "empty token")
+            XCTAssertEqual(step(failure, storedRefresh: "r9", storedUser: "99999999-9999-4999-8999-999999999999"),
+                           .sessionGone, "another account")
+        }
+    }
+
+    // MARK: Account deletion after its refresh
+
+    /// Regression (#298 review, finding 7): account deletion went ahead after its refresh was
+    /// refused, on a session Auth had revoked (with up to an hour left on its access token).
+    func testAccountDeletionStopsWhenItsRefreshWasRefused() {
+        XCTAssertFalse(SessionRefreshRecovery.mayGoAhead(refreshRefused: true, startedUser: uid,
+                                                         storedRefresh: "r1", storedUser: uid),
+                       "even if the session were still stored")
+        XCTAssertFalse(SessionRefreshRecovery.mayGoAhead(refreshRefused: true, startedUser: uid,
+                                                         storedRefresh: nil, storedUser: nil))
+    }
+
+    func testAccountDeletionStopsWhenTheSessionIsGoneOrSwitched() {
+        XCTAssertFalse(SessionRefreshRecovery.mayGoAhead(refreshRefused: false, startedUser: uid,
+                                                         storedRefresh: nil, storedUser: nil), "logged out")
+        XCTAssertFalse(SessionRefreshRecovery.mayGoAhead(refreshRefused: false, startedUser: uid,
+                                                         storedRefresh: "", storedUser: uid), "empty token")
+        XCTAssertFalse(SessionRefreshRecovery.mayGoAhead(refreshRefused: false, startedUser: uid,
+                                                         storedRefresh: "r9",
+                                                         storedUser: "99999999-9999-4999-8999-999999999999"),
+                       "another account")
+    }
+
+    func testAccountDeletionGoesAheadOnARenewedOrKeptSession() {
+        XCTAssertTrue(SessionRefreshRecovery.mayGoAhead(refreshRefused: false, startedUser: uid,
+                                                        storedRefresh: "r2", storedUser: uid), "renewed")
+        XCTAssertTrue(SessionRefreshRecovery.mayGoAhead(refreshRefused: false, startedUser: uid.uppercased(),
+                                                        storedRefresh: "r1", storedUser: uid),
+                      "kept (offline): the delete's own requests say whether it works")
+    }
+
+    // MARK: Lost refresh reply
 
     /// Regression: a lost reply wasn't retried, so the next try came after the reuse window and
     /// got `refresh_token_already_used`.
@@ -57,19 +126,14 @@ final class SessionRecoveryTests: XCTestCase {
         XCTAssertEqual(step(.replyLost, sinceFirstTry: 8.5), .retryNow)
     }
 
-    func testOtherRefusalsStillSignOutAndTroubleStillKeeps() {
-        XCTAssertEqual(step(.refused), .signOut)
-        XCTAssertEqual(step(.refused, accessExpiresIn: 240), .signOut, "a revoked token is final")
-        XCTAssertEqual(step(.temporary), .keepSession)
-    }
-
-    func testLoggedOutOrSwitchedAccountDropsTheResult() {
-        for failure: SessionRefreshFailure in [.alreadyUsed, .refused, .replyLost, .temporary] {
-            XCTAssertEqual(step(failure, storedRefresh: nil, storedUser: nil), .sessionGone, "logged out")
-            XCTAssertEqual(step(failure, storedRefresh: "", storedUser: uid), .sessionGone, "empty token")
-            XCTAssertEqual(step(failure, storedRefresh: "r9", storedUser: "99999999-9999-4999-8999-999999999999"),
-                           .sessionGone, "another account")
-        }
+    /// Regression (#298 review, finding 12): a retry kept the default 60 s timeout, so one that
+    /// hung held every request waiting on the refresh for a minute. It now gets what is left of
+    /// the reuse window.
+    func testARetryOnlyWaitsForWhatIsLeftOfTheReuseWindow() {
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 0.5), 8.5, accuracy: 0.001)
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 5), 4, accuracy: 0.001)
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 8.9),
+                       SessionRefreshRecovery.minRetryTimeout, "never less than the floor")
     }
 
     // MARK: Early renewal
@@ -79,7 +143,9 @@ final class SessionRecoveryTests: XCTestCase {
         XCTAssertEqual(EarlyRenewal.step(isCancelled: true, sentUser: uid, storedToken: "a2", storedUser: uid), .stop)
     }
 
-    /// Regression: a sign-out while the request waited sent it anyway, with the old token.
+    /// Regression: a sign-out while the request waited sent it anyway, with the old token. A
+    /// refused renewal now takes the session off the phone, so this also stops a request that
+    /// would otherwise go out with the revoked token.
     func testSignOutWhileWaitingStopsTheRequest() {
         XCTAssertEqual(EarlyRenewal.step(isCancelled: false, sentUser: uid, storedToken: nil, storedUser: nil), .stop)
         XCTAssertEqual(EarlyRenewal.step(isCancelled: false, sentUser: uid, storedToken: "", storedUser: uid), .stop)
@@ -93,6 +159,6 @@ final class SessionRecoveryTests: XCTestCase {
                        .send(bearer: "a2"))
         XCTAssertEqual(EarlyRenewal.step(isCancelled: false, sentUser: uid.uppercased(), storedToken: "a1",
                                          storedUser: uid), .send(bearer: "a1"),
-                       "a failed renewal still sends, with the token it has")
+                       "a renewal that failed for a passing reason still sends, with the token it has")
     }
 }

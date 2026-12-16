@@ -6,11 +6,13 @@ import Foundation
 /// How a refresh of the sign-in session failed, as `SupabaseAPI` reads the reply.
 public enum SessionRefreshFailure: Equatable, Sendable {
     /// No answer reached the phone (the connection dropped, or it timed out). The server may
-    /// still have swapped the token, so the next try should go at once: inside Supabase's reuse
-    /// window (about 10 s) the same token gets the session the lost reply carried.
+    /// still have swapped the token, so the next try goes after a short pause
+    /// (`SessionRefreshRecovery.retryPause`): inside Supabase's reuse window (about 10 s) the same
+    /// token gets the session the lost reply carried.
     case replyLost
-    /// `refresh_token_already_used`. Usually an earlier refresh worked but its reply was lost,
-    /// and the reuse window has passed.
+    /// `refresh_token_already_used`: the token was used again after the reuse window. Supabase
+    /// Auth takes that as possible theft and revokes the whole session, so nothing can renew it,
+    /// and its access token must not be used any more either.
     case alreadyUsed
     /// Any other refusal of the refresh token (not found, revoked, banned).
     case refused
@@ -22,11 +24,13 @@ public enum SessionRefreshFailure: Equatable, Sendable {
 public enum SessionRefreshStep: Equatable, Sendable {
     /// A newer session for the same account is already stored: use it.
     case useStoredSession
-    /// Try the refresh once more, right away, with the newest stored token.
+    /// Try the refresh once more, after `SessionRefreshRecovery.retryPause`, with the newest
+    /// stored token.
     case retryNow
     /// Keep the stored session. The next request or refresh tries again.
     case keepSession
-    /// Nothing can be recovered: the person has to sign in again.
+    /// The server refused or revoked the session: take it off the phone at once, so no request
+    /// goes out with it again, and the person has to sign in again.
     case signOut
     /// The stored session is gone or belongs to another account (log out, account switch):
     /// this result is dropped.
@@ -41,19 +45,21 @@ public enum SessionRefreshRecovery {
     public static let reuseWindow: TimeInterval = 10
     /// The wait before each retry of a lost reply, so a network handover can settle.
     public static let retryPause: TimeInterval = 1
+    /// The shortest time a retry is given to answer, however little of the reuse window is left.
+    public static let minRetryTimeout: TimeInterval = 1
 
     /// The step after a refresh sent with `sentRefresh` for `sentUser` failed, given what is
-    /// stored now. `storedAccessExpiry` is the stored access token's `exp` (nil when unreadable).
-    /// `retries` is how many times this refresh was already tried again, and `sinceFirstTry` how
-    /// long ago its first try went out.
+    /// stored now. `retries` is how many times this refresh was already tried again, and
+    /// `sinceFirstTry` how long ago its first try went out (read from a clock that setting the
+    /// phone's time doesn't move).
     ///
-    /// A refresh token already used signs out only when there is nothing else to go on: no newer
-    /// stored session, and an access token that no longer works.
+    /// A refused or already-used refresh token signs out at once, unless a newer session for the
+    /// same account is already stored. The access token's own expiry isn't consulted: the server
+    /// has revoked the session, and the phone's clock can be wrong.
     public static func step(after failure: SessionRefreshFailure,
                             sentRefresh: String, sentUser: String,
                             storedRefresh: String?, storedUser: String?,
-                            storedAccessExpiry: Date?, retries: Int, sinceFirstTry: TimeInterval,
-                            now: Date = Date()) -> SessionRefreshStep {
+                            retries: Int, sinceFirstTry: TimeInterval) -> SessionRefreshStep {
         guard let storedRefresh, !storedRefresh.isEmpty, let storedUser,
               storedUser.caseInsensitiveCompare(sentUser) == .orderedSame else { return .sessionGone }
         // Someone else stored a newer session for this account while this refresh was out.
@@ -63,16 +69,29 @@ public enum SessionRefreshRecovery {
             return .keepSession
         case .replyLost:
             // Only while a retry can still land inside the reuse window (a 60 s timeout can't),
-            // so the requests waiting on this refresh aren't held for minutes.
-            let next = sinceFirstTry + retryPause
+            // so the requests waiting on this refresh aren't held long.
+            let next = max(0, sinceFirstTry) + retryPause
             return retries < maxLostReplyRetries && next < reuseWindow ? .retryNow : .keepSession
-        case .refused:
-            return .signOut
-        case .alreadyUsed:
-            // The access token still works until its own expiry: no reason to sign out yet.
-            if let exp = storedAccessExpiry, exp > now { return .keepSession }
+        case .refused, .alreadyUsed:
             return .signOut
         }
+    }
+
+    /// How long a retry of a lost reply may wait for its answer: what is left of the reuse window
+    /// once the pause is over, and at least `minRetryTimeout`. A retry that hangs past the window
+    /// could only be told "already used" anyway.
+    public static func retryTimeout(sinceFirstTry: TimeInterval) -> TimeInterval {
+        max(minRetryTimeout, reuseWindow - max(0, sinceFirstTry) - retryPause)
+    }
+
+    /// Whether an action that runs as the signed-in account (deleting the account) may go ahead
+    /// after the refresh it starts with. Never on a session the server just refused (it has
+    /// revoked it, though its access token may not have expired yet), and never once the stored
+    /// session is gone or belongs to another account.
+    public static func mayGoAhead(refreshRefused: Bool, startedUser: String,
+                                  storedRefresh: String?, storedUser: String?) -> Bool {
+        guard !refreshRefused, let storedRefresh, !storedRefresh.isEmpty, let storedUser else { return false }
+        return storedUser.caseInsensitiveCompare(startedUser) == .orderedSame
     }
 }
 
@@ -81,13 +100,14 @@ public enum EarlyRenewalStep: Equatable, Sendable {
     /// Send it with this access token (the newest stored one).
     case send(bearer: String)
     /// Don't send it: the request was cancelled, or the person signed out (or another account
-    /// signed in) while it waited.
+    /// signed in, or the server refused the session) while it waited.
     case stop
 }
 
 public enum EarlyRenewal {
-    /// The same checks the 401 refresh-and-retry path makes before it sends again: not cancelled,
-    /// and still the same signed-in account.
+    /// Checks before a request that waited for an early renewal goes out: not cancelled, and
+    /// still the same signed-in account. A refused renewal takes the session off the phone, so it
+    /// stops here too instead of going out with the revoked token.
     public static func step(isCancelled: Bool, sentUser: String?,
                             storedToken: String?, storedUser: String?) -> EarlyRenewalStep {
         guard !isCancelled, let storedToken, !storedToken.isEmpty else { return .stop }

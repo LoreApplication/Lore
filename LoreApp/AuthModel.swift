@@ -46,12 +46,16 @@ final class AuthModel: ObservableObject {
         if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
     }
 
-    /// The refresh token was refused: sign out as log out does, so LoreApp shows sign-in.
+    /// The refresh token was refused. `SupabaseAPI` has already taken the session off the phone;
+    /// this finishes signing out as log out does (this account's data, the push-token delete), so
+    /// LoreApp shows sign-in.
     @MainActor
     func signOutAfterRejectedSession() {
         guard isLoggedIn else { return }
+        // Only this sign-out uses it; the next refusal or sign-in replaces or drops it.
+        let refused = SupabaseAPI.shared.takeRefusedSession()
         // logOut is async since #176 (it waits for the push-token delete).
-        Task { await logOut() }
+        Task { await logOut(refused: refused) }
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an
@@ -229,7 +233,8 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
-        // Log out may have refreshed the session to delete the push token: end the newest one.
+        // Log out returns the access token it took off the phone (nil if a log out was already
+        // running). A refresh made only for the push-token delete is never stored or returned.
         let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
         await SupabaseAPI.shared.revokeSession(cleared ?? token)
@@ -243,16 +248,19 @@ final class AuthModel: ObservableObject {
     /// few seconds at most) for this phone's push token to be deleted on the server, with the
     /// session held in memory; it is refreshed if it has expired, so the row isn't left behind
     /// and the phone doesn't keep getting this account's pushes (BB-38).
+    /// `refused` is the session a refused refresh already took off the phone
+    /// (`signOutAfterRejectedSession`): its access token is used once more, for the push-token
+    /// delete only, and never refreshed.
     /// Returns the access token that was cleared (nil when a log out was already running).
     @MainActor
     @discardableResult
-    func logOut() async -> String? {
+    func logOut(refused: SupabaseAPI.EndingSession? = nil) async -> String? {
         guard !loggingOut else { return nil }
         loggingOut = true
         defer { loggingOut = false }
         // First, and written through: waiting for the push delete with the session still stored
         // meant a force-quit in those seconds opened the app signed in again.
-        let ending = SupabaseAPI.shared.takeSessionForLogOut()
+        let ending = SupabaseAPI.shared.takeSessionForLogOut() ?? refused
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()

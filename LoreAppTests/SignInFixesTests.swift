@@ -2,11 +2,14 @@ import XCTest
 @testable import LoreApp
 import LoreCore
 
-/// Sign-in fixes from Ben's review of #278:
+/// Sign-in fixes from Ben's review of #278, and the #298 review's revoked-session fixes:
 /// 1. A force-quit while log out waited for the push-token delete left the session stored, so the
 ///    next launch opened signed in.
-/// 2. A refresh whose reply was lost (`refresh_token_already_used` on the next try) signed the
-///    person out.
+/// 2. A refresh whose reply was lost signed the person out; it is now retried inside Auth's reuse
+///    window. But `refresh_token_already_used` means Auth has revoked the session, so (Ben's
+///    decision on #298) it signs out at once: the app never keeps using a revoked session, never
+///    keeps sending refreshes bound to fail, doesn't trust the phone's clock about it, and
+///    doesn't delete an account with it.
 /// 3. The early renewal in `send` skipped the cancellation (and signed-out) check the 401 retry
 ///    path makes.
 @MainActor
@@ -16,6 +19,8 @@ final class SignInFixesTests: XCTestCase {
     private var saved: [String: Any] = [:]
     private var savedGrace: TimeInterval = 0
     private var savedDeleteTimeout: TimeInterval = 0
+    private var savedRetryPause: TimeInterval = 0
+    private var savedHold: ((String) async -> (() async -> Void))!
     private let uid = "11111111-1111-4111-8111-111111111111"
 
     private static let alreadyUsed =
@@ -33,6 +38,12 @@ final class SignInFixesTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "push.deviceToken")
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
+        savedRetryPause = SupabaseAPI.lostReplyRetryPause
+        savedHold = SupabaseAPI.holdAppAwake
+        // The real pause is 1 s; the retry logic is the same with a short one.
+        SupabaseAPI.lostReplyRetryPause = 0.01
+        // Nothing held over from an earlier test's refusal.
+        _ = SupabaseAPI.shared.takeRefusedSession()
     }
 
     override func tearDown() async throws {
@@ -41,6 +52,9 @@ final class SignInFixesTests: XCTestCase {
         SignUpStub.stop()
         PushManager.uploadGrace = savedGrace
         PushManager.deleteTimeout = savedDeleteTimeout
+        SupabaseAPI.lostReplyRetryPause = savedRetryPause
+        SupabaseAPI.holdAppAwake = savedHold
+        _ = SupabaseAPI.shared.takeRefusedSession()
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
             else { UserDefaults.standard.removeObject(forKey: k) }
@@ -67,6 +81,26 @@ final class SignInFixesTests: XCTestCase {
         let e = expectation(forNotification: .loreSessionRejected, object: nil)
         e.isInverted = !expected
         return e
+    }
+
+    private func tokenCalls() -> Int {
+        StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count
+    }
+
+    /// What the app sent, leaving out error reports: ErrorReporter flushes on its own timer, and
+    /// one queued by an earlier test can go out in the middle of this one.
+    private func appRequests() -> [StubNetwork.Seen] {
+        StubNetwork.requests.filter { $0.path != "/rest/v1/app_errors" }
+    }
+
+    /// What a relaunch would read right now: no session at all.
+    private func assertSessionOffThePhone(_ message: String = "",
+                                          file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"), message, file: file, line: line)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"), message, file: file, line: line)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.uid"), message, file: file, line: line)
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, message, file: file, line: line)
+        XCTAssertFalse(AuthModel().isLoggedIn, "a relaunch opens signed out. \(message)", file: file, line: line)
     }
 
     // MARK: 1. Force-quit during log out
@@ -117,8 +151,9 @@ final class SignInFixesTests: XCTestCase {
     // MARK: 2. Lost refresh reply
 
     /// Regression: a dropped connection on the refresh wasn't retried, so the next try came after
-    /// Auth's reuse window and was refused. Retried within it, the same token gets the session.
-    func testLostRefreshReplyIsRetriedAtOnceAndTheSessionKept() async throws {
+    /// Auth's reuse window and was refused. Retried within it (after a short pause), the same
+    /// token gets the session.
+    func testLostRefreshReplyIsRetriedAfterAShortPauseAndTheSessionKept() async throws {
         storeAccess(expiresIn: -60)
         let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
         let renewed = session(access: fresh)
@@ -144,7 +179,7 @@ final class SignInFixesTests: XCTestCase {
     }
 
     /// Every try loses its reply: two retries, then the session is kept (not signed out) for the
-    /// next request to try again.
+    /// next request to try again. The server never refused it, so it isn't known to be revoked.
     func testLostRefreshRepliesAreRetriedTwiceAtMostAndTheSessionKept() async {
         storeAccess(expiresIn: -60)
         SignUpStub.start { s in s.path == "/auth/v1/token" ? (0, "") : (200, "[]") }
@@ -159,32 +194,86 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1")
     }
 
-    /// Regression: `refresh_token_already_used` signed out at once, though the access token still
-    /// worked. It now keeps the session while the access token works.
-    func testAlreadyUsedKeepsTheSessionWhileTheAccessTokenWorks() async throws {
+    /// A lost reply that is retried after the reuse window gets `already_used`: Auth revoked the
+    /// session, so the retry signs out like any other already-used reply.
+    func testARetryToldAlreadyUsedSignsOut() async {
+        storeAccess(expiresIn: 120)
+        let tokenCalls = Counter()
+        let alreadyUsed = Self.alreadyUsed
+        SignUpStub.start { s in
+            if s.path == "/auth/v1/token" { return tokenCalls.next() == 1 ? (0, "") : (400, alreadyUsed) }
+            return (200, "[]")
+        }
+        let heard = rejection(expected: true)
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+
+        await fulfillment(of: [heard], timeout: 2)
+        XCTAssertEqual(SignUpStub.requests.filter { $0.path == "/auth/v1/token" }.count, 2)
+        assertSessionOffThePhone()
+    }
+
+    /// Regression (#298 review, finding 3): iOS suspended the app with a refresh out, the reply
+    /// was lost, and the next try got `already_used`. The refresh now holds a background task
+    /// (`beginBackgroundTask`) from before it is sent until it is done, so it can finish.
+    func testARefreshKeepsTheAppAwakeUntilItIsDone() async {
+        storeAccess(expiresIn: -60)
+        let events = Events()
+        SupabaseAPI.holdAppAwake = { name in
+            events.add("hold \(name)")
+            return { events.add("release") }
+        }
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let renewed = session(access: fresh)
+        StubNetwork.start { rq in
+            if (rq.url?.path ?? "").hasPrefix("/auth/v1/token") {
+                events.add("refresh sent")
+                return (200, renewed)
+            }
+            return (200, "[]")
+        }
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+
+        XCTAssertEqual(events.all, ["hold Lore session refresh", "refresh sent", "release"])
+        XCTAssertEqual(SupabaseAPI.shared.accessToken, fresh)
+    }
+
+    // MARK: 2b. A revoked session is never used again
+
+    /// Regression (#298 review, the revoked-session gap): `refresh_token_already_used` kept the
+    /// session while its access token hadn't expired, so for up to about 5 minutes the app kept
+    /// sending a token Auth had revoked. Now the session is off the phone before the request that
+    /// was waiting on the refresh can go out, and the person is signed out. Both reply shapes.
+    func testAlreadyUsedTakesTheSessionOffThePhoneAtOnce() async {
         for body in [Self.alreadyUsed, Self.alreadyUsedOAuth] {
             storeAccess(expiresIn: 120)   // inside the early-renewal window, not expired
             UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-            let access = SupabaseAPI.shared.accessToken
+            UserDefaults.standard.set(uid, forKey: "sb.uid")
+            UserDefaults.standard.set("tester", forKey: "sb.username")
             StubNetwork.start { rq in
                 (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, body) : (200, "[]")
             }
             let auth = AuthModel()
-            let quiet = rejection(expected: false)
+            let heard = rejection(expected: true)
 
-            _ = try await SupabaseAPI.shared.fetchMyNights()
+            do {
+                _ = try await SupabaseAPI.shared.fetchMyNights()
+                XCTFail("the request should not go out. \(body)")
+            } catch {
+                XCTAssertTrue(error is CancellationError, "\(error)")
+            }
 
-            await fulfillment(of: [quiet], timeout: 0.3)
-            XCTAssertTrue(auth.isLoggedIn, body)
-            XCTAssertTrue(SupabaseAPI.shared.isLoggedIn, body)
-            XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", body)
-            XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.map(\.auth),
-                           ["Bearer \(access ?? "")"], body)
+            XCTAssertTrue(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.isEmpty,
+                          "nothing sent with the revoked token. \(body)")
+            assertSessionOffThePhone(body)
+            await fulfillment(of: [heard], timeout: 2)
+            await waitUntil { !auth.isLoggedIn }
             StubNetwork.stop()
         }
     }
 
-    /// Nothing to recover: the access token has expired too. Signing in again is the only way.
+    /// The access token has expired too: still signed out, as before.
     func testAlreadyUsedWithAnExpiredAccessTokenStillSignsOut() async {
         storeAccess(expiresIn: -60)
         let alreadyUsed = Self.alreadyUsed, expired = Self.expired
@@ -194,10 +283,151 @@ final class SignInFixesTests: XCTestCase {
         let heard = rejection(expected: true)
         await SupabaseAPI.shared.refreshSessionIfExpiring()
         await fulfillment(of: [heard], timeout: 2)
+        assertSessionOffThePhone()
+    }
+
+    /// Regression (#298 review, finding 5): in the gap, every request (and every return to the
+    /// front) first waited on another refresh bound to get `already_used`, each one reported to
+    /// ErrorReporter. Now the first one ends the session, and nothing after it refreshes or sends
+    /// the revoked token.
+    func testOnlyOneRefreshIsSpentOnARevokedSession() async {
+        storeAccess(expiresIn: 120)
+        let revoked = SupabaseAPI.shared.accessToken
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (200, "[]")
+        }
+        let heard = rejection(expected: true)
+
+        for _ in 0..<3 { _ = try? await SupabaseAPI.shared.fetchMyNights() }
+        await SupabaseAPI.shared.refreshSessionIfExpiring()   // the app comes to the front
+        _ = try? await SupabaseAPI.shared.fetchMyNights()
+
+        await fulfillment(of: [heard], timeout: 2)
+        XCTAssertEqual(tokenCalls(), 1, "one refresh, not one per request")
+        XCTAssertFalse(appRequests().contains { $0.auth == "Bearer \(revoked ?? "")" },
+                       "the revoked token is never sent")
+    }
+
+    /// Regression (#298 review, finding 6): the phone's clock runs behind, so the access token
+    /// looks good for another hour but the server says it has expired. The refresh then gets
+    /// `already_used`, and the old check (expiry against the phone's clock) kept the session:
+    /// "signed in" with every request failing. Now the person is signed out at once, and later
+    /// requests neither refresh again nor send the revoked token.
+    func testAPhoneClockRunningBehindDoesNotKeepARevokedSession() async {
+        storeAccess(expiresIn: 3600)   // what the phone's slow clock thinks
+        let revoked = SupabaseAPI.shared.accessToken
+        let alreadyUsed = Self.alreadyUsed, expired = Self.expired
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (401, expired)
+        }
+        let auth = AuthModel()
+        let heard = rejection(expected: true)
+
+        do {
+            _ = try await SupabaseAPI.shared.fetchMyNights()
+            XCTFail("should throw")
+        } catch {
+            // The server's 401: the request isn't retried.
+        }
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1)
+        assertSessionOffThePhone()
+        await fulfillment(of: [heard], timeout: 2)
+        await waitUntil { !auth.isLoggedIn }
+
+        _ = try? await SupabaseAPI.shared.fetchMyNights()
+        XCTAssertEqual(tokenCalls(), 1)
+        XCTAssertEqual(appRequests().filter { $0.auth == "Bearer \(revoked ?? "")" }.count, 1,
+                       "only the one request the server answered with 401")
+    }
+
+    /// Regression (#298 review, finding 7): account deletion refreshes first, without checking
+    /// the result. After `already_used` it went ahead on the revoked session (its access token
+    /// can have most of an hour left). Now nothing is deleted.
+    func testAccountDeletionStopsWhenItsRefreshIsToldAlreadyUsed() async {
+        storeAccess(expiresIn: 3500)
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (200, "[]")
+        }
+        let heard = rejection(expected: true)
+
+        do {
+            try await SupabaseAPI.shared.deleteAccount()
+            XCTFail("should not delete")
+        } catch {
+            XCTAssertEqual(error as? DeleteAccountError, .sessionExpired)
+        }
+
+        XCTAssertEqual(appRequests().map(\.path), ["/auth/v1/token"], "nothing but the refresh went out")
+        assertSessionOffThePhone()
+        await fulfillment(of: [heard], timeout: 2)
+    }
+
+    /// The same path with a refresh that works still deletes, with the new session.
+    func testAccountDeletionGoesAheadAfterARenewedSession() async throws {
+        storeAccess(expiresIn: 3500)
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let renewed = session(access: fresh)
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (200, renewed) : (200, "[]")
+        }
+
+        try await SupabaseAPI.shared.deleteAccount()
+
+        let calls = appRequests().filter { !$0.path.hasPrefix("/auth/v1/token") }
+        XCTAssertEqual(calls.map(\.path), ["/rest/v1/rpc/delete_my_account", "/rest/v1/rpc/list_my_account_files",
+                                           "/rest/v1/rpc/delete_my_account"])
+        XCTAssertTrue(calls.allSatisfy { $0.auth == "Bearer \(fresh)" })
+    }
+
+    /// After a refusal, the sign-out still deletes this phone's push token (BB-38), with the
+    /// refused session's access token, once, and without spending its dead refresh token again.
+    func testSignOutAfterARefusalDeletesThePushTokenWithoutAnotherRefresh() async {
+        storeAccess(expiresIn: 120)
+        let revoked = SupabaseAPI.shared.accessToken
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.deleteTimeout = 3
+        let alreadyUsed = Self.alreadyUsed, expired = Self.expired
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path.hasPrefix("/auth/v1/token") { return (400, alreadyUsed) }
+            return path == "/rest/v1/device_tokens" ? (401, expired) : (200, "[]")
+        }
+        let auth = AuthModel()
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        await waitUntil { !auth.isLoggedIn }
+
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/device_tokens" }.map(\.auth),
+                       ["Bearer \(revoked ?? "")"])
+        XCTAssertEqual(tokenCalls(), 1, "a 401 on the delete doesn't try the dead refresh token")
+        XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
+        XCTAssertNil(SupabaseAPI.shared.takeRefusedSession(), "handed over once")
+    }
+
+    /// The held refused session is only for the sign-out its refusal causes: a later, ordinary
+    /// log out with nobody signed in sends nothing.
+    func testARefusedSessionIsNotUsedByALaterLogOut() async {
+        storeAccess(expiresIn: 120)
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (204, "")
+        }
+        await SupabaseAPI.shared.refreshSessionIfExpiring()   // no AuthModel signed in to hear it
+        StubNetwork.stop()
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        SlowStubNetwork.start { _ in .init(status: 204) }
+
+        let cleared = await AuthModel().logOut()
+
+        XCTAssertNil(cleared)
+        XCTAssertTrue(SlowStubNetwork.requests.isEmpty)
     }
 
     /// Regression: a newer session stored while the refresh was out (its token refused because
     /// it had already been swapped) was dropped, and the request went out with the expired token.
+    /// It is still used, not signed out.
     func testNewerStoredSessionIsUsedAfterARefusedRefresh() async throws {
         storeAccess(expiresIn: -60)
         let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
@@ -232,6 +462,8 @@ final class SignInFixesTests: XCTestCase {
                        .alreadyUsed)
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "invalid_grant", "Invalid Refresh Token: Refresh Token Not Found")),
                        .refused)
+        XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "invalid_grant", "some new wording")), .refused,
+                       "if Auth's text changes, it is still a refusal, which signs out the same way")
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "refresh_token_not_found")), .refused)
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(409, "refresh_token_already_used")), .temporary,
                        "a 409 is a concurrent refresh, not a refusal")
@@ -301,4 +533,12 @@ private final class Counter: @unchecked Sendable {
     private let lock = NSLock()
     private var n = 0
     func next() -> Int { lock.withLock { n += 1; return n } }
+}
+
+/// Keeps events in order from any thread.
+private final class Events: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+    func add(_ event: String) { lock.withLock { list.append(event) } }
+    var all: [String] { lock.withLock { list } }
 }

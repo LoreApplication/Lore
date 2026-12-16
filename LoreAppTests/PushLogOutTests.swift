@@ -140,7 +140,9 @@ final class PushLogOutTests: XCTestCase {
     // MARK: Expired session
 
     /// The access token had lapsed: the delete got a 401 and the row stayed. Now it refreshes
-    /// the session and deletes again, and log out waits for that before clearing the session.
+    /// the held session and deletes again. Log out waits for that, but the session is already off
+    /// the phone during both deletes (a force-quit there must open signed out), and the refreshed
+    /// one is never stored.
     func testLogOutRefreshesAnExpiredSessionToDeleteThePushToken() async {
         let fresh = freshSession
         let expired = Self.expired

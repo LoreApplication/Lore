@@ -4904,6 +4904,20 @@ extension SupabaseAPI {
     }
 }
 
+// MARK: - City rank
+
+extension SupabaseAPI {
+    /// "Top x% in NYC" by nights logged (`my_city_rank()`, a migration for Ben to apply). Nil
+    /// when the server sends no bucket (under its minimum-users floor, or below the top half),
+    /// when signed out, and until the function exists.
+    func fetchMyCityRank() async -> CityRankBucket? {
+        guard isLoggedIn,
+              let data = try? await call("/rest/v1/rpc/my_city_rank", method: "POST",
+                                         body: [String: String]()) else { return nil }
+        return cityRankBucket(fromRPCBody: data)
+    }
+}
+
 // MARK: - Name-only people: joined from your links, and undoing a link
 
 /// One of your own `pending_night_tags` rows that someone claimed (RLS: only the inviter reads

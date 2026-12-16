@@ -107,8 +107,8 @@ struct CompareView: View {
     @State private var sides: [CompareSide] = []
     @State private var loading = true
     @State private var loadError: String? = nil
-    @State private var shareImage: UIImage? = nil
-    @State private var sharing = false
+    /// Set by Share; presents the share sheet with the rendered comparison.
+    @State private var sharing: SharedImage? = nil
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
 
@@ -124,9 +124,7 @@ struct CompareView: View {
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
         .task { await load() }
-        .sheet(isPresented: $sharing) {
-            if let img = shareImage { ShareSheet(items: [img]) }
-        }
+        .shareSheet($sharing)
     }
 
     /// The night's date when it shows as "Our NYE, ranked", else nil (the usual cards).
@@ -136,8 +134,7 @@ struct CompareView: View {
     private var shareAction: (() -> Void)? {
         guard compareCanShare(sides) else { return nil }
         return {
-            shareImage = render()
-            sharing = shareImage != nil
+            sharing = SharedImage(render())
         }
     }
 

@@ -4024,6 +4024,22 @@ struct NightPhotoIndex {
     var refsByNight: [String: [NightPhotoRef]] = [:]
     /// `stops.id` of each night's starred stops, in night order. Filled when stops were loaded.
     var starredStopIds: [String: [String]] = [:]
+
+    /// A night's photos for the share card: each stop's photos in `stopIds` order, then the
+    /// night's other photos, each once. A photo's stop is its index in `stopIds`, the card's list.
+    func shareCardPhotos(nightId: String, stopIds: [String]) -> (urls: [String], stops: [String: Int]) {
+        var urls: [String] = []
+        var stops: [String: Int] = [:]
+        for (i, id) in stopIds.enumerated() {
+            for url in byStop[id] ?? [] where stops[url] == nil {
+                urls.append(url)
+                stops[url] = i
+            }
+        }
+        var seen = Set(urls)
+        urls += (unattached[nightId] ?? []).filter { seen.insert($0).inserted }
+        return (urls, stops)
+    }
 }
 
 // MARK: - Stop photo uploads (queue + retry)

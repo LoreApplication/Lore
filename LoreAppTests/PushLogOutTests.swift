@@ -201,13 +201,18 @@ final class PushLogOutTests: XCTestCase {
     /// back afterwards must not store a session again: the next launch would be signed in.
     /// (Since log out holds the session in memory, giving up cancels that refresh, so it ends
     /// with "cancel" rather than "finish". Either way nothing may be stored.)
+    ///
+    /// #298-22: no timing budget to miss. On a slow runner the refresh may not have started when
+    /// log out gave up (the delete task is cancelled first, so it never starts after); when it
+    /// did start, the test waits for it to end. The assertions hold either way.
     func testRefreshThatReturnsAfterLogOutDoesNotRestoreTheSession() async {
-        PushManager.deleteTimeout = 0.2
+        PushManager.deleteTimeout = 1
         let fresh = freshSession
         let expired = Self.expired
         SlowStubNetwork.start { rq in
             let path = rq.url?.path ?? ""
-            if path == "/auth/v1/token" { return .init(status: 200, body: fresh, delay: 0.8) }
+            // Far longer than log out waits: log out always gives up while it is out.
+            if path == "/auth/v1/token" { return .init(status: 200, body: fresh, delay: 30) }
             if path == "/rest/v1/device_tokens" { return .init(status: 401, body: expired) }
             return .init(status: 500)
         }
@@ -215,9 +220,10 @@ final class PushLogOutTests: XCTestCase {
 
         await auth.logOut()
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
-        await waitUntil { self.index("finish POST /auth/v1/token") != nil
-            || self.index("cancel POST /auth/v1/token") != nil }
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        if index("start POST /auth/v1/token") != nil {
+            await waitUntil { self.index("finish POST /auth/v1/token") != nil
+                || self.index("cancel POST /auth/v1/token") != nil }
+        }
 
         XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
         XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))

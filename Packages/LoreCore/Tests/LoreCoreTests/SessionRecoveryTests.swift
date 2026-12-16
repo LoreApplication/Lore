@@ -4,6 +4,11 @@ import XCTest
 /// Sign-in fixes from the #278 review: a lost refresh reply is retried inside Auth's reuse window,
 /// a session the server refused or revoked (`refresh_token_already_used`) is not used again, and
 /// the early renewal path checks for cancellation and sign-out.
+///
+/// These test the decision rules behind each fix. `SessionRefreshRecovery` and `EarlyRenewal` are
+/// new in #298, so none of these can fail on main (#298-20): the fail-before-fix regression
+/// tests are the app tests in `LoreAppTests/SignInFixesTests.swift` (and the changed ones in
+/// `PushLogOutTests`); the PR body maps each fix to them.
 final class SessionRecoveryTests: XCTestCase {
     private let uid = "11111111-1111-4111-8111-111111111111"
 
@@ -17,14 +22,14 @@ final class SessionRecoveryTests: XCTestCase {
 
     // MARK: A revoked session
 
-    /// Regression (#298 review, the revoked-session gap): `refresh_token_already_used` kept the
+    /// Rule for the fix (#298 review, the revoked-session gap): `refresh_token_already_used` kept the
     /// session while its access token hadn't expired, up to about 5 minutes on a session Auth has
     /// revoked. It now signs out at once.
     func testAlreadyUsedSignsOutAtOnce() {
         XCTAssertEqual(step(.alreadyUsed), .signOut)
     }
 
-    /// Regression (#298 review, finding 5): every request in the gap made another refresh that
+    /// Rule for the fix (#298 review, finding 5): every request in the gap made another refresh that
     /// was bound to fail. The first already-used reply now ends the session, whatever the retry
     /// state, so there is no second one.
     func testAlreadyUsedEndsTheSessionOnTheFirstReply() {
@@ -36,7 +41,7 @@ final class SessionRecoveryTests: XCTestCase {
         }
     }
 
-    /// Regression (#298 review, finding 6): the decision read the access token's expiry against
+    /// Rule for the fix (#298 review, finding 6): the decision read the access token's expiry against
     /// the phone's clock, so a clock running behind kept a revoked session "signed in" while every
     /// request failed. The step no longer takes a clock or an expiry at all, and a clock set back
     /// while a refresh was out (a negative elapsed time) can't buy extra retries or a longer wait.
@@ -50,7 +55,7 @@ final class SessionRecoveryTests: XCTestCase {
                        "a negative elapsed time doesn't stretch the retry's timeout")
     }
 
-    /// Regression: a refresh whose token changed while it was out (a newer session already
+    /// Rule for the fix: a refresh whose token changed while it was out (a newer session already
     /// stored) was dropped instead of used.
     func testNewerStoredSessionIsUsedWhateverTheFailure() {
         for failure: SessionRefreshFailure in [.alreadyUsed, .refused, .replyLost, .temporary] {
@@ -78,7 +83,7 @@ final class SessionRecoveryTests: XCTestCase {
 
     // MARK: Account deletion after its refresh
 
-    /// Regression (#298 review, finding 7): account deletion went ahead after its refresh was
+    /// Rule for the fix (#298 review, finding 7): account deletion went ahead after its refresh was
     /// refused, on a session Auth had revoked (with up to an hour left on its access token).
     func testAccountDeletionStopsWhenItsRefreshWasRefused() {
         XCTAssertFalse(SessionRefreshRecovery.mayGoAhead(refreshRefused: true, startedUser: uid,
@@ -109,7 +114,7 @@ final class SessionRecoveryTests: XCTestCase {
 
     // MARK: Lost refresh reply
 
-    /// Regression: a lost reply wasn't retried, so the next try came after the reuse window and
+    /// Rule for the fix: a lost reply wasn't retried, so the next try came after the reuse window and
     /// got `refresh_token_already_used`.
     func testLostReplyIsRetriedInsideTheReuseWindow() {
         XCTAssertEqual(step(.replyLost), .retryNow)
@@ -126,11 +131,11 @@ final class SessionRecoveryTests: XCTestCase {
         XCTAssertEqual(step(.replyLost, sinceFirstTry: 8.5), .retryNow)
     }
 
-    /// Regression (#298 review, finding 12): a retry kept the default 60 s timeout, so one that
+    /// Rule for the fix (#298 review, finding 12): a retry kept the default 60 s timeout, so one that
     /// hung held every request waiting on the refresh for a minute. It now gets what is left of
     /// the reuse window.
     ///
-    /// Regression (#298 re-review, N2): the pause was subtracted a second time, though the elapsed
+    /// Rule for the fix (#298 re-review, N2): the pause was subtracted a second time, though the elapsed
     /// time is read after the pause, so a retry gave up about a second before the window closed.
     func testARetryOnlyWaitsForWhatIsLeftOfTheReuseWindow() {
         // Read when the retry goes out: 0.2 s first try + the 1 s pause.
@@ -141,7 +146,7 @@ final class SessionRecoveryTests: XCTestCase {
                        SessionRefreshRecovery.minRetryTimeout, "never less than the floor")
     }
 
-    /// Regression (#298 re-review, N3): the first try kept URLSession's 60 s timeout, longer than
+    /// Rule for the fix (#298 re-review, N3): the first try kept URLSession's 60 s timeout, longer than
     /// the ~30 s background hold, so a slow reply could still be lost to a suspension.
     func testTheFirstTryFinishesInsideTheBackgroundHold() {
         XCTAssertLessThan(SessionRefreshRecovery.firstTryTimeout, 30)
@@ -151,12 +156,12 @@ final class SessionRecoveryTests: XCTestCase {
 
     // MARK: Early renewal
 
-    /// Regression: the early renewal sent the request even when it was cancelled while waiting.
+    /// Rule for the fix: the early renewal sent the request even when it was cancelled while waiting.
     func testCancelledRequestIsNotSentAfterAnEarlyRenewal() {
         XCTAssertEqual(EarlyRenewal.step(isCancelled: true, sentUser: uid, storedToken: "a2", storedUser: uid), .stop)
     }
 
-    /// Regression: a sign-out while the request waited sent it anyway, with the old token. A
+    /// Rule for the fix: a sign-out while the request waited sent it anyway, with the old token. A
     /// refused renewal now takes the session off the phone, so this also stops a request that
     /// would otherwise go out with the revoked token.
     func testSignOutWhileWaitingStopsTheRequest() {

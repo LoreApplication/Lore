@@ -69,6 +69,11 @@ final class StubNetwork: URLProtocol {
             return Self.handler
         }
         let reply = handler?(request) ?? (500, "")
+        // Status -2 stands for a request that timed out with no reply.
+        if reply.0 == -2 {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

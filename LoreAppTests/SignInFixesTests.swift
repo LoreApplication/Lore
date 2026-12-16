@@ -843,6 +843,83 @@ final class SignInFixesTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 300_000_000)
         XCTAssertTrue(StubNetwork.requests.filter { $0.path == "/auth/v1/logout" }.isEmpty)
     }
+
+    // MARK: #298-23 coverage
+
+    /// Finding 9, end to end: a write made while log out waits for the push delete went out with
+    /// the old account's session. Now the session is already gone: nothing carries its token but
+    /// log out's own delete, and the screen already shows signed out.
+    func testAWriteDuringTheLogOutWindowDoesNotUseTheOldSession() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.shared.sessionDidStart()
+        PushManager.deleteTimeout = 3
+        SlowStubNetwork.start { rq in
+            (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204, delay: 0.8) : .init(status: 401)
+        }
+        let auth = AuthModel()
+        let logOut = Task { await auth.logOut() }
+        await waitUntil { SlowStubNetwork.events.contains("start DELETE /rest/v1/device_tokens") }
+
+        XCTAssertFalse(auth.isLoggedIn, "signed-in screens are gone already")
+        try? await SupabaseAPI.shared.leaveNight(id: "55555555-5555-4555-8555-555555555555")
+        _ = await logOut.value
+
+        let writes = SlowStubNetwork.requests.filter { $0.path == "/rest/v1/rpc/leave_night" }
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertNotEqual(writes.first?.auth, "Bearer old-access", "not as the account that logged out")
+    }
+
+    /// Finding 10, end to end: the app is killed while log out's push delete is out (here, log out
+    /// gives up on it). The same account's next sign-in deletes the row with its new session.
+    func testAPushDeleteCutShortIsFinishedAtTheNextSignIn() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.shared.sessionDidStart()
+        PushManager.deleteTimeout = 0.2
+        SlowStubNetwork.start { rq in
+            guard (rq.url?.path ?? "") == "/rest/v1/device_tokens" else { return .init(status: 500) }
+            // The first delete never lands; the next sign-in's does.
+            return rq.value(forHTTPHeaderField: "Authorization") == "Bearer old-access"
+                ? .init(status: 204, delay: 30) : .init(status: 204)
+        }
+        await AuthModel().logOut()
+        XCTAssertNotNil(PendingPushTokenDelete.load())
+
+        // Next launch, the same account signs in again.
+        UserDefaults.standard.set("new-access", forKey: "sb.access")
+        UserDefaults.standard.set("refresh-2", forKey: "sb.refresh")
+        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        XCTAssertTrue(AuthModel().isLoggedIn)
+        PushManager.shared.sessionDidStart()
+        await waitUntil { PendingPushTokenDelete.load() == nil }
+
+        let finished = SlowStubNetwork.requests.filter {
+            $0.path == "/rest/v1/device_tokens" && $0.auth == "Bearer new-access"
+        }
+        XCTAssertEqual(finished.map(\.query), ["token=eq.device-token"])
+    }
+
+    /// `replyLost` through a timeout, end to end (the other tests drop the connection): the
+    /// refresh is tried again, and the session renewed.
+    func testATimedOutRefreshIsRetriedAndTheSessionKept() async {
+        storeAccess(expiresIn: -60)
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let renewed = session(access: fresh)
+        let tries = Counter()
+        StubNetwork.start { rq in
+            guard (rq.url?.path ?? "").hasPrefix("/auth/v1/token") else { return (200, "[]") }
+            return tries.next() == 1 ? (-2, "") : (200, renewed)   // -2: timed out, no reply
+        }
+        let quiet = rejection(expected: false)
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+
+        await fulfillment(of: [quiet], timeout: 0.3)
+        XCTAssertEqual(tokenCalls(), 2)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
+        XCTAssertEqual(SupabaseAPI.shared.accessToken, fresh)
+    }
 }
 
 /// Counts calls from the stub's thread.

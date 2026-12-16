@@ -1074,8 +1074,25 @@ final class SupabaseAPI {
         ud.set(username, forKey: kUsername)
     }
 
+    /// Set when log out starts and removed when the session is cleared. Log out waits a few seconds
+    /// for the push-token delete before it clears the session; if the app is force-quit in that
+    /// window the flag is still there at the next launch, which finishes the log out.
+    private static let kLogoutPending = "sb.logoutPending"
+
+    func markLogoutPending() { UserDefaults.standard.set(true, forKey: SupabaseAPI.kLogoutPending) }
+
+    var isLogoutPending: Bool { UserDefaults.standard.bool(forKey: SupabaseAPI.kLogoutPending) }
+
+    /// At launch: if a log out was cut short, clear the session now. True when it did.
+    @discardableResult
+    func finishInterruptedLogout() -> Bool {
+        guard isLogoutPending else { return false }
+        clearSession()
+        return true
+    }
+
     func clearSession() {
-        [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked]
+        [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked, SupabaseAPI.kLogoutPending]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }
 
@@ -1254,7 +1271,11 @@ final class SupabaseAPI {
         if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
            Self.isExpiringSoon(old) {
             triedRenewal = true
-            if await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
+            let renewedOK = await refreshSessionShared(replacing: old)
+            // Same rule as the retry below: a request cancelled while it waited for the renewal
+            // (log out gave up on it) is not sent.
+            try Task.checkCancellation()
+            if renewedOK, let renewed = accessToken, renewed != old {
                 rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
             }
         }
@@ -1864,6 +1885,29 @@ final class SupabaseAPI {
         return .rejected
     }
 
+    /// True when a refresh failed in a way that may mean the server got it and only the reply was
+    /// lost (the connection dropped or timed out). The server hands the same new session back to
+    /// the same refresh token for about 10 seconds, so trying again at once recovers it; much later
+    /// the token is "already used" and the person would have to sign in again.
+    static func mayHaveLostRefreshReply(_ error: Error) -> Bool {
+        guard let e = error as? URLError else { return false }
+        return e.code == .networkConnectionLost || e.code == .timedOut
+    }
+
+    /// Runs the refresh call, trying again (up to `retries` times, `pause` apart) when its reply
+    /// may have been lost. Any other failure is returned at once.
+    static func retryingLostReply<T>(retries: Int = 2, pause: TimeInterval = 1,
+                                     _ attempt: () async throws -> T) async throws -> T {
+        var left = retries
+        while true {
+            do { return try await attempt() } catch {
+                guard left > 0, mayHaveLostRefreshReply(error) else { throw error }
+                left -= 1
+                try await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
+            }
+        }
+    }
+
     /// True while the stored session is still the one a refresh started with: the same refresh
     /// token and the same account.
     static func isSameSession(startedRefresh: String, startedUser: String,
@@ -1970,8 +2014,10 @@ final class SupabaseAPI {
               let uid = userId, let username = storedUsername else { return .unavailable }
         let data: Data
         do {
-            data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
-                                  body: ["refresh_token": token], authd: false)
+            data = try await Self.retryingLostReply {
+                try await self.call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                    body: ["refresh_token": token], authd: false)
+            }
         } catch {
             let outcome = Self.refreshOutcome(forFailure: error)
             let same = Self.isSameSession(startedRefresh: token, startedUser: uid,

@@ -33,6 +33,9 @@ final class AuthModel: ObservableObject {
     private var rejectedSessionObserver: NSObjectProtocol?
 
     init() {
+        // A log out that was cut short (force-quit while it waited for the push-token delete)
+        // finishes now, so the person isn't signed in again.
+        let finishedLogout = SupabaseAPI.shared.finishInterruptedLogout()
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
         // A refresh the server refused (not an offline one) ends the session cleanly.
@@ -40,6 +43,7 @@ final class AuthModel: ObservableObject {
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.signOutAfterRejectedSession() }
         }
+        if finishedLogout { Task { @MainActor [weak self] in self?.clearThisPhonesAccountData() } }
     }
 
     deinit {
@@ -249,6 +253,9 @@ final class AuthModel: ObservableObject {
         guard !loggingOut else { return nil }
         loggingOut = true
         defer { loggingOut = false }
+        // Saved first: a force-quit while the push-token delete is awaited must not leave the
+        // person signed in at the next launch.
+        SupabaseAPI.shared.markLogoutPending()
         // Before the session goes: removing this device's push token needs it.
         await PushManager.shared.sessionWillEnd()
         let cleared = SupabaseAPI.shared.accessToken

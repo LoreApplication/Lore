@@ -69,6 +69,11 @@ final class StubNetwork: URLProtocol {
             return Self.handler
         }
         let reply = handler?(request) ?? (500, "")
+        // Status -1 stands for a dropped connection: the request went out, no reply came back.
+        if reply.0 == -1 {
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

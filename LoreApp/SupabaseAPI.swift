@@ -55,6 +55,9 @@ struct RankedFeedPage {
     let scores: [String: Double]
     /// False when the server has no `ranked_feed` yet and this is the chronological page.
     let isRanked: Bool
+    /// Ranked pages: how many rows the server sent, before blocked people's nights were dropped.
+    /// The next page's offset and "was that the last ranked page?" go by this, not `nights.count`.
+    var serverCount: Int? = nil
 }
 
 /// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
@@ -2483,7 +2486,8 @@ final class SupabaseAPI {
             var scores: [String: Double] = [:]
             for row in rows where scores[row.id.lowercased()] == nil { scores[row.id.lowercased()] = row.feedScore }
             await enrichFeed(&nights)
-            return RankedFeedPage(nights: nights, scores: scores, isRanked: true)
+            return RankedFeedPage(nights: nights, scores: scores, isRanked: true,
+                                  serverCount: rows.isEmpty ? nil : rows.count)
         } catch let error as Err where error.isMissingFunction {
             let followed = try await fetchFollowedIds()
             return RankedFeedPage(nights: try await fetchFeed(followedIds: followed, offset: offset),
@@ -2494,12 +2498,12 @@ final class SupabaseAPI {
     /// Suggested follows from `suggested_follows` (tiers 1-3; the server re-checks follows,
     /// blocks, pending requests and dismissals). Merge contact matches with LoreCore
     /// `mergingContactMatches`. Empty until the migration is applied.
-    func fetchSuggestedFollows(limit: Int = 30) async throws -> [SuggestedFollow] {
+    func fetchSuggestedFollows(limit: Int = 30) async throws -> [LoreCore.SuggestedFollow] {
         guard isLoggedIn else { return [] }
         do {
             let data = try await call("/rest/v1/rpc/suggested_follows", method: "POST",
                                       body: ["p_limit": min(max(limit, 1), 50)])
-            return try decode([SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
+            return try decode([LoreCore.SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
         } catch let error as Err where error.isMissingFunction {
             return []
         }

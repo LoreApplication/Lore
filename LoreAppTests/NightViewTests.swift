@@ -118,7 +118,8 @@ final class NightViewTests: XCTestCase {
     private func publicNight(_ json: String? = nil) async throws -> LinkedNight {
         UserDefaults.standard.set(stranger, forKey: "sb.uid")
         serve("[]", publicNight: json ?? publicJSON)
-        return try XCTUnwrap(try await SupabaseAPI.shared.fetchLinkedNight(id: nightId))
+        let night = try await SupabaseAPI.shared.fetchLinkedNight(id: nightId)
+        return try XCTUnwrap(night)
     }
 
     private func loadedNight(visibility: String = "public") async throws -> LinkedNight {
@@ -233,7 +234,8 @@ final class NightViewTests: XCTestCase {
 
     /// Sam's account is private: the link counts him and never carries his name.
     func testTheLinkNeverNamesAPrivateAccount() async throws {
-        let link = try XCTUnwrap(try await loadedNight().shareURL(viewerId: owner, blockedIds: [])).absoluteString
+        let night = try await loadedNight()
+        let link = try XCTUnwrap(night.shareURL(viewerId: owner, blockedIds: [])).absoluteString
         for word in ["Sam", "sam.k", "Kowalski"] {
             XCTAssertFalse(link.contains(word), word)
         }
@@ -242,7 +244,8 @@ final class NightViewTests: XCTestCase {
     /// If the server can't say who is private, nobody is named in the link.
     func testWhenPrivacyCantBeCheckedNobodyIsNamedInTheLink() async throws {
         serve(nightsJSON(), privacyKnown: false)
-        let night = try XCTUnwrap(try await SupabaseAPI.shared.fetchLinkedNight(id: nightId))
+        let found = try await SupabaseAPI.shared.fetchLinkedNight(id: nightId)
+        let night = try XCTUnwrap(found)
         let link = try XCTUnwrap(night.shareURL(viewerId: owner, blockedIds: [])).absoluteString
         XCTAssertFalse(link.contains("with="), link)
         XCTAssertTrue(link.contains("others=3"), link)

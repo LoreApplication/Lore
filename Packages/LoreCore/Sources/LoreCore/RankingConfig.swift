@@ -22,6 +22,10 @@ public struct RankingConfig: Equatable {
     public var singleItemFractionFromLow: Double = 1.0
     /// Pairwise questions asked while inserting one item. 0 means no cap (about log2 of the list). Raising a positive cap allows more questions and a tighter slot. Lowering it finishes faster and may leave the new item a few places off.
     public var maxComparisonsPerInsert: Int = 0
+    /// The same cap for a suggested past night ("Add past nights"), which gets one gut take and then at most this many "Which was better?" questions. Its stops get none. Raising it places past nights more exactly. Lowering it gets through them faster. 0 means no cap.
+    public var maxComparisonsPerImportedNight: Int = 2
+    /// Where an item goes when a cap stops the questions early. 0 puts it in the best place its answers still allow. 1 puts it in the middle of the places they allow, so a night that beat only two others isn't called your best. Any other number is treated as 0. Past nights always use 1 (`forImportedNight`).
+    public var capPlacesInMiddle: Int = 0
     /// Too-tough placement. 0 puts the new item just after the one you could not separate (that one stays ahead). 1 puts the new item just before it. Any other number is treated as 0.
     public var tiePutsNewItemAhead: Int = 0
     /// How many ordinary stops a starred stop counts as in the night's "stops average" hint. Raising it makes starred stops dominate that hint. 1 treats a star like any other stop. 0 drops starred stops out of the hint.
@@ -56,6 +60,14 @@ public struct RankingConfig: Equatable {
 
     public static let standard = RankingConfig()
 
+    /// These settings for ranking a suggested past night: its own cap, and the middle of what's left.
+    public var forImportedNight: RankingConfig {
+        var config = self
+        config.maxComparisonsPerInsert = maxComparisonsPerImportedNight
+        config.capPlacesInMiddle = 1
+        return config
+    }
+
     public func range(for bucket: Bucket) -> (low: Double, high: Double) {
         switch bucket {
         case .loved: return (lovedLow, lovedHigh)
@@ -69,7 +81,7 @@ public struct RankingConfig: Equatable {
         lovedLow <= lovedHigh && fineLow <= fineHigh && mehLow <= mehHigh
             && (0...4).contains(scoreDecimalPlaces)
             && (0...1).contains(singleItemFractionFromLow)
-            && maxComparisonsPerInsert >= 0
+            && maxComparisonsPerInsert >= 0 && maxComparisonsPerImportedNight >= 0
             && highlightWeight >= 0 && unhighlightedWeight >= 0
             && (0...1).contains(nightScoreFromStopsWeight)
             && recencyWeight >= 0 && friendWeight >= 0

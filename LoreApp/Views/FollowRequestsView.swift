@@ -82,7 +82,7 @@ struct AccountPrivacySection: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: { showRequests = true }) {
                 HStack(spacing: 9) {
-                    Image(systemName: "person.badge.plus").foregroundColor(Theme.accent)
+                    ProfileRowIcon(name: "person.badge.plus")
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Follow requests")
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -112,7 +112,7 @@ struct AccountPrivacySection: View {
                 Toggle(isOn: Binding(get: { privacy.isPrivate },
                                      set: { on in Task { await privacy.set(on) } })) {
                     HStack(spacing: 9) {
-                        Image(systemName: "lock").foregroundColor(Theme.accent)
+                        ProfileRowIcon(name: "lock")
                         Text("Private account")
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     }
@@ -385,7 +385,11 @@ struct FollowRequestRow<Actions: View>: View {
                         Text(name)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
-                        WrappingText("@\(user.username) · \(timeAgo(request.createdAt))")
+                        // The handle wraps on its own; the time sits on its own line, so "· 2h"
+                        // never trails a broken handle.
+                        WrappingText("@\(user.username)")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        Text(timeAgo(request.createdAt))
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     } else {
                         Text(name)

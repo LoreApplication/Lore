@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Takes PR screenshots of the Debug-only screenshot harness (`ScreenshotHarness` in
+# LoreApp/LoreApp.swift): launches the app once per screen with `-LoreShotScreen <name>` on an
+# iPhone simulator and saves a PNG of each. Made-up data only: the harness never signs in and
+# makes no network calls. Used by .github/workflows/screenshots.yml (see docs/ci.md).
+#
+# Usage:
+#   scripts/ci-screenshots.sh <path/to/LoreApp.app> <output dir>
+#
+# Optional environment:
+#   SCREENS="who who-search"   only these screens (default: every harness screen, below)
+#   SIZES="large accessibility-extra-large"
+#                              Dynamic Type sizes, one subfolder each (simctl content_size names;
+#                              the default shoots standard text and the XL accessibility size)
+#   SIM_NAME="Lore Shots iPhone"  simulator to create/reuse
+
+set -euo pipefail
+
+APP="${1:?path to LoreApp.app}"
+OUT="${2:?output directory}"
+SIM_NAME="${SIM_NAME:-Lore Shots iPhone}"
+SIZES="${SIZES:-large accessibility-extra-large}"
+
+# Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
+DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-reopen log-empty
+log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
+who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
+autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
+login-failed signup-after-failed-login feed-card place-callout follow-requests unfollow-confirm
+share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
+follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
+share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
+share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
+engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-trends
+engage-trends-off engage-last-night find-friends profile-bars edit-night"
+SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
+
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+
+# 1. The simulator: reuse one with this name, else create it (newest iOS runtime, a recent iPhone).
+UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+name = sys.argv[1]
+for ds in json.load(sys.stdin)["devices"].values():
+    for d in ds:
+        if d["name"] == name:
+            print(d["udid"]); sys.exit()' "$SIM_NAME")
+if [[ -z "$UDID" ]]; then
+  DEVICE_TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
+import json, sys
+types = {t["name"]: t["identifier"] for t in json.load(sys.stdin)["devicetypes"]}
+for name in ("iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15"):
+    if name in types:
+        print(types[name]); break
+else:
+    sys.exit("no iPhone simulator device type found")')
+  RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
+import json, sys
+rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
+if not rs:
+    sys.exit("no iOS simulator runtime installed")
+rs.sort(key=lambda r: tuple(int(p) for p in r["version"].split(".")))
+print(rs[-1]["identifier"])')
+  UDID=$(xcrun simctl create "$SIM_NAME" "$DEVICE_TYPE" "$RUNTIME")
+fi
+echo "Simulator: $SIM_NAME ($UDID)"
+
+xcrun simctl bootstatus "$UDID" -b
+# A clean, fixed status bar so screenshots only differ where the app does.
+xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active \
+  --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+xcrun simctl install "$UDID" "$APP"
+
+# The harness's scripted taps finish within 4.5 s on the log-* screens; leave room for the sheet
+# animations. Other screens are static. The rank-* screens aren't in the default list: run them
+# by hand (Actions > Screenshots > Run workflow, with their names in "screens").
+wait_for() {
+  case "$1" in
+    log-*) echo 8 ;;
+    # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
+    rank-*) echo 7 ;;
+    *) echo 4 ;;
+  esac
+}
+
+shoot() {
+  local screen="$1" file="$2"
+  xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+  xcrun simctl launch "$UDID" "$BUNDLE_ID" -LoreShotScreen "$screen" >/dev/null
+  sleep "$(wait_for "$screen")"
+  xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+}
+
+# A first launch on a new simulator is slow; warm up so the first real shot isn't blank.
+xcrun simctl launch "$UDID" "$BUNDLE_ID" -LoreShotScreen who >/dev/null
+sleep 15
+
+COUNT=0
+for size in $SIZES; do
+  mkdir -p "$OUT/$size"
+  # Dynamic Type applies to apps launched after the change.
+  xcrun simctl ui "$UDID" content_size "$size"
+  n=0
+  for screen in $SCREENS; do
+    n=$((n + 1))
+    file=$(printf "%s/%s/%02d-%s.png" "$OUT" "$size" "$n" "$screen")
+    shoot "$screen" "$file"
+    echo "  $file"
+    COUNT=$((COUNT + 1))
+  done
+done
+xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+xcrun simctl ui "$UDID" content_size large || true
+
+echo "Took $COUNT screenshots in $OUT"

@@ -724,8 +724,8 @@ private struct ShotXLFollowup: View {
             ShareCardEditor(nightId: nil,
                             data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
                                                 dateLabel: "Dec 12, 2026",
-                                                venues: [("Dante", .drinks), ("Bar Pisellino", .drinks),
-                                                         ("Employees Only", .drinks)],
+                                                venues: [("Dante", .drinks, nil), ("Bar Pisellino", .drinks, nil),
+                                                         ("Employees Only", .drinks, nil)],
                                                 photoURLs: Self.photoURLs),
                             isPresented: .constant(true))
         }

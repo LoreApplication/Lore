@@ -119,7 +119,8 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.stops.map(\.isSure), [false], "a plan, not proof: Were you here?")
         XCTAssertEqual(draft.sourceLine, "Sat, Dec 12 · from your calendar")
         draft.answer(draft.stops[0].id, wasThere: true)
-        let flow = try XCTUnwrap(await draft.makeFlow())
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
         XCTAssertEqual(flow.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(flow.stops.map(\.name), ["Employees Only"])
     }

@@ -110,7 +110,8 @@ final class NightsListLazyTests: XCTestCase {
         XCTAssertFalse(shownAtTop.contains(60), "the 60th card isn't built before it's near the screen")
         XCTAssertLessThan(shownAtTop.count, 20, "cards built at the top: \(shownAtTop.sorted())")
         XCTAssertLessThan(top.count, 400, "accessibility elements at the top (924 before)")
-        XCTAssertTrue(top.contains { $0.contains("#2") }, "ranks as before: #2 on the first card")
+        // #2 is in the top three, so its rank is a trophy, read as "Rank 2" (`NightRankColumn`).
+        XCTAssertTrue(top.contains { $0.contains("Rank 2") }, "ranks as before: a trophy for #2 on the first card")
 
         // Scroll to the end: the last cards are built, with their ranks.
         func all(_ v: UIView) -> [UIView] { [v] + v.subviews.flatMap(all) }

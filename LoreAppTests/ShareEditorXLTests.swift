@@ -18,3 +18,26 @@ final class ShareEditorXLTests: XCTestCase {
         }
     }
 }
+
+/// The picker's frames at accessibility sizes (#169 audit: share-editor-photos-xl). Four frames
+/// with two arrow buttons each are wider than the screen there, so they sit two across.
+final class ShareEditorSlotRowsTests: XCTestCase {
+    func testStandardSizesKeepAllFramesInOneRow() {
+        for size in [DynamicTypeSize.large, .xxxLarge] {
+            XCTAssertEqual(ShareCardEditor.slotRows(cap: 4, at: size), [[0, 1, 2, 3]])
+        }
+    }
+
+    func testAccessibilitySizesPutTwoFramesAcrossAndKeepEveryFrame() {
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            let rows = ShareCardEditor.slotRows(cap: 4, at: size)
+            XCTAssertEqual(rows, [[0, 1], [2, 3]])
+            XCTAssertEqual(rows.flatMap { $0 }, [0, 1, 2, 3])
+        }
+    }
+
+    func testAnOddCapStillListsEveryFrameOnce() {
+        XCTAssertEqual(ShareCardEditor.slotRows(cap: 3, at: .accessibility3), [[0, 1], [2]])
+        XCTAssertEqual(ShareCardEditor.slotRows(cap: 0, at: .accessibility3), [])
+    }
+}

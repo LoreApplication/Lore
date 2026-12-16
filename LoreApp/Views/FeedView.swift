@@ -724,12 +724,20 @@ private struct PullToRefreshProbe: UIViewRepresentable {
 
 // MARK: - Post card
 
+/// The "✦ rank context" line shows only when there is something to say. An empty one left a lone
+/// icon whose frame ran into the stop line below it at accessibility text sizes (#169 preview).
+func feedShowsRankContext(_ text: String) -> Bool {
+    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+}
+
 struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    /// "+ Add to my night" (overlapping nights, behind the flag).
+    @State private var showAddToMyNight = false
     @State private var confirmLeave = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
@@ -815,11 +823,16 @@ struct FeedPostCard: View {
                     .padding(.top, Theme.spaceXS)
             }
 
-            // You were tagged: rank the night as your own, then compare ranks.
+            // You were tagged: rank the night as your own, then compare ranks. With overlapping
+            // nights on, "+ Add to my night" takes Rank it too's place (the stops you were at).
             if let source = taggedSourceId {
-                let ranked = RankedCopies.copy(of: source) != nil
-                TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
-                    if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
+                let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
+                TextLinkButton(title: OverlapUI.title(link)) {
+                    switch link {
+                    case .compare: showCompare = true
+                    case .rankItToo: RankTooRouter.shared.request = post
+                    case .addToMyNight: showAddToMyNight = true
+                    }
                 }
                 .padding(.top, Theme.spaceXS)
             } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
@@ -851,6 +864,18 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
+        }
+        .sheet(isPresented: $showAddToMyNight) {
+            AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
+                                                      ownerName: post.who == "someone" ? "" : post.who),
+                             onFallback: {
+                                 // The server can't add stops yet: Rank it too, once this sheet is gone.
+                                 let night = post
+                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                     RankTooRouter.shared.request = night
+                                 }
+                             },
+                             onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
         }
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)
@@ -910,9 +935,10 @@ struct FeedPostCard: View {
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category) },
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: urls, photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? ""
         )
     }
 }
@@ -1244,14 +1270,10 @@ struct ItineraryLine: View {
     }
 }
 
-/// Short "9:00 PM" label from minutes-since-midnight.
+/// Short "9 PM" / "9:15 PM" label from minutes-since-midnight. The share card's route uses the
+/// same rule (`clockLabel` in LoreCore).
 func shortTime(_ minutes: Int) -> String {
-    let h24 = (minutes / 60) % 24
-    let m = minutes % 60
-    let ampm = h24 < 12 ? "AM" : "PM"
-    var h12 = h24 % 12
-    if h12 == 0 { h12 = 12 }
-    return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
+    clockLabel(minutes)
 }
 
 // MARK: - Suggested to follow
@@ -1714,11 +1736,14 @@ struct ExampleFeedPostCard: View {
                 }
             }
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            if feedShowsRankContext(post.rankContext) {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+                }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
 
             ItineraryLine(stops: stops).padding(.top, 11)
         }

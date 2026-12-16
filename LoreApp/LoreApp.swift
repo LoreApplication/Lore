@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreLocation
 import LoreCore
 
 @main
@@ -18,6 +19,7 @@ struct LoreApp: App {
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
         RankShotScreen.prepareAppearance()
+        ShotXLFollowup.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -65,7 +67,7 @@ struct LoreApp: App {
             )) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("It's in your feed. Rank it too when you're ready.")
+                Text(OverlapUI.claimedNightMessage())
             }
             .task {
                 // Signed in at launch. Sign-in, sign-up and a new password call the same thing
@@ -147,6 +149,8 @@ struct LoreApp: App {
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
 /// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
+/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
+///   fakes: see `OverlapShots.screens`.
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
@@ -172,6 +176,12 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
+///   Suggested for you), `place-callout` (the map's callout on a long place name),
+///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
+///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
+///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
+///   appearance (`feed-card-end-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
@@ -385,6 +395,8 @@ struct ScreenshotHarness: View {
                 BatchInviteView(invitees: Self.demoPending, nightTitle: Self.demoNightTitle, onDone: {},
                                 initialQueue: Self.demoBatchQueue)
                     .padding(18)
+            case let name where name.hasPrefix("overlap-"):
+                OverlapShotScreen(name: name)
             case "night":
                 NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
                           viewerId: Self.demoLinkedNight.ownerId)
@@ -437,6 +449,11 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            case let name where name.hasPrefix("share-card-reveal"):
+                RevealShareShotScreen(name: name)
+            case let name where ShotXLFollowup.base(name) != nil:
+                ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
+                    .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
@@ -581,7 +598,7 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
-    private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -594,6 +611,396 @@ struct ScreenshotHarness: View {
                 glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
                                        y: (size.height - glyph.size.height) / 2))
             }
+        }
+    }
+}
+
+/// Overlapping nights' screens for PR screenshots, on `FakeOverlapService` and `OverlapDemo`'s
+/// made-up nights: no network, no account. Drawn with the feature on, whatever the flag says.
+enum OverlapShots {
+    static let screens = [
+        "overlap-log", "overlap-log-split", "overlap-friend-night", "overlap-friend-night-added",
+        "overlap-private-place", "overlap-shared-simple", "overlap-shared-diverging", "overlap-ranks",
+        "overlap-two-groups", "overlap-two-groups-theirs", "overlap-moment", "overlap-card",
+        "overlap-morning", "overlap-morning-added",
+        // Ben's picks, Dec 13: one-tap Leave with Undo, and the Settings > Privacy switch.
+        "overlap-leave", "overlap-left", "overlap-leave-failed",
+        "overlap-settings", "overlap-settings-failed",
+    ]
+
+    static let sam = SBFriend(id: OverlapDemo.sam, username: "sam.k", displayName: "Sam", avatarUrl: nil)
+    static let ben = SBFriend(id: OverlapDemo.ben, username: "ben", displayName: "Ben", avatarUrl: nil)
+    static let maya = SBFriend(id: OverlapDemo.maya, username: "maya", displayName: "Maya", avatarUrl: nil)
+    static let mom = SBFriend(id: OverlapDemo.mom, username: "mom", displayName: "Mom", avatarUrl: nil)
+    static let dad = SBFriend(id: OverlapDemo.dad, username: "dad", displayName: "Dad", avatarUrl: nil)
+
+    /// Bar Pisellino, Le Bain, Pacha.
+    static let stops = [StopPeopleDraft(id: 0, name: "Bar Pisellino", timeMinutes: 22 * 60 + 40),
+                        StopPeopleDraft(id: 1, name: "Le Bain", timeMinutes: 23 * 60 + 30),
+                        StopPeopleDraft(id: 2, name: "Pacha", timeMinutes: 75)]
+
+    /// Dad's 60th: Lucien, then Pacha and Joe's Pizza.
+    static let twoGroupStops = [StopPeopleDraft(id: 0, name: "Lucien", timeMinutes: 19 * 60),
+                                StopPeopleDraft(id: 1, name: "Pacha", timeMinutes: 23 * 60),
+                                StopPeopleDraft(id: 2, name: "Joe's Pizza", timeMinutes: 2 * 60)]
+
+    /// Mom and Dad at dinner; "New group from here" before Pacha with Sam and Ben.
+    static var twoGroups: NightGroups {
+        var groups = NightGroups()
+        groups.split(at: 1, everyone: [mom, dad].map { WhoIcon(lore: $0).id })
+        for f in [sam, ben] { groups.add(WhoIcon(lore: f).id, to: .second) }
+        return groups
+    }
+
+    static func service() -> FakeOverlapService {
+        FakeOverlapService(nights: [OverlapDemo.samsNight, OverlapDemo.kemisNight, OverlapDemo.twoGroups,
+                                    OverlapDemo.diverging, OverlapDemo.together])
+    }
+
+    /// The confetti, mid-burst, so a still shows it.
+    static let burst = 0.45
+}
+
+/// One overlapping-nights screen by name (`OverlapShots.screens`).
+struct OverlapShotScreen: View {
+    let name: String
+    @State private var person = ""
+    @State private var tagged = [OverlapShots.sam, OverlapShots.ben, OverlapShots.maya]
+    @State private var taggedTwoGroups = [OverlapShots.mom, OverlapShots.dad, OverlapShots.sam, OverlapShots.ben]
+    @StateObject private var morning = MorningSuggestionsModel(service: OverlapShots.service(),
+                                                               preloaded: [OverlapDemo.suggestion],
+                                                               seen: OverlapSeen(defaults: UserDefaults(suiteName: "overlap-shots") ?? .standard))
+
+    private var me: String { OverlapDemo.me }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            content
+        }
+    }
+
+    private func friendNight(_ night: OverlapNight, owner: String, viewer: String = OverlapDemo.me,
+                             added: Bool = false) -> some View {
+        let model = AddToMyNightModel(sourceNightId: night.nightId, ownerName: owner,
+                                      service: OverlapShots.service(), meId: { viewer },
+                                      preloaded: night.display(for: viewer))
+        model.undoWindow = 60_000_000_000
+        return AddToMyNightView(model: model, frozenBurst: OverlapShots.burst)
+            .task { if added { await model.addAll() } }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "overlap-log":
+            WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Pisellino, then Pacha", friends: tagged,
+                            stops: OverlapShots.stops, overlapOn: true)
+                .padding(18)
+        case "overlap-log-split":
+            WhoWasThereView(person: $person, tagged: $taggedTwoGroups, onSave: { _, _, _ in }, onSkip: {},
+                            nightTitle: "Dad's 60th, then Pacha", friends: taggedTwoGroups,
+                            stops: OverlapShots.twoGroupStops, overlapOn: true, groups: OverlapShots.twoGroups)
+                .padding(18)
+        case "overlap-friend-night":
+            friendNight(OverlapDemo.samsNight, owner: "Sam")
+        case "overlap-friend-night-added":
+            friendNight(OverlapDemo.samsNight, owner: "Sam", added: true)
+        case "overlap-private-place":
+            friendNight(OverlapDemo.kemisNight, owner: "Kemi")
+        case "overlap-shared-simple":
+            page(OverlapDemo.together.display(for: me))
+        case "overlap-shared-diverging":
+            page(OverlapDemo.diverging.display(for: me))
+        case "overlap-ranks":
+            SharedRanksSheet(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-two-groups":
+            page(OverlapDemo.twoGroups.display(for: me),
+                 note: "Mom and Dad see dinner. Sam and Ben see Pacha and Joe's Pizza. Neither group sees the other's people or places.")
+        case "overlap-two-groups-theirs":
+            friendNight(OverlapDemo.twoGroups, owner: "Riley", viewer: OverlapDemo.sam)
+        case "overlap-moment":
+            VStack {
+                Spacer()
+                if let moment = OverlapDemo.diverging.display(for: me).moment {
+                    OverlapMomentToast(moment: moment, frozenBurst: OverlapShots.burst, onDone: {})
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 84)
+                }
+            }
+        case "overlap-card":
+            GroupShareCard(display: OverlapDemo.diverging.display(for: me))
+        case "overlap-morning", "overlap-morning-added":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    Text("Good morning, Riley").font(Theme.display).foregroundColor(Theme.text)
+                    Text("Here's last night.").font(Theme.body).foregroundColor(Theme.textSecondary)
+                    MorningSuggestionList(model: morning, meName: "riley", frozenBurst: OverlapShots.burst)
+                }
+                .padding(24)
+            }
+            .task {
+                guard name.contains("added") else { return }
+                morning.undoWindow = 60_000_000_000
+                await morning.accept(OverlapDemo.suggestion)
+            }
+        case "overlap-leave", "overlap-left", "overlap-leave-failed":
+            OverlapLeaveShot(name: name.replacingOccurrences(of: "-dark", with: ""))
+        case "overlap-settings", "overlap-settings-failed":
+            OverlapSettingsShot(failed: name.contains("failed"))
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Your night page's new part: the verdict, the faces, then the route.
+    private func page(_ display: SharedNightDisplay, note: String? = nil) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(formatDateLabel(display.date).uppercased())
+                        .font(.system(size: 11.5, weight: .bold)).tracking(1.4).foregroundColor(Theme.accent)
+                    Text(display.title).font(.system(size: 26, weight: .bold, design: .serif))
+                        .foregroundColor(Theme.text).fixedSize(horizontal: false, vertical: true)
+                }
+                SharedNightSection(display: display)
+                SharedRouteList(display: display)
+                if let note {
+                    Label(note, systemImage: "lock")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(Theme.spaceLG)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+                }
+            }
+            .padding(18)
+        }
+    }
+}
+
+/// `overlap-leave`, `overlap-left`, `overlap-leave-failed`: your night page for WV Holiday Bar Crawl
+/// (linked with Sam's and Maya's), with Leave; just after Leave, with Undo; and after a Leave that
+/// didn't reach the server (the shared night is back, with the quiet line). The real night page,
+/// on `FakeOverlapService`.
+private struct OverlapLeaveShot: View {
+    let name: String
+    @StateObject private var model = AppModel()
+    @StateObject private var shared: SharedNightModel
+    @State private var presented = true
+
+    init(name: String) {
+        self.name = name
+        let service = OverlapShots.service()
+        service.failLeaves = name == "overlap-leave-failed"
+        let preview = SharedNightModel(service: service,
+                                       preloaded: OverlapDemo.barCrawl.display(for: OverlapDemo.me))
+        _shared = StateObject(wrappedValue: preview)
+    }
+
+    var body: some View {
+        NightRecapView(eveningId: OverlapDemo.barCrawl.nightId, model: model, isPresented: $presented,
+                       sharedPreview: shared)
+            .onAppear { model.db = Self.library }
+            .task {
+                switch name {
+                case "overlap-left":
+                    shared.undoWindow = 600_000_000_000
+                    await shared.leave(nightId: OverlapDemo.barCrawl.nightId)
+                case "overlap-leave-failed":
+                    shared.undoWindow = 0
+                    shared.retryDelays = []
+                    await shared.leave(nightId: OverlapDemo.barCrawl.nightId)
+                default:
+                    break
+                }
+            }
+    }
+
+    /// Your copy of the night: the three bars you logged.
+    static var library: AppDatabase {
+        let night = OverlapDemo.barCrawl
+        var d = emptyDatabase()
+        var ids: [String] = []
+        for stop in night.stops where stop.peopleIds.contains(OverlapDemo.me) {
+            let id = "wv-" + stop.id
+            ids.append(id)
+            d.items[id] = Venue(id: id, name: stop.name, category: stop.category, eveningId: night.nightId,
+                                bucket: .loved, area: "Morgantown", timeMinutes: stop.timeMinutes)
+        }
+        d.evenings[night.nightId] = Evening(id: night.nightId, title: night.title, person: "Sam and Maya",
+                                            date: night.date, stopIds: ids)
+        d.eveningRank = [night.nightId]
+        d.eveningBucket[night.nightId] = .loved
+        return d
+    }
+}
+
+/// `overlap-settings`, `overlap-settings-failed`: Settings > Privacy with "Link my nights with
+/// friends automatically" (on, the default), and after turning it off failed to save (back on, with
+/// the quiet line). The real section, on a made-up server.
+private struct OverlapSettingsShot: View {
+    let failed: Bool
+    @StateObject private var autoLink: AutoLinkNightsModel
+
+    init(failed: Bool) {
+        self.failed = failed
+        let defaults = UserDefaults(suiteName: "overlap-shots-settings") ?? .standard
+        defaults.removeObject(forKey: autoLinkNightsStorageKey)
+        _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
+            defaults: defaults, fetch: { true },
+            write: { _ in throw OverlapServiceError.failed("offline") }))
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Toggle(isOn: .constant(false)) { SettingsRowLabel(title: "Private account", icon: "lock") }
+                        .tint(Theme.accent)
+                } header: {
+                    Text("Privacy").foregroundColor(Theme.textSecondary)
+                } footer: {
+                    Text("Anyone on Lore can follow you and see your nights.")
+                        .font(.footnote).foregroundColor(Theme.textSecondary)
+                }
+                .listRowBackground(Theme.surface)
+                AutoLinkNightsSection(model: autoLink)
+                Section {
+                    SettingsRowLabel(title: "Blocked people", icon: "hand.raised")
+                }
+                .listRowBackground(Theme.surface)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .task {
+            await autoLink.load()
+            if failed { await autoLink.set(false) }
+        }
+    }
+}
+
+/// #177's XL follow-up screens, on made-up data (WV Holiday Bar Crawl), never loaded.
+private struct ShotXLFollowup: View {
+    let screen: String
+    @State private var following: Set<String> = []
+    @State private var post = ShotXLFollowup.feedPost
+    @State private var unfollow: UnfollowPrompt? =
+        UnfollowPrompt(userId: "0de00000-0000-4000-8000-0000000000d1", username: "alexandra.montgomery",
+                       isPrivate: true)
+
+    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
+
+    /// The screen for `<screen>[-end|-mid][-dark]`; nil for any other name. `-end` starts scrolled
+    /// to the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
+    /// fold); `-mid` starts scrolled to the middle (the share editor's "On the card" slots, two
+    /// across at XL, fall between the top and end shots).
+    static func base(_ name: String) -> String? {
+        var base = name
+        for suffix in ["-dark", "-end", "-mid"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
+        return screens.contains(base) ? base : nil
+    }
+
+    /// Dark for the whole run when the name ends in `-dark`. In the registration domain, so
+    /// nothing is saved on the phone.
+    static func prepareAppearance() {
+        guard let name = ScreenshotHarness.screen, base(name) != nil, name.hasSuffix("-dark") else { return }
+        UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: AppearancePreference.dark.rawValue])
+    }
+
+    private static func profile(_ n: Int, _ username: String, _ name: String) -> SBProfile {
+        SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n), username: username, phone: nil,
+                  displayName: name, bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+    }
+
+    private static let people = [
+        profile(1, "alexandra.montgomery", "Alexandra Montgomery-Whitfield"),
+        profile(2, "jordanlee", "Jordan Lee"),
+        profile(3, "mayaf", "Maya Fields"),
+    ]
+
+    /// No rank line: the empty "✦" line that ran into the stop line at XL is hidden.
+    private static let feedPost = FeedPost(
+        id: "shot-wv", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
+        title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+        stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
+                FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
+                FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
+        rankContext: "", comments: 3)
+
+    private static var pin: PlacePin {
+        let night = SBNight(id: "0de00000-0000-4000-8000-0000000000e1", userId: "0de00000-0000-4000-8000-0000000000d2",
+                            title: "WV Holiday Bar Crawl", person: "Sam and Maya", date: "2026-12-12", score: 8.4,
+                            createdAt: "2026-12-13T02:00:00Z", stops: nil,
+                            users: SBProfileSlim(username: "jordanlee", avatarUrl: nil))
+        return PlacePin(id: "pisellino", name: "Bar Pisellino and the Little Branch Back Room", category: .drinks,
+                        coordinate: CLLocationCoordinate2D(latitude: 40.7331, longitude: -74.0040), visits: 3,
+                        bestScore: 8.4, bestNight: night)
+    }
+
+    /// Four drawn photos written to the temporary folder; the editor loads them like any URL.
+    private static let photoURLs: [String] = {
+        let looks: [(UIColor, String)] = [(.systemOrange, "wineglass"), (.systemTeal, "fork.knife"),
+                                          (.systemPurple, "music.note"), (.systemPink, "sparkles")]
+        return looks.enumerated().compactMap { i, look in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("shot-177-\(i).png")
+            guard let data = ScreenshotHarness.placeholderPhoto(look.0, look.1).pngData(),
+                  (try? data.write(to: url)) != nil else { return nil }
+            return url.absoluteString
+        }
+    }()
+
+    var body: some View {
+        switch screen {
+        case "feed-card":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    FeedPostCard(post: $post)
+                    SuggestedRow(suggested: Self.people, following: $following)
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        case "place-callout":
+            VStack {
+                Spacer()
+                PlaceCallout(pin: Self.pin, showsOwner: true, onOpen: {})
+                    .padding(18)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+        case "follow-requests":
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.people.map { FollowRequest(profile: $0, createdAt: "2026-12-15T20:00:00Z") }) { request in
+                        FollowRequestRow(request: request, actions: HStack(spacing: Theme.spaceSM) {
+                            RequestPill(title: "Accept", filled: true) {}
+                            RequestPill(title: "Decline") {}
+                        })
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        case "unfollow-confirm":
+            VStack(alignment: .leading) {
+                Text("Alexandra Montgomery-Whitfield").font(Theme.title).foregroundColor(Theme.text)
+                Spacer()
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background.ignoresSafeArea())
+            .unfollowConfirmation($unfollow) { _ in }
+        default:
+            ShareCardEditor(nightId: nil,
+                            data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+                                                dateLabel: "Dec 12, 2026",
+                                                venues: [("Dante", .drinks, nil), ("Bar Pisellino", .drinks, nil),
+                                                         ("Employees Only", .drinks, nil)],
+                                                photoURLs: Self.photoURLs),
+                            isPresented: .constant(true))
         }
     }
 }
@@ -958,6 +1365,46 @@ struct RankShotScreen: View {
         ]
         board.fillForPreview(people: people, tallies: tallies)
         return board
+    }
+}
+
+/// `share-card-reveal`: the share card as the reveal opens it (BB-40), for a night with photos
+/// picked on two stops plus one night photo, all still on the phone (no download).
+/// Night mode variants (#185): `share-card-reveal-0`, `-1`, `-2` (that many photos) and
+/// `share-card-reveal-locked` (four photos, night scores not unlocked yet: the band label).
+struct RevealShareShotScreen: View {
+    let name: String
+    @State private var open = true
+
+    var body: some View {
+        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result(name)), isPresented: $open)
+    }
+
+    private static func image(_ name: String) -> UIImage {
+        ProfileShots.photos[name].flatMap(URL.init(string:)).flatMap { UIImage(contentsOfFile: $0.path) }
+            ?? UIImage()
+    }
+
+    static func result(_ name: String) -> RevealResult {
+        let stops = [
+            RevealStopInfo(name: "Los Tacos No. 1", category: .dinner, subtype: nil, score: 8.9,
+                           highlight: false, bucket: .loved, timeMinutes: 20 * 60),
+            RevealStopInfo(name: "Dante", category: .drinks, subtype: nil, score: 9.4,
+                           highlight: true, bucket: .loved, timeMinutes: 21 * 60 + 30),
+            RevealStopInfo(name: "Lucien", category: .dinner, subtype: nil, score: 7.6,
+                           highlight: false, bucket: .fine, timeMinutes: 23 * 60),
+        ]
+        let locked = name.hasSuffix("-locked")
+        var result = RevealResult(nightScore: 9.1, position: 2, total: 12, aggregate: 9.1, stops: stops,
+                                  person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
+                                  showNightScore: !locked, showStopScores: !locked, date: "2026-12-12")
+        let all = [RevealPhoto(image: image("tacos"), stop: 0),
+                   RevealPhoto(image: image("dante"), stop: 1),
+                   RevealPhoto(image: image("neon"), stop: 1),
+                   RevealPhoto(image: image("lucien"), stop: nil)]
+        let count = Int(name.split(separator: "-").last ?? "") ?? all.count
+        result.photos = Array(all.prefix(count))
+        return result
     }
 }
 #endif

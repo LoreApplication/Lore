@@ -164,13 +164,14 @@ final class BestStopAppCloseTests: XCTestCase {
         let box = Box(barCrawl())
         await show(Host(box: box, session: session, model: first))
         XCTAssertTrue(store.nights(for: account).isEmpty, "nothing saved before leaving the screen")
-        let rankedAt = try XCTUnwrap(session.work.eveningRank.firstIndex(of: session.eveningId))
 
         // Swiped up to the app switcher, then out of Lore.
         box.phase = .inactive
         await settle()
         box.phase = .background
         await settle()
+        // The night joins your ranked nights when it is saved, not before.
+        let rankedAt = try XCTUnwrap(session.work.eveningRank.firstIndex(of: session.eveningId))
 
         let kept = store.nights(for: account)
         XCTAssertEqual(kept.map(\.nightId), [session.eveningId], "kept on the phone before the app is closed")

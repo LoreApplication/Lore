@@ -118,6 +118,7 @@ final class NightOutboxAppTests: XCTestCase {
     override func tearDown() async throws {
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
+        _ = NightTagQueue.shared.takeLeft(nightId: night)
         StopPhotoUploads.shared.discard(nightId: night)
         try? FileManager.default.removeItem(at: folder)
         for k in keys {
@@ -278,6 +279,221 @@ final class NightOutboxAppTests: XCTestCase {
         XCTAssertEqual(sent.count("POST", prefix: "/storage/v1/object/night-photos/"), 1, "one object")
         XCTAssertEqual(sent.count("POST", "/rest/v1/night_photos"), 1, "one row")
         XCTAssertEqual(server.inserts, [night])
+    }
+
+    // MARK: Tags left after the night saved (Noah's review of #280)
+
+    /// A server keyed like Postgres for the first save's own rows: the night and each ranked stop
+    /// answer 23505 once they are there. `failTags` and `failStops` make that many writes fail
+    /// first (a dropped connection).
+    private final class Rows: @unchecked Sendable {
+        private let lock = NSLock()
+        private var have: Set<String> = []
+        var failTags = 0
+        var failStops = 0
+
+        /// Rows already on the server: "night", or "stop|<id>".
+        func seed(_ keys: String...) { lock.withLock { for k in keys { have.insert(k) } } }
+
+        func answer(_ rq: URLRequest) -> (Int, String) {
+            let method = rq.httpMethod ?? "GET"
+            let path = rq.url?.path ?? ""
+            guard method == "POST" else { return (200, "[]") }
+            return lock.withLock { () -> (Int, String) in
+                switch path {
+                case "/rest/v1/night_tags":
+                    if failTags > 0 { failTags -= 1; return (503, "") }
+                    return (201, "")
+                case "/rest/v1/rpc/add_stop_with_rank":
+                    if failStops > 0 { failStops -= 1; return (503, "") }
+                    let key = (Sent.rows(rq).first?["p_stop_id"] as? String) ?? "stop"
+                    return have.insert("stop|\(key)").inserted ? (200, "") : (409, NightOutboxAppTests.duplicate)
+                case "/rest/v1/nights":
+                    return have.insert("night").inserted ? (201, "") : (409, NightOutboxAppTests.duplicate)
+                default:
+                    return (201, "")
+                }
+            }
+        }
+    }
+
+    /// The model as the app runs it, with `SupabaseAPI` itself (on `StubNetwork`) as the server.
+    private func launchWithAPI(library: MyLibrary? = nil) -> AppModel {
+        let m = AppModel(outbox: store)
+        m.finishLoad(library ?? serverLibrary(), editsAtStart: 0)
+        return m
+    }
+
+    private func tagPosts(_ sent: Sent) -> [[String: Any]] {
+        sent.seen.filter { $0.method == "POST" && $0.path == "/rest/v1/night_tags" }.flatMap(\.rows)
+    }
+
+    /// Issue 1: a tag whose write fails after its night saved was dropped, though the outbox
+    /// claimed resend covered it. Now the night's record stays, marked as on the server, holding
+    /// only the tag; the backoff sends it again (not before its wait), and then the record goes.
+    /// The night itself is never shown as unsaved.
+    func testATagThatFailsAfterItsNightSavedIsKeptAndSentAgain() async throws {
+        let sent = Sent()
+        let rows = Rows()
+        rows.failTags = 1
+        StubNetwork.start { rq in sent.add(rq); return rows.answer(rq) }
+        let m = launchWithAPI()
+        NightTagQueue.shared.stage([PendingNightTag(taggedUserId: friend, stopIndex: nil)], nightId: night)
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.night(night, ownerId: accountA)?.nightSaved == true }
+
+        let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(kept.tags, [OutboxTag(taggedUserId: friend, stopId: nil)], "only the tag that didn't land")
+        XCTAssertEqual(kept.attempts, 1)
+        XCTAssertEqual(kept.state, .waiting)
+        let next = try XCTUnwrap(kept.nextAttemptAt)
+        XCTAssertTrue(m.unsavedNights.isEmpty, "the night itself saved")
+        XCTAssertFalse(m.bannerRetriesNights, "not offered as an unsaved night")
+        XCTAssertTrue(NightTagQueue.shared.peek(nightId: night).isEmpty)
+        XCTAssertEqual(tagPosts(sent).count, 1)
+
+        // Not due yet: nothing goes.
+        m.retryDueNights(now: Date())
+        await m.serverWritesDone()
+        XCTAssertEqual(sent.count("POST", "/rest/v1/night_tags"), 1)
+
+        // Its wait is over: the same idempotent save runs again, and the tag lands.
+        m.retryDueNights(now: next.addingTimeInterval(1))
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(sent.count("POST", "/rest/v1/night_tags"), 2)
+        XCTAssertEqual(tagPosts(sent).last?["tagged_user_id"] as? String, friend)
+        XCTAssertTrue(m.unsavedNights.isEmpty)
+        XCTAssertNotNil(m.db.evenings[night])
+    }
+
+    /// A tag left from an earlier run goes at launch, as what is left of a night already on the
+    /// server, not as an unsaved night: no "didn't save" banner, and it lands on its own stop.
+    func testATagLeftFromAnEarlierRunIsSentAtLaunch() async throws {
+        let sent = Sent()
+        let rows = Rows()
+        StubNetwork.start { rq in sent.add(rq); return rows.answer(rq) }
+        // On the server already: the night and its stop.
+        rows.seed("night", "stop|\(stop)")
+        var kept = try XCTUnwrap(OutboxNight(nightId: night, in: loggedDatabase(serverLibrary().db), ownerId: accountA,
+                                             createdAt: Date()))
+        kept.markNightSaved(tagsLeft: [OutboxTag(taggedUserId: friend, stopId: stop)])
+        kept.recordFailure("Friend tags didn't save.", at: Date(), random: 0)
+        XCTAssertTrue(store.save(kept))
+
+        let m = launchWithAPI(library: serverLibrary(including: true))
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(tagPosts(sent).count, 1)
+        XCTAssertEqual(tagPosts(sent).first?["stop_id"] as? String, stop)
+        XCTAssertTrue(m.unsavedNights.isEmpty)
+        XCTAssertFalse(m.syncMessage?.contains(AppModel.nightSaveLead) ?? false)
+        XCTAssertEqual(m.db.evenings[night]?.stopIds, [stop])
+    }
+
+    /// Issue 2 (in the save itself): a tag on a stop that isn't on the server is never sent, so it
+    /// shows no "tagged friends didn't" line. Here the stop's write fails: the tag waits with
+    /// the night's leftovers, and goes, to its own stop, once the stop saves.
+    func testAStopTagWaitsForItsStopAndShowsNoFalseFailure() async throws {
+        let sent = Sent()
+        let rows = Rows()
+        rows.failStops = 1
+        StubNetwork.start { rq in sent.add(rq); return rows.answer(rq) }
+        let stops = [SyncStop(id: stop, name: "Dante", category: .drinks, subtype: nil, area: nil, highlight: false,
+                              bucket: .loved, categoryRank: 0, timeMinutes: 1200, latitude: nil, longitude: nil)]
+        NightTagQueue.shared.stage([PendingNightTag(taggedUserId: friend, stopIndex: 0)], nightId: night)
+        do {
+            _ = try await SupabaseAPI.shared.syncNight(id: night, title: "T", person: "", date: "2026-12-08",
+                                                       score: 8, bucket: .loved, rankIndex: 0, stops: stops)
+            XCTFail("the stop should fail")
+        } catch let e as NightSavedStopsFailedError {
+            XCTAssertEqual(e.alsoFailed, [], "no tag line: the tag didn't fail, its stop isn't there yet")
+        }
+        XCTAssertTrue(tagPosts(sent).isEmpty, "never sent to a stop the server doesn't have")
+        let left = NightTagQueue.shared.takeLeft(nightId: night)
+        XCTAssertEqual(left.map(\.stopId), [stop], "waits, tied to its stop by id")
+
+        // The next try saves the stop; the tag follows it.
+        NightTagQueue.shared.stage(left, nightId: night)
+        let warnings = try await SupabaseAPI.shared.syncNight(id: night, title: "T", person: "", date: "2026-12-08",
+                                                              score: 8, bucket: .loved, rankIndex: 0, stops: stops)
+        XCTAssertEqual(warnings, [])
+        XCTAssertEqual(tagPosts(sent).count, 1)
+        XCTAssertEqual(tagPosts(sent).first?["stop_id"] as? String, stop)
+        XCTAssertTrue(NightTagQueue.shared.takeLeft(nightId: night).isEmpty)
+    }
+
+    /// Issue 2: a tag on a stop no longer in the night (removed since it was tagged) has nothing
+    /// to go to. It isn't sent, isn't a failure, and doesn't take the night's other tags down.
+    func testATagOnAStopThatIsGoneIsSkippedNotAFailure() async throws {
+        let sent = Sent()
+        let rows = Rows()
+        StubNetwork.start { rq in sent.add(rq); return rows.answer(rq) }
+        let stops = [SyncStop(id: stop, name: "Dante", category: .drinks, subtype: nil, area: nil, highlight: false,
+                              bucket: .loved, categoryRank: 0, timeMinutes: 1200, latitude: nil, longitude: nil)]
+        NightTagQueue.shared.stage([PendingNightTag(taggedUserId: friend, stopIndex: 1, stopId: otherStop),
+                                    PendingNightTag(taggedUserId: friendB, stopIndex: 0, stopId: stop)], nightId: night)
+        let warnings = try await SupabaseAPI.shared.syncNight(id: night, title: "T", person: "", date: "2026-12-08",
+                                                              score: 8, bucket: .loved, rankIndex: 0, stops: stops)
+        XCTAssertEqual(warnings, [])
+        XCTAssertEqual(tagPosts(sent).map { $0["stop_id"] as? String }, [stop])
+        XCTAssertTrue(NightTagQueue.shared.takeLeft(nightId: night).isEmpty, "nothing to wait for")
+    }
+
+    /// Issue 2 in the app: the stop's write fails with the night's first save. The banner says the
+    /// stop didn't save, never that the tag didn't; the record keeps the tag by its stop's id;
+    /// the backoff sends the stop again and the tag after it.
+    func testATagOnAStopThatDidntSaveFollowsItWithNoFalseFailure() async throws {
+        let sent = Sent()
+        let rows = Rows()
+        rows.failStops = 1
+        StubNetwork.start { rq in sent.add(rq); return rows.answer(rq) }
+        let m = launchWithAPI()
+        NightTagQueue.shared.stage([PendingNightTag(taggedUserId: friend, stopIndex: 0)], nightId: night)
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.night(night, ownerId: accountA)?.nightSaved == true }
+        await waitUntil { m.syncMessage?.contains("stop") == true }
+        XCTAssertFalse(m.syncMessage?.contains("tagged friend") ?? false, "no false tag failure: \(m.syncMessage ?? "")")
+        let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(kept.tags, [OutboxTag(taggedUserId: friend, stopId: stop)])
+        XCTAssertTrue(tagPosts(sent).isEmpty)
+        XCTAssertTrue(m.unsavedNights.isEmpty)
+
+        m.retryDueNights(now: try XCTUnwrap(kept.nextAttemptAt).addingTimeInterval(1))
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(sent.count("POST", "/rest/v1/rpc/add_stop_with_rank"), 2, "the stop, sent again")
+        XCTAssertEqual(tagPosts(sent).count, 1)
+        XCTAssertEqual(tagPosts(sent).first?["stop_id"] as? String, stop)
+    }
+
+    /// Issue 1, who was there: the night saved with everything and its record went; then a friend
+    /// tagged on "Who was there?" fails to save. The tag goes into a record for the night (on the
+    /// server already), and the backoff sends it again.
+    func testAWhoWasThereTagThatFailsAfterTheNightSavedIsKeptAndSentAgain() async throws {
+        let sent = Sent()
+        let rows = Rows()
+        StubNetwork.start { rq in sent.add(rq); return rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertTrue(tagPosts(sent).isEmpty)
+
+        rows.failTags = 1
+        m.addPeople(nightId: night, person: "",
+                    friends: [SBFriend(id: friend, username: "sam.k", displayName: "Sam", avatarUrl: nil)])
+        await waitUntil { store.night(night, ownerId: accountA)?.nightSaved == true }
+        let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(kept.tags, [OutboxTag(taggedUserId: friend, stopId: nil)])
+        XCTAssertEqual(kept.state, .waiting)
+        XCTAssertTrue(m.unsavedNights.isEmpty, "the night itself is on the server")
+        XCTAssertEqual(tagPosts(sent).count, 1)
+
+        m.retryDueNights(now: try XCTUnwrap(kept.nextAttemptAt).addingTimeInterval(1))
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(tagPosts(sent).count, 2)
+        XCTAssertEqual(tagPosts(sent).last?["tagged_user_id"] as? String, friend)
     }
 
     // MARK: The cap, and drafts

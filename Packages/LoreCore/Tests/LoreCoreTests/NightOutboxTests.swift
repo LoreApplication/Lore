@@ -161,6 +161,148 @@ final class NightOutboxTests: XCTestCase {
         XCTAssertEqual(outbox.nights(for: a).map(\.id), [n1])
     }
 
+    // MARK: A file that is there but can't be read right now
+
+    /// Data loss (Noah's review of #280): while the phone is locked before its first unlock (file
+    /// protection), or on a brief disk error, reading the file fails though it is still there.
+    /// That used to read as "no nights", and the next save wrote a file holding only the new
+    /// night over every other waiting night of the account. Now nothing is written over it: the
+    /// save waits in memory and is written, on top of what was there, once the file reads again.
+    func testASaveWhileTheFileCantBeReadNeverWritesOverIt() throws {
+        XCTAssertTrue(outbox.save(night(n1, owner: a, at: 1_000)))
+        XCTAssertTrue(outbox.save(night(n2, owner: a, at: 2_000)))
+        let url = try XCTUnwrap(outbox.fileURL(a))
+        let before = try Data(contentsOf: url)
+
+        // Locked: the file is there, but reading it fails.
+        let n3 = "12121212-1212-4212-8212-121212121212"
+        var errors: [String] = []
+        outbox.onError = { _, source in errors.append(source) }
+        outbox.readData = { _ in throw CocoaError(.fileReadNoPermission) }
+        XCTAssertFalse(outbox.save(night(n3, owner: a, at: 3_000)), "not on disk yet")
+        XCTAssertNil(outbox.update(n1, ownerId: a) { $0.evening.title = "Edited" })
+        outbox.updateAll(ownerId: a) { $0.attempts = 5 }
+        outbox.remove(n2, ownerId: a)
+        outbox.removeOrphanPhotos(ownerId: a)
+        XCTAssertTrue(outbox.nights(for: a).isEmpty, "unknown, read as nothing to send for now")
+        XCTAssertEqual(try Data(contentsOf: url), before, "never written over")
+        XCTAssertTrue(outbox.hasPendingChanges(for: a))
+        XCTAssertTrue(errors.contains("NightOutbox.read"))
+        let names = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        XCTAssertFalse(names.contains { $0.hasPrefix("outbox.unreadable-") }, "not set aside either: \(names)")
+
+        // Unlocked: the first read writes the waiting changes, in order, over what was there.
+        outbox.readData = { try Data(contentsOf: $0) }
+        let back = outbox.nights(for: a)
+        XCTAssertEqual(back.map(\.id), [n1, n3], "n1 kept, n3 added, n2 removed")
+        XCTAssertEqual(back.first?.evening.title, "Edited")
+        XCTAssertEqual(back.map(\.attempts), [5, 5])
+        XCTAssertFalse(outbox.hasPendingChanges(for: a))
+        XCTAssertEqual(NightOutbox(root: root).nights(for: a).map(\.id), [n1, n3], "and on disk")
+    }
+
+    /// The same with real file permissions, as near as macOS gets to iOS file protection.
+    func testAFileWithNoReadPermissionIsNotWrittenOver() throws {
+        try XCTSkipIf(getuid() == 0, "root reads any file")
+        XCTAssertTrue(outbox.save(night(n1, owner: a)))
+        let url = try XCTUnwrap(outbox.fileURL(a))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path) }
+
+        XCTAssertFalse(outbox.save(night(n2, owner: a, at: 2_000)))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        XCTAssertEqual(outbox.nights(for: a).map(\.id), [n1, n2], "both: nothing was lost")
+    }
+
+    /// No file at all is still "no nights": the first save of an account writes one.
+    func testNoFileStillMeansNoNights() throws {
+        outbox.readData = { _ in throw CocoaError(.fileReadNoSuchFile) }
+        XCTAssertTrue(outbox.nights(for: a).isEmpty)
+        XCTAssertFalse(outbox.hasPendingChanges(for: a))
+        XCTAssertTrue(outbox.save(night(n1, owner: a)))
+        outbox.readData = { try Data(contentsOf: $0) }
+        XCTAssertEqual(outbox.nights(for: a).map(\.id), [n1])
+    }
+
+    /// A photo whose record can't be written stays on disk, and the sweep leaves it alone while a
+    /// change is still waiting (the waiting record may name it).
+    func testPhotosStayWhileTheirRecordWaits() throws {
+        var n = night(n1, owner: a)
+        n.photos = [OutboxPhoto(id: "p1")]
+        XCTAssertTrue(outbox.writePhoto(Data([1]), photoId: "p1", ownerId: a))
+        XCTAssertTrue(outbox.save(n))
+        XCTAssertTrue(outbox.writePhoto(Data([2]), photoId: "p2", ownerId: a))
+        outbox.readData = { _ in throw CocoaError(.fileReadUnknown) }
+        n.photos.append(OutboxPhoto(id: "p2"))
+        XCTAssertFalse(outbox.save(n))
+        outbox.dropPhoto("p1", nightId: n1, ownerId: a)
+        XCTAssertNotNil(outbox.photoData(OutboxPhoto(id: "p1"), ownerId: a), "its record still names it")
+
+        outbox.readData = { try Data(contentsOf: $0) }
+        outbox.removeOrphanPhotos(ownerId: a)
+        XCTAssertEqual(outbox.night(n1, ownerId: a)?.photos.map(\.id), ["p2"])
+        XCTAssertNotNil(outbox.photoData(OutboxPhoto(id: "p2"), ownerId: a))
+        XCTAssertNil(outbox.photoData(OutboxPhoto(id: "p1"), ownerId: a), "swept once nothing names it")
+    }
+
+    func testDeleteAccountDropsChangesStillWaiting() {
+        XCTAssertTrue(outbox.save(night(n1, owner: a)))
+        outbox.readData = { _ in throw CocoaError(.fileReadUnknown) }
+        XCTAssertFalse(outbox.save(night(n2, owner: a)))
+        outbox.removeAll(ownerId: a)
+        outbox.readData = { try Data(contentsOf: $0) }
+        XCTAssertTrue(outbox.nights(for: a).isEmpty)
+        XCTAssertFalse(outbox.hasPendingChanges(for: a))
+    }
+
+    func testUpdateCanAddTheRecordItChanges() {
+        let made = outbox.update(n1, ownerId: a, creating: night(n1, owner: a)) { $0.attempts = 2 }
+        XCTAssertEqual(made?.attempts, 2)
+        let again = outbox.update(n1, ownerId: a, creating: night(n1, owner: a)) { $0.attempts += 1 }
+        XCTAssertEqual(again?.attempts, 3, "changed in place, not made again")
+        XCTAssertEqual(outbox.count(for: a), 1)
+    }
+
+    // MARK: A night on the server with writes still to send
+
+    /// A tag that didn't save with its night (Noah's review of #280): the record stays, marked
+    /// `nightSaved`, holding only what is left, and is retried with the backoff but never turned
+    /// into a draft, since the night isn't "saved only on this phone".
+    func testANightOnTheServerKeepsWhatIsLeftAndIsNeverADraft() throws {
+        var n = night(n1, owner: a, stops: [s1])
+        n.tags = [OutboxTag(taggedUserId: friend, stopId: nil), OutboxTag(taggedUserId: b, stopId: s1)]
+        n.recordFailure("offline", at: Date(timeIntervalSince1970: 0), random: 0)
+        XCTAssertFalse(n.nightSaved)
+
+        n.markNightSaved(tagsLeft: [OutboxTag(taggedUserId: b, stopId: s1)])
+        XCTAssertTrue(n.nightSaved)
+        XCTAssertEqual(n.tags, [OutboxTag(taggedUserId: b, stopId: s1)], "only what didn't land")
+        XCTAssertEqual(n.attempts, 0, "counted again from here")
+
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        for _ in 0..<50 { n.recordFailure("tag failed", at: t0, random: 1) }
+        XCTAssertEqual(n.state, .waiting, "never a draft")
+        XCTAssertEqual(n.nextAttemptAt, t0.addingTimeInterval(15 * 60), "waits at most the cap")
+        XCTAssertFalse(n.isDue(at: t0))
+        XCTAssertTrue(n.isDue(at: t0.addingTimeInterval(15 * 60)))
+        XCTAssertFalse(OutboxRetryPolicy.savedNightLeftovers.isExhausted(attempts: 10_000))
+
+        XCTAssertTrue(outbox.save(n))
+        let back = try XCTUnwrap(NightOutbox(root: root).night(n1, ownerId: a))
+        XCTAssertTrue(back.nightSaved)
+        XCTAssertEqual(back.tags, n.tags)
+        XCTAssertTrue(back.refreshed(from: emptyDatabase()).nightSaved)
+    }
+
+    /// Files written before `nightSaved` existed read as nights not on the server yet.
+    func testARecordWithoutTheSavedFlagReadsAsNotSaved() throws {
+        XCTAssertTrue(outbox.save(night(n1, owner: a)))
+        let url = try XCTUnwrap(outbox.fileURL(a))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertFalse(text.contains("savedOnServer"), "not written while false")
+        XCTAssertEqual(outbox.night(n1, ownerId: a)?.nightSaved, false)
+    }
+
     // MARK: Photos
 
     func testAPhotoLeavesTheRecordThenItsFile() throws {

@@ -729,6 +729,18 @@ struct PendingNightTag: Codable, Equatable {
     let taggedUserId: String
     let stopIndex: Int?
     var stopId: String? = nil
+
+    /// On one stop rather than the whole night. Sent only after the night's stops.
+    var isStopTag: Bool { stopIndex != nil || stopId != nil }
+}
+
+/// What `SupabaseAPI.sendNightTags` did with a batch of tags.
+struct NightTagSendResult {
+    /// The banner line when some didn't save (nil when none failed). A tag waiting for its stop
+    /// to reach the server is not a failure and has no line.
+    var failureLine: String? = nil
+    /// Tags still to send: ones that failed, and ones whose stop isn't on the server yet.
+    var left: [PendingNightTag] = []
 }
 
 /// Tags the add flow stages for a night just before `AppModel.commit`.
@@ -748,6 +760,34 @@ final class NightTagQueue {
     func take(nightId: String) -> [PendingNightTag] {
         lock.lock(); defer { lock.unlock() }
         return pending.removeValue(forKey: nightId) ?? []
+    }
+
+    /// Puts back the tags of a night whose own row didn't save, keeping any staged since, for the
+    /// night's next try to take.
+    func requeue(_ tags: [PendingNightTag], nightId: String) {
+        guard !tags.isEmpty else { return }
+        lock.lock(); defer { lock.unlock() }
+        var all = pending[nightId] ?? []
+        for t in tags where !all.contains(t) { all.append(t) }
+        pending[nightId] = all
+    }
+
+    /// Tags of a night that did save which didn't land with it (a failed write, or a stop not on
+    /// the server yet). `syncNight` leaves them here; `AppModel` takes them (`takeLeft`) into the
+    /// night's outbox record, which sends them again with the backoff.
+    private var left: [String: [PendingNightTag]] = [:]
+
+    func keepLeft(_ tags: [PendingNightTag], nightId: String) {
+        guard !tags.isEmpty else { return }
+        lock.lock(); defer { lock.unlock() }
+        var all = left[nightId] ?? []
+        for t in tags where !all.contains(t) { all.append(t) }
+        left[nightId] = all
+    }
+
+    func takeLeft(nightId: String) -> [PendingNightTag] {
+        lock.lock(); defer { lock.unlock() }
+        return left.removeValue(forKey: nightId) ?? []
     }
 
     /// The night's staged tags, left in place (kept with a night that hasn't reached the server).
@@ -1995,28 +2035,53 @@ final class SupabaseAPI {
 
     // MARK: Nights + Stops
 
-    /// Inserts the tags staged for a new night. Returns a line to show when they didn't
-    /// reach the server (nil when they did, or there was nothing to send). Doesn't throw:
-    /// the night itself already saved, so a tag failure mustn't read as a failed night.
+    /// Inserts friend tags on a night. Returns a line to show when they didn't reach the server
+    /// (nil when they did, or there was nothing to send). Doesn't throw: the night itself already
+    /// saved, so a tag failure mustn't read as a failed night.
     private func insertNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String) async -> String? {
-        guard !tags.isEmpty else { return nil }
+        await sendNightTags(tags, nightId: nightId, taggedBy: uid).failureLine
+    }
+
+    /// Sends friend tags on a night that is on the server, and says what is left of them.
+    ///
+    /// - A tag that names its stop by id goes to that stop, never to whatever sits at its old
+    ///   place (#119), and only once the stop is on the server: `stopsOnServer` when the caller
+    ///   knows (`syncNight` passes the stops it just saved), else the server's list. A tag whose
+    ///   stop isn't there yet isn't sent, isn't a failure, and is in `left`, to follow the stop.
+    /// - A tag that didn't save is in `left` too, with the banner line in `failureLine`. The
+    ///   caller keeps `left` (the night outbox), so a failed tag is sent again, never lost.
+    /// - A 23505 means the tag is already there (night, person and stop are unique): saved.
+    func sendNightTags(_ tags: [PendingNightTag], nightId: String, taggedBy uid: String,
+                       stopsOnServer known: Set<String>? = nil) async -> NightTagSendResult {
+        guard !tags.isEmpty else { return NightTagSendResult() }
         // `night_tags.night_id` is a uuid. IDGen's "id1001" nights can't be
         // referenced, so their tags stay on the local night only.
-        guard SupabaseAPI.isUUID(nightId) else { return nil }
+        guard SupabaseAPI.isUUID(nightId) else { return NightTagSendResult() }
         var stopIds: [Int: String] = [:]
-        if tags.contains(where: { $0.stopIndex != nil && !Self.knowsStop($0) }) {
+        var onServer = known.map { Set($0.map { $0.lowercased() }) }
+        let needsPlaces = tags.contains { $0.stopIndex != nil && !Self.knowsStop($0) }
+        let needsStops = onServer == nil && tags.contains(where: Self.knowsStop)
+        if needsPlaces || needsStops {
             do {
-                stopIds = try await stopIdsBySortOrder(nightId: nightId)
+                let serverStops = try await stopRows(nightId: nightId)
+                for r in serverStops { if let i = r.sortOrder { stopIds[i] = r.id } }
+                if onServer == nil { onServer = Set(serverStops.map { $0.id.lowercased() }) }
             } catch {
-                return nightTagsFailedMessage(count: tags.count, reason: plainMessage(error, fallback: "Try again."))
+                return NightTagSendResult(failureLine: nightTagsFailedMessage(count: tags.count,
+                                                                              reason: plainMessage(error, fallback: "Try again.")),
+                                          left: tags)
             }
         }
         var seen = Set<String>()
         var rows: [[String: Any]] = []
+        var rowTags: [PendingNightTag] = []
+        var waiting: [PendingNightTag] = []
         // The server skips a tag across a block; not sending it keeps the request honest.
         for t in tags where !isBlocked(t.taggedUserId) {
             var stopId: String? = nil
             if let sid = t.stopId, Self.knowsStop(t) {
+                // Its stop isn't on the server yet: it waits for it, and is no failure.
+                guard onServer?.contains(sid.lowercased()) ?? false else { waiting.append(t); continue }
                 // The stop's own id: never looked up by position, which may be older on the server.
                 stopId = sid
             } else if let i = t.stopIndex {
@@ -2029,37 +2094,41 @@ final class SupabaseAPI {
             var row: [String: Any] = ["night_id": nightId, "tagged_user_id": t.taggedUserId, "tagged_by": uid]
             if let sid = stopId { row["stop_id"] = sid } else { row["stop_id"] = NSNull() }
             rows.append(row)
+            rowTags.append(t)
         }
-        guard !rows.isEmpty else { return nil }
+        guard !rows.isEmpty else { return NightTagSendResult(left: waiting) }
         do {
             _ = try await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
-            return nil
+            return NightTagSendResult(left: waiting)
         } catch let error as Err where error.isUniqueViolation && rows.count > 1 {
             // Sent again after a try whose reply was lost: some of these tags are already there
             // (night, person and stop are unique), and Postgres refuses the whole batch for them.
             // One at a time, a 23505 counts as saved.
-            var failed = 0
+            var failed: [PendingNightTag] = []
             var reason = ""
-            for row in rows {
+            for (row, t) in zip(rows, rowTags) {
                 do {
                     _ = try await call("/rest/v1/night_tags", method: "POST", body: [row], prefer: "return=minimal")
                 } catch let e as Err where e.isUniqueViolation {
                     continue
                 } catch {
-                    failed += 1
+                    failed.append(t)
                     reason = plainMessage(error, fallback: "Try again.")
                 }
             }
-            return failed == 0 ? nil : nightTagsFailedMessage(count: failed, reason: reason)
+            return NightTagSendResult(failureLine: failed.isEmpty ? nil : nightTagsFailedMessage(count: failed.count, reason: reason),
+                                      left: failed + waiting)
         } catch let error as Err where error.isUniqueViolation {
-            return nil   // the one tag is already there
+            return NightTagSendResult(left: waiting)   // the one tag is already there
         } catch {
-            return nightTagsFailedMessage(count: rows.count, reason: plainMessage(error, fallback: "Try again."))
+            return NightTagSendResult(failureLine: nightTagsFailedMessage(count: rows.count,
+                                                                          reason: plainMessage(error, fallback: "Try again.")),
+                                      left: rowTags + waiting)
         }
     }
 
     /// The tag names its stop by an id the server can have (a UUID made on the phone).
-    private static func knowsStop(_ t: PendingNightTag) -> Bool {
+    static func knowsStop(_ t: PendingNightTag) -> Bool {
         t.stopId.map(isUUID) ?? false
     }
 
@@ -2122,16 +2191,33 @@ final class SupabaseAPI {
                                      nightId: nightId, taggedBy: uid)
     }
 
+    /// Who was there on a night just logged: as `addNightTags`, but a tag that didn't save is
+    /// kept (`NightTagQueue.keepLeft`) for `AppModel` to put in the night's outbox record, which
+    /// sends it again with the backoff, so it is never lost.
+    func addNewNightTags(friendIds: [String], nightId: String) async -> String? {
+        guard !friendIds.isEmpty else { return nil }
+        guard let uid = userId else { return nightTagsFailedMessage(count: friendIds.count, reason: "Not signed in.") }
+        let sent = await sendNightTags(friendIds.map { PendingNightTag(taggedUserId: $0, stopIndex: nil) },
+                                       nightId: nightId, taggedBy: uid)
+        NightTagQueue.shared.keepLeft(sent.left, nightId: nightId)
+        return sent.failureLine
+    }
+
     /// Server ids of a night's stops, keyed by `sort_order` (their position in the night).
     private func stopIdsBySortOrder(nightId: String) async throws -> [Int: String] {
+        var out: [Int: String] = [:]
+        for r in try await stopRows(nightId: nightId) {
+            if let i = r.sortOrder { out[i] = r.id }
+        }
+        return out
+    }
+
+    /// Every stop of the night on the server: its id and `sort_order`.
+    private func stopRows(nightId: String) async throws -> [(id: String, sortOrder: Int?)] {
         let data = try await call("/rest/v1/stops",
                                   params: ["night_id": "eq.\(nightId)", "select": "id,sort_order"])
         struct StopIdRow: Decodable { let id: String; let sort_order: Int? }
-        var out: [Int: String] = [:]
-        for r in try decode([StopIdRow].self, data) {
-            if let i = r.sort_order { out[i] = r.id }
-        }
-        return out
+        return try decode([StopIdRow].self, data).map { ($0.id, $0.sort_order) }
     }
 
     private static let rankingKeys = ["bucket", "rank_index", "category_rank"]
@@ -2189,6 +2275,18 @@ final class SupabaseAPI {
         var savedStopIds = Set<String>()
         var warnings: [String] = []
         let stopIdBySort = Dictionary(uniqueKeysWithValues: stops.enumerated().map { ($0.offset, $0.element.id) })
+        // A stop tag staged by its place gets that stop's own id (the place is in `stops`, the
+        // order this save sends), so it can wait for and follow its stop like any other.
+        let nightWideTags = tags.filter { !$0.isStopTag }
+        let stopTags = tags.filter(\.isStopTag).map { t -> PendingNightTag in
+            guard t.stopId == nil, let i = t.stopIndex, let sid = stopIdBySort[i], SupabaseAPI.isUUID(sid) else { return t }
+            var tagged = t
+            tagged.stopId = sid
+            return tagged
+        }
+        // Every tag not on the server yet. Whatever is left when this returns or throws goes back
+        // in `NightTagQueue`, and from there into the night outbox, to be sent again.
+        var tagsLeft = tags
         do {
             // Title and person are one-line values: never send a newline (see `singleLineText`).
             var nb: [String: Any] = ["id": id, "user_id": uid, "title": singleLineText(title),
@@ -2207,9 +2305,10 @@ final class SupabaseAPI {
                 try await updateNight(id: id, title: title, person: person, date: date)
             }
             nightSaved = true
-            if let w = await insertNightTags(tags.filter { $0.stopIndex == nil }, nightId: id, taggedBy: uid) {
-                warnings.append(w)
-            }
+            let nightWide = await sendNightTags(nightWideTags, nightId: id, taggedBy: uid)
+            if let w = nightWide.failureLine { warnings.append(w) }
+            // Stop tags wait for their stops, below.
+            tagsLeft = nightWide.left + stopTags
 
             if !stops.isEmpty {
                 let writes = newNightStopWrites(stops, nightId: id)
@@ -2241,14 +2340,28 @@ final class SupabaseAPI {
                 let groups = Dictionary(grouping: sb) { $0.keys.sorted().joined(separator: ",") }
                 for key in groups.keys.sorted() {
                     let rows = groups[key] ?? []
+                    let post: ([[String: Any]]) async throws -> Void = { rows in
+                        do {
+                            _ = try await self.call("/rest/v1/stops", method: "POST", body: rows,
+                                                    prefer: "return=minimal")
+                        } catch let err where retriesSyncStopsWithoutCoordinates(err, rows: rows) {
+                            _ = try await self.call("/rest/v1/stops", method: "POST",
+                                                    body: stopRowsWithoutCoordinates(rows),
+                                                    prefer: "return=minimal")
+                        }
+                    }
                     do {
                         do {
-                            _ = try await call("/rest/v1/stops", method: "POST", body: rows,
-                                               prefer: "return=minimal")
-                        } catch let err where retriesSyncStopsWithoutCoordinates(err, rows: rows) {
-                            _ = try await call("/rest/v1/stops", method: "POST",
-                                               body: stopRowsWithoutCoordinates(rows),
-                                               prefer: "return=minimal")
+                            try await post(rows)
+                        } catch let error where isStopAlreadySaved(error) && rows.count > 1 {
+                            // Re-sending a half-saved night: some of these stops made it last
+                            // time, and Postgres refuses the whole batch for them. One at a time,
+                            // a 23505 counts as saved, as it does for a ranked stop.
+                            for row in rows {
+                                do { try await post([row]) } catch let e where isStopAlreadySaved(e) {}
+                            }
+                        } catch let error where isStopAlreadySaved(error) {
+                            // The one stop is already there.
                         }
                     } catch {
                         throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
@@ -2258,16 +2371,25 @@ final class SupabaseAPI {
                     savedStopIds.formUnion(rows.compactMap { $0["id"] as? String })
                 }
             }
-            if let w = await insertNightTags(tags.filter { $0.stopIndex != nil }, nightId: id, taggedBy: uid) {
-                warnings.append(w)
-            }
+            // Only to stops that are on the server now (saved, or already there): a tag on any
+            // other stop is never sent, so it can't fail. One on a stop of this night waits for
+            // it; one on a stop no longer in the night has nothing to go to and is dropped.
+            let onStops = await sendNightTags(stopTags, nightId: id, taggedBy: uid, stopsOnServer: savedStopIds)
+            if let w = onStops.failureLine { warnings.append(w) }
+            let nightStops = Set(stops.map { $0.id.lowercased() })
+            tagsLeft = nightWide.left + onStops.left.filter { t in t.stopId.map { nightStops.contains($0.lowercased()) } ?? true }
             await uploadStagedStopPhotos(staged, nightId: id, uid: uid, stopIdBySort: stopIdBySort,
                                          stopNames: stops.map { $0.name })
             let logged = stops.map { s -> (name: String, placeId: String?) in (s.name, nil) }
             do { try await markWantToTryDone(matching: logged) } catch { /* best effort */ }
         } catch {
-            // No night to tag yet: the tags wait here for it to be sent again.
-            if !nightSaved { NightTagQueue.shared.stage(tags, nightId: id) }
+            // No night to tag yet: the tags wait in the queue for the night's next try. A stop
+            // that didn't save: its tags wait (in the night outbox) to follow it.
+            if nightSaved {
+                NightTagQueue.shared.keepLeft(tagsLeft, nightId: id)
+            } else {
+                NightTagQueue.shared.requeue(tagsLeft, nightId: id)
+            }
             let reason = !isServerUUID(id) ? Self.notOnServer
                 : nightSaved ? "This stop didn't save, so its photos have nothing to attach to."
                 : "This night didn't save to the server, so its photos can't attach."
@@ -2279,6 +2401,8 @@ final class SupabaseAPI {
             throw error
         }
         if ownsPass { await StopPhotoUploads.shared.release(nightId: id) }
+        // Tags that didn't land (a failed write): left for `AppModel` to keep in the outbox.
+        NightTagQueue.shared.keepLeft(tagsLeft, nightId: id)
         if missing { throw RankingColumnsMissingError(alsoFailed: warnings) }
         return warnings
     }

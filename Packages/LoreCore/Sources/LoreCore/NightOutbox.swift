@@ -14,7 +14,10 @@ import Foundation
 //   one, never half a file. On iOS the files are protected until the phone is first unlocked.
 // - The file says which schema it is (`schemaVersion`). A file from an older schema is migrated
 //   when it is read (`NightOutbox.migrate`); one from a newer app, or one that can't be read, is
-//   set aside under another name, never written over.
+//   set aside under another name, never written over. A file that is there but can't be read
+//   right now (file protection while the phone is locked, a brief disk error) is not "no nights":
+//   nothing is written over it, and a change made meanwhile waits in memory and is written by
+//   the next call that can read the file.
 // - Each account reads only its own folder, and each record names its account, so a night is
 //   never sent with another account's session. Log out keeps the folder (the night goes when that
 //   account signs in again); delete account removes it.
@@ -98,6 +101,18 @@ public struct OutboxNight: Codable, Identifiable {
     /// The backoff: not sent on its own before this.
     public var nextAttemptAt: Date?
     public var state: OutboxState
+    /// Kept as optional so files written before it existed still read (as false).
+    private var savedOnServer: Bool?
+
+    /// The night's row is on the server, but some of its other writes aren't yet: a friend tag
+    /// whose write failed or whose stop isn't on the server yet, a stop that didn't save, or a
+    /// night photo. What is left is sent again, quietly and with the backoff, through the same
+    /// idempotent save; a night in this state never becomes a draft, because it isn't "saved
+    /// only on this phone".
+    public var nightSaved: Bool {
+        get { savedOnServer ?? false }
+        set { savedOnServer = newValue ? true : nil }
+    }
 
     public var id: String { evening.id }
 
@@ -150,6 +165,7 @@ public struct OutboxNight: Codable, Identifiable {
         fresh.lastError = lastError
         fresh.nextAttemptAt = nextAttemptAt
         fresh.state = state
+        fresh.nightSaved = nightSaved
         return fresh
     }
 
@@ -210,8 +226,11 @@ public struct OutboxNight: Codable, Identifiable {
 
     /// A send failed: counts it, keeps the reason and sets the next wait. Once the policy's cap is
     /// reached the night becomes a draft and isn't sent again until a tap. `random` is in 0..<1.
-    public mutating func recordFailure(_ reason: String, at now: Date, policy: OutboxRetryPolicy = .standard,
+    /// With no policy given, a night not on the server yet uses `.standard`, and one that is
+    /// (`nightSaved`) uses `.savedNightLeftovers`, which never gives up.
+    public mutating func recordFailure(_ reason: String, at now: Date, policy: OutboxRetryPolicy? = nil,
                                        random: Double) {
+        let policy = policy ?? (nightSaved ? .savedNightLeftovers : .standard)
         attempts += 1
         lastError = reason
         if policy.isExhausted(attempts: attempts) {
@@ -227,6 +246,15 @@ public struct OutboxNight: Codable, Identifiable {
         attempts = 0
         nextAttemptAt = nil
         state = .waiting
+    }
+
+    /// The night's row reached the server, with `tagsLeft` (and whatever photos are still in
+    /// `photos`) not there yet. The count starts over for what is left, and it is never a draft.
+    public mutating func markNightSaved(tagsLeft: [OutboxTag]) {
+        nightSaved = true
+        tags = []
+        addTags(tagsLeft)
+        resetForRetry()
     }
 }
 
@@ -247,6 +275,10 @@ public struct OutboxRetryPolicy: Equatable {
     /// The history load (#171): 2 s doubling to 5 minutes, and never given up on (nothing is
     /// ranked until it is in).
     public static let historyLoad = OutboxRetryPolicy(base: 2, cap: 5 * 60, maxAttempts: Int.max)
+    /// What is left of a night already on the server (`OutboxNight.nightSaved`): the same waits
+    /// as `.standard`, but never given up on, so a tag or photo is never dropped and the night is
+    /// never shown as "saved only on this phone".
+    public static let savedNightLeftovers = OutboxRetryPolicy(base: 5, cap: 15 * 60, maxAttempts: Int.max)
 
     public init(base: TimeInterval, cap: TimeInterval, maxAttempts: Int) {
         self.base = max(0, base)
@@ -293,6 +325,14 @@ public final class NightOutbox: @unchecked Sendable {
     private let lock = NSLock()
     /// Called with a write or read error and where it happened (the app reports it).
     public var onError: ((Error, String) -> Void)?
+    /// Reads a file's bytes. Tests swap in one that fails, as iOS does while the phone is locked
+    /// before its first unlock (file protection) or on a brief disk error.
+    var readData: (URL) throws -> Data = { try Data(contentsOf: $0) }
+    /// Changes that couldn't be written because the account's file was there but couldn't be read
+    /// (or the write failed), by account folder, oldest first. Each call that can read the file
+    /// again applies them, in order, before anything else and writes them out. Never dropped
+    /// in favour of an empty list: that would write over every other waiting night.
+    private var pending: [String: [(inout [OutboxNight]) -> Void]] = [:]
 
     /// Application Support/NightOutbox.
     public static func defaultRoot() -> URL {
@@ -326,8 +366,14 @@ public final class NightOutbox: @unchecked Sendable {
     // MARK: Reading
 
     /// The account's waiting nights, oldest first. A record naming another account is skipped.
+    /// Empty while the file is there but can't be read (nothing is written then; see `pending`).
     public func nights(for ownerId: String) -> [OutboxNight] {
-        lock.withLock { readLocked(ownerId) }
+        lock.withLock { loadLocked(ownerId) ?? [] }
+    }
+
+    /// Whether changes for the account are waiting to be written (its file couldn't be read).
+    public func hasPendingChanges(for ownerId: String) -> Bool {
+        lock.withLock { !(pending[Self.safeName(ownerId)] ?? []).isEmpty }
     }
 
     public func night(_ id: String, ownerId: String) -> OutboxNight? {
@@ -363,51 +409,65 @@ public final class NightOutbox: @unchecked Sendable {
     }
 
     /// Adds the night, or replaces the one with the same id (keeping its place in line). False if
-    /// it couldn't be written.
+    /// it isn't on disk yet: if the file was there but couldn't be read, or the write failed, the
+    /// change is kept (`pending`) and written by the next call that can read the file.
     @discardableResult
     public func save(_ night: OutboxNight) -> Bool {
-        lock.withLock { () -> Bool in
-            var nights = readLocked(night.ownerId)
-            if let i = nights.firstIndex(where: { $0.id.lowercased() == night.id.lowercased() }) {
-                nights[i] = night
-            } else {
-                nights.append(night)
+        let id = night.id.lowercased()
+        return lock.withLock { () -> Bool in
+            changeLocked(night.ownerId) { nights in
+                if let i = nights.firstIndex(where: { $0.id.lowercased() == id }) {
+                    nights[i] = night
+                } else {
+                    nights.append(night)
+                }
             }
-            return writeLocked(nights, ownerId: night.ownerId)
         }
     }
 
-    /// Changes one waiting night in place. Returns it as saved, or nil if it isn't here.
+    /// Changes one waiting night in place. Returns it as saved, or nil if it isn't here or isn't
+    /// on disk yet (then the change waits in `pending`, as `save` explains). With `creating`, a
+    /// night that isn't here is added as that record first, then changed.
     @discardableResult
-    public func update(_ id: String, ownerId: String, _ change: (inout OutboxNight) -> Void) -> OutboxNight? {
-        lock.withLock { () -> OutboxNight? in
-            var nights = readLocked(ownerId)
-            guard let i = nights.firstIndex(where: { $0.id.lowercased() == id.lowercased() }) else { return nil }
-            change(&nights[i])
-            return writeLocked(nights, ownerId: ownerId) ? nights[i] : nil
+    public func update(_ id: String, ownerId: String, creating make: OutboxNight? = nil,
+                       _ change: @escaping (inout OutboxNight) -> Void) -> OutboxNight? {
+        let key = id.lowercased()
+        return lock.withLock { () -> OutboxNight? in
+            var result: OutboxNight?
+            let written = changeLocked(ownerId) { nights in
+                if nights.firstIndex(where: { $0.id.lowercased() == key }) == nil, let make { nights.append(make) }
+                guard let i = nights.firstIndex(where: { $0.id.lowercased() == key }) else { return }
+                change(&nights[i])
+                result = nights[i]
+            }
+            return written ? result : nil
         }
     }
 
     /// Changes every waiting night of the account in one write.
-    public func updateAll(ownerId: String, _ change: (inout OutboxNight) -> Void) {
+    public func updateAll(ownerId: String, _ change: @escaping (inout OutboxNight) -> Void) {
         lock.withLock {
-            var nights = readLocked(ownerId)
-            guard !nights.isEmpty else { return }
-            for i in nights.indices { change(&nights[i]) }
-            _ = writeLocked(nights, ownerId: ownerId)
+            _ = changeLocked(ownerId) { nights in
+                for i in nights.indices { change(&nights[i]) }
+            }
         }
     }
 
     /// One of the night's photos has reached the server (bytes and row): it leaves the record,
-    /// then its file goes. Only that account's files are touched.
+    /// then its file goes. Only that account's files are touched. If the record can't be
+    /// written now, the file stays (an orphan sweep takes it once the record no longer names it).
     public func dropPhoto(_ photoId: String, nightId: String, ownerId: String) {
+        let key = nightId.lowercased()
         lock.withLock {
-            var nights = readLocked(ownerId)
-            guard let i = nights.firstIndex(where: { $0.id.lowercased() == nightId.lowercased() }),
-                  let photo = nights[i].photos.first(where: { $0.id == photoId }) else { return }
-            nights[i].photos.removeAll { $0.id == photoId }
-            guard writeLocked(nights, ownerId: ownerId), let folder = photoFolder(ownerId) else { return }
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(photo.fileName))
+            var file: String?
+            let written = changeLocked(ownerId) { nights in
+                guard let i = nights.firstIndex(where: { $0.id.lowercased() == key }),
+                      let photo = nights[i].photos.first(where: { $0.id == photoId }) else { return }
+                nights[i].photos.removeAll { $0.id == photoId }
+                file = photo.fileName
+            }
+            guard written, let file, let folder = photoFolder(ownerId) else { return }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
     }
 
@@ -420,28 +480,35 @@ public final class NightOutbox: @unchecked Sendable {
 
     /// The night reached the server, or was deleted: its record goes, then its photo files.
     public func remove(_ nightId: String, ownerId: String) {
+        let key = nightId.lowercased()
         lock.withLock {
-            var nights = readLocked(ownerId)
-            guard let i = nights.firstIndex(where: { $0.id.lowercased() == nightId.lowercased() }) else { return }
-            let gone = nights.remove(at: i)
-            guard writeLocked(nights, ownerId: ownerId), let folder = photoFolder(ownerId) else { return }
+            var gone: OutboxNight?
+            let written = changeLocked(ownerId) { nights in
+                guard let i = nights.firstIndex(where: { $0.id.lowercased() == key }) else { return }
+                gone = nights.remove(at: i)
+            }
+            guard written, let gone, let folder = photoFolder(ownerId) else { return }
             for p in gone.photos { try? FileManager.default.removeItem(at: folder.appendingPathComponent(p.fileName)) }
         }
     }
 
-    /// Delete account: everything kept for it.
+    /// Delete account: everything kept for it, and any change still waiting to be written.
     public func removeAll(ownerId: String) {
         guard let folder = accountFolder(ownerId) else { return }
-        lock.withLock { _ = try? FileManager.default.removeItem(at: folder) }
+        lock.withLock {
+            pending[Self.safeName(ownerId)] = nil
+            _ = try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     /// Photo files no record names (a crash between writing a photo and its record), deleted.
-    /// Only in this account's folder, and only when its file could be read.
+    /// Only in this account's folder, and only when its file could be read and has nothing
+    /// waiting to be written (a waiting change may name a photo the file doesn't yet).
     public func removeOrphanPhotos(ownerId: String) {
         guard let folder = photoFolder(ownerId) else { return }
         lock.withLock {
-            guard let url = fileURL(ownerId), readable(url) else { return }
-            let named = Set(readLocked(ownerId).flatMap { $0.photos.map(\.fileName) })
+            guard let nights = loadLocked(ownerId), (pending[Self.safeName(ownerId)] ?? []).isEmpty else { return }
+            let named = Set(nights.flatMap { $0.photos.map(\.fileName) })
             for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             where !named.contains(name) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
@@ -468,24 +535,62 @@ public final class NightOutbox: @unchecked Sendable {
         #endif
     }
 
-    /// No file, or a file of a schema this app reads.
-    private func readable(_ url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url) else { return !FileManager.default.fileExists(atPath: url.path) }
-        return (try? Self.decode(data)) != nil
-    }
-
-    private func readLocked(_ ownerId: String) -> [OutboxNight] {
-        guard let url = fileURL(ownerId), let data = try? Data(contentsOf: url) else { return [] }
+    /// The account's nights on disk: empty if it has no file, nil if the file is there but
+    /// couldn't be read now (iOS file protection while the phone is locked, a brief disk error).
+    /// Nil means "unknown", never "none": nothing may be written over that file.
+    private func readLocked(_ ownerId: String) -> [OutboxNight]? {
+        guard let url = fileURL(ownerId) else { return [] }
+        let data: Data
+        do {
+            data = try readData(url)
+        } catch {
+            guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+            onError?(error, "NightOutbox.read")
+            return nil
+        }
         do {
             let body = try Self.decode(data)
             let owner = ownerId.lowercased()
             return body.nights.filter { $0.ownerId.lowercased() == owner }
         } catch {
-            // Never written over: set aside under another name for a later app (or a person) to read.
+            // Never written over: set aside under another name for a later app (or a person) to
+            // read. If it can't be moved, it is still there, so it counts as unreadable.
             onError?(error, "NightOutbox.read")
-            setAside(url)
-            return []
+            return setAside(url) ? [] : nil
         }
+    }
+
+    /// `readLocked` with the account's waiting changes applied and written out first. Nil while
+    /// the file can't be read.
+    private func loadLocked(_ ownerId: String) -> [OutboxNight]? {
+        let key = Self.safeName(ownerId)
+        guard var nights = readLocked(ownerId) else { return nil }
+        let waiting = pending[key] ?? []
+        guard !waiting.isEmpty else { return nights }
+        for change in waiting { change(&nights) }
+        if writeLocked(nights, ownerId: ownerId) { pending[key] = nil }
+        return nights
+    }
+
+    /// Reads the account's nights, applies `change`, and writes them. If the file is there but
+    /// can't be read, or the write fails, nothing is written over it: the change waits in
+    /// `pending`, behind any already there, for the next call that can read the file. True only
+    /// if it is on disk now.
+    private func changeLocked(_ ownerId: String, _ change: @escaping (inout [OutboxNight]) -> Void) -> Bool {
+        let key = Self.safeName(ownerId)
+        guard !key.isEmpty else { return false }
+        let waiting = (pending[key] ?? []) + [change]
+        guard var nights = readLocked(ownerId) else {
+            pending[key] = waiting
+            return false
+        }
+        for c in waiting { c(&nights) }
+        guard writeLocked(nights, ownerId: ownerId) else {
+            pending[key] = waiting
+            return false
+        }
+        pending[key] = nil
+        return true
     }
 
     private func writeLocked(_ nights: [OutboxNight], ownerId: String) -> Bool {
@@ -504,10 +609,17 @@ public final class NightOutbox: @unchecked Sendable {
         }
     }
 
-    private func setAside(_ url: URL) {
+    /// False if the file couldn't be moved (it is still where it was).
+    private func setAside(_ url: URL) -> Bool {
         let stamp = Int(Date().timeIntervalSince1970)
         let aside = url.deletingLastPathComponent().appendingPathComponent("outbox.unreadable-\(stamp).json")
-        try? FileManager.default.moveItem(at: url, to: aside)
+        do {
+            try FileManager.default.moveItem(at: url, to: aside)
+            return true
+        } catch {
+            onError?(error, "NightOutbox.setAside")
+            return !FileManager.default.fileExists(atPath: url.path)
+        }
     }
 
     // MARK: Schema

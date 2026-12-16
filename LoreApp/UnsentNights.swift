@@ -64,8 +64,9 @@ func keepStopPhotos(in outbox: NightOutbox, ownerId: String, uploads: StopPhotoU
                                      uploadedURL: p.url))
         }
         guard !added.isEmpty else { continue }
+        let toAdd = added
         outbox.update(night.id, ownerId: ownerId) { n in
-            for a in added where !n.photos.contains(where: { $0.id == a.id }) { n.photos.append(a) }
+            for a in toAdd where !n.photos.contains(where: { $0.id == a.id }) { n.photos.append(a) }
         }
     }
 }

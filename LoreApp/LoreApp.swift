@@ -1001,7 +1001,11 @@ private struct ShotXLFollowup: View {
                                                 dateLabel: "Dec 12, 2026",
                                                 venues: [("Dante", .drinks, nil), ("Bar Pisellino", .drinks, nil),
                                                          ("Employees Only", .drinks, nil)],
-                                                photoURLs: Self.photoURLs),
+                                                photoURLs: Self.photoURLs,
+                                                // Stop captions on the first three tiles, so the
+                                                // caption's size shows at standard and XL text.
+                                                photoStops: Dictionary(uniqueKeysWithValues:
+                                                    Self.photoURLs.prefix(3).enumerated().map { ($1, $0) })),
                             isPresented: .constant(true))
         }
     }

@@ -57,8 +57,9 @@ struct ProfileView: View {
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
     /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or never loaded. A
-    /// failed load keeps the last one.
-    @State private var cityRank: CityRankBucket? = nil
+    /// failed load keeps the last one, and the last answer is kept on this phone for this
+    /// account (`CityRankMemory`), so a cold launch offline still shows it.
+    @State private var cityRank: CityRankBucket? = CityRankMemory(userId: SupabaseAPI.shared.userId).last
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
@@ -183,6 +184,9 @@ struct ProfileView: View {
             // Offline, the last known rank stays up instead of the row going away.
             let fetch = await SupabaseAPI.shared.fetchMyCityRank()
             cityRank = cityRankAfterLoad(fetch, current: cityRank)
+            if case .answered(let bucket) = fetch, SupabaseAPI.shared.isLoggedIn {
+                CityRankMemory(userId: SupabaseAPI.shared.userId).remember(bucket)
+            }
         }
         .sheet(isPresented: $showBadges) {
             BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)

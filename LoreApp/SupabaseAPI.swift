@@ -93,6 +93,87 @@ struct SBStopRow: Codable {
     }
 }
 
+/// What `public_night` returns: the public version of a night, for someone signed in who isn't
+/// tagged on it and doesn't follow its owner (docs/night-link.md). Only what the public page
+/// shows: no score, ratings, takes, photos, areas or coordinates.
+struct SBPublicNight: Decodable, Equatable {
+    struct Stop: Decodable, Equatable {
+        let name: String
+        /// Only for the stop's icon.
+        let category: String?
+        let sortOrder: Int?
+        let timeMinutes: Int?
+        /// "private" for a house party and the like.
+        let placeKind: String?
+        enum CodingKeys: String, CodingKey {
+            case name, category
+            case sortOrder = "sort_order"
+            case timeMinutes = "time_minutes"
+            case placeKind = "place_kind"
+        }
+    }
+
+    /// Everyone who was there, the owner included.
+    struct Person: Decodable, Equatable {
+        let id: String
+        let username: String?
+        let displayName: String?
+        /// True when the server doesn't say.
+        let isPrivate: Bool
+        enum CodingKeys: String, CodingKey {
+            case id, username
+            case displayName = "display_name"
+            case isPrivate = "is_private"
+        }
+
+        init(id: String, username: String?, displayName: String?, isPrivate: Bool) {
+            self.id = id
+            self.username = username
+            self.displayName = displayName
+            self.isPrivate = isPrivate
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            username = try? c.decodeIfPresent(String.self, forKey: .username)
+            displayName = try? c.decodeIfPresent(String.self, forKey: .displayName)
+            isPrivate = (try? c.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? true
+        }
+    }
+
+    let id: String
+    let userId: String
+    let title: String
+    let date: String
+    let stops: [Stop]
+    let people: [Person]
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, date, stops, people
+        case userId = "user_id"
+    }
+
+    init(id: String, userId: String, title: String, date: String, stops: [Stop], people: [Person]) {
+        self.id = id
+        self.userId = userId
+        self.title = title
+        self.date = date
+        self.stops = stops
+        self.people = people
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        userId = try c.decode(String.self, forKey: .userId)
+        title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        date = (try? c.decodeIfPresent(String.self, forKey: .date)) ?? ""
+        stops = (try? c.decodeIfPresent([Stop].self, forKey: .stops)) ?? []
+        people = (try? c.decodeIfPresent([Person].self, forKey: .people)) ?? []
+    }
+}
+
 /// A `night_photos` row embedded in a night. `stopId` is nil for night-level photos, and always nil
 /// when the select didn't ask for `stop_id` (that column only exists after its migration).
 struct SBPhotoRow: Codable {
@@ -2487,16 +2568,63 @@ final class SupabaseAPI {
     /// who were there. The same read as a feed card's, so row level security decides everything
     /// (followers, tags, private nights and accounts, blocks either way). Nil when the server
     /// returns no night: it doesn't say why, and neither does the app.
+    /// The night a link opens (docs/night-link.md). Its owner, their followers and the people
+    /// tagged get the whole night from `nights` (row level security decides). Anyone else signed
+    /// in gets the public version from `public_night`, or nil: a private, blocked or deleted
+    /// night, and every night while the server has no `public_night` function.
     func fetchLinkedNight(id: String) async throws -> LinkedNight? {
         guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
         let data = try await call("/rest/v1/nights", params: [
             "id": "eq.\(id)",
             "select": "*,stops(*),night_tags(tagged_user_id)"
         ])
-        guard let night = try decode([SBNight].self, data).first, !isBlocked(night.userId) else { return nil }
+        guard let night = try decode([SBNight].self, data).first else {
+            return try await fetchPublicNight(id: id)
+        }
+        guard !isBlocked(night.userId) else { return nil }
         let tagged = (night.nightTags ?? []).compactMap(\.taggedUserId).filter { !isBlocked($0) }
         let profiles = await publicProfiles(ids: [night.userId] + tagged)
-        return LinkedNight(night: night, taggedIds: tagged, profiles: profiles)
+        // Only the owner shares, and the link names only people with public accounts, so only
+        // the owner needs to know who is private.
+        let publicIds = night.userId.lowercased() == userId?.lowercased()
+            ? await publicAccountIds([night.userId] + tagged) : []
+        return LinkedNight(night: night, taggedIds: tagged, profiles: profiles, publicIds: publicIds)
+    }
+
+    /// The public version of a night, for someone signed in who isn't tagged on it and doesn't
+    /// follow its owner: what the public page shows, and nothing more (no ratings, takes or
+    /// photos). Nil when the server returns nothing, or has no `public_night` function yet.
+    private func fetchPublicNight(id: String) async throws -> LinkedNight? {
+        let data: Data
+        do {
+            data = try await call("/rest/v1/rpc/public_night", method: "POST", body: ["p_night": id])
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+        // One object, or null. A set of rows ([] or [{…}]) is read too.
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != "null" else { return nil }
+        let found = text.hasPrefix("[") ? try decode([SBPublicNight].self, data).first
+                                        : try decode(SBPublicNight.self, data)
+        guard let night = found, !isBlocked(night.userId),
+              night.id.lowercased() == id.lowercased() else { return nil }
+        return LinkedNight(publicNight: night, blockedIds: blockedIds)
+    }
+
+    /// Which of these accounts (lowercased ids) are public, from `friend_profile`. An account
+    /// it can't vouch for (no answer, no such function, blocked, no `is_private`) is left out,
+    /// so it is treated as private.
+    private func publicAccountIds(_ ids: [String]) async -> Set<String> {
+        struct Row: Decodable { let is_private: Bool? }
+        var out: Set<String> = []
+        for id in Set(ids.map { $0.lowercased() }) {
+            guard let data = try? await call("/rest/v1/rpc/friend_profile", method: "POST",
+                                             body: ["p_user_id": id]),
+                  let row = (try? JSONDecoder().decode([Row].self, from: data))?.first,
+                  row.is_private == false else { continue }
+            out.insert(id)
+        }
+        return out
     }
 
     // MARK: Stats

@@ -1075,6 +1075,8 @@ final class SupabaseAPI {
     }
 
     func clearSession() {
+        // "Link my nights with friends automatically", as this phone kept it for this account.
+        AutoLinkNightsModel.forget(userId: userId)
         [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }

@@ -1438,6 +1438,9 @@ struct RootView: View {
                 Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
                 // Friends' nights you left, for Rejoin.
                 Task { await LeftNightsStore.shared.refresh() }
+                // "Link my nights with friends automatically" for this account, from the server
+                // (overlapping nights flag only), before the save path needs it.
+                Task { await AutoLinkNightsModel.refreshSignedInAccount() }
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()

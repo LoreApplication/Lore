@@ -1,7 +1,7 @@
 import Foundation
 import LoreCore
 
-// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, off). The server work goes
+// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, on). The server work goes
 // through `OverlapService`, so screens, tests and screenshots can run on fakes with no network.
 // The pure rules (who was at each stop, what a viewer sees, the story, the rank rule) are in LoreCore's
 // OverlappingNights.swift.

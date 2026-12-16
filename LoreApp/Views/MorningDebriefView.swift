@@ -11,7 +11,7 @@ struct MorningDebriefView: View {
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
     var onStartNight: () -> Void
-    /// Overlapping nights (flag off): "Sam logged Bar Pisellino. You too? [Add]" under last night.
+    /// Overlapping nights (flag on): "Sam logged Bar Pisellino. You too? [Add]" under last night.
     @StateObject private var suggestions = MorningSuggestionsModel()
     /// "The night writes itself": last night drafted from the phone's visits and photos. When
     /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of

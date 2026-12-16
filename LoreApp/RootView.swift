@@ -548,7 +548,8 @@ final class AppModel: ObservableObject {
     private var nightsToLink: Set<String> = []
     var overlapService: OverlapService = OverlapServices.live
 
-    /// `LaunchFlags.overlappingNights` (off). Tests turn it on to follow a night through a relaunch.
+    /// `LaunchFlags.overlappingNights` (on). Tests set it to follow a night through a relaunch with
+    /// linking on or off.
     var overlapLinkingOn = LaunchFlags.overlappingNights
 
     func linkAfterSave(nightId: String, flag: Bool? = nil) {
@@ -1246,7 +1247,7 @@ struct RootView: View {
                            activityDot: activity.hasUnread)
             }
         }
-        // Overlapping nights (flag off): "You and Sam were both at Le Bain", once, after the add
+        // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
             if let moment = model.overlapMoment, !showAddFlow, !addFlowOnScreen {
@@ -1327,7 +1328,7 @@ struct RootView: View {
                             prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
                     .onAppear { addFlowOnScreen = true }
             }
-            // Overlapping nights (flag off): a stop added from a friend's night lands on yours.
+            // Overlapping nights (flag on): a stop added from a friend's night lands on yours.
             .onReceive(NotificationCenter.default.publisher(for: .overlapAddedToNight)) { _ in
                 model.reloadAfterServerAdd()
             }

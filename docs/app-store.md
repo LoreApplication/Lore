@@ -97,6 +97,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - #58 invite links: the invite page (loreapplication.github.io/Lore/invite.html) has no analytics or third-party scripts and collects nothing.
 - #43 friend profiles and follow requests (merged): follow requests are Other User Content, already declared.
 - #104 performance metrics: the timing points (`PerfSignpost`) stay on the phone. Nothing is stored or sent.
+- Add past nights (onboarding imports): calendar events and photo times and places are read on the phone and not sent to Lore, so they aren't collected. Place lookups go to Apple Maps. A kept night, whose name starts as the calendar event's, is Other User Content and Precise Location, already declared. `docs/privacy-policy.md` changed, so update the published page before this ships.
 - Consultant audit: the table now also names Want to try coordinates, "Who with?" names, bio, taste tags, follows, blocks and reports. All of them fall in categories that were already declared, so `PrivacyInfo.xcprivacy` doesn't change. No analytics or ad SDKs: the app has no third-party Swift packages.
 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the one required-reason API the app uses (`UserDefaults`, reason `CA92.1`). Apple rejects uploads that use required-reason APIs without it.
@@ -107,12 +108,12 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] **Report & block** (#37): the ••• menu on a friend's night (Feed, and the map's night sheet) has Report night and Block; the ••• on a person in Find Friends has Report account and Block. Unblock in Profile → Settings → Blocked people. Reports land in `public.reports`. (Corrected Dec 9: this line used to say comments could be reported and people could be blocked from profiles. Neither is in the app.)
 - [ ] **Decide: reporting gaps.** Comments can't be reported in the app (`ModerationMenu` isn't on comment rows), and a friend's profile page has no Report or Block. Guideline 1.2 asks for a way to report objectionable content, and comments are user content. Either add the menu to comments and profiles before submission (`docs/report-block.md` → "For whoever adds comments" has the two lines), or accept the risk.
 - [x] **Terms agreed at signup** (guideline 1.2): the signup screen links the Terms and Privacy Policy and states there's no tolerance for objectionable content or abusive users.
-- [x] Clear permission usage strings: contacts, location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
+- [x] Clear permission usage strings: contacts, calendar (read, for Add past nights), location (when-in-use + always), photos (read) and photos (add, for Save Image on share cards). No `location` background mode: visit detection (CLVisit) wakes the app without it, so declaring it would invite a rejection for unused continuous background location.
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
 - [ ] Demo account for the reviewer (signup is invite-only). Noah creates it and puts the login in App Review → Sign-in information. Sign it up with a real invite code (the server refuses a profile without a redeemed invite, `users_require_invite`). Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
-- [ ] **Decide: "Always" location.** The app ships an "Always" location string but only ever asks for While Using (`LocationManager.requestAlways()` has no callers). Check on a device that visit detection still works with While Using. Then either ask for Always somewhere or remove the Always string. The reviewer notes below describe today's behavior.
+- [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. After While Using is allowed, a short sheet ("Let Lore notice your nights out") explains Always, and **Continue** shows iOS's prompt. "Not now" waits 7 days, then asks once more at most. Never shown when location is already Always or denied. Logic and tests: `AlwaysLocationAsk` in `LocationManager.swift`, `AlwaysLocationAskTests`.
 - [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fix it on gh-pages.
 - [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
 - [ ] Age rating questionnaire: answers below, expected 13+.
@@ -162,16 +163,17 @@ Alternate captions from the Consultant draft that match a real screen (Noah's pi
 Updated Dec 9 in the consultant audit. Every path below was checked against `SettingsView.swift`, `FeedView.swift`, `FindFriendsView.swift` and `ReportBlock.swift` on `main`, but not tapped through in a running build. Changes:
 - The opening summary and the suggested path come from the Consultant draft, corrected.
 - Report and block now point at the ••• menus that exist. The old note said "block from a profile", and profile pages have no menu.
-- Location now says what the app asks for (While Using only).
+- Location now says what the app asks for (While Using, then an explained ask for Always, BB-25).
 - Notifications are a new line.
 
 If the "Decide: reporting gaps" item above adds Report to comments or profiles, add that here too.
 
 "Lore is an invite-only iPhone app for logging nights out with friends: you add each stop of a night, rank it against your earlier nights, and follow friends to see theirs. The demo account in Sign-in Information is already signed up, so no invite code is needed. It follows a few accounts and has nights logged, so every screen has content.
 Suggested path: tap + to log a night with two stops, rank it ('Which was better?'), see where it lands, then open the Feed and tap a friend's name to see their profile.
-• Location: Lore asks for 'While Using' only, and it's optional. It lets Lore notice a place you stayed a while and suggest logging that night the next time you open the app. Everything works with location off.
+• Location: Lore asks for 'While Using' after sign-in. Once that's allowed, a short screen explains 'Always' before iOS asks: with it, Lore can notice a place you stopped at even when the app is closed and offer to log it the next morning. It only looks for places you stop at (visit detection), never your route. Both are optional, and everything works with location off.
 • Contacts are read only in Feed → Find Friends: first when you tap Sync contacts and allow access, then each time Find Friends opens. Only phone numbers are sent; they're matched on the server and not stored.
-• Photos come from the picker only when you add one to a stop. Saving a share card to Photos uses the add-only permission.
+• Photos you add to a stop come from the picker. Saving a share card to Photos uses the add-only permission.
+• Add past nights (after Find friends in the intro, on Nights while it's empty, or Profile → the gear button (Settings) → Add past nights) suggests nights out from the past few months, going back up to two years. Calendar and full photo access are asked for there, each from its own Allow button, and either one is enough. The calendar and the time and place of photos are read on the phone and never sent to our server, except that a night the person keeps starts with its calendar event's name, which they can change; pictures aren't opened. Place names come from Apple Maps. A night is saved only after you keep it and rank it.
 • Notifications are offered from a card in the Feed (and in Find Friends once you follow someone), never at launch, and are only about people you follow.
 • Report and block: on a friend's night in the Feed, tap ••• → Report night or Block. In Find Friends, tap ••• next to a person → Report account or Block. Unblock in Profile → the gear button (Settings) → Blocked people. Reports are reviewed within 24 hours.
 • Account deletion: Profile → the gear button (Settings) → Delete account, at the bottom."

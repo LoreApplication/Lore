@@ -132,6 +132,17 @@ final class ProfileStatsTests: XCTestCase {
         XCTAssertNil(NightStats.weekStreaks(days: [], now: day(2026, 12, 8), calendar: cal))
     }
 
+    /// Until 7 AM on the first day of a week, the night still going belongs to the week before.
+    /// Sunday Dec 6, 2026 starts a week in this Sunday-first calendar. At 3 AM Saturday's night
+    /// isn't over, so a streak that reached the week before it is still alive; from 7 AM it isn't.
+    func testStreakFollowsTheNightNotTheClockBeforeSevenAM() {
+        let days = [day(2026, 11, 28)]   // Saturday, the week of Nov 22
+        let at3AM = day(2026, 12, 6).addingTimeInterval(3 * 3600)
+        let at7AM = day(2026, 12, 6).addingTimeInterval(7 * 3600)
+        XCTAssertEqual(NightStats.weekStreaks(days: days, now: at3AM, calendar: cal)?.current, 1)
+        XCTAssertEqual(NightStats.weekStreaks(days: days, now: at7AM, calendar: cal)?.current, 0)
+    }
+
     func testStreakCrossesNewYear() {
         let days = [day(2025, 12, 28), day(2026, 1, 4)]
         let r = NightStats.weekStreaks(days: days, now: day(2026, 1, 5), calendar: cal)
@@ -175,6 +186,17 @@ final class ProfileStatsTests: XCTestCase {
     func testYearsAlwaysIncludeThisYearNewestFirst() {
         let ys = YearReview.years(for: [night("a", day: day(2024, 6, 1))], now: day(2026, 12, 8), calendar: cal)
         XCTAssertEqual(ys, [2026, 2024])
+    }
+
+    /// 3 AM on January 1 is still New Year's Eve's night, so still last year; 7 AM is the new year.
+    func testThisYearFollowsTheNightUntilSevenAM() {
+        let at3AM = day(2027, 1, 1).addingTimeInterval(3 * 3600)
+        let at7AM = day(2027, 1, 1).addingTimeInterval(7 * 3600)
+        XCTAssertEqual(YearReview.years(for: [], now: at3AM, calendar: cal), [2026])
+        XCTAssertEqual(YearReview.years(for: [], now: at7AM, calendar: cal), [2027])
+        let nights = [night("a", day: day(2026, 12, 31)), night("b", day: day(2027, 1, 1))]
+        XCTAssertEqual(YearReview.defaultYear(for: nights, now: at3AM, calendar: cal), 2026)
+        XCTAssertEqual(YearReview.defaultYear(for: nights, now: at7AM, calendar: cal), 2027)
     }
 
     func testDefaultYearFallsBackInEarlyJanuary() {

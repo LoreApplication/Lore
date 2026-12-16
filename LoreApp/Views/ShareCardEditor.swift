@@ -553,7 +553,7 @@ struct ShareCardEditor: View {
                 _ = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
                 status = "Saved to your night."
             } catch {
-                status = error.localizedDescription
+                status = plainMessage(error, fallback: "Couldn't save the card to your night. Try again.")
             }
             saving = false
         }

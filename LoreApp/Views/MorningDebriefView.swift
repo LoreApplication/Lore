@@ -1,13 +1,22 @@
 import SwiftUI
+import Photos
+import CoreLocation
 import LoreCore
 
 struct MorningDebriefView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var isPresented: Bool
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
     var onStartNight: () -> Void
+    /// "The night writes itself": last night drafted from the phone's visits and photos. When
+    /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
+    /// a recap.
+    var draft: AutoDraftModel? = nil
+    /// "Review and post": New night out, filled in from the draft.
+    var onOpenDraft: (FlowState) -> Void = { _ in }
 
     private var recentNight: Evening? {
         let cal = Calendar.current
@@ -22,30 +31,97 @@ struct MorningDebriefView: View {
         ZStack {
             Theme.background
                 .ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Spacer()
-                    Button(action: { isPresented = false }) {
-                        Image(systemName: "xmark")
-                            .font(Theme.body).fontWeight(.semibold)
-                            .foregroundColor(Theme.textSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(Theme.surface)
-                            .clipShape(Circle())
+            // Scrolls, so at large text sizes the copy gets the height it needs instead of
+            // being squeezed into the screen and cut off with "…".
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Spacer()
+                        Button(action: { isPresented = false }) {
+                            // The circle grows with the text and the X is sized from it, so at
+                            // XL the X stays inside (it overflowed a fixed 36 pt circle).
+                            IconInCircle(systemName: "xmark", base: 36, cap: 56, fill: Theme.surface,
+                                         tint: Theme.textSecondary, weight: .semibold)
+                        }
+                        .accessibilityLabel("Close")
                     }
-                    .accessibilityLabel("Close")
+                    .padding(.top, Theme.spaceSM)
+
+                    greeting
+                        .padding(.top, 20)
+
+                    if let draft {
+                        NightDraftCard(draft: draft,
+                                       onReview: { flow in isPresented = false; onOpenDraft(flow) },
+                                       onNotANightOut: { isPresented = false },
+                                       onLogMyself: { isPresented = false; onStartNight() },
+                                       fallback: { prompt })
+                    } else if let night = recentNight {
+                        recap(night)
+                    } else {
+                        prompt
+                    }
                 }
-                .padding(.top, Theme.spaceSM)
-
-                Text("Good morning\(auth.currentUsername.isEmpty ? "" : ", \(auth.currentUsername)")")
-                    .font(Theme.display)
-                    .foregroundColor(Theme.text)
-                    .padding(.top, 20)
-
-                if let night = recentNight { recap(night) } else { prompt }
-                Spacer()
+                .padding(Theme.spaceXL)
             }
-            .padding(Theme.spaceXL)
+        }
+    }
+
+    /// What VoiceOver reads for the greeting, however it's laid out.
+    static func greetingLabel(name: String) -> String {
+        name.isEmpty ? "Good morning" : "Good morning, \(name)"
+    }
+
+    /// The greeting's font. At the accessibility sizes the display face is so large that even
+    /// "Good morning," splits into one word per line, so it steps down to the title face there,
+    /// which is still the largest text on the screen.
+    static func greetingUsesTitleFont(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+    private var greetingFont: Font {
+        MorningDebriefView.greetingUsesTitleFont(at: typeSize) ? Theme.title : Theme.display
+    }
+
+    static let greetingFirstLine = "Good morning,"
+    static let greetingShortFirstLine = "Morning,"
+
+    private func twoLineGreeting(_ firstLine: String, name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(firstLine)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(name)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(greetingFont).foregroundColor(Theme.text)
+        // One spoken label. `.combine` would join the two lines with its own ", ",
+        // reading "Good morning,, maya_f".
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// "Good morning, maya_f" on one line when it fits. Otherwise the name gets its own line,
+    /// so a long name wraps by itself instead of cutting the greeting off.
+    @ViewBuilder
+    private var greeting: some View {
+        let name = auth.currentUsername
+        if name.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                Text("Good morning")
+                Text("Morning")
+            }
+            .font(greetingFont).foregroundColor(Theme.text)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MorningDebriefView.greetingLabel(name: ""))
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text("Good morning, \(name)")
+                    .font(greetingFont).foregroundColor(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
+                twoLineGreeting(MorningDebriefView.greetingFirstLine, name: name)
+                // At the largest sizes even "Good morning," is wider than the screen, which split
+                // it one word per line; "Morning," keeps the greeting to two lines.
+                twoLineGreeting(MorningDebriefView.greetingShortFirstLine, name: name)
+            }
         }
     }
 
@@ -72,9 +148,9 @@ struct MorningDebriefView: View {
                   Text(night.person).foregroundColor(Theme.text).fontWeight(.semibold) +
                   Text(" · \(band.label)").foregroundColor(Theme.textSecondary))
                 .font(Theme.caption)
-            if !night.stopIds.isEmpty {
-                Text(night.stopIds.compactMap { model.db.items[$0]?.name }.joined(separator: "  →  "))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(2)
+            let stopNames = night.stopIds.compactMap { model.db.items[$0]?.name }
+            if !stopNames.isEmpty {
+                RouteLine(names: stopNames)
             }
         }
         .padding(18).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
@@ -98,12 +174,15 @@ struct MorningDebriefView: View {
     @ViewBuilder
     private var prompt: some View {
         Text(detectedPlace != nil ? "Looks like you were at \(detectedPlace!)." : "Did you go out last night?")
-            .font(Theme.body).foregroundColor(Theme.textSecondary).padding(.top, Theme.spaceXS)
+            .font(Theme.body).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, Theme.spaceXS)
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Image(systemName: "moon.stars.fill").font(Theme.display).foregroundColor(Theme.textSecondary)
                 .accessibilityHidden(true)
             Text("Log it before the details fade.")
                 .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.spaceXL).background(Theme.surface).cornerRadius(Theme.radiusLG).padding(.top, Theme.spaceXL)
@@ -123,4 +202,1184 @@ struct MorningDebriefView: View {
         }
         .padding(.top, Theme.spaceXL)
     }
+
+    // MARK: - Last night's route
+
+    /// A stop name for display, with each number kept on the same line as the word before it:
+    /// "Los Tacos No. 1" becomes "Los Tacos No.\u{00A0}1". Also "Pier 57", "Bar #1". "2nd Ave"
+    /// is left alone. Local copy of LoreCore's `keepingNumbersWithLabels` from #126, which this
+    /// branch doesn't have yet. Display only: never store the result.
+    static func keepingNumbersWithLabels(_ name: String) -> String {
+        guard name.contains(" ") else { return name }
+        let range = NSRange(name.startIndex..., in: name)
+        return numberGap.stringByReplacingMatches(in: name, range: range, withTemplate: "\u{00A0}")
+    }
+
+    private static let numberGap = try! NSRegularExpression(
+        pattern: "(?<=\\S) +(?=#? *\\d+(?![\\p{L}\\d]))|(?<=#) +(?=\\d)")
+
+    /// The route's parts, one per stop, in order.
+    static func routeParts(_ names: [String]) -> [String] {
+        names.map { Self.keepingNumbersWithLabels($0) }
+    }
+
+    /// How each stop joins the one before it: an arrow (the first entry is unused).
+    static func routeJoins(_ count: Int) -> [RouteFlow.Join] {
+        (0..<count).map { $0 == 0 ? .glue : .arrow }
+    }
+
+    /// What VoiceOver reads for the route: "Dante, then Bar Pisellino, then Los Tacos No. 1."
+    static func routeSpokenLabel(_ names: [String]) -> String {
+        names.isEmpty ? "" : names.joined(separator: ", then ") + "."
+    }
+
+    /// Last night's stops: "Dante → Bar Pisellino → Los Tacos No. 1". As one wrapped Text it
+    /// could end a row with "→" and split a stop name across rows. It flows stop by stop
+    /// (`RouteFlow`), so it wraps only between stops, an arrow leads the row after a wrap, and a
+    /// stop name stays on one row whenever it fits beside its arrow:
+    ///
+    ///     Dante → Bar Pisellino
+    ///     → Los Tacos No. 1
+    ///
+    /// Every stop shows at every text size (no line limit, so no "…" mid-name). VoiceOver reads
+    /// it once, as "Dante, then Bar Pisellino, then Los Tacos No. 1.", without the arrows.
+    struct RouteLine: View {
+        let names: [String]
+        /// One space at caption size, scaled with the text: the room between parts, and twice
+        /// that on each side of an arrow (the old line's "  →  ").
+        @ScaledMetric(relativeTo: .caption) private var gap: CGFloat = 3.5
+
+        init(names: [String]) { self.names = names }
+
+        var body: some View {
+            let parts = MorningDebriefView.routeParts(names)
+            let joins = MorningDebriefView.routeJoins(parts.count)
+            RouteFlow(joins: joins, gap: gap) {
+                ForEach(parts.indices, id: \.self) { i in
+                    if i > 0 { arrow }
+                    Text(parts[i]).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(MorningDebriefView.routeSpokenLabel(names))
+        }
+
+        private var arrow: some View {
+            Text("→").fixedSize()
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .clipped()
+                .accessibilityHidden(true)
+        }
+    }
+
+    // Copied from `ItineraryLine.RouteFlow` in FeedView.swift on #126 (not merged yet). Keep the
+    // two identical; once #126 lands, delete this copy and use that one (or move it to a shared
+    // file). The morning route only uses `arrow` joins.
+
+    /// A flow layout for the route, after `SpotRow.MetaFlow`. Its subviews alternate part,
+    /// separator, part. Parts go left to right and wrap only between parts; a part wider than a
+    /// whole row wraps inside itself. Each part's join to the one before it decides the wrap:
+    /// - `glue`: never wraps (the icon and the time).
+    /// - `space`: a gap on the same row; dropped at a wrap.
+    /// - `arrow`: drawn between two parts on one row; at a wrap it leads the next row, so no row
+    ///   ends with "→".
+    /// - `dot`: drawn only between two parts on one row; dropped at a wrap, so no row starts or
+    ///   ends with "·".
+    /// Rows align on their first baselines, and the flow reports its first and last baselines.
+    struct RouteFlow: Layout {
+        enum Join: Equatable { case glue, space, arrow, dot }
+
+        var joins: [Join]
+        var gap: CGFloat
+        var rowSpacing: CGFloat = 0
+
+        enum Item: Equatable {
+            case part(Int)
+            /// The arrow or dot before part `n`.
+            case separator(Int)
+        }
+
+        /// An item on a row: where it starts and how wide it may be (a part narrower than its
+        /// natural width wraps inside itself).
+        struct Placed: Equatable {
+            var item: Item
+            var x: CGFloat
+            var width: CGFloat
+        }
+
+        /// The room on each side of a separator.
+        static func padding(_ join: Join, gap: CGFloat) -> CGFloat { join == .arrow ? 2 * gap : gap }
+
+        /// Breaks parts of the given natural widths into rows no wider than `maxWidth`. Pure, so
+        /// it can be tested without drawing.
+        static func rows(widths: [CGFloat], joins: [Join], arrowWidth: CGFloat, dotWidth: CGFloat,
+                         gap: CGFloat, maxWidth: CGFloat) -> [[Placed]] {
+            var rows: [[Placed]] = []
+            var row: [Placed] = []
+            var x: CGFloat = 0
+            // A part that fits where it goes keeps its full width, even if it runs up to half a point
+            // past the row (rounding): narrowing it by a fraction would wrap its last word. Only a
+            // part starting a row (or glued) is narrowed to the room left, and wraps inside itself.
+            func place(_ i: Int, at start: CGFloat, fitted: Bool = false) {
+                let width = fitted ? widths[i] : min(widths[i], max(maxWidth - start, 0))
+                row.append(Placed(item: .part(i), x: start, width: width))
+                x = start + width
+            }
+            func fits(_ end: CGFloat) -> Bool { end <= maxWidth + 0.5 }
+            for i in widths.indices {
+                guard i > 0, !row.isEmpty else { place(i, at: 0); continue }
+                let join = i < joins.count ? joins[i] : .space
+                let pad = padding(join, gap: gap)
+                switch join {
+                case .glue:
+                    place(i, at: x + gap)
+                case .space:
+                    if fits(x + gap + widths[i]) {
+                        place(i, at: x + gap, fitted: true)
+                    } else {
+                        rows.append(row); row = []
+                        place(i, at: 0)
+                    }
+                case .arrow, .dot:
+                    let glyph = join == .arrow ? arrowWidth : dotWidth
+                    if fits(x + pad + glyph + pad + widths[i]) {
+                        row.append(Placed(item: .separator(i), x: x + pad, width: glyph))
+                        place(i, at: x + pad + glyph + pad, fitted: true)
+                    } else {
+                        rows.append(row); row = []
+                        if join == .arrow {
+                            row.append(Placed(item: .separator(i), x: 0, width: glyph))
+                            place(i, at: glyph + pad)
+                        } else {
+                            place(i, at: 0)
+                        }
+                    }
+                }
+            }
+            if !row.isEmpty { rows.append(row) }
+            return rows
+        }
+
+        private struct Arrangement {
+            var frames: [Int: CGRect] = [:]
+            var size: CGSize = .zero
+            /// Baselines of the first and last rows, from the top of the layout.
+            var firstBaseline: CGFloat?
+            var lastBaseline: CGFloat?
+        }
+
+        private func subviewIndex(_ item: Item) -> Int {
+            switch item {
+            case .part(let i): return 2 * i
+            case .separator(let i): return 2 * i - 1
+            }
+        }
+
+        private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> Arrangement {
+            let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+            let partCount = (subviews.count + 1) / 2
+            let widths = (0..<partCount).map { ideal[2 * $0].width }
+            func glyphWidth(_ kind: Join) -> CGFloat {
+                (1..<max(partCount, 1)).first { $0 < joins.count && joins[$0] == kind }
+                    .map { ideal[2 * $0 - 1].width } ?? 0
+            }
+            var result = Arrangement()
+            var y: CGFloat = 0
+            for row in Self.rows(widths: widths, joins: joins, arrowWidth: glyphWidth(.arrow),
+                                 dotWidth: glyphWidth(.dot), gap: gap, maxWidth: maxWidth) {
+                // Each item's size at the width it is given on the row, and its first baseline.
+                let measured: [(index: Int, x: CGFloat, size: CGSize, baseline: CGFloat)] = row.map { placed in
+                    let i = subviewIndex(placed.item)
+                    let proposal: ProposedViewSize
+                    if case .part = placed.item {
+                        proposal = ProposedViewSize(width: placed.width, height: nil)
+                    } else {
+                        proposal = ProposedViewSize(ideal[i])
+                    }
+                    let size = subviews[i].sizeThatFits(proposal)
+                    return (i, placed.x, size, subviews[i].dimensions(in: proposal)[.firstTextBaseline])
+                }
+                let ascent = measured.map { $0.baseline }.max() ?? 0
+                let descent = measured.map { $0.size.height - $0.baseline }.max() ?? 0
+                for m in measured {
+                    result.frames[m.index] = CGRect(x: m.x, y: y + ascent - m.baseline,
+                                                    width: m.size.width, height: m.size.height)
+                    result.size.width = max(result.size.width, m.x + m.size.width)
+                }
+                if result.firstBaseline == nil { result.firstBaseline = y + ascent }
+                result.lastBaseline = y + ascent
+                y += ascent + descent + rowSpacing
+            }
+            result.size.height = max(0, y - rowSpacing)
+            return result
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            arrange(subviews, maxWidth: proposal.width ?? .infinity).size
+        }
+
+        /// Reports the text baselines, so the line lines up with text beside it.
+        func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                               subviews: Subviews, cache: inout ()) -> CGFloat? {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            switch guide {
+            case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
+            case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
+            default: return nil
+            }
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            for (i, sub) in subviews.enumerated() {
+                if let frame = arrangement.frames[i] {
+                    sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                              proposal: ProposedViewSize(frame.size))
+                } else {
+                    // A dot left off at a wrap (or a glue/space slot): no room, so nothing is drawn.
+                    sub.place(at: bounds.origin, proposal: ProposedViewSize(width: 0, height: 0))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - The night writes itself
+
+/// Photo library access, as the morning draft sees it.
+enum DraftPhotoAccess: Equatable {
+    /// Never asked: the draft asks in context, the first time it would use photos.
+    case notAsked
+    /// All photos or a limited selection.
+    case allowed
+    /// Denied or restricted: the draft works from visits alone.
+    case denied
+}
+
+/// Where the morning draft reads the phone: visits, photos and nearby places. The app uses
+/// `DeviceNightDraftSources`; tests and screenshots pass fixtures, so nothing touches Core
+/// Location, PhotoKit or MapKit.
+@MainActor
+protocol NightDraftSources: AnyObject {
+    /// The phone's recent visits (`LocationManager.visitLog`), or none without location.
+    func visits() -> [DraftVisit]
+    var photoAccess: DraftPhotoAccess { get }
+    /// The photos taken in `window` (time and place only), or none without access.
+    func photos(in window: DateInterval) -> [DraftPhoto]
+    /// Shows iOS's photo prompt (only ever from the draft, in context).
+    func requestPhotoAccess() async -> DraftPhotoAccess
+    /// Places around a stop (`nearbyPlaces`).
+    func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate]
+    /// A street name for a stop no place matched ("W 13th St"), or nil.
+    func streetName(near latitude: Double, _ longitude: Double) async -> String?
+    /// A small square of the photo for the card.
+    func thumbnail(for photoId: String) async -> UIImage?
+    /// The photo, shrunk for upload, for the log flow.
+    func image(for photoId: String) async -> UIImage?
+}
+
+/// The morning draft for one night: it builds the stops (`NightDraftRules` in LoreCore), keeps
+/// the person's edits (Yes / No, Change, Remove) and turns what's left into the log flow's
+/// prefill (`makeFlow`). Everything stays on the phone until the night is posted.
+@MainActor
+final class AutoDraftModel: ObservableObject {
+    enum Phase: Equatable {
+        /// Reading visits and photos and looking up places.
+        case drafting
+        /// A draft to review.
+        case ready
+        /// Nothing sure enough to offer: the debrief shows the plain "Log last night" prompt.
+        case nothing
+    }
+
+    /// One stop on the card.
+    struct ReviewStop: Identifiable, Equatable {
+        let id: String
+        var name: String
+        var category: LoreCore.Category
+        var area: String?
+        var latitude: Double
+        var longitude: Double
+        let arrival: Date
+        let departure: Date
+        let fromVisit: Bool
+        /// The stop's photos, oldest first.
+        let photoIds: [String]
+        /// Solid on the card. Otherwise dashed with "Were you here?".
+        let isSure: Bool
+        /// "Were you here?" answered Yes, or the place was changed by hand.
+        var confirmed = false
+        /// Other places nearby, for "Change".
+        var alternatives: [DraftPlaceCandidate] = []
+
+        /// Goes into the log flow: sure, or confirmed.
+        var included: Bool { isSure || confirmed }
+        /// Still asking "Were you here?".
+        var asking: Bool { !isSure && !confirmed }
+    }
+
+    let nightDate: String
+    @Published private(set) var phase: Phase
+    @Published private(set) var stops: [ReviewStop]
+    @Published private(set) var photoAccess: DraftPhotoAccess
+    @Published private(set) var thumbnails: [String: UIImage]
+    /// True while "Review and post" loads the photos for the log flow.
+    @Published private(set) var opening = false
+    private(set) var fromVisits = false
+    private(set) var fromPhotos = false
+
+    private let sources: NightDraftSources
+    private let calendar: Calendar
+    private let now: () -> Date
+    private var built = false
+
+    init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+         now: @escaping () -> Date = Date.init) {
+        self.nightDate = nightDate
+        self.sources = sources
+        self.calendar = calendar
+        self.now = now
+        phase = .drafting
+        stops = []
+        photoAccess = sources.photoAccess
+        thumbnails = [:]
+    }
+
+    /// A finished draft, for screenshots and layout tests.
+    init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
+         thumbnails: [String: UIImage] = [:], calendar: Calendar = .current) {
+        self.nightDate = nightDate
+        self.sources = sources
+        self.calendar = calendar
+        now = Date.init
+        phase = readyStops.isEmpty ? .nothing : .ready
+        stops = readyStops
+        photoAccess = sources.photoAccess
+        self.thumbnails = thumbnails
+        fromVisits = readyStops.contains { $0.fromVisit }
+        fromPhotos = readyStops.contains { !$0.photoIds.isEmpty }
+        built = true
+    }
+
+    /// True when the phone has something to draft `nightDate` from (`hasDraftMaterial`): read
+    /// before the debrief comes up, without looking up any place.
+    static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+                            now: Date = Date()) -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: sources.photos(in: window),
+                                                   nightDate: nightDate, now: now, calendar: calendar)
+        return NightDraftRules.hasDraftMaterial(stops)
+    }
+
+    /// Builds the draft once (the card's `.task`).
+    func buildIfNeeded() async {
+        guard !built else { return }
+        built = true
+        await build()
+    }
+
+    /// Reads visits and photos, finds the stops, looks up each stop's place and decides whether
+    /// the draft is sure enough to offer (`NightDraftRules.assess`).
+    func build() async {
+        phase = .drafting
+        photoAccess = sources.photoAccess
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else {
+            phase = .nothing
+            return
+        }
+        let visits = sources.visits()
+        let photos = sources.photos(in: window)
+        // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
+        let candidates = Array(NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
+                                                              now: now(), calendar: calendar).prefix(8))
+        var matches: [DraftVenueMatch?] = []
+        for stop in candidates {
+            let places = await sources.places(near: stop.latitude, stop.longitude)
+            matches.append(NightDraftRules.pickVenue(for: stop, candidates: places))
+        }
+        let assessment = NightDraftRules.assess(candidates, matches: matches)
+        guard assessment.offers else {
+            stops = []
+            phase = .nothing
+            return
+        }
+        var review: [ReviewStop] = []
+        for (i, assessed) in assessment.stops.enumerated() {
+            let stop = assessed.stop
+            var name = assessed.match?.place.name
+            if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
+            review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
+                                     category: assessed.match?.place.category ?? .other,
+                                     area: assessed.match?.place.area,
+                                     latitude: assessed.match?.place.latitude ?? stop.latitude,
+                                     longitude: assessed.match?.place.longitude ?? stop.longitude,
+                                     arrival: stop.arrival, departure: stop.departure,
+                                     fromVisit: stop.source == .visit, photoIds: stop.photoIds,
+                                     isSure: assessed.isSure,
+                                     alternatives: assessed.match?.alternatives ?? []))
+        }
+        stops = review
+        fromVisits = review.contains { $0.fromVisit }
+        fromPhotos = review.contains { !$0.photoIds.isEmpty }
+        phase = .ready
+        await loadThumbnails()
+    }
+
+    /// A stop no place matched and no street name was found for.
+    static let unnamedStop = "A place you stopped"
+
+    // MARK: What the card shows
+
+    var includedStops: [ReviewStop] { stops.filter(\.included) }
+
+    /// The photos that carry over into the log flow: each kept stop's photos up to the stop
+    /// cap (`NightDraftRules.pickPhotos`). The card counts and shows only these, so it never
+    /// says more than New night out will hold.
+    var photoIds: [String] { includedStops.flatMap { NightDraftRules.pickPhotos($0.photoIds) } }
+
+    /// "Le Bain 11 PM → Pacha 1:10 AM · 12 photos".
+    var summary: String {
+        NightDraftText.summary(stops: includedStops.map { (name: $0.name, arrival: $0.arrival) },
+                               photoCount: photoIds.count, calendar: calendar)
+    }
+
+    /// "Sat, Dec 12 · from your phone's visits and photos".
+    var sourceLine: String {
+        let source = NightDraftText.source(fromVisits: fromVisits, fromPhotos: fromPhotos)
+        guard let day = storedDayDate(nightDate, timeZone: calendar.timeZone) else { return source }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = storedDayCalendar(timeZone: calendar.timeZone)
+        f.timeZone = calendar.timeZone
+        f.dateFormat = "EEE, MMM d"
+        return "\(f.string(from: day)) · \(source)"
+    }
+
+    /// "11 PM" for a stop.
+    func time(of stop: ReviewStop) -> String { NightDraftText.time(stop.arrival, calendar: calendar) }
+
+    /// "Drinks · 1 h 55 min · 6 photos".
+    func meta(of stop: ReviewStop) -> String {
+        var parts: [String] = []
+        if stop.category != .other { parts.append(stop.category.label) }
+        if stop.fromVisit {
+            let length = NightDraftText.duration(stop.departure.timeIntervalSince(stop.arrival))
+            if !length.isEmpty { parts.append(length) }
+        }
+        let photos = NightDraftText.photoCount(NightDraftRules.carriedPhotoCount(stop.photoIds.count))
+        if !photos.isEmpty { parts.append(photos) }
+        return parts.joined(separator: " · ")
+    }
+
+    // MARK: Edits
+
+    /// "Were you here?": Yes keeps the stop, No takes it off.
+    func answer(_ id: String, wasThere: Bool) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        if wasThere { stops[i].confirmed = true } else { stops.remove(at: i) }
+    }
+
+    /// "Change": the stop becomes `place`; the old place goes back on the list.
+    func change(_ id: String, to place: DraftPlaceCandidate) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        let old = DraftPlaceCandidate(name: stops[i].name, category: stops[i].category,
+                                      latitude: stops[i].latitude, longitude: stops[i].longitude, area: stops[i].area)
+        stops[i].alternatives = [old] + stops[i].alternatives.filter { $0 != place }
+        stops[i].name = place.name
+        stops[i].category = place.category
+        stops[i].area = place.area
+        stops[i].latitude = place.latitude
+        stops[i].longitude = place.longitude
+        stops[i].confirmed = true
+    }
+
+    func remove(_ id: String) {
+        stops.removeAll { $0.id == id }
+    }
+
+    /// "Allow photos" on the card: iOS's prompt, then the draft again with photos.
+    func allowPhotos() async {
+        photoAccess = await sources.requestPhotoAccess()
+        if photoAccess == .allowed { await build() }
+    }
+
+    private func loadThumbnails() async {
+        // Every square the strip can show: four thumbnails and "+N", or five thumbnails.
+        for id in photoIds.prefix(Self.stripCount + 1) where thumbnails[id] == nil {
+            if let image = await sources.thumbnail(for: id) { thumbnails[id] = image }
+        }
+    }
+
+    /// Thumbnails loaded for the card; the rest show as "+N".
+    static let stripCount = 4
+
+    /// The photo strip's squares: `photos` thumbnails, a "+N" square for the rest (`more`), and
+    /// `blanks` empty squares so every square is the same size: five squares a row, three at
+    /// accessibility text sizes.
+    static func stripTiles(photoCount: Int, accessibilitySize: Bool) -> (photos: Int, more: Int, blanks: Int) {
+        let slots = accessibilitySize ? 3 : stripCount + 1
+        guard photoCount > slots else { return (photoCount, 0, max(0, slots - photoCount)) }
+        return (slots - 1, photoCount - (slots - 1), 0)
+    }
+
+    // MARK: Into the log flow
+
+    /// New night out, filled in: the night's date, a name ("Le Bain, then Pacha"), and each
+    /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
+    /// in the library, for "+2 more in your library"). Nil with no stops left.
+    func makeFlow() async -> FlowState? {
+        let kept = includedStops
+        guard !kept.isEmpty else { return nil }
+        opening = true
+        defer { opening = false }
+        var flow = FlowState()
+        flow.date = nightDate
+        flow.title = NightDraftText.title(kept.map(\.name))
+        for stop in kept {
+            var photos: [UIImage] = []
+            for id in NightDraftRules.pickPhotos(stop.photoIds) {
+                if let image = await sources.image(for: id) { photos.append(image) }
+            }
+            flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
+                                        area: stop.area, pending: false,
+                                        timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
+                                        latitude: stop.latitude, longitude: stop.longitude, photos: photos,
+                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
+        }
+        return flow
+    }
+}
+
+/// The phone's own visits, photos and places.
+@MainActor
+final class DeviceNightDraftSources: NightDraftSources {
+    static let shared = DeviceNightDraftSources()
+
+    func visits() -> [DraftVisit] {
+        let location = LocationManager.shared
+        // A visit logged before location was turned off doesn't count.
+        guard location.hasPermission else { return [] }
+        return location.visitLog
+    }
+
+    var photoAccess: DraftPhotoAccess { Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
+
+    static func access(_ status: PHAuthorizationStatus) -> DraftPhotoAccess {
+        switch status {
+        case .notDetermined: return .notAsked
+        case .authorized, .limited: return .allowed
+        default: return .denied
+        }
+    }
+
+    func photos(in window: DateInterval) -> [DraftPhoto] {
+        guard photoAccess == .allowed else { return [] }
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@",
+                                        window.start as NSDate, window.end as NSDate)
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        options.fetchLimit = 500
+        var photos: [DraftPhoto] = []
+        PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
+            guard let taken = asset.creationDate else { return }
+            let coordinate = asset.location?.coordinate
+            photos.append(DraftPhoto(id: asset.localIdentifier, takenAt: taken,
+                                     latitude: coordinate?.latitude, longitude: coordinate?.longitude))
+        }
+        return photos
+    }
+
+    func requestPhotoAccess() async -> DraftPhotoAccess {
+        Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
+    }
+
+    func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+        await nearbyPlaces(latitude: latitude, longitude: longitude)
+    }
+
+    func streetName(near latitude: Double, _ longitude: Double) async -> String? {
+        let placemark = try? await CLGeocoder()
+            .reverseGeocodeLocation(CLLocation(latitude: latitude, longitude: longitude)).first
+        return placemark?.thoroughfare ?? placemark?.name
+    }
+
+    func thumbnail(for photoId: String) async -> UIImage? {
+        await image(photoId, size: CGSize(width: 240, height: 240), mode: .aspectFill)
+    }
+
+    func image(for photoId: String) async -> UIImage? {
+        let full = await image(photoId, size: CGSize(width: 1600, height: 1600), mode: .aspectFit)
+        return full?.preparedForUpload()
+    }
+
+    private func image(_ id: String, size: CGSize, mode: PHImageContentMode) async -> UIImage? {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        let options = PHImageRequestOptions()
+        // One answer (no low-quality first pass), from iCloud if need be.
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+        options.resizeMode = .fast
+        return await withCheckedContinuation { (cont: CheckedContinuation<UIImage?, Never>) in
+            let once = ResumeOnce()
+            PHImageManager.default().requestImage(for: asset, targetSize: size, contentMode: mode,
+                                                  options: options) { image, _ in
+                guard once.claim() else { return }
+                cont.resume(returning: image)
+            }
+        }
+    }
+}
+
+/// Makes sure a continuation is resumed once, whatever calls back.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func claim() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if done { return false }
+        done = true
+        return true
+    }
+}
+
+/// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
+/// here?"), the night's photos, the in-context photo ask, and Review and post. With nothing
+/// to offer it shows `fallback`, the plain "Log last night" prompt.
+struct NightDraftCard<Fallback: View>: View {
+    @ObservedObject var draft: AutoDraftModel
+    let onReview: (FlowState) -> Void
+    let onNotANightOut: () -> Void
+    let onLogMyself: () -> Void
+    @ViewBuilder let fallback: () -> Fallback
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static var title: String { "Your night's ready ✨" }
+    static var draftingTitle: String { "Drafting last night…" }
+    static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
+    static var photoAskTitle: String { "Add last night's photos?" }
+    static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
+    static var reviewAction: String { "Review and post" }
+    /// The gap between "Not a night out" and "Log it myself" when they stack at accessibility
+    /// sizes (it was 0, and the two read as one block).
+    static var stackedActionSpacing: CGFloat { Theme.spaceMD }
+
+    var body: some View {
+        Group {
+            switch draft.phase {
+            case .drafting: drafting
+            case .ready: ready
+            case .nothing: fallback()
+            }
+        }
+        .task { await draft.buildIfNeeded() }
+    }
+
+    private var drafting: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            ProgressView().accessibilityHidden(true)
+            Text(Self.draftingTitle)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(Self.privacyNote)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceXL).background(Theme.surface).cornerRadius(Theme.radiusLG)
+        .padding(.top, Theme.spaceXL)
+    }
+
+    @ViewBuilder
+    private var ready: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text(Self.title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if !draft.summary.isEmpty {
+                Text(draft.summary)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(draft.sourceLine)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, Theme.spaceMD)
+
+        VStack(spacing: Theme.spaceSM) {
+            ForEach(draft.stops) { stop in
+                DraftStopRow(draft: draft, stop: stop)
+            }
+        }
+        .padding(.top, Theme.spaceLG)
+
+        if !draft.photoIds.isEmpty { photoStrip.padding(.top, Theme.spaceLG) }
+        if draft.photoAccess == .notAsked { photoAsk.padding(.top, Theme.spaceLG) }
+
+        VStack(spacing: Theme.spaceXS) {
+            PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.reviewAction,
+                          disabled: draft.includedStops.isEmpty || draft.opening) {
+                Task { if let flow = await draft.makeFlow() { onReview(flow) } }
+            }
+            secondaryActions
+        }
+        .padding(.top, Theme.spaceXL)
+
+        Label {
+            Text(Self.privacyNote).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "lock.fill")
+        }
+        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        .padding(.top, Theme.spaceSM)
+    }
+
+    private var secondaryActions: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Self.stackedActionSpacing))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+        return layout {
+            secondary("Not a night out", action: onNotANightOut)
+            secondary("Log it myself", action: onLogMyself)
+        }
+    }
+
+    private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .padding(.vertical, typeSize.isAccessibilitySize ? Theme.spaceXS : 0)
+                .contentShape(Rectangle())
+        }
+    }
+
+    /// The first photos, then "+N", as equal squares that share the row's width: fixed tiles were
+    /// wider than the screen (and pushed the whole card off both edges at large text sizes).
+    /// Fewer, bigger tiles at accessibility sizes.
+    private var photoStrip: some View {
+        let ids = draft.photoIds
+        let tiles = AutoDraftModel.stripTiles(photoCount: ids.count, accessibilitySize: typeSize.isAccessibilitySize)
+        let shown = Array(ids.prefix(tiles.photos))
+        return HStack(spacing: Theme.spaceSM) {
+            ForEach(shown, id: \.self) { id in
+                square {
+                    if let image = draft.thumbnails[id] {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        Theme.surface
+                    }
+                }
+            }
+            if tiles.more > 0 {
+                square {
+                    Text("+\(tiles.more)")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .minimumScaleFactor(0.5).lineLimit(1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.surface)
+                }
+            }
+            // Empty squares keep the tiles the same size when there are only a few photos.
+            ForEach(0..<tiles.blanks, id: \.self) { _ in
+                Color.clear.aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(NightDraftText.photoCount(ids.count))
+    }
+
+    /// A square that takes an equal share of the row.
+    private func square<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .overlay(content())
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+    }
+
+    /// Photos are asked for here, the first time the draft would use them.
+    private var photoAsk: some View {
+        HStack(alignment: .top, spacing: Theme.spaceMD) {
+            // The circle grows with the text (capped) and the icon is sized from it: the icon
+            // grew with the text while its circle stayed 36 pt, and was clipped at XL.
+            IconInCircle(systemName: "photo.on.rectangle", base: 36, cap: 60, fill: Theme.accentWash,
+                         tint: Theme.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text(Self.photoAskTitle)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(Self.photoAskBody)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextLinkButton(title: "Allow photos") { Task { await draft.allowPhotos() } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceLG)
+        .background(Theme.surface).cornerRadius(Theme.radiusLG)
+    }
+}
+
+/// One stop on the draft: its time, place and photos, and "Change". A stop the draft isn't sure
+/// of is dashed and asks "Were you here?".
+struct DraftStopRow: View {
+    @ObservedObject var draft: AutoDraftModel
+    let stop: AutoDraftModel.ReviewStop
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceMD))
+        layout {
+            Text(draft.time(of: stop))
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .frame(minWidth: typeSize.isAccessibilitySize ? nil : 58, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(stop.name)
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: Theme.spaceSM)
+                    changeMenu
+                }
+                let meta = draft.meta(of: stop)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if stop.asking { wereYouHere.padding(.top, Theme.spaceXS) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceMD)
+        .background(stop.asking ? Color.clear : Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.radiusMD)
+                .stroke(Theme.border, style: StrokeStyle(lineWidth: 1, dash: stop.asking ? [5, 4] : []))
+        )
+    }
+
+    /// The other places nearby, and Remove.
+    private var changeMenu: some View {
+        Menu {
+            ForEach(stop.alternatives, id: \.name) { place in
+                Button(place.name) { draft.change(stop.id, to: place) }
+            }
+            if !stop.alternatives.isEmpty { Divider() }
+            Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
+        } label: {
+            Text("Change")
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .fixedSize()
+                .minTapTarget(alignment: .trailing)
+                // The 44pt tap area reaches into the row's padding instead of pushing the line
+                // under the name down.
+                .padding(.vertical, -Theme.spaceMD)
+        }
+        .accessibilityLabel("Change \(stop.name)")
+    }
+
+    /// The question, then Yes and No; at accessibility sizes the buttons go under the question.
+    private var wereYouHere: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+        return layout {
+            Text("Were you here?")
+                .font(Theme.caption).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Theme.spaceSM) { yesNo }
+        }
+    }
+
+    @ViewBuilder
+    private var yesNo: some View {
+            // Neither answer is pre-selected: both look the same until one is tapped (a filled
+            // Yes read as already answered). Tapping either answers at once (`answer`).
+            answerButton("Yes", selected: Self.selectedAnswer(stop) == true) { draft.answer(stop.id, wasThere: true) }
+                .accessibilityLabel("Yes, I was at \(stop.name)")
+            answerButton("No", selected: Self.selectedAnswer(stop) == false) { draft.answer(stop.id, wasThere: false) }
+                .accessibilityLabel("No, I wasn't at \(stop.name)")
+    }
+
+    /// The answer shown as chosen on "Were you here?": none while the stop is still asking.
+    static func selectedAnswer(_ stop: AutoDraftModel.ReviewStop) -> Bool? {
+        stop.asking ? nil : true
+    }
+
+    private func answerButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(selected ? Theme.onAccent : Theme.text)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                .background(selected ? Theme.accent : Color.clear).clipShape(Capsule())
+                .overlay(Capsule().stroke(selected ? Color.clear : Theme.fieldBorder, lineWidth: 1))
+                .minTapTarget()
+        }
+    }
+}
+
+#if DEBUG
+// MARK: - Screenshots (made-up night)
+
+/// Fixed visits, photos and places: nothing is read from the phone. Screenshots and tests.
+@MainActor
+final class FixtureNightDraftSources: NightDraftSources {
+    var visitList: [DraftVisit]
+    var photoList: [DraftPhoto]
+    var photoAccess: DraftPhotoAccess
+    /// What "Allow photos" grants.
+    var grants: DraftPhotoAccess
+    /// Places by the stop they're near (any place within 250 m of the stop counts).
+    var placeList: [DraftPlaceCandidate]
+    var images: [String: UIImage]
+    private(set) var photoAsks = 0
+
+    init(visits: [DraftVisit] = [], photos: [DraftPhoto] = [], photoAccess: DraftPhotoAccess = .allowed,
+         grants: DraftPhotoAccess = .allowed, places: [DraftPlaceCandidate] = [], images: [String: UIImage] = [:]) {
+        visitList = visits
+        photoList = photos
+        self.photoAccess = photoAccess
+        self.grants = grants
+        placeList = places
+        self.images = images
+    }
+
+    func visits() -> [DraftVisit] { visitList }
+    func photos(in window: DateInterval) -> [DraftPhoto] {
+        photoAccess == .allowed ? photoList.filter { window.contains($0.takenAt) } : []
+    }
+    func requestPhotoAccess() async -> DraftPhotoAccess {
+        photoAsks += 1
+        photoAccess = grants
+        return grants
+    }
+    func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+        placeList.filter { draftDistanceMeters(latitude, longitude, $0.latitude, $0.longitude) <= 250 }
+    }
+    func streetName(near latitude: Double, _ longitude: Double) async -> String? { "W 13th St" }
+    func thumbnail(for photoId: String) async -> UIImage? { images[photoId] }
+    func image(for photoId: String) async -> UIImage? { images[photoId] }
+}
+
+/// The made-up Saturday from the mockup (Dec 12): The Standard Grill for 18 minutes ("Were you
+/// here?"), Le Bain at 11 PM with 6 photos, Pacha at 1:10 AM with 8. No real people.
+@MainActor
+enum AutoDraftShots {
+    static let screens = ["autodraft-card", "autodraft-photo-ask", "autodraft-fallback", "autodraft-log",
+                          "autodraft-changed", "autodraft-yes", "autodraft-no", "autodraft-photos-denied",
+                          "autodraft-photos-limited"]
+    static let nightDate = "2026-12-12"
+    /// The made-up account's name in the greeting ("Good morning, Riley").
+    static let username = "Riley"
+
+    private static func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)) ?? Date()
+    }
+
+    static let leBain = DraftPlaceCandidate(name: "Le Bain", category: .club, latitude: 40.7410, longitude: -74.0080,
+                                           area: "New York, NY")
+    static let pacha = DraftPlaceCandidate(name: "Pacha", category: .club, latitude: 40.7630, longitude: -73.9970,
+                                          area: "New York, NY")
+
+    static func photoIds(_ prefix: String, _ count: Int) -> [String] { (0..<count).map { "\(prefix)-\($0)" } }
+
+    static func stops(withPhotos: Bool = true) -> [AutoDraftModel.ReviewStop] {
+        [AutoDraftModel.ReviewStop(id: "grill", name: "The Standard Grill", category: .dinner, area: "New York, NY",
+                                   latitude: 40.7408, longitude: -74.0078, arrival: at(12, 22, 5),
+                                   departure: at(12, 22, 23), fromVisit: true, photoIds: [], isSure: false),
+         AutoDraftModel.ReviewStop(id: "bain", name: leBain.name, category: leBain.category, area: leBain.area,
+                                   latitude: leBain.latitude, longitude: leBain.longitude, arrival: at(12, 23),
+                                   departure: at(13, 0, 55), fromVisit: true,
+                                   photoIds: withPhotos ? photoIds("bain", 6) : [], isSure: true,
+                                   alternatives: [DraftPlaceCandidate(name: "The Standard, High Line", category: .other,
+                                                                      latitude: 40.7409, longitude: -74.0081)]),
+         AutoDraftModel.ReviewStop(id: "pacha", name: pacha.name, category: pacha.category, area: pacha.area,
+                                   latitude: pacha.latitude, longitude: pacha.longitude, arrival: at(13, 1, 10),
+                                   departure: at(13, 3, 40), fromVisit: true,
+                                   photoIds: withPhotos ? photoIds("pacha", 8) : [], isSure: true)]
+    }
+
+    static var images: [String: UIImage] {
+        var all: [String: UIImage] = [:]
+        let warm: [(UIColor, UIColor)] = [(.systemPink, .systemPurple), (.systemOrange, .systemRed),
+                                          (.systemPurple, .systemIndigo), (.systemRed, .systemBrown)]
+        for (i, id) in (photoIds("bain", 6) + photoIds("pacha", 8)).enumerated() {
+            all[id] = photo(warm[i % warm.count].0, warm[i % warm.count].1)
+        }
+        return all
+    }
+
+    private static func photo(_ top: UIColor, _ bottom: UIColor) -> UIImage {
+        let size = CGSize(width: 400, height: 400)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let colors = [top.cgColor, bottom.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height),
+                                                 options: [])
+            }
+            UIColor.white.withAlphaComponent(0.8).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 250, y: 60, width: 80, height: 80))
+        }
+    }
+
+    /// The draft as the card shows it.
+    static func draft(photoAccess: DraftPhotoAccess = .allowed, withPhotos: Bool = true) -> AutoDraftModel {
+        let pictures = withPhotos ? Self.images : [:]
+        return AutoDraftModel(nightDate: nightDate, readyStops: stops(withPhotos: withPhotos),
+                              sources: FixtureNightDraftSources(photoAccess: photoAccess, images: pictures),
+                              thumbnails: pictures)
+    }
+
+    /// After "Change" on Le Bain: the other place nearby picked.
+    static func changed() -> AutoDraftModel {
+        let draft = Self.draft()
+        if let bain = draft.stops.first(where: { $0.id == "bain" }), let other = bain.alternatives.first {
+            draft.change(bain.id, to: other)
+        }
+        return draft
+    }
+
+    /// "Were you here?" answered for The Standard Grill: Yes keeps it, No takes it off.
+    static func answered(wasThere: Bool) -> AutoDraftModel {
+        let draft = Self.draft()
+        draft.answer("grill", wasThere: wasThere)
+        return draft
+    }
+
+    /// Limited photo access: only the few photos picked for Lore (2 at Le Bain, 1 at Pacha).
+    static func limited() -> AutoDraftModel {
+        let picked: Set<String> = ["bain-0", "bain-3", "pacha-2"]
+        let stops = Self.stops().map { stop -> AutoDraftModel.ReviewStop in
+            var s = AutoDraftModel.ReviewStop(id: stop.id, name: stop.name, category: stop.category, area: stop.area,
+                                              latitude: stop.latitude, longitude: stop.longitude,
+                                              arrival: stop.arrival, departure: stop.departure,
+                                              fromVisit: stop.fromVisit,
+                                              photoIds: stop.photoIds.filter(picked.contains), isSure: stop.isSure)
+            s.alternatives = stop.alternatives
+            return s
+        }
+        let pictures = Self.images.filter { picked.contains($0.key) }
+        return AutoDraftModel(nightDate: nightDate, readyStops: stops,
+                              sources: FixtureNightDraftSources(photoAccess: .allowed, images: pictures),
+                              thumbnails: pictures)
+    }
+
+    /// Nothing sure enough: the plain prompt.
+    static func fallback() -> AutoDraftModel {
+        AutoDraftModel(nightDate: nightDate, readyStops: [],
+                       sources: FixtureNightDraftSources(photoAccess: .denied))
+    }
+
+    /// New night out, filled in from the draft ("Review and post"), as `makeFlow` builds it.
+    static var flow: FlowState {
+        var flow = FlowState()
+        flow.date = nightDate
+        flow.title = NightDraftText.title([leBain.name, pacha.name])
+        let pictures = Self.images
+        flow.stops = [
+            StopDraft(tmpId: "shot-bain", name: leBain.name, category: leBain.category, area: leBain.area,
+                      timeMinutes: 23 * 60, latitude: leBain.latitude, longitude: leBain.longitude,
+                      photos: NightDraftRules.pickPhotos(photoIds("bain", 6)).compactMap { pictures[$0] }),
+            StopDraft(tmpId: "shot-pacha", name: pacha.name, category: pacha.category, area: pacha.area,
+                      timeMinutes: 70, latitude: pacha.latitude, longitude: pacha.longitude,
+                      photos: NightDraftRules.pickPhotos(photoIds("pacha", 8)).compactMap { pictures[$0] },
+                      photosInLibrary: NightDraftRules.photosLeftInLibrary(8)),
+        ]
+        return flow
+    }
+}
+
+/// One auto-draft screen by name (`AutoDraftShots.screens`), on made-up data.
+struct AutoDraftShotScreen: View {
+    let name: String
+    @StateObject private var auth: AuthModel = {
+        let auth = AuthModel()
+        auth.currentUsername = AutoDraftShots.username
+        return auth
+    }()
+
+    var body: some View {
+        switch name.replacingOccurrences(of: "-dark", with: "") {
+        case "autodraft-card":
+            debrief(AutoDraftShots.draft())
+        case "autodraft-photo-ask":
+            debrief(AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false))
+        case "autodraft-fallback":
+            debrief(AutoDraftShots.fallback())
+        case "autodraft-changed":
+            // After Change: Le Bain swapped for the other place nearby (the menu itself is a
+            // system menu and doesn't draw in a snapshot).
+            debrief(AutoDraftShots.changed())
+        case "autodraft-yes":
+            debrief(AutoDraftShots.answered(wasThere: true))
+        case "autodraft-no":
+            debrief(AutoDraftShots.answered(wasThere: false))
+        case "autodraft-photos-denied":
+            debrief(AutoDraftShots.draft(photoAccess: .denied, withPhotos: false))
+        case "autodraft-photos-limited":
+            debrief(AutoDraftShots.limited())
+        case "autodraft-log":
+            LogNightView(flow: .constant(AutoDraftShots.flow), auth: auth, onClose: {})
+                .padding(AddFlowView.edgePadding)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(Theme.background)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func debrief(_ draft: AutoDraftModel) -> some View {
+        MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
+                           onEditNight: { _ in }, onStartNight: {}, draft: draft)
+    }
+}
+#endif
+
+// MARK: - An icon in a circle
+
+/// An SF Symbol centred in a filled circle. The circle grows with the text from `base`, up to
+/// `cap`, and the symbol is sized from the circle, so it never spills out at accessibility sizes
+/// (a symbol set in a Dynamic Type font inside a fixed circle did: the debrief's close X, the
+/// photo ask's icon, and the stop icons on New night out).
+struct IconInCircle: View {
+    let systemName: String
+    let base: CGFloat
+    let cap: CGFloat
+    let fill: Color
+    let tint: Color
+    var weight: Font.Weight = .regular
+    /// 1 at the default text size.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    var body: some View {
+        let side = IconCircleMetrics.circle(base: base, scale: scale, cap: cap)
+        Image(systemName: systemName)
+            .font(.system(size: IconCircleMetrics.glyph(circle: side), weight: weight))
+            .foregroundColor(tint)
+            .frame(width: side, height: side)
+            .background(fill)
+            .clipShape(Circle())
+    }
+}
+
+enum IconCircleMetrics {
+    /// The circle: `base` at the default text size, growing with it, never past `cap`.
+    static func circle(base: CGFloat, scale: CGFloat, cap: CGFloat) -> CGFloat {
+        min(max(base, base * scale), cap)
+    }
+
+    /// The symbol's point size: under half the circle, so even a wide symbol stays inside it.
+    static func glyph(circle: CGFloat) -> CGFloat { (circle * 0.44).rounded() }
 }

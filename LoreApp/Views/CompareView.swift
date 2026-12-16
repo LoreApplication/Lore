@@ -33,6 +33,12 @@ enum RankedCopies {
         map[source.lowercased()] = copy.lowercased()
         all = map
     }
+    /// Forgets every record. Log out and delete account call this: the next account to sign in
+    /// on this phone has its own rankings.
+    static func removeAll() {
+        UserDefaults.standard.removeObject(forKey: key)
+        RankedCopiesObserver.shared.changed()
+    }
     /// Drops the record, but only if it still points at `copy` (a later copy may have replaced it).
     static func forget(source: String, copy: String) {
         var map = all
@@ -92,7 +98,11 @@ struct CompareView: View {
     let sourceNightId: String
     let title: String
     let dateLabel: String
+    /// The night's stored date ("yyyy-MM-dd"). A New Year's Eve shows as "Our NYE, ranked".
+    var nightDate: String? = nil
     @Binding var isPresented: Bool
+    /// Gets everyone's ranks. Tests pass their own, so they run offline.
+    var fetch: (String) async throws -> [SBCompareRow] = { try await SupabaseAPI.shared.compareNight(nightId: $0) }
 
     @State private var sides: [CompareSide] = []
     @State private var loading = true
@@ -106,7 +116,9 @@ struct CompareView: View {
     private var friends: [CompareSide] { sides.filter { !$0.isMe } }
 
     var body: some View {
-        CompareLayout(title: title, subtitle: subtitle, onClose: { isPresented = false }, onShare: shareAction) {
+        CompareLayout(title: title, subtitle: subtitle,
+                      shareTitle: ourNYEDate == nil ? "Share the comparison" : "Share the verdict",
+                      onClose: { isPresented = false }, onShare: shareAction) {
             content
         }
         .padding(18)
@@ -116,6 +128,9 @@ struct CompareView: View {
             if let img = shareImage { ShareSheet(items: [img]) }
         }
     }
+
+    /// The night's date when it shows as "Our NYE, ranked", else nil (the usual cards).
+    private var ourNYEDate: String? { showsOurNYE(nightDate: nightDate, sides: sides) ? nightDate : nil }
 
     /// Nil (no share button) until there's something to compare.
     private var shareAction: (() -> Void)? {
@@ -127,20 +142,25 @@ struct CompareView: View {
     }
 
     private var subtitle: String {
-        let names = friends.map(\.name)
-        let who = names.isEmpty ? "" : "you and \(personFromNames(names)) were there"
-        return [dateLabel, who].filter { !$0.isEmpty }.joined(separator: " · ")
+        [dateLabel, compareWhoLine(sides)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     @ViewBuilder private var content: some View {
         if loading && sides.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if let loadError, sides.isEmpty {
-            Text("Couldn't load the comparison. \(loadError)")
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text(compareLoadFailedText(loadError))
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                // While it loads again the spinner takes this place, so it can't be tapped twice.
+                TextLinkButton(title: "Try again") { Task { await load() } }
+            }
         } else if friends.isEmpty {
             Text("No one else has ranked this night yet. When a friend you tagged ranks it, you'll see both ranks here.")
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else if let ourNYEDate {
+            OurNYECard(sides: sides, nightDate: ourNYEDate)
         } else {
             CompareCards(sides: sides)
         }
@@ -149,11 +169,11 @@ struct CompareView: View {
     private func load() async {
         loading = true
         do {
-            let rows = try await SupabaseAPI.shared.compareNight(nightId: sourceNightId)
+            let rows = try await fetch(sourceNightId)
             sides = compareSides(rows: compareSideRows(rows), myId: SupabaseAPI.shared.userId ?? "")
             loadError = nil
         } catch {
-            loadError = error.localizedDescription
+            loadError = compareLoadFailedMessage(error)
         }
         loading = false
     }
@@ -162,7 +182,11 @@ struct CompareView: View {
     private func render() -> UIImage? {
         let content = VStack(alignment: .leading, spacing: Theme.spaceMD) {
             Text(title).font(Theme.title).foregroundColor(Theme.text)
-            CompareCards(sides: sides)
+            if let ourNYEDate {
+                OurNYECard(sides: sides, nightDate: ourNYEDate, forSharing: true)
+            } else {
+                CompareCards(sides: sides)
+            }
             Text("Lore").font(Theme.title).foregroundColor(Theme.text)
         }
         .frame(width: 360)
@@ -181,15 +205,18 @@ struct CompareView: View {
 struct CompareLayout<Content: View>: View {
     let title: String
     let subtitle: String
+    let shareTitle: String
     var onClose: (() -> Void)?
     /// Nil hides the share button.
     var onShare: (() -> Void)?
     let content: Content
 
-    init(title: String, subtitle: String, onClose: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
+    init(title: String, subtitle: String, shareTitle: String = "Share the comparison",
+         onClose: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
          @ViewBuilder content: () -> Content) {
         self.title = title
         self.subtitle = subtitle
+        self.shareTitle = shareTitle
         self.onClose = onClose
         self.onShare = onShare
         self.content = content()
@@ -202,7 +229,7 @@ struct CompareLayout<Content: View>: View {
             ScreenWithActions {
                 page
             } actions: {
-                PrimaryButton(title: "Share the comparison", action: onShare)
+                PrimaryButton(title: shareTitle, action: onShare)
             }
         } else {
             ScrollView { page }
@@ -239,12 +266,11 @@ struct CompareCards: View {
                     }
                 }
             }
-            if let me = sides.first(where: \.isMe) {
-                ForEach(Array(sides.filter { !$0.isMe }.enumerated()), id: \.offset) { _, friend in
-                    Text(compareVerdict(me: me, friend: friend))
-                        .font(Theme.body).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            // One line per named friend; none for someone whose copy is private.
+            ForEach(Array(compareVerdicts(sides).enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -256,7 +282,13 @@ struct CompareCards: View {
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if side.hasRanked {
+            if side.isAnonymous {
+                // Their copy is private: no name, no avatar, no place, no band.
+                Text(compareAnonymousCaption)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if side.hasRanked {
                 Text(comparePositionLabel(side.position))
                     .font(side.position == nil ? Theme.body : Theme.display)
                     .foregroundColor(side.isMe ? Theme.accent : Theme.text)
@@ -279,4 +311,15 @@ struct CompareCards: View {
             .stroke(side.isMe ? Theme.accent : Theme.border, lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
+}
+
+/// What Compare shows when `compare_night` failed and nothing is on screen yet. Pure, so it can be tested.
+func compareLoadFailedMessage(_ error: Error) -> String {
+    "Couldn't load the comparison. \(plainMessage(error, fallback: "Try again."))"
+}
+
+/// That message as shown above the Try again button, which already says its closing "Try again.".
+func compareLoadFailedText(_ message: String) -> String {
+    let ending = " Try again."
+    return message.hasSuffix(ending) ? String(message.dropLast(ending.count)) : message
 }

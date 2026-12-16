@@ -1,16 +1,45 @@
 import Foundation
+import LoreCore
+
+/// The sentence a login, sign-up, password or delete-account screen shows for a failure. Pure, so
+/// it can be tested. Auth's own sentences (`SupabaseAPI.errorMessage`, BB-2) and the app's
+/// (`DeleteAccountError`, sign-up messages) show as they are; offline is "No connection. Try again.";
+/// anything raw ("HTTP 503", JSON, a decode error) is `fallback`.
+func authFailureMessage(_ error: Error, fallback: String) -> String {
+    if let e = error as? URLError { return e.code == .cancelled ? fallback : "No connection. Try again." }
+    if let e = error as? DeleteAccountError { return e.localizedDescription }
+    if let e = error as? SupabaseAPI.Err, let text = e.errorDescription, isPlainSentence(text) { return text }
+    return fallback
+}
 
 final class AuthModel: ObservableObject {
     @Published var isLoggedIn: Bool = false
     @Published var currentUsername: String = ""
     /// Set when the app is opened via an invite link, so the signup form can prefill.
     @Published var pendingInviteCode: String = ""
+    /// The night a link asked for, until RootView can open it: after signing in when the link
+    /// arrived signed out, or once whatever is on screen closes.
+    @Published var pendingNightId: String? = nil
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
+    /// Set when a stored session turned out to have no profile (a sign-up that stopped
+    /// partway). LoginView shows it on the sign-up form, once.
+    @Published var signUpNotice: String? = nil
+    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed.
+    @Published var claimedNightNotice: String? = nil
+    /// True while `claimPendingNight` runs, so it runs once at a time.
+    private var claimingNight = false
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+    }
+
+    /// Keeps what an invite or night link carries until it can be used. A night link can carry an
+    /// invite code too.
+    func holdLink(_ url: URL) {
+        if let code = Invite.code(from: url) { pendingInviteCode = code }
+        if let night = NightLink.nightId(from: url) { pendingNightId = night }
     }
 
     @MainActor
@@ -20,14 +49,37 @@ final class AuthModel: ObservableObject {
             try await SupabaseAPI.shared.signUp(email: email, password: password,
                                                 username: username, phone: phone,
                                                 inviteCode: inviteCode)
-            currentUsername = username
+            // A sign-up that found an already complete account signs in to it, under its own name.
+            currentUsername = SupabaseAPI.shared.storedUsername ?? username
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
-            LocationManager.shared.startMonitoring()
+            // Asks for location if the phone hasn't been asked, and starts visit detection when
+            // it's allowed. Logging out or deleting the account stops it.
+            LocationManager.shared.sessionDidStart()
+            // A night someone added them to before they joined (the link's claim token).
+            Task { await self.claimPendingNight() }
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return authFailureMessage(error, fallback: "Couldn't create your account. Try again.") }
+    }
+
+    /// Claims the night an invite link brought (`PendingClaimStore`), once someone is signed in.
+    /// A claimed night shows "You were added to …". If the server can't be asked yet (offline,
+    /// or `claim_pending_night_tag` isn't deployed), the token is kept for the next launch or
+    /// sign-in, and nothing is shown.
+    @MainActor
+    func claimPendingNight(store: PendingClaimStore = PendingClaimStore(),
+                           claim: NightClaimRunner.Claim? = nil) async {
+        guard isLoggedIn, !claimingNight else { return }
+        claimingNight = true
+        defer { claimingNight = false }
+        let result: NightClaimRunner.Outcome
+        if let claim {
+            result = await NightClaimRunner.run(store: store, claim: claim)
+        } else {
+            result = await NightClaimRunner.run(store: store)
+        }
+        if case .claimed(let notice) = result { claimedNightNotice = notice }
     }
 
     @MainActor
@@ -38,10 +90,12 @@ final class AuthModel: ObservableObject {
             isLoggedIn = true
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            // Deleting an account stops visit detection. Does nothing without location permission.
-            LocationManager.shared.startMonitoring()
+            // Asks for location if the phone hasn't been asked, and starts visit detection when
+            // it's allowed. Logging out or deleting the account stops it.
+            LocationManager.shared.sessionDidStart()
+            Task { await self.claimPendingNight() }
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
     }
 
     /// True while a password-reset link has opened the app and the new password isn't set yet.
@@ -53,7 +107,7 @@ final class AuthModel: ObservableObject {
         do {
             try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.") }
     }
 
     /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
@@ -89,27 +143,76 @@ final class AuthModel: ObservableObject {
         passwordRecoveryPending = false
     }
 
+    /// Bumped when the signed-in account changes without a log out in between (a reset link for
+    /// another account). LoreApp keys RootView on it, so the new account gets a new AppModel
+    /// instead of the last account's nights and queued saves.
+    @Published private(set) var accountSwitches = 0
+
+    /// True when signing in as `newUserId` replaces a different signed-in account.
+    static func isAccountSwitch(wasSignedIn: Bool, previousUserId: String?, newUserId: String?) -> Bool {
+        wasSignedIn && previousUserId?.lowercased() != newUserId?.lowercased()
+    }
+
     /// Sets the new password and signs in. Returns a sentence to show if it failed.
     @MainActor
     func setNewPassword(_ password: String) async -> String? {
+        let api = SupabaseAPI.shared
+        let wasSignedIn = isLoggedIn
+        let previousUserId = api.userId
+        // For the failure path below, where the stored session is already gone.
+        let previousToken = api.accessToken
         do {
-            try await SupabaseAPI.shared.setNewPassword(password)
+            try await api.setNewPassword(password) { resetUserId in
+                // A link for another account: end the signed-in one first, as log out does,
+                // while its session is still stored. The same account keeps everything.
+                guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
+                                           newUserId: resetUserId) else { return }
+                PushManager.shared.sessionWillEnd()
+                self.clearThisPhonesAccountData()
+            }
             passwordRecoveryPending = false
-            currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+            currentUsername = api.storedUsername ?? ""
             isLoggedIn = true
+            if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
+                                    newUserId: api.userId) {
+                accountSwitches += 1
+            }
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
-            LocationManager.shared.startMonitoring()
+            LocationManager.shared.sessionDidStart()
             return nil
         } catch {
             // If the password was set but the sign-in after it failed, the stored session is
-            // gone. Go back to the login screen rather than stay half signed in.
-            if !SupabaseAPI.shared.isLoggedIn {
+            // gone. Clean up as log out does and go back to the login screen rather than stay
+            // half signed in. Push gets the old token, since the stored one is gone.
+            if !api.isLoggedIn {
+                PushManager.shared.sessionWillEnd(bearer: previousToken)
+                clearThisPhonesAccountData()
                 isLoggedIn = false
                 currentUsername = ""
             }
-            return error.localizedDescription
+            return authFailureMessage(error, fallback: "Couldn't set your new password. Try again.")
         }
+    }
+
+    /// At launch. A stored session whose account has no `users` row was left by a sign-up that
+    /// stopped partway (before the fix that stores the session only once the profile exists).
+    /// Opening the app with it shows a broken, profile-less account, so sign out instead and
+    /// ask for the same email and password on the sign-up form, which finishes the account.
+    /// Does nothing when the check can't tell (offline, server trouble).
+    @MainActor
+    func signOutIfSignUpUnfinished() async {
+        guard isLoggedIn, let uid = SupabaseAPI.shared.userId,
+              await SupabaseAPI.shared.storedSessionHasProfile() == false,
+              // Still the same account (a refresh may have changed the token, not the user).
+              isLoggedIn, SupabaseAPI.shared.userId == uid,
+              let token = SupabaseAPI.shared.accessToken else { return }
+        signUpNotice = unfinishedSignUpNotice
+        // Finishing the sign-up should still get them the night their invite link brought.
+        let claimToken = PendingClaimStore().current()
+        logOut()
+        if let claimToken { PendingClaimStore().save(claimToken) }
+        await SupabaseAPI.shared.revokeSession(token)
     }
 
     @MainActor
@@ -117,10 +220,41 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // The photo cache is large now; don't leave this account's photos for the next person.
-        URLCache.shared.removeAllCachedResponses()
+        // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
+        // dropped with the rest of this account's data, and a pass still running stops.
+        clearThisPhonesAccountData()
         isLoggedIn = false
         currentUsername = ""
+    }
+
+    /// What this phone keeps for the signed-in account that the next person to sign in here must
+    /// not get. Log out and delete account both run it, after the session is cleared, so the two
+    /// can't drift apart again.
+    @MainActor
+    private func clearThisPhonesAccountData() {
+        // Photos still waiting to upload, and their files on disk. An upload pass that is still
+        // running checks the queue before each request, so it sends nothing more.
+        StopPhotoUploads.shared.removeAll()
+        // A half-logged night on New night out, and its photos.
+        LogDraftStore.shared.clear()
+        // Visit detection, and a detected visit waiting for the morning debrief (it names this
+        // account's place).
+        LocationManager.shared.stopMonitoring()
+        LocationManager.shared.clearPending()
+        // This account's rankings of nights friends tagged it in (Compare with friends).
+        RankedCopies.removeAll()
+        // The covers this account chose for its nights.
+        NightCoverStore.shared.removeAll()
+        // The friends' nights this account left.
+        LeftNightsStore.shared.removeAll()
+        // An "Out last night?" reminder waiting to fire: it is about this account's night.
+        LastNightReminderScheduler.cancel()
+        // Photos and avatars the image loader kept. The cache is large; don't leave this
+        // account's photos for the next person.
+        URLCache.shared.removeAllCachedResponses()
+        // An invite link's unclaimed night: it was for whoever opened the link, not the next
+        // person to sign in here.
+        PendingClaimStore().clear()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -135,27 +269,27 @@ final class AuthModel: ObservableObject {
         do {
             try await SupabaseAPI.shared.deleteAccount()
         } catch {
-            return error.localizedDescription
+            return authFailureMessage(error, fallback: "Couldn't delete your account. Try again.")
         }
 
         // The account no longer exists. Nothing below can fail, so the phone is never left
         // half cleared.
+        // Nights this account logged that never reached the server: there is no account to
+        // send them to now. (Log out keeps them for when the account signs in again.)
+        if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
         // Push first: it reads the stored device token and session before they go.
         PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // Photos still waiting to upload, and their files on disk.
-        StopPhotoUploads.shared.removeAll()
-        // A detected visit waiting for the morning debrief.
-        LocationManager.shared.stopMonitoring()
-        LocationManager.shared.clearPending()
-        // Photos and avatars the image loader kept.
-        URLCache.shared.removeAllCachedResponses()
+        // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
+        // cache, the last-night reminder, the image cache.
+        clearThisPhonesAccountData()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
         pendingInviteCode = ""
+        pendingNightId = nil
         prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
         // nights, profile and lists that RootView owned.

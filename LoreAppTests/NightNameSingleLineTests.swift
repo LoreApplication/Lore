@@ -11,6 +11,9 @@ final class NightNameSingleLineTests: XCTestCase {
     /// Records what Edit Night's Save sends to the server.
     private final class FakeServer: EditNightServer {
         var sent: [(title: String, person: String)] = []
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { [] }
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             sent.append((title, person))
         }
@@ -33,13 +36,13 @@ final class NightNameSingleLineTests: XCTestCase {
         let server = FakeServer()
         m.editNightServer = server
 
-        m.updateNight(eveningId: night, title: "  Tacos\nand a\r\nlong walk\n", person: "Sam\rand Jo ",
+        m.updateNight(eveningId: night, title: "  WV Holiday\nBar\r\nCrawl\n", person: "Sam\rand Jo ",
                       date: "2026-12-01", stops: [])
         await m.serverWritesDone()
 
-        XCTAssertEqual(m.db.evenings[night]?.title, "Tacos and a long walk")
+        XCTAssertEqual(m.db.evenings[night]?.title, "WV Holiday Bar Crawl")
         XCTAssertEqual(m.db.evenings[night]?.person, "Sam and Jo")
-        XCTAssertEqual(server.sent.map { $0.title }, ["Tacos and a long walk"])
+        XCTAssertEqual(server.sent.map { $0.title }, ["WV Holiday Bar Crawl"])
         XCTAssertEqual(server.sent.map { $0.person }, ["Sam and Jo"])
     }
 }
@@ -91,10 +94,10 @@ final class NightNameRequestBodyTests: XCTestCase {
 
     func testUpdateNightSendsNoNewline() async throws {
         let box = captureNightWrites()
-        try await SupabaseAPI.shared.updateNight(id: night, title: "Tacos\nand a\r\nlong walk",
+        try await SupabaseAPI.shared.updateNight(id: night, title: "WV Holiday\nBar\r\nCrawl",
                                                  person: "\nSam\r", date: "2026-12-01")
         let b = try XCTUnwrap(box.all.first)
-        XCTAssertEqual(b["title"] as? String, "Tacos and a long walk")
+        XCTAssertEqual(b["title"] as? String, "WV Holiday Bar Crawl")
         XCTAssertEqual(b["person"] as? String, "Sam")
     }
 

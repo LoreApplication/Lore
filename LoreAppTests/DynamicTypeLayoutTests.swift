@@ -130,10 +130,6 @@ final class DynamicTypeLayoutTests: XCTestCase {
         let longChip = try XCTUnwrap(render(long, at: .accessibility3))
         XCTAssertLessThanOrEqual(longChip.size.width, width + 0.5)
         XCTAssertGreaterThan(longChip.size.height, shortChip.size.height)
-        let stop = StopTagControl(tagged: .constant(SBFriend(id: "b", username: "maya_fernandez_okonkwo_the_third",
-                                                             displayName: nil, avatarUrl: nil)), onPick: {})
-        let stopImage = try XCTUnwrap(render(stop, at: .accessibility3))
-        XCTAssertLessThanOrEqual(stopImage.size.width, width + 0.5)
     }
 
     // MARK: Contrast
@@ -153,7 +149,8 @@ final class DynamicTypeLayoutTests: XCTestCase {
         // Guards the checks below: light and dark really resolve to different colors.
         let light = rgb(Theme.text, .light), dark = rgb(Theme.text, .dark)
         XCTAssertNotEqual(light.red, dark.red, accuracy: 0.1)
-        XCTAssertEqual(contrast(Theme.text, Theme.background, .light), 15.6, accuracy: 0.2)
+        // 15.6:1 on the old cream page; 18.0:1 on the white one.
+        XCTAssertEqual(contrast(Theme.text, Theme.background, .light), 18.0, accuracy: 0.2)
     }
 
     /// Every trophy, third place included, clears 3:1 (icons) on the page and on cards.
@@ -191,7 +188,7 @@ final class DynamicTypeLayoutTests: XCTestCase {
                                 bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
 
         let screens: [(String, AnyView)] = [
-            ("Settings", AnyView(SettingsView(auth: auth, profile: ProfileModel(),
+            ("Settings", AnyView(SettingsView(model: AppModel(), auth: auth, profile: ProfileModel(),
                                               privacy: AccountPrivacyModel(),
                                               isPresented: .constant(true)))),
             ("Login", AnyView(LoginView(auth: auth))),

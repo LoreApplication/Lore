@@ -1,7 +1,7 @@
 import Foundation
 
 /// Lore's one invite mechanism: a personal code carried in a link.
-/// `LoreApp.handleInvite` reads the code back out of the link, and signup checks it.
+/// `AuthModel.holdLink` reads the code back out of the link, and signup checks it.
 /// Every place that sends an invite (share sheet, Messages) builds its text here.
 public enum Invite {
     public static let baseURL = "https://loreapplication.github.io/Lore/invite.html"
@@ -38,3 +38,23 @@ public enum Invite {
         return c.uppercased()
     }
 }
+
+/// What tapping Invite does once the invite code has been asked for.
+public enum InviteShareAction: Equatable {
+    /// Open the share sheet (or Messages) with this text.
+    case share(message: String)
+    /// Don't open anything; show this line where the tap was.
+    case failed(String)
+}
+
+/// Signup needs the code, so an invite without one would be a dead end: with no code it
+/// says so and opens nothing. Used by every Invite button (Feed and Find Friends).
+public func inviteShareAction(code: String?) -> InviteShareAction {
+    guard let code = code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else {
+        return .failed(inviteCodeMissingMessage)
+    }
+    return .share(message: Invite.message(code: code))
+}
+
+/// Shown under an Invite button when the code couldn't be loaded.
+public let inviteCodeMissingMessage = "Couldn't load your invite code. Try again."

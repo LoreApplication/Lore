@@ -1,0 +1,46 @@
+# Weekly: deletes this repo's GitHub Actions caches created more than 7 days ago, so the repo
+# stays under GitHub's 10 GB cache limit. Run it by hand with a smaller age to clear more
+# (`gh workflow run cache-cleanup.yml -f max_age_days=0` deletes every cache).
+
+name: Cache cleanup
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      max_age_days:
+        description: 'Delete caches created more than this many days ago'
+        required: false
+        default: '7'
+
+concurrency:
+  group: cache-cleanup
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Delete old caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_AGE_DAYS: ${{ github.event.inputs.max_age_days || '7' }}
+        run: |
+          set -euo pipefail
+          [[ "$MAX_AGE_DAYS" =~ ^[0-9]+$ ]] || { echo "max_age_days must be a whole number"; exit 1; }
+          cutoff=$(date -u -d "$MAX_AGE_DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          echo "Deleting caches created before $cutoff"
+          gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"Before: \(.active_caches_count) caches, \(.active_caches_size_in_bytes / 1048576 | floor) MiB"'
+          ids=$(gh cache list -R "$GITHUB_REPOSITORY" --limit 1000 --json id,createdAt \
+            --jq ".[] | select(.createdAt < \"$cutoff\") | .id")
+          deleted=0
+          for id in $ids; do
+            gh cache delete "$id" -R "$GITHUB_REPOSITORY" && deleted=$((deleted + 1))
+          done
+          echo "Deleted $deleted caches"
+          gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"After: \(.active_caches_count) caches, \(.active_caches_size_in_bytes / 1048576 | floor) MiB"'

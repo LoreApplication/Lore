@@ -754,7 +754,9 @@ struct RankedStatRow: View {
             // A no-break space keeps the star on the last word's line.
             line = line + Text("\u{00A0}") +
                 Text(Image(systemName: "star.fill")).font(Theme.caption).foregroundColor(Theme.fine)
-                    .accessibilityLabel("Highlight")
+            // A label on the star's own segment is lost once the segments are joined (VoiceOver
+            // read "Juniper Room ￼"), so the joined line carries it.
+            line = line.accessibilityLabel(title + (detail.map { " · \($0)" } ?? "") + ", Highlight")
         }
         return line
     }

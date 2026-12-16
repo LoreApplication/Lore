@@ -89,7 +89,12 @@ final class ProfileYearXLLayoutTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(stats.minY, settings.maxY - 0.5, "AX3: the name block isn't under the buttons")
                     XCTAssertLessThan(stats.minX, 40, "AX3: the name block should start at the margin, not beside the avatar")
                 } else {
-                    XCTAssertLessThan(stats.minY, settings.maxY, "standard: the name block should sit beside the buttons")
+                    // The buttons are centred on the taller name block, so its third line can start
+                    // below them; "beside" is the name sharing their rows and the block right of the avatar.
+                    let name = try frame("Morgan Vale", in: elements)
+                    XCTAssertLessThan(name.minY, settings.maxY, "standard: the name should sit beside the buttons")
+                    XCTAssertGreaterThan(stats.minX, 60, "standard: the name block should sit beside the avatar")
+                    XCTAssertLessThan(stats.maxX, settings.minX, "standard: the name block should end before the buttons")
                 }
             }
         }

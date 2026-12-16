@@ -2447,6 +2447,13 @@ final class SupabaseAPI {
                 nights[i].nightTags = tags
             }
         }
+        // Chosen covers, asked for on their own so a database without the column still serves
+        // the feed. Nights with no photos can't have one.
+        let withPhotos = nights.filter { !($0.nightPhotos ?? []).isEmpty }.map(\.id)
+        if !withPhotos.isEmpty, let covers = await fetchCoverPhotoIds(nightIds: withPhotos) {
+            for i in nights.indices { nights[i].coverPhotoId = covers[nights[i].id.lowercased()] }
+        }
+        await fillCoverPhotoIds(&nights)
         let stored = nights.flatMap { $0.nightPhotos?.map { $0.url } ?? [] }
         if !stored.isEmpty {
             let resolved = await resolveNightPhotoURLs(stored)
@@ -2455,12 +2462,6 @@ final class SupabaseAPI {
                     SBPhotoRow(url: resolved[$0.url] ?? $0.url, stopId: $0.stopId, id: $0.id)
                 }
             }
-        }
-        // Chosen covers, asked for on their own so a database without the column still serves
-        // the feed. Nights with no photos can't have one.
-        let withPhotos = nights.filter { !($0.nightPhotos ?? []).isEmpty }.map(\.id)
-        if !withPhotos.isEmpty, let covers = await fetchCoverPhotoIds(nightIds: withPhotos) {
-            for i in nights.indices { nights[i].coverPhotoId = covers[nights[i].id.lowercased()] }
         }
     }
 
@@ -3420,6 +3421,43 @@ final class SupabaseAPI {
     }
 
     // MARK: Cover photo
+
+    /// `ranked_feed` returns photos without `night_photos.id`, so a chosen cover can't be matched
+    /// and the card falls back to the default cover. For each night with a chosen cover whose
+    /// photos have no ids, look the cover photo up by id and give the matching photo (same stored
+    /// url) its id. Runs before urls are resolved. One request, only when needed; on failure the
+    /// card keeps the default cover, as before.
+    func fillCoverPhotoIds(_ nights: inout [SBNight]) async {
+        var wanted: [String] = []
+        for night in nights {
+            guard let cover = night.coverPhotoId, isServerUUID(cover),
+                  let photos = night.nightPhotos, !photos.isEmpty,
+                  !photos.contains(where: { $0.id?.lowercased() == cover }) else { continue }
+            wanted.append(cover)
+        }
+        guard !wanted.isEmpty else { return }
+        struct Row: Decodable { let id: String; let url: String }
+        var urlById: [String: String] = [:]
+        for chunk in chunked(Array(Set(wanted)).sorted()) {
+            guard let data = try? await call("/rest/v1/night_photos", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,url",
+            ]), let rows = try? decode([Row].self, data) else { return }
+            for row in rows { urlById[row.id.lowercased()] = row.url }
+        }
+        Self.applyCoverPhotoIds(&nights, urlById: urlById)
+    }
+
+    /// Gives each night's chosen cover photo its id, matching by stored url. Pure, for tests.
+    static func applyCoverPhotoIds(_ nights: inout [SBNight], urlById: [String: String]) {
+        for i in nights.indices {
+            guard let cover = nights[i].coverPhotoId, let url = urlById[cover],
+                  var photos = nights[i].nightPhotos,
+                  let j = photos.firstIndex(where: { $0.url == url && $0.id == nil }) else { continue }
+            photos[j].id = cover
+            nights[i].nightPhotos = photos
+        }
+    }
 
     /// Set once `nights.cover_photo_id` comes back as a missing column, so this run stops asking
     /// and every night uses the default cover. A fresh launch tries again.

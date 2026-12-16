@@ -400,7 +400,14 @@ struct SaveToListButton: View {
     private var saving: Bool { pendingKeys.contains(key) }
     private var saved: Bool { savedKeys.contains(key) }
 
+    /// Want to try has no way in at launch ("Try this night" replaced it): the control draws
+    /// nothing while `WantToTryFlags.showsEntryPoints` is off. Its code stays for later.
     var body: some View {
+        if WantToTryFlags.showsEntryPoints { control }
+    }
+
+    @ViewBuilder
+    private var control: some View {
         Button(action: save) {
             HStack(spacing: 4) {
                 if saving {
@@ -493,7 +500,14 @@ struct SaveStopsMenu: View {
         self.onDark = onDark
     }
 
+    /// Want to try has no way in at launch ("Try this night" replaced it): the control draws
+    /// nothing while `WantToTryFlags.showsEntryPoints` is off. Its code stays for later.
     var body: some View {
+        if WantToTryFlags.showsEntryPoints { control }
+    }
+
+    @ViewBuilder
+    private var control: some View {
         Menu {
             Section("Save a stop to Want to try") {
                 ForEach(names, id: \.self) { name in

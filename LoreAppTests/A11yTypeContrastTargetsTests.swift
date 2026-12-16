@@ -54,18 +54,18 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
     }
 
     /// At accessibility sizes rows that sat side by side stack or wrap, so nothing is cut off.
+    /// (The night recap's old timeline row is gone: main's #218 night page puts each stop's name
+    /// over its meta line at every size, covered by FirstHourLayoutTests.)
     func testLayoutsStackOnlyAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
             XCTAssertFalse(SpotDetailView.statsStack(at: size))
             XCTAssertEqual(SpotDetailView.rowLineLimit(at: size), 1)
-            XCTAssertFalse(RecapStopRow.stacksTime(at: size))
             XCTAssertFalse(PlacesMapView.legendStacks(at: size))
             XCTAssertEqual(PlaceCallout.lineLimit(at: size), 1)
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertTrue(SpotDetailView.statsStack(at: size))
             XCTAssertNil(SpotDetailView.rowLineLimit(at: size))
-            XCTAssertTrue(RecapStopRow.stacksTime(at: size))
             XCTAssertTrue(PlacesMapView.legendStacks(at: size))
             XCTAssertNil(PlaceCallout.lineLimit(at: size))
         }
@@ -73,8 +73,8 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
 
     /// Preview XL round 1: at accessibility sizes nothing sits beside a name that needs the
     /// width. Spot detail's icon goes above the name, the timeline's subtype and star / ✕ go
-    /// under the stop's name, and the feed card's Save / Share / ⋯ go under the byline (and the
-    /// stop line's bookmark under the stop line). Standard sizes keep them side by side.
+    /// under the stop's name, and the feed card's date goes under the byline and its score under
+    /// the title (main's round 3 card). Standard sizes keep them side by side.
     func testNamesGetTheWholeWidthAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
             XCTAssertFalse(SpotDetailView.iconAboveName(at: size))

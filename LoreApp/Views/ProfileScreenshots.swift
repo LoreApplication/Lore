@@ -7,25 +7,43 @@ import LoreCore
 // with `-LoreShotScreen <name>` like the rest of `ScreenshotHarness`. Made-up people and places,
 // drawn placeholder photos (written to a temporary folder), and no network calls.
 //
-// - `profile-own-top`: Riley Park's Profile: header (two follow requests: the gear's dot),
-//   stats strip, #1 hero, badges, Nights.
+// - `profile-own-top`: Riley Park's Profile (round 3): "lore." and the gear (two follow
+//   requests: its dot), avatar, name, "24 nights · N people · 5 badges", Your #1 night as its
+//   card, Your people, Your nights.
 // - `profile-own-top-dark`: the same in dark mode.
-// - `profile-own-scrolled`: scrolled down Nights to #5, the tab bar pinned under the header.
+// - `profile-own-cover`: `profile-own-top` with the #1 night's cover set to its second photo
+//   (Los Tacos), so the hero shows that photo, not the first one added.
+// - `profile-own-scrolled`: scrolled down Your nights to #5 (Your people above it).
 // - `profile-own-spots`: the Spots tab.
 // - `profile-own-stats`: the Stats tab.
 // - `profile-empty-own`: Dana Kim, a new account: the empty #1 frame and Get started.
-// - `profile-friend`: Sam Okafor's profile: Together card, their #1, Nights with a tagged night.
+// - `profile-friend`: Sam Okafor's profile: Following, Sam's #1 night as its card.
+// - `profile-friend-scrolled`: the same, scrolled to "You & Sam" and Sam's nights.
 // - `profile-friend-private`: Jordan Reyes-Castillo, private and not followed.
 // - `profile-empty-friend`: Lee Tran, followed, with no nights yet.
 // - `profile-avatar-viewer`: Riley's avatar tapped: their photo full screen, with Change photo
 //   and Edit profile along the bottom.
 // - `profile-avatar-viewer-friend`: Sam's avatar tapped on his profile: his photo full screen,
 //   to look at only.
+//
+// "Try this night" and Settings (`ProfileShots.tryScreens`):
+// - `night-menu`: a friend's feed card with its ••• open: Try this night, Share, Report, Block.
+//   simctl can't open a menu, so the open menu is drawn from the same item list the real one uses.
+// - `night-menu-own`: a long press on one of your nights: Try this night, Share, Edit night, Re-rank.
+// - `try-route-card`: the route card that goes with the link (the preview Messages shows).
+// - `settings-privacy`: Settings, with Hidden from your people under Blocked people.
+// - `hidden-people`: Hidden from your people with two people hidden, each with Unhide.
 
 enum ProfileShots {
-    static let screens = ["profile-own-top", "profile-own-top-dark", "profile-own-scrolled", "profile-own-spots",
-                          "profile-own-stats", "profile-empty-own", "profile-friend", "profile-friend-private",
-                          "profile-empty-friend", "profile-avatar-viewer", "profile-avatar-viewer-friend"]
+    // Spots and Stats are hidden on the simplified Profile (`ProfileFlags.showsTabs`), so
+    // `profile-own-spots` and `profile-own-stats` are left out while it's off.
+    static let screens: [String] = ["profile-own-top", "profile-own-top-dark", "profile-own-cover", "profile-own-scrolled"]
+        + (ProfileFlags.showsTabs ? ["profile-own-spots", "profile-own-stats"] : [])
+        + ["profile-empty-own", "profile-friend", "profile-friend-scrolled", "profile-friend-private",
+           "profile-empty-friend", "profile-avatar-viewer", "profile-avatar-viewer-friend"]
+
+    /// "Try this night" and the Settings row (see the list at the top of the file).
+    static let tryScreens = ["night-menu", "night-menu-own", "try-route-card", "settings-privacy", "hidden-people"]
 
     static let rileyId = "0de00000-0000-4000-8000-0000000000c1"
     static let samId = "0de00000-0000-4000-8000-0000000000c2"
@@ -319,6 +337,197 @@ enum ProfileShots {
     static let leeFixture = FriendProfileFixture(profile: profile(leeId, "leetran", "Lee Tran", following: true))
 }
 
+/// The `cover-pager` screens: Riley's #1 night ("WV Holiday Bar Crawl") in the full-screen pager,
+/// as its owner sees it. No photo is chosen, so the first one is the cover.
+struct CoverPagerShot: View {
+    let startIndex: Int
+
+    var body: some View {
+        let urls = ["dante", "tacos", "lucien"].compactMap { ProfileShots.photos[$0] }
+        let refs = urls.enumerated().map { i, url in
+            NightPhotoRef(id: String(format: "0de00000-0000-4000-8000-0000000000f%d", i), url: url)
+        }
+        PhotoPagerView(urls: urls, startIndex: startIndex,
+                       cover: NightCoverControl(nightId: "0de00000-0000-4000-8000-00000000e001",
+                                                viewerId: ProfileShots.rileyId, ownerId: ProfileShots.rileyId,
+                                                photos: refs, starredStopIds: []))
+    }
+}
+
+/// The `feed-cards` screen: the app header, then the round 3 feed cards, as the feed lays them
+/// out. Nothing loads; likes and comments aren't sent anywhere.
+struct FeedCardsShot: View {
+    @State var posts: [FeedPost]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HeaderView(tab: .feed)
+            ScrollView {
+                LazyVStack(spacing: Theme.spaceXXL) {
+                    ForEach($posts) { $post in
+                        FeedPostCard(post: $post, showScore: true)
+                    }
+                }
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+            }
+            TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
+        }
+    }
+}
+
+// MARK: - Try this night and Settings screens
+
+/// One of `ProfileShots.tryScreens`.
+struct TryShotScreen: View {
+    let name: String
+    @ObservedObject var auth: AuthModel
+
+    var body: some View {
+        switch name {
+        case "night-menu": NightMenuShot(post: ScreenshotHarness.demoFeedWithCovers[0])
+        case "night-menu-own": OwnNightMenuShot()
+        case "try-route-card": RouteCardShot()
+        case "settings-privacy":
+            SettingsView(model: AppModel(), auth: auth, profile: ProfileModel(), privacy: AccountPrivacyModel(),
+                         isPresented: .constant(true), everyone: TryShots.people)
+        case "hidden-people":
+            HiddenPeopleView(everyone: TryShots.people, isPresented: .constant(true),
+                             fixture: ["n:theo", "u:\(ProfileShots.samId)"])
+        default: EmptyView()
+        }
+    }
+}
+
+enum TryShots {
+    /// Riley's people: Sam (an account) on three nights, Jess on two, Theo on one.
+    static var people: [ProfilePerson] {
+        let sam = PeopleNight.Tagged(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor")
+        return profilePeople([
+            PeopleNight(nightId: "a", date: "2026-12-06", tagged: [sam], withText: "Jess"),
+            PeopleNight(nightId: "b", date: "2026-11-21", tagged: [sam], withText: "Jess, Theo"),
+            PeopleNight(nightId: "c", date: "2026-10-02", tagged: [sam], withText: ""),
+        ])
+    }
+
+    /// A made-up night with places, for the route card.
+    static let route = TryThisNightRoute(
+        nightId: "0de00000-0000-4000-8000-000000000001", title: "Dumplings, then dancing",
+        stops: TryThisNight.stops(names: ["Dumpling House", "Corner Bar", "Disco Basement", "Late Slice", "Diner"],
+                                  minutes: [19 * 60, 21 * 60, 23 * 60, 25 * 60 + 30, nil],
+                                  coordinates: [(lat: 40.7155, lng: -73.9975), (lat: 40.7196, lng: -73.9880),
+                                                (lat: 40.7265, lng: -73.9840), (lat: 40.7231, lng: -73.9790), nil]))
+}
+
+/// An open iOS menu, drawn: the rows of a real ••• or long-press menu, for screenshots only.
+struct MenuMock: View {
+    struct Row: Identifiable {
+        let title: String
+        let symbol: String
+        var destructive = false
+        var id: String { title }
+    }
+    let rows: [Row]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                if i > 0 { Divider() }
+                HStack {
+                    Text(row.title)
+                    Spacer(minLength: Theme.spaceLG)
+                    Image(systemName: row.symbol)
+                }
+                .font(Theme.body)
+                .foregroundColor(row.destructive ? Theme.destructive : Theme.text)
+                .padding(.horizontal, Theme.spaceLG).padding(.vertical, Theme.spaceMD)
+            }
+        }
+        .frame(width: 260)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
+    }
+}
+
+/// `night-menu`: the feed with the first card's ••• open.
+struct NightMenuShot: View {
+    let post: FeedPost
+
+    var body: some View {
+        let target = ReportTarget.night(id: post.nightId ?? post.id, ownerId: post.ownerId ?? "", ownerName: post.who)
+        let items = feedCardMenuItems(canModerate: true, canTry: post.offersTryThisNight(me: nil, ownPrivate: nil))
+        let rows: [MenuMock.Row] = items.map { item in
+            switch item {
+            case .tryThisNight: return MenuMock.Row(title: TryThisNight.title, symbol: "paperplane")
+            case .share: return MenuMock.Row(title: "Share", symbol: "square.and.arrow.up")
+            case .report: return MenuMock.Row(title: target.reportLabel, symbol: "flag")
+            case .block: return MenuMock.Row(title: "Block \(target.handle)", symbol: "hand.raised", destructive: true)
+            }
+        }
+        ZStack(alignment: .topTrailing) {
+            FeedCardsShot(posts: [post])
+            Color.black.opacity(0.12).ignoresSafeArea()
+            MenuMock(rows: rows)
+                .padding(.trailing, Theme.pageEdge)
+                .padding(.top, 440)
+        }
+    }
+}
+
+/// `night-menu-own`: Your nights with a long press on the first row.
+struct OwnNightMenuShot: View {
+    var body: some View {
+        let offered = TryThisNight.isOffered(isServerNight: true, stopCount: 3, isOwnNight: true, ownNightIsPrivate: false)
+        let rows = (offered ? [MenuMock.Row(title: TryThisNight.title, symbol: "paperplane")] : [])
+            + [MenuMock.Row(title: "Share", symbol: "square.and.arrow.up"),
+               MenuMock.Row(title: "Edit night", symbol: "pencil"),
+               MenuMock.Row(title: "Re-rank", symbol: "arrow.up.arrow.down")]
+        VStack(alignment: .leading, spacing: 0) {
+            HeaderView(tab: .profile)
+            SimpleSectionHeading(title: "Your nights", count: 24)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+            VStack(alignment: .leading, spacing: 0) {
+                SimpleNightRow(rank: 2, coverURL: ProfileShots.photos["tacos"], title: "WV Holiday Bar Crawl",
+                               meta: nightRowMeta(person: "Sam, Jess", date: "2026-12-06"), score: "9.1")
+                    .background(Theme.background)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+                MenuMock(rows: rows).padding(.top, Theme.spaceSM)
+            }
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
+            Spacer(minLength: 0)
+        }
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// `try-route-card`: the text that's shared, and the link's preview card at its real size (it
+/// goes with the link once Ben's `NightLink` and the night page are live).
+struct RouteCardShot: View {
+    static var message: TryThisNight.Message {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let friday9pm = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!
+        return TryThisNight.message(title: TryShots.route.title, stops: TryShots.route.stops.map(\.name),
+                                    nightLink: nil, isPublic: true, at: friday9pm, calendar: calendar)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Text(Self.message.text).font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            RoutePreviewCard(route: TryShots.route)
+                .scaleEffect(345 / RoutePreviewCard.size.width, anchor: .topLeading)
+                .frame(width: 345, height: RoutePreviewCard.size.height * 345 / RoutePreviewCard.size.width,
+                       alignment: .topLeading)
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.pageEdge)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
 /// One profile screenshot screen. `ScreenshotHarness` opens it for any `profile-` name.
 struct ProfileShotScreen: View {
     let name: String
@@ -350,6 +559,7 @@ struct ProfileShotScreen: View {
         .sheet(isPresented: $showFriend) {
             NavigationStack {
                 FriendProfileView(ref: friendRef, fixture: friendFixture)
+                    .environment(\.nightScoresVisible, model.nightScoresVisible)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
                             Button("Done") { showFriend = false }.foregroundColor(Theme.accent)
@@ -381,6 +591,8 @@ struct ProfileShotScreen: View {
                 post(ScreenshotHarness.tapOwnAvatarNotification, after: 0.8)
             case "profile-avatar-viewer-friend":
                 post(ScreenshotHarness.tapFriendAvatarNotification, after: 1.5)
+            case "profile-friend-scrolled":
+                post(ScreenshotHarness.scrollFriendProfileNotification, after: 1.5)
             default: break
             }
         }
@@ -398,6 +610,10 @@ struct ProfileShotScreen: View {
         if isDana { return ProfileShots.danaFixture }
         var riley = ProfileShots.rileyFixture
         if name == "profile-own-top" { riley.followRequests = 2 }
+        if name == "profile-own-cover", let tacos = ProfileShots.photos["tacos"] {
+            // Fixture photos use their URL as their id.
+            riley.coverPhotoIds["n1"] = tacos
+        }
         if name == "profile-avatar-viewer" { riley.avatarURL = ProfileShots.avatars["riley"] }
         return riley
     }

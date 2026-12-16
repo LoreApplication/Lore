@@ -126,6 +126,25 @@ enum Theme {
         max(0, (minTarget - drawnHeight) / 2)
     }
 
+    // The simplified Profile and feed card (round 3). Serif only for names and night titles;
+    // the sans in a few sizes. All Dynamic Type styles.
+    /// A profile's name: serif, 28 at the default size.
+    static let nameSerif = Font.system(.title, design: .serif, weight: .semibold)
+    /// "Your people", "Your nights": sans, 22 at the default size.
+    static let heading = Font.system(.title2, weight: .semibold)
+    /// Grey meta lines, "Best first ▾" and counts: 15 at the default size.
+    static let meta = Font.system(.subheadline)
+    /// A score at the end of a row or on a feed card: sans semibold, 20.
+    static let rowScore = Font.system(.title3, weight: .semibold)
+    /// The feed card's heart and comment counts: 20, regular.
+    static let title3Sans = Font.system(.title3)
+
+    /// The one left edge on the simplified screens.
+    static let pageEdge: CGFloat = 24
+    static let spaceXXL: CGFloat = 32
+    /// Row thumbnails.
+    static let radiusThumb: CGFloat = 10
+
     static let spaceXS: CGFloat = 4
     static let spaceSM: CGFloat = 8
     static let spaceMD: CGFloat = 12

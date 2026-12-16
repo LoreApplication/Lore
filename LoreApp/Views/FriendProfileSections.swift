@@ -406,3 +406,212 @@ struct FriendPlacesMap: View {
         }
     }
 }
+
+// MARK: - Round 3: the simplified friend profile (Dec 13)
+
+/// A friend's profile under the header: their #1 night as its card, "You & Sam · 3 nights
+/// together" with the nights you were both on, then their nights as rows with "Best first ▾".
+/// Never their list of people.
+struct FriendSimpleNights: View {
+    @ObservedObject var model: FriendProfileModel
+    let showScores: Bool
+    @ObservedObject private var snapshot = MyNightsSnapshot.shared
+    @Environment(\.closeFriendProfile) private var closeProfile
+    @State private var togetherIds: Set<String> = []
+    @State private var order: ProfileNightsOrder = .best
+
+    private var name: String { profileFirstName(model.shownName) }
+
+    /// Scroll anchor on "You & …" (or their nights when there's none).
+    static let togetherAnchor = "friend-together"
+
+    /// Changes whenever the shared nights could: their nights loading, your library changing.
+    private var togetherKey: String {
+        "\(model.userId)|\(model.posts.count)|\(model.canSeeNights)|\(snapshot.db.evenings.count)|\(snapshot.db.nightTags.count)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let best = friendBestPost(model.posts) {
+                let content = NightHeroContent.friend(best, scoresVisible: showScores,
+                                                      total: model.moreToLoad ? nil : model.posts.count)
+                HeroLabel(text: "\(name)'s #1 night")
+                    .padding(.top, Theme.spaceXXL)
+                HeroNightCard(data: content.cardData(categories: best.stops.map(\.category)),
+                              cacheKey: content.cardCacheKey,
+                              accessibilityText: content.accessibilityLabel)
+                    .padding(.top, Theme.spaceSM)
+            } else {
+                HeroPlaceholder(kind: .friend(name: name)) {
+                    let request = LogNightWithRouter.Request(friendId: model.userId, name: name)
+                    afterClosingFriendProfile(closeProfile) { LogNightWithRouter.shared.request = request }
+                }
+                .padding(.top, Theme.spaceXXL)
+            }
+            if !model.isMe && !togetherRows.isEmpty {
+                let heading = togetherHeading(friendFirstName: name, nights: togetherIds.count)
+                SimpleSectionHeading(title: heading.title, detail: heading.detail)
+                    .padding(.top, Theme.spaceXXL).padding(.bottom, Theme.spaceSM)
+                    .id(Self.togetherAnchor)
+                ForEach(togetherRows) { row in
+                    SimpleNightRow(rank: nil, coverURL: row.coverURL, title: row.title,
+                                   meta: togetherRowMeta(myRank: row.myRank, date: row.date), score: row.score)
+                }
+            }
+            if !listed.isEmpty {
+                SimpleSectionHeading(title: "\(name)'s nights", count: model.posts.count) {
+                    NightsSortMenu(order: $order)
+                }
+                .padding(.top, Theme.spaceXXL).padding(.bottom, Theme.spaceSM)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(listed) { item in
+                        FriendNightRow(post: item.post, rank: item.rank, showScores: showScores)
+                            .onAppear {
+                                if item.post.id == listed.last?.post.id { model.loadMore() }
+                            }
+                    }
+                    if model.loadingMore {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                    } else if model.loadMoreFailed {
+                        Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
+                            .font(Theme.meta)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
+                    }
+                }
+            }
+        }
+        .task(id: togetherKey) {
+            guard !model.isMe else { return }
+            togetherIds = localTogetherNightIds(TogetherRequest(
+                friendId: model.userId, myId: snapshot.me, myLibrary: snapshot.db,
+                rankedCopies: RankedCopies.all, theirNights: model.nights,
+                canSeeTheirNights: model.canSeeNights))
+        }
+    }
+
+    /// Their nights under the card, in the chosen order, without the #1.
+    private var listed: [RankedFriendPost] {
+        let best = friendBestPost(model.posts)?.id
+        let ranked = friendRankedPosts(model.posts).filter { $0.post.id != best }
+        switch order {
+        case .best: return ranked
+        case .newest:
+            return ranked.enumerated().sorted { a, b in
+                let da = a.element.post.nightDate ?? "", db = b.element.post.nightDate ?? ""
+                return da != db ? da > db : a.offset < b.offset
+            }.map { $0.element }
+        }
+    }
+
+    /// One night you were both on.
+    struct TogetherRow: Identifiable {
+        let id: String
+        let title: String
+        let date: String
+        let coverURL: String?
+        let myRank: Int?
+        let score: String?
+    }
+
+    /// The nights you were both on, newest first: theirs when it's loaded, else yours. Your rank
+    /// is from your copy ("Rank it too") or your own night.
+    private var togetherRows: [TogetherRow] {
+        let db = snapshot.db
+        let myRank = Dictionary(db.eveningRank.enumerated().map { ($1.lowercased(), $0 + 1) },
+                                uniquingKeysWith: { a, _ in a })
+        let copies = RankedCopies.all
+        var rows: [TogetherRow] = []
+        for id in togetherIds {
+            if let post = model.posts.first(where: { $0.id.lowercased() == id }) {
+                let copy = copies.first { $0.key.lowercased() == id }?.value
+                rows.append(TogetherRow(id: id, title: post.title, date: post.nightDate ?? "",
+                                        coverURL: post.photosCoverFirst.first,
+                                        myRank: copy.flatMap { myRank[$0.lowercased()] },
+                                        score: simpleRowScore(post.score, scoresVisible: showScores,
+                                                              bandLabel: bandForScore(post.score).label)))
+            } else if let key = db.evenings.keys.first(where: { $0.lowercased() == id }), let ev = db.evenings[key] {
+                rows.append(TogetherRow(id: id, title: ev.title, date: ev.date, coverURL: nil,
+                                        myRank: myRank[id],
+                                        score: simpleRowScore(eveningScoresFor(db)[key], scoresVisible: showScores,
+                                                              bandLabel: db.eveningBucket[key].map { band(for: $0).label })))
+            }
+        }
+        return rows.sorted { $0.date != $1.date ? $0.date > $1.date : $0.id < $1.id }
+    }
+}
+
+/// A friend's night as a row. On a night you were tagged on, a tap ranks it as your own, or
+/// compares your ranks once you have.
+struct FriendNightRow: View {
+    let post: FeedPost
+    let rank: Int
+    let showScores: Bool
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    @ObservedObject private var snapshot = MyNightsSnapshot.shared
+    @Environment(\.closeFriendProfile) private var closeProfile
+    @State private var showCompare = false
+
+    var body: some View {
+        let row = SimpleNightRow(rank: rank, coverURL: post.photosCoverFirst.first, title: post.title,
+                                 meta: nightRowMeta(person: post.person, date: post.nightDate ?? ""),
+                                 score: simpleRowScore(post.score, scoresVisible: showScores,
+                                                       bandLabel: bandForScore(post.score).label))
+        if let source = taggedSourceId {
+            let ranked = RankedCopies.copy(of: source) != nil
+            row
+                .onTapGesture { open(source) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(ranked ? "Compares your ranks" : "You were there. Ranks it as your own night")
+                .contextMenu {
+                    tryButton
+                    Button { open(source) } label: {
+                        Label(ranked ? "Compare your ranks" : "Rank it too", systemImage: "arrow.up.arrow.down")
+                    }
+                }
+                .accessibilityActions { tryButton }
+                .sheet(isPresented: $showCompare) {
+                    CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                                dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+                }
+        } else if tryRoute != nil {
+            // Their public night: a long press offers Try this night.
+            row
+                .contextMenu { tryButton }
+                .accessibilityActions { tryButton }
+        } else {
+            row
+        }
+    }
+
+    /// "Try this night" on their night (you can only see their public ones).
+    private var tryRoute: TryThisNightRoute? {
+        post.offersTryThisNight(me: snapshot.me, ownPrivate: nil) ? post.tryRoute : nil
+    }
+
+    @ViewBuilder
+    private var tryButton: some View {
+        if let route = tryRoute {
+            Button { TryThisNightSharer.present(route) } label: {
+                Label(TryThisNight.title, systemImage: "paperplane")
+            }
+        }
+    }
+
+    private func open(_ source: String) {
+        if RankedCopies.copy(of: source) != nil {
+            showCompare = true
+        } else {
+            let request = post
+            afterClosingFriendProfile(closeProfile) { RankTooRouter.shared.request = request }
+        }
+    }
+
+    /// The night's id when you were tagged on it.
+    private var taggedSourceId: String? {
+        guard let nightId = post.nightId, let me = snapshot.me?.lowercased(),
+              post.ownerId?.lowercased() != me,
+              post.tagged.contains(where: { $0.id.lowercased() == me }) else { return nil }
+        return nightId
+    }
+}

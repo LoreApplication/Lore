@@ -77,7 +77,8 @@ struct SettingsView: View {
         .task {
             if OverlapUI.showsAutoLinkSetting() { await autoLink.load() }
         }
-        .sheet(isPresented: $showEdit) {
+        // A swipe down is a Cancel: unsaved edits leave the profile (a no-op after Save).
+        .sheet(isPresented: $showEdit, onDismiss: { profile.cancelEditing() }) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showPastNights) {

@@ -30,9 +30,28 @@ final class AuthModel: ObservableObject {
     /// True while `claimPendingNight` runs, so it runs once at a time.
     private var claimingNight = false
 
+    private var rejectedSessionObserver: NSObjectProtocol?
+
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+        // A refresh the server refused (not an offline one) ends the session cleanly.
+        rejectedSessionObserver = NotificationCenter.default.addObserver(
+            forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.signOutAfterRejectedSession() }
+        }
+    }
+
+    deinit {
+        if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The refresh token was refused: sign out as log out does, so LoreApp shows sign-in.
+    @MainActor
+    func signOutAfterRejectedSession() {
+        guard isLoggedIn else { return }
+        // logOut is async since #176 (it waits for the push-token delete).
+        Task { await logOut() }
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an

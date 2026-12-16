@@ -311,6 +311,171 @@ final class AutoLinkNightsModel: ObservableObject {
     }
 }
 
+// MARK: - Adds kept until the server has them
+
+/// Every "+ Add to my night" and morning "You too? [Add]" goes through here, so none is lost
+/// (#278 bug bash, flag on). An add is kept on this phone (`PendingStopAddStore`) from the tap,
+/// and taken off on Undo or once the server has it. One whose every quiet retry failed goes on
+/// the app's banner with Try again (`AppModel`), so the failure shows even after its sheet has
+/// closed. Kept adds go again on reconnect, on coming to the foreground, after the next launch's
+/// library load, and on the banner's Try again.
+///
+/// Not main-actor bound: its state is behind a lock, like `UnsentNightStore`, so screens and
+/// `AppModel` can call it from anywhere.
+final class OverlapAddOutbox: @unchecked Sendable {
+    static let shared = OverlapAddOutbox(store: PendingStopAddStore(
+        folder: (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                 ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("OverlapAdds", isDirectory: true)))
+
+    /// Nil keeps nothing on disk (tests that don't need it).
+    let store: PendingStopAddStore?
+    private let lock = NSLock()
+    /// Adds a screen is handling now (in their Undo window or on their way): retries leave them be.
+    private var busy: Set<String> = []
+    /// Adds whose every try failed and that haven't landed since: their lines are on the banner.
+    private var failedIds: Set<String> = []
+    private var failureHandler: (([String]) -> Void)?
+    private var landedHandler: ((Bool) -> Void)?
+
+    init(store: PendingStopAddStore?) {
+        self.store = store
+    }
+
+    /// `AppModel` connects the banner: `onFailure` gets the lines to show with Try again,
+    /// `onLanded(fromRetry)` runs after any add lands (true when a retry sent it, so your nights
+    /// reload; a screen's own add reloads them itself).
+    func connect(onFailure: @escaping ([String]) -> Void, onLanded: @escaping (Bool) -> Void) {
+        lock.withLock {
+            failureHandler = onFailure
+            landedHandler = onLanded
+        }
+    }
+
+    /// True while an add that failed hasn't landed yet: the banner keeps Try again.
+    var hasFailures: Bool { lock.withLock { !failedIds.isEmpty } }
+
+    /// A screen's tap: kept on disk now, before the Undo window, so closing the sheet or the app
+    /// can't lose it. Retries leave it alone until `send` or `drop`.
+    func hold(_ add: PendingStopAdd) {
+        lock.withLock { _ = busy.insert(add.id) }
+        guard let store, !add.ownerId.isEmpty else { return }
+        do {
+            try store.keep(add)
+        } catch {
+            ErrorReporter.shared.report(error, source: "OverlapAddOutbox.hold")
+        }
+    }
+
+    /// Undo, or a server that can't take adds yet: off the disk, and nothing goes out.
+    func drop(_ add: PendingStopAdd) {
+        lock.withLock {
+            busy.remove(add.id)
+            failedIds.remove(add.id)
+        }
+        removeFromDisk(add)
+    }
+
+    private func removeFromDisk(_ add: PendingStopAdd) {
+        guard let store, !add.ownerId.isEmpty else { return }
+        do {
+            try store.remove(stopId: add.stopId, ownerId: add.ownerId)
+        } catch {
+            ErrorReporter.shared.report(error, source: "OverlapAddOutbox.remove")
+        }
+    }
+
+    /// Sends one add, with quiet retries. Landed: off the disk and off the banner. A server
+    /// without the function: dropped (it can never land), and `missingFunction` is rethrown so
+    /// the screen falls back. Any other failure: it stays on disk for the next retry, its line
+    /// goes on the banner when `announce`, and the error is rethrown for the screen's own line.
+    @discardableResult
+    func send(_ add: PendingStopAdd, service: OverlapService, retryDelays: [UInt64],
+              announce: Bool = true) async throws -> AddedToNight {
+        lock.withLock { _ = busy.insert(add.id) }
+        do {
+            let result = try await overlapRetrying(delays: retryDelays) {
+                try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+            }
+            removeFromDisk(add)
+            let handler = lock.withLock { () -> ((Bool) -> Void)? in
+                busy.remove(add.id)
+                failedIds.remove(add.id)
+                return landedHandler
+            }
+            handler?(false)
+            return result
+        } catch OverlapServiceError.missingFunction {
+            drop(add)
+            throw OverlapServiceError.missingFunction
+        } catch {
+            let handler = lock.withLock { () -> (([String]) -> Void)? in
+                busy.remove(add.id)
+                guard announce else { return nil }
+                failedIds.insert(add.id)
+                return failureHandler
+            }
+            handler?([stopAddFailureLine(placeName: add.placeName, reason: overlapFailureReason(error))])
+            throw error
+        }
+    }
+
+    /// Reconnect, foreground, the next launch and Try again: sends every add kept for `ownerId`
+    /// that no screen is handling, oldest first, while that account is still signed in. Returns
+    /// how many landed.
+    @discardableResult
+    func retryKept(ownerId: String?, service: OverlapService, announce: Bool,
+                   retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000],
+                   isSignedIn: (String) -> Bool = { isStillSignedIn(as: $0) }) async -> Int {
+        guard let store, let ownerId, !ownerId.isEmpty else { return 0 }
+        let due = lock.withLock { () -> [PendingStopAdd] in
+            let picked = stopAddsToRetry(store.adds(for: ownerId), ownerId: ownerId, busy: busy)
+            for add in picked { busy.insert(add.id) }
+            return picked
+        }
+        var landed = 0
+        for add in due {
+            guard isSignedIn(add.ownerId) else {
+                lock.withLock { _ = busy.remove(add.id) }
+                continue
+            }
+            do {
+                _ = try await overlapRetrying(delays: retryDelays) {
+                    try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+                }
+                removeFromDisk(add)
+                lock.withLock {
+                    busy.remove(add.id)
+                    failedIds.remove(add.id)
+                }
+                landed += 1
+            } catch OverlapServiceError.missingFunction {
+                drop(add)
+            } catch {
+                let handler = lock.withLock { () -> (([String]) -> Void)? in
+                    busy.remove(add.id)
+                    guard announce else { return nil }
+                    failedIds.insert(add.id)
+                    return failureHandler
+                }
+                handler?([stopAddFailureLine(placeName: add.placeName, reason: overlapFailureReason(error))])
+            }
+        }
+        if landed > 0 {
+            let handler = lock.withLock { landedHandler }
+            handler?(true)
+        }
+        return landed
+    }
+}
+
+/// The reason after an add's banner line: the service's plain sentence ("No connection. Try
+/// again."), or "Try again." for anything raw.
+func overlapFailureReason(_ error: Error) -> String {
+    if case .failed(let message)? = error as? OverlapServiceError { return plainReason(message) }
+    return plainMessage(error, fallback: "Try again.")
+}
+
 // MARK: - "+ Add to my night" on a friend's night
 
 /// A friend's night you were tagged on: its stops, and ONE action that adds the ones you were at.
@@ -346,24 +511,31 @@ final class AddToMyNightModel: ObservableObject {
     let ownerName: String
     private let service: OverlapService
     private let meId: () -> String?
+    /// Keeps each add on this phone from the tap until the server has it, and puts a failure on
+    /// the app's banner, so closing the sheet never loses one or hides its failure.
+    let outbox: OverlapAddOutbox
     /// How long "Undo" stays before the write goes out.
     var undoWindow: UInt64 = 4_000_000_000
     /// Quiet retries after a failed write.
     var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
     /// Stops the server has added, so a retry never sends one twice.
     private var committed: Set<String> = []
+    /// The adds of the last tap, kept until they land or are undone.
+    private var held: [PendingStopAdd] = []
     /// Bumped by every add and undo: a write waiting out the undo window goes out only if it's
-    /// still the latest.
+    /// still the latest. (One button adds every stop at once, so there is one window.)
     private var generation = 0
     /// Your nights should reload (the stops are on yours now).
     var onCommitted: () -> Void = {}
 
     init(sourceNightId: String, ownerName: String, service: OverlapService = OverlapServices.live,
-         meId: @escaping () -> String? = { SupabaseAPI.shared.userId }, preloaded: SharedNightDisplay? = nil) {
+         meId: @escaping () -> String? = { SupabaseAPI.shared.userId }, preloaded: SharedNightDisplay? = nil,
+         outbox: OverlapAddOutbox = .shared) {
         self.sourceNightId = sourceNightId
         self.ownerName = ownerName
         self.service = service
         self.meId = meId
+        self.outbox = outbox
         display = preloaded
         if let preloaded { settle(preloaded) }
     }
@@ -409,7 +581,9 @@ final class AddToMyNightModel: ObservableObject {
         }
     }
 
-    /// The one action. Shows as added at once, then writes after the undo window.
+    /// The one action. Shows as added at once, then writes after the undo window. Each stop is
+    /// kept on this phone from the tap (`outbox`), so a sheet closed, or an app quit, before the
+    /// write lands loses nothing.
     func addAll() async {
         guard phase != .added, !toAdd.isEmpty, let display else { return }
         phase = .added
@@ -417,6 +591,12 @@ final class AddToMyNightModel: ObservableObject {
         message = addedToNightMessage(date: display.date)
         moment = display.moment
         canUndo = true
+        let owner = meId() ?? ""
+        held = toAdd.filter { !committed.contains($0.id) }.map {
+            PendingStopAdd(ownerId: owner, sourceNightId: sourceNightId, stopId: $0.addStopId ?? $0.id,
+                           placeName: $0.name, date: display.date)
+        }
+        for add in held { outbox.hold(add) }
         generation += 1
         let mine = generation
         if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
@@ -425,7 +605,7 @@ final class AddToMyNightModel: ObservableObject {
         await commit()
     }
 
-    /// "Undo": nothing was written yet.
+    /// "Undo": nothing was written yet, and nothing is kept.
     func undo() {
         guard canUndo else { return }
         generation += 1
@@ -433,28 +613,42 @@ final class AddToMyNightModel: ObservableObject {
         phase = .ready
         message = nil
         moment = nil
+        for add in held { outbox.drop(add) }
+        held = []
     }
 
+    /// Every stop is tried, even after one fails, so one bad stop doesn't hold the others back. A
+    /// stop that fails stays kept, and its line goes on the app's banner with Try again (it shows
+    /// there once this sheet is closed); here the card offers Try again.
     private func commit() async {
+        var failed = false
         for stop in toAdd where !committed.contains(stop.id) {
+            let stopId = stop.addStopId ?? stop.id
+            let add = held.first { $0.id == stopId.lowercased() }
+                ?? PendingStopAdd(ownerId: meId() ?? "", sourceNightId: sourceNightId, stopId: stopId,
+                                  placeName: stop.name, date: display?.date ?? "")
             do {
-                _ = try await overlapRetrying(delays: retryDelays) {
-                    try await self.service.addStopToMyNight(sourceNightId: self.sourceNightId,
-                                                            stopId: stop.addStopId ?? stop.id)
-                }
+                try await outbox.send(add, service: service, retryDelays: retryDelays)
                 committed.insert(stop.id)
             } catch OverlapServiceError.missingFunction {
+                // The server can't take adds yet: none of them can land, so none is kept.
+                for add in held { outbox.drop(add) }
+                held = []
                 phase = .ready
                 message = nil
                 moment = nil
                 fallbackToRankItToo = true
                 return
             } catch {
-                phase = .failed
-                message = nil
-                self.error = "Couldn't add them yet."
-                return
+                failed = true
             }
+        }
+        held = []
+        guard !failed else {
+            phase = .failed
+            message = nil
+            self.error = "Couldn't add them yet."
+            return
         }
         onCommitted()
     }
@@ -557,14 +751,26 @@ final class MorningSuggestionsModel: ObservableObject {
     @Published private(set) var note: String?
     private let service: OverlapService
     private let seen: OverlapSeen
+    private let meId: () -> String?
+    /// Keeps each add on this phone from the tap until the server has it, and puts a failure on
+    /// the app's banner, so closing the debrief never loses one or hides its failure.
+    let outbox: OverlapAddOutbox
     var undoWindow: UInt64 = 4_000_000_000
     var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
-    private var generation = 0
+    /// Each Add waits out its own Undo window. A second Add (or "Not me") meanwhile never calls
+    /// off the first one's write; only that add's own Undo does (#278 bug bash: one shared
+    /// counter dropped the first of two quick Adds).
+    private var windows = UndoWindowLedger<String>()
+    /// Adds waiting out their window, by suggestion id, for Undo.
+    private var held: [String: PendingStopAdd] = [:]
 
     init(service: OverlapService = OverlapServices.live, preloaded: [OverlapSuggestion] = [],
-         seen: OverlapSeen = OverlapSeen()) {
+         seen: OverlapSeen = OverlapSeen(), meId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+         outbox: OverlapAddOutbox = .shared) {
         self.service = service
         self.seen = seen
+        self.meId = meId
+        self.outbox = outbox
         suggestions = preloaded
     }
 
@@ -581,42 +787,50 @@ final class MorningSuggestionsModel: ObservableObject {
             .filter { !seen.contains(Self.notMeKey($0)) }
     }
 
-    /// [Add]: gone from the list at once, written after the undo window, retried quietly.
+    /// [Add]: gone from the list at once, kept on this phone, written after its own undo window,
+    /// retried quietly. A failure also goes on the app's banner with Try again (the debrief may
+    /// be closed by then), and the add stays kept for the next retry.
     func accept(_ s: OverlapSuggestion) async {
         guard suggestions.contains(s) else { return }
         suggestions.removeAll { $0.id == s.id }
         note = nil
         done = Done(kind: .added, suggestion: s, message: addedToNightMessage(date: s.date))
-        generation += 1
-        let mine = generation
+        let add = PendingStopAdd(ownerId: meId() ?? "", sourceNightId: s.sourceNightId, stopId: s.stopId,
+                                 placeName: s.placeName, date: s.date)
+        held[s.id] = add
+        outbox.hold(add)
+        let ticket = windows.start(s.id)
         if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
-        guard mine == generation else { return }
+        guard windows.isDue(s.id, ticket: ticket) else { return }
+        held[s.id] = nil
         if done?.suggestion == s { done?.canUndo = false }
         do {
-            _ = try await overlapRetrying(delays: retryDelays) {
-                try await self.service.addStopToMyNight(sourceNightId: s.sourceNightId, stopId: s.stopId)
-            }
+            try await outbox.send(add, service: service, retryDelays: retryDelays)
         } catch {
             // No dead end: the line comes back with its Add button.
             if done?.suggestion == s { done = nil }
-            suggestions.append(s)
+            if !suggestions.contains(s) { suggestions.append(s) }
             note = "Couldn't add \(s.placeName) yet."
         }
     }
 
-    /// "Not me": hidden for good (never asked twice), with Undo.
+    /// "Not me": hidden for good (never asked twice), with Undo. An add still in its window
+    /// keeps going.
     func dismiss(_ s: OverlapSuggestion) {
         suggestions.removeAll { $0.id == s.id }
         seen.insert(Self.notMeKey(s))
-        generation += 1
         done = Done(kind: .hidden, suggestion: s, message: "Hidden")
     }
 
-    /// Undo the last add (before it went out) or "Not me".
+    /// Undo the last add (before it went out) or "Not me". Only that one: an earlier add still in
+    /// its window goes out as planned.
     func undo() {
         guard let d = done, d.canUndo else { return }
-        generation += 1
         done = nil
+        if d.kind == .added {
+            windows.cancel(d.suggestion.id)
+            if let add = held.removeValue(forKey: d.suggestion.id) { outbox.drop(add) }
+        }
         if d.kind == .hidden { seen.remove(Self.notMeKey(d.suggestion)) }
         if !suggestions.contains(d.suggestion) { suggestions.insert(d.suggestion, at: 0) }
     }

@@ -129,8 +129,24 @@ final class AppModel: ObservableObject {
     /// temporary folder, or nothing to keep nothing on disk.
     let unsentStore: UnsentNightStore?
 
-    init(unsentStore: UnsentNightStore? = nil) {
+    /// Overlapping nights: friends' stops added to your nights ("+ Add to my night", the
+    /// morning's "You too? [Add]"), kept on this phone until the server has them. A failed one
+    /// goes on the banner with Try again, and kept ones go again with the nights below (reconnect,
+    /// foreground, the next launch, Try again). The app passes `.shared`; tests pass their own.
+    let overlapAdds: OverlapAddOutbox?
+    /// Banner lines about adds that failed, taken off once every add has landed.
+    private var stopAddLines: Set<String> = []
+    /// Kept adds go once per launch after the first library load (later ones would repeat it).
+    private var sentKeptStopAdds = false
+
+    init(unsentStore: UnsentNightStore? = nil, overlapAdds: OverlapAddOutbox? = nil) {
         self.unsentStore = unsentStore
+        self.overlapAdds = overlapAdds
+        overlapAdds?.connect(onFailure: { [weak self] lines in
+            Task { @MainActor in self?.reportStopAddFailures(lines) }
+        }, onLanded: { [weak self] fromRetry in
+            Task { @MainActor in self?.stopAddLanded(fromRetry: fromRetry) }
+        })
     }
 
     /// Waits until every server write queued so far has run. Used by tests.
@@ -313,6 +329,12 @@ final class AppModel: ObservableObject {
             // kept night is queued to link again once this try saves it.
             linkAfterSave(nightId: save.nightId)
             sendFirstSave(save)
+        }
+        // Friends' stops added in an earlier run that never reached the server (overlapping
+        // nights): sent once per launch, and a failure shows on the banner with Try again.
+        if !sentKeptStopAdds {
+            sentKeptStopAdds = true
+            retryKeptStopAdds(announce: true)
         }
     }
 
@@ -762,15 +784,50 @@ final class AppModel: ObservableObject {
         // that would have shown it is gone now.
         announceNextFailure.formUnion(unsavedNights.intersection(syncingNights))
         resendFailedFirstSaves(announceFailure: true)
+        // Friends' stops added to your nights that didn't save go again too.
+        stopAddLines = []
+        retryKeptStopAdds(announce: true)
     }
 
     /// On reconnect and on coming to the foreground: sends every night whose first save failed,
     /// as Try again does, but quietly. The banner is left as it is, and a try that fails again
     /// adds nothing to it: the night stays kept, and goes on the next trigger or Try again.
+    /// Kept adds of friends' stops go the same way.
     @MainActor
     func retryUnsavedNightsQuietly() {
+        retryKeptStopAdds(announce: false)
         guard !failedFirstSaves.isEmpty else { return }
         resendFailedFirstSaves(announceFailure: false)
+    }
+
+    /// Sends every add of a friend's stop kept for the signed-in account (`overlapAdds`).
+    /// `announce` puts one that fails again on the banner with Try again.
+    @MainActor
+    func retryKeptStopAdds(announce: Bool) {
+        guard let outbox = overlapAdds, let owner = SupabaseAPI.shared.userId else { return }
+        let service = overlapService
+        Task { await outbox.retryKept(ownerId: owner, service: service, announce: announce) }
+    }
+
+    /// An add whose every try failed: its line goes on the banner, with Try again.
+    @MainActor
+    func reportStopAddFailures(_ lines: [String]) {
+        guard !lines.isEmpty else { return }
+        // Earlier adds' lines stay with the new ones: Try again sends them all.
+        let earlier = (syncMessage ?? "").components(separatedBy: "\n").filter { stopAddLines.contains($0) }
+        stopAddLines.formUnion(lines)
+        report(earlier + lines, offerRetry: true)
+    }
+
+    /// An add landed: once none has failed since, their lines leave the banner. One a retry sent
+    /// (not its own screen) reloads your nights, as the screen's own add does.
+    @MainActor
+    private func stopAddLanded(fromRetry: Bool) {
+        if fromRetry { reloadAfterServerAdd() }
+        guard overlapAdds?.hasFailures != true, !stopAddLines.isEmpty else { return }
+        let lines = stopAddLines
+        stopAddLines = []
+        clearRetryLines { lines.contains($0) }
     }
 
     /// The connection came back (`ConnectionWatch`): a failed launch load and every night whose
@@ -802,11 +859,19 @@ final class AppModel: ObservableObject {
     /// landed. Other lines stay.
     @MainActor
     private func clearNightRetryLines() {
+        clearRetryLines { $0.hasPrefix(Self.nightSaveLead) || $0 == Self.peopleWaitLine }
+    }
+
+    /// Takes these lines off a banner that has Try again. Other lines stay, and keep Try again
+    /// while a night or a friend's stop still waits to be sent again.
+    @MainActor
+    private func clearRetryLines(where gone: (String) -> Bool) {
         guard bannerRetriesNights, let message = syncMessage else { return }
-        let rest = message.components(separatedBy: "\n").filter {
-            !$0.hasPrefix(Self.nightSaveLead) && $0 != Self.peopleWaitLine
-        }
+        let rest = message.components(separatedBy: "\n").filter { !gone($0) }
         syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
+        // Setting `syncMessage` turned Try again off.
+        let stillWaiting = !failedFirstSaves.isEmpty || !unsavedNights.isEmpty || overlapAdds?.hasFailures == true
+        if syncMessage != nil && stillWaiting { bannerRetriesNights = true }
     }
 
     /// Queues a new night's first save (see `commit`). `notes` are banner lines to show whether or
@@ -1162,7 +1227,7 @@ final class AppModel: ObservableObject {
 struct RootView: View {
     @ObservedObject var auth: AuthModel
     /// Keeps new nights on disk until the server has them, so one logged offline isn't lost.
-    @StateObject private var model = AppModel(unsentStore: .shared)
+    @StateObject private var model = AppModel(unsentStore: .shared, overlapAdds: .shared)
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0

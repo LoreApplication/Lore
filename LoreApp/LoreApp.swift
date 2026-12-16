@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreLocation
 import LoreCore
 
 @main
@@ -18,6 +19,7 @@ struct LoreApp: App {
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
         RankShotScreen.prepareAppearance()
+        ShotXLFollowup.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -171,6 +173,12 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
+///   Suggested for you), `place-callout` (the map's callout on a long place name),
+///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
+///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
+///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
+///   appearance (`feed-card-end-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `streak-recap`, `streak-share`, `streak-year`, `streak-profile`: no streak on the recap, its
@@ -439,6 +447,11 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            case "share-card-reveal":
+                RevealShareShotScreen()
+            case let name where ShotXLFollowup.base(name) != nil:
+                ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
+                    .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
@@ -583,7 +596,7 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
-    private static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
+    fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -596,6 +609,129 @@ struct ScreenshotHarness: View {
                 glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
                                        y: (size.height - glyph.size.height) / 2))
             }
+        }
+    }
+}
+
+/// #177's XL follow-up screens, on made-up data (WV Holiday Bar Crawl), never loaded.
+private struct ShotXLFollowup: View {
+    let screen: String
+    @State private var following: Set<String> = []
+    @State private var post = ShotXLFollowup.feedPost
+    @State private var unfollow: UnfollowPrompt? =
+        UnfollowPrompt(userId: "0de00000-0000-4000-8000-0000000000d1", username: "alexandra.montgomery",
+                       isPrivate: true)
+
+    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
+
+    /// The screen for `<screen>[-end|-mid][-dark]`; nil for any other name. `-end` starts scrolled
+    /// to the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
+    /// fold); `-mid` starts scrolled to the middle (the share editor's "On the card" slots, two
+    /// across at XL, fall between the top and end shots).
+    static func base(_ name: String) -> String? {
+        var base = name
+        for suffix in ["-dark", "-end", "-mid"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
+        return screens.contains(base) ? base : nil
+    }
+
+    /// Dark for the whole run when the name ends in `-dark`. In the registration domain, so
+    /// nothing is saved on the phone.
+    static func prepareAppearance() {
+        guard let name = ScreenshotHarness.screen, base(name) != nil, name.hasSuffix("-dark") else { return }
+        UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: AppearancePreference.dark.rawValue])
+    }
+
+    private static func profile(_ n: Int, _ username: String, _ name: String) -> SBProfile {
+        SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n), username: username, phone: nil,
+                  displayName: name, bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+    }
+
+    private static let people = [
+        profile(1, "alexandra.montgomery", "Alexandra Montgomery-Whitfield"),
+        profile(2, "jordanlee", "Jordan Lee"),
+        profile(3, "mayaf", "Maya Fields"),
+    ]
+
+    /// No rank line: the empty "✦" line that ran into the stop line at XL is hidden.
+    private static let feedPost = FeedPost(
+        id: "shot-wv", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
+        title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+        stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
+                FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
+                FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
+        rankContext: "", comments: 3)
+
+    private static var pin: PlacePin {
+        let night = SBNight(id: "0de00000-0000-4000-8000-0000000000e1", userId: "0de00000-0000-4000-8000-0000000000d2",
+                            title: "WV Holiday Bar Crawl", person: "Sam and Maya", date: "2026-12-12", score: 8.4,
+                            createdAt: "2026-12-13T02:00:00Z", stops: nil,
+                            users: SBProfileSlim(username: "jordanlee", avatarUrl: nil))
+        return PlacePin(id: "pisellino", name: "Bar Pisellino and the Little Branch Back Room", category: .drinks,
+                        coordinate: CLLocationCoordinate2D(latitude: 40.7331, longitude: -74.0040), visits: 3,
+                        bestScore: 8.4, bestNight: night)
+    }
+
+    /// Four drawn photos written to the temporary folder; the editor loads them like any URL.
+    private static let photoURLs: [String] = {
+        let looks: [(UIColor, String)] = [(.systemOrange, "wineglass"), (.systemTeal, "fork.knife"),
+                                          (.systemPurple, "music.note"), (.systemPink, "sparkles")]
+        return looks.enumerated().compactMap { i, look in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("shot-177-\(i).png")
+            guard let data = ScreenshotHarness.placeholderPhoto(look.0, look.1).pngData(),
+                  (try? data.write(to: url)) != nil else { return nil }
+            return url.absoluteString
+        }
+    }()
+
+    var body: some View {
+        switch screen {
+        case "feed-card":
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    FeedPostCard(post: $post)
+                    SuggestedRow(suggested: Self.people, following: $following)
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        case "place-callout":
+            VStack {
+                Spacer()
+                PlaceCallout(pin: Self.pin, showsOwner: true, onOpen: {})
+                    .padding(18)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+        case "follow-requests":
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.people.map { FollowRequest(profile: $0, createdAt: "2026-12-15T20:00:00Z") }) { request in
+                        FollowRequestRow(request: request, actions: HStack(spacing: Theme.spaceSM) {
+                            RequestPill(title: "Accept", filled: true) {}
+                            RequestPill(title: "Decline") {}
+                        })
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+        case "unfollow-confirm":
+            VStack(alignment: .leading) {
+                Text("Alexandra Montgomery-Whitfield").font(Theme.title).foregroundColor(Theme.text)
+                Spacer()
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.background.ignoresSafeArea())
+            .unfollowConfirmation($unfollow) { _ in }
+        default:
+            ShareCardEditor(nightId: nil,
+                            data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
+                                                dateLabel: "Dec 12, 2026",
+                                                venues: [("Dante", .drinks), ("Bar Pisellino", .drinks),
+                                                         ("Employees Only", .drinks)],
+                                                photoURLs: Self.photoURLs),
+                            isPresented: .constant(true))
         }
     }
 }
@@ -1090,6 +1226,40 @@ struct ShotShareImage: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.gray.opacity(0.25).ignoresSafeArea())
+    }
+}
+
+/// `share-card-reveal`: the share card as the reveal opens it (BB-40), for a night with photos
+/// picked on two stops plus one night photo, all still on the phone (no download).
+struct RevealShareShotScreen: View {
+    @State private var open = true
+
+    var body: some View {
+        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result), isPresented: $open)
+    }
+
+    private static func image(_ name: String) -> UIImage {
+        ProfileShots.photos[name].flatMap(URL.init(string:)).flatMap { UIImage(contentsOfFile: $0.path) }
+            ?? UIImage()
+    }
+
+    static var result: RevealResult {
+        let stops = [
+            RevealStopInfo(name: "Los Tacos No. 1", category: .dinner, subtype: nil, score: 8.9,
+                           highlight: false, bucket: .loved),
+            RevealStopInfo(name: "Dante", category: .drinks, subtype: nil, score: 9.4,
+                           highlight: true, bucket: .loved),
+            RevealStopInfo(name: "Lucien", category: .dinner, subtype: nil, score: 7.6,
+                           highlight: false, bucket: .fine),
+        ]
+        var result = RevealResult(nightScore: 9.1, position: 2, total: 12, aggregate: 9.1, stops: stops,
+                                  person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
+                                  showNightScore: true, showStopScores: true, date: "2026-12-12")
+        result.photos = [RevealPhoto(image: image("tacos"), stop: 0),
+                         RevealPhoto(image: image("dante"), stop: 1),
+                         RevealPhoto(image: image("neon"), stop: 1),
+                         RevealPhoto(image: image("lucien"), stop: nil)]
+        return result
     }
 }
 #endif

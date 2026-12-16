@@ -146,6 +146,9 @@ struct LoreApp: App {
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
+/// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
+///   "Set as cover" (the first photo is the default cover).
+/// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -353,6 +356,8 @@ struct ScreenshotHarness: View {
                                 friends: Self.demoFriends, contacts: Self.demoContacts,
                                 query: screen == "who-search" ? "je" : (screen == "who-add" ? "Theo" : ""))
                     .padding(18)
+            case "cover-pager", "cover-pager-set":
+                CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
             case "who-selected":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,

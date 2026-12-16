@@ -85,7 +85,7 @@ select vault.create_secret('PASTE-THE-SAME-LONG-RANDOM-STRING', 'push_webhook_se
 Apply `supabase/migrations/20261210210002_push_webhooks.sql`. It:
 - enables `pg_net` (not enabled on this project yet);
 - adds `lore_private.push_notify_webhook()`;
-- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`). `20261214130000_leave_delete_night.sql` recreates the second one so that rejoining a night you left doesn't send you a push. Run that file again if you ever run this one again.
+- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`). `20261215171341_leave_delete_night.sql` recreates the second one so that rejoining a night you left doesn't send you a push. Run that file again if you ever run this one again.
 
 It's safe before step 4: without the Vault secret, the triggers do nothing. **Don't** also create dashboard Database Webhooks, or every notification arrives twice.
 

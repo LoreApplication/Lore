@@ -669,6 +669,19 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertNotNil(PendingPushTokenDelete.load(), "tried again at the next sign-in")
     }
 
+    /// Regression (noah-mac run on 541c4a5): sign-in's pending-delete check ran after a log out
+    /// that followed at once, found nobody signed in, took that for "another account" and dropped
+    /// the record log out had just written. Signed out, it leaves the record for the next sign-in.
+    func testPendingDeleteWaitsWhileSignedOut() async {
+        UserDefaults.standard.removeObject(forKey: "sb.access")
+        UserDefaults.standard.removeObject(forKey: "sb.uid")
+        PendingPushTokenDelete(token: "device-token", userId: uid).save()
+        SlowStubNetwork.start { _ in .init(status: 204) }
+        await PushManager.shared.finishPendingTokenDelete()
+        XCTAssertTrue(SlowStubNetwork.requests.isEmpty)
+        XCTAssertEqual(PendingPushTokenDelete.load(), PendingPushTokenDelete(token: "device-token", userId: uid))
+    }
+
     /// Another account can't delete the old row (RLS): nothing is sent, and the record is dropped.
     func testAnotherAccountSigningInDropsThePendingDelete() async {
         UserDefaults.standard.set("old-access", forKey: "sb.access")

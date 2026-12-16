@@ -1,5 +1,5 @@
-# Reruns a Swift or Screenshots run that failed only because GitHub never gave one of its jobs a
-# macOS runner.
+# Reruns a Swift, Screenshots or Bug sweep run that failed only because GitHub never gave one of
+# its jobs a macOS runner.
 #
 # GitHub's hosted macOS (arm64) pool is sometimes short on capacity. A job that no runner picks up
 # fails after ~15 minutes with "The job was not acquired by Runner of type hosted even after
@@ -16,7 +16,7 @@ name: Retry jobs that never got a runner
 
 on:
   workflow_run:
-    workflows: [ "Swift", "Screenshots" ]
+    workflows: [ "Swift", "Screenshots", "Bug sweep" ]
     types: [ completed ]
 
 permissions:

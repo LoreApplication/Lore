@@ -686,8 +686,9 @@ struct ProfileShotData {
 /// - screen: `profile` (Profile as the tabs show it), `board` (the friend leaderboard sheet),
 ///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recap` (last
 ///   week's recap) or `year` (Year in review).
-/// - rank: `top1`, `top10`, `top50` or `norank` (no bucket: the row is hidden). Profile and the
-///   leaderboard only.
+/// - rank: `top<n>` for any of the ten tiers (`top1`, `top2`, `top5`, `top10`, `top15`, `top20`,
+///   `top25`, `top30`, `top40`, `top50`), or `norank` (no bucket: the row is hidden). Profile and
+///   the leaderboard only.
 /// - `-dark`: dark appearance (else light), whatever the simulator is set to.
 /// - `@<page>`: scrolled down page - 1 screens (each step a screen less 80pt, so pages overlap).
 ///   Past the end it stays at the bottom.
@@ -722,12 +723,8 @@ struct RankShotScreen: View {
         }
 
         var cityRank: CityRankBucket? {
-            switch rank {
-            case "top1": return .top1
-            case "top10": return .top10
-            case "top50": return .top50
-            default: return nil
-            }
+            guard let rank, rank.hasPrefix("top"), let percent = Int(rank.dropFirst(3)) else { return nil }
+            return CityRankBucket(rawValue: percent)
         }
     }
 

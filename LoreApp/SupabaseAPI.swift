@@ -1494,12 +1494,15 @@ final class SupabaseAPI {
                 guard let self else { return .unavailable }
                 let release = await SupabaseAPI.holdAppAwake("Lore session refresh")
                 let outcome = await self.refreshSession()
-                await release()
                 // The server refused the refresh token, and it was still this phone's session
                 // (now taken off it): the person has to sign in again. Posted once, however many
-                // requests waited.
+                // requests waited. The hold stays until that sign-out has cleared this account's
+                // data and push token (`releaseRefusalHold`; #298 re-review, N1).
                 if outcome == .rejected {
+                    self.keepHoldForSignOut(release)
                     NotificationCenter.default.post(name: .loreSessionRejected, object: nil)
+                } else {
+                    await release()
                 }
                 return outcome
             }
@@ -2155,11 +2158,13 @@ final class SupabaseAPI {
             }
             let data: Data
             do {
-                // A retry only waits for what is left of the reuse window (#298 review, finding 12).
+                // A retry only waits for what is left of the reuse window (#298 review, finding 12);
+                // the first try finishes inside the background hold (re-review, N3).
+                let timeout = retries > 0
+                    ? SessionRefreshRecovery.retryTimeout(sinceFirstTry: sinceFirstTry())
+                    : SessionRefreshRecovery.firstTryTimeout
                 data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
-                                      body: ["refresh_token": token], authd: false,
-                                      timeout: retries > 0
-                                        ? SessionRefreshRecovery.retryTimeout(sinceFirstTry: sinceFirstTry()) : nil)
+                                      body: ["refresh_token": token], authd: false, timeout: timeout)
             } catch {
                 let step = SessionRefreshRecovery.step(
                     after: Self.refreshFailure(error), sentRefresh: token, sentUser: uid,
@@ -2208,16 +2213,71 @@ final class SupabaseAPI {
     /// bring it back. The sign-out that follows still gets the access token once, for the
     /// push-token delete (`takeRefusedSession`), with no refresh token: that one is dead. False,
     /// and nothing touched, when the stored session is no longer the refused one.
+    ///
+    /// `signOutUnfinishedKey` is written with it, and cleared once log out has cleared this
+    /// account's data: if the app is killed in between, the next launch finishes the job
+    /// (`AuthModel.finishInterruptedSignOut`). The push-token row is noted for that account's next
+    /// sign-in too (`PendingPushTokenDelete`).
     private func endRefusedSession(refresh: String) -> Bool {
         guard UserDefaults.standard.string(forKey: kRefresh) == refresh else { return false }
         let access = accessToken
         let uid = userId
         clearSession()
+        UserDefaults.standard.set(true, forKey: Self.signOutUnfinishedKey)
+        if let uid, let device = UserDefaults.standard.string(forKey: "push.deviceToken") {
+            PendingPushTokenDelete(token: device, userId: uid).save()   // writes through
+        }
         UserDefaults.standard.synchronize()
-        refusedSessionLock.withLock {
-            refusedSession = access.map { EndingSession(accessToken: $0, refreshToken: nil, userId: uid) }
+        let held = access.map { EndingSession(accessToken: $0, refreshToken: nil, userId: uid) }
+        refusedSessionLock.withLock { refusedSession = held }
+        if let held {
+            // Not kept in memory if no signed-in `AuthModel` takes it (#298 re-review, N4).
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(max(0, SupabaseAPI.refusalHoldLimit) * 1_000_000_000))
+                guard let self else { return }
+                self.refusedSessionLock.withLock {
+                    if self.refusedSession === held { self.refusedSession = nil }
+                }
+            }
         }
         return true
+    }
+
+    /// True while a refused session is held for the sign-out that follows. Tests read it.
+    var holdsRefusedSession: Bool { refusedSessionLock.withLock { refusedSession != nil } }
+
+    /// Set while a refused session is off the phone but its account's data may not be yet.
+    static let signOutUnfinishedKey = "lore.signOutUnfinished"
+
+    /// How long the refresh's background hold may wait for the sign-out after a refusal, at most,
+    /// and how long the refused session is held for it. Under iOS's ~30 s. Tests shorten it.
+    static var refusalHoldLimit: TimeInterval = 20
+
+    /// The refresh's background hold, kept after a refusal until `AuthModel` has signed out.
+    /// Guarded by `refusedSessionLock`.
+    private var refusalHold: (() async -> Void)?
+
+    private func keepHoldForSignOut(_ release: @escaping () async -> Void) {
+        let previous = refusedSessionLock.withLock { () -> (() async -> Void)? in
+            defer { refusalHold = release }
+            return refusalHold
+        }
+        Task {
+            await previous?()
+            // Never longer than the limit, even if no sign-out comes to release it. Ending a hold
+            // twice is harmless (`BackgroundHold.end`).
+            try? await Task.sleep(nanoseconds: UInt64(max(0, SupabaseAPI.refusalHoldLimit) * 1_000_000_000))
+            await release()
+        }
+    }
+
+    /// Lets the app be suspended again once the sign-out after a refusal is done.
+    func releaseRefusalHold() async {
+        let release = refusedSessionLock.withLock { () -> (() async -> Void)? in
+            defer { refusalHold = nil }
+            return refusalHold
+        }
+        await release?()
     }
 
     /// Reads a failed refresh for `SessionRefreshRecovery`. A dropped connection or a timeout may

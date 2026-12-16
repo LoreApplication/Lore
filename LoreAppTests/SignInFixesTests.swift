@@ -15,7 +15,9 @@ import LoreCore
 @MainActor
 final class SignInFixesTests: XCTestCase {
     private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete"]
+                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete",
+                        SupabaseAPI.signOutUnfinishedKey]
+    private var savedHoldLimit: TimeInterval = 0
     private var saved: [String: Any] = [:]
     private var savedServerLogOutTimeout: TimeInterval = 0
     private let otherUid = "99999999-9999-4999-8999-999999999999"
@@ -39,6 +41,8 @@ final class SignInFixesTests: XCTestCase {
         UserDefaults.standard.set("tester", forKey: "sb.username")
         UserDefaults.standard.removeObject(forKey: "push.deviceToken")
         UserDefaults.standard.removeObject(forKey: "push.pendingDelete")
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        savedHoldLimit = SupabaseAPI.refusalHoldLimit
         savedServerLogOutTimeout = AuthModel.serverLogOutTimeout
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
@@ -60,6 +64,8 @@ final class SignInFixesTests: XCTestCase {
         SupabaseAPI.holdAppAwake = savedHold
         AuthModel.serverLogOutTimeout = savedServerLogOutTimeout
         _ = SupabaseAPI.shared.takeRefusedSession()
+        await SupabaseAPI.shared.releaseRefusalHold()
+        SupabaseAPI.refusalHoldLimit = savedHoldLimit
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
             else { UserDefaults.standard.removeObject(forKey: k) }
@@ -413,6 +419,106 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertEqual(tokenCalls(), 1, "a 401 on the delete doesn't try the dead refresh token")
         XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
         XCTAssertNil(SupabaseAPI.shared.takeRefusedSession(), "handed over once")
+    }
+
+    /// Regression (#298 re-review, N1): the refresh let its background hold go before the sign-out
+    /// that follows a refusal had run, so iOS could suspend the app with the session already off
+    /// the phone but this account's data and push token still on it. The hold now lasts until the
+    /// sign-out is done.
+    func testTheBackgroundHoldLastsUntilTheSignOutAfterARefusalIsDone() async {
+        storeAccess(expiresIn: 120)
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.deleteTimeout = 3
+        AuthModel.serverLogOutTimeout = 0.5
+        SupabaseAPI.refusalHoldLimit = 60   // so only the sign-out can let it go here
+        RankedCopies.record(source: "source-1", copy: "copy-1")
+        let events = Events()
+        SupabaseAPI.holdAppAwake = { _ in
+            events.add("hold")
+            return { events.add("release") }
+        }
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path.hasPrefix("/auth/v1/token") { return (400, alreadyUsed) }
+            if path == "/rest/v1/device_tokens" {
+                events.add(RankedCopies.all.isEmpty ? "delete, data cleared" : "delete, data still here")
+                Thread.sleep(forTimeInterval: 0.3)
+                return (204, "")
+            }
+            return (200, "[]")
+        }
+        let auth = AuthModel()
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        XCTAssertFalse(events.all.contains("release"), "still held once the refresh has returned")
+        await waitUntil { events.all.contains("release") }
+
+        XCTAssertEqual(events.all, ["hold", "delete, data cleared", "release"])
+        XCTAssertFalse(auth.isLoggedIn)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
+                       "the sign-out finished")
+    }
+
+    /// Regression (#298 re-review, N1): if the app was killed after a refusal took the session off
+    /// the phone but before log out cleared this account's data, nothing cleaned it up: the next
+    /// launch opened signed out and the next person inherited it. The next launch now finishes it,
+    /// and the push-token row is noted for that account's next sign-in.
+    func testASignOutCutShortByAKillIsFinishedAtTheNextLaunch() async {
+        storeAccess(expiresIn: 120)
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        RankedCopies.record(source: "source-1", copy: "copy-1")
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (200, "[]")
+        }
+
+        // No signed-in AuthModel hears the refusal: as if the app were killed right after it.
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey))
+        XCTAssertFalse(RankedCopies.all.isEmpty, "the data the kill left behind")
+        XCTAssertEqual(PendingPushTokenDelete.load(), PendingPushTokenDelete(token: "device-token", userId: uid))
+
+        let relaunch = AuthModel()
+        await waitUntil { RankedCopies.all.isEmpty }
+
+        XCTAssertFalse(relaunch.isLoggedIn)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey))
+    }
+
+    /// Regression (#298 re-review, N4): when no signed-in AuthModel took the refused session (the
+    /// screen already showed signed out), its access token stayed in memory until the next
+    /// sign-in. It is now dropped after `refusalHoldLimit`.
+    func testARefusedSessionNobodyTakesIsDroppedAfterTheLimit() async {
+        storeAccess(expiresIn: 120)
+        SupabaseAPI.refusalHoldLimit = 0.2
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (200, "[]")
+        }
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        XCTAssertTrue(SupabaseAPI.shared.holdsRefusedSession, "held for a sign-out for a moment")
+        await waitUntil { !SupabaseAPI.shared.holdsRefusedSession }
+    }
+
+    /// Regression (#298 re-review, N3): the first refresh try kept URLSession's 60 s timeout,
+    /// longer than the ~30 s background hold around it.
+    func testTheFirstRefreshTryTimesOutInsideTheBackgroundHold() async {
+        storeAccess(expiresIn: -60)
+        let timeouts = Events()
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let renewed = session(access: fresh)
+        StubNetwork.start { rq in
+            guard (rq.url?.path ?? "").hasPrefix("/auth/v1/token") else { return (200, "[]") }
+            timeouts.add("\(Int(rq.timeoutInterval))")
+            return (200, renewed)
+        }
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+
+        XCTAssertEqual(timeouts.all, ["\(Int(SessionRefreshRecovery.firstTryTimeout))"])
     }
 
     /// The held refused session is only for the sign-out its refusal causes: a later, ordinary

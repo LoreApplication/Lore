@@ -215,7 +215,9 @@ final class SessionRenewalTests: XCTestCase {
 /// is sent once, with the new token.
 @MainActor
 final class SilentRefreshBeforeRequestTests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
+    /// A refused refresh also writes the unfinished-sign-out marker; it mustn't leak into other tests.
+    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "push.pendingDelete",
+                        SupabaseAPI.signOutUnfinishedKey]
     private var saved: [String: Any] = [:]
     private let uid = "11111111-1111-4111-8111-111111111111"
 

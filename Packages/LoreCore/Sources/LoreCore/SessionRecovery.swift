@@ -47,6 +47,10 @@ public enum SessionRefreshRecovery {
     public static let retryPause: TimeInterval = 1
     /// The shortest time a retry is given to answer, however little of the reuse window is left.
     public static let minRetryTimeout: TimeInterval = 1
+    /// How long the first try waits for its answer. Under the ~30 s iOS gives the background hold
+    /// around a refresh, so a reply isn't still on its way when the app is suspended; URLSession's
+    /// default is 60 s.
+    public static let firstTryTimeout: TimeInterval = 25
 
     /// The step after a refresh sent with `sentRefresh` for `sentUser` failed, given what is
     /// stored now. `retries` is how many times this refresh was already tried again, and
@@ -77,11 +81,12 @@ public enum SessionRefreshRecovery {
         }
     }
 
-    /// How long a retry of a lost reply may wait for its answer: what is left of the reuse window
-    /// once the pause is over, and at least `minRetryTimeout`. A retry that hangs past the window
-    /// could only be told "already used" anyway.
+    /// How long a retry of a lost reply may wait for its answer: what is left of the reuse window,
+    /// and at least `minRetryTimeout`. `sinceFirstTry` is read when the retry goes out, after its
+    /// pause, so the pause is already counted. A retry that hangs past the window could only be
+    /// told "already used" anyway.
     public static func retryTimeout(sinceFirstTry: TimeInterval) -> TimeInterval {
-        max(minRetryTimeout, reuseWindow - max(0, sinceFirstTry) - retryPause)
+        max(minRetryTimeout, reuseWindow - max(0, sinceFirstTry))
     }
 
     /// Whether an action that runs as the signed-in account (deleting the account) may go ahead

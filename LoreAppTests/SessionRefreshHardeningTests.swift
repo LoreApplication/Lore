@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class SessionRefreshHardeningTests: XCTestCase {
     private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken"]
+                        "push.deviceToken", "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey]
     private var saved: [String: Any] = [:]
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let otherUid = "99999999-9999-4999-8999-999999999999"

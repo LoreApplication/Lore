@@ -1,6 +1,6 @@
 -- supabase/tests/leave_delete_night.sql
 --
--- pgTAP tests for supabase/migrations/20261214130000_leave_delete_night.sql:
+-- pgTAP tests for supabase/migrations/20261215171341_leave_delete_night.sql:
 -- the owner can delete a night, a tagged person can leave one, and nobody else
 -- can do either or learn anything by trying. Rejoining, and staying off a night
 -- you left, are in leave_rejoin_night.sql.
@@ -49,7 +49,7 @@
 --      each other. Saved places and reports stay, other nights are untouched.
 --      People who had left keep their nights, unlinked, and get automatic
 --      linking back for them, except a night they tapped Leave on themselves
---      (20261215120000_leave_delete_night_fixes.sql).
+--      (20261215171347_leave_delete_night_fixes.sql).
 --
 -- Every insert and update here names this file's own ids, so it never writes to
 -- or locks a real row. (The functions under test still take link_my_night's

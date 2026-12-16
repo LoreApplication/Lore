@@ -27,7 +27,7 @@ log-empty-close log-discard-close tap-targets tap-targets-plain who who-search w
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 login-failed signup-after-failed-login import-card import-card-dark import-card-open
-import-card-open-dark"
+import-card-open-dark import-card-photos import-card-photos-off import-card-search import-sources"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

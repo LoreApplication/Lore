@@ -443,7 +443,8 @@ struct ImportCardView: View {
          onTake: @escaping (String, Bucket?) -> Void, onKeep: @escaping () -> Void, onEdit: @escaping () -> Void,
          onSkip: @escaping () -> Void, onClose: @escaping () -> Void,
          photos: ImportPhotoImages = PhotoLibraryImages(), onTogglePhoto: @escaping (String) -> Void = { _ in },
-         preparing: Bool = false, expandedStop: String? = nil) {
+         preparing: Bool = false, expandedStop: String? = nil,
+         photosOpenAt: String? = nil, searchingStop: String? = nil) {
         self.card = card
         self.defaultTitle = defaultTitle
         _title = title
@@ -458,6 +459,10 @@ struct ImportCardView: View {
         self.onTogglePhoto = onTogglePhoto
         self.preparing = preparing
         _expanded = State(initialValue: expandedStop)
+        // Screenshots: the pager or the place search already open.
+        let pagerIds = photosOpenAt.map { importPagerPhotoIds(card.stops, startingAt: $0) } ?? []
+        _pager = State(initialValue: pagerIds.isEmpty ? nil : PagerPhotos(ids: pagerIds))
+        _searching = State(initialValue: card.stops.first { $0.id == searchingStop }.map { SearchingStop(stop: $0) })
     }
 
     var body: some View {

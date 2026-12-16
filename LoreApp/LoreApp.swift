@@ -165,6 +165,10 @@ struct LoreApp: App {
 /// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. `import-card-open`: the same with "Not
 ///   here?" open on the second stop. A `-dark` ending takes either in Dark mode.
+/// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
+///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
+/// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?".
+/// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -413,7 +417,11 @@ struct ScreenshotHarness: View {
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
             case let name where name.hasPrefix("import-card"):
-                ShotImportCard(open: name.contains("-open"))
+                ShotImportCard(screen: name)
+            case "import-sources":
+                ImportSourcesView(calendar: .allowed, photos: .notAsked, onCalendar: {}, onPhotos: {},
+                                  onFind: {}, onClose: {})
+                    .background(Theme.background.ignoresSafeArea())
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
@@ -571,8 +579,15 @@ struct ScreenshotHarness: View {
 /// `import-card`: a made-up night in the West Village. Dante, Bar Pisellino (with three other
 /// places it could have been) and Employees Only, with drawn photos.
 private struct ShotImportCard: View {
-    let open: Bool
+    let screen: String
     @State private var title = ""
+
+    /// `-photos-off`: Dante's first photo unchecked, so the card counts one fewer.
+    private var shownCard: ImportCard {
+        var card = Self.card
+        if screen.contains("-photos-off") { card.togglePhoto("d1") }
+        return card
+    }
 
     private struct Photos: ImportPhotoImages {
         func thumbnail(_ id: String) async -> UIImage? { picture(id) }
@@ -611,9 +626,12 @@ private struct ShotImportCard: View {
     ])
 
     var body: some View {
-        ImportCardView(card: Self.card, defaultTitle: "Dante's Saturday night", title: $title,
+        ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
                        onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                       onEdit: {}, onSkip: {}, onClose: {}, photos: Photos(), expandedStop: open ? "2" : nil)
+                       onEdit: {}, onSkip: {}, onClose: {}, photos: Photos(),
+                       expandedStop: screen.contains("-open") ? "2" : nil,
+                       photosOpenAt: screen.contains("-photos") ? "1" : nil,
+                       searchingStop: screen.contains("-search") ? "2" : nil)
             .padding(AddFlowView.edgePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.background.ignoresSafeArea())

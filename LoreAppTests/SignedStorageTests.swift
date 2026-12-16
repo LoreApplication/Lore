@@ -118,6 +118,44 @@ final class SignedStorageTests: XCTestCase {
         XCTAssertEqual((signs.first?.json as? [String: Any])?["expiresIn"] as? Int, 3600)
     }
 
+    /// The cover rule (Profile's covers, the night page) reads `refsByNight`. Its URLs are the
+    /// same signed ones as `byNight`, with each photo's id and stop kept, so a cover never loads by
+    /// public URL or by a bare object path.
+    func testCoverRefsUseTheSameSignedURLsAsTheStrips() async {
+        let photoA = "55555555-5555-4555-8555-555555555555"
+        let photoB = "66666666-6666-4666-8666-666666666666"
+        let newPath = "\(uid)/\(nightId)/\(stopA)/new.jpg"
+        let oldPath = "\(uid)/\(nightId)/1700000000_1234.jpg"
+        let rows = json([
+            ["id": photoA, "night_id": nightId, "url": newPath, "stop_id": stopA],
+            ["id": photoB, "night_id": nightId, "url": publicURL("night-photos", oldPath), "stop_id": NSNull()],
+        ])
+        let stops = json([
+            ["id": stopA, "night_id": nightId, "name": "Bar A", "sort_order": 0, "highlight": true],
+            ["id": stopB, "night_id": nightId, "name": "Club B", "sort_order": 1, "highlight": false],
+        ])
+        StubNetwork.start { rq in
+            let path = rq.url?.path ?? ""
+            if path == "/rest/v1/night_photos" { return (200, rows) }
+            if path == "/rest/v1/stops" { return (200, stops) }
+            if path == "/storage/v1/object/sign/night-photos" {
+                return (200, Self.signReply(rq, bucket: "night-photos"))
+            }
+            return (404, "{}")
+        }
+        let (ev, db) = phoneNight()
+
+        let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: db, perStop: false, covers: true)
+
+        let refs = index.refsByNight[nightId] ?? []
+        XCTAssertEqual(refs.map(\.url), [signedURL("night-photos", newPath), signedURL("night-photos", oldPath)])
+        XCTAssertEqual(refs.map(\.url), index.byNight[nightId])
+        XCTAssertEqual(refs.map(\.id), [photoA, photoB])
+        XCTAssertEqual(refs.first?.stopId, stopA)
+        XCTAssertEqual(requests("POST", "/storage/v1/object/sign/night-photos").count, 1,
+                       "Covers are signed in the same batch as the strips.")
+    }
+
     func testPhotoIndexFallsBackToPublicURLsWhenSigningFails() async {
         let p = "\(uid)/\(nightId)/a.jpg"
         let rows = json([["night_id": nightId, "url": p]])

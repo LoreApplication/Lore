@@ -1,4 +1,5 @@
 import Foundation
+import LoreCore
 
 /// The sentence a login, sign-up, password or delete-account screen shows for a failure. Pure, so
 /// it can be tested. Auth's own sentences (`SupabaseAPI.errorMessage`, BB-2) and the app's
@@ -16,15 +17,48 @@ final class AuthModel: ObservableObject {
     @Published var currentUsername: String = ""
     /// Set when the app is opened via an invite link, so the signup form can prefill.
     @Published var pendingInviteCode: String = ""
+    /// The night a link asked for, until RootView can open it: after signing in when the link
+    /// arrived signed out, or once whatever is on screen closes.
+    @Published var pendingNightId: String? = nil
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
     /// partway). LoginView shows it on the sign-up form, once.
     @Published var signUpNotice: String? = nil
+    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed.
+    @Published var claimedNightNotice: String? = nil
+    /// True while `claimPendingNight` runs, so it runs once at a time.
+    private var claimingNight = false
+
+    private var rejectedSessionObserver: NSObjectProtocol?
 
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+        // A refresh the server refused (not an offline one) ends the session cleanly.
+        rejectedSessionObserver = NotificationCenter.default.addObserver(
+            forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.signOutAfterRejectedSession() }
+        }
+    }
+
+    deinit {
+        if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The refresh token was refused: sign out as log out does, so LoreApp shows sign-in.
+    @MainActor
+    func signOutAfterRejectedSession() {
+        guard isLoggedIn else { return }
+        // logOut is async since #176 (it waits for the push-token delete).
+        Task { await logOut() }
+    }
+
+    /// Keeps what an invite or night link carries until it can be used. A night link can carry an
+    /// invite code too.
+    func holdLink(_ url: URL) {
+        if let code = Invite.code(from: url) { pendingInviteCode = code }
+        if let night = NightLink.nightId(from: url) { pendingNightId = night }
     }
 
     @MainActor
@@ -42,8 +76,29 @@ final class AuthModel: ObservableObject {
             // Asks for location if the phone hasn't been asked, and starts visit detection when
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
+            // A night someone added them to before they joined (the link's claim token).
+            Task { await self.claimPendingNight() }
             return nil
         } catch { return authFailureMessage(error, fallback: "Couldn't create your account. Try again.") }
+    }
+
+    /// Claims the night an invite link brought (`PendingClaimStore`), once someone is signed in.
+    /// A claimed night shows "You were added to …". If the server can't be asked yet (offline,
+    /// or `claim_pending_night_tag` isn't deployed), the token is kept for the next launch or
+    /// sign-in, and nothing is shown.
+    @MainActor
+    func claimPendingNight(store: PendingClaimStore = PendingClaimStore(),
+                           claim: NightClaimRunner.Claim? = nil) async {
+        guard isLoggedIn, !claimingNight else { return }
+        claimingNight = true
+        defer { claimingNight = false }
+        let result: NightClaimRunner.Outcome
+        if let claim {
+            result = await NightClaimRunner.run(store: store, claim: claim)
+        } else {
+            result = await NightClaimRunner.run(store: store)
+        }
+        if case .claimed(let notice) = result { claimedNightNotice = notice }
     }
 
     @MainActor
@@ -57,6 +112,7 @@ final class AuthModel: ObservableObject {
             // Asks for location if the phone hasn't been asked, and starts visit detection when
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
+            Task { await self.claimPendingNight() }
             return nil
         } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
     }
@@ -130,7 +186,7 @@ final class AuthModel: ObservableObject {
                 // while its session is still stored. The same account keeps everything.
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
-                PushManager.shared.sessionWillEnd()
+                await PushManager.shared.sessionWillEnd()
                 self.clearThisPhonesAccountData()
             }
             passwordRecoveryPending = false
@@ -149,7 +205,7 @@ final class AuthModel: ObservableObject {
             // gone. Clean up as log out does and go back to the login screen rather than stay
             // half signed in. Push gets the old token, since the stored one is gone.
             if !api.isLoggedIn {
-                PushManager.shared.sessionWillEnd(bearer: previousToken)
+                await PushManager.shared.sessionWillEnd(bearer: previousToken)
                 clearThisPhonesAccountData()
                 isLoggedIn = false
                 currentUsername = ""
@@ -171,20 +227,38 @@ final class AuthModel: ObservableObject {
               isLoggedIn, SupabaseAPI.shared.userId == uid,
               let token = SupabaseAPI.shared.accessToken else { return }
         signUpNotice = unfinishedSignUpNotice
-        logOut()
-        await SupabaseAPI.shared.revokeSession(token)
+        // Finishing the sign-up should still get them the night their invite link brought.
+        let claimToken = PendingClaimStore().current()
+        // Log out may have refreshed the session to delete the push token: end the newest one.
+        let cleared = await logOut()
+        if let claimToken { PendingClaimStore().save(claimToken) }
+        await SupabaseAPI.shared.revokeSession(cleared ?? token)
     }
 
+    /// True while log out waits for the push-token delete, so a second tap doesn't start another.
+    private var loggingOut = false
+
+    /// Waits (a few seconds at most) for this phone's push token to be deleted on the server,
+    /// then clears the session. The delete needs the session, and refreshes it if it has expired;
+    /// clearing first, as before, left the row behind whenever the access token had lapsed,
+    /// and the phone kept getting this account's pushes (BB-38).
+    /// Returns the access token that was cleared (nil when a log out was already running).
     @MainActor
-    func logOut() {
+    @discardableResult
+    func logOut() async -> String? {
+        guard !loggingOut else { return nil }
+        loggingOut = true
+        defer { loggingOut = false }
         // Before the session goes: removing this device's push token needs it.
-        PushManager.shared.sessionWillEnd()
+        await PushManager.shared.sessionWillEnd()
+        let cleared = SupabaseAPI.shared.accessToken
         SupabaseAPI.shared.clearSession()
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
         isLoggedIn = false
         currentUsername = ""
+        return cleared
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
@@ -195,17 +269,26 @@ final class AuthModel: ObservableObject {
         // Photos still waiting to upload, and their files on disk. An upload pass that is still
         // running checks the queue before each request, so it sends nothing more.
         StopPhotoUploads.shared.removeAll()
+        // A half-logged night on New night out, and its photos.
+        LogDraftStore.shared.clear()
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()
         LocationManager.shared.clearPending()
         // This account's rankings of nights friends tagged it in (Compare with friends).
         RankedCopies.removeAll()
+        // The covers this account chose for its nights.
+        NightCoverStore.shared.removeAll()
+        // The friends' nights this account left.
+        LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.
         LastNightReminderScheduler.cancel()
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // An invite link's unclaimed night: it was for whoever opened the link, not the next
+        // person to sign in here.
+        PendingClaimStore().clear()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -225,11 +308,14 @@ final class AuthModel: ObservableObject {
 
         // The account no longer exists. Nothing below can fail, so the phone is never left
         // half cleared.
+        // Nights this account logged that never reached the server: there is no account to
+        // send them to now. (Log out keeps them for when the account signs in again.)
+        if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
         // Push first: it reads the stored device token and session before they go.
-        PushManager.shared.sessionWillEnd()
+        await PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
-        // Unsent photos, the pending visit, visit detection, the compare cache, the last-night
-        // reminder, the image cache.
+        // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
+        // cache, the last-night reminder, the image cache.
         clearThisPhonesAccountData()
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
@@ -237,6 +323,7 @@ final class AuthModel: ObservableObject {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
         pendingInviteCode = ""
+        pendingNightId = nil
         prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
         // nights, profile and lists that RootView owned.

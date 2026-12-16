@@ -43,4 +43,14 @@ final class BadgeTileColorTests: XCTestCase {
             }
         }
     }
+
+    /// "Discard" on the discard dialog (`Theme.destructive`) reads at 4.5:1 or more on the button's
+    /// background (`Theme.background`) in light and dark mode. iOS's systemRed was 3.1:1 in light.
+    func testDiscardRedIsReadableInBothModes() {
+        for style in modes {
+            XCTAssertGreaterThanOrEqual(
+                ColorMath.contrastRatio(hex(Theme.destructive, style), hex(Theme.background, style)), 4.5,
+                "\(style.rawValue)")
+        }
+    }
 }

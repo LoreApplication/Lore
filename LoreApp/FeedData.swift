@@ -24,6 +24,15 @@ struct FeedTaggedFriend: Identifiable {
     let avatarURL: String?
 }
 
+/// A night's tagged friends with the signed-in user (`me`) taken out, or put back at the end.
+/// Their avatar comes with the next feed load.
+func taggedFriends(_ tagged: [FeedTaggedFriend], me: String, username: String?, on: Bool) -> [FeedTaggedFriend] {
+    let others = tagged.filter { $0.id.lowercased() != me.lowercased() }
+    guard on else { return others }
+    guard others.count == tagged.count else { return tagged }
+    return others + [FeedTaggedFriend(id: me, username: username ?? "you", avatarURL: nil)]
+}
+
 struct FeedPost: Identifiable {
     let id: String
     let who: String
@@ -31,7 +40,7 @@ struct FeedPost: Identifiable {
     var avatarURL: String? = nil
     /// How long ago the night was posted ("2h").
     let when: String
-    /// The night's own date ("Dec 5").
+    /// The night's own date ("Dec 5", or "Dec 5, 2025" for another year).
     var dateLabel: String? = nil
     /// The same date with the year ("Dec 5, 2026"), for the share card.
     var shareDateLabel: String? = nil
@@ -54,9 +63,21 @@ struct FeedPost: Identifiable {
     /// any one card view.
     var likes: Int = 0
     var likedByMe: Bool = false
+    /// The night's cover photo (`NightCover`): the one its owner chose, else the starred stop's
+    /// first photo, else the first photo. Nil with no photos.
+    var coverURL: String? = nil
 
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
+
+    /// Every photo of the night, each stop's in stop order then the whole-night ones, with the
+    /// cover first. What a friend's #1 hero and night cards show.
+    var photosCoverFirst: [String] {
+        var all: [String] = []
+        for stop in stops { all += stop.photoURLs }
+        all += photoURLs
+        return NightCover.leading(coverURL, in: all)
+    }
 
     /// "Dec 5 · 2h": the night's date, then how long ago it was posted.
     var dateLine: String {
@@ -85,7 +106,7 @@ let ACTIVITY_TYPES = ["Concert", "Sporting event", "Comedy", "Theater", "Movie",
 // MARK: - Supabase → FeedPost conversion
 
 extension SBNight {
-    func toFeedPost() -> FeedPost {
+    func toFeedPost(now: Date = Date()) -> FeedPost {
         let sc = score ?? 0
         let sorted = (stops ?? []).sorted { ($0.sortOrder ?? 0) < ($1.sortOrder ?? 0) }
         let photos = nightPhotos ?? []
@@ -109,13 +130,19 @@ extension SBNight {
                   seenTagged.insert(userId).inserted else { return nil }
             return FeedTaggedFriend(id: userId, username: user.username, avatarURL: user.avatarUrl)
         }
-        return FeedPost(id: id, who: who, initials: initial,
+        // Photos are oldest first (the feed orders the embed by created_at).
+        let cover = NightCover.cover(in: photos.map { NightPhotoRef(id: $0.id, url: $0.url, stopId: $0.stopId) },
+                                     chosen: coverPhotoId,
+                                     starredStopIds: sorted.filter(\.highlight).compactMap(\.id))
+        var post = FeedPost(id: id, who: who, initials: initial,
                         avatarURL: users?.avatarUrl,
-                        when: timeAgo(createdAt), dateLabel: formatDateLabel(date), shareDateLabel: formatShareCardDate(date),
+                        when: timeAgo(createdAt), dateLabel: formatNightDate(date, now: now), shareDateLabel: formatShareCardDate(date),
                         title: title, person: person,
                         score: sc, stops: feedStops, photoURLs: nightLevel,
                         tagged: tagged,
                         rankContext: rankCtx,
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
+        post.coverURL = cover?.url
+        return post
     }
 }

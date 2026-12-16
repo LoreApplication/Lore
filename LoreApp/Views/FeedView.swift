@@ -115,6 +115,11 @@ struct FeedView: View {
                             .onAppear {
                                 if p.id == posts.last?.id { loadMore() }
                             }
+                            #if DEBUG
+                            .background {
+                                if ScreenshotHarness.feed?.scrollTo == p.id { ShotScrollTarget() }
+                            }
+                            #endif
                     }
 
                     if isLoadingMore {
@@ -309,9 +314,11 @@ struct FeedView: View {
     private func loadFirstPage() async {
         #if DEBUG
         // PR screenshots only: made-up nights, with no session and no network.
-        if let demo = ScreenshotHarness.feedPosts {
-            posts = demo
-            followedIds = demo.compactMap(\.ownerId)
+        // The nights are picked the way the server query picks them: the follows, and you.
+        if let demo = ScreenshotHarness.feed {
+            let authors = Set(FeedView.feedAuthors(demo.followed, me: demo.me).map { $0.lowercased() })
+            posts = demo.nights.filter { authors.contains($0.ownerId?.lowercased() ?? "") }
+            followedIds = demo.followed
             isLoading = false
             return
         }
@@ -538,6 +545,41 @@ private struct PullToRefreshProbe: UIViewRepresentable {
         }
     }
 }
+
+#if DEBUG
+/// PR screenshots only (`ScreenshotHarness.DemoFeed.scrollTo`): scrolls the feed so the card this
+/// sits behind is at the top of the screen. simctl can't scroll, and at large text a card lower
+/// in the feed would be off screen.
+private struct ShotScrollTarget: UIViewRepresentable {
+    func makeUIView(context: Context) -> TargetView {
+        let view = TargetView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: TargetView, context: Context) {}
+
+    final class TargetView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            // After the feed has laid out.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.scroll() }
+        }
+
+        private func scroll() {
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let scrollView = ancestor as? UIScrollView else { return }
+            let top = convert(bounds.origin, to: scrollView).y
+            let inset = scrollView.adjustedContentInset
+            let maxY = max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
+            let y = min(max(top - inset.top - Theme.spaceMD, -inset.top), maxY)
+            scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+        }
+    }
+}
+#endif
 
 // MARK: - Post card
 

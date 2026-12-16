@@ -156,6 +156,10 @@ struct LoreApp: App {
 /// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
 /// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
 ///   the Theo from your other 2 nights?" (Link · Someone else).
+/// - `feed-own`: the real tabs on the feed, following two people: your own night (WV Holiday Bar
+///   Crawl) between theirs. `feed-own-night`: the same, scrolled to your night.
+/// - `feed-own-first-run`: the same account following nobody: the first-run screen, with your own
+///   night under it. `feed-own-first-run-night`: scrolled to your night.
 /// - `login-failed`: Log in with an email and a password typed and "That email and password
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
@@ -176,12 +180,39 @@ struct ScreenshotHarness: View {
     /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
     static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
-    /// The screens that show what New night out closes to: the real tabs.
+    /// The screens that show the real tabs: what New night out closes to, and the feed with your
+    /// own night in it.
     private static func showsRealTabs(_ screen: String) -> Bool {
-        screen == "log-empty-close" || screen == "log-discard-close"
+        screen == "log-empty-close" || screen == "log-discard-close" || ownFeedScreens.contains(screen)
     }
-    /// The feed's made-up nights on those screens; nil everywhere else (tests and normal runs).
-    static var feedPosts: [FeedPost]? { screen.map(showsRealTabs) == true ? demoFeed : nil }
+    /// The feed with the made-up account's own night in it (#270), at the top and scrolled to that
+    /// night: following two people, and following nobody (the first-run screen, then your night).
+    static let ownFeedScreens: Set<String> = ["feed-own", "feed-own-night",
+                                              "feed-own-first-run", "feed-own-first-run-night"]
+
+    /// The feed's made-up data on the real-tabs screens: who the account follows, its own id, every
+    /// night, and the night to scroll to. FeedView keeps the nights `FeedView.feedAuthors` picks, as
+    /// it does on the server. Nil everywhere else (tests and normal runs).
+    struct DemoFeed {
+        let followed: [String]
+        let me: String
+        let nights: [FeedPost]
+        var scrollTo: String? = nil
+    }
+    static var feed: DemoFeed? {
+        guard let screen, showsRealTabs(screen) else { return nil }
+        let friends = demoFeed.compactMap(\.ownerId)
+        switch screen {
+        case "feed-own", "feed-own-night":
+            return DemoFeed(followed: friends, me: demoMeId, nights: demoFeedWithMine,
+                            scrollTo: screen == "feed-own-night" ? demoMyNight.id : nil)
+        case "feed-own-first-run", "feed-own-first-run-night":
+            return DemoFeed(followed: [], me: demoMeId, nights: demoFeedWithMine,
+                            scrollTo: screen == "feed-own-first-run-night" ? demoMyNight.id : nil)
+        default:
+            return DemoFeed(followed: friends, me: demoMeId, nights: demoFeed)
+        }
+    }
 
     let screen: String
     @ObservedObject var auth: AuthModel
@@ -404,7 +435,8 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
-            case "log-empty-close", "log-discard-close":
+            case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
+                 "feed-own-first-run", "feed-own-first-run-night":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
             case "login-failed", "signup-after-failed-login":
@@ -493,6 +525,30 @@ struct ScreenshotHarness: View {
                  ownerId: "0de00000-0000-4000-8000-0000000000a2",
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
     ]
+
+    /// The made-up account (`feed-own*`): its id, and its own night from last night.
+    private static let demoMeId = "0de00000-0000-4000-8000-0000000000a9"
+    private static let demoMyNight = FeedPost(
+        id: "0de00000-0000-4000-8000-000000000009", who: "jamie", initials: "J",
+        when: "10h", dateLabel: "Dec 11", title: "WV Holiday Bar Crawl", person: "Sam",
+        score: 8.4,
+        stops: [
+            FeedStop(name: "Mountaineer Tap", category: .drinks, subtype: nil, highlight: false,
+                     repeatCount: 1, timeMinutes: 20 * 60),
+            FeedStop(name: "Tinsel Tavern", category: .drinks, subtype: nil, highlight: true,
+                     repeatCount: 1, timeMinutes: 21 * 60 + 30),
+            FeedStop(name: "Late Night Slice", category: .dinner, subtype: nil, highlight: false,
+                     repeatCount: 1, timeMinutes: 23 * 60 + 30),
+        ],
+        rankContext: "a great night", comments: 1,
+        ownerId: demoMeId,
+        nightId: "0de00000-0000-4000-8000-000000000009", likes: 4)
+    /// The friends' nights with yours between them, newest first, the way the server orders them.
+    private static var demoFeedWithMine: [FeedPost] {
+        var nights = demoFeed
+        nights.insert(demoMyNight, at: 1)
+        return nights
+    }
 
     /// The night the `night` screens show: made-up people and places.
     private static let demoLinkedNight: LinkedNight = {

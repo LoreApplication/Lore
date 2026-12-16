@@ -302,6 +302,9 @@ struct AddToMyNightView: View {
                     Label(model.message ?? "Added to your night", systemImage: "checkmark")
                         .font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
+                        // As tall as Undo's tap target, so the two read as one line (WrapHStack
+                        // top-aligns a row; Undo's text sat ~12pt low).
+                        .frame(minHeight: 44, alignment: .leading)
                     if model.canUndo {
                         Button("Undo") { model.undo() }
                             .font(Theme.body.weight(.semibold)).foregroundColor(Theme.textSecondary)
@@ -414,27 +417,50 @@ struct SharedNightSection: View {
                       systemImage: "person.crop.circle")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
-            if display.people.count > 1 {
-                TextLinkButton(title: "Share the night, from all of us") {
-                    card = GroupShareCard.render(display)
+            // Share, then Leave at the end of the same line; stacked (no gap between the two 44pt
+            // tap targets) when they don't fit side by side.
+            if showsShare || onLeave != nil {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: Theme.spaceMD) {
+                        shareLink
+                        Spacer(minLength: 0)
+                        leaveButton
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        shareLink
+                        leaveButton
+                    }
                 }
-            }
-            if let onLeave {
-                // Quiet, secondary: the share link stays the one accent action.
-                Button(action: onLeave) {
-                    Text(AutoLinkNightsCopy.leave)
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .minTapTarget(alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Leave this shared night")
-                .accessibilityHint(AutoLinkNightsCopy.leaveHint)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .sheet(isPresented: $showRanks) { SharedRanksSheet(display: display) }
         .sheet(item: $card) { item in ShareSheet(items: [item.image]) }
+    }
+
+    private var showsShare: Bool { display.people.count > 1 }
+
+    @ViewBuilder private var shareLink: some View {
+        if showsShare {
+            TextLinkButton(title: "Share the night, from all of us") {
+                card = GroupShareCard.render(display)
+            }
+        }
+    }
+
+    /// Quiet, secondary: the share link stays the one accent action.
+    @ViewBuilder private var leaveButton: some View {
+        if let onLeave {
+            Button(action: onLeave) {
+                Text(AutoLinkNightsCopy.leave)
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.textSecondary)
+                    .minTapTarget(alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Leave this shared night")
+            .accessibilityHint(AutoLinkNightsCopy.leaveHint)
+        }
     }
 }
 
@@ -687,6 +713,8 @@ struct MorningSuggestionList: View {
                     .font(Theme.caption.weight(.semibold))
                     .foregroundColor(d.kind == .added ? Theme.accent : Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    // As tall as Undo's tap target, so the two read as one line.
+                    .frame(minHeight: 44, alignment: .leading)
                 if d.canUndo {
                     Button("Undo") { model.undo() }
                         .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)

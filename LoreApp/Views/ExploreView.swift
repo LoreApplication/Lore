@@ -42,6 +42,8 @@ struct ExploreView: View {
     @State private var share: ExploreShareItem?
     @State private var recapId: String?
     @State private var peekHeight: CGFloat = 190
+    /// The search bar and the Near me switch, measured from the top: the sheet stops below them.
+    @State private var topBarHeight: CGFloat = 0
     /// The peek's floor at this text size, so large text never squeezes it before it's measured.
     @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 170
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -98,7 +100,8 @@ struct ExploreView: View {
                                showsUserLocation: LocationManager.shared.hasPermission,
                                // Keeps Apple's Maps logo and Legal link above the sheet.
                                bottomInset: ExploreView.legalInset(sheet: height(selected == nil ? detent : .peek, total: total),
-                                                                   total: total),
+                                                                   total: total,
+                                                                   topBar: topBarHeight > 0 ? topBarHeight : nil),
                                onSelect: { select($0) },
                                onCenterChange: { c in
                                    if center == nil || center!.distance(to: c) > 2000 { center = c }
@@ -130,6 +133,11 @@ struct ExploreView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { topBarHeight = g.size.height }
+                        .onChange(of: g.size.height) { _, h in topBarHeight = h }
+                })
 
                 sheet(total: total)
                     .frame(maxHeight: .infinity, alignment: .bottom)
@@ -229,17 +237,28 @@ struct ExploreView: View {
     /// The tallest the peek (or a card) gets: most of the screen at the accessibility sizes, so
     /// the first-run tips and a card's button are all on screen, and 62% otherwise.
     private func peekCap(_ total: CGFloat) -> CGFloat {
-        Self.peekCap(total: total, accessibility: typeSize.isAccessibilitySize)
+        Self.peekCap(total: total, accessibility: typeSize.isAccessibilitySize, topBar: topBarHeight)
     }
 
-    /// The map's bottom margin: the sheet's height, at most 70% of the screen, so Apple's Maps
-    /// logo and Legal link (required by MapKit's terms) are never under the sheet or off screen.
-    static func legalInset(sheet: CGFloat, total: CGFloat) -> CGFloat {
-        max(0, min(sheet, total * 0.7))
+    /// The map's bottom margin: the sheet's height, so Apple's Maps logo and Legal link (required
+    /// by MapKit's terms) sit just above the sheet. At most the strip under the search bar and the
+    /// Near me switch once they're measured (`topBar`), else 70% of the screen, so it's never
+    /// pushed off screen.
+    static func legalInset(sheet: CGFloat, total: CGFloat, topBar: CGFloat? = nil) -> CGFloat {
+        let ceiling = topBar.map { total - max(96, $0 + attributionRoom) } ?? total * 0.7
+        return max(0, min(sheet, ceiling))
     }
 
-    static func peekCap(total: CGFloat, accessibility: Bool) -> CGFloat {
-        accessibility ? total - 96 : total * 0.62
+    /// The strip of map kept open between the search bar (and the Near me switch) and the
+    /// tallest peek, for Apple's Maps logo and Legal link.
+    static let attributionRoom: CGFloat = 36
+
+    /// `topBar`: the search bar and the Near me switch, measured. At the accessibility sizes the
+    /// switch wraps to two lines, and a peek that grew to `total - 96` covered it (and the Maps
+    /// logo), so the peek stops `attributionRoom` below whatever the top bar takes.
+    static func peekCap(total: CGFloat, accessibility: Bool, topBar: CGFloat = 0) -> CGFloat {
+        let underTopBar = total - max(96, topBar + attributionRoom)
+        return accessibility ? underTopBar : min(total * 0.62, underTopBar)
     }
 
     /// How far the tab bar's + rises into the sheet: its 22 pt offset plus its 6 pt ring.
@@ -593,25 +612,9 @@ struct ExploreView: View {
         let ids = routes.map(\.id)
         browseHeader(r, ids: ids)
         if ids.count > 1, ids.contains(r.id) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    // Lazy: only the cards near the one on screen are built (a busy night list can
-                    // hold dozens).
-                    LazyHStack(alignment: .top, spacing: 0) {
-                        ForEach(routes) { route in
-                            card(route)
-                                .containerRelativeFrame(.horizontal)
-                                .id(route.id)
-                        }
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $pageId)
-                .onAppear { proxy.scrollTo(r.id, anchor: .leading) }
-                .onChange(of: pageId) { _, id in
-                    if let id, id != selectedId { select(id) }
-                }
+            ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in card(route) }
+            .onChange(of: pageId) { _, id in
+                if let id, id != selectedId { select(id) }
             }
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: Text("Next night")) { step(1) }
@@ -790,6 +793,40 @@ struct ExploreView: View {
                                                              longitude: fit.center.longitude),
                                    latitudeDelta: fit.latitudeDelta * 1.35, longitudeDelta: fit.longitudeDelta)
         fly(to: region, animated: animated)
+    }
+}
+
+/// The open night's card and the nights around it, one page each, swiped sideways.
+///
+/// The sheet turns its own scrolling off while the card fits, so a vertical drag moves the sheet.
+/// SwiftUI passes that setting down the environment to every scroll view inside, which froze
+/// this row whenever the card fit (standard text), so the row turns scrolling back on for itself.
+struct ExploreCardPager<Card: View>: View {
+    let routes: [ExploreRoute]
+    @Binding var page: String?
+    /// The night to show first.
+    let start: String
+    @ViewBuilder let card: (ExploreRoute) -> Card
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                // Lazy: only the cards near the one on screen are built (a busy night list can
+                // hold dozens).
+                LazyHStack(alignment: .top, spacing: 0) {
+                    ForEach(routes) { route in
+                        card(route)
+                            .containerRelativeFrame(.horizontal)
+                            .id(route.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $page)
+            .environment(\.isScrollEnabled, true)
+            .onAppear { proxy.scrollTo(start, anchor: .leading) }
+        }
     }
 }
 

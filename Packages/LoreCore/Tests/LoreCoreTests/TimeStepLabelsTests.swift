@@ -37,11 +37,11 @@ final class TimeStepLabelsTests: XCTestCase {
         XCTAssertEqual(steppedTime(23 * 60, by: 3 * 24 * 60), 23 * 60)
     }
 
-    func testClockLabel() {
-        XCTAssertEqual(clockLabel(0), "12:00 AM")
-        XCTAssertEqual(clockLabel(12 * 60), "12:00 PM")
-        XCTAssertEqual(clockLabel(21 * 60 + 30), "9:30 PM")
-        XCTAssertEqual(clockLabel(1 * 60 + 5), "1:05 AM")
-        XCTAssertEqual(clockLabel(24 * 60 + 15), "12:15 AM")
+    func testFullClockLabel() {
+        XCTAssertEqual(fullClockLabel(0), "12:00 AM")
+        XCTAssertEqual(fullClockLabel(12 * 60), "12:00 PM")
+        XCTAssertEqual(fullClockLabel(21 * 60 + 30), "9:30 PM")
+        XCTAssertEqual(fullClockLabel(1 * 60 + 5), "1:05 AM")
+        XCTAssertEqual(fullClockLabel(24 * 60 + 15), "12:15 AM")
     }
 }

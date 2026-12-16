@@ -32,11 +32,28 @@ final class PaletteContrastTests: XCTestCase {
     // MARK: Accent
 
     /// Caption text in `accent` on the page was 4.49:1 with the old light value on the old cream
-    /// page (F3EEE6). The page is white now; the accent still has to pass on it.
+    /// page (F3EEE6). The page is white now (#184); the darker accent passes on both.
     func testAccentCaptionOnBackgroundPasses() {
-        XCTAssertLessThan(ColorMath.contrastRatio(0xC23B56, 0xF3EEE6), aa,
+        let oldCreamPage: UInt32 = 0xF3EEE6
+        XCTAssertLessThan(ColorMath.contrastRatio(0xC23B56, oldCreamPage), aa,
                           "the old light accent on the old page is the bug this guards against")
+        XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(Palette.accent.light, oldCreamPage), aa)
         assertReadable(Palette.accent, on: Palette.background, "accent on background")
+    }
+
+    /// Main's light-mode switch (#184): a white page, light grey cards, neutral hairline and
+    /// white on accent. Pinned here as well as in the app's `LightModePaletteTests`.
+    func testLightGroundsAreWhiteAndLightGrey() {
+        XCTAssertEqual(Palette.background.light, 0xFFFFFF)
+        XCTAssertEqual(Palette.surface.light, 0xF5F5F7)
+        XCTAssertEqual(Palette.border.light, 0xDCDCE0)
+        XCTAssertEqual(Palette.onAccent.light, 0xFFFFFF)
+    }
+
+    /// The Discard button's destructive red reads on the page and on cards in both modes.
+    func testDestructiveText() {
+        assertReadable(Palette.destructive, on: Palette.background, "destructive on background")
+        assertReadable(Palette.destructive, on: Palette.surface, "destructive on surface")
     }
 
     func testAccentTextPairs() {

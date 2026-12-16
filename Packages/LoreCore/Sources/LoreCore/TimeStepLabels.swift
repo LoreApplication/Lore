@@ -12,8 +12,9 @@ public func steppedTime(_ minutes: Int, by delta: Int) -> Int {
     return v < 0 ? v + minutesPerDay : v
 }
 
-/// Minutes after midnight as a 12-hour clock time, e.g. 1290 → "9:30 PM".
-public func clockLabel(_ minutes: Int) -> String {
+/// Minutes after midnight as a 12-hour clock time, always with the minutes: 1290 → "9:30 PM",
+/// 1260 → "9:00 PM". (Named apart from the share card's shorter "9 PM" `clockLabel`.)
+public func fullClockLabel(_ minutes: Int) -> String {
     let m = steppedTime(minutes, by: 0)
     let h24 = m / 60
     var h12 = h24 % 12

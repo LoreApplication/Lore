@@ -69,6 +69,7 @@ enum TimelineNodeMetrics {
     static let cap: CGFloat = 48
 }
 
+/// Internal, not private, so tests can reach its layout rules.
 struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
@@ -89,6 +90,18 @@ struct TimelineStopCard: View {
 
     /// At accessibility sizes the subtype and the ✕ go under the stop's name.
     static func controlsBelowName(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    /// Remove: a 44 pt target (Apple HIG) around the unchanged glyph.
+    private var removeButton: some View {
+        Button(action: onRemove) {
+            Image(systemName: "xmark")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Remove \(stop.name)")
+    }
 
     /// Height of one line of the stop's name (`Theme.body`) at the current text size.
     private var bodyLineHeight: CGFloat {
@@ -142,18 +155,17 @@ struct TimelineStopCard: View {
                         }
                         if !large { Spacer(minLength: 4) }
                         // No best-stop star (rank-fun R3): every stop is ranked, and a new #1 is the highlight.
-                        // A 44 pt target (Apple HIG), glyph unchanged. Beside the name, negative
-                        // padding keeps the row its old height and the ✕ near the card's edge.
-                        Button(action: onRemove) {
-                            Image(systemName: "xmark")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                                .contentShape(Rectangle())
+                        if large {
+                            // Under the name, on its own line.
+                            removeButton
+                        } else {
+                            // Negative padding keeps the row its old height and the ✕ near the
+                            // card's edge: the extra target reaches into the card's padding and
+                            // the gap below.
+                            removeButton
+                                .padding(.vertical, -Theme.targetOverflow(drawnHeight: bodyLineHeight))
+                                .padding(.trailing, -Self.trailingInset)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(stop.name)")
-                        .padding(.vertical, large ? 0 : -Theme.targetOverflow(drawnHeight: bodyLineHeight))
-                        .padding(.trailing, -Self.trailingInset)
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -245,7 +257,7 @@ struct TimeStepper: View {
         HStack(spacing: 0) {
             stepButton(systemName: "minus", earlier: true)
 
-            Text(clockLabel(minutes))
+            Text(fullClockLabel(minutes))
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.accent)
                 .monospacedDigit()
@@ -263,7 +275,7 @@ struct TimeStepper: View {
                 )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(timeAdjustLabel(stopName: stopName))
-                .accessibilityValue(clockLabel(minutes))
+                .accessibilityValue(fullClockLabel(minutes))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
                     case .increment: step(timeStepMinutes)

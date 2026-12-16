@@ -100,16 +100,16 @@ Ratios calculated from the light and dark hex values, not measured on a device. 
 | `text` on `surface` | about 16.5:1 | about 15.2:1 |
 | `textSecondary` on `background` | about 5.5:1 | about 7.0:1 |
 | `textSecondary` on `surface` | about 5.1:1 | about 6.5:1 |
-| `accent` on `background` | about 5.2:1 | about 10.0:1 |
-| `accent` on `surface` | about 4.8:1 | about 9.2:1 |
-| `accent` on `accentWash` | about 4.6:1 | about 7.5:1 |
+| `accent` on `background` | about 5.4:1 | about 10.0:1 |
+| `accent` on `surface` | about 5.0:1 | about 9.2:1 |
+| `accent` on `accentWash` | about 4.8:1 | about 7.5:1 |
 | `destructive` on `background` | about 6.5:1 | about 6.8:1 |
 | `destructive` on `surface` | about 6.0:1 | about 6.3:1 |
-| `onAccent` on `accent` | about 5.2:1 | about 9.4:1 |
+| `onAccent` on `accent` | about 5.4:1 | about 9.4:1 |
 | `loved` / `fine` / `meh` on `surface` | about 5.9 / 6.7 / 5.9:1 | about 9.4 / 10.4 / 9.0:1 |
 | `fieldBorder` on `background` / `surface` (non-text, 3:1) | about 3.5 / 3.2:1 | about 3.3 / 3.0:1 |
 
-`textSecondary` clears 4.5:1 on both page colors in both modes. Light `accent` is 4.8:1 on `surface` and 5.2:1 on the white page (it was 4.49:1 on the old cream page). Use `accent` freely for controls, icons, and short labels. Do not set a long paragraph in `accent`. Score colors clear AA for text on `surface` in both modes, and they still stay on scores. `LoreAppTests/LightModePaletteTests.swift` checks these pairs.
+`textSecondary` clears 4.5:1 on both page colors in both modes. Light `accent` (#BE3753) is 5.0:1 on `surface` and 5.4:1 on the white page (the old #C23B56 was 4.49:1 on the old cream page). Use `accent` freely for controls, icons, and short labels. Do not set a long paragraph in `accent`. Score colors clear AA for text on `surface` in both modes, and they still stay on scores. `LoreAppTests/LightModePaletteTests.swift` checks these pairs.
 
 ### Literals that exist outside `Theme`
 

@@ -30,13 +30,18 @@ public enum Palette {
     public static let fieldBorder = ColorPair(light: 0x8F8882, dark: 0x6A645F)
 
     /// The action hue. Light was 0xC23B56, which made caption text on the old cream page
-    /// 4.49:1; 0xBE3753 looks the same and clears 4.5:1 on the white page and the grey cards.
-    /// Dark is unchanged.
+    /// (F3EEE6) 4.49:1; 0xBE3753 is 4.71:1 there and looks the same. On the white page it is
+    /// 5.4:1 on `background` and 5.0:1 on `surface`. Dark is unchanged.
     public static let accent = ColorPair(light: 0xBE3753, dark: 0xF2A8B4)
     /// Light is plain white to match the white page (was warm FFF8F6).
     public static let onAccent = ColorPair(light: 0xFFFFFF, dark: 0x1A1614)
     /// Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     public static let accentWash = ColorPair(light: 0xFBEEF1, dark: 0x3C242A)
+
+    /// Destructive text (the Discard button). The light value is 6.5:1 on `background` and
+    /// 6.0:1 on `surface` (iOS's systemRed is under 4.5:1); the dark value is 6.8:1 on dark
+    /// `background`.
+    public static let destructive = ColorPair(light: 0xB3261E, dark: 0xFF6B61)
 
     // Loved / Fine / Meh score inks. Not used for buttons or links.
     public static let loved = ColorPair(light: 0x1F6B45, dark: 0x8FCBAA)

@@ -8,8 +8,7 @@ import LoreCore
 enum Theme {
     // The hex values live in LoreCore's `Palette`, where a unit test checks their contrast.
 
-    // Page ground and the cards that sit on it. Light is a white page with Apple-style light
-    // grey cards (was cream F3EEE6 / FBF8F4); dark is unchanged.
+    // Page ground and the cards that sit on it: a white page with light grey cards in light.
     static let background = adaptive(Palette.background)
     static let surface = adaptive(Palette.surface)
 
@@ -17,7 +16,7 @@ enum Theme {
     static let text = adaptive(Palette.text)
     static let textSecondary = adaptive(Palette.textSecondary)
 
-    // Hairlines. Light is a neutral grey (was beige E3DBD1, tuned to the cream page).
+    // Hairlines.
     static let border = adaptive(Palette.border)
     /// Text-field outline. Darker than `border` so a field's edge passes 3:1 (WCAG 1.4.11)
     /// against both `surface` and `background`.
@@ -27,15 +26,12 @@ enum Theme {
     // Assets.xcassets/AccentColor holds the same two values: it is the app's default tint, so
     // system controls (bordered buttons, menu pickers) that no `.tint` reaches aren't iOS blue.
     static let accent = adaptive(Palette.accent)
-    // Light is plain white to match the white page (was warm FFF8F6).
     static let onAccent = adaptive(Palette.onAccent)
     // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     static let accentWash = adaptive(Palette.accentWash)
 
-    // Destructive text (the Discard button). The light value is 6.5:1 on `background` and
-    // 6.0:1 on `surface` (iOS's systemRed is under 4.5:1); the dark value is 6.8:1 on dark
-    // `background`.
-    static let destructive = adaptive(0xB3261E, 0xFF6B61)
+    // Destructive text (the Discard button): 6.5:1 on the light page (`Palette.destructive`).
+    static let destructive = adaptive(Palette.destructive)
 
     // Loved / Fine / Meh. Not used for buttons or links.
     static let loved = adaptive(Palette.loved)

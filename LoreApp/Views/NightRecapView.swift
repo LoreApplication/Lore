@@ -396,21 +396,13 @@ struct RecapStopRow: View {
 
     @ViewBuilder private var time: some View {
         if let t = venue.timeMinutes {
-            Text(timeLabel(t))
+            // LoreCore's `fullClockLabel`, shared with the time stepper.
+            Text(fullClockLabel(t))
                 .font(.system(.caption, design: .serif, weight: .semibold))
                 .fixedSize()
                 .foregroundColor(Theme.accent)
                 .monospacedDigit()
         }
-    }
-
-    private func timeLabel(_ minutes: Int) -> String {
-        let h24 = (minutes / 60) % 24
-        let m = minutes % 60
-        let ampm = h24 < 12 ? "AM" : "PM"
-        var h12 = h24 % 12
-        if h12 == 0 { h12 = 12 }
-        return String(format: "%d:%02d %@", h12, m, ampm)
     }
 }
 

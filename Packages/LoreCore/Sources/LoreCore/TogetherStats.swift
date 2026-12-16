@@ -7,7 +7,7 @@ import Foundation
 ///
 /// The server already applies the privacy rules (private nights, private accounts you don't
 /// follow, blocks), so every number here is one the signed-in user may see.
-public struct TogetherStats: Decodable, Equatable {
+public struct TogetherStatsRow: Decodable, Equatable {
     public let nightsTogether: Int
     public let matchedSpots: Int
     public let sameBandSpots: Int
@@ -16,7 +16,7 @@ public struct TogetherStats: Decodable, Equatable {
     /// Fewer matched spots than this and a percentage says more about luck than taste.
     public static let minimumSpotsForTasteMatch = 3
 
-    public static let empty = TogetherStats(nightsTogether: 0, matchedSpots: 0,
+    public static let empty = TogetherStatsRow(nightsTogether: 0, matchedSpots: 0,
                                             sameBandSpots: 0, lovedTogether: [])
 
     public init(nightsTogether: Int, matchedSpots: Int, sameBandSpots: Int, lovedTogether: [String]) {
@@ -54,15 +54,15 @@ public struct TogetherStats: Decodable, Equatable {
 
 /// Reads the reply from `together_stats`. PostgREST sends the function's one row as a
 /// one-element array (or as an object when asked for one); both are read. An empty array is
-/// `TogetherStats.empty`. Anything else is nil.
-public func togetherStats(fromRPCBody data: Data) -> TogetherStats? {
+/// `TogetherStatsRow.empty`. Anything else is nil.
+public func togetherStats(fromRPCBody data: Data) -> TogetherStatsRow? {
     let decoder = JSONDecoder()
-    if let rows = try? decoder.decode([TogetherStats].self, from: data) {
+    if let rows = try? decoder.decode([TogetherStatsRow].self, from: data) {
         switch rows.count {
         case 0: return .empty
         case 1: return rows[0]
         default: return nil
         }
     }
-    return try? decoder.decode(TogetherStats.self, from: data)
+    return try? decoder.decode(TogetherStatsRow.self, from: data)
 }

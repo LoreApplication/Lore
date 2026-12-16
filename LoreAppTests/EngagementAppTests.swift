@@ -394,7 +394,7 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertEqual(on.inline.count, 2)
     }
 
-    func testStayedInIsKeptPerUserAndKeepsTheRecapStreak() throws {
+    func testStayedInIsKeptPerUserAndKeepsTheRevealStreak() throws {
         NightsInStore.record(nightDate: "2026-12-04", kinds: [.movieTV, .takeout], userId: "u1", defaults: defaults)
         NightsInStore.record(nightDate: "2026-12-04T00:00", kinds: [], userId: "u1", defaults: defaults)
         XCTAssertEqual(NightsInStore.dates(userId: "u1", defaults: defaults), ["2026-12-04"])
@@ -402,17 +402,13 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertTrue(NightsInStore.dates(userId: "u2", defaults: defaults).isEmpty)
         XCTAssertTrue(NightsInStore.dates(userId: nil, defaults: defaults).isEmpty)
 
-        // Out the two weeks before; only a night in during the recap's week (Nov 30 to Dec 6).
-        let m = AppModel()
-        var db = AppDatabase()
-        for (i, date) in ["2026-11-20", "2026-11-27"].enumerated() {
-            db.evenings["n\(i)"] = Evening(id: "n\(i)", title: "Night \(i)", person: "", date: date, stopIds: [])
-        }
-        m.db = db
-        let recap = WeeklyRecap(weekStart: "2026-11-30", weekEnd: "2026-12-06", nights: 0, stops: 0, best: nil,
-                                newSpots: [], people: [])
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: []), 0)
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: NightsInStore.dates(userId: "u1", defaults: defaults)), 2)
+        // The streak shows on the reveal only (#241). Out the two weeks before; only a night in
+        // during the week of the night being ranked (Nov 30 to Dec 6), as RankSession counts it.
+        let out = ["2026-11-20", "2026-11-27"]
+        XCTAssertEqual(recapWeekStreak(nightDates: out, nightsInDates: [], weekEnd: "2026-12-06"), 0)
+        XCTAssertEqual(recapWeekStreak(nightDates: out,
+                                       nightsInDates: NightsInStore.dates(userId: "u1", defaults: defaults),
+                                       weekEnd: "2026-12-06"), 2)
     }
 
     func testStayedInSavesThroughTheServiceWithWhateverWasPicked() async throws {

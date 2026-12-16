@@ -183,13 +183,11 @@ struct EngagementShotScreen: View {
         }
     }
 
-    /// The feed with every addition off (`FeatureFlags.shipped`): suggestions above the nights.
+    /// The feed with every addition off (`FeatureFlags.shipped`): the nights in relevance order.
+    /// People you might know is in Find Friends and the first-run feed, not here (round 3, #214).
     private var coreFeed: some View {
-        let suggestions = EngagementShots.suggestions
-        return ScrollView {
-            VStack(spacing: Theme.spaceMD) {
-                SuggestedRow(suggested: suggestions.people, following: $following,
-                             reasons: suggestions.reasons, onSeeAll: {})
+        ScrollView {
+            VStack(spacing: Theme.spaceXXL) {
                 ForEach(EngagementShots.posts) { p in
                     FeedPostCard(post: .constant(p), showScore: true)
                 }
@@ -209,7 +207,7 @@ struct EngagementShotScreen: View {
         let layout = feedLayout(nightCount: posts.count, inlineHints: inline.count, hasLead: true)
         let suggestions = EngagementShots.suggestions
         return ScrollView {
-            VStack(spacing: Theme.spaceMD) {
+            VStack(spacing: Theme.spaceXXL) {
                 if wereYouOut {
                     WereYouOutCard(now: EngagementShotScreen.saturdayMorning,
                                    onOut: {}, onStayedIn: {}, onNotThisTime: {})

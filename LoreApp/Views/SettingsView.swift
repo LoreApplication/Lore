@@ -13,6 +13,9 @@ struct SettingsView: View {
     /// Profile's own model, so the Private account switch agrees in both places.
     @ObservedObject var privacy: AccountPrivacyModel
     @Binding var isPresented: Bool
+    /// Everyone on your nights, hidden or not (`profilePeople` with nothing hidden), so
+    /// Hidden from your people can name them.
+    var everyone: [ProfilePerson] = []
 
     @ObservedObject private var push = PushManager.shared
     @AppStorage(AppearancePreference.storageKey)
@@ -27,6 +30,8 @@ struct SettingsView: View {
     @State private var showEdit = false
     @State private var showPastNights = false
     @State private var showBlocked = false
+    @State private var showHiddenPeople = false
+    @State private var showRequests = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
     @State private var showFeedbackFallback = false
@@ -75,6 +80,12 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showBlocked) {
             BlockedUsersView(isPresented: $showBlocked)
+        }
+        .sheet(isPresented: $showHiddenPeople) {
+            HiddenPeopleView(everyone: everyone, isPresented: $showHiddenPeople)
+        }
+        .sheet(isPresented: $showRequests, onDismiss: { Task { await privacy.load() } }) {
+            FollowRequestsView(isPresented: $showRequests)
         }
         .sheet(isPresented: $showDeleteAccount) {
             DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)
@@ -155,10 +166,11 @@ struct SettingsView: View {
     private var privacySections: some View {
         Section {
             privateAccountToggle
+            followRequestsRow
         } header: {
             header("Privacy")
         } footer: {
-            // The same lines Profile shows under its switch.
+            // What the switch does, and why it couldn't change if it didn't.
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
                 footer(privacy.note ?? privacy.explanation)
                 if let failure = privacy.failure {
@@ -170,6 +182,7 @@ struct SettingsView: View {
 
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
+            navRow("Hidden from your people", icon: "eye.slash") { showHiddenPeople = true }
             // Include my nights in anonymous trends (on unless turned off), with what it means.
             // Off until it ships (`FeatureFlags.anonymousTrends`).
             if FeatureFlags.current.anonymousTrends {
@@ -179,6 +192,8 @@ struct SettingsView: View {
                     rowLabel("Anonymous trends", icon: "chart.line.uptrend.xyaxis")
                 }
             }
+        } footer: {
+            footer("Hiding someone only changes Your people on your profile. No one is told.")
         }
         .listRowBackground(Theme.surface)
     }
@@ -275,6 +290,25 @@ struct SettingsView: View {
         }
         .tint(Theme.accent)
         .disabled(!privacy.available || privacy.saving)
+    }
+
+    /// Follow requests (moved here from Profile), with how many are waiting.
+    private var followRequestsRow: some View {
+        Button(action: { showRequests = true }) {
+            HStack {
+                rowLabel("Follow requests", icon: "person.badge.plus")
+                Spacer(minLength: Theme.spaceSM)
+                if privacy.incomingCount > 0 {
+                    Text("\(privacy.incomingCount)")
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.onAccent)
+                        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
+                        .background(Theme.accent).clipShape(Capsule())
+                }
+                chevron
+            }
+        }
+        .accessibilityValue(privacy.incomingCount == 0 ? "None waiting" : "\(privacy.incomingCount) waiting")
     }
 
     private func rowLabel(_ title: String, icon: String) -> some View {
@@ -411,5 +445,110 @@ struct SettingsRowLabel: View {
     private var titleText: some View {
         Text(title).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - Hidden from your people
+
+/// Settings → Privacy → Hidden from your people: everyone hidden with a long press on Your
+/// people, each with Unhide. Hiding is kept on this phone per account (`HiddenPeopleStore`) and
+/// is silent: no one is told either way.
+struct HiddenPeopleView: View {
+    let everyone: [ProfilePerson]
+    @Binding var isPresented: Bool
+    /// Screenshot screens only: the hidden ids to show, without reading this phone's store.
+    var fixture: Set<String>? = nil
+
+    @State private var hidden: Set<String> = []
+    @State private var keptNames: [String: String] = [:]
+
+    private var store: HiddenPeopleStore { HiddenPeopleStore(userId: SupabaseAPI.shared.userId) }
+
+    var body: some View {
+        let rows = hiddenPeopleRows(hidden: hidden, everyone: everyone, keptNames: keptNames)
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if rows.isEmpty {
+                        VStack(spacing: Theme.spaceSM) {
+                            Image(systemName: "eye.slash").font(Theme.display).foregroundColor(Theme.border)
+                                .accessibilityHidden(true)
+                            Text("No one is hidden. To hide someone, press and hold their face in Your people.")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 40)
+                    } else {
+                        Text("They don't show in Your people on your profile. No one is told.")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, Theme.spaceSM)
+                        ForEach(rows) { row($0) }
+                    }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Hidden from your people")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .onAppear(perform: reload)
+    }
+
+    private func row(_ person: HiddenPersonRow) -> some View {
+        HStack(spacing: Theme.spaceMD) {
+            Text(person.initial)
+                .font(Theme.body.weight(.semibold)).foregroundColor(.white)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(personFaceColor(person.id)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = person.detail {
+                    Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+            }
+            Spacer(minLength: Theme.spaceSM)
+            Button { unhide(person) } label: {
+                Text("Unhide")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.accent)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(Theme.accentWash)
+                    .clipShape(Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Unhide \(person.name)")
+        }
+        .padding(.vertical, Theme.spaceSM)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    private func reload() {
+        if let fixture {
+            hidden = fixture
+            return
+        }
+        hidden = store.hidden()
+        keptNames = store.names()
+    }
+
+    private func unhide(_ person: HiddenPersonRow) {
+        if fixture != nil {
+            withAnimation { hidden.remove(person.id) }
+            return
+        }
+        store.unhide(person.id)
+        withAnimation { hidden = store.hidden() }
     }
 }

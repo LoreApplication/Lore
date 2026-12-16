@@ -180,6 +180,12 @@ class InviteLinks(unittest.TestCase):
         self.assertEqual(page["stops"], [])
 
 
+class AppStoreButton(unittest.TestCase):
+    def test_points_at_lores_app_store_page(self):
+        hrefs = re.findall(r'<a[^>]*id="app-store"[^>]*href="([^"]*)"', PAGE)
+        self.assertEqual(hrefs, ["https://apps.apple.com/app/id6844849858"])
+
+
 class NightLinks(unittest.TestCase):
     def test_title_and_stops_in_order(self):
         page = open_page("?night=" + NIGHT,

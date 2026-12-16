@@ -267,13 +267,16 @@ final class AutoLinkNightsModel: ObservableObject {
                                         userId: String? = SupabaseAPI.shared.userId) -> Bool {
         guard let userId, !userId.isEmpty else { return true }
         let key = autoLinkNightsKey(for: userId)
-        if let mine = defaults.object(forKey: key) as? Bool { return mine }
-        if let old = defaults.object(forKey: autoLinkNightsStorageKey) as? Bool {
-            defaults.set(old, forKey: key)
-            defaults.removeObject(forKey: autoLinkNightsStorageKey)
-            return old
-        }
-        return true
+        adoptPhoneWideValue(defaults, key: key)
+        return defaults.object(forKey: key) as? Bool ?? true
+    }
+
+    /// The old phone-wide value goes to the first signed-in account that reads the setting, unless
+    /// that account already has its own. Either way it's then removed, so no other account gets it.
+    private nonisolated static func adoptPhoneWideValue(_ defaults: UserDefaults, key: String) {
+        guard let old = defaults.object(forKey: autoLinkNightsStorageKey) as? Bool else { return }
+        if defaults.object(forKey: key) == nil { defaults.set(old, forKey: key) }
+        defaults.removeObject(forKey: autoLinkNightsStorageKey)
     }
 
     @Published private(set) var isOn: Bool

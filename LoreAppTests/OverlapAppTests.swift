@@ -531,6 +531,27 @@ final class OverlapAppTests: XCTestCase {
                       "not carried to the next account")
     }
 
+    func testAnAccountsOwnValueWinsOverThePhoneWideOneWhichIsStillRemoved() {
+        let defaults = autoLinkDefaults()
+        defaults.set(true, forKey: autoLinkNightsKey(for: me))
+        defaults.set(false, forKey: autoLinkNightsStorageKey)
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: me), "its own value")
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsStorageKey), "removed anyway")
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: OverlapDemo.sam),
+                      "so the next account doesn't pick it up")
+    }
+
+    func testTheAccountKeyIgnoresLetterCase() async {
+        let defaults = autoLinkDefaults()
+        let upper = me.uppercased()
+        XCTAssertNotEqual(autoLinkNightsKey(for: me), autoLinkNightsKey(for: OverlapDemo.sam))
+        XCTAssertEqual(autoLinkNightsKey(for: upper), autoLinkNightsKey(for: me))
+        let model = AutoLinkNightsModel(defaults: defaults, userId: { upper }, fetch: { true }, write: { $0 })
+        await model.set(false)
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me),
+                       "the same account however its id is spelled")
+    }
+
     func testWithoutTheServerColumnTheSettingIsUnavailable() async {
         let me = self.me
         let model = AutoLinkNightsModel(defaults: autoLinkDefaults(), userId: { me }, fetch: { nil },

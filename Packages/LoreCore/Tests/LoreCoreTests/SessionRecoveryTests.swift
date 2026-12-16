@@ -9,11 +9,12 @@ final class SessionRecoveryTests: XCTestCase {
 
     private func step(_ failure: SessionRefreshFailure, storedRefresh: String? = "r1",
                       storedUser: String? = "11111111-1111-4111-8111-111111111111",
-                      accessExpiresIn: TimeInterval? = -60, retried: Bool = false) -> SessionRefreshStep {
+                      accessExpiresIn: TimeInterval? = -60, retries: Int = 0,
+                      sinceFirstTry: TimeInterval = 0.2) -> SessionRefreshStep {
         SessionRefreshRecovery.step(after: failure, sentRefresh: "r1", sentUser: uid,
                                     storedRefresh: storedRefresh, storedUser: storedUser,
                                     storedAccessExpiry: accessExpiresIn.map { now.addingTimeInterval($0) },
-                                    alreadyRetried: retried, now: now)
+                                    retries: retries, sinceFirstTry: sinceFirstTry, now: now)
     }
 
     // MARK: Lost refresh reply
@@ -41,9 +42,19 @@ final class SessionRecoveryTests: XCTestCase {
 
     /// Regression: a lost reply wasn't retried, so the next try came after the reuse window and
     /// got `refresh_token_already_used`.
-    func testLostReplyIsRetriedOnceAtOnce() {
+    func testLostReplyIsRetriedInsideTheReuseWindow() {
         XCTAssertEqual(step(.replyLost), .retryNow)
-        XCTAssertEqual(step(.replyLost, retried: true), .keepSession, "only once")
+        XCTAssertEqual(step(.replyLost, retries: 1, sinceFirstTry: 1.5), .retryNow, "a second try")
+        XCTAssertEqual(step(.replyLost, retries: 2, sinceFirstTry: 3), .keepSession, "at most two retries")
+        XCTAssertEqual(SessionRefreshRecovery.maxLostReplyRetries, 2)
+    }
+
+    /// A timeout comes after ~60 s: a retry then can only be told "already used", and would hold
+    /// every request waiting on the refresh for another minute.
+    func testNoRetryOnceTheReuseWindowHasPassed() {
+        XCTAssertEqual(step(.replyLost, sinceFirstTry: 60), .keepSession)
+        XCTAssertEqual(step(.replyLost, sinceFirstTry: 9.5), .keepSession, "the retry would land after 10 s")
+        XCTAssertEqual(step(.replyLost, sinceFirstTry: 8.5), .retryNow)
     }
 
     func testOtherRefusalsStillSignOutAndTroubleStillKeeps() {

@@ -1994,11 +1994,12 @@ final class SupabaseAPI {
     /// switched accounts is dropped, never saved.
     ///
     /// A failed refresh doesn't sign out when the session can still be saved
-    /// (`SessionRefreshRecovery`): a lost reply is retried at once, inside the server's reuse
-    /// window; a newer stored session is used; and `refresh_token_already_used` (an earlier
+    /// (`SessionRefreshRecovery`): a lost reply is retried (twice at most, 1 s apart) while still
+    /// inside the server's reuse window; a newer stored session is used; and `refresh_token_already_used` (an earlier
     /// refresh worked but its reply was lost) keeps the session while its access token works.
     private func refreshSession() async -> RefreshOutcome {
-        var retried = false
+        var retries = 0
+        let firstTry = Date()
         while true {
             guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
                   let uid = userId, let username = storedUsername else { return .unavailable }
@@ -2010,10 +2011,14 @@ final class SupabaseAPI {
                 let step = SessionRefreshRecovery.step(
                     after: Self.refreshFailure(error), sentRefresh: token, sentUser: uid,
                     storedRefresh: UserDefaults.standard.string(forKey: kRefresh), storedUser: userId,
-                    storedAccessExpiry: accessToken.flatMap(Self.tokenExpiry), alreadyRetried: retried)
+                    storedAccessExpiry: accessToken.flatMap(Self.tokenExpiry), retries: retries,
+                    sinceFirstTry: Date().timeIntervalSince(firstTry))
                 switch step {
                 case .useStoredSession: return .renewed
-                case .retryNow: retried = true; continue
+                case .retryNow:
+                    retries += 1
+                    try? await Task.sleep(nanoseconds: UInt64(SessionRefreshRecovery.retryPause * 1_000_000_000))
+                    continue
                 case .keepSession: return .unavailable
                 case .signOut: return .rejected
                 case .sessionGone: return .superseded

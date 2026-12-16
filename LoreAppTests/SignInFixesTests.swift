@@ -117,7 +117,7 @@ final class SignInFixesTests: XCTestCase {
     // MARK: 2. Lost refresh reply
 
     /// Regression: a dropped connection on the refresh wasn't retried, so the next try came after
-    /// Auth's reuse window and was refused. Retried at once, the same token gets the session.
+    /// Auth's reuse window and was refused. Retried within it, the same token gets the session.
     func testLostRefreshReplyIsRetriedAtOnceAndTheSessionKept() async throws {
         storeAccess(expiresIn: -60)
         let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
@@ -136,11 +136,27 @@ final class SignInFixesTests: XCTestCase {
 
         await fulfillment(of: [quiet], timeout: 0.3)
         let refreshes = SignUpStub.requests.filter { $0.path == "/auth/v1/token" }
-        XCTAssertEqual(refreshes.count, 2, "one retry")
+        XCTAssertEqual(refreshes.count, 2, "one retry was enough")
         XCTAssertTrue(refreshes.allSatisfy { $0.body.contains("refresh-1") }, "same token, inside the window")
         XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
         XCTAssertEqual(SupabaseAPI.shared.accessToken, fresh)
         XCTAssertEqual(SignUpStub.requests.filter { $0.path == "/rest/v1/nights" }.map(\.auth), ["Bearer \(fresh)"])
+    }
+
+    /// Every try loses its reply: two retries, then the session is kept (not signed out) for the
+    /// next request to try again.
+    func testLostRefreshRepliesAreRetriedTwiceAtMostAndTheSessionKept() async {
+        storeAccess(expiresIn: -60)
+        SignUpStub.start { s in s.path == "/auth/v1/token" ? (0, "") : (200, "[]") }
+        let quiet = rejection(expected: false)
+
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+
+        await fulfillment(of: [quiet], timeout: 0.3)
+        XCTAssertEqual(SignUpStub.requests.filter { $0.path == "/auth/v1/token" }.count, 3,
+                       "the first try and two retries")
+        XCTAssertTrue(SupabaseAPI.shared.isLoggedIn)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1")
     }
 
     /// Regression: `refresh_token_already_used` signed out at once, though the access token still

@@ -34,15 +34,25 @@ public enum SessionRefreshStep: Equatable, Sendable {
 }
 
 public enum SessionRefreshRecovery {
+    /// How many times a lost reply is tried again.
+    public static let maxLostReplyRetries = 2
+    /// Supabase Auth gives the same new session back to a just-used refresh token for about this
+    /// long. A retry later than this can only get `refresh_token_already_used`.
+    public static let reuseWindow: TimeInterval = 10
+    /// The wait before each retry of a lost reply, so a network handover can settle.
+    public static let retryPause: TimeInterval = 1
+
     /// The step after a refresh sent with `sentRefresh` for `sentUser` failed, given what is
     /// stored now. `storedAccessExpiry` is the stored access token's `exp` (nil when unreadable).
+    /// `retries` is how many times this refresh was already tried again, and `sinceFirstTry` how
+    /// long ago its first try went out.
     ///
     /// A refresh token already used signs out only when there is nothing else to go on: no newer
     /// stored session, and an access token that no longer works.
     public static func step(after failure: SessionRefreshFailure,
                             sentRefresh: String, sentUser: String,
                             storedRefresh: String?, storedUser: String?,
-                            storedAccessExpiry: Date?, alreadyRetried: Bool,
+                            storedAccessExpiry: Date?, retries: Int, sinceFirstTry: TimeInterval,
                             now: Date = Date()) -> SessionRefreshStep {
         guard let storedRefresh, !storedRefresh.isEmpty, let storedUser,
               storedUser.caseInsensitiveCompare(sentUser) == .orderedSame else { return .sessionGone }
@@ -52,7 +62,10 @@ public enum SessionRefreshRecovery {
         case .temporary:
             return .keepSession
         case .replyLost:
-            return alreadyRetried ? .keepSession : .retryNow
+            // Only while a retry can still land inside the reuse window (a 60 s timeout can't),
+            // so the requests waiting on this refresh aren't held for minutes.
+            let next = sinceFirstTry + retryPause
+            return retries < maxLostReplyRetries && next < reuseWindow ? .retryNow : .keepSession
         case .refused:
             return .signOut
         case .alreadyUsed:

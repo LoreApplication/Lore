@@ -238,10 +238,11 @@ final class AuthModel: ObservableObject {
     /// True while log out waits for the push-token delete, so a second tap doesn't start another.
     private var loggingOut = false
 
-    /// Waits (a few seconds at most) for this phone's push token to be deleted on the server,
-    /// then clears the session. The delete needs the session, and refreshes it if it has expired;
-    /// clearing first, as before, left the row behind whenever the access token had lapsed,
-    /// and the phone kept getting this account's pushes (BB-38).
+    /// Clears the stored session and this account's data on the phone first, before anything goes
+    /// over the network, so a force-quit at any point leaves the phone signed out. Then waits (a
+    /// few seconds at most) for this phone's push token to be deleted on the server, with the
+    /// session held in memory; it is refreshed if it has expired, so the row isn't left behind
+    /// and the phone doesn't keep getting this account's pushes (BB-38).
     /// Returns the access token that was cleared (nil when a log out was already running).
     @MainActor
     @discardableResult
@@ -249,16 +250,16 @@ final class AuthModel: ObservableObject {
         guard !loggingOut else { return nil }
         loggingOut = true
         defer { loggingOut = false }
-        // Before the session goes: removing this device's push token needs it.
-        await PushManager.shared.sessionWillEnd()
-        let cleared = SupabaseAPI.shared.accessToken
-        SupabaseAPI.shared.clearSession()
+        // First, and written through: waiting for the push delete with the session still stored
+        // meant a force-quit in those seconds opened the app signed in again.
+        let ending = SupabaseAPI.shared.takeSessionForLogOut()
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
+        await PushManager.shared.sessionWillEnd(ending: ending)
         isLoggedIn = false
         currentUsername = ""
-        return cleared
+        return ending?.accessToken
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must

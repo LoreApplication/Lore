@@ -1079,6 +1079,25 @@ final class SupabaseAPI {
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }
 
+    /// The session log out has taken off this phone, held in memory only for the push-token
+    /// delete.
+    struct EndingSession: Sendable {
+        let accessToken: String
+        let refreshToken: String?
+    }
+
+    /// Log out's first step, before anything goes over the network: clears the stored session
+    /// and writes that through at once, so the app killed at any point after this opens signed
+    /// out. Returns what was stored, for the push-token delete. Nil when nobody was signed in.
+    func takeSessionForLogOut() -> EndingSession? {
+        let access = accessToken
+        let refresh = UserDefaults.standard.string(forKey: kRefresh)
+        clearSession()
+        // Not left for UserDefaults to write later: a force-quit right after must find no session.
+        UserDefaults.standard.synchronize()
+        return access.map { EndingSession(accessToken: $0, refreshToken: refresh) }
+    }
+
     // MARK: Errors
 
     enum Err: LocalizedError {
@@ -1254,8 +1273,16 @@ final class SupabaseAPI {
         if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
            Self.isExpiringSoon(old) {
             triedRenewal = true
-            if await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
-                rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+            let sentUser = userId
+            _ = await refreshSessionShared(replacing: old)
+            // The same checks as the retry path below: a request cancelled while it waited (log
+            // out gave up on it), or whose account signed out while it waited, isn't sent.
+            switch EarlyRenewal.step(isCancelled: Task.isCancelled, sentUser: sentUser,
+                                     storedToken: accessToken, storedUser: userId) {
+            case .stop:
+                throw CancellationError()
+            case .send(let bearer):
+                rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
             }
         }
         let first = try await sendOnce(rq, upload: upload, label: label)
@@ -1835,8 +1862,8 @@ final class SupabaseAPI {
     enum RefreshOutcome: Equatable {
         /// A new session was stored.
         case renewed
-        /// The server refused the refresh token (revoked, already used, unknown). Signing in again
-        /// is the only way forward.
+        /// The server refused the refresh token (revoked, unknown, or already used with nothing
+        /// left to recover: see `SessionRefreshRecovery`). Signing in again is the only way forward.
         case rejected
         /// No answer, or trouble that may pass (offline, timeout, 429, 5xx, an unreadable reply).
         /// The stored session is kept: being offline never signs anyone out.
@@ -1965,29 +1992,59 @@ final class SupabaseAPI {
     /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
     /// the original expired-session error. A reply that arrives after the person logged out or
     /// switched accounts is dropped, never saved.
+    ///
+    /// A failed refresh doesn't sign out when the session can still be saved
+    /// (`SessionRefreshRecovery`): a lost reply is retried at once, inside the server's reuse
+    /// window; a newer stored session is used; and `refresh_token_already_used` (an earlier
+    /// refresh worked but its reply was lost) keeps the session while its access token works.
     private func refreshSession() async -> RefreshOutcome {
-        guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
-              let uid = userId, let username = storedUsername else { return .unavailable }
-        let data: Data
-        do {
-            data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
-                                  body: ["refresh_token": token], authd: false)
-        } catch {
-            let outcome = Self.refreshOutcome(forFailure: error)
-            let same = Self.isSameSession(startedRefresh: token, startedUser: uid,
-                                          currentRefresh: UserDefaults.standard.string(forKey: kRefresh),
-                                          currentUser: userId)
-            return same ? outcome : .superseded
+        var retried = false
+        while true {
+            guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
+                  let uid = userId, let username = storedUsername else { return .unavailable }
+            let data: Data
+            do {
+                data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                      body: ["refresh_token": token], authd: false)
+            } catch {
+                let step = SessionRefreshRecovery.step(
+                    after: Self.refreshFailure(error), sentRefresh: token, sentUser: uid,
+                    storedRefresh: UserDefaults.standard.string(forKey: kRefresh), storedUser: userId,
+                    storedAccessExpiry: accessToken.flatMap(Self.tokenExpiry), alreadyRetried: retried)
+                switch step {
+                case .useStoredSession: return .renewed
+                case .retryNow: retried = true; continue
+                case .keepSession: return .unavailable
+                case .signOut: return .rejected
+                case .sessionGone: return .superseded
+                }
+            }
+            guard let auth = try? decode(SBAuthResponse.self, data),
+                  auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return .unavailable }
+            // Right before saving: still the same session? Otherwise this late reply would bring a
+            // logged-out or switched-away session back.
+            guard Self.isSameSession(startedRefresh: token, startedUser: uid,
+                                     currentRefresh: UserDefaults.standard.string(forKey: kRefresh),
+                                     currentUser: userId) else { return .superseded }
+            save(auth, username: username)
+            return .renewed
         }
-        guard let auth = try? decode(SBAuthResponse.self, data),
-              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return .unavailable }
-        // Right before saving: still the same session? Otherwise this late reply would bring a
-        // logged-out or switched-away session back.
-        guard Self.isSameSession(startedRefresh: token, startedUser: uid,
-                                 currentRefresh: UserDefaults.standard.string(forKey: kRefresh),
-                                 currentUser: userId) else { return .superseded }
-        save(auth, username: username)
-        return .renewed
+    }
+
+    /// Reads a failed refresh for `SessionRefreshRecovery`. A dropped connection or a timeout may
+    /// have lost a reply the server already sent; `refresh_token_already_used` comes as an
+    /// `error_code` or, from older Auth, as `invalid_grant` with "Already Used" in its text.
+    static func refreshFailure(_ error: Error) -> SessionRefreshFailure {
+        if let e = error as? URLError, e.code == .networkConnectionLost || e.code == .timedOut {
+            return .replyLost
+        }
+        guard refreshOutcome(forFailure: error) == .rejected else { return .temporary }
+        if case let Err.http(_, code, message) = error,
+           code == "refresh_token_already_used"
+            || (code == "invalid_grant" && message.lowercased().contains("already used")) {
+            return .alreadyUsed
+        }
+        return .refused
     }
 
     // MARK: Nights + Stops
@@ -2989,6 +3046,40 @@ final class SupabaseAPI {
         // the old account.
         _ = try? await call("/rest/v1/device_tokens", method: "DELETE", params: ["token": "eq.\(token)"],
                             prefer: "return=minimal", bearer: bearer)
+    }
+
+    /// Log out's delete, sent with the session log out already took off this phone. If its access
+    /// token has lapsed, the held refresh token is swapped once and the delete retried with the new
+    /// access token (BB-38). Nothing is stored: the phone stays signed out whatever happens here,
+    /// and a cancelled delete (log out stopped waiting) isn't retried.
+    func deleteDeviceToken(_ token: String, endingSession session: EndingSession) async {
+        func delete(_ bearer: String) async throws {
+            _ = try await call("/rest/v1/device_tokens", method: "DELETE", params: ["token": "eq.\(token)"],
+                               prefer: "return=minimal", bearer: bearer)
+        }
+        do {
+            try await delete(session.accessToken)
+        } catch {
+            guard Self.isExpiredSessionError(error), let refresh = session.refreshToken,
+                  !Task.isCancelled, let fresh = await unstoredAccessToken(refreshing: refresh),
+                  !Task.isCancelled else { return }
+            try? await delete(fresh)
+        }
+    }
+
+    /// True for an error reply that says the access token expired or wasn't accepted.
+    static func isExpiredSessionError(_ error: Error) -> Bool {
+        guard case let Err.http(status, code, message) = error else { return false }
+        return status == 401 || code == "PGRST301" || code == "PGRST303"
+            || message.lowercased().contains("jwt expired")
+    }
+
+    /// Swaps `refresh` for a new session and returns its access token, storing nothing.
+    private func unstoredAccessToken(refreshing refresh: String) async -> String? {
+        guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                         body: ["refresh_token": refresh], authd: false),
+              let auth = try? decode(SBAuthResponse.self, data) else { return nil }
+        return auth.accessToken
     }
 
     // MARK: Want to try

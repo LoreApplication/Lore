@@ -103,14 +103,16 @@ final class PushManager: NSObject, ObservableObject {
         Task { await refresh() }
     }
 
-    /// At log out, before the session is cleared: the delete below needs the user's session,
-    /// and refreshes it if it has expired. `bearer` stands in for it when the session is already
-    /// gone (a sign-in after a password reset that failed). Callers await this, then clear the
-    /// session. It never takes longer than `uploadGrace + deleteTimeout`, plus half a second.
+    /// When a session ends. The delete below needs the user's session, and refreshes it if it has
+    /// expired. Log out passes `ending`, the session it already took off the phone (so a
+    /// force-quit while this waits can't leave anyone signed in). `bearer` stands in for it when
+    /// the session is already gone (a sign-in after a password reset that failed). Otherwise the
+    /// stored session is used, and the caller clears it after. It never takes longer than
+    /// `uploadGrace + deleteTimeout`, plus half a second.
     ///
     /// An upload still in flight is waited for first (and cancelled if it's slow), so the
     /// delete is the last word: the upload can't land after it and leave the row (BB-38).
-    func sessionWillEnd(bearer: String? = nil) async {
+    func sessionWillEnd(ending: SupabaseAPI.EndingSession? = nil, bearer: String? = nil) async {
         sessionEnding = true
         generation += 1
         uploadedKey = nil
@@ -129,9 +131,15 @@ final class PushManager: NSObject, ObservableObject {
         }
 
         guard let token = UserDefaults.standard.string(forKey: kToken),
-              bearer != nil || SupabaseAPI.shared.isLoggedIn else { return }
+              ending != nil || bearer != nil || SupabaseAPI.shared.isLoggedIn else { return }
         UserDefaults.standard.removeObject(forKey: kToken)
-        let delete = Task { await SupabaseAPI.shared.deleteDeviceToken(token, bearer: bearer) }
+        let delete = Task {
+            if let ending {
+                await SupabaseAPI.shared.deleteDeviceToken(token, endingSession: ending)
+            } else {
+                await SupabaseAPI.shared.deleteDeviceToken(token, bearer: bearer)
+            }
+        }
         _ = await awaitTask(delete, within: Self.deleteTimeout)
     }
 

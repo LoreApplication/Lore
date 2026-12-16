@@ -163,8 +163,10 @@ final class PushLogOutTests: XCTestCase {
         XCTAssertEqual(deletes().map(\.auth), ["Bearer old-access", "Bearer new-access"])
         XCTAssertEqual(deletes().first?.query, "token=eq.device-token")
         XCTAssertEqual(SlowStubNetwork.requests.filter { $0.path == "/auth/v1/token" }.count, 1)
-        XCTAssertEqual(storedDuringDeletes.values, ["old-access", "new-access"],
-                       "The session is cleared only after the delete.")
+        // The session was already off the phone when the deletes went out (a force-quit then
+        // must not open signed in): they used the session log out held in memory.
+        XCTAssertEqual(storedDuringDeletes.values, [nil, nil],
+                       "The session is cleared before the delete, not after.")
         // Then the session, refreshed one included, is gone.
         XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
         XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
@@ -194,6 +196,8 @@ final class PushLogOutTests: XCTestCase {
 
     /// Log out gave up on the delete while its token refresh was still out. The refresh coming
     /// back afterwards must not store a session again: the next launch would be signed in.
+    /// (Since log out holds the session in memory, giving up cancels that refresh, so it ends
+    /// with "cancel" rather than "finish". Either way nothing may be stored.)
     func testRefreshThatReturnsAfterLogOutDoesNotRestoreTheSession() async {
         PushManager.deleteTimeout = 0.2
         let fresh = freshSession
@@ -208,7 +212,8 @@ final class PushLogOutTests: XCTestCase {
 
         await auth.logOut()
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
-        await waitUntil { self.index("finish POST /auth/v1/token") != nil }
+        await waitUntil { self.index("finish POST /auth/v1/token") != nil
+            || self.index("cancel POST /auth/v1/token") != nil }
         try? await Task.sleep(nanoseconds: 200_000_000)
 
         XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))

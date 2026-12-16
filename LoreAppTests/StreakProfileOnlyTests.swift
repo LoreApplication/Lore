@@ -81,9 +81,10 @@ final class StreakProfileOnlyTests: XCTestCase {
 
     // MARK: Profile
 
-    /// The other half of the rule: the profile still shows its streak (the stats strip's Week
-    /// streak cell, #191). Without this, deleting it would leave every other test here green.
-    /// Built the way `ProfileView.statCells` builds it, from the same nights.
+    /// The other half of the rule: the profile's stats strip keeps its Week streak cell (#191).
+    /// Without this, deleting it would leave every other test here green. Built the way
+    /// `ProfileView.statCells` builds it, from the same nights. Note: the strip is on the tabbed
+    /// Profile only; while `ProfileFlags.showsTabs` is false (#214's simple Profile) it isn't drawn.
     func testProfileStillShowsTheWeekStreak() throws {
         let model = AppModel()
         // Twelve nights over eleven weeks in a row, ending last week: a live streak.

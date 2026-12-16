@@ -16,4 +16,13 @@ final class CountLabelTests: XCTestCase {
         XCTAssertEqual(sectionCountLabel(1, singular: "to try", plural: "to try"), "1 TO TRY")
         XCTAssertEqual(sectionCountLabel(1, singular: "done", plural: "done"), "1 DONE")
     }
+
+    func testRankLineWithOneNightIsSingular() {
+        XCTAssertEqual(nightRankLine(position: 1, of: 1), "#1 of 1 night")
+    }
+
+    func testRankLineWithManyNightsIsPlural() {
+        XCTAssertEqual(nightRankLine(position: 1, of: 2), "#1 of 2 nights")
+        XCTAssertEqual(nightRankLine(position: 3, of: 12), "#3 of 12 nights")
+    }
 }

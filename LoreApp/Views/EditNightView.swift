@@ -267,7 +267,7 @@ struct EditNightView: View {
         guard model.db.eveningBucket[eveningId] != nil, let i = list.firstIndex(of: eveningId) else {
             return "Not ranked yet"
         }
-        return "#\(i + 1) of \(list.count) nights"
+        return nightRankLine(position: i + 1, of: list.count)
     }
 
     /// The night's bucket, plus its score once night scores are unlocked.

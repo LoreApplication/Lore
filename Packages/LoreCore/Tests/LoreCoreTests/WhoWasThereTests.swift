@@ -13,9 +13,9 @@ final class WhoWasThereTests: XCTestCase {
     func testPersonFromNames() {
         XCTAssertEqual(personFromNames([]), "")
         XCTAssertEqual(personFromNames(["Sam"]), "Sam")
-        XCTAssertEqual(personFromNames(["Sam", "Priya"]), "Sam and Priya")
-        XCTAssertEqual(personFromNames(["Sam", "Priya", "Devin"]), "Sam, Priya and 1 more")
-        XCTAssertEqual(personFromNames(["Sam", "Priya", "Devin", "Mo"]), "Sam, Priya and 2 more")
+        XCTAssertEqual(personFromNames(["Sam", "Nia"]), "Sam and Nia")
+        XCTAssertEqual(personFromNames(["Sam", "Nia", "Devin"]), "Sam, Nia and 1 more")
+        XCTAssertEqual(personFromNames(["Sam", "Nia", "Devin", "Mo"]), "Sam, Nia and 2 more")
     }
 
     func testPersonFromNamesSkipsBlanks() {
@@ -24,7 +24,7 @@ final class WhoWasThereTests: XCTestCase {
 
     func testTypedNameWinsOverTags() {
         XCTAssertEqual(resolvedPerson(typed: "Mom", taggedNames: ["Sam"]), "Mom")
-        XCTAssertEqual(resolvedPerson(typed: "  ", taggedNames: ["Sam", "Priya"]), "Sam and Priya")
+        XCTAssertEqual(resolvedPerson(typed: "  ", taggedNames: ["Sam", "Nia"]), "Sam and Nia")
         XCTAssertEqual(resolvedPerson(typed: "", taggedNames: []), "")
     }
 }

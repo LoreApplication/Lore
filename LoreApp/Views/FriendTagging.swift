@@ -1,65 +1,8 @@
 import SwiftUI
 import LoreCore
 
-// Friend tags: real Lore accounts (people you follow) tagged on a night, or on
-// one of its stops. The typed "Who with?" name stays as it is; tags are extra.
-
-// MARK: - Add-flow draft
-
-/// Friends tagged while adding a night, before the night exists.
-struct TagDraft {
-    /// Tagged on the whole night, from the details step.
-    var night: [SBFriend] = []
-    /// At most one friend per stop, keyed by `StopDraft.tmpId`.
-    var stops: [String: SBFriend] = [:]
-
-    var isEmpty: Bool { night.isEmpty && stops.isEmpty }
-
-    /// Turns the draft into the committed night's tags: `local` for the night
-    /// in the app, `pending` for `syncNight`. RankSession gives every stop a
-    /// fresh venue id and sorts by time, so each draft is matched to its venue
-    /// by content. A stop tag then carries the venue id (local) and the venue's
-    /// position in the night, which is the `sort_order` syncNight sends (server).
-    func resolve(drafts: [StopDraft], nightId: String, in db: AppDatabase)
-        -> (local: [NightTag], pending: [PendingNightTag]) {
-        // The night's stops in the order AppModel.commit hands them to syncNight.
-        let venueIds = (db.evenings[nightId]?.stopIds ?? []).filter { db.items[$0] != nil }
-        var unclaimed = venueIds
-        var venueFor: [String: String] = [:]   // StopDraft.tmpId -> venue id
-        for draft in drafts {
-            guard let i = unclaimed.firstIndex(where: { vid in
-                guard let venue = db.items[vid] else { return false }
-                return TagDraft.isSameStop(venue, draft)
-            }) else { continue }
-            venueFor[draft.tmpId] = unclaimed.remove(at: i)
-        }
-
-        var local: [NightTag] = []
-        var pending: [PendingNightTag] = []
-        var seen = Set<String>()
-        for friend in night {
-            guard seen.insert(friend.id).inserted else { continue }
-            local.append(NightTag(friend: friend, stopId: nil))
-            pending.append(PendingNightTag(taggedUserId: friend.id, stopIndex: nil))
-        }
-        for draft in drafts {
-            guard let friend = stops[draft.tmpId], let vid = venueFor[draft.tmpId],
-                  let index = venueIds.firstIndex(of: vid) else { continue }
-            local.append(NightTag(friend: friend, stopId: vid))
-            pending.append(PendingNightTag(taggedUserId: friend.id, stopIndex: index))
-        }
-        return (local, pending)
-    }
-
-    /// RankSession copies these fields straight from the draft into the venue.
-    private static func isSameStop(_ venue: Venue, _ draft: StopDraft) -> Bool {
-        guard venue.name == draft.name, venue.category == draft.category,
-              venue.subtype == draft.subtype else { return false }
-        guard venue.area == draft.area, venue.price == draft.price,
-              venue.timeMinutes == draft.timeMinutes else { return false }
-        return true
-    }
-}
+// Friend tags: real Lore accounts (people you follow) tagged on a night. The typed
+// "Who with?" name stays as it is; tags are extra.
 
 extension SBFriend {
     /// Display name when set, otherwise the username.
@@ -141,65 +84,6 @@ struct ChipFlow<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             WrapHStack(spacing: spacing) { content() }
-        }
-    }
-}
-
-// MARK: - Add-flow controls
-
-/// The details step's tag control, under "Who with?": followed accounts on the
-/// whole night.
-struct NightTagsField: View {
-    @Binding var tagged: [SBFriend]
-    @State private var picking = false
-
-    var body: some View {
-        ChipFlow(spacing: 6) {
-            ForEach(tagged) { friend in
-                FriendChip(friend: friend) { tagged.removeAll { $0.id == friend.id } }
-            }
-            Button { picking = true } label: {
-                Label(tagged.isEmpty ? "Tag friends on Lore" : "Tag more",
-                      systemImage: "person.badge.plus")
-                    .font(.footnote.weight(.semibold))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-        }
-        .sheet(isPresented: $picking) {
-            FriendPicker(title: "Tag friends", selection: $tagged)
-        }
-    }
-}
-
-/// A stop card's tag control: one followed friend at this stop.
-struct StopTagControl: View {
-    @Binding var tagged: SBFriend?
-    let onPick: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        if let friend = tagged {
-            // "With" above the chip at the accessibility sizes, so the chip has the full width.
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(spacing: 6))
-            layout {
-                Text("With").font(.caption).foregroundStyle(Color.secondary)
-                FriendChip(friend: friend) { tagged = nil }
-                    .layoutPriority(1)
-            }
-        } else {
-            Button(action: onPick) {
-                Label("Tag a friend here", systemImage: "person.badge.plus")
-                    .font(.caption.weight(.semibold))
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.borderless)
         }
     }
 }

@@ -126,6 +126,7 @@ final class SignUpAtomicTests: XCTestCase {
     private var saved: [String: Any] = [:]
     private var server = FakeSignUpServer()
     private let api = SupabaseAPI.shared
+    private var realVisits: VisitMonitoring!
 
     override func setUp() async throws {
         for k in keys {
@@ -135,10 +136,15 @@ final class SignUpAtomicTests: XCTestCase {
         server = FakeSignUpServer()
         let s = server
         SignUpStub.start { s.handle($0) }
+        // A sign-up asks for location and starts visit detection: keep Core Location out of
+        // these tests.
+        realVisits = LocationManager.shared.visits
+        LocationManager.shared.visits = FakeVisitMonitor()
     }
 
     override func tearDown() async throws {
         SignUpStub.stop()
+        LocationManager.shared.visits = realVisits
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
             else { UserDefaults.standard.removeObject(forKey: k) }
@@ -258,7 +264,7 @@ final class SignUpAtomicTests: XCTestCase {
 
         let message = await signUpError()
 
-        XCTAssertEqual(message, "Username 'dana' is already taken.")
+        XCTAssertEqual(message, "That username's taken. Try another.")
         assertNothingStored()
         assertNewSessionSignedOut()
     }

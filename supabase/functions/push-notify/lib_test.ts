@@ -12,11 +12,14 @@ import {
   clip,
   deliver,
   type DeliverDeps,
+  digestAlert,
   handleRequest,
   type Handlers,
   mintProviderToken,
   networkFailure,
+  joinNames,
   nightAlert,
+  nudgeAlert,
   parsePayload,
   pemToDer,
   ProviderTokenCache,
@@ -128,13 +131,17 @@ type Calls = {
   test: string[];
   night: string[];
   tag: string[];
+  nudge: string[];
+  digest: string[];
   background: Promise<unknown>[];
   logs: string[];
   errors: string[];
 };
 
 function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
-  const calls: Calls = { test: [], night: [], tag: [], background: [], logs: [], errors: [] };
+  const calls: Calls = {
+    test: [], night: [], tag: [], nudge: [], digest: [], background: [], logs: [], errors: [],
+  };
   const h: Handlers = {
     secret: () => SECRET,
     sendTest: (id) => {
@@ -148,6 +155,14 @@ function handlers(over: Partial<Handlers> = {}): { h: Handlers; calls: Calls } {
     notifyTag: (id) => {
       calls.tag.push(id);
       return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    notifyNudge: (id) => {
+      calls.nudge.push(id);
+      return Promise.resolve({ ...EMPTY, devices: 1, sent: 1 });
+    },
+    notifyDigest: (since, until) => {
+      calls.digest.push(`${since}..${until}`);
+      return Promise.resolve({ ...EMPTY, devices: 3, sent: 3 });
     },
     background: (w) => calls.background.push(w),
     log: (l) => calls.logs.push(l),
@@ -647,4 +662,98 @@ Deno.test("ProviderTokenCache: invalidate and failed mints aren't kept", async (
   const failing = new ProviderTokenCache();
   await assert.rejects(failing.get(0, () => Promise.reject(new Error("unset"))), /unset/);
   assert.equal(await failing.get(1, () => Promise.resolve("ok")), "ok");
+});
+
+// --- Shared night: verdict nudge and daily digest ---
+
+const NUDGE_ID = "12121212-3434-4565-8787-909090909090";
+
+Deno.test("parsePayload: a verdict_nudges insert is a nudge", () => {
+  assert.deepEqual(
+    parsePayload({ type: "INSERT", schema: "public", table: "verdict_nudges", record: { id: NUDGE_ID } }),
+    { kind: "nudge", id: NUDGE_ID },
+  );
+  assert.equal(
+    parsePayload({ type: "INSERT", schema: "public", table: "verdict_nudges", record: { id: "x" } }).kind,
+    "invalid",
+  );
+});
+
+Deno.test("parsePayload: DIGEST needs a window of at most 48 hours", () => {
+  assert.deepEqual(
+    parsePayload({ type: "DIGEST", since: "2027-01-01T23:00:00Z", until: "2027-01-02T23:00:00Z" }),
+    { kind: "digest", since: "2027-01-01T23:00:00.000Z", until: "2027-01-02T23:00:00.000Z" },
+  );
+  for (
+    const body of [
+      { type: "DIGEST" },
+      { type: "DIGEST", since: "yesterday", until: "today" },
+      { type: "DIGEST", since: "2027-01-02T23:00:00Z", until: "2027-01-01T23:00:00Z" },
+      { type: "DIGEST", since: "2026-12-29T23:00:00Z", until: "2027-01-02T23:00:00Z" },
+    ]
+  ) {
+    assert.equal(parsePayload(body).kind, "invalid", JSON.stringify(body));
+  }
+});
+
+Deno.test("handleRequest: a nudge goes to notifyNudge in the background", async () => {
+  const { h, calls } = handlers();
+  const res = await handleRequest(
+    post({ type: "INSERT", schema: "public", table: "verdict_nudges", record: { id: NUDGE_ID } }),
+    h,
+  );
+  assert.equal(res.status, 202);
+  assert.deepEqual(calls.nudge, [NUDGE_ID]);
+  await Promise.all(calls.background);
+  assert.equal(JSON.parse(calls.logs[0]).table, "verdict_nudges");
+});
+
+Deno.test("handleRequest: DIGEST goes to notifyDigest; without the secret nothing runs", async () => {
+  const body = { type: "DIGEST", since: "2027-01-01T23:00:00Z", until: "2027-01-02T23:00:00Z" };
+  const { h, calls } = handlers();
+  assert.equal((await handleRequest(post(body), h)).status, 202);
+  assert.deepEqual(calls.digest, ["2027-01-01T23:00:00.000Z..2027-01-02T23:00:00.000Z"]);
+  const locked = handlers();
+  assert.equal((await handleRequest(post(body, "wrong-secret-0123456789"), locked.h)).status, 401);
+  assert.equal(locked.calls.digest.length, 0);
+});
+
+Deno.test("joinNames: one, two, three", () => {
+  assert.equal(joinNames([]), "");
+  assert.equal(joinNames(["Sam"]), "Sam");
+  assert.equal(joinNames(["Sam", "Ben"]), "Sam and Ben");
+  assert.equal(joinNames(["Sam", "Ben", "", "Maya"]), "Sam, Ben and Maya");
+});
+
+Deno.test("nudgeAlert wording: dry, no names of who wasn't asked", () => {
+  assert.deepEqual(nudgeAlert(target({ night_title: "Halloween", ranked_by: ["Riley", "Ben"] })), {
+    title: "Halloween's verdict is waiting on you",
+    body: "Riley and Ben ranked it. Where does it land for you?",
+  });
+  assert.equal(nudgeAlert(target({ ranked_by: null })).body, "Where does it land for you?");
+});
+
+Deno.test("digestAlert wording", () => {
+  assert.deepEqual(
+    digestAlert(target({ actor: "Sam", night_title: "Halloween", photos: 4, lines: 1, stops: 0, others: 1 })),
+    { title: "Sam and 1 other added to Halloween", body: "4 photos and a line" },
+  );
+  assert.deepEqual(
+    digestAlert(target({ actor: "Ben", night_title: "NYE", photos: 1, lines: 2, stops: 1, others: 0, more_nights: 2 })),
+    { title: "Ben added to NYE", body: "A photo, 2 lines and a stop · 2 more nights" },
+  );
+  assert.equal(digestAlert(target({ actor: "", lines: 1 })).title, "Someone added to Rooftop then karaoke");
+});
+
+Deno.test("buildApnsRequest: a nudge carries the mute category; others don't", () => {
+  const nudge = buildApnsRequest(target(), "verdict_nudge", { title: "t" }, "jwt", {
+    bundleId: "com.example",
+    nowSeconds: 0,
+  })!;
+  assert.equal(JSON.parse(nudge.body).aps.category, "VERDICT_NUDGE");
+  const night = buildApnsRequest(target(), "friend_night", { title: "t" }, "jwt", {
+    bundleId: "com.example",
+    nowSeconds: 0,
+  })!;
+  assert.equal(JSON.parse(night.body).aps.category, undefined);
 });

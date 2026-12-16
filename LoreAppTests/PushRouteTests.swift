@@ -32,4 +32,80 @@ final class PushRouteTests: XCTestCase {
         XCTAssertNil(PushRoute(userInfo: ["type": "friend_night", "night_id": 42]))
         XCTAssertNil(PushRoute(userInfo: [:]))
     }
+
+    // MARK: "Out last night?" reminder (local notification)
+
+    func testLastNightReminderOpensTheAddFlowDatedThatNight() {
+        let route = PushRoute(userInfo: ["type": "last_night", "night_date": "2026-12-04"])
+        XCTAssertEqual(route, .logLastNight(nightDate: "2026-12-04"))
+    }
+
+    func testLastNightReminderWithoutAUsableDateStillOpensTheAddFlow() {
+        XCTAssertEqual(PushRoute(userInfo: ["type": "last_night"]), .logLastNight(nightDate: nil))
+        XCTAssertEqual(PushRoute(userInfo: ["type": "last_night", "night_date": "Dec 4"]),
+                       .logLastNight(nightDate: nil))
+        XCTAssertEqual(PushRoute(userInfo: ["type": "last_night", "night_date": 20261204]),
+                       .logLastNight(nightDate: nil))
+    }
+
+    /// The payload `LastNightReminderScheduler` builds routes back to that night.
+    func testScheduledReminderPayloadRoutesToTheAddFlow() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 22)))
+        let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
+            now: now, calendar: calendar, loggedNightDates: []))
+        XCTAssertEqual(PushRoute(userInfo: request.content.userInfo), .logLastNight(nightDate: "2026-12-04"))
+    }
+
+    // MARK: Where the reminder opens (`LastNightReminderScheduler.destination`)
+
+    private func destination(_ nightDate: String?, logged: Set<String> = [], shown: String? = nil,
+                             authorized: Bool = true, visit: String? = "2026-12-04") -> LastNightPrompt {
+        LastNightReminderScheduler.destination(nightDate: nightDate, loggedNightDates: logged,
+                                               debriefShownNight: shown, locationAuthorized: authorized,
+                                               visitNightDate: visit)
+    }
+
+    /// Option (b) in #123: a detected visit for that night makes the tap open the debrief.
+    func testReminderOpensTheDebriefWhenAVisitBelongsToThatNight() {
+        XCTAssertEqual(destination("2026-12-04"), .morningDebrief)
+    }
+
+    func testReminderOpensTheLogFlowWithoutAVisitForThatNight() {
+        XCTAssertEqual(destination("2026-12-04", visit: nil), .logFlow)
+        XCTAssertEqual(destination("2026-12-04", visit: "2026-12-03"), .logFlow)
+        // A visit without location permission doesn't count.
+        XCTAssertEqual(destination("2026-12-04", authorized: false), .logFlow)
+        // No usable date in the payload: the add flow, dated today as usual.
+        XCTAssertEqual(destination(nil), .logFlow)
+    }
+
+    /// One ask per night: a logged night, or one the debrief already asked about (opening
+    /// Lore brought it up first), opens nothing more.
+    func testReminderOpensNothingOnceLoggedOrAsked() {
+        XCTAssertEqual(destination("2026-12-04", logged: ["2026-12-04"]), .none)
+        XCTAssertEqual(destination("2026-12-04", logged: ["2026-12-04"], visit: nil), .none)
+        XCTAssertEqual(destination("2026-12-04", shown: "2026-12-04"), .none)
+        XCTAssertEqual(destination("2026-12-04", shown: "2026-12-04", visit: nil), .none)
+        // Another night's debrief or log doesn't count.
+        XCTAssertEqual(destination("2026-12-04", logged: ["2026-12-03"], shown: "2026-12-03"), .morningDebrief)
+    }
+
+    /// End to end: the payload a scheduled reminder carries, tapped the next morning, opens
+    /// the debrief for that night's visit, or the add flow dated that night without one.
+    func testScheduledReminderTapRoutesByVisit() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 23)))
+        let request = try XCTUnwrap(LastNightReminderScheduler.makeRequest(
+            now: now, calendar: calendar, loggedNightDates: []))
+        guard case .logLastNight(let night)? = PushRoute(userInfo: request.content.userInfo) else {
+            return XCTFail("not a last-night route")
+        }
+        let arrived = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 5, hour: 0, minute: 30)))
+        let visit = visitNightDate(arrivedAt: arrived, calendar: calendar)
+        XCTAssertEqual(destination(night, visit: visit), .morningDebrief)
+        XCTAssertEqual(destination(night, visit: nil), .logFlow)
+    }
 }

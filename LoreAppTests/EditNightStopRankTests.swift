@@ -5,7 +5,7 @@ import LoreCore
 /// An Edit Night save (`saveEditedStops`) never saves a new stop without its rank. The rows it
 /// inserts always carry `bucket` and `category_rank`, the only retry it makes (missing
 /// coordinates) keeps them, and a missing rank column is not retried at all, so the insert
-/// fails with `EditedStopsFailedError` ("Your stop changes didn't save: …") instead.
+/// fails with `EditedStopsFailedError` ("Your stop changes didn't save. …") instead.
 /// The same rules as `syncNight` (SyncNightStopRankTests).
 final class EditNightStopRankTests: XCTestCase {
 
@@ -80,11 +80,11 @@ final class EditNightStopRankTests: XCTestCase {
             rows: rows))
     }
 
-    /// A save that fails is shown with the existing Edit Night message, the server's reason included.
+    /// A save that fails is shown with the existing Edit Night message. The server's raw reason
+    /// (a PostgREST schema-cache message) is not shown (BB-17 follow-up).
     func testFailedInsertSurfacesAsTheStopChangesError() {
         let error = EditedStopsFailedError(reason: missingColumn("bucket").localizedDescription)
-        XCTAssertEqual(error.localizedDescription,
-                       "Your stop changes didn't save: Could not find the 'bucket' column of 'stops' in the schema cache")
+        XCTAssertEqual(error.localizedDescription, "Your stop changes didn't save. Try again.")
     }
 
     func testOtherFailuresAreNotRetried() {
@@ -209,8 +209,7 @@ final class EditNightSaveStopRankTests: XCTestCase {
             try await SupabaseAPI.shared.saveEditedStops(nightId: nightId, ordered: [newStop()])
             XCTFail("The save must fail, not land the stop without its rank.")
         } catch let error as EditedStopsFailedError {
-            XCTAssertEqual(error.localizedDescription,
-                           "Your stop changes didn't save: Could not find the 'bucket' column of 'stops' in the schema cache")
+            XCTAssertEqual(error.localizedDescription, "Your stop changes didn't save. Try again.")
         } catch {
             XCTFail("Expected EditedStopsFailedError, got \(error)")
         }
@@ -256,7 +255,7 @@ final class EditNightSaveStopRankTests: XCTestCase {
                 nightId: nightId, ordered: [newStop(latitude: 37.76, longitude: -122.42)])
             XCTFail("The save must fail.")
         } catch let error as EditedStopsFailedError {
-            XCTAssertEqual(error.localizedDescription, "Your stop changes didn't save: boom")
+            XCTAssertEqual(error.localizedDescription, "Your stop changes didn't save. Try again.")
         } catch {
             XCTFail("Expected EditedStopsFailedError, got \(error)")
         }

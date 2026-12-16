@@ -33,6 +33,7 @@ struct SettingsView: View {
     @State private var showPastNights = false
     @State private var showBlocked = false
     @State private var showDataPrivacy = false
+    @State private var showRequests = false
     @State private var showDeleteAccount = false
     @State private var confirmLogOut = false
     @State private var showFeedbackFallback = false
@@ -100,6 +101,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showBlocked) {
             BlockedUsersView(isPresented: $showBlocked)
+        }
+        .sheet(isPresented: $showRequests, onDismiss: { Task { await privacy.load() } }) {
+            FollowRequestsView(isPresented: $showRequests)
         }
         .sheet(isPresented: $showDeleteAccount) {
             DeleteAccountView(auth: auth, isPresented: $showDeleteAccount)
@@ -180,11 +184,12 @@ struct SettingsView: View {
     private var privacySections: some View {
         Section {
             privateAccountToggle
+            followRequestsRow
         } header: {
             header("Privacy")
                 .id(Self.privacyHeaderID)
         } footer: {
-            // The same lines Profile shows under its switch.
+            // What the switch does, and why it couldn't change if it didn't.
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
                 footer(privacy.note ?? privacy.explanation)
                 if let failure = privacy.failure {
@@ -294,6 +299,25 @@ struct SettingsView: View {
         }
         .tint(Theme.accent)
         .disabled(!privacy.available || privacy.saving)
+    }
+
+    /// Follow requests (moved here from Profile), with how many are waiting.
+    private var followRequestsRow: some View {
+        Button(action: { showRequests = true }) {
+            HStack {
+                rowLabel("Follow requests", icon: "person.badge.plus")
+                Spacer(minLength: Theme.spaceSM)
+                if privacy.incomingCount > 0 {
+                    Text("\(privacy.incomingCount)")
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.onAccent)
+                        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
+                        .background(Theme.accent).clipShape(Capsule())
+                }
+                chevron
+            }
+        }
+        .accessibilityValue(privacy.incomingCount == 0 ? "None waiting" : "\(privacy.incomingCount) waiting")
     }
 
     private func rowLabel(_ title: String, icon: String) -> some View {

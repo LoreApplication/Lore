@@ -146,6 +146,9 @@ struct LoreApp: App {
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
+/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
+///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
+///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
 ///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
 /// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
@@ -174,8 +177,8 @@ struct LoreApp: App {
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
-/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
-/// notifications that run the same code the buttons run.
+/// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
+/// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
     static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
     /// New night out treats it as a tap on its X.
@@ -186,6 +189,10 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
+    static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
+    /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
+    static let tapFriendAvatarNotification = Notification.Name("LoreShotTapFriendAvatar")
     /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
     static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
@@ -441,7 +448,13 @@ struct ScreenshotHarness: View {
             case "explore", "explore-half":
                 ExploreView(model: model, explore: explore, loads: false,
                             detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
-            default: EmptyView()
+            default:
+                // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
+                if screen.hasPrefix("profile-") {
+                    ProfileShotScreen(name: screen, auth: auth)
+                } else {
+                    EmptyView()
+                }
             }
         }
         .sheet(item: $sheet) { shown in
@@ -779,8 +792,10 @@ struct RankShotScreen: View {
             // As RootView draws the Profile tab.
             VStack(spacing: 0) {
                 HeaderView(tab: .profile)
+                // Profile is its own scroll view (its Nights | Spots | Map | Stats bar pins).
                 NavigationStack {
-                    ScrollView { ProfileView(model: model, auth: auth) }
+                    ProfileView(model: model, auth: auth, profileTab: .constant(.stats),
+                                scrollRequest: .constant(nil), headerSheet: .constant(nil))
                 }
                 TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
             }

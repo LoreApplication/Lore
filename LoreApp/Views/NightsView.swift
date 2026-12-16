@@ -176,10 +176,11 @@ struct NightsView: View {
     /// Saves the share card's Main as this night's cover.
     @State private var shareCover: NightCoverControl? = nil
 
-    /// The simplified list's rows, with Share, Edit and Re-rank on a long press.
+    /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
+    /// card list: a plain VStack here built all 60 rows of a long history at once (#230).
     @ViewBuilder
     private func simpleRows(showScores: Bool, scores: [String: Double]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(listed) { item in
                 let ev = item.ev
                 SimpleNightRow(rank: item.rank, coverURL: photosByNight[ev.id]?.first, title: ev.title,

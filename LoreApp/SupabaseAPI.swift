@@ -403,7 +403,7 @@ protocol EditNightServer {
 
 extension SupabaseAPI: EditNightServer {}
 
-/// Delete night and Leave this night (supabase/migrations/20261214130000_leave_delete_night.sql).
+/// Delete night and Leave this night (supabase/migrations/20261215171341_leave_delete_night.sql).
 /// `SupabaseAPI` in the app; tests swap in a fake.
 protocol NightExitServer {
     /// Deletes the signed-in user's own night and everything on it. Its files are removed by

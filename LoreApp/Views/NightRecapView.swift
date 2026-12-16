@@ -647,9 +647,13 @@ private struct NightPagePhoto: View {
 
     var body: some View {
         AsyncImage(url: URL(string: url)) { phase in
-            if let image = phase.image {
+            switch phase {
+            case .success(let image):
                 image.resizable().scaledToFill()
-            } else {
+            case .failure:
+                // A link that ran out: the night page signs its photos again.
+                Theme.surface.onAppear { SignedPhotoFailure.report(url) }
+            default:
                 Theme.surface
             }
         }

@@ -166,19 +166,44 @@ extension UIImage {
 
 // MARK: - Showing photos
 
+/// A night photo or share card on screen didn't load from its link. Image views call `report`
+/// from their failure state; every screen using `signedPhotoReload` then signs its links again
+/// (each at most once per `SignedLinkRefresh.minGapAfterImageFailure`).
+enum SignedPhotoFailure {
+    static let notification = Notification.Name("LoreSignedPhotoFailed")
+
+    /// Only our own night photo and card links count (`SignedLinkRefresh.isResignable`). A
+    /// signed one is also dropped from the cache, so the reload signs it again instead of
+    /// handing the same dead link back.
+    @MainActor static func report(_ url: String?) {
+        guard let url, SupabaseAPI.shared.signedImageFailed(url) else { return }
+        NotificationCenter.default.post(name: notification, object: url)
+    }
+}
+
 /// Runs a screen's photo load when `id` changes, and again every
 /// `SupabaseAPI.signedURLRefreshInterval` while the screen stays open, and when the app comes
-/// back to the front after at least that long. Night photos are shown through signed links that
+/// back to the front once that reload is due. Night photos are shown through signed links that
 /// stop working after an hour, so a screen left open (or in the background) would otherwise end
 /// up with links that no longer load.
+///
+/// Two things bring the reload forward (`SignedLinkRefresh`): signing failed during the last
+/// load (offline, a server error), so it tries again after `retry` instead of the full
+/// interval; and a photo on screen didn't load (`SignedPhotoFailure`), which reloads at once
+/// unless the last load started less than `imageFailureGap` ago.
 private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
     let id: Key
     let interval: TimeInterval
+    let retry: TimeInterval
+    let imageFailureGap: TimeInterval
     let inFront: @MainActor () -> Bool
     let load: () async -> Void
     @Environment(\.scenePhase) private var scenePhase
     @State private var round = 0
     @State private var startedAt = Date.distantPast
+    /// When the next reload is due: `interval` after the last load started, or `retry` after it
+    /// when signing failed.
+    @State private var dueAt = Date.distantPast
 
     private struct Pass: Equatable {
         let id: Key
@@ -188,11 +213,17 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: Pass(id: id, round: round)) {
-                startedAt = Date()
+                let started = Date()
+                startedAt = started
+                dueAt = started.addingTimeInterval(interval)
+                let failuresBefore = SupabaseAPI.shared.signFailureCount
                 await load()
+                let signFailed = SupabaseAPI.shared.signFailureCount != failuresBefore
+                let wait = SignedLinkRefresh.nextReload(every: interval, signFailed: signFailed, retry: retry)
+                dueAt = started.addingTimeInterval(wait)
                 // `sleep(for:)` keeps counting while the phone is asleep, as the links' hour does;
                 // `sleep(nanoseconds:)` doesn't.
-                try? await Task.sleep(for: .seconds(interval))
+                try? await Task.sleep(for: .seconds(max(0, dueAt.timeIntervalSinceNow)))
                 // iOS can wake the app in the background (a location visit). A reload there can be
                 // cut off, and would restart `startedAt`, so coming back to the front would skip
                 // the reload it needs. Leave it to `onChange` below instead.
@@ -200,7 +231,15 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
                 round &+= 1
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active, Date().timeIntervalSince(startedAt) >= interval {
+                if phase == .active, Date() >= dueAt {
+                    round &+= 1
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: SignedPhotoFailure.notification)) { _ in
+                Task { @MainActor in
+                    guard inFront(),
+                          SignedLinkRefresh.reloadsForFailedImage(lastLoadStarted: startedAt, now: Date(),
+                                                                  minGap: imageFailureGap) else { return }
                     round &+= 1
                 }
             }
@@ -209,14 +248,18 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
 
 extension View {
     /// `.task(id:)` for loading signed night photo links, which also reloads before the links
-    /// expire. See `SignedPhotoReload`. Only tests pass `every` and `inFront`.
+    /// expire, soon after signing failed, and when a photo didn't load. See `SignedPhotoReload`.
+    /// Only tests pass `every`, `retry`, `imageFailureGap` and `inFront`.
     func signedPhotoReload<Key: Equatable>(
         id: Key,
         every interval: TimeInterval = SupabaseAPI.signedURLRefreshInterval,
+        retry: TimeInterval = SignedLinkRefresh.retryAfterFailure,
+        imageFailureGap: TimeInterval = SignedLinkRefresh.minGapAfterImageFailure,
         inFront: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
         _ load: @escaping () async -> Void
     ) -> some View {
-        modifier(SignedPhotoReload(id: id, interval: interval, inFront: inFront, load: load))
+        modifier(SignedPhotoReload(id: id, interval: interval, retry: retry, imageFailureGap: imageFailureGap,
+                                   inFront: inFront, load: load))
     }
 }
 
@@ -234,9 +277,14 @@ struct PhotoStrip: View {
                 ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
                     Button { opened = PhotoPage(index: i) } label: {
                         AsyncImage(url: URL(string: url)) { phase in
-                            if let image = phase.image {
+                            switch phase {
+                            case .success(let image):
                                 image.resizable().scaledToFill()
-                            } else {
+                            case .failure:
+                                // A link that ran out: the screen signs its photos again.
+                                Color(uiColor: .secondarySystemFill)
+                                    .onAppear { SignedPhotoFailure.report(url) }
+                            default:
                                 Color(uiColor: .secondarySystemFill)
                             }
                         }
@@ -291,6 +339,8 @@ struct PhotoPagerView: View {
                             Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                                // A link that ran out: the screen behind signs its photos again.
+                                .onAppear { SignedPhotoFailure.report(url) }
                         default:
                             ProgressView()
                         }

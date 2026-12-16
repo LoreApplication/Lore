@@ -1436,6 +1436,9 @@ struct RootView: View {
                 model.loadFromServer()
                 // Files of a night deleted earlier that couldn't be removed then, if any.
                 Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
+                // Share cards of nights that aren't public (made private here, elsewhere, or before
+                // this build): the files go. Does nothing until 20261216210000 is applied.
+                Task { await SupabaseAPI.shared.removePrivateNightCards() }
                 // Friends' nights you left, for Rejoin.
                 Task { await LeftNightsStore.shared.refresh() }
                 if !Onboarding.isDone {

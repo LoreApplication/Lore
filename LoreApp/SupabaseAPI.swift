@@ -2073,7 +2073,12 @@ final class SupabaseAPI {
     /// Switches your night between "Only me" and public: `PATCH nights?id=eq.<id>` with
     /// `{"visibility": ...}`, the switch #132 documents. Only the owner's row changes; if none
     /// did (not yours, or gone), it throws.
+    ///
+    /// Making a night private also removes its saved share card: the link in `card_url` and the
+    /// file in Storage (`removePrivateNightCards`). The card is read first, because once
+    /// 20261216210000 is applied the server clears `card_url` as the night goes private.
     func setNightPrivate(nightId: String, _ isPrivate: Bool) async throws {
+        let card = isPrivate ? (try? await nightCardState(nightId))?.cardUrl : nil
         let data = try await call("/rest/v1/nights", method: "PATCH",
                                   params: ["id": "eq.\(nightId)", "select": "visibility"],
                                   body: ["visibility": isPrivate ? "private" : "public"],
@@ -2081,6 +2086,14 @@ final class SupabaseAPI {
         let rows = try decode([SBNightVisibility].self, data)
         guard rows.first?.isPrivate == isPrivate else {
             throw Err.api("Couldn't change who can see this night. Try again.")
+        }
+        guard isPrivate else { return }
+        await removePrivateNightCards(nightId: nightId, knownCard: card)
+        // Before 20261216210000 the row still names the card; it is gone now.
+        if card != nil {
+            _ = try? await call("/rest/v1/nights", method: "PATCH",
+                                params: ["id": "eq.\(nightId)", "card_url": "not.is.null"],
+                                body: ["card_url": NSNull()], prefer: "return=minimal")
         }
     }
 
@@ -2448,8 +2461,9 @@ final class SupabaseAPI {
         if !stored.isEmpty {
             let resolved = await resolveNightPhotoURLs(stored)
             for i in nights.indices {
-                nights[i].nightPhotos = nights[i].nightPhotos?.map {
-                    SBPhotoRow(url: resolved[$0.url] ?? $0.url, stopId: $0.stopId, id: $0.id)
+                // A row that doesn't point into our own bucket (security audit L4) isn't shown.
+                nights[i].nightPhotos = nights[i].nightPhotos?.compactMap { row in
+                    resolved[row.url].map { SBPhotoRow(url: $0, stopId: row.stopId, id: row.id) }
                 }
             }
         }
@@ -2574,18 +2588,17 @@ final class SupabaseAPI {
     /// The clock the signed-link cache reads. Only tests change it.
     var signedURLNow: () -> Date = { Date() }
 
+    /// The object path in night-photos, whatever host the stored URL names. Only for deleting the
+    /// user's own files through our Storage API, which checks the folder itself. Anything that
+    /// loads or writes a photo uses `StorageObjectRef.ownedPath` / `isStorableRef` instead.
     private func nightPhotoPath(_ stored: String) -> String? {
         StorageObjectRef.path(stored, bucket: nightPhotoBucket)
     }
 
-    /// The stored public URL, or the public URL for a stored path.
-    private func nightPhotoPublicURL(_ stored: String) -> String {
-        StorageObjectRef.publicURL(stored, bucket: nightPhotoBucket, base: base)
-    }
-
     /// Maps each stored night-photo value (a path, or an older row's full URL) to a signed URL.
     /// When the sign call fails, a link signed earlier that still works is used; anything else
-    /// that can't be signed falls back to its public URL.
+    /// that can't be signed falls back to its public URL. A value that isn't in our own
+    /// night-photos bucket (another host, an odd path) gets no entry at all: callers drop it.
     func resolveNightPhotoURLs(_ stored: [String]) async -> [String: String] {
         await resolveSignedURLs(stored, bucket: nightPhotoBucket)
     }
@@ -2596,13 +2609,31 @@ final class SupabaseAPI {
         await resolveSignedURLs(stored, bucket: nightCardBucket)
     }
 
+    /// How many sign calls have failed outright (no answer, a server error) since launch. A screen
+    /// that sees this change across its load tries again soon (`SignedLinkRefresh`).
+    var signFailureCount: Int { signedCacheLock.withLock { signFailures } }
+    private var signFailures = 0
+
+    /// A night photo or card on screen didn't load from `url`. If it is one of our signed links,
+    /// it is dropped from the cache, so the next load signs that photo again instead of handing
+    /// the same dead link back. True when `url` is a night photo or card link (signed or public)
+    /// that signing again could fix.
+    @discardableResult
+    func signedImageFailed(_ url: String) -> Bool {
+        guard SignedLinkRefresh.isResignable(url, base: base) else { return false }
+        signedCacheLock.withLock {
+            signedCache = signedCache.filter { $0.value.url != url }
+        }
+        return true
+    }
+
     /// One sign call for every path not already signed recently (in batches of 100).
     private func resolveSignedURLs(_ stored: [String], bucket: String) async -> [String: String] {
         let owner = (userId ?? "").lowercased()
         func cacheKey(_ path: String) -> String { "\(owner)|\(bucket)|\(path)" }
+        func ownedPath(_ s: String) -> String? { StorageObjectRef.ownedPath(s, bucket: bucket, base: base) }
         var seen = Set<String>()
-        let paths = stored.compactMap { StorageObjectRef.path($0, bucket: bucket) }
-            .filter { seen.insert($0).inserted }
+        let paths = stored.compactMap(ownedPath).filter { seen.insert($0).inserted }
         var signed: [String: String] = [:]
         // Cached links that still work but have too little time left to hand out again. Used
         // only if the sign call itself fails.
@@ -2631,6 +2662,7 @@ final class SupabaseAPI {
                 // Storage does answer without a link (gone, or no longer yours to see) never
                 // gets here, so it never gets an old link back.
                 for p in chunk { if let old = stillWorking[p] { signed[p] = old } }
+                signedCacheLock.withLock { signFailures += 1 }
                 continue
             }
             var fresh: [String: String] = [:]
@@ -2650,8 +2682,8 @@ final class SupabaseAPI {
         }
         var out: [String: String] = [:]
         for s in stored {
-            out[s] = StorageObjectRef.path(s, bucket: bucket).flatMap { signed[$0] }
-                ?? StorageObjectRef.publicURL(s, bucket: bucket, base: base)
+            guard let p = ownedPath(s) else { continue }
+            out[s] = signed[p] ?? "\(base)/storage/v1/object/public/\(bucket)/\(p)"
         }
         return out
     }
@@ -3234,7 +3266,8 @@ final class SupabaseAPI {
         let stored = (try decode([UrlRow].self, data)).map { $0.url }
         guard !stored.isEmpty else { return [] }
         let resolved = await resolveNightPhotoURLs(stored)
-        return stored.map { resolved[$0] ?? $0 }
+        // A row that doesn't point into our own bucket (security audit L4) isn't shown.
+        return stored.compactMap { resolved[$0] }
     }
 
     /// Uploads several photos for a night. Returns one message per failed photo. `landed` is
@@ -3361,10 +3394,13 @@ final class SupabaseAPI {
         item.stopId = stopId
         do {
             let stored: String
-            if let uploaded = item.url {
+            // Only a value the database accepts for this night (security audit L4) is reused.
+            // Anything else in the queue is dropped and the photo uploaded again from the phone.
+            if let uploaded = item.url, let path = nightPhotoPath(uploaded),
+               StorageObjectRef.isStorableRef(path, bucket: nightPhotoBucket, uid: uid, nightId: nightId, base: base) {
                 // Queued by an older build, this is the object's full public URL; the row gets
                 // the path either way.
-                stored = nightPhotoPath(uploaded) ?? uploaded
+                stored = path
                 // The row may have gone in last time even though the reply never arrived.
                 if try await photoRowExists(stored) {
                     await StopPhotoUploads.shared.finish(item)
@@ -3638,8 +3674,8 @@ final class SupabaseAPI {
         index.photosLoaded = true
         let shown = await resolveNightPhotoURLs(rows.map { $0.url })
         for row in rows {
-            guard let nightId = localNightId[row.nightId.lowercased()] else { continue }
-            let url = shown[row.url] ?? nightPhotoPublicURL(row.url)
+            // A row that doesn't point into our own bucket (security audit L4) isn't shown.
+            guard let nightId = localNightId[row.nightId.lowercased()], let url = shown[row.url] else { continue }
             index.byNight[nightId, default: []].append(url)
             index.refsByNight[nightId, default: []].append(NightPhotoRef(id: row.id, url: url, stopId: row.stopId))
             if let sid = row.stopId, let venueId = venueForStop[sid.lowercased()] {
@@ -3709,9 +3745,17 @@ final class SupabaseAPI {
         guard let uid = userId else { throw Err.api("Not signed in.") }
         guard isServerUUID(nightId) else { throw Err.api(Self.cardNightNotOnServer) }
         guard let night = try await nightCardState(nightId) else { throw Err.api(Self.cardNotSavedMessage) }
-        if night.isPrivate { return .skippedPrivate }
+        if night.isPrivate {
+            // A card saved before the night went private: it goes now.
+            if night.cardUrl != nil { await removePrivateNightCards(nightId: nightId, knownCard: night.cardUrl) }
+            return .skippedPrivate
+        }
 
         let path = StorageObjectRef.newCardPath(uid: uid, nightId: nightId)
+        // The database refuses anything else in card_url (security audit L4); so does the app.
+        guard StorageObjectRef.isStorableRef(path, bucket: nightCardBucket, uid: uid, nightId: nightId, base: base) else {
+            throw Err.api(Self.cardNotSavedMessage)
+        }
         var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/\(nightCardBucket)/\(path)")!)
         rq.httpMethod = "POST"
         rq.setValue(anon, forHTTPHeaderField: "apikey")
@@ -3761,6 +3805,51 @@ final class SupabaseAPI {
     private func deleteNightCardObject(_ path: String) async {
         _ = try? await call("/storage/v1/object/\(nightCardBucket)", method: "DELETE",
                             body: ["prefixes": [path]])
+    }
+
+    /// Deletes the share card files of the signed-in user's nights that aren't public. A private
+    /// night keeps no card on the server: Storage already hides it from everyone else, and this
+    /// removes the file, so even a link signed before the night went private stops working.
+    ///
+    /// - `knownCard` is the `card_url` of `nightId` read before it went private (the server
+    ///   clears the column once 20261216210000 is applied). It is deleted only when it is in this
+    ///   user's folder for that night (`StorageObjectRef.replacedCardPath`).
+    /// - Then `my_private_night_card_files` (20261216210000) lists every card file of the user's
+    ///   nights that aren't public, including ones made private elsewhere or before this build.
+    ///   Until that migration is applied the call is missing and only `knownCard` goes.
+    ///
+    /// Best effort: a failure is reported and otherwise ignored; the next launch tries again.
+    func removePrivateNightCards(nightId: String? = nil, knownCard: String? = nil) async {
+        guard let uid = userId else { return }
+        var names: [String] = []
+        if let nightId, let known = StorageObjectRef.replacedCardPath(old: knownCard, new: "",
+                                                                     uid: uid, nightId: nightId) {
+            names.append(known)
+        }
+        do {
+            let data = try await call("/rest/v1/rpc/my_private_night_card_files", method: "POST",
+                                      body: [String: Any]())
+            struct Row: Decodable { let name: String }
+            for row in try decode([Row].self, data) {
+                // Only the user's own folder, whatever comes back.
+                let parts = row.name.split(separator: "/", omittingEmptySubsequences: false)
+                guard parts.count >= 3, parts[0].lowercased() == uid.lowercased(),
+                      !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { continue }
+                names.append(row.name)
+            }
+        } catch let e as Err where e.isMissingFunction {
+            // Before 20261216210000: only the card read from the row.
+        } catch {
+            ErrorReporter.shared.report(error, source: "privateNightCards.list")
+        }
+        // Signed out meanwhile: these were the last account's files.
+        guard isStillSignedIn(as: uid) else { return }
+        var seen = Set<String>()
+        for chunk in chunked(names.filter { seen.insert($0).inserted }, size: 100) {
+            // "prefixes" are whole object names here, as in removeDeletedNightFiles.
+            _ = try? await call("/storage/v1/object/\(nightCardBucket)", method: "DELETE",
+                                body: ["prefixes": chunk])
+        }
     }
 
     /// The night's saved share card as a signed URL, or nil when it has none. The only way the app

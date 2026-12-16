@@ -549,9 +549,13 @@ struct ProfilePhoto: View {
             .overlay {
                 if let url, let u = URL(string: url) {
                     AsyncImage(url: u) { phase in
-                        if let image = phase.image {
+                        switch phase {
+                        case .success(let image):
                             image.resizable().scaledToFill()
-                        } else {
+                        case .failure:
+                            // A night photo link that ran out: the screen signs its photos again.
+                            Theme.border.onAppear { SignedPhotoFailure.report(url) }
+                        default:
                             Theme.border
                         }
                     }

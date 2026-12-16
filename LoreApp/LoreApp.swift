@@ -167,8 +167,8 @@ struct LoreApp: App {
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
-///   Add `-end` to start scrolled to the bottom and `-dark` for dark appearance
-///   (`feed-card-end-dark`).
+///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
+///   appearance (`feed-card-end-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
@@ -425,7 +425,7 @@ struct ScreenshotHarness: View {
                           error: "That email and password don't match.")
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
-                    .defaultScrollAnchor(name.contains("-end") ? .bottom : .top)
+                    .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
             default: EmptyView()
             }
         }
@@ -578,12 +578,13 @@ private struct ShotXLFollowup: View {
 
     static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
 
-    /// The screen for `<screen>[-end][-dark]`; nil for any other name. `-end` starts scrolled to
-    /// the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
-    /// fold).
+    /// The screen for `<screen>[-end|-mid][-dark]`; nil for any other name. `-end` starts scrolled
+    /// to the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
+    /// fold); `-mid` starts scrolled to the middle (the share editor's "On the card" slots, two
+    /// across at XL, fall between the top and end shots).
     static func base(_ name: String) -> String? {
         var base = name
-        for suffix in ["-dark", "-end"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
+        for suffix in ["-dark", "-end", "-mid"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
         return screens.contains(base) ? base : nil
     }
 

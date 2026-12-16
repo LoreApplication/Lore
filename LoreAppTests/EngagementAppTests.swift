@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import LoreCore
 @testable import LoreApp
 
@@ -455,5 +456,18 @@ final class EngagementAppTests: XCTestCase {
         // Maya is a contact with no mutual friends: last.
         XCTAssertEqual(suggestions.people.last?.username, "maya")
         XCTAssertEqual(suggestions.reasons[EngagementShots.people[3].userId], "6 mutual friends · In your contacts")
+    }
+
+    // MARK: Were you out? at XL
+
+    /// At XL "I was out → Log it" wrapped as "I was / out … Log / it". At accessibility sizes the
+    /// button stacks the two phrases; standard sizes keep the one-line button.
+    func testWereYouOutButtonStacksOnlyAtAccessibilitySizes() {
+        for size: DynamicTypeSize in [.small, .large, .xxxLarge] {
+            XCTAssertFalse(WereYouOutCard.stacksOutButton(at: size))
+        }
+        for size: DynamicTypeSize in [.accessibility1, .accessibility3, .accessibility5] {
+            XCTAssertTrue(WereYouOutCard.stacksOutButton(at: size))
+        }
     }
 }

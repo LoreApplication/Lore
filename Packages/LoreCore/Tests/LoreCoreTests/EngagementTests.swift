@@ -295,7 +295,7 @@ final class EngagementTests: XCTestCase {
         XCTAssertEqual(fav.overline, "Your friends' favorites")
         XCTAssertEqual(fav.source, "From your friends' nights")
         XCTAssertEqual(fav.line, "Loved on 4 nights you can see")
-        let pop = trendCardText(kind: .popular, title: "", subtitle: "", placeName: "Los Tacos No. 1",
+        let pop = trendCardText(kind: .popular, title: "", subtitle: "", placeName: "Joe's Pizza",
                                 neighborhood: nil, count: 23)
         XCTAssertEqual(pop.overline, "Popular on Lore this month")
         // Strangers' nights: bucketed, not "23 people" (P3).

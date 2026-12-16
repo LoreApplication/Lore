@@ -311,7 +311,15 @@ struct WereYouOutCard: View {
     let onNotThisTime: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// At accessibility sizes "I was out" and "Log it →" side by side each wrapped mid-phrase
+    /// ("I was / out … Log / it"). There they stack: "I was out" on its line, "Log it →" under it.
+    /// Standard sizes keep the one-line button.
+    static func stacksOutButton(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     var body: some View {
+        let outLayout = Self.stacksOutButton(at: typeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "moon").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -333,18 +341,20 @@ struct WereYouOutCard: View {
             .accessibilityAddTraits(.isHeader)
 
             Button(action: onOut) {
-                HStack(spacing: Theme.spaceSM) {
+                outLayout {
                     Text("I was out")
-                    Spacer(minLength: Theme.spaceSM)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !Self.stacksOutButton(at: typeSize) { Spacer(minLength: Theme.spaceSM) }
                     HStack(spacing: 6) {
                         Text("Log it")
                         Image(systemName: "arrow.right")
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.onAccent)
                 .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.accent)
                 .cornerRadius(Theme.radiusLG)
             }

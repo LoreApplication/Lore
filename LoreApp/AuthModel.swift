@@ -252,6 +252,8 @@ final class AuthModel: ObservableObject {
         LocationManager.shared.clearPending()
         // This account's rankings of nights friends tagged it in (Compare with friends).
         RankedCopies.removeAll()
+        // The covers this account chose for its nights.
+        NightCoverStore.shared.removeAll()
         // The friends' nights this account left.
         LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.

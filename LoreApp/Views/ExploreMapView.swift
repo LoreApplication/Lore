@@ -66,6 +66,8 @@ struct ExploreMapView: UIViewRepresentable {
     var showsUserLocation: Bool
     var onSelect: (String?) -> Void
     var onCenterChange: (ExploreCoordinate) -> Void = { _ in }
+    /// Each fix of the blue dot (yours only, never anyone else's), so Explore can open on you.
+    var onUserLocation: (ExploreCoordinate) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -263,6 +265,13 @@ struct ExploreMapView: UIViewRepresentable {
             mapView.deselectAnnotation(annotation, animated: false)
             guard let id else { return }
             DispatchQueue.main.async { self.parent.onSelect(id) }
+        }
+
+        func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+            guard let loc = userLocation.location else { return }
+            let c = ExploreCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
+            guard c.isValid else { return }
+            DispatchQueue.main.async { self.parent.onUserLocation(c) }
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {

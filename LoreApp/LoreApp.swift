@@ -148,6 +148,7 @@ struct LoreApp: App {
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
+/// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
 /// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
 ///   fakes: see `OverlapShots.screens`.
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
@@ -379,6 +380,7 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,

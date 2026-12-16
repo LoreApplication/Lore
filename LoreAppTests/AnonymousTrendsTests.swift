@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import LoreCore
 @testable import LoreApp
 
 /// Settings → Privacy → Data and privacy → Anonymous trends: `SupabaseAPI`'s read and write of
@@ -96,12 +97,15 @@ final class AnonymousTrendsTests: XCTestCase {
         UserDefaults.standard.set(uid, forKey: "sb.uid")
         UserDefaults.standard.set("tester", forKey: "sb.username")
         UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        if let k = TrendsPreference.key(userId: uid) { UserDefaults.standard.removeObject(forKey: k) }
         server = TrendsStub.Server()
         TrendsStub.start(server)
     }
 
     override func tearDown() async throws {
         TrendsStub.stop()
+        // The phone's copy the model writes for the test user (`TrendsPreference`).
+        if let k = TrendsPreference.key(userId: uid) { UserDefaults.standard.removeObject(forKey: k) }
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
             else { UserDefaults.standard.removeObject(forKey: k) }
@@ -287,7 +291,34 @@ final class AnonymousTrendsTests: XCTestCase {
         XCTAssertEqual(saves, 0)
     }
 
+    /// The feed's trend hints read the phone's copy (#198's `TrendsPreference`), so it follows
+    /// what the server says on load and after a save, and stays put when a save fails.
+    func testThePhonesCopyFollowsTheServer() async {
+        XCTAssertTrue(TrendsPreference.isOn(userId: uid), "on until told otherwise")
+        let m = model(false, saves: { $0 })
+        await m.load()
+        XCTAssertFalse(TrendsPreference.isOn(userId: uid))
+        await m.set(true)
+        XCTAssertTrue(TrendsPreference.isOn(userId: uid))
+
+        let failing = model(true, saves: { _ in throw Offline() })
+        await failing.load()
+        await failing.set(false)
+        XCTAssertTrue(TrendsPreference.isOn(userId: uid), "a failed save leaves the phone's copy alone")
+    }
+
     // MARK: Where it is, and what it says
+
+    /// Launch (Dec 17): the switch is in the App Store build. Release runs with
+    /// `FeatureFlags.shipped`, which shows the Anonymous trends row; the flag can still pull it.
+    func testTheTrendsRowShipsInRelease() {
+        XCTAssertTrue(DataPrivacyView.showsTrends(.shipped))
+        XCTAssertTrue(DataPrivacyView.showsTrends(.allOn))
+        XCTAssertTrue(DataPrivacyView.showsTrends(), "tests run with the shipped flags")
+        var pulled = FeatureFlags.shipped
+        pulled.anonymousTrends = false
+        XCTAssertFalse(DataPrivacyView.showsTrends(pulled))
+    }
 
     func testAnonymousTrendsIsTheLastRowOfDataAndPrivacy() {
         XCTAssertEqual(DataPrivacyView.rows.last, "Anonymous trends")

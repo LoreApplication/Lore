@@ -219,6 +219,8 @@ struct SettingsView: View {
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
             navRow("Hidden from your people", icon: "eye.slash") { showHiddenPeople = true }
+            // Anonymous trends is inside Data and privacy, not here (Ben, Dec 15: buried, nothing
+            // points to it). #198's flag-gated row here was replaced by that one.
             navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
                 .id(Self.dataPrivacyRowID)
         } footer: {
@@ -547,6 +549,9 @@ struct DataPrivacyView: View {
         SettingsNavLabel(title: rows[index], icon: rowIcons[index])
     }
 
+    /// Whether the Anonymous trends row shows: `FeatureFlags.anonymousTrends`, on in `shipped`.
+    static func showsTrends(_ flags: FeatureFlags = .current) -> Bool { flags.anonymousTrends }
+
     /// Screenshots: open with Anonymous trends pushed.
     var opensTrends = false
     /// The model Anonymous trends opens with. Screenshots pass a fixed one.
@@ -564,10 +569,13 @@ struct DataPrivacyView: View {
             }
             .listRowBackground(Theme.surface)
 
-            Section {
-                Button(action: { showTrends = true }) { Self.rowLabel(1) }
+            // On in `FeatureFlags.shipped` (launching Dec 17); the flag stays as a switch to pull it.
+            if Self.showsTrends() {
+                Section {
+                    Button(action: { showTrends = true }) { Self.rowLabel(1) }
+                }
+                .listRowBackground(Theme.surface)
             }
-            .listRowBackground(Theme.surface)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
@@ -611,6 +619,7 @@ final class AnonymousTrendsModel: ObservableObject {
                 isOn = value
                 available = true
                 note = nil
+                TrendsPreference.set(value)
             } else {
                 available = false
                 note = Self.unavailable
@@ -630,6 +639,8 @@ final class AnonymousTrendsModel: ObservableObject {
         failure = nil
         do {
             isOn = try await save(on)
+            // The phone's copy, which the feed's trend hints read (#198, `TrendsPreference`).
+            TrendsPreference.set(isOn)
         } catch {
             isOn = before
             failure = Self.saveFailed

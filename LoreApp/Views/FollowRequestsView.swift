@@ -82,7 +82,7 @@ struct AccountPrivacySection: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: { showRequests = true }) {
                 HStack(spacing: 9) {
-                    Image(systemName: "person.badge.plus").foregroundColor(Theme.accent)
+                    ProfileRowIcon(name: "person.badge.plus")
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Follow requests")
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -112,7 +112,7 @@ struct AccountPrivacySection: View {
                 Toggle(isOn: Binding(get: { privacy.isPrivate },
                                      set: { on in Task { await privacy.set(on) } })) {
                     HStack(spacing: 9) {
-                        Image(systemName: "lock").foregroundColor(Theme.accent)
+                        ProfileRowIcon(name: "lock")
                         Text("Private account")
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     }

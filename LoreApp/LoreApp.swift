@@ -19,6 +19,7 @@ struct LoreApp: App {
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
         RankShotScreen.prepareAppearance()
+        ShotXLFollowup.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -166,6 +167,7 @@ struct LoreApp: App {
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
+///   Add `-dark` to any of them for dark appearance (`feed-card-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
@@ -420,8 +422,8 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
-            case "feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor":
-                ShotXLFollowup(screen: screen)
+            case let name where ShotXLFollowup.base(name) != nil:
+                ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
             default: EmptyView()
             }
         }
@@ -571,6 +573,21 @@ private struct ShotXLFollowup: View {
     @State private var unfollow: UnfollowPrompt? =
         UnfollowPrompt(userId: "0de00000-0000-4000-8000-0000000000d1", username: "alexandra.montgomery",
                        isPrivate: true)
+
+    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
+
+    /// The screen for `<screen>` or `<screen>-dark`; nil for any other name.
+    static func base(_ name: String) -> String? {
+        let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+        return screens.contains(base) ? base : nil
+    }
+
+    /// Dark for the whole run when the name ends in `-dark`. In the registration domain, so
+    /// nothing is saved on the phone.
+    static func prepareAppearance() {
+        guard let name = ScreenshotHarness.screen, let base = base(name), base != name else { return }
+        UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: AppearancePreference.dark.rawValue])
+    }
 
     private static func profile(_ n: Int, _ username: String, _ name: String) -> SBProfile {
         SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n), username: username, phone: nil,

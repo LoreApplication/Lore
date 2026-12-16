@@ -404,3 +404,14 @@ create policy stops_delete_via_night on public.stops
     )
   );
 ```
+
+## Logging a night: the capped flow (rank-fun R3)
+
+A new night is ranked by `LogRanker` (LoreCore), which drives `RankingEngine` with `InsertLimits`:
+
+1. A gut take per stop in route order (Loved it / Good / Meh), one tap each.
+2. Tonight's showdown: stops that share a category list and a band face off (binary insertion among themselves). A result is a constraint on the history placement (`InsertLimits.below` / `above`); if it contradicts the bands, the bands win.
+3. Each stop is placed in its category list in route order, binary search, with a live range for the "top N so far" chip.
+4. The night's band is pre-filled from the stops' average score (no tap). Up to 2 face-offs start at the slot that score predicts and gallop (1, 2, 4 rows) until an answer turns back, then halve.
+
+Caps (`LogRankCaps`): 4 taps per stop (gut take + 3 face-offs, showdowns count for both stops), 1 face-off for a Meh stop, 4 taps for the night, 12 for the whole log. Every answer is a tap (Skip and Too tough too; Undo is not). The night's 2 face-offs are kept in reserve while stops are placed. Past a cap the item goes in the middle of the window still open (`estimateWhenCapped`) and is marked estimated ("~#12", "We'll sharpen this as you log more"). Estimates aren't stored: the data model and RPCs are unchanged, so later logs don't yet prefer estimated spots as opponents.

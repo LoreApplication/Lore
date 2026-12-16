@@ -67,10 +67,13 @@ xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifi
 xcrun simctl install "$UDID" "$APP"
 
 # The harness's scripted taps finish within 4.5 s on the log-* screens; leave room for the sheet
-# animations. Other screens are static.
+# animations. Other screens are static. The rank-* screens aren't in the default list: run them
+# by hand (Actions > Screenshots > Run workflow, with their names in "screens").
 wait_for() {
   case "$1" in
     log-*) echo 8 ;;
+    # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
+    rank-*) echo 7 ;;
     *) echo 4 ;;
   esac
 }

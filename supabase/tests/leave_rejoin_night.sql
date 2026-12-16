@@ -1,10 +1,10 @@
 -- supabase/tests/leave_rejoin_night.sql
 --
--- pgTAP tests for supabase/migrations/20261214130000_leave_delete_night.sql, the
+-- pgTAP tests for supabase/migrations/20261215171341_leave_delete_night.sql, the
 -- part after someone leaves: they can rejoin on their own, nobody and nothing else
 -- puts them back, and their likes and comments stay. leave_delete_night.sql tests
 -- deleting and leaving themselves. Also tests the follow-up
--- 20261215120000_leave_delete_night_fixes.sql: rejoin_night doesn't link you with
+-- 20261215171347_leave_delete_night_fixes.sql: rejoin_night doesn't link you with
 -- someone you now have a block with or can't see (section 9), and a deleted night
 -- gives its leavers their automatic linking back (end of section 8).
 --

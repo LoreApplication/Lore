@@ -2683,7 +2683,10 @@ final class SupabaseAPI {
         var out: [String: String] = [:]
         for s in stored {
             guard let p = ownedPath(s) else { continue }
-            out[s] = signed[p] ?? "\(base)/storage/v1/object/public/\(bucket)/\(p)"
+            // Not signed this time: a link already in hand (a card left open keeps its signed
+            // link when signing fails) stays as it is; it is on our own host, or `ownedPath`
+            // would have refused it. A bare path gets its public URL.
+            out[s] = signed[p] ?? (s.contains("://") ? s : "\(base)/storage/v1/object/public/\(bucket)/\(p)")
         }
         return out
     }

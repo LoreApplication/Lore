@@ -62,7 +62,7 @@ final class OverlapAppTests: XCTestCase {
     func testFlagOffTheMorningNeverAsksTheServer() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let model = MorningSuggestionsModel(service: service, seen: freshSeen())
-        await model.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: [], meId: me)
+        await model.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: [], meId: me, autoLink: true)
         XCTAssertEqual(service.fetches, 0)
         XCTAssertTrue(model.suggestions.isEmpty)
     }
@@ -271,11 +271,11 @@ final class OverlapAppTests: XCTestCase {
         let model = AppModel()
         model.overlapService = service
         let seen = freshSeen()
-        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen)
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen, autoLink: true)
         XCTAssertEqual(service.linked, [OverlapDemo.diverging.nightId])
         XCTAssertEqual(model.overlapMoment?.text, "You and Sam were both at Bar Pisellino")
         model.overlapMoment = nil
-        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen)
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: seen, autoLink: true)
         XCTAssertNil(model.overlapMoment, "never twice")
     }
 
@@ -284,7 +284,7 @@ final class OverlapAppTests: XCTestCase {
         service.linkCount = 0
         let model = AppModel()
         model.overlapService = service
-        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: freshSeen())
+        await model.linkAndCelebrate(nightId: OverlapDemo.diverging.nightId, meId: me, seen: freshSeen(), autoLink: true)
         XCTAssertNil(model.overlapMoment)
         XCTAssertEqual(service.fetches, 0)
     }
@@ -401,7 +401,7 @@ final class OverlapAppTests: XCTestCase {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let seen = freshSeen()
         let first = morning(service, seen: seen)
-        await first.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, flag: true)
+        await first.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, autoLink: true, flag: true)
         XCTAssertEqual(first.suggestions.map(\.placeName), ["Bar Pisellino"])
         let s = first.suggestions[0]
         first.dismiss(s)
@@ -409,13 +409,13 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertEqual(first.done?.kind, .hidden)
 
         let later = morning(service, seen: seen)
-        await later.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, flag: true)
+        await later.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, autoLink: true, flag: true)
         XCTAssertTrue(later.suggestions.isEmpty, "not asked again")
 
         first.undo()
         XCTAssertEqual(first.suggestions, [s])
         let again = morning(service, seen: seen)
-        await again.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, flag: true)
+        await again.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: ["Le Bain"], meId: me, autoLink: true, flag: true)
         XCTAssertEqual(again.suggestions.map(\.placeName), ["Bar Pisellino"], "undone")
     }
 
@@ -500,7 +500,7 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: OverlapDemo.sam),
                       "another account on this phone keeps its own value (default on)")
         XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: nil), "signed out: on")
-        // Signing back in as the first account brings its choice back.
+        // The same account's next model (Settings opened again) starts from its own value.
         XCTAssertFalse(AutoLinkNightsModel(defaults: defaults, userId: { me }, fetch: { nil },
                                            write: { $0 }).isOn)
     }
@@ -518,27 +518,23 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(model.isOn, "Sam's value, not the last account's")
     }
 
-    func testThePhoneWideValueFromBeforeGoesToTheFirstAccountOnce() {
+    // #292 review 3: there's no telling whose the old phone-wide value was, so no account takes it
+    // over. It's removed, and each account's value comes from the server (per user).
+    func testThePhoneWideValueFromBeforeIsRemovedAndNoAccountTakesItOver() async {
         let defaults = autoLinkDefaults()
         defaults.set(false, forKey: autoLinkNightsStorageKey)
-        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: nil),
-                      "signed out: on, and the old value waits for an account")
-        XCTAssertNotNil(defaults.object(forKey: autoLinkNightsStorageKey))
-        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me), "moved to the account signed in")
-        XCTAssertNil(defaults.object(forKey: autoLinkNightsStorageKey), "only once")
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: me), "not this account's")
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsStorageKey), "removed")
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsKey(for: me)), "not copied to the account")
+        defaults.set(false, forKey: autoLinkNightsStorageKey)
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: nil), "signed out: on")
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsStorageKey), "removed signed out too")
+        // The account's own value comes from the server.
+        let me = self.me
+        await AutoLinkNightsModel.refreshSignedInAccount(defaults: defaults, userId: { me },
+                                                         fetch: { false }, flag: true)
         XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me))
-        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: OverlapDemo.sam),
-                      "not carried to the next account")
-    }
-
-    func testAnAccountsOwnValueWinsOverThePhoneWideOneWhichIsStillRemoved() {
-        let defaults = autoLinkDefaults()
-        defaults.set(true, forKey: autoLinkNightsKey(for: me))
-        defaults.set(false, forKey: autoLinkNightsStorageKey)
-        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: me), "its own value")
-        XCTAssertNil(defaults.object(forKey: autoLinkNightsStorageKey), "removed anyway")
-        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: OverlapDemo.sam),
-                      "so the next account doesn't pick it up")
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: OverlapDemo.sam))
     }
 
     func testTheAccountKeyIgnoresLetterCase() async {
@@ -550,6 +546,147 @@ final class OverlapAppTests: XCTestCase {
         await model.set(false)
         XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me),
                        "the same account however its id is spelled")
+    }
+
+    // #292 review 2: an account that starts on this phone gets its value from the server, without
+    // Settings being opened first.
+    func testAnAccountThatStartsHereGetsItsValueFromTheServer() async {
+        let defaults = autoLinkDefaults()
+        let me = self.me
+        var fetches = 0
+        await AutoLinkNightsModel.refreshSignedInAccount(defaults: defaults, userId: { me },
+                                                         fetch: { fetches += 1; return false }, flag: true)
+        XCTAssertEqual(fetches, 1)
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me), "off, as the server has it")
+
+        await AutoLinkNightsModel.refreshSignedInAccount(defaults: defaults, userId: { nil },
+                                                         fetch: { fetches += 1; return false }, flag: true)
+        await AutoLinkNightsModel.refreshSignedInAccount(defaults: defaults, userId: { me },
+                                                         fetch: { fetches += 1; return true }, flag: false)
+        XCTAssertEqual(fetches, 1, "not signed in, or the flag off: no request")
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me))
+
+        // No server column yet, or offline: the value this phone knew stays.
+        await AutoLinkNightsModel.refreshSignedInAccount(defaults: defaults, userId: { me },
+                                                         fetch: { nil }, flag: true)
+        await AutoLinkNightsModel.refreshSignedInAccount(defaults: defaults, userId: { me },
+                                                         fetch: { throw URLError(.notConnectedToInternet) },
+                                                         flag: true)
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me))
+    }
+
+    // #292 review 1: an account switch while a request is out kept the answer under the new account.
+    func testAnAccountSwitchDuringALoadDropsTheAnswer() async {
+        let defaults = autoLinkDefaults()
+        var signedIn: String? = me
+        let model = AutoLinkNightsModel(defaults: defaults, userId: { signedIn },
+                                        fetch: { signedIn = OverlapDemo.sam; return false }, write: { $0 })
+        await model.load()
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsKey(for: OverlapDemo.sam)),
+                     "the first account's answer isn't kept for Sam")
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsKey(for: me)), "dropped")
+        XCTAssertTrue(model.isOn, "shows Sam's value (default on)")
+        XCTAssertTrue(model.available)
+    }
+
+    func testAnAccountSwitchDuringASaveKeepsItWithTheFirstAccount() async {
+        let defaults = autoLinkDefaults()
+        var signedIn: String? = me
+        let model = AutoLinkNightsModel(defaults: defaults, userId: { signedIn }, fetch: { true },
+                                        write: { signedIn = OverlapDemo.sam; return $0 })
+        await model.set(false)
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: me), "saved for the first account")
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsKey(for: OverlapDemo.sam)), "not for Sam")
+        XCTAssertTrue(model.isOn, "shows Sam's value")
+    }
+
+    func testAnAccountSwitchDuringAFailedSavePutsTheFirstAccountsValueBack() async {
+        let defaults = autoLinkDefaults()
+        var signedIn: String? = me
+        let model = AutoLinkNightsModel(defaults: defaults, userId: { signedIn }, fetch: { true },
+                                        write: { _ in
+                                            signedIn = OverlapDemo.sam
+                                            throw OverlapServiceError.failed("offline")
+                                        })
+        defaults.set(false, forKey: autoLinkNightsKey(for: OverlapDemo.sam))
+        await model.set(false)
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: me), "not saved: back on")
+        XCTAssertFalse(AutoLinkNightsModel.cachedValue(defaults, userId: OverlapDemo.sam), "Sam's untouched")
+        XCTAssertFalse(model.isOn, "shows Sam's value")
+        XCTAssertNil(model.failure, "the line was about the first account's switch")
+    }
+
+    // #292 review 5: signed out, nothing is kept on this phone.
+    func testSignedOutTheSwitchMovesButNothingIsKept() async {
+        let defaults = autoLinkDefaults()
+        let model = AutoLinkNightsModel(defaults: defaults, userId: { nil }, fetch: { true }, write: { $0 })
+        await model.load()
+        await model.set(false)
+        XCTAssertFalse(model.isOn)
+        XCTAssertTrue(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(autoLinkNightsStorageKey) }
+                        .isEmpty, "no value kept for no one")
+        XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: nil))
+    }
+
+    /// The real UserDefaults and SupabaseAPI's signed-in user, put back afterwards.
+    private func withSignedInUser(_ id: String?, extraKeys: [String] = [],
+                                  _ body: () async throws -> Void) async rethrows {
+        let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
+                    autoLinkNightsStorageKey, autoLinkNightsKey(for: me),
+                    autoLinkNightsKey(for: OverlapDemo.sam)] + extraKeys
+        let standard = UserDefaults.standard
+        var saved: [String: Any] = [:]
+        for k in keys { saved[k] = standard.object(forKey: k) }
+        defer {
+            for k in keys {
+                if let v = saved[k] { standard.set(v, forKey: k) } else { standard.removeObject(forKey: k) }
+            }
+        }
+        for k in keys { standard.removeObject(forKey: k) }
+        if let id { standard.set(id, forKey: "sb.uid") }
+        try await body()
+    }
+
+    // #292 review 5: the defaults the app uses (UserDefaults.standard, SupabaseAPI's user id).
+    func testTheAppsDefaultsUseTheSignedInAccount() async {
+        await withSignedInUser(me) {
+            XCTAssertEqual(SupabaseAPI.shared.userId, me)
+            XCTAssertTrue(AutoLinkNightsModel.cachedValue(), "default on")
+            let model = AutoLinkNightsModel(fetch: { false }, write: { $0 })
+            await model.load()
+            XCTAssertFalse(model.isOn)
+            XCTAssertEqual(UserDefaults.standard.object(forKey: autoLinkNightsKey(for: me)) as? Bool, false,
+                           "kept under the signed-in account")
+            XCTAssertFalse(AutoLinkNightsModel.cachedValue())
+            UserDefaults.standard.set(OverlapDemo.sam, forKey: "sb.uid")
+            XCTAssertTrue(AutoLinkNightsModel.cachedValue(), "Sam signed in: Sam's value")
+            await model.load()
+            XCTAssertFalse(model.isOn, "the server's answer for Sam")
+            XCTAssertEqual(UserDefaults.standard.object(forKey: autoLinkNightsKey(for: OverlapDemo.sam)) as? Bool,
+                           false)
+        }
+    }
+
+    // #292 review 4: the account's value leaves the phone with the session (log out, delete
+    // account and a refused session all clear it).
+    func testClearingTheSessionForgetsTheAccountsValue() async {
+        await withSignedInUser(me) {
+            UserDefaults.standard.set(false, forKey: autoLinkNightsKey(for: me))
+            UserDefaults.standard.set(false, forKey: autoLinkNightsKey(for: OverlapDemo.sam))
+            UserDefaults.standard.set(false, forKey: autoLinkNightsStorageKey)
+            SupabaseAPI.shared.clearSession()
+            XCTAssertNil(SupabaseAPI.shared.userId)
+            XCTAssertNil(UserDefaults.standard.object(forKey: autoLinkNightsKey(for: me)))
+            XCTAssertNil(UserDefaults.standard.object(forKey: autoLinkNightsStorageKey))
+            XCTAssertNotNil(UserDefaults.standard.object(forKey: autoLinkNightsKey(for: OverlapDemo.sam)),
+                            "only the account that signed out")
+        }
+        let defaults = autoLinkDefaults()
+        defaults.set(true, forKey: autoLinkNightsKey(for: me))
+        AutoLinkNightsModel.forget(userId: nil, defaults: defaults)
+        XCTAssertNotNil(defaults.object(forKey: autoLinkNightsKey(for: me)), "signed out: no one to forget")
+        AutoLinkNightsModel.forget(userId: me.uppercased(), defaults: defaults)
+        XCTAssertNil(defaults.object(forKey: autoLinkNightsKey(for: me)))
     }
 
     func testWithoutTheServerColumnTheSettingIsUnavailable() async {

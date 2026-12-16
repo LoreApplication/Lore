@@ -30,7 +30,9 @@ login-failed signup-after-failed-login feed-card place-callout follow-requests u
 share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
-share-card-reveal-2 share-card-reveal-locked edit-night-one"
+share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
+engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-trends
+engage-trends-off engage-last-night edit-night-one"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

@@ -5,7 +5,10 @@
 # Runs:
 #   - by hand: Actions > Screenshots > Run workflow (or `gh workflow run screenshots.yml --ref <branch>`);
 #   - on a PR with the `screenshots` label (adding the label starts a run);
-#   - on a PR that changes the app's sources (LoreApp/**) or this screenshot pipeline.
+#   - on a PR that changes the app's sources or assets (LoreApp/**, which includes the harness) or
+#     this screenshot pipeline (scripts/ci-screenshots.sh, this file). The Linux `gate` job decides
+#     with .github/scripts/ci-changes.sh (ui=true); any other PR skips the macOS job, which still
+#     reports its check as skipped (passing). See docs/ci.md, "What a PR skips".
 
 name: Screenshots
 
@@ -20,7 +23,9 @@ on:
     types: [ opened, synchronize, reopened, labeled ]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Adding some other label to a PR starts a run that only skips; it gets its own group so it
+  # doesn't cancel a screenshot run already in progress on that PR.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'screenshots') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -31,17 +36,35 @@ jobs:
   # A cheap Linux check so PRs that don't need screenshots never start a macOS runner.
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - id: decide
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Test the path rules
+        run: bash .github/scripts/ci-changes-test.sh
+
+      - name: Which files changed
+        id: changes
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: bash .github/scripts/ci-changes.sh decide
+
+      - id: decide
+        env:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           ADDED_LABEL: ${{ github.event.label.name }}
           HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'screenshots') }}
-          PR: ${{ github.event.pull_request.number }}
+          UI: ${{ steps.changes.outputs.ui }}
         run: |
           set -euo pipefail
           run=false
@@ -52,11 +75,9 @@ jobs:
             [[ "$ADDED_LABEL" == "screenshots" ]] && run=true
           elif [[ "$HAS_LABEL" == "true" ]]; then
             run=true
-          else
-            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
-            if grep -qE '^(LoreApp/|scripts/ci-screenshots\.sh$|\.github/workflows/screenshots\.yml$)' <<<"$files"; then
-              run=true
-            fi
+          elif [[ "$UI" == "true" ]]; then
+            # The PR changes app sources/assets or the screenshot pipeline.
+            run=true
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Screenshots: $run"

@@ -6,8 +6,8 @@ Lore builds, tests and takes simulator screenshots on GitHub's macOS runners. Th
 
 | Workflow | File | When | Jobs |
 | --- | --- | --- | --- |
-| Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. Skipped when only `docs/` or `.md` files change. | `LoreCore + app tests`: the LoreCore tests (`swift test`), then the app build and LoreAppTests (xcodebuild on an iPhone simulator), on one runner. |
-| Screenshots | `.github/workflows/screenshots.yml` | PRs that change `LoreApp/**`; PRs with the `screenshots` label (adding the label starts a run); or by hand. | `Screenshots (standard + XL text)`: every screen of the Debug-only screenshot harness, at standard text and at the XL accessibility size (`accessibility-extra-large`). |
+| Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. On a PR the macOS job is skipped when the PR can't affect it (see "What a PR skips"); pushes to `main` skip it only when just `docs/` or `.md` files change. | `Detect changes` (Linux, seconds), then `LoreCore + app tests`: the LoreCore tests (`swift test`), then the app build and LoreAppTests (xcodebuild on an iPhone simulator), on one runner. |
+| Screenshots | `.github/workflows/screenshots.yml` | PRs that change `LoreApp/**`, `scripts/ci-screenshots.sh` or the workflow; PRs with the `screenshots` label (adding the label starts a run); or by hand. | `gate` (Linux, seconds), then `Screenshots (standard + XL text)`: every screen of the Debug-only screenshot harness, at standard text and at the XL accessibility size (`accessibility-extra-large`). |
 | Bug sweep | `.github/workflows/bug-sweep.yml` | Every hour on `main`, every push to `main`, by hand (`gh workflow run bug-sweep.yml`), and PRs that change the sweep itself. Not a required check. | `Full-app sweep (tests + every screenshot)`: LoreCore tests, every testable in the LoreApp scheme, every harness screen (the full list, not the PR default) at standard and XL text, and a check for app crash reports, on one runner. Uploads `TestResults`, `screenshots` and `sweep-report`. On `main`, a failure opens or comments on the issue "Bug sweep failure on main" (with the failing tests and run link); the next green run closes it. |
 | Retry jobs that never got a runner | `.github/workflows/retry-unassigned-runners.yml` | When a Swift, Screenshots or Bug sweep run fails. | Reruns the failed jobs (up to 2 extra attempts) only when a job never got a macOS runner (ran no steps). Real build or test failures are left alone. |
 | Cache cleanup | `.github/workflows/cache-cleanup.yml` | Mondays, or by hand. | Deletes repo caches created more than 7 days ago. |
@@ -15,6 +15,23 @@ Lore builds, tests and takes simulator screenshots on GitHub's macOS runners. Th
 A newer push to the same PR cancels that PR's older runs. In the Swift job a LoreCore failure doesn't stop the app tests: both suites always run, and the job fails if either did.
 
 GitHub's macOS pool is sometimes short on capacity. A job that no runner picks up fails after ~15 minutes with "The job was not acquired by Runner of type hosted even after multiple attempts", having run no steps. That isn't your code: the retry workflow reruns it, or you can rerun it yourself with `gh run rerun <run-id> --failed`.
+
+## What a PR skips
+
+GitHub's macOS queue is the bottleneck, so a PR doesn't start a macOS job it can't affect. A cheap Linux job (`Detect changes` in Swift, `gate` in Screenshots) runs `.github/scripts/ci-changes.sh` on the PR's changed files and the macOS job runs only if it's needed:
+
+| macOS job | Runs on a PR when it changes | Skipped when the PR changes only |
+| --- | --- | --- |
+| `LoreCore + app tests` (Swift) | anything else, e.g. `LoreApp/`, `LoreAppTests/`, `Packages/`, `LoreApp.xcodeproj/`, any new top-level path, or `swift.yml` | `docs/`, `.md` files, `supabase/`, `scripts/`, `.github/` (other than `swift.yml`), `.gitignore` |
+| `Screenshots (standard + XL text)` | `LoreApp/**` (views, assets and the harness), `scripts/ci-screenshots.sh`, `screenshots.yml`, or the PR has the `screenshots` label | anything else |
+| Sim tests (`sim-tests.yml`, once merged) | what Swift runs on (except `swift.yml`), plus `LoreAppUITests/`, `scripts/sim-tests.sh`, `scripts/sim-fixtures/`, `sim-tests.yml` | the same list as Swift |
+
+- Only `pull_request` runs skip. Pushes to `main`, `workflow_dispatch` and schedules always get everything (`ci-changes.sh` answers true for any other event).
+- "Changed files" means the PR's own diff against its merge base (the PR's Files tab), including the old path of a renamed file. What `main` picked up since the PR branched isn't counted: those changes were tested by their own push to `main`.
+- When in doubt it runs: if the files list can't be read or is incomplete (over GitHub's 3000-file cap), everything runs; and the Swift job skips only on an explicit `app=false`, so it still runs if `Detect changes` fails.
+- A skipped job still reports its check, as "skipped", which GitHub counts as passing. That's why the filtering is in jobs and not in a workflow-level `paths` filter: a required check whose workflow never starts stays "Expected" forever and blocks the merge. So these checks can safely be made required.
+- The rules are tested by `.github/scripts/ci-changes-test.sh` (offline, under a second), which runs before every decision. Change a rule there and in `ci-changes.sh` together. To check a list of paths by hand: `printf '%s\n' LoreApp/X.swift docs/y.md | bash .github/scripts/ci-changes.sh classify`.
+- Need a skipped job anyway? Screenshots: add the `screenshots` label. Swift: touch something it watches, or run the Bug sweep on your branch (`gh workflow run bug-sweep.yml --ref <branch>`).
 
 ## How an agent uses it
 

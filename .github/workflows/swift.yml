@@ -22,8 +22,17 @@
 # The only cache is Swift Package Manager's, keyed on Package.resolved, and only once the app has
 # remote packages (today it has none, so the step is skipped).
 #
-# Runs on PRs into any branch (stacked PRs too) and on pushes to main. Docs-only changes
+# Runs on PRs into any branch (stacked PRs too) and on pushes to main. Docs-only pushes to main
 # (docs/ and .md files) skip it. A newer push to the same PR cancels the older run.
+#
+# PRs that can't affect the app skip the macOS job. A cheap Linux `changes` job runs
+# .github/scripts/ci-changes.sh on the PR's changed files, and the macOS job runs only if it says
+# app=true: the PR changes something other than docs/, .md files, supabase/, scripts/, .github/
+# (except this file) or .gitignore. A skipped job still reports its check (as skipped, which
+# GitHub counts as passing), so `LoreCore + app tests` can be a required check: there is no
+# workflow-level `paths` filter on pull_request for that reason (a required check whose workflow
+# never starts stays "Expected" forever and blocks the merge). Pushes to main always run the job.
+# See docs/ci.md, "What a PR skips".
 
 name: Swift
 
@@ -34,9 +43,6 @@ on:
       - 'docs/**'
       - '**/*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -47,8 +53,39 @@ permissions:
   contents: read
 
 jobs:
+  # Cheap Linux check: does this PR change anything the macOS job tests? (Always yes off PRs.)
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.changes.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Test the path rules
+        run: bash .github/scripts/ci-changes-test.sh
+
+      - name: Decide
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: bash .github/scripts/ci-changes.sh decide
+
   tests:
     name: LoreCore + app tests
+    needs: changes
+    # Skips only on an explicit app=false, so if `changes` fails the tests still run.
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

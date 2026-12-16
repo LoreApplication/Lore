@@ -9,11 +9,62 @@ import SwiftUI
 /// survive the card being rebuilt.
 struct NightSocialRow: View {
     @Binding var post: FeedPost
+    /// The round 3 feed card: a heart and a speech bubble with their counts, grey, no pills and
+    /// no rule above. The heart turns accent once you've liked it.
+    var simple: Bool = false
     @State private var liking = false
     @State private var likeFailed = false
     @State private var showComments = false
 
     var body: some View {
+        if simple {
+            simpleBody
+        } else {
+            pillBody
+        }
+    }
+
+    private var simpleBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Theme.spaceLG) {
+                Button(action: toggleLike) {
+                    HStack(spacing: Theme.spaceSM) {
+                        Image(systemName: post.likedByMe ? "heart.fill" : "heart")
+                            .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
+                        Text("\(post.likes)").foregroundColor(Theme.textSecondary)
+                    }
+                    .font(Theme.title3Sans)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
+                .accessibilityValue("\(post.likes)")
+                Button(action: { showComments = true }) {
+                    HStack(spacing: Theme.spaceSM) {
+                        Image(systemName: "bubble.left")
+                        Text("\(post.comments)")
+                    }
+                    .font(Theme.title3Sans)
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Comments")
+                .accessibilityValue("\(post.comments)")
+            }
+            if likeFailed {
+                Text("Couldn't save your like. Try again.")
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .sheet(isPresented: $showComments) {
+            NightCommentsView(post: $post, isPresented: $showComments)
+        }
+    }
+
+    private var pillBody: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Button(action: toggleLike) {

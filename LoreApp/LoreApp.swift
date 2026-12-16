@@ -149,6 +149,8 @@ struct LoreApp: App {
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
+/// - `feed-cards`: the round 3 feed cards (cover photo, title and score, route, heart, comments
+///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -182,6 +184,8 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// A friend's profile scrolls to "You & …" (`profile-friend-scrolled`).
+    static let scrollFriendProfileNotification = Notification.Name("LoreShotScrollFriendProfile")
     /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
     static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
     /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
@@ -389,6 +393,8 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth).onAppear { auth.pendingNightId = Self.demoLinkedNight.id }
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
+            case "feed-cards":
+                FeedCardsShot(posts: Self.demoFeedWithCovers)
             case let name where name.hasPrefix("rank-"):
                 RankShotScreen(name: name, auth: auth)
             case "name-only-search", "name-only-first":
@@ -431,6 +437,8 @@ struct ScreenshotHarness: View {
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
+                } else if ProfileShots.tryScreens.contains(screen) {
+                    TryShotScreen(name: screen, auth: auth)
                 } else {
                     EmptyView()
                 }
@@ -484,6 +492,15 @@ struct ScreenshotHarness: View {
     private func post(_ name: Notification.Name, after seconds: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             NotificationCenter.default.post(name: name, object: nil)
+        }
+    }
+
+    /// The made-up nights with a drawn photo each (`feed-cards`).
+    static var demoFeedWithCovers: [FeedPost] {
+        zip(demoFeed, ["karaoke", "neon"]).map { post, look in
+            var post = post
+            post.photoURLs = [ProfileShots.photos[look]].compactMap { $0 }
+            return post
         }
     }
 

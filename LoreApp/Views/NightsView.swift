@@ -8,6 +8,8 @@ struct NightsView: View {
     @ObservedObject var model: AppModel
     /// Every saved photo of each night (night-level and stop photos), by night id.
     var photosByNight: [String: [String]] = [:]
+    /// "Set as cover" in each night's photo pager, by night id. Only your own nights get one.
+    var coverControls: [String: NightCoverControl] = [:]
     /// Likes and comments by night id (lowercased).
     var social: [String: NightSocialCounts] = [:]
     /// False on screenshot screens, whose made-up dates would bring up last week's recap.
@@ -82,6 +84,7 @@ struct NightsView: View {
                           db: model.db, fresh: model.justAdded == ev.id,
                           bucket: model.db.eveningBucket[ev.id], showScore: showScores,
                           photoURLs: photosByNight[ev.id] ?? [],
+                          cover: coverControls[ev.id],
                           tagged: taggedFriends(ev),
                           onShare: { prepareShare(ev) },
                           onEdit: { editingId = ev.id },
@@ -199,6 +202,8 @@ struct NightCard: View {
     /// False until night scores unlock: the stub shows Loved / Fine / Meh instead of a number.
     var showScore: Bool = true
     var photoURLs: [String] = []
+    /// "Set as cover" in the photo pager, on your own nights.
+    var cover: NightCoverControl? = nil
     /// Lore accounts tagged on this night or one of its stops.
     var tagged: [SBFriend] = []
     /// The footer (likes, comments, share, ⋯) shows when share or edit is set.
@@ -217,7 +222,7 @@ struct NightCard: View {
             stops: stops.map { RouteStop(name: keepingNumbersWithLabels($0.venue.name),
                                          starred: db.highlights.contains($0.id)) },
             stub: ScorePillContent.night(score: score, bucket: bucket, scoresVisible: showScore),
-            photoURLs: photoURLs, fresh: fresh
+            photoURLs: photoURLs, cover: cover, fresh: fresh
         ) {
             if onShare != nil || onEdit != nil {
                 NightCardFooter(rank: rank, likes: likes, comments: comments) {
@@ -264,6 +269,7 @@ struct NightCardLayout<Footer: View>: View {
     let stops: [RouteStop]
     let stub: ScorePillContent
     var photoURLs: [String] = []
+    var cover: NightCoverControl? = nil
     var fresh: Bool = false
     @ViewBuilder var footer: () -> Footer
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -277,7 +283,7 @@ struct NightCardLayout<Footer: View>: View {
                     heading
                     ScoreStub(content: stub)
                     details
-                    if !photoURLs.isEmpty { NightThumbsRow(urls: photoURLs) }
+                    if !photoURLs.isEmpty { NightThumbsRow(urls: photoURLs, cover: cover) }
                 }
             } else {
                 HStack(alignment: .top, spacing: 10) {
@@ -292,7 +298,7 @@ struct NightCardLayout<Footer: View>: View {
                 if !photoURLs.isEmpty {
                     HStack(alignment: .top, spacing: 10) {
                         if let rank { NightRankColumn(rank: rank).hidden().accessibilityHidden(true) }
-                        NightThumbsRow(urls: photoURLs)
+                        NightThumbsRow(urls: photoURLs, cover: cover)
                     }
                     .padding(.top, 10)
                 }

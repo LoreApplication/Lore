@@ -49,7 +49,7 @@ final class OverlapUnsentNightTests: XCTestCase {
     private let stop1 = "44444444-4444-4444-8444-4444444444a5"
     private let stop2 = "44444444-4444-4444-8444-4444444444b5"
     private var folder: URL!
-    private var store: UnsentNightStore!
+    private var store: NightOutbox!
 
     override func setUp() async throws {
         for k in keys { savedDefaults[k] = UserDefaults.standard.object(forKey: k) }
@@ -62,7 +62,7 @@ final class OverlapUnsentNightTests: XCTestCase {
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("OverlapUnsentNightTests-\(UUID().uuidString)", isDirectory: true)
-        store = UnsentNightStore(folder: folder)
+        store = NightOutbox(root: folder)
     }
 
     override func tearDown() async throws {
@@ -83,7 +83,7 @@ final class OverlapUnsentNightTests: XCTestCase {
 
     /// A launch with overlapping nights on: a new model on the same folder, library loaded.
     private func launch(_ server: OfflineServer, service: FakeOverlapService) -> AppModel {
-        let m = AppModel(unsentStore: store)
+        let m = AppModel(outbox: store)
         m.editNightServer = server
         m.overlapService = service
         m.overlapLinkingOn = true
@@ -136,7 +136,7 @@ final class OverlapUnsentNightTests: XCTestCase {
 
         server.offline = false
         let service = FakeOverlapService()
-        let second = AppModel(unsentStore: store)
+        let second = AppModel(outbox: store)
         second.editNightServer = server
         second.overlapService = service
         XCTAssertFalse(second.overlapLinkingOn, "follows LaunchFlags.overlappingNights, off")

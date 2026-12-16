@@ -1,0 +1,447 @@
+import XCTest
+import UIKit
+import LoreCore
+@testable import LoreApp
+
+/// The night outbox in the app (`AppModel` with a `NightOutbox`, and `syncNight`): every write of
+/// a new night has an id made on the phone, so a resend lands on the same rows (23505 counts as
+/// saved); a night that keeps failing is kept as a draft you can see, never dropped; the backoff
+/// sends only nights whose wait is over; a load kept out by a local change loads again and merges
+/// (#171); stop photos outlive log out; and another account never sends a kept night.
+///
+/// The server is a fake keyed by id (as Postgres's unique keys are), and the direct calls go to
+/// `StubNetwork`. Nothing leaves the phone; the outbox is in a temporary folder.
+@MainActor
+final class NightOutboxAppTests: XCTestCase {
+
+    private final class KeyedServer: EditNightServer, NightExitServer, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _offline = false
+        private var _rows: Set<String> = []
+        private var _inserts: [String] = []
+        private var _calls: [(id: String, account: String?)] = []
+
+        var offline: Bool {
+            get { lock.withLock { _offline } }
+            set { lock.withLock { _offline = newValue } }
+        }
+        var rows: Set<String> { lock.withLock { _rows } }
+        var inserts: [String] { lock.withLock { _inserts } }
+        var calls: [(id: String, account: String?)] { lock.withLock { _calls } }
+
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] {
+            let me = SupabaseAPI.shared.userId
+            lock.withLock { _calls.append((id, me)) }
+            if offline { throw URLError(.notConnectedToInternet) }
+            lock.withLock { if _rows.insert(id).inserted { _inserts.append(id) } }
+            return []
+        }
+        func deleteNight(id: String) async throws {}
+        func removeDeletedNightFiles() async {}
+        func leaveNight(id: String) async throws {}
+        func rejoinNight(id: String) async throws -> Bool { false }
+        func leftNights() async throws -> [LeftNightRow] { [] }
+        func updateNight(id: String, title: String, person: String, date: String) async throws {}
+        func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
+        func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
+            if offline { throw URLError(.notConnectedToInternet) }
+        }
+        func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {}
+        func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
+    }
+
+    /// Requests seen by `StubNetwork`, with their method and JSON body.
+    private final class Sent: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _seen: [(method: String, path: String, rows: [[String: Any]])] = []
+        func add(_ rq: URLRequest) {
+            let rows = Self.rows(rq)
+            lock.withLock { _seen.append((rq.httpMethod ?? "GET", rq.url?.path ?? "", rows)) }
+        }
+        var seen: [(method: String, path: String, rows: [[String: Any]])] { lock.withLock { _seen } }
+        func count(_ method: String, _ path: String) -> Int {
+            seen.filter { $0.method == method && $0.path == path }.count
+        }
+        func count(_ method: String, prefix: String) -> Int {
+            seen.filter { $0.method == method && $0.path.hasPrefix(prefix) }.count
+        }
+
+        /// The request's JSON body as rows (a single object counts as one row).
+        static func rows(_ rq: URLRequest) -> [[String: Any]] {
+            var data = rq.httpBody ?? Data()
+            if data.isEmpty, let stream = rq.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while stream.hasBytesAvailable {
+                    let n = stream.read(&buffer, maxLength: buffer.count)
+                    if n <= 0 { break }
+                    data.append(buffer, count: n)
+                }
+            }
+            let json = try? JSONSerialization.jsonObject(with: data)
+            if let rows = json as? [[String: Any]] { return rows }
+            if let row = json as? [String: Any] { return [row] }
+            return []
+        }
+    }
+
+    private static let duplicate = #"{"code":"23505","message":"duplicate key value violates unique constraint"}"#
+
+    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
+    private var savedDefaults: [String: Any] = [:]
+    private let accountA = "77777777-7777-4777-8777-7777777777c1"
+    private let accountB = "88888888-8888-4888-8888-8888888888c1"
+    private let old = "11111111-1111-4111-8111-1111111111c1"
+    private let night = "33333333-3333-4333-8333-3333333333c1"
+    private let stop = "44444444-4444-4444-8444-4444444444c1"
+    private let otherStop = "44444444-4444-4444-8444-4444444444c2"
+    private let friend = "55555555-5555-4555-8555-5555555555c1"
+    private let friendB = "55555555-5555-4555-8555-5555555555c2"
+    private var folder: URL!
+    private var store: NightOutbox!
+
+    override func setUp() async throws {
+        for k in keys { savedDefaults[k] = UserDefaults.standard.object(forKey: k) }
+        UserDefaults.standard.set("access", forKey: "sb.access")
+        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
+        signIn(accountA)
+        UserDefaults.standard.set("tester", forKey: "sb.username")
+        StubNetwork.start { _ in (200, "[]") }
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NightOutboxAppTests-\(UUID().uuidString)", isDirectory: true)
+        store = NightOutbox(root: folder)
+    }
+
+    override func tearDown() async throws {
+        StubNetwork.stop()
+        _ = NightTagQueue.shared.take(nightId: night)
+        StopPhotoUploads.shared.discard(nightId: night)
+        try? FileManager.default.removeItem(at: folder)
+        for k in keys {
+            if let v = savedDefaults[k] { UserDefaults.standard.set(v, forKey: k) }
+            else { UserDefaults.standard.removeObject(forKey: k) }
+        }
+    }
+
+    private func signIn(_ uid: String) { UserDefaults.standard.set(uid, forKey: "sb.uid") }
+
+    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition() && Date() < deadline { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(condition(), "timed out", file: file, line: line)
+    }
+
+    private func serverLibrary(including extra: Bool = false) -> MyLibrary {
+        var db = emptyDatabase()
+        db.evenings[old] = Evening(id: old, title: "Older night", person: "Sam", date: "2026-12-01", stopIds: [])
+        db.eveningRank = [old]
+        db.eveningBucket = [old: .fine]
+        if extra {
+            db.evenings[night] = Evening(id: night, title: "Offline night", person: "", date: "2026-12-09", stopIds: [])
+            db.eveningRank.insert(night, at: 0)
+            db.eveningBucket[night] = .loved
+        }
+        return MyLibrary(db: db, rankingColumnsAvailable: true)
+    }
+
+    private func launch(_ server: KeyedServer, library: MyLibrary? = nil) -> AppModel {
+        let m = AppModel(outbox: store)
+        m.editNightServer = server
+        m.nightExitServer = server
+        m.finishLoad(library ?? serverLibrary(), editsAtStart: 0)
+        return m
+    }
+
+    private func loggedDatabase(_ base: AppDatabase) -> AppDatabase {
+        var db = base
+        db.items[stop] = Venue(id: stop, name: "Dante", category: .drinks, eveningId: night,
+                               bucket: .loved, timeMinutes: 20 * 60)
+        db.catRanks[.drinks, default: []].insert(stop, at: 0)
+        db.evenings[night] = Evening(id: night, title: "Offline night", person: "", date: "2026-12-09", stopIds: [stop])
+        db.eveningRank.insert(night, at: 0)
+        db.eveningBucket[night] = .loved
+        return db
+    }
+
+    private func logNight(_ m: AppModel, photos: [UIImage] = []) {
+        m.commit(loggedDatabase(m.db), addedId: night, pendingPhotos: photos)
+    }
+
+    private func photo() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+    }
+
+    // MARK: Idempotent resend (syncNight)
+
+    /// Ported from #119 (`testARepeatTagsTheRightStopAfterAReorder`, by way of #171). An earlier
+    /// send landed with the stops in another order, and the night was reordered on the phone
+    /// since. On the resend the server still has the old `sort_order`; a stop tag must go to its
+    /// own stop (by its id), not to whatever sits at that position on the server.
+    func testARepeatTagsTheRightStopAfterAReorder() async throws {
+        let sent = Sent()
+        let (first, second) = (stop, otherStop)
+        StubNetwork.start { rq in
+            sent.add(rq)
+            switch (rq.httpMethod ?? "GET", rq.url?.path ?? "") {
+            case ("GET", "/rest/v1/stops"):
+                // The server's order from the earlier send: `stop` first.
+                return (200, #"[{"id":"\#(first)","sort_order":0},{"id":"\#(second)","sort_order":1}]"#)
+            case ("POST", "/rest/v1/nights"), ("POST", "/rest/v1/rpc/add_stop_with_rank"):
+                // Both already landed on the earlier send.
+                return (409, Self.duplicate)
+            case ("GET", _):
+                return (200, "[]")
+            default:
+                return (201, "")
+            }
+        }
+        // The phone now has `otherStop` first, and friendB is tagged on `stop` (now second).
+        NightTagQueue.shared.stage([PendingNightTag(taggedUserId: friendB, stopIndex: 1, stopId: stop)], nightId: night)
+        let stops = [
+            SyncStop(id: otherStop, name: "Other", category: .dinner, subtype: nil, area: nil, highlight: false,
+                     bucket: .loved, categoryRank: 0, timeMinutes: 1140, latitude: nil, longitude: nil),
+            SyncStop(id: stop, name: "Spot", category: .drinks, subtype: nil, area: nil, highlight: false,
+                     bucket: .loved, categoryRank: 0, timeMinutes: 1260, latitude: nil, longitude: nil),
+        ]
+        _ = try await SupabaseAPI.shared.syncNight(id: night, title: "T", person: "P", date: "2026-12-08",
+                                                   score: 8, bucket: .loved, rankIndex: 0, stops: stops)
+
+        let tagPosts = sent.seen.filter { $0.method == "POST" && $0.path == "/rest/v1/night_tags" }
+        let rows = tagPosts.flatMap(\.rows)
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?["tagged_user_id"] as? String, friendB)
+        XCTAssertEqual(rows.first?["stop_id"] as? String, stop, "its own stop, not the one at its old place")
+    }
+
+    /// Ben's call on #171: a 23505 reply means the row is already saved. A resend whose tags
+    /// partly landed before has the whole batch refused; they then go one by one, and the ones
+    /// already there count as saved, so the night shows no tag failure.
+    func testATagBatchRefusedFor23505IsSentOneByOne() async throws {
+        let sent = Sent()
+        let already = friend
+        StubNetwork.start { rq in
+            sent.add(rq)
+            guard rq.httpMethod == "POST", rq.url?.path == "/rest/v1/night_tags" else { return (200, "[]") }
+            let rows = Sent.rows(rq)
+            if rows.count > 1 { return (409, Self.duplicate) }
+            return rows.first?["tagged_user_id"] as? String == already ? (409, Self.duplicate) : (201, "")
+        }
+        NightTagQueue.shared.stage([PendingNightTag(taggedUserId: friend, stopIndex: nil),
+                                    PendingNightTag(taggedUserId: friendB, stopIndex: nil)], nightId: night)
+        let warnings = try await SupabaseAPI.shared.syncNight(id: night, title: "T", person: "", date: "2026-12-08",
+                                                              score: nil, bucket: .loved, rankIndex: 0, stops: [])
+        XCTAssertEqual(warnings, [], "nothing failed")
+        XCTAssertEqual(sent.count("POST", "/rest/v1/night_tags"), 3, "the batch, then each tag")
+    }
+
+    /// A night photo's object is named by its own id and where it landed is kept before its row
+    /// is added. The row's reply is lost; the next launch finds the row there and stores nothing
+    /// twice: one object, one row.
+    func testANightPhotoWhoseRowReplyWasLostIsNotStoredTwice() async throws {
+        let sent = Sent()
+        let lock = NSLock()
+        var rowPosts = 0
+        StubNetwork.start { rq in
+            sent.add(rq)
+            let path = rq.url?.path ?? ""
+            if rq.httpMethod == "POST", path == "/rest/v1/night_photos" {
+                let first = lock.withLock { () -> Bool in rowPosts += 1; return rowPosts == 1 }
+                // The row went in, but the reply never came back.
+                return first ? (500, "") : (201, "")
+            }
+            if rq.httpMethod == "GET", path == "/rest/v1/night_photos" {
+                return (200, #"[{"url":"https://example.invalid/landed.jpg"}]"#)
+            }
+            return (200, "[]")
+        }
+        let server = KeyedServer()
+        let first = launch(server)
+        logNight(first, photos: [photo()])
+        await first.serverWritesDone()
+        await waitUntil { store.night(night, ownerId: accountA)?.photos.first?.uploadedURL != nil }
+        await waitUntil { first.syncMessage?.contains("Photo 1 didn't upload.") == true }
+        let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(kept.photos.count, 1, "kept until its row is confirmed")
+        let photoId = try XCTUnwrap(kept.photos.first?.id)
+        XCTAssertTrue(sent.seen.contains { $0.path.hasSuffix("/\(photoId).jpg") }, "the object is named by the photo's id")
+
+        // Next launch: the night goes again (an update), and the photo only checks for its row.
+        let second = launch(server, library: serverLibrary(including: true))
+        await second.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(sent.count("POST", prefix: "/storage/v1/object/night-photos/"), 1, "one object")
+        XCTAssertEqual(sent.count("POST", "/rest/v1/night_photos"), 1, "one row")
+        XCTAssertEqual(server.inserts, [night])
+    }
+
+    // MARK: The cap, and drafts
+
+    func testAfterTooManyFailuresTheNightIsKeptAsAVisibleDraft() async throws {
+        let server = KeyedServer()
+        server.offline = true
+        let m = launch(server)
+        logNight(m)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        m.syncMessage = nil
+
+        let cap = OutboxRetryPolicy.standard.maxAttempts
+        for attempt in 2...cap {
+            m.retryUnsavedNightsQuietly()
+            await m.serverWritesDone()
+            await waitUntil { store.night(night, ownerId: accountA)?.attempts == attempt }
+        }
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.state, .draft)
+        XCTAssertNotNil(m.db.evenings[night], "still in your nights")
+        await waitUntil { m.bannerRetriesNights }
+        XCTAssertEqual(m.syncMessage?.contains(AppModel.keptDraftsLine(1)), true)
+        XCTAssertEqual(server.calls.count, cap)
+
+        // Reconnect and the foreground leave a draft alone.
+        server.offline = false
+        m.connectionCameBack()
+        m.retryUnsavedNightsQuietly()
+        await m.serverWritesDone()
+        XCTAssertEqual(server.calls.count, cap)
+
+        // Try again sends it.
+        m.retryUnsavedNights()
+        await waitUntil { m.unsavedNights.isEmpty && store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(server.inserts, [night])
+    }
+
+    func testADraftFromAnEarlierRunComesBackAndWaitsForTryAgain() async throws {
+        var draft = try XCTUnwrap(OutboxNight(nightId: night, in: loggedDatabase(serverLibrary().db), ownerId: accountA,
+                                              createdAt: Date()))
+        draft.state = .draft
+        XCTAssertTrue(store.save(draft))
+        let server = KeyedServer()
+        let m = launch(server)
+        await m.serverWritesDone()
+        XCTAssertNotNil(m.db.evenings[night], "visible in your nights")
+        XCTAssertEqual(m.db.eveningRank, [night, old])
+        XCTAssertTrue(m.bannerRetriesNights)
+        XCTAssertEqual(m.syncMessage?.contains(AppModel.keptDraftsLine(1)), true)
+        XCTAssertTrue(server.calls.isEmpty, "not sent on its own")
+
+        m.retryUnsavedNightsQuietly()
+        await m.serverWritesDone()
+        XCTAssertTrue(server.calls.isEmpty)
+
+        m.retryUnsavedNights()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(server.inserts, [night])
+        await waitUntil { m.syncMessage == nil }
+    }
+
+    // MARK: Backoff
+
+    func testTheBackoffSendsOnlyNightsWhoseWaitIsOver() async throws {
+        let server = KeyedServer()
+        server.offline = true
+        let m = launch(server)
+        logNight(m)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        let next = try XCTUnwrap(store.night(night, ownerId: accountA)?.nextAttemptAt)
+        XCTAssertGreaterThan(next, Date(), "waits before the next try")
+
+        server.offline = false
+        m.retryDueNights(now: Date())
+        await m.serverWritesDone()
+        XCTAssertEqual(server.calls.count, 1, "not due yet")
+
+        m.retryDueNights(now: next.addingTimeInterval(1))
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(server.calls.count, 2)
+        XCTAssertEqual(server.inserts, [night])
+    }
+
+    // MARK: Merging the load (#171)
+
+    /// A load that came back after a local change used to be dropped until the next launch. With
+    /// the outbox it loads again once the change's writes are out, and merges: the history is in,
+    /// and the night logged meanwhile is still there.
+    func testALoadKeptOutByALocalChangeLoadsAgainAndKeepsTheNewNight() async throws {
+        let server = KeyedServer()
+        server.offline = true
+        let m = AppModel(outbox: store)
+        m.editNightServer = server
+        m.isSignedIn = { true }
+        let library = serverLibrary()
+        m.fetchLibrary = { library }
+        logNight(m)
+        await waitUntil { m.unsavedNights.contains(night) }
+
+        // A load that started before the night was logged.
+        m.finishLoad(library, editsAtStart: 0)
+        await waitUntil { m.serverLibraryApplied }
+        await m.libraryLoadTask?.value
+        XCTAssertNotNil(m.db.evenings[old], "the history is in")
+        XCTAssertNotNil(m.db.evenings[night], "and the new night is still there")
+        XCTAssertEqual(m.db.eveningRank, [night, old])
+        XCTAssertEqual(server.calls.count, 1, "the night isn't sent twice by the merge")
+    }
+
+    // MARK: Accounts
+
+    /// Account switch: A's night is never sent under B, by any trigger, and B never sees it.
+    func testAnotherAccountNeverSendsAKeptNight() async throws {
+        let server = KeyedServer()
+        server.offline = true
+        let a = launch(server)
+        logNight(a)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+
+        signIn(accountB)
+        server.offline = false
+        a.connectionCameBack()
+        a.retryUnsavedNightsQuietly()
+        a.retryDueNights(now: Date().addingTimeInterval(3_600))
+        a.retryUnsavedNights()
+        await a.serverWritesDone()
+        let b = launch(server)
+        await b.serverWritesDone()
+        XCTAssertNil(b.db.evenings[night])
+        XCTAssertEqual(server.calls.map(\.account), [accountA], "only A's own offline try")
+        XCTAssertTrue(store.nights(for: accountB).isEmpty)
+        XCTAssertEqual(store.nights(for: accountA).map(\.id), [night], "still kept for A")
+    }
+
+    /// Log out empties the stop photo queue. A waiting night's stop photos are copied into the
+    /// outbox first (same ids), go back in the queue when the account signs in again, and leave
+    /// the outbox once they land, so they are never uploaded twice.
+    func testStopPhotosOutliveLogOutAndLeaveTheOutboxOnceTheyLand() async throws {
+        let kept = try XCTUnwrap(OutboxNight(nightId: night, in: loggedDatabase(serverLibrary().db), ownerId: accountA,
+                                             createdAt: Date()))
+        XCTAssertTrue(store.save(kept))
+        let jpeg = Data([1, 2, 3])
+        StopPhotoUploads.shared.stage([StopPhotoGroup(localStopId: stop, stopName: "Dante", sortOrder: 0, jpegs: [jpeg])],
+                                      nightId: night)
+        let queued = try XCTUnwrap(StopPhotoUploads.shared.pending(for: night).first)
+
+        keepStopPhotos(in: store, ownerId: accountA)
+        let withPhoto = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(withPhoto.stopPhotos.map(\.id), [queued.id])
+        XCTAssertEqual(withPhoto.stopPhotos.first?.stopId, stop)
+
+        // Log out empties the queue; signing in again puts the photo back, same id.
+        StopPhotoUploads.shared.discard(nightId: night)
+        XCTAssertFalse(StopPhotoUploads.shared.isQueued(queued.id))
+        restageStopPhotos(withPhoto, from: store)
+        XCTAssertTrue(StopPhotoUploads.shared.isQueued(queued.id))
+        XCTAssertEqual(StopPhotoUploads.shared.jpeg(for: queued.id), jpeg)
+        XCTAssertEqual(StopPhotoUploads.shared.pending(for: night).first?.stopId, stop, "tied to its own stop")
+
+        // It lands: it leaves the outbox.
+        let m = AppModel(outbox: store)
+        let item = try XCTUnwrap(StopPhotoUploads.shared.pending(for: night).first)
+        StopPhotoUploads.shared.finish(item)
+        await waitUntil { store.night(night, ownerId: accountA)?.photos.isEmpty == true }
+        _ = m
+    }
+}

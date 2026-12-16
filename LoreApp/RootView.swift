@@ -124,13 +124,31 @@ final class AppModel: ObservableObject {
     /// The same for a new night whose first save failed.
     static let nightSaveLead = "Your night didn't save to the server."
 
-    /// Where new nights wait on disk until the server has them (`UnsentNightStore`), so a night
-    /// logged offline survives a relaunch. The app passes `.shared`; tests pass a store in a
+    /// Where new nights wait on disk until the server has them (`NightOutbox`), so a night
+    /// logged offline survives a relaunch. The app passes `.shared`; tests pass an outbox in a
     /// temporary folder, or nothing to keep nothing on disk.
-    let unsentStore: UnsentNightStore?
+    let outbox: NightOutbox?
+    /// The backoff timers: a failed first save, and a failed history load, are tried again on
+    /// their own after `OutboxRetryPolicy`'s wait. On in the app; off in tests unless one turns it
+    /// on, so no test sees a retry it didn't ask for.
+    var retriesOnItsOwn: Bool
+    /// Stop photos that landed leave the outbox (`StopPhotoUploads.finish`).
+    private var photoLandedObserver: NSObjectProtocol?
 
-    init(unsentStore: UnsentNightStore? = nil) {
-        self.unsentStore = unsentStore
+    init(outbox: NightOutbox? = nil, retriesOnItsOwn: Bool = false) {
+        self.outbox = outbox
+        self.retriesOnItsOwn = retriesOnItsOwn
+        if let outbox {
+            photoLandedObserver = NotificationCenter.default.addObserver(
+                forName: .stopPhotoLanded, object: nil, queue: nil) { note in
+                guard let id = note.userInfo?["id"] as? String, let owner = SupabaseAPI.shared.userId else { return }
+                outbox.dropPhoto(id, ownerId: owner)
+            }
+        }
+    }
+
+    deinit {
+        if let photoLandedObserver { NotificationCenter.default.removeObserver(photoLandedObserver) }
     }
 
     /// Waits until every server write queued so far has run. Used by tests.
@@ -213,6 +231,7 @@ final class AppModel: ObservableObject {
             }
             do {
                 let lib = try await self.fetchLibrary()
+                self.historyLoadFailures = 0
                 self.finishLoad(lib, editsAtStart: editsAtStart, startedFor: userId)
             } catch {
                 guard isStillSignedIn(as: userId) else { return }
@@ -220,7 +239,28 @@ final class AppModel: ObservableObject {
                 self.libraryLoadInFlight = false
                 self.libraryLoadFailed = true
                 self.report(["Couldn't load your nights. \(plainMessage(error, fallback: "Try again."))"])
+                self.historyLoadFailures += 1
+                self.scheduleHistoryRetry()
             }
+        }
+    }
+
+    /// Failed history loads in a row, for the backoff.
+    private var historyLoadFailures = 0
+    private var historyRetryTimer: Task<Void, Never>?
+
+    /// After a failed load (offline at launch, say): tries again on its own after the backoff
+    /// (`OutboxRetryPolicy.historyLoad`), as well as on reconnect and on coming to the foreground.
+    @MainActor
+    private func scheduleHistoryRetry() {
+        guard retriesOnItsOwn else { return }
+        let wait = OutboxRetryPolicy.historyLoad.delay(afterFailures: historyLoadFailures,
+                                                       random: Double.random(in: 0..<1))
+        historyRetryTimer?.cancel()
+        historyRetryTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.retryLoadIfNeeded()
         }
     }
 
@@ -248,7 +288,7 @@ final class AppModel: ObservableObject {
     /// signs out while the queued writes or the fetch run, the load changes nothing.
     func loadLibraryForRanking() {
         guard !serverLibraryApplied, !libraryLoadInFlight else { return }
-        if isSignedIn(), syncingNights.isEmpty, unsavedNights.isEmpty {
+        if isSignedIn(), newNightsAreSafeFromALoad {
             startLibraryLoad(afterQueuedWrites: true)
         } else {
             libraryLoadFailed = true
@@ -258,8 +298,15 @@ final class AppModel: ObservableObject {
     /// Stops added from a friend's night ("+ Add to my night", overlapping nights) are written by
     /// the server, so your nights load again once every local change has reached it.
     func reloadAfterServerAdd() {
-        guard isSignedIn(), !libraryLoadInFlight, syncingNights.isEmpty, unsavedNights.isEmpty else { return }
+        guard isSignedIn(), !libraryLoadInFlight, newNightsAreSafeFromALoad else { return }
         startLibraryLoad(afterQueuedWrites: true)
+    }
+
+    /// Whether a load may land now without losing a new night the server doesn't have yet. With
+    /// the outbox every such night is on disk, and a load merges them back in at their ranks
+    /// (`restoreUnsentNights`), so it always may. Without one (tests), only when none is waiting.
+    private var newNightsAreSafeFromALoad: Bool {
+        outbox != nil || (syncingNights.isEmpty && unsavedNights.isEmpty)
     }
 
     /// Applies a finished load (see `libraryLoadOutcome`). While a ranking screen is open the
@@ -284,6 +331,7 @@ final class AppModel: ObservableObject {
             deferredLoad = (lib, editsAtStart, userId)
             return
         case .apply:
+            keptOutReloads = 0
             // Nights kept on this phone that the server doesn't have yet go back in, in their
             // places, and are sent again below.
             var library = lib.db
@@ -294,8 +342,18 @@ final class AppModel: ObservableObject {
         case .keepLocal:
             // A local change landed during the load, so `db` holds only this session's edits,
             // not the library. Get started would count from it ("Rank 10 nights: 1 of 10" for
-            // someone with dozens), so the library stays not loaded until the next launch.
-            break
+            // someone with dozens), so the library stays not loaded for now. With the outbox the
+            // load is tried again once the change's writes have gone out (#171): it merges, so
+            // the new night isn't lost. A few times at most, then the usual triggers take over.
+            if outbox != nil {
+                if keptOutReloads < 3, isStillSignedIn(as: userId) {
+                    keptOutReloads += 1
+                    startLibraryLoad(afterQueuedWrites: true)
+                } else {
+                    // Left to reconnect, the foreground and the rank step's Try again.
+                    didStartLoad = false
+                }
+            }
         }
         // "Rank it too" links come from the server; the phone's map is only a cache.
         if let links = lib.copyLinks {
@@ -314,11 +372,29 @@ final class AppModel: ObservableObject {
             linkAfterSave(nightId: save.nightId)
             sendFirstSave(save)
         }
+        // Nights kept as drafts (they failed too often, or were never ranked): in your nights,
+        // and sent when you tap Try again.
+        if restoredDrafts > 0 {
+            report([Self.keptDraftsLine(restoredDrafts)], offerRetry: true)
+            restoredDrafts = 0
+        }
     }
 
-    /// Puts the account's kept nights (`unsentStore`) into a library that just loaded, and
+    /// How many waiting nights the last restore put back as drafts (not sent on their own).
+    private var restoredDrafts = 0
+    /// Loads started again after one was kept out by a local change (`.keepLocal`).
+    private var keptOutReloads = 0
+
+    /// The banner line for nights kept as drafts. The banner's Try again sends them.
+    static func keptDraftsLine(_ count: Int) -> String {
+        count == 1 ? "1 night is saved only on this phone. Try again."
+                   : "\(count) nights are saved only on this phone. Try again."
+    }
+
+    /// Puts the account's kept nights (`outbox`) into a library that just loaded, and
     /// returns the ones to send again. A night this run is already sending (or has sent) is put
-    /// back in place but not sent twice. Only `ownerId`'s own folder is read.
+    /// back in place but not sent twice. Only `ownerId`'s own folder is read. A night kept as a
+    /// draft goes back in too, but waits for Try again (`failedFirstSaves`).
     ///
     /// A kept night the library already has is sent again too, in full. `syncNight` saves in
     /// separate calls (the night row, its friend tags, then each stop), so a try whose reply was
@@ -328,51 +404,62 @@ final class AppModel: ObservableObject {
     /// skips the stops already saved.
     @MainActor
     private func restoreUnsentNights(into d: inout AppDatabase, ownerId: String?) -> [FirstSave] {
-        guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return [] }
+        guard let store = outbox, let owner = ownerId, !owner.isEmpty else { return [] }
+        store.removeOrphanPhotos(ownerId: owner)
         var resend: [FirstSave] = []
         for night in store.nights(for: owner) {
-            let id = night.nightId
+            let id = night.id
             let handledThisRun = syncingNights.contains(id) || syncedNights.contains(id)
                 || unsavedNights.contains(id) || failedFirstSaves.contains { $0.nightId == id }
             // The server's copy may be missing stops; the kept one has them all.
             if d.evenings[id] != nil, !handledThisRun { d.evenings[id] = nil }
-            insertUnsentNight(night, into: &d)
+            night.insert(into: &d)
             guard !handledThisRun, let atCommit = newNightSave(d, nightId: id) else { continue }
             unsavedNights.insert(id)
-            if !night.tags.isEmpty { NightTagQueue.shared.stage(night.tags, nightId: id) }
+            if !night.tags.isEmpty { NightTagQueue.shared.stage(pendingNightTags(night), nightId: id) }
+            // Stop photos that log out took out of the upload queue go back in it.
+            restageStopPhotos(night, from: store)
             // Only the photos not yet on the server: each one goes from the record as it lands.
-            let photos = store.keptPhotos(of: night)
-            resend.append(FirstSave(nightId: id, atCommit: atCommit, photoData: photos.map(\.data),
-                                    photoFiles: photos.map(\.file),
-                                    taggedFromNightId: night.taggedFromNightId, userId: owner))
+            let photos = night.nightPhotos.compactMap { p in store.photoData(p, ownerId: owner).map { (p.id, $0) } }
+            let save = FirstSave(nightId: id, atCommit: atCommit, photoData: photos.map { $0.1 },
+                                 photoIds: photos.map { $0.0 },
+                                 taggedFromNightId: night.taggedFromNightId, userId: owner)
+            if night.state == .draft {
+                failedFirstSaves.append(save)
+                restoredDrafts += 1
+                // Overlapping nights (flag on only): linked once Try again saves it.
+                linkAfterSave(nightId: id)
+            } else {
+                resend.append(save)
+            }
         }
         return resend
     }
 
-    /// Writes a new night to `unsentStore` before its first save is sent, with its photos and the
-    /// friends tagged in the add flow, so it survives a relaunch. Returns each photo's file name
-    /// (nil where none was written), for `FirstSave.photoFiles`.
-    private func keepUnsent(_ first: FirstSave) -> [String?] {
-        guard let store = unsentStore, let owner = first.userId, !owner.isEmpty else { return [] }
-        let photos = store.writePhotos(first.photoData, nightId: first.nightId, ownerId: owner)
-        guard let night = unsentNight(db, nightId: first.nightId, ownerId: owner,
+    /// Writes a new night to `outbox` before its first save is sent, with its photos and the
+    /// friends tagged in the add flow, so it survives a relaunch.
+    private func keepUnsent(_ first: FirstSave) {
+        guard let store = outbox, let owner = first.userId, !owner.isEmpty else { return }
+        var photos: [OutboxPhoto] = []
+        for (data, id) in zip(first.photoData, first.photoIds)
+        where store.writePhoto(data, photoId: id, ownerId: owner) {
+            photos.append(OutboxPhoto(id: id))
+        }
+        let stopIds = db.evenings[first.nightId]?.stopIds ?? []
+        guard let night = OutboxNight(nightId: first.nightId, in: db, ownerId: owner,
                                       taggedFromNightId: first.taggedFromNightId,
-                                      tags: NightTagQueue.shared.peek(nightId: first.nightId),
-                                      photoFiles: photos.compactMap { $0 }) else { return [] }
+                                      tags: outboxTags(NightTagQueue.shared.peek(nightId: first.nightId), stopIds: stopIds),
+                                      photos: photos, createdAt: Date()) else { return }
         store.save(night)
-        return photos
     }
 
     /// Brings the kept records of these nights up to date with `db` (Edit Night, a re-rank, who
     /// was there), so a relaunch sends the night as it stands. Nights with no record are skipped.
     private func refreshUnsent(_ ids: Set<String>, ownerId: String?) {
-        guard let store = unsentStore, let owner = ownerId, !owner.isEmpty else { return }
+        guard let store = outbox, let owner = ownerId, !owner.isEmpty else { return }
+        let current = db
         for id in ids {
-            guard let kept = store.night(id, ownerId: owner),
-                  let fresh = unsentNight(db, nightId: id, ownerId: owner,
-                                          taggedFromNightId: kept.taggedFromNightId, tags: kept.tags,
-                                          photoFiles: kept.photoFiles, savedAt: kept.savedAt) else { continue }
-            store.save(fresh)
+            store.update(id, ownerId: owner) { $0 = $0.refreshed(from: current) }
         }
     }
 
@@ -395,14 +482,18 @@ final class AppModel: ObservableObject {
     /// Called when the app returns to the foreground. Retries a launch load that failed (e.g.
     /// offline), so `libraryLoaded` doesn't stay false for the whole session. `didStartLoad` is
     /// true while a load runs (and after one succeeds), so this never starts a second load.
-    /// Not after any local change: the load replaces `db`, which would drop a night logged
-    /// offline since launch (its save failed, so the phone has the only copy).
+    /// Without the outbox, not after any local change: the load replaces `db`, which would drop a
+    /// night logged offline since launch (its save failed, so the phone has the only copy). With
+    /// it, that night is on disk and the load merges it back in (`restoreUnsentNights`), so a
+    /// local change only makes the load wait for its writes to go out first (#171).
     func retryLoadIfNeeded() {
         guard shouldRetryLibraryLoad(signedIn: SupabaseAPI.shared.isLoggedIn,
                                      libraryLoaded: libraryLoaded,
                                      loadInFlight: didStartLoad,
-                                     hasLocalEdits: localEditCount > 0) else { return }
-        loadFromServer()
+                                     hasLocalEdits: localEditCount > 0 && outbox == nil) else { return }
+        guard localEditCount > 0 else { return loadFromServer() }
+        guard isSignedIn() else { return }
+        startLibraryLoad(afterQueuedWrites: true)
     }
 
     /// Rank fields for every ranked night and stop, for `syncRankPositions`.
@@ -483,9 +574,10 @@ final class AppModel: ObservableObject {
         /// The night as it was logged, if it is no longer in `db` when the save runs.
         let atCommit: NewNightSave
         let photoData: [Data]
-        /// Each photo's file in the night's kept record (`unsentStore`), in the same order as
-        /// `photoData`: nil, or missing, where it has none. A photo's file goes as soon as it lands.
-        var photoFiles: [String?] = []
+        /// Each photo's own id (made on the phone), in the same order as `photoData`. It names the
+        /// photo in the outbox and its object on the server, so a resend lands on the same object;
+        /// the photo leaves the outbox as soon as it lands.
+        var photoIds: [String] = []
         let taggedFromNightId: String?
         /// The account that logged the night. Nothing is sent once it has signed out.
         let userId: String?
@@ -510,11 +602,8 @@ final class AppModel: ObservableObject {
 
         let ids = fresh.map(\.id)
         // A night not on the server yet keeps who was there in its record, for after a relaunch.
-        if nightsNotYetSaved.contains(nightId), let store = unsentStore,
-           let owner = SupabaseAPI.shared.userId, var kept = store.night(nightId, ownerId: owner) {
-            let known = Set(kept.tags.filter { $0.stopIndex == nil }.map(\.taggedUserId))
-            kept.tags += ids.filter { !known.contains($0) }.map { PendingNightTag(taggedUserId: $0, stopIndex: nil) }
-            store.save(kept)
+        if nightsNotYetSaved.contains(nightId), let store = outbox, let owner = SupabaseAPI.shared.userId {
+            store.update(nightId, ownerId: owner) { $0.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }
             refreshUnsent([nightId], ownerId: owner)
         }
         let job: () async -> [String] = {
@@ -737,12 +826,14 @@ final class AppModel: ObservableObject {
                     ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                     : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
             }
-            var first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
+            let first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
+                                  photoIds: photoData.map { _ in UUID().uuidString.lowercased() },
                                   taggedFromNightId: taggedFromNightId,
                                   userId: SupabaseAPI.shared.userId)
             // On disk first: if the save fails, or the app is closed before it lands, the night
-            // is sent again from here (on reconnect, foreground, the next launch, or Try again).
-            first.photoFiles = keepUnsent(first)
+            // is sent again from here (on reconnect, foreground, the backoff timer, the next
+            // launch, or Try again).
+            keepUnsent(first)
             sendFirstSave(first, notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -760,16 +851,50 @@ final class AppModel: ObservableObject {
         // One already on its way again (sent on reconnect) says so if that try fails: the banner
         // that would have shown it is gone now.
         announceNextFailure.formUnion(unsavedNights.intersection(syncingNights))
+        // A tap: drafts go too, and the backoff starts over.
+        if let store = outbox, let owner = SupabaseAPI.shared.userId {
+            let ids = Set(failedFirstSaves.map { $0.nightId.lowercased() })
+            store.updateAll(ownerId: owner) { if ids.contains($0.id.lowercased()) { $0.resetForRetry() } }
+        }
         resendFailedFirstSaves(announceFailure: true)
     }
 
     /// On reconnect and on coming to the foreground: sends every night whose first save failed,
     /// as Try again does, but quietly. The banner is left as it is, and a try that fails again
     /// adds nothing to it: the night stays kept, and goes on the next trigger or Try again.
+    /// A night kept as a draft (`OutboxRetryPolicy.maxAttempts` failures) waits for Try again.
     @MainActor
     func retryUnsavedNightsQuietly() {
         guard !failedFirstSaves.isEmpty else { return }
-        resendFailedFirstSaves(announceFailure: false)
+        resendFailedFirstSaves(announceFailure: false, only: { $0.state == .waiting })
+    }
+
+    /// The backoff timer: sends the nights whose wait is over.
+    @MainActor
+    func retryDueNights(now: Date = Date()) {
+        guard !failedFirstSaves.isEmpty else { return }
+        resendFailedFirstSaves(announceFailure: false, only: { $0.isDue(at: now) })
+        scheduleNightRetry()
+    }
+
+    private var nightRetryTimer: Task<Void, Never>?
+
+    /// Sets the backoff timer for the earliest night still waiting (`OutboxNight.nextAttemptAt`).
+    @MainActor
+    private func scheduleNightRetry() {
+        guard retriesOnItsOwn, let store = outbox, let owner = SupabaseAPI.shared.userId else { return }
+        let waiting = Set(failedFirstSaves.map { $0.nightId.lowercased() })
+        let next = store.nights(for: owner)
+            .filter { waiting.contains($0.id.lowercased()) && $0.state == .waiting }
+            .compactMap(\.nextAttemptAt).min()
+        nightRetryTimer?.cancel()
+        guard let next else { return }
+        let wait = max(0, next.timeIntervalSinceNow)
+        nightRetryTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.retryDueNights()
+        }
     }
 
     /// The connection came back (`ConnectionWatch`): a failed launch load and every night whose
@@ -783,10 +908,20 @@ final class AppModel: ObservableObject {
     /// The list is emptied first and a night is back in it only once its try has failed, so two
     /// triggers close together (a tap and a reconnect) never send the same night twice at once.
     /// A night logged by another account stays on disk for that account.
+    /// `only` picks, by the outbox's record, which nights go now; the rest stay in the list. A
+    /// night with no record (no outbox) always goes.
     @MainActor
-    private func resendFailedFirstSaves(announceFailure: Bool) {
-        let saves = failedFirstSaves
-        failedFirstSaves = []
+    private func resendFailedFirstSaves(announceFailure: Bool, only: ((OutboxNight) -> Bool)? = nil) {
+        var saves = failedFirstSaves
+        if let only, let store = outbox {
+            let kept = Dictionary(store.nights(for: SupabaseAPI.shared.userId ?? "").map { ($0.id.lowercased(), $0) },
+                                  uniquingKeysWith: { a, _ in a })
+            let goes: (FirstSave) -> Bool = { save in kept[save.nightId.lowercased()].map(only) ?? true }
+            saves = failedFirstSaves.filter(goes)
+            failedFirstSaves = failedFirstSaves.filter { !goes($0) }
+        } else {
+            failedFirstSaves = []
+        }
         for save in saves where isStillSignedIn(as: save.userId) {
             if let source = save.taggedFromNightId { RankedCopies.record(source: source, copy: save.nightId) }
             syncingNights.insert(save.nightId)
@@ -803,14 +938,14 @@ final class AppModel: ObservableObject {
     private func clearNightRetryLines() {
         guard bannerRetriesNights, let message = syncMessage else { return }
         let rest = message.components(separatedBy: "\n").filter {
-            !$0.hasPrefix(Self.nightSaveLead) && $0 != Self.peopleWaitLine
+            !$0.hasPrefix(Self.nightSaveLead) && $0 != Self.peopleWaitLine && !$0.contains("saved only on this phone")
         }
         syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
     }
 
     /// Queues a new night's first save (see `commit`). `notes` are banner lines to show whether or
     /// not it works. A night that doesn't reach the server waits in `failedFirstSaves` (and on
-    /// disk, in `unsentStore`); `announceFailure` false keeps that failure off the banner. Once
+    /// disk, in `outbox`); `announceFailure` false keeps that failure off the banner. Once
     /// it lands, with its photos, its record on disk goes.
     private func sendFirstSave(_ first: FirstSave, notes: [String] = [], announceFailure: Bool = true) {
         let addedId = first.nightId
@@ -823,6 +958,7 @@ final class AppModel: ObservableObject {
             guard isStillSignedIn(as: userId) else { return }
             var messages = notes
             var nightSaved = false
+            var failure: String? = nil
             // As the night stands now, after any re-rank queued ahead of this write.
             let save = self.newNightSave(self.db, nightId: addedId) ?? first.atCommit
             do {
@@ -838,7 +974,9 @@ final class AppModel: ObservableObject {
                 nightSaved = true
                 messages.append(e.localizedDescription)
             } catch {
-                messages.append(saveFailureMessage(error, lead: AppModel.nightSaveLead))
+                let line = saveFailureMessage(error, lead: AppModel.nightSaveLead)
+                failure = line
+                messages.append(line)
             }
             self.nightsAwaitingInsert.remove(addedId)
             // Neighbors' scores shift too. Without the rank columns this still
@@ -859,17 +997,36 @@ final class AppModel: ObservableObject {
             // The rest doesn't touch ranks, so later rank writes needn't wait for it.
             let saved = nightSaved
             let soFar = messages
+            let failed = failure
             Task { @MainActor in
                 guard isStillSignedIn(as: userId) else { return }
                 var messages = soFar
+                var photosLeft = false
                 if saved && !first.photoData.isEmpty {
                     // Each photo leaves the kept record the moment it lands, not when the record
                     // goes after who was there: an app closed in between would upload it again.
-                    let store = self.unsentStore
-                    let files = first.photoFiles
-                    messages += await SupabaseAPI.shared.uploadNightPhotos(first.photoData, nightId: addedId) { i in
-                        guard let owner = userId, i < files.count, let file = files[i] else { return }
-                        store?.dropPhoto(file, nightId: addedId, ownerId: owner)
+                    // Its object is named by its own id, and where it landed is noted before its
+                    // row is added, so a resend never stores it twice.
+                    let store = self.outbox
+                    for (i, data) in first.photoData.enumerated() {
+                        guard isStillSignedIn(as: userId) else { break }
+                        let photoId = i < first.photoIds.count ? first.photoIds[i] : UUID().uuidString.lowercased()
+                        let known = userId.flatMap { owner in
+                            store?.night(addedId, ownerId: owner)?.photos.first { $0.id == photoId }?.uploadedURL
+                        }
+                        do {
+                            try await SupabaseAPI.shared.uploadKeptNightPhoto(data, nightId: addedId, photoId: photoId,
+                                                                              landedAt: known) { url in
+                                guard let owner = userId else { return }
+                                store?.update(addedId, ownerId: owner) { n in
+                                    if let j = n.photos.firstIndex(where: { $0.id == photoId }) { n.photos[j].uploadedURL = url }
+                                }
+                            }
+                            if let owner = userId { store?.dropPhoto(photoId, nightId: addedId, ownerId: owner) }
+                        } catch {
+                            photosLeft = true
+                            messages.append("Photo \(i + 1) didn't upload. \(plainMessage(error, fallback: "Try again."))")
+                        }
                     }
                 }
                 self.syncingNights.remove(addedId)
@@ -883,8 +1040,24 @@ final class AppModel: ObservableObject {
                     if let source = first.taggedFromNightId {
                         RankedCopies.forget(source: source, copy: addedId)
                     }
-                    // The record on disk follows edits made since it was kept.
+                    // The record on disk follows edits made since it was kept, keeps the night's
+                    // stop photos (log out empties their queue), and counts the failure for the
+                    // backoff. Too many in a row and it is kept as a draft, sent only on Try again.
                     self.refreshUnsent([addedId], ownerId: userId)
+                    var becameDraft = false
+                    if let store = self.outbox, let owner = userId {
+                        keepStopPhotos(in: store, ownerId: owner)
+                        let kept = store.update(addedId, ownerId: owner) {
+                            $0.recordFailure(failed ?? AppModel.nightSaveLead, at: Date(),
+                                             random: Double.random(in: 0..<1))
+                        }
+                        becameDraft = kept?.state == .draft
+                    }
+                    self.scheduleNightRetry()
+                    if becameDraft && !announce {
+                        self.report([Self.keptDraftsLine(1)], offerRetry: true)
+                        return
+                    }
                     guard announce else { return }
                     // Who was there stays in `afterSync` and goes with Try again.
                     if self.afterSync[addedId]?.isEmpty == false { messages.append(Self.peopleWaitLine) }
@@ -895,8 +1068,10 @@ final class AppModel: ObservableObject {
                 // Saved by a second try: its stop photos failed with the first, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
                 for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
-                // On the server with its photos: nothing left to keep on the phone.
-                if let owner = userId { self.unsentStore?.remove(addedId, ownerId: owner) }
+                // On the server with its photos: nothing left to keep on the phone. A photo that
+                // didn't upload keeps the record, and goes with the night's next send (a resend of
+                // the night itself lands on the same rows).
+                if let owner = userId, !photosLeft { self.outbox?.remove(addedId, ownerId: owner) }
                 if self.failedFirstSaves.isEmpty && self.unsavedNights.isEmpty { self.clearNightRetryLines() }
                 // Overlapping nights (flag on only): link its stops with friends' at the same
                 // place and time, and show "You and Sam were both at …".
@@ -1112,7 +1287,7 @@ final class AppModel: ObservableObject {
         // next launch): once deleted, nothing may bring it back.
         failedFirstSaves.removeAll { $0.nightId == id }
         afterSync[id] = nil
-        if let owner = SupabaseAPI.shared.userId { unsentStore?.remove(id, ownerId: owner) }
+        if let owner = SupabaseAPI.shared.userId { outbox?.remove(id, ownerId: owner) }
         if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
         StopPhotoUploads.shared.discard(nightId: id)
@@ -1161,7 +1336,7 @@ final class AppModel: ObservableObject {
 struct RootView: View {
     @ObservedObject var auth: AuthModel
     /// Keeps new nights on disk until the server has them, so one logged offline isn't lost.
-    @StateObject private var model = AppModel(unsentStore: .shared)
+    @StateObject private var model = AppModel(outbox: .shared, retriesOnItsOwn: true)
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0

@@ -723,9 +723,12 @@ struct SBNightTagRow: Decodable {
 
 /// A friend tag waiting for its night to reach the server. `stopIndex` is the
 /// stop's position in the night (its `sort_order`), nil for the whole night.
+/// `stopId`, when known, is the stop's own id (made on the phone, the same as `stops.id`): the tag
+/// goes to that stop even if the server still has the stops in an older order (#119).
 struct PendingNightTag: Codable, Equatable {
     let taggedUserId: String
     let stopIndex: Int?
+    var stopId: String? = nil
 }
 
 /// Tags the add flow stages for a night just before `AppModel.commit`.
@@ -2001,7 +2004,7 @@ final class SupabaseAPI {
         // referenced, so their tags stay on the local night only.
         guard SupabaseAPI.isUUID(nightId) else { return nil }
         var stopIds: [Int: String] = [:]
-        if tags.contains(where: { $0.stopIndex != nil }) {
+        if tags.contains(where: { $0.stopIndex != nil && !Self.knowsStop($0) }) {
             do {
                 stopIds = try await stopIdsBySortOrder(nightId: nightId)
             } catch {
@@ -2013,7 +2016,10 @@ final class SupabaseAPI {
         // The server skips a tag across a block; not sending it keeps the request honest.
         for t in tags where !isBlocked(t.taggedUserId) {
             var stopId: String? = nil
-            if let i = t.stopIndex {
+            if let sid = t.stopId, Self.knowsStop(t) {
+                // The stop's own id: never looked up by position, which may be older on the server.
+                stopId = sid
+            } else if let i = t.stopIndex {
                 guard let sid = stopIds[i] else { continue }   // that stop never reached the server
                 stopId = sid
             }
@@ -2028,9 +2034,33 @@ final class SupabaseAPI {
         do {
             _ = try await call("/rest/v1/night_tags", method: "POST", body: rows, prefer: "return=minimal")
             return nil
+        } catch let error as Err where error.isUniqueViolation && rows.count > 1 {
+            // Sent again after a try whose reply was lost: some of these tags are already there
+            // (night, person and stop are unique), and Postgres refuses the whole batch for them.
+            // One at a time, a 23505 counts as saved.
+            var failed = 0
+            var reason = ""
+            for row in rows {
+                do {
+                    _ = try await call("/rest/v1/night_tags", method: "POST", body: [row], prefer: "return=minimal")
+                } catch let e as Err where e.isUniqueViolation {
+                    continue
+                } catch {
+                    failed += 1
+                    reason = plainMessage(error, fallback: "Try again.")
+                }
+            }
+            return failed == 0 ? nil : nightTagsFailedMessage(count: failed, reason: reason)
+        } catch let error as Err where error.isUniqueViolation {
+            return nil   // the one tag is already there
         } catch {
             return nightTagsFailedMessage(count: rows.count, reason: plainMessage(error, fallback: "Try again."))
         }
+    }
+
+    /// The tag names its stop by an id the server can have (a UUID made on the phone).
+    private static func knowsStop(_ t: PendingNightTag) -> Bool {
+        t.stopId.map(isUUID) ?? false
     }
 
     // MARK: Overlapping nights (behind `LaunchFlags.overlappingNights`)
@@ -3199,6 +3229,28 @@ final class SupabaseAPI {
         return errors
     }
 
+    /// Uploads one photo of a new night kept in the night outbox, so that sending it again never
+    /// stores it twice: the object is named by the photo's own id (made on the phone), so a second
+    /// upload lands on the same object, and once the bytes are up `noteURL` records where (the
+    /// outbox keeps it) before the photo's row is added. A try that already has `landedAt` only
+    /// adds the row, and only if the earlier try didn't.
+    func uploadKeptNightPhoto(_ jpeg: Data, nightId: String, photoId: String, landedAt known: String?,
+                              noteURL: (String) -> Void) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let url: String
+        if let known {
+            url = known
+            if try await photoRowExists(url: url) { return }
+        } else {
+            let path = "\(uid)/\(nightId.lowercased())/\(photoId.lowercased()).jpg"
+            url = try await putStopPhotoObject(jpeg, path: path)
+            noteURL(url)
+        }
+        _ = try await call("/rest/v1/night_photos", method: "POST",
+                           body: ["night_id": nightId, "user_id": uid, "url": url],
+                           prefer: "return=minimal")
+    }
+
     // MARK: Stop photos
 
     static let notOnServer = "This night only exists on this phone, so its photos can't attach."
@@ -4210,6 +4262,11 @@ struct PendingStopPhoto: Codable, Identifiable, Equatable {
     var problem: String?
 }
 
+extension Notification.Name {
+    /// `StopPhotoUploads.finish`: a stop photo reached the server (`userInfo`: "id", "nightId").
+    static let stopPhotoLanded = Notification.Name("LoreStopPhotoLanded")
+}
+
 /// Photos picked for one stop, ready to stage.
 struct StopPhotoGroup {
     let localStopId: String
@@ -4330,10 +4387,26 @@ final class StopPhotoUploads: ObservableObject {
         save()
     }
 
-    /// The photo and its row are on the server: forget it.
+    /// The photo and its row are on the server: forget it. Posts `photoLanded`, so the night
+    /// outbox drops its copy and never puts it back here.
     func finish(_ item: PendingStopPhoto) {
         forget([item.id])
         landed += 1
+        NotificationCenter.default.post(name: .stopPhotoLanded, object: nil,
+                                        userInfo: ["id": item.id, "nightId": item.nightId])
+    }
+
+    /// Puts back a photo the night outbox kept (same id), when this queue no longer has it (log
+    /// out empties it). Not tried yet, so the night's save uploads it.
+    func restage(_ item: PendingStopPhoto, jpeg: Data) {
+        guard !isQueued(item.id) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        fresh[item.id] = jpeg
+        do { try jpeg.write(to: file(item.id), options: .atomic) } catch {
+            ErrorReporter.shared.report(error, source: "StopPhotoUploads.restage write")
+        }
+        items.append(item)
+        save()
     }
 
     /// Throws away a night's waiting photos and their files.

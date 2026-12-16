@@ -762,7 +762,8 @@ struct ShareCardHeader: View {
     let dayLine: String
     let title: String
     let withLine: String?
-    /// False leaves off "Lore": the card on a profile, where the app is already Lore (#214).
+    /// False hides the "Lore" wordmark (main's #214: the #1 card on a profile, where the app is
+    /// already Lore). Its space is kept, so nothing else on the card moves.
     var showsWordmark: Bool = true
 
     /// The title's type size in mockup pixels, and how far it may shrink.
@@ -776,12 +777,12 @@ struct ShareCardHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The wordmark: "Lore" in the display serif, no heart.
-            if showsWordmark {
-                Text("Lore")
-                    .font(.system(size: px(68), weight: .semibold, design: .serif))
-                    .foregroundColor(CardInk.cream)
-                    .fixedSize()
-            }
+            Text("Lore")
+                .font(.system(size: px(68), weight: .semibold, design: .serif))
+                .foregroundColor(CardInk.cream)
+                .fixedSize()
+                .opacity(showsWordmark ? 1 : 0)
+                .accessibilityHidden(!showsWordmark)
             Text(dayLine)
                 .font(.system(size: px(28), weight: .medium))
                 .foregroundColor(CardInk.creamMuted)
@@ -849,8 +850,8 @@ struct ShareCardView: View {
     /// The main photo's background from `NightBackdrop.make`, made once per main photo by the
     /// caller. nil leaves the plain night colour behind the photos.
     var backdrop: UIImage? = nil
-    /// False leaves off the "Lore" wordmark: the card on a profile (#214), where the app is
-    /// already Lore. The exported card always has it.
+    /// False hides the "Lore" wordmark: the card on a profile, where the app is already Lore
+    /// (main's #214). The exported card always has it.
     var showsWordmark: Bool = true
 
     /// The most photos a card holds.

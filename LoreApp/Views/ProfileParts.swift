@@ -908,8 +908,13 @@ enum HeroCardCache {
         if let hit = cached(key) { return hit }
         let images = await loadImages(Array(data.photoURLs.prefix(ShareCardView.maxPhotos)))
         guard !Task.isCancelled else { return nil }
-        // Night mode (#185): the background comes from the main photo, as on the shared card.
-        let backdrop = data.photoURLs.first.flatMap { images[$0] }.flatMap(NightBackdrop.make(from:))
+        // Night mode (#185): the background comes from the main photo (the first that loaded),
+        // made off the main thread as in the share editor.
+        let main = SendableImage(image: data.photoURLs.lazy.compactMap { images[$0] }.first)
+        let backdrop = await Task.detached(priority: .userInitiated) {
+            SendableImage(image: main.image.flatMap(NightBackdrop.make(from:)))
+        }.value.image
+        guard !Task.isCancelled else { return nil }
         let renderer = ImageRenderer(content: ShareCardView(data: data, images: images, backdrop: backdrop,
                                                             showsWordmark: false))
         renderer.scale = 2
@@ -987,15 +992,15 @@ extension NightHeroContent {
             title: title, person: person,
             score: scoresVisible ? score : nil,
             dateLabel: formatShareCardDate(date),
+            // The hero's stops carry no times, so the Night mode route shows names only.
             venues: stops.enumerated().map { i, stop in
-                // Only the first stop's time is known here (`start`).
                 (name: stop.name, category: i < categories.count ? categories[i] : LoreCore.Category.drinks,
-                 timeMinutes: i == 0 ? start : nil)
+                 timeMinutes: Int?.none)
             },
             photoURLs: photoURLs,
             bandLabel: band.label,
             nightDate: date,
-            // The photos come cover first: the card's Main.
+            // The photos come cover first: the card's Main (#216).
             coverURL: photoURLs.first)
     }
 

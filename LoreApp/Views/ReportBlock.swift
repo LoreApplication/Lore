@@ -21,9 +21,15 @@ struct ModerationMenu: View {
     var circled = true
     /// Runs once a block is saved, for a view that should close or reload when that happens.
     var onBlocked: (() -> Void)? = nil
-    /// Set when you're tagged on this night: adds "Leave this night", which turns this on. The
-    /// caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A binding, not a second
-    /// closure: callers pass `onBlocked` as a trailing closure.
+    /// The feed card's •••: Share first, on any night (your own too), then Report and Block.
+    /// The menu then shows even when there's nothing to report.
+    var onShare: (() -> Void)? = nil
+    /// "Try this night", first in the menu (straight to the share sheet). Nil hides it: not
+    /// offered on this night (`TryThisNight.isOffered`).
+    var onTry: (() -> Void)? = nil
+    /// Set when you're tagged on this night: adds "Leave this night" (just above Report), which
+    /// turns this on. The caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A
+    /// binding, not a second closure: callers pass `onBlocked` as a trailing closure.
     var confirmLeave: Binding<Bool>? = nil
 
     @State private var showReport = false
@@ -32,24 +38,42 @@ struct ModerationMenu: View {
     @State private var errorText: String? = nil
 
     var body: some View {
-        if target.isActionable {
+        if target.isActionable || onShare != nil || onTry != nil {
             Menu {
-                if let confirmLeave {
-                    Button(action: { confirmLeave.wrappedValue = true }) {
-                        Label("Leave this night", systemImage: "person.crop.circle.badge.minus")
+                ForEach(feedCardMenuItems(canModerate: target.isActionable, canTry: onTry != nil)
+                            .filter { $0 != .share || onShare != nil },
+                        id: \.self) { item in
+                    switch item {
+                    case .tryThisNight:
+                        Button(action: { onTry?() }) {
+                            Label(TryThisNight.title, systemImage: "paperplane")
+                        }
+                    case .share:
+                        Button(action: { onShare?() }) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                    case .report:
+                        // Only with Report (someone else's night), as before the feed card's
+                        // Share and Try this night joined the menu.
+                        if let confirmLeave {
+                            Button(action: { confirmLeave.wrappedValue = true }) {
+                                Label("Leave this night", systemImage: "person.crop.circle.badge.minus")
+                            }
+                        }
+                        Button(action: { showReport = true }) {
+                            Label(target.reportLabel, systemImage: "flag")
+                        }
+                    case .block:
+                        Button(role: .destructive, action: { confirmBlock = true }) {
+                            Label("Block \(target.handle)", systemImage: "hand.raised")
+                        }
                     }
-                }
-                Button(action: { showReport = true }) {
-                    Label(target.reportLabel, systemImage: "flag")
-                }
-                Button(role: .destructive, action: { confirmBlock = true }) {
-                    Label("Block \(target.handle)", systemImage: "hand.raised")
                 }
             } label: {
                 glyph
             }
             .disabled(blocking)
-            .accessibilityLabel("More options for \(target.handle)")
+            .accessibilityLabel(target.isActionable ? "More options for \(target.handle)" : "More options")
             .sheet(isPresented: $showReport) {
                 ReportSheet(target: target, isPresented: $showReport, onBlocked: onBlocked)
             }
@@ -74,10 +98,12 @@ struct ModerationMenu: View {
 
     private var glyph: some View {
         Image(systemName: "ellipsis")
-            .font(Theme.caption).fontWeight(.semibold)
+            .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .roundGlyph(filled: circled)
-            .frame(minWidth: 34, minHeight: 34)
+            // The feed card's ••• gets the full 44 pt.
+            .frame(minWidth: onShare == nil && onTry == nil ? 34 : 44,
+                   minHeight: onShare == nil && onTry == nil ? 34 : 44)
             .contentShape(Rectangle())
     }
 

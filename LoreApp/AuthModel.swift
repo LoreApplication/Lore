@@ -50,7 +50,8 @@ final class AuthModel: ObservableObject {
     @MainActor
     func signOutAfterRejectedSession() {
         guard isLoggedIn else { return }
-        logOut()
+        // logOut is async since #176 (it waits for the push-token delete).
+        Task { await logOut() }
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an

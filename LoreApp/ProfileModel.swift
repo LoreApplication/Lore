@@ -38,6 +38,16 @@ final class ProfileModel: ObservableObject {
     /// that a Save would write over the real profile.
     func load() async {
         guard !loaded else { return }
+        #if DEBUG
+        // PR screenshots only (`ProfileShotScreen`); nil on every other run.
+        if let shot = ProfileShotData.current {
+            displayName = shot.displayName
+            bio = shot.bio
+            tasteTags = shot.tasteTags
+            loaded = true
+            return
+        }
+        #endif
         do {
             if let p = try await SupabaseAPI.shared.fetchMyProfile() {
                 displayName = p.displayName ?? ""

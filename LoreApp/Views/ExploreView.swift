@@ -104,13 +104,15 @@ struct ExploreView: View {
                                    if center == nil || center!.distance(to: c) > 2000 { center = c }
                                },
                                onUserLocation: { c in
-                                   let first = userCoordinate == nil
                                    // Only a real move (200 m) reorders the nights, so cards don't
                                    // shuffle while you swipe.
                                    if let old = userCoordinate, old.distance(to: c) < 200 { return }
+                                   let reframe = ExploreBrowse.shouldReframe(previous: userCoordinate, new: c)
                                    userCoordinate = c
-                                   // The first fix: open on you, unless a night is already open.
-                                   if first && scope == .nearMe && selectedId == nil { frameMap(animated: true) }
+                                   // The first fix, or one far from the cached fix the map opened on
+                                   // (the phone last was in another city): open on you, unless a
+                                   // night is already open.
+                                   if reframe && scope == .nearMe && selectedId == nil { frameMap(animated: true) }
                                })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
@@ -593,7 +595,9 @@ struct ExploreView: View {
         if ids.count > 1, ids.contains(r.id) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 0) {
+                    // Lazy: only the cards near the one on screen are built (a busy night list can
+                    // hold dozens).
+                    LazyHStack(alignment: .top, spacing: 0) {
                         ForEach(routes) { route in
                             card(route)
                                 .containerRelativeFrame(.horizontal)

@@ -47,6 +47,17 @@ final class ExploreBrowseTests: XCTestCase {
         XCTAssertNil(ExploreBrowse.neighbor(of: nil, in: ids, step: 1))
     }
 
+    func testTheMapMovesOnTheFirstFixAndOnABigJumpOnly() {
+        XCTAssertTrue(ExploreBrowse.shouldReframe(previous: nil, new: soho), "first fix")
+        // A cached fix from another city, then the real one here.
+        let la = ExploreCoordinate(latitude: 34.0522, longitude: -118.2437)
+        XCTAssertTrue(ExploreBrowse.shouldReframe(previous: la, new: soho))
+        // Walking around the neighborhood only reorders the nights.
+        XCTAssertFalse(ExploreBrowse.shouldReframe(previous: soho, new: ExploreCoordinate(latitude: 40.7260, longitude: -74.0010)))
+        XCTAssertFalse(ExploreBrowse.shouldReframe(previous: soho, new: wburg), "about 4 km")
+        XCTAssertTrue(ExploreBrowse.shouldReframe(previous: soho, new: ues), "about 6 km")
+    }
+
     func testPositionLine() {
         XCTAssertEqual(ExploreBrowse.position(of: "b", in: ["a", "b", "c"]), "2 of 3")
         XCTAssertNil(ExploreBrowse.position(of: "a", in: ["a"]))

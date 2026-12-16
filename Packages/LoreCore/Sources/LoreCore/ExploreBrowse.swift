@@ -42,6 +42,17 @@ public enum ExploreBrowse {
         }.map(\.element)
     }
 
+    /// How far a new fix must be from the one Near me framed to frame the map again, in meters.
+    /// The first fix is often iOS's cached one, from wherever the phone last was.
+    public static let reframeMeters = 5_000.0
+
+    /// True when a fix from the blue dot should move the map: the first one, or one far from the
+    /// last (a cached fix from another city, then the real one). A small move only reorders.
+    public static func shouldReframe(previous: ExploreCoordinate?, new: ExploreCoordinate) -> Bool {
+        guard let previous else { return true }
+        return previous.distance(to: new) > reframeMeters
+    }
+
     /// The id `step` places from `id` (1 = next, -1 = previous), or nil past either end.
     public static func neighbor(of id: String?, in ids: [String], step: Int) -> String? {
         guard let id, let i = ids.firstIndex(of: id) else { return nil }

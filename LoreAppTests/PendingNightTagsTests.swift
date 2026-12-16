@@ -429,10 +429,10 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(store.current(), token, "kept for after sign-up")
     }
 
-    func testLogOutDropsAnUnclaimedToken() {
+    func testLogOutDropsAnUnclaimedToken() async {
         let standard = PendingClaimStore()
         standard.save(token)
-        AuthModel().logOut()
+        await AuthModel().logOut()
         XCTAssertNil(standard.current(), "the next person to sign in here doesn't get it")
     }
 

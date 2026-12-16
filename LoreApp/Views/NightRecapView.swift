@@ -29,6 +29,8 @@ struct NightRecapView: View {
     @State private var photoRefs: [NightPhotoRef] = []
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
+    /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
+    @State private var venueForStop: [String: String] = [:]
     @State private var showShareCard = false
     @State private var showCompare = false
     @State private var showRerank = false
@@ -508,7 +510,10 @@ struct NightRecapView: View {
             score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category) },
-            photoURLs: photoURLs
+            photoURLs: photoURLs,
+            // Each photo's stop, so the card spreads its first picks across the stops (BB-40).
+            photoStops: sharePhotoStops(refs: photoRefs, venueForStop: venueForStop,
+                                        stopOrder: orderedStops.map(\.id))
         )
     }
 
@@ -531,6 +536,8 @@ struct NightRecapView: View {
         guard !Task.isCancelled else { return }
         photoRefs = refs
         starredStopIds = index.starredStopIds[eveningId] ?? []
+        venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
+                                  uniquingKeysWith: { first, _ in first })
         await NightCoverStore.shared.load(nightIds: [eveningId])
     }
 

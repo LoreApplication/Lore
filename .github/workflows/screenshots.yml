@@ -65,7 +65,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     name: Screenshots (standard + XL text)
-    runs-on: macos-latest
+    # TEST RUN ONLY (not for merge): on Noah's Mac, off GitHub's queue.
+    runs-on: [self-hosted, macOS, noah-mac]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4

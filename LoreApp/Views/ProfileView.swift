@@ -43,6 +43,17 @@ struct ProfileView: View {
     @State private var showAvatarPicker = false
     @State private var showYear = false
     @State private var showLeaderboard = false
+    /// The badge sheet, from "6 badges" under your name.
+    @State private var showBadges = false
+    /// "Nights with Jess", from a face in Your people.
+    @State private var personSheet: ProfilePerson? = nil
+    /// Places (your map), once it unlocks at 10 nights.
+    @State private var showPlaces = false
+    /// People hidden from Your people with a long press. On this phone only, per user.
+    @State private var hiddenPeople = HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden()
+    /// The server's tags on your nights (`night_tags`), for Your people: tags made on another
+    /// phone, or before this launch, aren't in the local library.
+    @State private var peopleTags: NightTagFetch = .idle
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
     /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or not loaded.
@@ -56,8 +67,13 @@ struct ProfileView: View {
     /// Bumped on every follow, unfollow or cancelled request, so the count reloads even
     /// when the follow happened in a sheet over Profile (which doesn't make it reappear).
     @State private var followChanges = 0
-    /// Every saved photo of each night, by night id: the hero's and the Nights cards'.
-    @State private var photosByNight: [String: [String]] = [:]
+    /// Every saved photo of each night with its id and stop, by night id: the hero's and the
+    /// Nights cards'. Shown cover first (`coverPhotos`).
+    @State private var photoRefs: [String: [NightPhotoRef]] = [:]
+    /// Each night's starred stops (`stops.id`, night order): the default cover's stop.
+    @State private var starredStops: [String: [String]] = [:]
+    /// The covers you chose. A "Set as cover" redraws the hero and the cards at once.
+    @ObservedObject private var covers = NightCoverStore.shared
     /// Likes and comments by night id (lowercased).
     @State private var social: [String: NightSocialCounts] = [:]
 
@@ -86,18 +102,33 @@ struct ProfileView: View {
         let showGetStarted = fixture?.showsGetStarted ?? (!history.isFirstLoad
             && getStartedCardVisible(steps, following: following, libraryLoaded: model.libraryLoaded,
                                      dismissed: getStartedDismissed))
-        let photos = fixture?.photosByNight ?? photosByNight
+        let photos = coverPhotos()
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    header
-                        .padding(.horizontal, Theme.spaceLG).padding(.top, 14)
-                        .id(ProfileScrollID.top)
-                    if let first = ranked.first {
-                        nightsPage(first: first, st: st, nights: nights, unlocks: unlocks,
-                                   steps: steps, showGetStarted: showGetStarted, photos: photos)
+                    if ProfileFlags.showsTabs {
+                        header
+                            .padding(.horizontal, Theme.spaceLG).padding(.top, 14)
+                            .id(ProfileScrollID.top)
+                        if let first = ranked.first {
+                            nightsPage(first: first, st: st, nights: nights, unlocks: unlocks,
+                                       steps: steps, showGetStarted: showGetStarted, photos: photos)
+                        } else {
+                            newAccountPage(steps: steps, showGetStarted: showGetStarted)
+                        }
                     } else {
-                        newAccountPage(steps: steps, showGetStarted: showGetStarted)
+                        // One plain stack, so a scroll to a night far down the list finds it
+                        // (a lazy stack hasn't built the rows below the card yet).
+                        VStack(alignment: .leading, spacing: 0) {
+                            simpleHeader
+                                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+                                .id(ProfileScrollID.top)
+                            if let first = ranked.first {
+                                simplePage(first: first, photos: photos)
+                            } else {
+                                simpleNewAccountPage
+                            }
+                        }
                     }
                 }
             }
@@ -130,6 +161,14 @@ struct ProfileView: View {
         .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
         .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
+        .task(id: serverNightIds) {
+            guard fixture == nil, !serverNightIds.isEmpty else { return }
+            peopleTags = await NightTagFetch.load(nightIds: serverNightIds)
+        }
+        // Unhide in Settings (or a hide anywhere) shows here straight away.
+        .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
+            if fixture == nil { hiddenPeople = HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hidden() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
@@ -141,6 +180,17 @@ struct ProfileView: View {
             if let shot = ProfileShotData.current { cityRank = shot.cityRank; return }
             #endif
             cityRank = await SupabaseAPI.shared.fetchMyCityRank()
+        }
+        .sheet(isPresented: $showBadges) {
+            BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)
+        }
+        .sheet(item: $personSheet) { person in
+            NightsWithPersonSheet(person: person, model: model, photosByNight: photos,
+                                  isPresented: Binding(get: { personSheet != nil },
+                                                       set: { if !$0 { personSheet = nil } }))
+        }
+        .sheet(isPresented: $showPlaces) {
+            PlacesMapView(model: model, isPresented: $showPlaces)
         }
         .sheet(isPresented: $showEdit) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
@@ -155,7 +205,8 @@ struct ProfileView: View {
             case .wantToTry: WantToTryView(isPresented: shown)
             // Blocked users, follow requests, the Private account switch, Log out, Delete
             // account and the rest live in Settings.
-            case .settings: SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: shown)
+            case .settings: SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: shown,
+                                         everyone: profilePeople(profilePeopleNights(model.db, tags: peopleTags)))
             }
         }
         .sheet(item: Binding(
@@ -179,6 +230,147 @@ struct ProfileView: View {
         // A tagged friend's profile, opened from a night here, shows their nights with numbers
         // once your own scores unlock, like the feed does.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
+    }
+
+    // MARK: Simplified page (round 3)
+
+    /// Your nights, for the line under your name and the Places unlock.
+    private var nightTotal: Int { fixture?.nightCount ?? ranked.count }
+
+    /// Your people: everyone you tagged or named on a night, minus the ones you hid.
+    private var shownPeople: [ProfilePerson] {
+        profilePeople(profilePeopleNights(model.db, tags: peopleTags), hidden: fixture == nil ? hiddenPeople : [])
+    }
+
+    private func hidePerson(_ person: ProfilePerson) {
+        guard fixture == nil else { return }
+        HiddenPeopleStore(userId: SupabaseAPI.shared.userId).hide(person.id, name: person.name)
+        withAnimation { hiddenPeople.insert(person.id.lowercased()) }
+    }
+
+    /// Your #1 night as its card, Your people, Your nights, then Places once it unlocks.
+    @ViewBuilder
+    private func simplePage(first: Evening, photos: [String: [String]]) -> some View {
+        let people = shownPeople
+        let content = heroContent(first, photos: photos)
+        let categories = first.stopIds.compactMap { model.db.items[$0]?.category }
+        // "Top x% in NYC" (main #241). The stats strip it sits under on the tabbed Profile is
+        // hidden here, so it comes first.
+        if let cityRank {
+            CityRankRow(bucket: cityRank)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+        }
+        if history.phase == .failed {
+            HistoryStatusLine(history: history)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+        }
+        HeroLabel(text: "Your #1 night")
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXXL)
+        HeroNightCard(data: content.cardData(categories: categories), cacheKey: content.cardCacheKey,
+                      accessibilityText: content.accessibilityLabel,
+                      fresh: model.justAdded == first.id,
+                      onOpen: { heroRecapId = first.id })
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
+            .id(ProfileScrollID.night(first.id))
+        if !people.isEmpty {
+            SimpleSectionHeading(title: "Your people", count: people.count)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXXL).padding(.bottom, Theme.spaceLG)
+            PeopleFaces(people: people, avatars: profilePeopleAvatars(model.db, tags: peopleTags),
+                        onOpen: { personSheet = $0 }, onHide: hidePerson)
+        }
+        NightsView(model: model, photosByNight: photos, coverControls: coverControls,
+                   social: fixture?.social ?? social, showsWeekRecap: fixture == nil, simple: true)
+            .padding(.top, Theme.spaceXXL - Theme.spaceSM)
+        if placesUnlocked(nightCount: nightTotal) {
+            placesRow
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXL)
+        }
+        Color.clear.frame(height: 90)
+    }
+
+    /// A new account: the empty #1 frame ("Log last night →").
+    @ViewBuilder
+    private var simpleNewAccountPage: some View {
+        HeroPlaceholder(kind: .own, onAction: onLogLastNight)
+            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceXXL)
+        if history.phase == .failed {
+            HistoryStatusLine(history: history)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+        }
+        Color.clear.frame(height: 90)
+    }
+
+    /// Places: your map, at the end of the list once you have 10 nights. Hidden until then.
+    private var placesRow: some View {
+        Button { showPlaces = true } label: {
+            HStack(spacing: Theme.spaceSM) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Places").font(Theme.heading).foregroundColor(Theme.text)
+                    Text("Every spot from your nights, on a map")
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Theme.spaceSM)
+                Image(systemName: "chevron.right")
+                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens your map")
+    }
+
+    /// Avatar (a tap opens it), name, @handle and "8 nights · 9 people · 6 badges". No pencil:
+    /// Edit profile is in the avatar's viewer. At accessibility sizes the avatar goes above.
+    private var simpleHeader: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceLG))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceLG))
+        let line = profileHeaderLine(nights: nightTotal, people: shownPeople.count, badges: earnedBadges.count)
+        return VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            layout {
+                simpleAvatarButton
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shownName)
+                        .font(Theme.nameSerif).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    WrappingText("@\(handle)")
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    ProfileHeaderMetaLine(line: line, onBadges: { showBadges = true })
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // A photo change that didn't save: the old photo is back. Clears after a few seconds.
+            if let message = profile.avatarChangeError {
+                Text(message)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Your avatar, 72 pt with no ring: opens your photo (with Change photo and Edit profile),
+    /// or the picker when there's none yet.
+    private var simpleAvatarButton: some View {
+        let action = avatarAction
+        return Button(action: tapAvatar) {
+            Group {
+                if let pending = profile.pendingAvatar {
+                    Image(uiImage: pending).resizable().scaledToFill()
+                        .frame(width: 72, height: 72)
+                        .clipShape(Circle())
+                } else {
+                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 72,
+                               bg: personFaceColor("u:" + handle))
+                }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+        .accessibilityHint(action.accessibilityHint ?? "")
     }
 
     // MARK: Page
@@ -234,6 +426,31 @@ struct ProfileView: View {
                 .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD)
         }
         Color.clear.frame(height: 90)
+    }
+
+    /// Each night's photo URLs with its cover first (`NightCover`): the chosen photo, else the
+    /// starred stop's first photo, else the first photo.
+    private func coverPhotos() -> [String: [String]] {
+        if let fixture {
+            return fixture.photosByNight.reduce(into: [String: [String]]()) { out, entry in
+                let refs = entry.value.map { NightPhotoRef(id: $0, url: $0) }
+                out[entry.key] = NightCover.coverFirst(refs, chosen: fixture.coverPhotoIds[entry.key],
+                                                       starredStopIds: []).map(\.url)
+            }
+        }
+        return photoRefs.reduce(into: [String: [String]]()) { out, entry in
+            out[entry.key] = NightCover.coverFirst(entry.value, chosen: covers.chosen(for: entry.key),
+                                                   starredStopIds: starredStops[entry.key] ?? []).map(\.url)
+        }
+    }
+
+    /// "Set as cover" for each of your nights with photos. None on the screenshot screens.
+    private var coverControls: [String: NightCoverControl] {
+        guard fixture == nil else { return [:] }
+        return photoRefs.reduce(into: [String: NightCoverControl]()) { out, entry in
+            out[entry.key] = NightCoverControl.own(nightId: entry.key, photos: entry.value,
+                                  starredStopIds: starredStops[entry.key] ?? [])
+        }
     }
 
     private func heroContent(_ first: Evening, photos: [String: [String]]) -> NightHeroContent {
@@ -370,7 +587,8 @@ struct ProfileView: View {
                             photos: [String: [String]]) -> some View {
         switch profileTab {
         case .nights:
-            NightsView(model: model, photosByNight: photos, social: fixture?.social ?? social,
+            NightsView(model: model, photosByNight: photos, coverControls: coverControls,
+                       social: fixture?.social ?? social,
                        showsWeekRecap: fixture == nil)
         case .spots:
             SpotsView(model: model, onLogLastNight: onLogLastNight)
@@ -409,10 +627,14 @@ struct ProfileView: View {
 
     @MainActor
     private func loadPhotos() async {
-        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false)
+        let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true)
         // A newer load replaced this one; its half-finished index would blank the strips.
         guard !Task.isCancelled else { return }
-        photosByNight = index.byNight
+        photoRefs = index.refsByNight
+        starredStops = index.starredStopIds
+        // The chosen covers, in their own request. Before the cover migration this finds no
+        // column, and every night keeps the default cover.
+        await covers.load(nightIds: Array(index.refsByNight.keys))
     }
 
     /// Like and comment counts for your nights' footers. A failure leaves them at zero.
@@ -572,6 +794,8 @@ struct ProfileFixture {
     var followingCount: Int = 0
     var showsGetStarted: Bool = false
     var photosByNight: [String: [String]] = [:]
+    /// The cover chosen for a night: one of its URLs in `photosByNight` (they stand in for ids).
+    var coverPhotoIds: [String: String] = [:]
     var social: [String: NightSocialCounts] = [:]
     var nightCount: Int? = nil
     var spotCount: Int? = nil

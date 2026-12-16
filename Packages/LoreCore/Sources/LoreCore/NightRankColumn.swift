@@ -31,14 +31,21 @@ public enum NightRankColumn {
 
 /// The stop caption under a share-editor photo tile (a fixed-width tile).
 public enum TileCaptionSize {
+    /// The share of the tile's width the longest word may use, leaving room for the gap between
+    /// UIKit's measurement and SwiftUI's layout.
+    public static let fitShare = 0.92
+
     /// The caption's point size: `scaled` (its size at this text size), made smaller only when the
     /// longest word would not fit the tile's width, so a word like "Employees" isn't broken
     /// mid-word. `longestWordWidth` is that word's width at `scaled`. Never below `floor`.
     public static func pointSize(scaled: Double, longestWordWidth: Double, tileWidth: Double,
                                  floor: Double) -> Double {
-        guard longestWordWidth > tileWidth, longestWordWidth > 0 else { return scaled }
-        // A hair under the exact fit, for rounding in the text layout.
-        let fit = scaled * (tileWidth / longestWordWidth) * 0.98
+        // The caller measures with UIKit, and SwiftUI lays the same word out a few percent
+        // wider (noah-mac run: "Employees" measured to fit 76 pt but drew 77.3 pt). Keep the
+        // word within `fitShare` of the tile so it never wraps mid-word.
+        let usable = tileWidth * fitShare
+        guard longestWordWidth > usable, longestWordWidth > 0 else { return scaled }
+        let fit = scaled * (usable / longestWordWidth)
         return max(floor, min(scaled, fit))
     }
 

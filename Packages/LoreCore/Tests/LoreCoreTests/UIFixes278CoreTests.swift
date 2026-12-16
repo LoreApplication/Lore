@@ -37,14 +37,22 @@ final class UIFixes278CoreTests: XCTestCase {
 
     func testCaptionKeepsItsSizeWhenTheLongestWordFits() {
         XCTAssertEqual(TileCaptionSize.pointSize(scaled: 10.5, longestWordWidth: 52, tileWidth: 76, floor: 10.5), 10.5)
-        XCTAssertEqual(TileCaptionSize.pointSize(scaled: 19, longestWordWidth: 76, tileWidth: 76, floor: 10.5), 19)
+        XCTAssertEqual(TileCaptionSize.pointSize(scaled: 19, longestWordWidth: 69, tileWidth: 76, floor: 10.5), 19)
+    }
+
+    /// A word UIKit measures as an exact fit still shrinks, because SwiftUI draws it a few
+    /// percent wider (the noah-mac failure: 76 pt measured, 77.3 pt drawn).
+    func testAWordMeasuredAsAnExactFitStillShrinks() {
+        let size = TileCaptionSize.pointSize(scaled: 19, longestWordWidth: 76, tileWidth: 76, floor: 10.5)
+        XCTAssertLessThan(size, 19)
+        XCTAssertLessThanOrEqual(76 * size / 19 * 1.04, 76, "fits even if drawn 4% wider than measured")
     }
 
     /// "Employees" too wide at the cap: the caption shrinks just enough that it fits on one line.
     func testCaptionShrinksSoALongWordDoesNotBreak() {
         let size = TileCaptionSize.pointSize(scaled: 19, longestWordWidth: 95, tileWidth: 76, floor: 10.5)
         XCTAssertLessThan(size, 19)
-        XCTAssertLessThanOrEqual(95 * size / 19, 76, "the word fits the tile at the new size")
+        XCTAssertLessThanOrEqual(95 * size / 19 * 1.04, 76, "fits even if drawn 4% wider than measured")
         XCTAssertGreaterThan(size, 10.5)
     }
 

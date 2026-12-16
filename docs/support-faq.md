@@ -71,7 +71,7 @@ Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.
 ## Notes for whoever publishes this
 
 - **Needs a decision before publishing:**
-  - 9 and 16 say "email us" for tag removal and night deletion. That's a promise of manual work. Both are built, and start working when `20261214130000_leave_delete_night.sql` is applied. Then:
+  - 9 and 16 say "email us" for tag removal and night deletion. That's a promise of manual work. Both are built, and start working when `20261215171341_leave_delete_night.sql` is applied. Then:
     - In 9, replace the last sentence with: "To take yourself off a friend's night, tap **•••** on it in your Feed, then **Leave this night**. They can't tag you on it again unless you rejoin: tap **Undo** right after, or **Rejoin** on the night later if you can still see it. Your likes and comments stay, and so does your name if your friend typed it."
     - In 16, say: "Yes. Open the night and tap **Delete night**. It's permanent. Friends who ranked it keep their own night."
     - On the published privacy page, under your choices, change "Edit your nights" to "Edit or delete your nights". [privacy-policy.md](privacy-policy.md) already says it.

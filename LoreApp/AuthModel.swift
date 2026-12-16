@@ -40,6 +40,10 @@ final class AuthModel: ObservableObject {
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.signOutAfterRejectedSession() }
         }
+        // A refused session's sign-out that a kill cut short: finish clearing this phone.
+        if !isLoggedIn, UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey) {
+            Task { @MainActor [weak self] in self?.finishInterruptedSignOut() }
+        }
     }
 
     deinit {
@@ -49,13 +53,31 @@ final class AuthModel: ObservableObject {
     /// The refresh token was refused. `SupabaseAPI` has already taken the session off the phone;
     /// this finishes signing out as log out does (this account's data, the push-token delete), so
     /// LoreApp shows sign-in.
+    /// The refresh's background hold is let go only once this is done, so iOS can't suspend the
+    /// app between the session leaving the phone and this account's data leaving it.
+    /// Only a signed-in `AuthModel` takes the refused session; if none does, `SupabaseAPI` drops it
+    /// and the hold after `refusalHoldLimit`.
     @MainActor
     func signOutAfterRejectedSession() {
         guard isLoggedIn else { return }
-        // Only this sign-out uses it; the next refusal or sign-in replaces or drops it.
         let refused = SupabaseAPI.shared.takeRefusedSession()
         // logOut is async since #176 (it waits for the push-token delete).
-        Task { await logOut(refused: refused) }
+        Task {
+            await logOut(refused: refused)
+            await SupabaseAPI.shared.releaseRefusalHold()
+        }
+    }
+
+    /// A refused session came off the phone (`SupabaseAPI.endRefusedSession`) but this account's
+    /// data didn't follow, because the app was killed before log out ran (#298 re-review, N1).
+    /// Clears it now. The push-token row was noted for that account's next sign-in.
+    @MainActor
+    func finishInterruptedSignOut() {
+        guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
+              !SupabaseAPI.shared.isLoggedIn else { return }
+        clearThisPhonesAccountData()
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.synchronize()
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an
@@ -270,6 +292,8 @@ final class AuthModel: ObservableObject {
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
+        // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
         UserDefaults.standard.synchronize()
         // Signed out on screen now, before the network steps below (finding 9): no signed-in

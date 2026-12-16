@@ -46,7 +46,7 @@ final class SessionRecoveryTests: XCTestCase {
         XCTAssertEqual(step(.replyLost, retries: 2, sinceFirstTry: -3600), .keepSession,
                        "still two retries at most")
         XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: -3600),
-                       SessionRefreshRecovery.reuseWindow - SessionRefreshRecovery.retryPause,
+                       SessionRefreshRecovery.reuseWindow,
                        "a negative elapsed time doesn't stretch the retry's timeout")
     }
 
@@ -129,11 +129,24 @@ final class SessionRecoveryTests: XCTestCase {
     /// Regression (#298 review, finding 12): a retry kept the default 60 s timeout, so one that
     /// hung held every request waiting on the refresh for a minute. It now gets what is left of
     /// the reuse window.
+    ///
+    /// Regression (#298 re-review, N2): the pause was subtracted a second time, though the elapsed
+    /// time is read after the pause, so a retry gave up about a second before the window closed.
     func testARetryOnlyWaitsForWhatIsLeftOfTheReuseWindow() {
-        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 0.5), 8.5, accuracy: 0.001)
-        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 5), 4, accuracy: 0.001)
-        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 8.9),
+        // Read when the retry goes out: 0.2 s first try + the 1 s pause.
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 1.2), 8.8, accuracy: 0.001)
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 5), 5, accuracy: 0.001,
+                       "the window's end, not a second before it")
+        XCTAssertEqual(SessionRefreshRecovery.retryTimeout(sinceFirstTry: 9.5),
                        SessionRefreshRecovery.minRetryTimeout, "never less than the floor")
+    }
+
+    /// Regression (#298 re-review, N3): the first try kept URLSession's 60 s timeout, longer than
+    /// the ~30 s background hold, so a slow reply could still be lost to a suspension.
+    func testTheFirstTryFinishesInsideTheBackgroundHold() {
+        XCTAssertLessThan(SessionRefreshRecovery.firstTryTimeout, 30)
+        XCTAssertGreaterThan(SessionRefreshRecovery.firstTryTimeout, SessionRefreshRecovery.reuseWindow,
+                             "a slow but working network still gets its answer")
     }
 
     // MARK: Early renewal

@@ -226,7 +226,6 @@ struct NightsView: View {
 
     private func prepareShare(_ ev: Evening) {
         preparingShare = true
-        shareNightId = ev.id
         // The card's stops, in order. A photo's stop is its index in this list.
         let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
             guard let v = model.db.items[sid] else { return nil }
@@ -235,6 +234,10 @@ struct NightsView: View {
         let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
                                   timeMinutes: $0.venue.timeMinutes) }
         Task {
+            // This night's chosen cover, asked for here so Share doesn't depend on Profile having
+            // loaded covers first. If it can't be asked (offline), the store keeps what it knew:
+            // this session's, or what the phone kept from the last launch.
+            await NightCoverStore.shared.load(nightIds: [ev.id])
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true,
@@ -243,8 +246,8 @@ struct NightsView: View {
             // first: the card opens with it as Main.
             let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: stops.map(\.id),
                                                        chosen: NightCoverStore.shared.chosen(for: ev.id))
-            shareCover = index.shareCoverControl(nightId: ev.id)
-            shareData = ShareCardData(
+            let cover = index.shareCoverControl(nightId: ev.id)
+            let cardData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
@@ -254,6 +257,12 @@ struct NightsView: View {
                 nightDate: ev.date,
                 coverURL: card.cover
             )
+            // Nothing is awaited from here on. The night id, its cover control and its card land
+            // together, so a stale tap can't pair one night's id with another's cover or photos.
+            // (#278's `guard shareRequest.isCurrent(ticket)` and `finish(ticket)` go right here.)
+            shareNightId = ev.id
+            shareCover = cover
+            shareData = cardData
             preparingShare = false
             showShareCard = true
         }

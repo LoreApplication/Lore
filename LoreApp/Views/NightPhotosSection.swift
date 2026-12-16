@@ -349,10 +349,12 @@ struct CoverNotice: Identifiable, Equatable {
 }
 
 /// Every night's chosen cover as this phone knows it. A tap shows at once (`CoverChoices`); a
-/// failed save puts the old cover back and leaves a short notice. Cleared on log out.
+/// failed save puts the old cover back and leaves a short notice. The covers the server confirmed
+/// are kept on the phone (`SavedCovers`), so Share and the cards know the chosen cover offline
+/// and before Profile has loaded. Cleared on log out.
 @MainActor
 final class NightCoverStore: ObservableObject {
-    static let shared = NightCoverStore()
+    static let shared = NightCoverStore(defaults: .standard, userId: { SupabaseAPI.shared.userId })
 
     @Published private(set) var choices = CoverChoices()
     @Published private(set) var notice: CoverNotice? = nil
@@ -363,25 +365,66 @@ final class NightCoverStore: ObservableObject {
     private let save: (String, String) async throws -> Void
     private let fetch: ([String]) async -> [String: String]?
     private let columnMissing: () -> Bool
+    /// Where the confirmed covers are kept. Nil keeps nothing (tests that don't ask for it).
+    private let defaults: UserDefaults?
+    private let userId: () -> String?
+    /// The account whose kept covers are in `choices`, so a later sign-in reads its own.
+    private var restoredFor: String?
+
+    static let savedCoversKey = "lore.nightCovers.v1"
 
     init(save: @escaping (String, String) async throws -> Void = { try await SupabaseAPI.shared.setCoverPhoto(nightId: $0, photoId: $1) },
          fetch: @escaping ([String]) async -> [String: String]? = { await SupabaseAPI.shared.fetchCoverPhotoIds(nightIds: $0) },
-         columnMissing: @escaping () -> Bool = { SupabaseAPI.shared.coverColumnMissing }) {
+         columnMissing: @escaping () -> Bool = { SupabaseAPI.shared.coverColumnMissing },
+         defaults: UserDefaults? = nil,
+         userId: @escaping () -> String? = { nil }) {
         self.save = save
         self.fetch = fetch
         self.columnMissing = columnMissing
+        self.defaults = defaults
+        self.userId = userId
+        restoreIfNeeded()
     }
 
     func chosen(for nightId: String) -> String? { choices.chosen(for: nightId) }
 
-    /// Loads the chosen covers of these nights. Any failure keeps what was known (or the default).
+    /// Loads the chosen covers of these nights. Any failure (offline) keeps what was known: this
+    /// session's, else what the phone kept from the last launch, else the default.
     func load(nightIds: [String]) async {
+        restoreIfNeeded()
         let ids = nightIds.filter { isServerUUID($0) }
         guard !ids.isEmpty else { return }
         let loaded = await fetch(ids)
         available = !columnMissing()
         guard let loaded else { return }
         choices.merge(loaded, for: ids)
+        persist()
+    }
+
+    /// Reads the signed-in account's kept covers, once per account. Never in a view's body: it
+    /// can publish.
+    private func restoreIfNeeded() {
+        guard let defaults, let me = signedInKey, restoredFor != me else { return }
+        restoredFor = me
+        let kept = SavedCovers.decode(defaults.data(forKey: Self.savedCoversKey))?.covers(for: me) ?? [:]
+        guard !kept.isEmpty else { return }
+        var restored = CoverChoices(saved: kept)
+        // Anything this session already knows (a load, a tap) is newer than what was kept.
+        restored.merge(choices.confirmed, for: Array(choices.confirmed.keys))
+        choices = restored
+    }
+
+    /// Keeps the confirmed covers for the signed-in account.
+    private func persist() {
+        guard let defaults, let me = signedInKey,
+              let data = SavedCovers(userId: me, covers: choices.confirmed).encoded() else { return }
+        defaults.set(data, forKey: Self.savedCoversKey)
+    }
+
+    /// The signed-in user's id, lowercased; nil when signed out.
+    private var signedInKey: String? {
+        guard let id = userId()?.trimmingCharacters(in: .whitespaces), !id.isEmpty else { return nil }
+        return id.lowercased()
     }
 
     /// Makes `photoId` the night's cover. It shows at once; if the save fails the old cover comes
@@ -398,7 +441,9 @@ final class NightCoverStore: ObservableObject {
             saved = false
         }
         available = !columnMissing()
-        if choices.finish(edit, saved: saved) {
+        let rolledBack = choices.finish(edit, saved: saved)
+        if saved { persist() }
+        if rolledBack {
             notice = CoverNotice(nightId: edit.nightId,
                                  text: available ? SupabaseAPI.coverNotSaved : SupabaseAPI.coverUnavailable)
         }
@@ -409,11 +454,13 @@ final class NightCoverStore: ObservableObject {
         if notice?.id == shown.id { notice = nil }
     }
 
-    /// Log out: the next account starts with no covers known.
+    /// Log out: the next account starts with no covers known, and nothing is kept on the phone.
     func removeAll() {
         choices = CoverChoices()
         notice = nil
         available = true
+        restoredFor = nil
+        defaults?.removeObject(forKey: Self.savedCoversKey)
     }
 }
 

@@ -1,0 +1,49 @@
+  340.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  352.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  358.7s tap + Log a night
+  364.6s tap field e.g. WV Holiday Bar Crawl
+  366.8s type "Offline night"
+  372.6s tap field Search a place
+  374.7s type "Wine Bar"
+  377.4s tap add stop Wine Bar
+  378.6s network: OFFLINE
+  383.8s tap field Search a place
+  386.0s type "Slice Shop"
+  388.5s tap add stop Slice Shop
+  390.1s probe logging-offline: 139 elements, snapshot 0.2 s
+  390.5s screenshot 01-logging-offline
+  394.7s tap Rank this night
+  635.2s FAIL: Ranking didn't finish within 240 s
+  635.4s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Stop 1 of 2" @18,94
+  48 id= "How was Wine Bar?" @18,158
+  48 id= "7 PM · Drinks · West Village, NY" @18,202
+  1 id= "Wine Bar, Drinks · West Village, NY" @18,239
+  43 id=wineglass "wineglass" @18,239
+  48 id= "Wine Bar" @42,516
+  48 id= "Drinks · West Village, NY" @42,545
+  9 id= "Loved it" @18,600
+  9 id= "Good" @18,662
+  9 id= "Meh" @18,725
+  48 id= "Quick gut take. Then a couple of face-offs." @18,791
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  635.8s screenshot failure
+  635.9s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Stop 1 of 2" @18,94
+  48 id= "How was Wine Bar?" @18,158
+  48 id= "7 PM · Drinks · West Village, NY" @18,202
+  1 id= "Wine Bar, Drinks · West Village, NY" @18,239
+  43 id=wineglass "wineglass" @18,239
+  48 id= "Wine Bar" @42,516
+  48 id= "Drinks · West Village, NY" @42,545
+  9 id= "Loved it" @18,600
+  9 id= "Good" @18,662
+  9 id= "Meh" @18,725
+  48 id= "Quick gut take. Then a couple of face-offs." @18,791
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  635.9s FAILED
+  635.9s app_errors reported by the app: 6

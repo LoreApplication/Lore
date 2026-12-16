@@ -1,0 +1,64 @@
+    2.5s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   23.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   24.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   26.5s tap Sign up instead
+   33.1s tap field you@email.com
+   36.4s type "casey@fake.lore"
+   41.9s tap field From a friend
+   44.0s type "LOREFAKE"
+   47.8s tap field yourname
+   49.4s type "casey"
+   53.6s revealed "Password" SecureTextField after 1 swipes
+   54.5s tap field Password
+   56.1s type "lorefake1"
+   56.3s probe sign-up-filled: 86 elements, snapshot 0.1 s
+   56.6s screenshot 01-sign-up-filled
+   58.3s tap Sign up
+   62.1s probe onboarding: 39 elements, snapshot 0.4 s
+   62.3s screenshot 02-onboarding
+   64.5s tap Log last night →
+   69.2s tap field e.g. WV Holiday Bar Crawl
+   71.2s type "First night out"
+   76.6s tap field Search a place
+   78.5s type "Taco Spot"
+   80.7s tap add stop Taco Spot
+   85.7s tap field Search a place
+   88.1s type "Corner Bar"
+   90.4s tap add stop Corner Bar
+   91.9s probe first-night-filled: 139 elements, snapshot 0.2 s
+   92.3s screenshot 03-first-night-filled
+   96.2s tap Rank this night
+  336.6s FAIL: Ranking didn't finish within 240 s
+  336.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Stop 1 of 2" @18,94
+  48 id= "How was Taco Spot?" @18,158
+  48 id= "7 PM · Dinner · Chelsea, NY" @18,202
+  1 id= "Taco Spot, Dinner · Chelsea, NY" @18,239
+  43 id=fork.knife "Food" @18,239
+  48 id= "Taco Spot" @42,516
+  48 id= "Dinner · Chelsea, NY" @42,545
+  9 id= "Loved it" @18,600
+  9 id= "Good" @18,662
+  9 id= "Meh" @18,725
+  48 id= "Quick gut take. Then a couple of face-offs." @18,791
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  338.2s screenshot failure
+  338.3s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Stop 1 of 2" @18,94
+  48 id= "How was Taco Spot?" @18,158
+  48 id= "7 PM · Dinner · Chelsea, NY" @18,202
+  1 id= "Taco Spot, Dinner · Chelsea, NY" @18,239
+  43 id=fork.knife "Food" @18,239
+  48 id= "Taco Spot" @42,516
+  48 id= "Dinner · Chelsea, NY" @42,545
+  9 id= "Loved it" @18,600
+  9 id= "Good" @18,662
+  9 id= "Meh" @18,725
+  48 id= "Quick gut take. Then a couple of face-offs." @18,791
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  1 id= "Vertical scroll bar, 1 page" @351,158
+  338.3s FAILED
+  338.3s app_errors reported by the app: 6

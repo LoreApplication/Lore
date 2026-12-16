@@ -4,8 +4,11 @@ import Foundation
 /// sends only a bucket, never a raw percentile or count. Below the top half, or while fewer
 /// people than its floor (`algo_params.city_rank_min_users`) have a night in NYC, it sends
 /// nothing and the row doesn't show. There is never a "bottom" bucket.
+/// Ten tiers (Ben's call, Dec 16): Top 1, 2, 5, 10, 15, 20, 25, 30, 40 and 50%. Cases stay in
+/// ascending order: `init?(topPercent:)` picks the first one that holds the percent.
 public enum CityRankBucket: Int, CaseIterable, Sendable {
-    case top1 = 1, top5 = 5, top10 = 10, top25 = 25, top50 = 50
+    case top1 = 1, top2 = 2, top5 = 5, top10 = 10, top15 = 15, top20 = 20, top25 = 25,
+         top30 = 30, top40 = 40, top50 = 50
 
     /// The smallest bucket that holds `topPercent` (the share of people at or above you, in
     /// percent). Nil past 50%. Mirrors the SQL in `my_city_rank()`.

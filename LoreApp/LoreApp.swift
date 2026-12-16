@@ -7,6 +7,9 @@ struct LoreApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthModel()
     @StateObject private var location = LocationManager.shared
+    /// The remote "please update" switch (app_config.min_ios_version).
+    @StateObject private var updateGate = UpdateGate()
+    @Environment(\.scenePhase) private var scenePhase
     /// Settings → Display → Appearance.
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
@@ -42,6 +45,13 @@ struct LoreApp: App {
                 #else
                 signedInOrOut
                 #endif
+            }
+            .overlay {
+                if updateGate.mustUpdate { UpdateRequiredView() }
+            }
+            .task { await updateGate.check() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Task { await updateGate.check() } }
             }
             .tint(Theme.accent)
             .foregroundColor(Theme.text)

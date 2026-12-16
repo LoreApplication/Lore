@@ -244,17 +244,36 @@ struct LiveOverlapService: OverlapService {
 /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
 /// default on). On: a saved night links to friends' nights at the same place and time with no
 /// prompt (`link_my_night`), and Leave undoes it. Off: nothing links on its own and the morning
-/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, so the
-/// save path can check it without a network call.
-/// Where this phone keeps the setting (outside the main-actor class, so the save path can read it).
+/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, per
+/// signed-in account, so the save path can check it without a network call, and signing in as
+/// someone else on the same phone doesn't carry one person's choice over to the other.
+/// Where this phone kept the setting for everyone on it, before it was kept per account. Read once,
+/// for the first account signed in after the update, then removed.
 let autoLinkNightsStorageKey = "overlap.autoLinkNights"
+
+/// Where this phone keeps one account's setting (outside the main-actor class, so the save path
+/// can read it).
+func autoLinkNightsKey(for userId: String) -> String {
+    autoLinkNightsStorageKey + "." + userId.lowercased()
+}
 
 @MainActor
 final class AutoLinkNightsModel: ObservableObject {
 
-    /// The value on this phone; on until the person turns it off.
-    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: autoLinkNightsStorageKey) as? Bool ?? true
+    /// The signed-in account's value on this phone; on until that person turns it off, and on
+    /// when no one is signed in. The first time an account reads it, a value this phone kept for
+    /// everyone (before it was kept per account) becomes that account's, once.
+    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard,
+                                        userId: String? = SupabaseAPI.shared.userId) -> Bool {
+        guard let userId, !userId.isEmpty else { return true }
+        let key = autoLinkNightsKey(for: userId)
+        if let mine = defaults.object(forKey: key) as? Bool { return mine }
+        if let old = defaults.object(forKey: autoLinkNightsStorageKey) as? Bool {
+            defaults.set(old, forKey: key)
+            defaults.removeObject(forKey: autoLinkNightsStorageKey)
+            return old
+        }
+        return true
     }
 
     @Published private(set) var isOn: Bool
@@ -263,19 +282,25 @@ final class AutoLinkNightsModel: ObservableObject {
     @Published private(set) var saving = false
     @Published private(set) var failure: String?
     private let defaults: UserDefaults
+    /// Who is signed in now: read each time, so a model kept across an account switch follows it.
+    private let userId: () -> String?
     private let fetch: () async throws -> Bool?
     private let write: (Bool) async throws -> Bool
 
     init(defaults: UserDefaults = .standard,
+         userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
          fetch: @escaping () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights() },
          write: @escaping (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAutoLinkNights($0) }) {
         self.defaults = defaults
+        self.userId = userId
         self.fetch = fetch
         self.write = write
-        isOn = Self.cachedValue(defaults)
+        isOn = Self.cachedValue(defaults, userId: userId())
     }
 
     func load() async {
+        // The account signed in now, before the server answers (or if it can't).
+        isOn = Self.cachedValue(defaults, userId: userId())
         do {
             guard let value = try await fetch() else {
                 available = false
@@ -307,7 +332,8 @@ final class AutoLinkNightsModel: ObservableObject {
 
     private func store(_ value: Bool) {
         isOn = value
-        defaults.set(value, forKey: autoLinkNightsStorageKey)
+        guard let id = userId(), !id.isEmpty else { return }
+        defaults.set(value, forKey: autoLinkNightsKey(for: id))
     }
 }
 

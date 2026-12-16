@@ -195,6 +195,9 @@ struct ShareCardView: View {
     /// The photos picked for the card, in collage order, as keys into `images`. nil puts the
     /// loaded `data.photoURLs` on the card in their own order, as before photos could be picked.
     var picked: [String]? = nil
+    /// False leaves off the "Lore · your nights, ranked" lockup: the card on a profile, where
+    /// the app is already Lore. The exported card always has it.
+    var showsWordmark: Bool = true
 
     /// Each layout has four torn frames, so the card holds at most this many photos.
     static let maxPhotos = CardLayout.maxPhotos
@@ -212,7 +215,9 @@ struct ShareCardView: View {
 
             Spacer(minLength: 10)
 
-            wordmark
+            if showsWordmark {
+                wordmark
+            }
         }
         .padding(28)
         .frame(width: 360, height: 640)

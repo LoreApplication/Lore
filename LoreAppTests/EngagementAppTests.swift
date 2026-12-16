@@ -450,7 +450,8 @@ final class EngagementAppTests: XCTestCase {
     func testScreenshotScreensUseTheFakeService() {
         let demo = FakeEngagementService.demo
         XCTAssertNil(demo.writeError)
-        XCTAssertEqual(EngagementShots.screens.count, 10)
+        // 8: #198's engage-trends/engage-trends-off were dropped; settings-trends/-off shoot the switch.
+        XCTAssertEqual(EngagementShots.screens.count, 8)
         XCTAssertTrue(EngagementShots.screens.allSatisfy { $0.hasPrefix("engage-") })
         let suggestions = EngagementShots.suggestions
         // Maya is a contact with no mutual friends: last.

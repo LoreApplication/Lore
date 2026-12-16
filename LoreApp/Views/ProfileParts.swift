@@ -1173,8 +1173,8 @@ struct SimpleNightRow: View {
         let font = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits)
         // Digits aren't all one width, so room for the widest digit in every place.
         let widestDigit = (0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        let measured = widestDigit * CGFloat(NightRankColumn.templateDigits(widestRank: widestRank))
-        return CGFloat(NightRankColumn.width(minimum: Double(minimum), templateWidth: Double(measured)))
+        let measured = widestDigit * CGFloat(LoreCore.NightRankColumn.templateDigits(widestRank: widestRank))
+        return CGFloat(LoreCore.NightRankColumn.width(minimum: Double(minimum), templateWidth: Double(measured)))
     }
 
     private var photo: some View {

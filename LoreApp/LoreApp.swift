@@ -618,7 +618,7 @@ private struct ShotImportCard: View {
 
     static let card = ImportCard(date: "2026-12-05", stops: [
         MatchedStop(id: "1", place: place("Dante", .drinks, 40.7288, -74.0018), alternatives: [],
-                    arrivedAt: at(5, 21, 15), photoCount: 3, eventTitle: "Mara's birthday",
+                    arrivedAt: at(5, 21, 15), photoCount: 3, eventTitle: "WV Holiday Bar Crawl",
                     timeZone: newYork, photoIds: ["d1", "d2", "d3"]),
         MatchedStop(id: "2", place: place("Bar Pisellino", .drinks, 40.7331, -74.0040),
                     alternatives: [place("Via Carota", .dinner, 40.7332, -74.0043),

@@ -56,6 +56,8 @@ struct ProfileView: View {
     @State private var peopleTags: NightTagFetch = .idle
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
+    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or not loaded.
+    @State private var cityRank: CityRankBucket? = nil
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
@@ -171,6 +173,14 @@ struct ProfileView: View {
             followChanges += 1
         }
         .task(id: visit) { if fixture == nil { await badges.load() } }
+        .task(id: visit) {
+            guard fixture == nil else { return }
+            #if DEBUG
+            // PR screenshots only (the `rank-profile-…` screens); nil on every other run.
+            if let shot = ProfileShotData.current { cityRank = shot.cityRank; return }
+            #endif
+            cityRank = await SupabaseAPI.shared.fetchMyCityRank()
+        }
         .sheet(isPresented: $showBadges) {
             BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)
         }
@@ -214,7 +224,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showLeaderboard) {
             FriendLeaderboardView(isPresented: $showLeaderboard,
                                   scoresVisible: model.nightScoresVisible,
-                                  nightsToUnlock: model.nightsToUnlockScores)
+                                  nightsToUnlock: model.nightsToUnlockScores,
+                                  cityRank: cityRank)
         }
         // A tagged friend's profile, opened from a night here, shows their nights with numbers
         // once your own scores unlock, like the feed does.
@@ -243,6 +254,12 @@ struct ProfileView: View {
         let people = shownPeople
         let content = heroContent(first, photos: photos)
         let categories = first.stopIds.compactMap { model.db.items[$0]?.category }
+        // "Top x% in NYC" (main #241). The stats strip it sits under on the tabbed Profile is
+        // hidden here, so it comes first.
+        if let cityRank {
+            CityRankRow(bucket: cityRank)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+        }
         if history.phase == .failed {
             HistoryStatusLine(history: history)
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
@@ -369,6 +386,11 @@ struct ProfileView: View {
         }
         ProfileStatsStrip(cells: statCells(st))
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceMD)
+        // "Top x% in NYC" under the stats, as main has it under the stat tiles.
+        if let cityRank {
+            CityRankRow(bucket: cityRank)
+                .padding(.horizontal, Theme.spaceLG).padding(.top, 10)
+        }
         if history.phase == .failed {
             HistoryStatusLine(history: history)
                 .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM)
@@ -670,6 +692,9 @@ struct ProfileView: View {
     /// One lightweight request for the follow count. Following someone happens on other
     /// screens, so this reloads each time Profile appears and after each follow change.
     private func loadFollowingCount() async {
+        #if DEBUG
+        if let shot = ProfileShotData.current { followingCount = shot.following; return }
+        #endif
         if let ids = try? await SupabaseAPI.shared.fetchFollowedIds() {
             followingCount = ids.count
         }
@@ -679,8 +704,8 @@ struct ProfileView: View {
 
     private var leaderboardCard: some View {
         Button(action: { showLeaderboard = true }) {
-            HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "trophy").foregroundColor(Theme.accent)
+            HStack(spacing: 9) {
+                ProfileRowIcon(name: "trophy")
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Friend leaderboard")
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -974,6 +999,99 @@ struct GetStartedRow: View {
     }
 }
 
+// MARK: - Header
+
+/// The top of your own Profile: avatar, name, handle, the nights line, Edit and Settings.
+/// At accessibility text sizes the avatar and the two buttons share the first line and the name
+/// block gets the full width under them. Side by side, the 64pt avatar and the two 36pt buttons
+/// squeezed the nights line to one word per line ("19 nights · / 10 spots / ranked") and left an
+/// empty block beside the avatar.
+struct ProfileHeader: View {
+    let avatarUrl: String?
+    let initial: String
+    let name: String
+    let username: String
+    let statsLine: String?
+    let onEdit: () -> Void
+    let onSettings: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                HStack(spacing: 13) {
+                    avatar
+                    Spacer(minLength: 0)
+                    buttons
+                }
+                nameBlock
+            }
+        } else {
+            HStack(spacing: 13) {
+                avatar
+                nameBlock
+                Spacer()
+                buttons
+            }
+        }
+    }
+
+    private var avatar: some View {
+        AvatarView(url: avatarUrl, initial: initial, size: 64)
+    }
+
+    private var nameBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name)
+                .font(Theme.score).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("@\(username)")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if let statsLine {
+                Text(statsLine)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Button(action: onEdit) { circleIcon("pencil") }
+            .accessibilityLabel("Edit profile")
+        // Blocked users, Log out, Delete account and the rest live in Settings.
+        Button(action: onSettings) { circleIcon("gearshape") }
+            .accessibilityLabel("Settings")
+    }
+
+    private func circleIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(Theme.body.weight(.semibold))
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+    }
+}
+
+/// The leading icon of Profile's row cards (Want to try, Map of places, Friend leaderboard,
+/// Follow requests, Private account). One column width for every glyph, so the titles beside
+/// them start at the same x: each glyph's own width put every title somewhere else.
+struct ProfileRowIcon: View {
+    let name: String
+    /// Wide enough for the widest glyph used ("person.badge.plus") at every text size.
+    @ScaledMetric(relativeTo: .body) private var column: CGFloat = 26
+
+    var body: some View {
+        Image(systemName: name)
+            .font(Theme.body)
+            .foregroundColor(Theme.accent)
+            .frame(width: column)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Stat components
 
 /// A row of stat tiles: side by side at normal text sizes, one per line at accessibility sizes,
@@ -1087,25 +1205,49 @@ struct RankedStatRow: View {
     var sub: String? = nil
     var starred: Bool = false
     let count: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The name, its detail and the ★ as one run of text, so the star always follows the last
+    /// word. As a separate view beside the text it took a share of the row's width: the name
+    /// wrapped early ("Juniper / Room") and the star floated in the gap between the two lines.
+    private var titleLine: Text {
+        var line = Text(title).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text) +
+            Text(detail.map { " · \($0)" } ?? "").font(Theme.caption).foregroundColor(Theme.textSecondary)
+        if starred {
+            // A no-break space keeps the star on the last word's line.
+            line = line + Text("\u{00A0}") +
+                Text(Image(systemName: "star.fill")).font(Theme.caption).foregroundColor(Theme.fine)
+            // A label on the star's own segment is lost once the segments are joined (VoiceOver
+            // read "Juniper Room ￼"), so the joined line carries it.
+            line = line.accessibilityLabel(title + (detail.map { " · \($0)" } ?? "") + ", Highlight")
+        }
+        return line
+    }
+
     var body: some View {
+        // At accessibility sizes the count moves under the text and the sub line wraps, so the
+        // name gets the row's width: beside the count it broke mid-word ("Dumplin g Den") and the
+        // sub line was cut to "Nights aver…".
+        let stacked = typeSize.isAccessibilitySize
         HStack(spacing: 10) {
             Text("\(index)").font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    (Text(title).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text) +
-                     Text(detail.map { " · \($0)" } ?? "").font(Theme.caption).foregroundColor(Theme.textSecondary))
-                    if starred {
-                        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
-                            .accessibilityLabel("Highlight")
-                    }
-                }
+                titleLine
+                    .fixedSize(horizontal: false, vertical: true)
                 if let sub = sub, !sub.isEmpty {
-                    Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
+                    Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .lineLimit(stacked ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: stacked)
+                }
+                if stacked {
+                    Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
             }
             Spacer(minLength: 0)
-            Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if !stacked {
+                Text("\(count)×").font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
         }
         .padding(.vertical, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
@@ -1202,8 +1344,13 @@ struct CategoryBars: View {
                 let n = counts[cat] ?? 0
                 if n > 0 {
                     StatBarRow(label: cat.label, count: n, maxCount: maxCount, fill: Theme.accent) {
-                        Image(systemName: cat.icon).font(Theme.body).foregroundColor(Theme.accent)
-                            .frame(width: iconColumn)
+                        // Drawn to fit the column: at its font size the wider glyphs (Activity's
+                        // ticket, Coffee's cup) spilled past the column's sides at XL text,
+                        // out past the page margin and into their names.
+                        Image(systemName: cat.icon)
+                            .resizable().scaledToFit()
+                            .foregroundColor(Theme.accent)
+                            .frame(width: iconColumn, height: iconColumn)
                     }
                 }
             }

@@ -81,18 +81,24 @@ final class StreakProfileOnlyTests: XCTestCase {
 
     // MARK: Profile
 
-    /// The other half of the rule: the profile still shows both streak tiles. Without this, deleting
-    /// them would leave every other test here green.
-    func testProfileStillShowsTheStreakTiles() throws {
+    /// The other half of the rule: the profile still shows its streak (the stats strip's Week
+    /// streak cell, #191). Without this, deleting it would leave every other test here green.
+    /// Built the way `ProfileView.statCells` builds it, from the same nights.
+    func testProfileStillShowsTheWeekStreak() throws {
         let model = AppModel()
         // Twelve nights over eleven weeks in a row, ending last week: a live streak.
         model.db = StreakShotScreen.demoDatabase()
-        let profile = NavigationStack { ScrollView { ProfileView(model: model, auth: AuthModel()) } }
-        try ScreenElements.read(profile, size: .large, height: 4_000) { elements in
-            let labels = ScreenElements.labels(elements)
-            XCTAssertTrue(labels.contains("Nights logged"), "the stat tiles drew: \(labels)")
-            XCTAssertTrue(labels.contains("Weeks in a row"), "\(labels)")
-            XCTAssertTrue(labels.contains("Longest weekly streak"), "\(labels)")
+        let st = NightStats(nights: ProfileStatsModel().nights(with: model))
+        XCTAssertGreaterThan(st.currentStreak ?? 0, 1, "the demo nights should make a live streak")
+        let cells = profileStatsStrip(nightCount: st.nightCount, spotCount: st.spotCount,
+                                      best: st.best?.score, scoresVisible: model.nightScoresVisible,
+                                      currentStreak: st.currentStreak)
+        for size in [DynamicTypeSize.large, .accessibility5] {
+            try ScreenElements.read(ProfileStatsStrip(cells: cells).padding(18), size: size) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertTrue(labels.contains("\(st.currentStreak ?? 0) week streak"),
+                              "\(size): the profile's Week streak is missing: \(labels)")
+            }
         }
     }
 
@@ -149,29 +155,32 @@ final class StreakProfileOnlyTests: XCTestCase {
         }
     }
 
-    /// With the streak tile gone, the three tiles left share one row (no half-empty second row),
-    /// and stack one per line at accessibility sizes like the profile's tiles.
+    /// With the streak tile gone ("Most nights in a month" took its place, #241), the four tiles
+    /// fill two even rows (no half-empty row), and stack one per line at accessibility sizes like
+    /// the profile's tiles.
     func testYearInReviewTilesStayEven() throws {
         let review = fiveWeekReview()
-        let tiles = ["Nights logged", "Spots", "Avg night"]
+        let tiles = ["Nights logged", "Spots", "Avg night", "Most nights in a month"]
         func frames(_ elements: [NSObject]) throws -> [CGRect] {
             try tiles.map { t in try XCTUnwrap(elements.first { $0.accessibilityLabel == t }, t).accessibilityFrame }
         }
+        func sameRow(_ a: CGRect, _ b: CGRect) -> Bool { a.minY < b.maxY && b.minY < a.maxY }
         try ScreenElements.read(yearContent(review), size: .large, height: 4_000) { elements in
             let f = try frames(elements)
-            // One row: every label overlaps the others vertically, left to right.
-            for (a, b) in [(f[0], f[1]), (f[1], f[2]), (f[0], f[2])] {
-                XCTAssertTrue(a.minY < b.maxY && b.minY < a.maxY, "tiles aren't in one row: \(f)")
-            }
+            // Two full rows, left to right, the second under the first.
+            XCTAssertTrue(sameRow(f[0], f[1]), "first row isn't one row: \(f)")
+            XCTAssertTrue(sameRow(f[2], f[3]), "second row isn't one row: \(f)")
             XCTAssertLessThan(f[0].maxX, f[1].minX)
-            XCTAssertLessThan(f[1].maxX, f[2].minX)
+            XCTAssertLessThan(f[2].maxX, f[3].minX)
+            XCTAssertLessThanOrEqual(max(f[0].maxY, f[1].maxY), min(f[2].minY, f[3].minY), "rows overlap: \(f)")
+            XCTAssertEqual(f[0].minX, f[2].minX, accuracy: 1, "rows aren't aligned: \(f)")
         }
         try ScreenElements.read(yearContent(review), size: .accessibility5, height: 4_000) { elements in
             let f = try frames(elements)
-            XCTAssertLessThanOrEqual(f[0].maxY, f[1].minY, "tiles should stack at accessibility sizes")
-            XCTAssertLessThanOrEqual(f[1].maxY, f[2].minY, "tiles should stack at accessibility sizes")
-            XCTAssertEqual(f[0].minX, f[1].minX, accuracy: 1)
-            XCTAssertEqual(f[1].minX, f[2].minX, accuracy: 1)
+            for i in 1..<f.count {
+                XCTAssertLessThanOrEqual(f[i - 1].maxY, f[i].minY, "tiles should stack at accessibility sizes: \(f)")
+                XCTAssertEqual(f[i - 1].minX, f[i].minX, accuracy: 1)
+            }
         }
     }
 }

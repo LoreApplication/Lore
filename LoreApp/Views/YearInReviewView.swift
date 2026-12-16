@@ -101,13 +101,21 @@ struct YearReviewContent: View {
         let st = review.stats
         let highlights = highlightItems
 
-        // Three tiles in one even row (stacked at accessibility sizes). No streak tile: streaks
-        // show only on the profile (Ben, Dec 14 2026).
-        StatRow {
-            StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
-            StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
-            StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
-                     value: showScores ? scoreText(st.avg) : "—", accent: true)
+        // `StatRow`, like Profile: tiles in a row share a height, and at accessibility sizes they
+        // stack. As plain HStacks at XL, "Most nights in a month" wrapped to three lines, so its
+        // row grew and "Avg night" floated mid-tile beside it.
+        VStack(spacing: 10) {
+            StatRow {
+                StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
+                StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
+            }
+            StatRow {
+                StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
+                         value: showScores ? scoreText(st.avg) : "—", accent: true)
+                // What you did, not a streak: streaks show only on Profile (docs/emotion-guardrails.md).
+                StatCard(icon: "calendar", label: "Most nights in a month",
+                         value: review.monthCounts.max().flatMap { $0 > 0 ? "\($0)" : nil } ?? "—")
+            }
         }
 
         section("NIGHTS BY MONTH") {
@@ -202,7 +210,7 @@ struct YearReviewContent: View {
 
 // MARK: - Pieces
 
-private struct HighlightItem {
+struct HighlightItem {
     let icon: String
     var isStar: Bool = false
     let label: String
@@ -210,23 +218,29 @@ private struct HighlightItem {
     let trailing: String
 }
 
-private struct HighlightRow: View {
+/// Internal (not private) so tests can render it.
+struct HighlightRow: View {
     let item: HighlightItem
     let isLast: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The icon's column. The text starts `columnGap` after it.
+    static let iconColumn: CGFloat = 22
+    static let columnGap: CGFloat = 10
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Self.columnGap) {
             Image(systemName: item.icon).font(Theme.body)
-                // Its column is a fixed 22pt: past xLarge the glyph spilled over the text.
+                // Its column is a fixed 22pt: past xLarge the glyph spilled over the text (the
+                // star touched "Blue Hour").
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundColor(item.isStar ? Theme.fine : Theme.accent)
-                .frame(width: 22)
+                .frame(width: Self.iconColumn)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.label).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 Text(item.value).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 // At accessibility sizes the count goes under the value, so the value gets the
-                // row's width instead of breaking mid-word ("Activi-ty") beside it.
+                // row's width instead of breaking mid-word beside it.
                 if typeSize.isAccessibilitySize {
                     Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
                 }
@@ -316,8 +330,9 @@ private struct YearNightCard: View {
 
     var body: some View {
         // At accessibility sizes the card stacks like `NightCard` (rank, then the title and stops
-        // at full width, then the pill). Side by side, the title broke mid-word and the stop chips
-        // were squeezed to a letter per line.
+        // at full width, then the pill). Side by side, the title broke mid-word ("Jazz and
+        // dumplin / gs"), the trophy touched it, and the stop chips were squeezed to a word per
+        // line.
         let stacked = nightCardStacks(at: dynamicTypeSize)
         let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -329,7 +344,7 @@ private struct YearNightCard: View {
                         Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.fine)
                             .accessibilityLabel("Best night of the year")
                     } else {
-                        // One line: in a fixed 24pt column, "#2" broke into "#" over "2" at AX5.
+                        // One line: in a fixed 24pt column, "#2" broke into "#" over "2" at XL.
                         Text("#\(rank)")
                             .font(Theme.title)
                             .foregroundColor(Theme.textSecondary)

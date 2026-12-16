@@ -121,7 +121,7 @@ struct WeeklyRecapBanner: View {
 }
 
 /// The recap itself. Shown in the sheet and rendered as the shared image.
-/// No streak here: streaks show only on the profile (Ben, Dec 14 2026).
+/// No streak here, and none in the shared image (Ben, Dec 14 2026).
 struct WeeklyRecapCard: View {
     let recap: WeeklyRecap
 

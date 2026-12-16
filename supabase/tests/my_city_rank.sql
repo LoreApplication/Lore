@@ -1,8 +1,9 @@
 -- supabase/tests/my_city_rank.sql
 --
 -- pgTAP tests for public.my_city_rank as defined by
--- supabase/migrations/20261214200000_my_city_rank.sql: the caller's "Top x% in NYC" bucket by
--- public NYC nights, the min-users floor, nothing below the top half, and the private-night,
+-- supabase/migrations/20261215161856_my_city_rank.sql, with the ten tiers from
+-- supabase/migrations/20261216053000_my_city_rank_tiers.sql (1, 2, 5, 10, 15, 20, 25, 30, 40,
+-- 50): the caller's "Top x% in NYC" bucket by public NYC nights, every tier and its edge, the min-users floor, nothing below the top half, and the private-night,
 -- private-account, block and outside-NYC rules.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
@@ -13,7 +14,8 @@
 -- ROLLBACK undoes all of it.
 --
 -- People (fixed uuids). a is the caller. f01..f29 are fillers: f<i> has i public NYC nights, so
--- with a, 30 people are counted. n has nights outside NYC only (Los Angeles).
+-- with a, 30 people are counted. n has nights outside NYC only (Los Angeles). g01..g70 get one
+-- public NYC night each only in step 6, so 100 are counted there (for the 1% and 2% tiers).
 -- The caller's night count changes between steps (as postgres, inside the transaction).
 -- Isolated from whatever the database already holds (a live copy, the perf seed): every account
 -- that isn't one of these is made private for the transaction, so only these people are counted.
@@ -24,7 +26,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 -- pg_temp helpers are called from DO blocks, so nothing but TAP lines is printed.
 
-select plan(19);
+select plan(32);
 
 -- The floor starts high, so nothing is ranked yet. (The isolation update runs after the test
 -- people exist; see below.)
@@ -37,6 +39,9 @@ insert into people values
 insert into people
 select 'f' || lpad(i::text, 2, '0'), ('00000000-0000-4000-a000-00000000c1' || lpad(i::text, 2, '0'))::uuid
 from generate_series(1, 29) as i;
+insert into people
+select 'g' || lpad(i::text, 2, '0'), ('00000000-0000-4000-a000-00000000c2' || lpad(i::text, 2, '0'))::uuid
+from generate_series(1, 70) as i;
 
 insert into auth.users (id, email)
 select p.id, 'cr-' || p.tag || '@test.local' from people p;
@@ -126,8 +131,24 @@ do $$ begin perform pg_temp.set_a_nights(29); end $$;
 do $$ begin perform pg_temp.rank_as('a29', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- tied with f29: 2/30 = 6.7% -> 10
 do $$ begin perform pg_temp.set_a_nights(28); end $$;
 do $$ begin perform pg_temp.rank_as('a28', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 3/30 = 10% -> 10
+do $$ begin perform pg_temp.set_a_nights(27); end $$;
+do $$ begin perform pg_temp.rank_as('a27', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 4/30 = 13.3% -> 15
+do $$ begin perform pg_temp.set_a_nights(26); end $$;
+do $$ begin perform pg_temp.rank_as('a26', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 5/30 = 16.7% -> 20
+do $$ begin perform pg_temp.set_a_nights(25); end $$;
+do $$ begin perform pg_temp.rank_as('a25', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 6/30 = 20% -> 20
 do $$ begin perform pg_temp.set_a_nights(24); end $$;
 do $$ begin perform pg_temp.rank_as('a24', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 7/30 = 23.3% -> 25
+do $$ begin perform pg_temp.set_a_nights(23); end $$;
+do $$ begin perform pg_temp.rank_as('a23', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 8/30 = 26.7% -> 30
+do $$ begin perform pg_temp.set_a_nights(22); end $$;
+do $$ begin perform pg_temp.rank_as('a22', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 9/30 = 30% -> 30
+do $$ begin perform pg_temp.set_a_nights(21); end $$;
+do $$ begin perform pg_temp.rank_as('a21', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 10/30 = 33.3% -> 40
+do $$ begin perform pg_temp.set_a_nights(19); end $$;
+do $$ begin perform pg_temp.rank_as('a19', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 12/30 = 40% -> 40
+do $$ begin perform pg_temp.set_a_nights(18); end $$;
+do $$ begin perform pg_temp.rank_as('a18', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 13/30 = 43.3% -> 50
 do $$ begin perform pg_temp.set_a_nights(16); end $$;
 do $$ begin perform pg_temp.rank_as('a16', '00000000-0000-4000-a000-00000000c0a1'); end $$;   -- 15/30 = 50% -> 50
 do $$ begin perform pg_temp.set_a_nights(15); end $$;
@@ -155,6 +176,27 @@ update public.users set is_private = false where id = '00000000-0000-4000-a000-0
 -- 5. No NYC night (n), nobody signed in.
 do $$ begin perform pg_temp.rank_as('n', '00000000-0000-4000-a000-00000000c0b1'); end $$;
 do $$ begin perform pg_temp.rank_as('nobody', null); end $$;
+
+-- 6. A crowd of 100: g01..g70 get one public NYC night each, so 100 are counted and the 1% and
+-- 2% tiers can be reached. With a at c >= 2 nights, people at or above = 31 - c.
+create temp table g_nights (night_id uuid, user_id uuid) on commit drop;
+insert into g_nights
+select md5('cr-' || p.tag || '-1')::uuid, p.id from people p where p.tag like 'g%';
+insert into public.nights (id, user_id, title, person, date, visibility)
+select gn.night_id, gn.user_id, 'Night out', '', '2026-12-05', 'public' from g_nights gn;
+insert into public.stops (id, night_id, name, category, latitude, longitude)
+select md5('cr-stop-' || gn.night_id::text)::uuid, gn.night_id, 'Dante', 'Dinner', 40.7303, -74.0021
+from g_nights gn;
+do $$ begin perform pg_temp.set_a_nights(30); end $$;
+do $$ begin perform pg_temp.rank_as('c100-a30', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 1/100 = 1% -> 1
+do $$ begin perform pg_temp.set_a_nights(29); end $$;
+do $$ begin perform pg_temp.rank_as('c100-a29', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 2/100 = 2% -> 2
+do $$ begin perform pg_temp.set_a_nights(28); end $$;
+do $$ begin perform pg_temp.rank_as('c100-a28', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 3/100 = 3% -> 5
+do $$ begin perform pg_temp.set_a_nights(16); end $$;
+do $$ begin perform pg_temp.rank_as('c100-a16', '00000000-0000-4000-a000-00000000c0a1'); end $$; -- 15/100 = 15% -> 15
+do $$ begin perform pg_temp.set_a_nights(6); end $$;
+do $$ begin perform pg_temp.rank_as('c100-a6', '00000000-0000-4000-a000-00000000c0a1'); end $$;  -- 25/100 = 25% -> 25
 
 -- anon is refused outright. Run in a block so the error is caught, not fatal.
 create temp table anon_check (refused boolean) on commit drop;
@@ -197,10 +239,19 @@ select is((select count(*)::int from got where step = 'floor50'), 0, '1: under t
 select is((select bucket from got where step = 'a30'), 5, '2: nobody at or above, 30 counted: Top 5%');
 select is((select bucket from got where step = 'a29'), 10, '2: tied with one person: the worse place, Top 10% (not 5%)');
 select is((select bucket from got where step = 'a28'), 10, '2: 3 of 30 at or above: Top 10%');
+select is((select bucket from got where step = 'a27'), 15, '2: 4 of 30 (13.3%): Top 15%');
+select is((select bucket from got where step = 'a26'), 20, '2: 5 of 30 (16.7%): Top 20%');
+select is((select bucket from got where step = 'a25'), 20, '2: exactly 20%: Top 20%');
 select is((select bucket from got where step = 'a24'), 25, '2: 7 of 30: Top 25%');
+select is((select bucket from got where step = 'a23'), 30, '2: 8 of 30 (26.7%): Top 30%');
+select is((select bucket from got where step = 'a22'), 30, '2: exactly 30%: Top 30%');
+select is((select bucket from got where step = 'a21'), 40, '2: 10 of 30 (33.3%): Top 40%');
+select is((select bucket from got where step = 'a19'), 40, '2: exactly 40%: Top 40%');
+select is((select bucket from got where step = 'a18'), 50, '2: 13 of 30 (43.3%): Top 50%');
 select is((select bucket from got where step = 'a16'), 50, '2: exactly 50%: Top 50%');
 select is((select count(*)::int from got where step = 'a15'), 0, '2: below the top half: no row, never "bottom"');
-select ok((select bool_and(bucket in (1, 5, 10, 25, 50)) from got), '2: only bucket values ever come back');
+select ok((select bool_and(bucket in (1, 2, 5, 10, 15, 20, 25, 30, 40, 50)) from got),
+          '2: only the ten bucket values ever come back');
 
 -- 3. Private accounts and blocks -------------------------------------------------------
 select is((select bucket from got where step = 'private'), 5, '3: private accounts are not counted');
@@ -212,6 +263,13 @@ select is((select bucket from got where step = 'a-private'), 10, '4: a private a
 -- 5. No NYC night, nobody signed in -------------------------------------------------------
 select is((select count(*)::int from got where step = 'n'), 0, '5: nights outside NYC only: no row');
 select is((select count(*)::int from got where step = 'nobody'), 0, '5: no signed-in user: no row');
+
+-- 6. A crowd of 100 ------------------------------------------------------------------------
+select is((select bucket from got where step = 'c100-a30'), 1, '6: 1 of 100: Top 1%');
+select is((select bucket from got where step = 'c100-a29'), 2, '6: 2 of 100: Top 2%');
+select is((select bucket from got where step = 'c100-a28'), 5, '6: 3 of 100: Top 5% (just past 2%)');
+select is((select bucket from got where step = 'c100-a16'), 15, '6: exactly 15%: Top 15%');
+select is((select bucket from got where step = 'c100-a6'), 25, '6: exactly 25%: Top 25%');
 
 select * from finish();
 

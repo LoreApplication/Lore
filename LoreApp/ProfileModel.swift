@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import LoreCore
 
 let TASTE_TAG_OPTIONS = [
@@ -37,6 +38,16 @@ final class ProfileModel: ObservableObject {
     /// that a Save would write over the real profile.
     func load() async {
         guard !loaded else { return }
+        #if DEBUG
+        // PR screenshots only (`ProfileShotScreen`); nil on every other run.
+        if let shot = ProfileShotData.current {
+            displayName = shot.displayName
+            bio = shot.bio
+            tasteTags = shot.tasteTags
+            loaded = true
+            return
+        }
+        #endif
         do {
             if let p = try await SupabaseAPI.shared.fetchMyProfile() {
                 displayName = p.displayName ?? ""
@@ -64,18 +75,82 @@ final class ProfileModel: ObservableObject {
     }
 
     func uploadAvatar(_ image: UIImage) async -> String? {
+        switch await uploadedAvatarURL(image) {
+        case .success(let url):
+            avatarUrl = url
+            return nil
+        case .failure(let problem):
+            return problem.message
+        }
+    }
+
+    /// The avatar's upload, shared by Edit profile and Change photo: the photo is shrunk, sent
+    /// to Storage, and its public URL comes back.
+    private func uploadedAvatarURL(_ image: UIImage) async -> Result<String, AvatarProblem> {
         // Avatars show at 100 pt at most, so 1024 px is plenty. Full-size phone photos made
         // 5–12 MB uploads and downloads for a thumbnail.
         guard let data = image.preparedForUpload(maxPixels: SupabaseAPI.avatarMaxPixels)
             .jpegData(compressionQuality: 0.8) else {
             ErrorReporter.shared.report(message: "Avatar JPEG encoding returned no data", source: "profile.avatar_encode")
-            return "Couldn't process image."
+            return .failure(AvatarProblem(message: "Couldn't process image."))
         }
         do {
-            let url = try await SupabaseAPI.shared.uploadAvatar(data)
+            return .success(try await SupabaseAPI.shared.uploadAvatar(data))
+        } catch { return .failure(AvatarProblem(message: Self.avatarErrorMessage(error))) }
+    }
+
+    private struct AvatarProblem: Error { let message: String }
+
+    // MARK: Change photo (from the photo viewer or a tap on the letter avatar)
+
+    /// The photo just picked, shown in place of the avatar while it uploads and saves.
+    @Published private(set) var pendingAvatar: UIImage? = nil
+    /// A short line after a photo change failed and the old photo came back. Clears itself.
+    @Published var avatarChangeError: String? = nil
+    private var avatarChanges = AvatarChangeTracker()
+
+    /// Change photo with the picker's choice: loads it, then `changeAvatar(_:)` with a light tap
+    /// as the new photo appears.
+    func changeAvatar(from item: PhotosPickerItem) async {
+        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            avatarChangeError = "Couldn't load that image."
+            return
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        await changeAvatar(image)
+    }
+
+    /// Changes the photo without the Edit profile sheet: it shows at once, then uploads
+    /// (`uploadedAvatarURL`, as Edit profile does) and saves only `avatar_url`, so names or tags
+    /// typed into a cancelled Edit profile aren't saved with it. If either step fails, the photo
+    /// from before comes back and `avatarChangeError` says so.
+    func changeAvatar(_ image: UIImage) async {
+        let token = avatarChanges.begin()
+        let previous = avatarUrl
+        pendingAvatar = image
+        avatarChangeError = nil
+        var uploaded: String? = nil
+        var problem: String? = nil
+        switch await uploadedAvatarURL(image) {
+        case .success(let url):
+            do {
+                try await SupabaseAPI.shared.updateAvatarUrl(url)
+                uploaded = url
+            } catch { problem = Self.avatarErrorMessage(error) }
+        case .failure(let failure):
+            problem = failure.message
+        }
+        switch avatarChanges.settle(token, previous: previous, uploadedURL: uploaded) {
+        case .superseded:
+            return
+        case .saved(let url):
             avatarUrl = url
-            return nil
-        } catch { return Self.avatarErrorMessage(error) }
+            pendingAvatar = nil
+        case .rolledBack(let old):
+            avatarUrl = old
+            pendingAvatar = nil
+            avatarChangeError = problem ?? "Couldn't change your photo. Try again."
+        }
     }
 }
 

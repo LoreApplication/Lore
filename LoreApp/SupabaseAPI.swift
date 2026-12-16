@@ -98,8 +98,10 @@ struct SBStopRow: Codable {
 struct SBPhotoRow: Codable {
     let url: String
     let stopId: String?
+    /// `night_photos.id`, for the night's cover photo. Nil when the select didn't ask for it.
+    var id: String? = nil
     enum CodingKeys: String, CodingKey {
-        case url
+        case url, id
         case stopId = "stop_id"
     }
 }
@@ -110,8 +112,10 @@ struct SBStopRef: Codable {
     let nightId: String?
     let name: String?
     let sortOrder: Int?
+    /// The starred stop. Its first photo is the night's cover until one is chosen.
+    var highlight: Bool? = nil
     enum CodingKeys: String, CodingKey {
-        case id, name
+        case id, name, highlight
         case nightId = "night_id"
         case sortOrder = "sort_order"
     }
@@ -122,8 +126,10 @@ struct SBNightPhotoRow: Codable {
     let nightId: String
     let url: String
     let stopId: String?
+    /// `night_photos.id`, for the night's cover photo.
+    var id: String? = nil
     enum CodingKeys: String, CodingKey {
-        case url
+        case url, id
         case nightId = "night_id"
         case stopId = "stop_id"
     }
@@ -150,6 +156,9 @@ struct SBNight: Codable, Identifiable {
     /// on rows saved before the column existed, and when the original was deleted.
     /// Only `fetchMyLibrary`'s richest select asks for it.
     var taggedFromNightId: String? = nil
+    /// `nights.cover_photo_id`: the photo its owner chose as the cover. Never in a nights select
+    /// (the column may not exist yet); `fetchCoverPhotoIds` fills it in afterwards.
+    var coverPhotoId: String? = nil
     /// "public" or "private" ("Only me"). Nil when the select didn't ask for it.
     var visibility: String? = nil
     enum CodingKeys: String, CodingKey {
@@ -1221,6 +1230,9 @@ final class SupabaseAPI {
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
         guard await refreshSessionShared(), let fresh = accessToken, fresh != sentToken else { return first }
+        // A request cancelled while it waited for the refresh (log out gave up on it) isn't sent
+        // again: a push-token upload retried after log out's delete would put the row back (BB-38).
+        try Task.checkCancellation()
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)
@@ -1590,7 +1602,7 @@ final class SupabaseAPI {
     /// session is still the old one: AuthModel ends the old account there when the link was for
     /// another account (removing this phone's push token needs the old session).
     func setNewPassword(_ password: String,
-                        willSignIn: @MainActor (_ userId: String) -> Void = { _ in }) async throws {
+                        willSignIn: @MainActor (_ userId: String) async -> Void = { _ in }) async throws {
         guard let r = recovery else {
             throw Err.api("That reset link has expired. Ask for a new one.")
         }
@@ -1840,7 +1852,12 @@ final class SupabaseAPI {
         guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
                                          body: ["refresh_token": token], authd: false),
               let auth = try? decode(SBAuthResponse.self, data),
-              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return }
+              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame,
+              // Still the session this refresh started from. Log out may have cleared it while the
+              // request was out (it stops waiting after a few seconds); storing the new tokens then
+              // would sign the person back in on the next launch (BB-38).
+              UserDefaults.standard.string(forKey: kRefresh) == token,
+              userId == uid else { return }
         save(auth, username: username)
     }
 
@@ -2183,10 +2200,10 @@ final class SupabaseAPI {
     /// are not embedded: `users` only returns the caller's own row, so they are filled
     /// from `public_profiles` afterwards.
     private static let feedSelects: [String] = [
-        "*,stops(*),night_photos(url,stop_id),night_tags(tagged_user_id)",
-        "*,stops(*),night_photos(url),night_tags(tagged_user_id)",
-        "*,stops(*),night_photos(url,stop_id)",
-        "*,stops(*),night_photos(url)",
+        "*,stops(*),night_photos(id,url,stop_id),night_tags(tagged_user_id)",
+        "*,stops(*),night_photos(id,url),night_tags(tagged_user_id)",
+        "*,stops(*),night_photos(id,url,stop_id)",
+        "*,stops(*),night_photos(id,url)",
     ]
 
     /// Index into `feedSelects` that page 0 settled on. Later pages start there.
@@ -2284,9 +2301,15 @@ final class SupabaseAPI {
             let resolved = await resolveNightPhotoURLs(stored)
             for i in nights.indices {
                 nights[i].nightPhotos = nights[i].nightPhotos?.map {
-                    SBPhotoRow(url: resolved[$0.url] ?? $0.url, stopId: $0.stopId)
+                    SBPhotoRow(url: resolved[$0.url] ?? $0.url, stopId: $0.stopId, id: $0.id)
                 }
             }
+        }
+        // Chosen covers, asked for on their own so a database without the column still serves
+        // the feed. Nights with no photos can't have one.
+        let withPhotos = nights.filter { !($0.nightPhotos ?? []).isEmpty }.map(\.id)
+        if !withPhotos.isEmpty, let covers = await fetchCoverPhotoIds(nightIds: withPhotos) {
+            for i in nights.indices { nights[i].coverPhotoId = covers[nights[i].id.lowercased()] }
         }
     }
 
@@ -2807,24 +2830,17 @@ final class SupabaseAPI {
                            body: ["p_token": token, "p_environment": environment])
     }
 
-    /// Removes this device's token at log out. Takes the access token as an
-    /// argument because the session is cleared before this request runs.
-    func deleteDeviceToken(_ token: String, bearer: String) async {
-        var rq = URLRequest(url: makeURL("/rest/v1/device_tokens", params: ["token": "eq.\(token)"]))
-        rq.httpMethod = "DELETE"
-        rq.setValue(anon, forHTTPHeaderField: "apikey")
-        rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-        // Best effort: the person is logging out either way. A token left behind means this
-        // phone may still get pushes for the old account, so make the failure visible to us.
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: rq)
-            if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-                ErrorReporter.shared.reportHTTP(status: h.statusCode, body: data,
-                                                request: "DELETE /rest/v1/device_tokens")
-            }
-        } catch {
-            ErrorReporter.shared.reportTransport(error, request: "DELETE /rest/v1/device_tokens")
-        }
+    /// Removes this device's token at log out. Log out awaits it before clearing the session
+    /// (BB-38), so it goes through `call` with the stored session: an expired access token is
+    /// refreshed and the delete retried once, as for any other request. `bearer` is only for
+    /// when the stored session is already gone (a sign-in after a password reset that failed);
+    /// that token is sent as it is, with no refresh.
+    func deleteDeviceToken(_ token: String, bearer: String? = nil) async {
+        // Best effort: the person is logging out either way. `send` reports a failure to
+        // ErrorReporter, since a token left behind means this phone may still get pushes for
+        // the old account.
+        _ = try? await call("/rest/v1/device_tokens", method: "DELETE", params: ["token": "eq.\(token)"],
+                            prefer: "return=minimal", bearer: bearer)
     }
 
     // MARK: Want to try
@@ -3215,7 +3231,7 @@ final class SupabaseAPI {
         for chunk in chunked(ids) {
             let data = try await call("/rest/v1/stops", params: [
                 "night_id": "in.(\(chunk.joined(separator: ",")))",
-                "select": "id,night_id,name,sort_order",
+                "select": "id,night_id,name,sort_order,highlight",
                 "order": "sort_order.asc"
             ])
             out += try decode([SBStopRef].self, data)
@@ -3240,21 +3256,121 @@ final class SupabaseAPI {
             }
             if withStops && !stopColumnMissing {
                 do {
-                    out += try await rows("night_id,url,stop_id")
+                    out += try await rows("id,night_id,url,stop_id")
                     continue
                 } catch let e as Err {
                     if e.isMissingColumn { stopColumnMissing = true }
                 }
             }
-            out += try await rows("night_id,url")
+            out += try await rows("id,night_id,url")
         }
         return out
     }
 
+    // MARK: Cover photo
+
+    /// Set once `nights.cover_photo_id` comes back as a missing column, so this run stops asking
+    /// and every night uses the default cover. A fresh launch tries again.
+    /// Internal so tests can put it back.
+    var coverColumnMissing = false
+
+    /// The chosen cover of each night that has one, keyed by lowercased night id. Asked for in its
+    /// own select, never in a nights select, so nights load the same before
+    /// 20261213225937_night_cover_photo.sql is applied. Nil when it couldn't tell (the column
+    /// isn't there yet, or the request failed): callers keep the default cover.
+    func fetchCoverPhotoIds(nightIds: [String]) async -> [String: String]? {
+        guard !coverColumnMissing else { return nil }
+        let ids = Array(Set(nightIds.filter { isServerUUID($0) }.map { $0.lowercased() })).sorted()
+        guard !ids.isEmpty else { return [:] }
+        struct Row: Decodable {
+            let id: String
+            let coverPhotoId: String?
+            enum CodingKeys: String, CodingKey {
+                case id
+                case coverPhotoId = "cover_photo_id"
+            }
+        }
+        var out: [String: String] = [:]
+        for chunk in chunked(ids) {
+            do {
+                let data = try await call("/rest/v1/nights", params: [
+                    "id": "in.(\(chunk.joined(separator: ",")))",
+                    "cover_photo_id": "not.is.null",
+                    "select": "id,cover_photo_id",
+                ])
+                for row in try decode([Row].self, data) {
+                    if let photo = row.coverPhotoId { out[row.id.lowercased()] = photo.lowercased() }
+                }
+            } catch {
+                if (error as? Err)?.isMissingColumn == true { coverColumnMissing = true }
+                return nil
+            }
+        }
+        return out
+    }
+
+    /// Whether each of your nights is "Only me", keyed by lowercased night id ("Try this night"
+    /// hides itself on a private night). A read-only select of its own:
+    /// `nights?id=in.(…)&select=id,visibility`, in chunks. Before #132 (no `visibility` column)
+    /// there are no private nights, so every night comes back public. Nil when it couldn't tell
+    /// (signed out, offline, any other error): the caller then treats them as unknown.
+    func fetchNightVisibility(nightIds: [String]) async -> [String: Bool]? {
+        guard isLoggedIn else { return nil }
+        let ids = Array(Set(nightIds.filter { isServerUUID($0) }.map { $0.lowercased() })).sorted()
+        guard !ids.isEmpty else { return [:] }
+        struct Row: Decodable {
+            let id: String
+            let visibility: String?
+        }
+        var out: [String: Bool] = [:]
+        for chunk in chunked(ids) {
+            do {
+                let data = try await call("/rest/v1/nights", params: [
+                    "id": "in.(\(chunk.joined(separator: ",")))",
+                    "select": "id,visibility",
+                ])
+                for row in try decode([Row].self, data) {
+                    out[row.id.lowercased()] = row.visibility == "private"
+                }
+            } catch {
+                guard (error as? Err)?.isMissingColumn == true else { return nil }
+                for id in chunk { out[id] = false }
+            }
+        }
+        return out
+    }
+
+    /// Makes `photoId` the night's cover: `PATCH nights?id=eq.<id>` with `{"cover_photo_id": ...}`.
+    /// Row level security lets only the owner change the row, and the server checks the photo is
+    /// one of this night's. If no row changed (not yours, or gone) it throws.
+    func setCoverPhoto(nightId: String, photoId: String) async throws {
+        guard isServerUUID(nightId), isServerUUID(photoId) else {
+            throw Err.api(Self.coverNotSaved)
+        }
+        if coverColumnMissing { throw Err.api(Self.coverUnavailable) }
+        do {
+            let data = try await call("/rest/v1/nights", method: "PATCH",
+                                      params: ["id": "eq.\(nightId.lowercased())", "select": "id"],
+                                      body: ["cover_photo_id": photoId.lowercased()],
+                                      prefer: "return=representation")
+            struct IdOnly: Decodable { let id: String }
+            guard !(try decode([IdOnly].self, data)).isEmpty else { throw Err.api(Self.coverNotSaved) }
+        } catch let error as Err where error.isMissingColumn {
+            coverColumnMissing = true
+            throw Err.api(Self.coverUnavailable)
+        }
+    }
+
+    static let coverNotSaved = "Couldn't set the cover. Try again."
+    static let coverUnavailable = "Covers aren't available yet."
+
     /// Photo URLs for this phone's nights that exist on the server (uuid ids). `perStop` also loads
     /// those nights' stops and ties them to local stops by sort_order, then name. Any error just
     /// leaves part of the index empty, so a strip doesn't show.
-    func photoIndex(for nights: [Evening], db: AppDatabase, perStop: Bool) async -> NightPhotoIndex {
+    /// `covers` also loads what the cover rule needs: each photo's id and stop, and the starred
+    /// stops (`refsByNight`, `starredStopIds`). The chosen covers come from `NightCoverStore`.
+    func photoIndex(for nights: [Evening], db: AppDatabase, perStop: Bool,
+                    covers: Bool = false) async -> NightPhotoIndex {
         var index = NightPhotoIndex()
         var localNightId: [String: String] = [:]   // lowercased server id -> local id
         for ev in nights where isServerUUID(ev.id) { localNightId[ev.id.lowercased()] = ev.id }
@@ -3262,9 +3378,14 @@ final class SupabaseAPI {
         let ids = Array(localNightId.keys)
 
         var venueForStop: [String: String] = [:]   // lowercased stops.id -> local venue id
-        if perStop, let refs = try? await fetchStopRefs(nightIds: ids) {
+        if perStop || covers, let refs = try? await fetchStopRefs(nightIds: ids) {
             index.stopsLoaded = true
             let refsByNight = Dictionary(grouping: refs) { ($0.nightId ?? "").lowercased() }
+            for (serverId, localId) in localNightId {
+                // Already in sort_order; the first starred stop leads.
+                let starred = (refsByNight[serverId] ?? []).filter { $0.highlight == true }.map(\.id)
+                if !starred.isEmpty { index.starredStopIds[localId] = starred }
+            }
             for ev in nights where isServerUUID(ev.id) {
                 // Same list commit sent to syncNight, so the offset is the stop's sort_order.
                 let named: [(id: String, name: String)] = ev.stopIds.compactMap { sid in
@@ -3281,10 +3402,11 @@ final class SupabaseAPI {
             }
         }
 
-        guard let rows = try? await fetchNightPhotoRows(nightIds: ids, withStops: perStop) else { return index }
+        guard let rows = try? await fetchNightPhotoRows(nightIds: ids, withStops: perStop || covers) else { return index }
         for row in rows {
             guard let nightId = localNightId[row.nightId.lowercased()] else { continue }
             index.byNight[nightId, default: []].append(row.url)
+            index.refsByNight[nightId, default: []].append(NightPhotoRef(id: row.id, url: row.url, stopId: row.stopId))
             if let sid = row.stopId, let venueId = venueForStop[sid.lowercased()] {
                 index.byStop[venueId, default: []].append(row.url)
             } else {
@@ -3898,6 +4020,10 @@ struct NightPhotoIndex {
     var serverStopIds: [String: String] = [:]
     /// The stops fetch worked, so a stop missing from `serverStopIds` really has no server row.
     var stopsLoaded = false
+    /// Every photo of a night with its id and stop, oldest first: what the cover rule reads.
+    var refsByNight: [String: [NightPhotoRef]] = [:]
+    /// `stops.id` of each night's starred stops, in night order. Filled when stops were loaded.
+    var starredStopIds: [String: [String]] = [:]
 }
 
 // MARK: - Stop photo uploads (queue + retry)

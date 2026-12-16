@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LoreCore
 
 // Pieces of the nights-first Profile (approved redesign, Dec 12) and of a friend's profile:
@@ -28,8 +29,8 @@ struct NightSocialCounts: Equatable {
 
 // MARK: - Header button
 
-/// A round icon button in the app header: an accent glyph on the accent wash, with a 44 pt
-/// tap area. `dot` adds a small accent dot up and to the right of the glyph (the gear's
+/// An icon button in the app header: a grey glyph (round 3: the accent is kept for the one
+/// primary action), with a 44 pt tap area. `dot` adds a small accent dot up and to the right of the glyph (the gear's
 /// "follow requests waiting").
 struct HeaderCircleButton: View {
     let symbol: String
@@ -44,12 +45,12 @@ struct HeaderCircleButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(Theme.body.weight(.semibold))
+                .font(Theme.title.weight(.regular))
                 // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundColor(Theme.accent)
+                .foregroundColor(Theme.textSecondary)
                 .frame(width: 36, height: 36)
-                .background(Theme.accentWash).clipShape(Circle())
+                .clipShape(Circle())
                 .overlay {
                     if dot {
                         Circle().fill(Theme.accent)
@@ -500,6 +501,8 @@ struct TicketNotchShape: Shape {
 /// Up to four photos, "+N" over the last for the rest. A tap opens them full screen.
 struct NightThumbsRow: View {
     let urls: [String]
+    /// "Set as cover" in the pager, on your own nights.
+    var cover: NightCoverControl? = nil
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 58
     @State private var opened: PhotoPage? = nil
 
@@ -532,7 +535,7 @@ struct NightThumbsRow: View {
             }
         }
         .fullScreenCover(item: $opened) { page in
-            PhotoPagerView(urls: urls, startIndex: page.index)
+            PhotoPagerView(urls: urls, startIndex: page.index, cover: cover)
         }
     }
 }
@@ -809,6 +812,24 @@ func localTogetherStats(_ r: TogetherRequest) -> TogetherStats {
     return TogetherStats(nightsTogether: nights, taste: tasteMatch(mine: mine, theirs: theirs))
 }
 
+/// The nights behind the Together count (`togetherNightIds`), lowercased: their night's id, or
+/// yours for a night of yours that tagged them.
+func localTogetherNightIds(_ r: TogetherRequest) -> Set<String> {
+    let friend = r.friendId.lowercased()
+    let me = r.myId?.lowercased()
+    let myTagging = r.myLibrary.nightTags.compactMap { nightId, tags in
+        tags.contains { $0.friend.id.lowercased() == friend } ? nightId : nil
+    }
+    let theirTaggingMe: [String] = me.map { me in
+        r.theirNights.filter { night in
+            (night.nightTags ?? []).contains { $0.taggedUserId?.lowercased() == me }
+        }.map(\.id)
+    } ?? []
+    let copySources = Dictionary(r.rankedCopies.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+    return togetherNightIds(myNightsTaggingThem: myTagging, theirNightsTaggingMe: theirTaggingMe,
+                            myCopySources: copySources, theirNightIds: r.theirNights.map(\.id))
+}
+
 private struct TogetherStatsProviderKey: EnvironmentKey {
     static let defaultValue = TogetherStatsProvider.local
 }
@@ -849,4 +870,502 @@ final class LogNightWithRouter: ObservableObject {
     }
 
     @Published var request: Request? = nil
+}
+
+// MARK: - Round 3: the simplified Profile (Dec 13)
+//
+// One left edge at 24 pt, spacing 8/16/24/32, no boxes around sections, serif only for names and
+// night titles, the accent only on the one primary action and the #1 night.
+
+/// The Spots, Map and Stats tabs (and the stats strip, leaderboard and Year in review entry
+/// they held) are hidden on the simplified Profile. Their views stay; this brings them back.
+enum ProfileFlags {
+    static let showsTabs = false
+}
+
+/// Want to try is replaced by "Try this night" (the first item in a night's •••). Its list,
+/// model and Save controls stay in the code; with this off nothing opens the list and no Save
+/// bookmark is drawn (`SaveToListButton`, `SaveStopsMenu`).
+enum WantToTryFlags {
+    static let showsEntryPoints = false
+}
+
+// MARK: #1 night card
+
+/// The longest side a photo on the #1 card is decoded at.
+private let heroCardPhotoMaxPixels: CGFloat = 1200
+
+/// The #1 night's share card, drawn once into an image and kept: the card's collage is too
+/// costly to lay out on every profile open. Keyed by everything drawn on it
+/// (`heroCardCacheKey`), so a new score, title or cover draws it again.
+@MainActor
+enum HeroCardCache {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func cached(_ key: String) -> UIImage? { cache.object(forKey: key as NSString) }
+
+    static func image(for key: String, data: ShareCardData, theme: CardTheme) async -> UIImage? {
+        if let hit = cached(key) { return hit }
+        let images = await loadImages(Array(data.photoURLs.prefix(ShareCardView.maxPhotos)))
+        guard !Task.isCancelled else { return nil }
+        let renderer = ImageRenderer(content: ShareCardView(data: data, theme: theme, images: images,
+                                                            showsWordmark: false))
+        renderer.scale = 2
+        guard let image = renderer.uiImage else { return nil }
+        cache.setObject(image, forKey: key as NSString)
+        return image
+    }
+
+    private nonisolated static func loadImages(_ urls: [String]) async -> [String: UIImage] {
+        var out: [String: UIImage] = [:]
+        await withTaskGroup(of: (String, UIImage?).self) { group in
+            for url in urls {
+                group.addTask {
+                    guard let u = URL(string: url),
+                          let (data, _) = try? await URLSession.shared.data(from: u),
+                          let full = UIImage(data: data) else { return (url, nil) }
+                    let longest = max(full.size.width, full.size.height)
+                    guard longest > heroCardPhotoMaxPixels else { return (url, full) }
+                    let k = heroCardPhotoMaxPixels / longest
+                    let small = await full.byPreparingThumbnail(ofSize: CGSize(width: full.size.width * k,
+                                                                               height: full.size.height * k))
+                    return (url, small ?? full)
+                }
+            }
+            for await (url, image) in group { if let image { out[url] = image } }
+        }
+        return out
+    }
+}
+
+/// The #1 night as its share card, full width, without the wordmark. A tap opens the night.
+struct HeroNightCard: View {
+    let data: ShareCardData
+    let cacheKey: String
+    let accessibilityText: String
+    var fresh: Bool = false
+    var onOpen: (() -> Void)? = nil
+    @State private var image: UIImage? = nil
+
+    /// The card's own proportions (360 x 640).
+    static let aspect: CGFloat = 360.0 / 640.0
+
+    var body: some View {
+        let shown = image ?? HeroCardCache.cached(cacheKey)
+        Group {
+            if let shown {
+                Image(uiImage: shown).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                Rectangle().fill(Theme.surface).aspectRatio(Self.aspect, contentMode: .fit)
+                    .overlay(ProgressView())
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.accent, lineWidth: fresh ? 2 : 0))
+        .shadow(color: Color.black.opacity(0.10), radius: 16, y: 8)
+        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+        .onTapGesture { onOpen?() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(onOpen == nil ? .isImage : [.isButton, .isImage])
+        .accessibilityHint(onOpen == nil ? "" : "Opens the night")
+        .task(id: cacheKey) {
+            if let made = await HeroCardCache.image(for: cacheKey, data: data, theme: .dark) {
+                image = made
+            }
+        }
+    }
+}
+
+extension NightHeroContent {
+    /// The share card's data for this #1 night: its photos (cover first), stops and score.
+    func cardData(categories: [LoreCore.Category] = []) -> ShareCardData {
+        ShareCardData(
+            title: title, person: person,
+            score: scoresVisible ? score : nil,
+            dateLabel: formatShareCardDate(date),
+            venues: stops.enumerated().map { i, stop in
+                (name: stop.name, category: i < categories.count ? categories[i] : LoreCore.Category.drinks)
+            },
+            photoURLs: photoURLs,
+            bandLabel: band.label)
+    }
+
+    var cardCacheKey: String {
+        heroCardCacheKey(nightId: nightId, title: title, person: person, score: scoresVisible ? score : nil,
+                         bandLabel: band.label, date: date, stops: stops.map(\.name), photoURLs: photoURLs,
+                         dark: true)
+    }
+}
+
+/// "Your #1 night" (or "Sam's #1 night") in the accent: the one accent label on Profile.
+struct HeroLabel: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(Theme.meta.weight(.semibold))
+            .foregroundColor(Theme.accent)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: Section heading
+
+/// "Your people 9" and "Your nights 8": a sans heading, a grey count, and an optional trailing
+/// control. No box or rule; the space above does that job.
+struct SimpleSectionHeading<Trailing: View>: View {
+    let title: String
+    var count: Int? = nil
+    var detail: String? = nil
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                label
+                Spacer(minLength: Theme.spaceSM)
+                trailing()
+            }
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                label
+                trailing()
+            }
+        }
+    }
+
+    private var label: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            Text(title).font(Theme.heading).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let count {
+                Text("\(count)").font(Theme.meta).foregroundColor(Theme.textSecondary)
+            }
+            if let detail {
+                Text(detail).font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension SimpleSectionHeading where Trailing == EmptyView {
+    init(title: String, count: Int? = nil, detail: String? = nil) {
+        self.init(title: title, count: count, detail: detail) { EmptyView() }
+    }
+}
+
+/// "Best first ▾": a grey text menu with the two orders, and Search when given.
+struct NightsSortMenu: View {
+    @Binding var order: ProfileNightsOrder
+    var onSearch: (() -> Void)? = nil
+
+    var body: some View {
+        Menu {
+            Picker("Sort", selection: $order) {
+                ForEach(ProfileNightsOrder.allCases) { o in
+                    Text(o.title).tag(o)
+                }
+            }
+            if let onSearch {
+                Divider()
+                Button(action: onSearch) { Label("Search nights", systemImage: "magnifyingglass") }
+            }
+        } label: {
+            HStack(spacing: Theme.spaceXS) {
+                Text(order.title).lineLimit(1).fixedSize()
+                Image(systemName: "chevron.down").font(Theme.caption.weight(.semibold))
+            }
+            .font(Theme.meta)
+            .foregroundColor(Theme.textSecondary)
+            .minTapTarget(alignment: .trailing)
+        }
+        .accessibilityLabel("Sort, \(order.title)")
+    }
+}
+
+// MARK: Night rows
+
+/// One night as a row: rank, the night's cover, the title in serif, one grey meta line, and the
+/// score as plain text on the trailing edge. A night with no photos keeps a soft empty square so
+/// the titles line up. `rank` nil leaves the rank column blank (it keeps its width).
+struct SimpleNightRow: View {
+    let rank: Int?
+    let coverURL: String?
+    let title: String
+    let meta: String
+    /// "8.1", or the band's label while scores are locked.
+    let score: String?
+    var fresh: Bool = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .title3) private var thumb: CGFloat = 48
+    @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 24
+
+    var body: some View {
+        // At accessibility sizes the title and meta line get the full width under the rank,
+        // photo and score; beside them they broke a word per line.
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(alignment: .center, spacing: Theme.spaceLG) {
+                        rankText
+                        photo
+                        Spacer(minLength: Theme.spaceSM)
+                        scoreText
+                    }
+                    words
+                }
+            } else {
+                HStack(alignment: .center, spacing: Theme.spaceLG) {
+                    rankText
+                    photo
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                    scoreText
+                }
+            }
+        }
+        .padding(.vertical, Theme.spaceSM)
+        .frame(minHeight: 44)
+        .overlay(alignment: .leading) {
+            if fresh {
+                Capsule().fill(Theme.accent).frame(width: 3).padding(.vertical, Theme.spaceSM).offset(x: -Theme.spaceSM)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([rank.map { "Number \($0)" }, title, meta.isEmpty ? nil : meta,
+                             score.map { scoreIsNumber ? "Score \($0)" : $0 }]
+            .compactMap { $0 }.joined(separator: ", "))
+    }
+
+    /// A number ("8.1"), not a band's words ("Loved it").
+    private var scoreIsNumber: Bool { score.flatMap { Double($0) } != nil }
+
+    private var rankText: some View {
+        Text(rank.map { "\($0)" } ?? "")
+            .font(Theme.meta).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(width: min(rankWidth, 40), alignment: .leading)
+    }
+
+    private var photo: some View {
+        let side = min(thumb, 72)
+        return ProfilePhoto(url: coverURL)
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if !meta.isEmpty {
+                Text(meta)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The score in the row's score type; a band's words stay grey and smaller.
+    @ViewBuilder private var scoreText: some View {
+        if let score {
+            Text(score)
+                .font(scoreIsNumber ? Theme.rowScore : Theme.meta)
+                .foregroundColor(scoreIsNumber ? Theme.text : Theme.textSecondary)
+                .lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// The score text on a row: the number once scores are unlocked, else the band's label.
+func simpleRowScore(_ score: Double?, scoresVisible: Bool, bandLabel: String?) -> String? {
+    ticketScoreText(score, scoresVisible: scoresVisible) ?? (scoresVisible ? nil : bandLabel)
+}
+
+// MARK: Your people
+
+/// Builds "Your people" from your library: who you tagged (the server's `night_tags` for each
+/// night once `tags` has loaded, plus tags made on this phone) and who's named in each night's
+/// "with" line.
+func profilePeopleNights(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [PeopleNight] {
+    db.evenings.values.map { ev in
+        PeopleNight(nightId: ev.id, date: ev.date,
+                    tagged: tags.friends(on: ev.id, local: db.nightTags[ev.id] ?? []).map {
+                        PeopleNight.Tagged(userId: $0.id, username: $0.username, displayName: $0.displayName)
+                    },
+                    withText: ev.person)
+    }
+    .sorted { $0.nightId < $1.nightId }
+}
+
+/// Profile photos of the people you tagged, by `ProfilePerson.id`.
+func profilePeopleAvatars(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [String: String] {
+    var out: [String: String] = [:]
+    for id in db.evenings.keys.sorted() {
+        for friend in tags.friends(on: id, local: db.nightTags[id] ?? []) {
+            if let url = friend.avatarUrl, !url.isEmpty { out["u:" + friend.id.lowercased()] = url }
+        }
+    }
+    return out
+}
+
+/// A face's colour: one of five muted inks, picked from the person's id so it never changes.
+func personFaceColor(_ id: String) -> Color {
+    let inks = ["5E4B7E", "7A5A2E", "3F6B5A", "7A3B4A", "3F5A7A"]
+    let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+    return Color(hex: inks[sum % inks.count])
+}
+
+/// Faces with "3 nights" under each, side by side. A tap shows your nights with them; a long
+/// press offers "Nights with Theo" and "Hide from my people" (no one is told). Someone with no
+/// Lore account shows their initial on a dashed circle.
+struct PeopleFaces: View {
+    let people: [ProfilePerson]
+    var avatars: [String: String] = [:]
+    let onOpen: (ProfilePerson) -> Void
+    let onHide: (ProfilePerson) -> Void
+    @ScaledMetric(relativeTo: .body) private var face: CGFloat = 56
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: Theme.spaceLG) {
+                ForEach(people) { person in
+                    Button { onOpen(person) } label: { cell(person) }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button { onOpen(person) } label: {
+                                Label("Nights with \(person.name)", systemImage: "moon.stars")
+                            }
+                            Button { onHide(person) } label: {
+                                Label("Hide from my people", systemImage: "eye.slash")
+                            }
+                        }
+                        .accessibilityLabel("\(person.name), \(person.nightsLabel)")
+                        .accessibilityHint("Shows your nights together")
+                        .accessibilityAction(named: "Hide from my people") { onHide(person) }
+                }
+            }
+            .padding(.horizontal, Theme.pageEdge)
+        }
+    }
+
+    private func cell(_ person: ProfilePerson) -> some View {
+        let side = min(face, 88)
+        return VStack(spacing: Theme.spaceXS) {
+            Group {
+                if person.userId != nil {
+                    AvatarView(url: avatars[person.id], initial: person.initial, size: side,
+                               bg: personFaceColor(person.id))
+                } else {
+                    Text(person.initial)
+                        .font(Theme.title).foregroundColor(Theme.textSecondary)
+                        .frame(width: side, height: side)
+                        .background(Theme.surface)
+                        .clipShape(Circle())
+                        .overlay(Circle().strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                }
+            }
+            .padding(.bottom, Theme.spaceXS)
+            Text(person.name)
+                .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
+                .lineLimit(1)
+            Text(person.nightsLabel)
+                .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                .lineLimit(1)
+        }
+        .frame(minWidth: side + Theme.spaceSM)
+        .contentShape(Rectangle())
+    }
+}
+
+/// "Nights with Jess": your nights with one person, as rows. A tap opens the night.
+struct NightsWithPersonSheet: View {
+    let person: ProfilePerson
+    @ObservedObject var model: AppModel
+    var photosByNight: [String: [String]] = [:]
+    @Binding var isPresented: Bool
+    @State private var openId: String? = nil
+
+    var body: some View {
+        let rankOf = Dictionary(model.db.eveningRank.enumerated().map { ($1, $0 + 1) }, uniquingKeysWith: { a, _ in a })
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(person.nightIds, id: \.self) { id in
+                        if let ev = model.db.evenings[id] {
+                            Button { openId = id } label: {
+                                SimpleNightRow(rank: rankOf[id], coverURL: photosByNight[id]?.first, title: ev.title,
+                                               meta: nightRowMeta(person: ev.person, date: ev.date),
+                                               score: simpleRowScore(model.eveningScores[id],
+                                                                     scoresVisible: model.nightScoresVisible,
+                                                                     bandLabel: model.db.eveningBucket[id].map { band(for: $0).label }))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Nights with \(person.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.text)
+                }
+            }
+            .sheet(item: Binding(get: { openId.map { IdentifiableStr(value: $0) } },
+                                 set: { openId = $0?.value })) { item in
+                NightRecapView(eveningId: item.value, model: model,
+                               isPresented: Binding(get: { openId != nil }, set: { if !$0 { openId = nil } }))
+            }
+        }
+    }
+}
+
+// MARK: Header line
+
+/// "8 nights · 9 people · 6 badges" in grey, with "6 badges" in the text colour as a button
+/// that opens the badge sheet. It wraps as one line of text would.
+struct ProfileHeaderMetaLine: View {
+    let line: ProfileHeaderLine
+    let onBadges: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                Text(line.lead + (line.badges == nil ? "" : ProfileHeaderLine.separator))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+                badgesButton
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(line.lead)
+                    .foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                badgesButton
+            }
+        }
+        .font(Theme.meta)
+    }
+
+    @ViewBuilder private var badgesButton: some View {
+        if let badges = line.badges {
+            Button(action: onBadges) {
+                Text(badges)
+                    .foregroundColor(Theme.text)
+                    .lineLimit(1).fixedSize()
+                    // A 44 pt tall tap area without making the line taller.
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -12)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows your badges")
+        }
+    }
 }

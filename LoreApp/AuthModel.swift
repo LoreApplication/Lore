@@ -167,7 +167,7 @@ final class AuthModel: ObservableObject {
                 // while its session is still stored. The same account keeps everything.
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
-                PushManager.shared.sessionWillEnd()
+                await PushManager.shared.sessionWillEnd()
                 self.clearThisPhonesAccountData()
             }
             passwordRecoveryPending = false
@@ -186,7 +186,7 @@ final class AuthModel: ObservableObject {
             // gone. Clean up as log out does and go back to the login screen rather than stay
             // half signed in. Push gets the old token, since the stored one is gone.
             if !api.isLoggedIn {
-                PushManager.shared.sessionWillEnd(bearer: previousToken)
+                await PushManager.shared.sessionWillEnd(bearer: previousToken)
                 clearThisPhonesAccountData()
                 isLoggedIn = false
                 currentUsername = ""
@@ -210,21 +210,36 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
-        logOut()
+        // Log out may have refreshed the session to delete the push token: end the newest one.
+        let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
-        await SupabaseAPI.shared.revokeSession(token)
+        await SupabaseAPI.shared.revokeSession(cleared ?? token)
     }
 
+    /// True while log out waits for the push-token delete, so a second tap doesn't start another.
+    private var loggingOut = false
+
+    /// Waits (a few seconds at most) for this phone's push token to be deleted on the server,
+    /// then clears the session. The delete needs the session, and refreshes it if it has expired;
+    /// clearing first, as before, left the row behind whenever the access token had lapsed,
+    /// and the phone kept getting this account's pushes (BB-38).
+    /// Returns the access token that was cleared (nil when a log out was already running).
     @MainActor
-    func logOut() {
+    @discardableResult
+    func logOut() async -> String? {
+        guard !loggingOut else { return nil }
+        loggingOut = true
+        defer { loggingOut = false }
         // Before the session goes: removing this device's push token needs it.
-        PushManager.shared.sessionWillEnd()
+        await PushManager.shared.sessionWillEnd()
+        let cleared = SupabaseAPI.shared.accessToken
         SupabaseAPI.shared.clearSession()
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
         isLoggedIn = false
         currentUsername = ""
+        return cleared
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
@@ -243,6 +258,8 @@ final class AuthModel: ObservableObject {
         LocationManager.shared.clearPending()
         // This account's rankings of nights friends tagged it in (Compare with friends).
         RankedCopies.removeAll()
+        // The covers this account chose for its nights.
+        NightCoverStore.shared.removeAll()
         // The friends' nights this account left.
         LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.
@@ -276,7 +293,7 @@ final class AuthModel: ObservableObject {
         // send them to now. (Log out keeps them for when the account signs in again.)
         if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
         // Push first: it reads the stored device token and session before they go.
-        PushManager.shared.sessionWillEnd()
+        await PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
         // cache, the last-night reminder, the image cache.

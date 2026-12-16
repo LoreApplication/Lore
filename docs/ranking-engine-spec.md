@@ -208,6 +208,7 @@ Insertion index when the search stops (not the too-tough rule):
 
 - If every answer was a skip and there was no better/worse answer, insert at `hi` (bottom of the bucket). You never said the new item was better than anyone.
 - Otherwise insert at `lo` (best slot still allowed by the answers). A hit comparison cap uses this same rule.
+- Added Dec 2026: with `capPlacesInMiddle = 1`, a hit cap inserts in the middle of `lo...hi` instead while there are still nights it could ask about. Only suggested past nights use it (`RankingConfig.forImportedNight`, capped by `maxComparisonsPerImportedNight`). See [onboarding-imports-plan.md](onboarding-imports-plan.md#ranking-a-past-night).
 
 `undo` pops the state from before the last answer, including an undo of the placement itself, and returns the comparison that should show again. If there is nothing to pop, restore the list from before `beginInsert`, clear the session, and return nil.
 
@@ -403,3 +404,14 @@ create policy stops_delete_via_night on public.stops
     )
   );
 ```
+
+## Logging a night: the capped flow (rank-fun R3)
+
+A new night is ranked by `LogRanker` (LoreCore), which drives `RankingEngine` with `InsertLimits`:
+
+1. A gut take per stop in route order (Loved it / Good / Meh), one tap each.
+2. Tonight's showdown: stops that share a category list and a band face off (binary insertion among themselves). A result is a constraint on the history placement (`InsertLimits.below` / `above`); if it contradicts the bands, the bands win.
+3. Each stop is placed in its category list in route order, binary search, with a live range for the "top N so far" chip.
+4. The night's band is pre-filled from the stops' average score (no tap). Up to 2 face-offs start at the slot that score predicts and gallop (1, 2, 4 rows) until an answer turns back, then halve.
+
+Caps (`LogRankCaps`): 4 taps per stop (gut take + 3 face-offs, showdowns count for both stops), 1 face-off for a Meh stop, 4 taps for the night, 12 for the whole log. Every answer is a tap (Skip and Too tough too; Undo is not). The night's 2 face-offs are kept in reserve while stops are placed. Past a cap the item goes in the middle of the window still open (`estimateWhenCapped`) and is marked estimated ("~#12", "We'll sharpen this as you log more"). Estimates aren't stored: the data model and RPCs are unchanged, so later logs don't yet prefer estimated spots as opponents.

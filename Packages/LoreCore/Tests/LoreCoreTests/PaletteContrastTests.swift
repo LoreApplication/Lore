@@ -31,10 +31,11 @@ final class PaletteContrastTests: XCTestCase {
 
     // MARK: Accent
 
-    /// Caption text in `accent` on the page was 4.49:1 with the old light value.
+    /// Caption text in `accent` on the page was 4.49:1 with the old light value on the old cream
+    /// page (F3EEE6). The page is white now; the accent still has to pass on it.
     func testAccentCaptionOnBackgroundPasses() {
-        XCTAssertLessThan(ColorMath.contrastRatio(0xC23B56, Palette.background.light), aa,
-                          "the old light accent is the bug this guards against")
+        XCTAssertLessThan(ColorMath.contrastRatio(0xC23B56, 0xF3EEE6), aa,
+                          "the old light accent on the old page is the bug this guards against")
         assertReadable(Palette.accent, on: Palette.background, "accent on background")
     }
 

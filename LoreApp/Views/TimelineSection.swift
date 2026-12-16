@@ -62,6 +62,13 @@ struct TimelineSection: View {
     }
 }
 
+/// The stop icon's circle on the timeline rail: 30 pt at the default text size, growing with
+/// the text up to 48 (`IconInCircle`).
+enum TimelineNodeMetrics {
+    static let base: CGFloat = 30
+    static let cap: CGFloat = 48
+}
+
 struct TimelineStopCard: View {
     let isFirst: Bool
     let isLast: Bool
@@ -74,51 +81,14 @@ struct TimelineStopCard: View {
     /// Nil hides the re-rank control and menu.
     var onRerank: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// 1 at the default text size (the rail is as wide as its node).
+    @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
 
-    /// How far the star / ✕ targets reach past the card's content edge, into its 12 pt padding.
+    /// How far the ✕ target reaches past the card's content edge, into its 12 pt padding.
     static let trailingInset: CGFloat = 12
 
-    /// At accessibility sizes the subtype and the star / ✕ go under the stop's name.
+    /// At accessibility sizes the subtype and the ✕ go under the stop's name.
     static func controlsBelowName(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
-
-    private var nameText: some View {
-        Text(stop.name)
-            .font(Theme.body).fontWeight(.semibold)
-            .foregroundColor(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    @ViewBuilder private var subtypeOrProgress: some View {
-        if stop.pending {
-            ProgressView().scaleEffect(0.5)
-        } else if let st = stop.subtype {
-            Text("· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// Star and remove: 44 pt targets (Apple HIG), glyphs unchanged, with a gap so a tap meant
-    /// for the star can't remove the stop.
-    private var highlightAndRemove: some View {
-        HStack(spacing: Theme.spaceXS) {
-            Button(action: { stop.highlight.toggle() }) {
-                Image(systemName: stop.highlight ? "star.fill" : "star")
-                    .font(Theme.caption)
-                    .foregroundColor(stop.highlight ? Theme.accent : Theme.textSecondary)
-                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(stop.highlight ? "Remove highlight from \(stop.name)" : "Highlight \(stop.name)")
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Remove \(stop.name)")
-        }
-        .buttonStyle(.borderless)
-    }
 
     /// Height of one line of the stop's name (`Theme.body`) at the current text size.
     private var bodyLineHeight: CGFloat {
@@ -128,57 +98,62 @@ struct TimelineStopCard: View {
     }
 
     var body: some View {
+        // At accessibility sizes the place type and the remove button go under the name,
+        // and Re-rank under the rank, so names don't break mid-word ("Staye / d in") and the
+        // button isn't cut off.
+        let large = Self.controlsBelowName(at: typeSize)
+        let titleRow = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 6))
+        let nameRow = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))
+        let rankRow = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         HStack(alignment: .top, spacing: 10) {
             // Vertical timeline rail with a node
             VStack(spacing: 0) {
                 Rectangle()
                     .fill(isFirst ? Color.clear : Theme.border)
                     .frame(width: 2, height: 14)
-                Circle()
-                    .fill(stop.highlight ? Theme.accentWash : Theme.accentWash)
-                    .frame(width: 30, height: 30)
-                    .overlay(
-                        Image(systemName: stop.category.icon)
-                            .font(Theme.caption)
-                            .foregroundColor(stop.highlight ? Theme.accent : Theme.accent)
-                    )
+                // Grows with the text (capped), the icon sized from the circle: a caption-size
+                // icon in a fixed 30 pt circle spilled out at XL.
+                IconInCircle(systemName: stop.category.icon, base: TimelineNodeMetrics.base, cap: TimelineNodeMetrics.cap,
+                             fill: Theme.accentWash, tint: Theme.accent)
                 Rectangle()
                     .fill(isLast ? Color.clear : Theme.border)
                     .frame(width: 2)
                     .frame(maxHeight: .infinity)
             }
-            .frame(width: 30)
+            .frame(width: IconCircleMetrics.circle(base: TimelineNodeMetrics.base, scale: nodeScale, cap: TimelineNodeMetrics.cap))
 
             // Stop card
             VStack(alignment: .leading, spacing: 6) {
                 // Everything above the time control; the long-press menu lives here so it
                 // never competes with dragging the time.
                 VStack(alignment: .leading, spacing: 6) {
-                    if Self.controlsBelowName(at: typeSize) {
-                        // Accessibility sizes: the name, then the subtype, then the star and ✕,
-                        // each with the card's whole width. Beside them the name was squeezed
-                        // to about 95 pt and broke mid-word.
-                        VStack(alignment: .leading, spacing: 4) {
-                            nameText
-                            subtypeOrProgress
-                            HStack(spacing: 0) {
-                                Spacer(minLength: 0)
-                                highlightAndRemove
-                                    .padding(.trailing, -Self.trailingInset)
+                    titleRow {
+                        nameRow {
+                            Text(stop.name)
+                                .font(Theme.body).fontWeight(.semibold)
+                                .foregroundColor(Theme.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if stop.pending {
+                                ProgressView().scaleEffect(0.5)
+                            } else if let st = stop.subtype {
+                                Text(large ? st : "· \(st)").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                    } else {
-                        HStack(spacing: 6) {
-                            nameText
-                            subtypeOrProgress
-                            Spacer(minLength: 4)
-                            // Negative padding keeps the row its old height and the ✕ near the
-                            // card's edge: the extra target reaches into the card's padding and
-                            // the gap below.
-                            highlightAndRemove
-                                .padding(.vertical, -Theme.targetOverflow(drawnHeight: bodyLineHeight))
-                                .padding(.trailing, -Self.trailingInset)
+                        if !large { Spacer(minLength: 4) }
+                        // No best-stop star (rank-fun R3): every stop is ranked, and a new #1 is the highlight.
+                        // A 44 pt target (Apple HIG), glyph unchanged. Beside the name, negative
+                        // padding keeps the row its old height and the ✕ near the card's edge.
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(stop.name)")
+                        .padding(.vertical, large ? 0 : -Theme.targetOverflow(drawnHeight: bodyLineHeight))
+                        .padding(.trailing, -Self.trailingInset)
                     }
 
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
@@ -187,11 +162,10 @@ struct TimelineStopCard: View {
 
                     // Visible re-rank control (EditNightView only, saved stops only).
                     if let onRerank = onRerank {
-                        HStack(spacing: 8) {
-                            Text(rankLabel ?? "Not ranked yet")
+                        rankRow {
+                            ChoiceCardView.MetaLine(line: rankLabel ?? "Not ranked yet")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 4)
+                            if !large { Spacer(minLength: 4) }
                             Button(action: onRerank) {
                                 HStack(spacing: 4) {
                                     Image(systemName: "arrow.up.arrow.down").font(Theme.caption.weight(.semibold))
@@ -223,6 +197,12 @@ struct TimelineStopCard: View {
                     } else {
                         NightPhotosSection(images: $stop.photos, maxCount: 6,
                                            alreadySaved: savedPhotos.count, thumbSize: 56)
+                        if stop.photosInLibrary > 0 {
+                            // Quiet: the stop took its 6, the rest are still on the phone.
+                            Text(NightDraftText.moreInLibrary(stop.photosInLibrary))
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
             }

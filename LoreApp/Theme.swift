@@ -2,12 +2,14 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-/// Warm paper and ink, one rose accent, three score colors.
-/// Light and dark each resolve at render time.
+/// A white page with light grey cards (light) or warm dark paper (dark), warm ink, one rose
+/// accent, three score colors. Light and dark each resolve at render time.
+/// `LightModePaletteTests` pins the light page, card and hairline values and checks contrast.
 enum Theme {
     // The hex values live in LoreCore's `Palette`, where a unit test checks their contrast.
 
-    // Page ground and the cards that sit on it.
+    // Page ground and the cards that sit on it. Light is a white page with Apple-style light
+    // grey cards (was cream F3EEE6 / FBF8F4); dark is unchanged.
     static let background = adaptive(Palette.background)
     static let surface = adaptive(Palette.surface)
 
@@ -15,7 +17,7 @@ enum Theme {
     static let text = adaptive(Palette.text)
     static let textSecondary = adaptive(Palette.textSecondary)
 
-    // Hairlines.
+    // Hairlines. Light is a neutral grey (was beige E3DBD1, tuned to the cream page).
     static let border = adaptive(Palette.border)
     /// Text-field outline. Darker than `border` so a field's edge passes 3:1 (WCAG 1.4.11)
     /// against both `surface` and `background`.
@@ -25,12 +27,14 @@ enum Theme {
     // Assets.xcassets/AccentColor holds the same two values: it is the app's default tint, so
     // system controls (bordered buttons, menu pickers) that no `.tint` reaches aren't iOS blue.
     static let accent = adaptive(Palette.accent)
+    // Light is plain white to match the white page (was warm FFF8F6).
     static let onAccent = adaptive(Palette.onAccent)
     // Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     static let accentWash = adaptive(Palette.accentWash)
 
-    // Destructive text (the Discard button). The light value is 5.7:1 on `background` (iOS's
-    // systemRed was 3.1:1 there); the dark value is 6.8:1 on dark `background`.
+    // Destructive text (the Discard button). The light value is 6.5:1 on `background` and
+    // 6.0:1 on `surface` (iOS's systemRed is under 4.5:1); the dark value is 6.8:1 on dark
+    // `background`.
     static let destructive = adaptive(0xB3261E, 0xFF6B61)
 
     // Loved / Fine / Meh. Not used for buttons or links.

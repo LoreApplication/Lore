@@ -168,7 +168,7 @@ struct SpotDetailView: View {
                                 Text(ev.title)
                                     .scaledFont(size: 14.5, weight: .semibold)
                                     .foregroundColor(Theme.text).lineLimit(Self.rowLineLimit(at: typeSize))
-                                Text(revealSubtitle(dateLabel: formatDateLabel(ev.date), person: ev.person))
+                                Text(revealSubtitle(dateLabel: formatNightDate(ev.date), person: ev.person))
                                     .scaledFont(size: 12).foregroundColor(Theme.textSecondary)
                                     .lineLimit(Self.rowLineLimit(at: typeSize))
                             }

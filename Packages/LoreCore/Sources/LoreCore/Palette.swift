@@ -14,23 +14,27 @@ public struct ColorPair: Equatable, Sendable {
 /// so these are the only place a value is written. They live here, Foundation only, so the
 /// WCAG contrast of every text pairing is checked by a plain unit test (`ColorMath`).
 public enum Palette {
-    // Page ground and the cards that sit on it.
-    public static let background = ColorPair(light: 0xF3EEE6, dark: 0x12100E)
-    public static let surface = ColorPair(light: 0xFBF8F4, dark: 0x1C1916)
+    // Page ground and the cards that sit on it. Light is a white page with Apple-style light
+    // grey cards (was cream F3EEE6 / FBF8F4); dark is unchanged.
+    public static let background = ColorPair(light: 0xFFFFFF, dark: 0x12100E)
+    public static let surface = ColorPair(light: 0xF5F5F7, dark: 0x1C1916)
 
     // Type.
     public static let text = ColorPair(light: 0x1A1614, dark: 0xF3EEE6)
     public static let textSecondary = ColorPair(light: 0x6F675F, dark: 0xA69C92)
 
-    // Hairlines.
-    public static let border = ColorPair(light: 0xE3DBD1, dark: 0x322C28)
+    // Hairlines. Light is a neutral grey (was beige E3DBD1, tuned to the cream page) at about
+    // the same strength: 1.26:1 on `surface`, 1.37:1 on `background`.
+    public static let border = ColorPair(light: 0xDCDCE0, dark: 0x322C28)
     /// Text-field outline: passes 3:1 (WCAG 1.4.11) against `surface` and `background`.
     public static let fieldBorder = ColorPair(light: 0x8F8882, dark: 0x6A645F)
 
-    /// The action hue. Light was 0xC23B56, which made caption text on `background` 4.49:1;
-    /// 0xBE3753 is 4.71:1 there and looks the same. Dark is unchanged.
+    /// The action hue. Light was 0xC23B56, which made caption text on the old cream page
+    /// 4.49:1; 0xBE3753 looks the same and clears 4.5:1 on the white page and the grey cards.
+    /// Dark is unchanged.
     public static let accent = ColorPair(light: 0xBE3753, dark: 0xF2A8B4)
-    public static let onAccent = ColorPair(light: 0xFFF8F6, dark: 0x1A1614)
+    /// Light is plain white to match the white page (was warm FFF8F6).
+    public static let onAccent = ColorPair(light: 0xFFFFFF, dark: 0x1A1614)
     /// Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
     public static let accentWash = ColorPair(light: 0xFBEEF1, dark: 0x3C242A)
 

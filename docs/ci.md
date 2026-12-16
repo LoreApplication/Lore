@@ -6,7 +6,7 @@ Lore builds, tests and takes simulator screenshots on GitHub's macOS runners. Th
 
 | Workflow | File | When | Jobs |
 | --- | --- | --- | --- |
-| Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. On a PR the macOS job is skipped when the PR can't affect it (see "What a PR skips"); pushes to `main` skip it only when just `docs/` or `.md` files change. | `Detect changes` (Linux, seconds), then `LoreCore + app tests`: the LoreCore tests (`swift test`), then the app build and LoreAppTests (xcodebuild on an iPhone simulator), on one runner. |
+| Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. On a PR the macOS job is skipped when the PR can't affect it (see "What a PR skips"); pushes to `main` skip it only when just `docs/` or `.md` files change. | `Detect changes` (Linux, seconds), then `LoreCore + app tests`: the LoreCore tests (`swift test`), then the app build and LoreAppTests (xcodebuild on an iPhone simulator), on one runner: `macos-latest`, or Noah's Mac when `USE_NOAH_MAC` is on (see "Noah's Mac runner"). |
 | Screenshots | `.github/workflows/screenshots.yml` | PRs that change `LoreApp/**`, `scripts/ci-screenshots.sh` or the workflow; PRs with the `screenshots` label (adding the label starts a run); or by hand. | `gate` (Linux, seconds), then `Screenshots (standard + XL text)`: every screen of the Debug-only screenshot harness, at standard text and at the XL accessibility size (`accessibility-extra-large`). |
 | Bug sweep | `.github/workflows/bug-sweep.yml` | Every hour on `main`, every push to `main`, by hand (`gh workflow run bug-sweep.yml`), and PRs that change the sweep itself. Not a required check. | `Full-app sweep (tests + every screenshot)`: LoreCore tests, every testable in the LoreApp scheme, every harness screen (the full list, not the PR default) at standard and XL text, and a check for app crash reports, on one runner. Uploads `TestResults`, `screenshots` and `sweep-report`. On `main`, a failure opens or comments on the issue "Bug sweep failure on main" (with the failing tests and run link); the next green run closes it. |
 | Retry jobs that never got a runner | `.github/workflows/retry-unassigned-runners.yml` | When a Swift, Screenshots or Bug sweep run fails. | Reruns the failed jobs (up to 2 extra attempts) only when a job never got a macOS runner (ran no steps). Real build or test failures are left alone. |
@@ -32,6 +32,42 @@ GitHub's macOS queue is the bottleneck, so a PR doesn't start a macOS job it can
 - A skipped job still reports its check, as "skipped", which GitHub counts as passing. That's why the filtering is in jobs and not in a workflow-level `paths` filter: a required check whose workflow never starts stays "Expected" forever and blocks the merge. So these checks can safely be made required.
 - The rules are tested by `.github/scripts/ci-changes-test.sh` (offline, under a second), which runs before every decision. Change a rule there and in `ci-changes.sh` together. To check a list of paths by hand: `printf '%s\n' LoreApp/X.swift docs/y.md | bash .github/scripts/ci-changes.sh classify`.
 - Need a skipped job anyway? Screenshots: add the `screenshots` label. Swift: touch something it watches, or run the Bug sweep on your branch (`gh workflow run bug-sweep.yml --ref <branch>`).
+
+## Noah's Mac runner
+
+To get app tests off GitHub's macOS queue, Swift's `LoreCore + app tests` job can run on Noah's Mac, registered as a self-hosted runner with the labels `self-hosted`, `macOS`, `noah-mac`. Nothing else moves: `Detect changes` stays on Linux, and Screenshots and the Bug sweep stay on GitHub's `macos-latest`.
+
+The repository variable `USE_NOAH_MAC` picks the runner. No push is needed to switch, and nothing is skipped either way:
+
+```sh
+gh variable set USE_NOAH_MAC --body true  -R LoreApplication/lore   # on: app tests go to Noah's Mac
+gh variable set USE_NOAH_MAC --body false -R LoreApplication/lore   # off: back to macos-latest
+gh variable list -R LoreApplication/lore                             # see the current value
+```
+
+New runs pick up the change. A job already waiting for Noah's Mac keeps waiting: if the Mac is off or asleep, turn the variable off, cancel the run (`gh run cancel <run-id>`) and start a fresh one (push again, or `gh run rerun <run-id>` and check in the job log which runner it got). A job queued for a self-hosted runner that never comes online waits up to 24 hours; `timeout-minutes` only counts once it starts.
+
+**The repo is public, so the job only goes to Noah's Mac when both are true:**
+
+1. `USE_NOAH_MAC` is `true`, and
+2. the run isn't from a fork: for a `pull_request` run, the PR's head repo (`github.event.pull_request.head.repo.full_name`) must be `LoreApplication/lore` itself. Pushes to `main` count as not from a fork.
+
+A PR from a fork always runs on `macos-latest`, whatever the variable says. Anyone on GitHub can open one, and on a self-hosted runner its code would run on Noah's Mac. A PR from a branch in this repo needs write access, so only the team can send a job to the Mac.
+
+The choice is one `runs-on` expression in `swift.yml`:
+
+```yaml
+runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
+```
+
+**The job stays read-only**, because it can land on a machine that isn't GitHub's: `permissions: contents: read`, no secrets, no token passed to any step, and checkout runs with `persist-credentials: false` so the token isn't left in `.git/config` on the Mac. The Swift workflow as a whole uses no secrets and has no write permissions. `.github/scripts/ci-runner-test.sh` (run by `Detect changes`) checks all of this, and that no other workflow names the self-hosted runner, so a later edit that breaks it turns the check red. Don't add secrets, write permissions or a `pull_request_target` trigger to `swift.yml`.
+
+For Noah's Mac (setup, not part of this repo):
+
+- Xcode with an iOS simulator runtime and an iPhone simulator (the job picks the newest available iPhone), and `python3` (the one that comes with Xcode's command line tools is fine).
+- Ideally the runner runs as its own macOS user, with no personal sign-ins or keys, since it runs this repo's branch code. It runs one job at a time.
+- In the repo's Settings > Actions > General, keep fork PR workflows needing approval for outside contributors (a second guard: fork PRs run on `macos-latest` anyway).
+- The job builds from a clean checkout each time (checkout removes untracked files, including `DerivedData` and `TestResults.xcresult` from the last run), so it isn't faster per run than `macos-latest`; the gain is not waiting in GitHub's queue.
 
 ## How an agent uses it
 

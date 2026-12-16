@@ -33,6 +33,10 @@
 # workflow-level `paths` filter on pull_request for that reason (a required check whose workflow
 # never starts stays "Expected" forever and blocks the merge). Pushes to main always run the job.
 # See docs/ci.md, "What a PR skips".
+#
+# Runner: macos-latest by default. With the repo variable USE_NOAH_MAC=true, non-fork runs go to
+# Noah's self-hosted Mac (labels self-hosted, macOS, noah-mac) instead; fork PRs always stay on
+# macos-latest. See the `runs-on` comment below and docs/ci.md, "Noah's Mac runner".
 
 name: Swift
 
@@ -66,11 +70,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/scripts
+          sparse-checkout: .github
           persist-credentials: false
 
       - name: Test the path rules
         run: bash .github/scripts/ci-changes-test.sh
+
+      - name: Check the self-hosted runner guard
+        run: bash .github/scripts/ci-runner-test.sh
 
       - name: Decide
         id: changes
@@ -86,10 +93,20 @@ jobs:
     needs: changes
     # Skips only on an explicit app=false, so if `changes` fails the tests still run.
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: macos-latest
+    # Noah's self-hosted Mac when the repo variable USE_NOAH_MAC is true and the run isn't from a
+    # fork (the repo is public; a fork PR must never run on a self-hosted runner). Otherwise
+    # GitHub's macos-latest. Turn it on or off with `gh variable set USE_NOAH_MAC --body true|false`
+    # (no push needed). See docs/ci.md, "Noah's Mac runner".
+    # This job can land on that runner, so it stays read-only: no secrets, no write permissions,
+    # and checkout doesn't leave the token in .git/config. ci-runner-test.sh checks all of that.
+    runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
+    permissions:
+      contents: read
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # continue-on-error so the app tests still run; the last step fails the job if this failed.
       - name: LoreCore logic tests

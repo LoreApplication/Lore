@@ -33,6 +33,7 @@ expect "false false false" scripts/migration-repair.sh scripts/perf_report.py sc
 expect "false false false" scripts/bug-sweep-report.py .github/workflows/bug-sweep.yml
 expect "false false false" .github/workflows/db-tests.yml .github/workflows/retry-unassigned-runners.yml
 expect "false false false" .github/scripts/ci-changes.sh .github/scripts/ci-changes-test.sh
+expect "false false false" .github/scripts/ci-runner-test.sh
 expect "false false false" .gitignore
 expect "false false false" # no files
 

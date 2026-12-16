@@ -79,6 +79,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Contact Info → **Email Address** | Sign-in email | Supabase Auth signup / login |
 | Contact Info → **Phone Number** | Your own phone number | Signup profile (`users.phone`), used so friends can find you |
 | Contacts → **Contacts** | Phone numbers from your address book, sent to the server only to look up which friends are on Lore; not stored | `ContactSync` → `match_contacts` |
+| Location → **Coarse Location** | The middle of the Explore map, rounded to about 1 km, sent to read-only queries (`popular_spots`, `heat_cells`, `hot_routes`, `trend_lines`) when Explore opens, moves or changes its time window. With Near me it is roughly where you are. Not saved to your account | `ExploreServerRequest.coordinate`, `SupabaseAPI.fetchExploreModules` (#287) |
 | Location → **Precise Location** | Coordinates of the places you log (stored on each stop) and of places saved to Want to try. Visit detection runs on the device and isn't uploaded on its own | MapKit venue search, `stops.latitude/longitude`, `want_to_do.lat/lng`; `LocationManager` (CLVisit) |
 | User Content → **Photos or Videos** | Photos you attach to nights, stops, avatars and share cards | Photo picker → Storage buckets |
 | User Content → **Other User Content** | Nights (including the free-text "Who with?" names), stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try), bio and taste tags, follows and follow requests, blocks and reports | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do`, `users.bio/taste_tags`, `follows`, `follow_requests`, `blocks`, `reports` |
@@ -88,7 +89,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Diagnostics → **Other Diagnostic Data** | App and request error reports, saved with the signed-in user id | `app_errors` (#22) |
 | Diagnostics → **Performance Data** | MetricKit hangs, CPU and disk-write limit hits, slow launches and abnormal exit counts, saved with the signed-in user id | `app_errors` via `MetricKitReporter` (#104) |
 
-**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Coarse location (precise covers it), Usage data.
+**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Usage data.
 
 
 **Checked again Dec 9 against recently merged PRs. No new data types:**

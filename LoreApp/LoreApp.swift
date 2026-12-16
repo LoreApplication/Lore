@@ -156,6 +156,10 @@ struct LoreApp: App {
 /// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
 /// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
 ///   the Theo from your other 2 nights?" (Link · Someone else).
+/// - `activity-requests`: Activity with two follow requests answered right there (Accept /
+///   Decline), the search-people button by the title, and the inbox under them.
+/// - `activity-requests-many`: five requests waiting: the newest three, then "See all 5".
+/// - `activity-search`: the people search opened from Activity's magnifying glass.
 /// - `login-failed`: Log in with an email and a password typed and "That email and password
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
@@ -404,6 +408,8 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
+            case "activity-requests", "activity-requests-many", "activity-search":
+                ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
@@ -548,6 +554,81 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `activity-*`: Activity with made-up follow requests and inbox rows, never loaded.
+private struct ActivityShotScreen: View {
+    let screen: String
+    @StateObject private var model = AppModel()
+    @StateObject private var activity = ActivityModel(events: ActivityShotScreen.events)
+
+    private static func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes * 60) }
+    private static func iso(_ minutes: Double) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.string(from: ago(minutes))
+    }
+    private static func request(_ n: Int, _ username: String, _ name: String, minutes: Double) -> FollowRequest {
+        FollowRequest(profile: SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n),
+                                         username: username, phone: nil, displayName: name, bio: nil,
+                                         avatarUrl: nil, tasteTags: nil, inviteCode: nil),
+                      createdAt: iso(minutes))
+    }
+
+    /// Newest first, as the server sends them. A long name, so the row has to wrap.
+    private static let requests: [FollowRequest] = [
+        request(1, "alexmw", "Alexandra Montgomery-Whitfield", minutes: 12),
+        request(2, "jordanlee", "Jordan Lee", minutes: 130),
+        request(3, "mayaf", "Maya Fields", minutes: 60 * 26),
+        request(4, "devo", "Dev Okoro", minutes: 60 * 72),
+        request(5, "niabrooks", "Nia Brooks", minutes: 60 * 120),
+    ]
+
+    private static let night = "0de00000-0000-4000-8000-0000000000e1"
+    private static let nightTitle = "WV Holiday Bar Crawl"
+    private static let me = "0de00000-0000-4000-8000-0000000000e0"
+
+    /// The inbox: likes and a comment on your night, a new follower, a tag. The follow request
+    /// row is there too, as the server sends it; Activity answers it at the top instead.
+    private static var events: [ActivityEvent] {
+        [
+            ActivityEvent(id: "shot-a1", kind: .like, createdAt: ago(40), actorId: "0de00000-0000-4000-8000-0000000000b1",
+                          actorUsername: "sam.k", actorDisplayName: "Sam Okafor", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "1"),
+            ActivityEvent(id: "shot-a2", kind: .like, createdAt: ago(95), actorId: "0de00000-0000-4000-8000-0000000000b3",
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "1"),
+            ActivityEvent(id: "shot-a3", kind: .comment, createdAt: ago(150), actorId: "0de00000-0000-4000-8000-0000000000b3",
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "The last stop was the right call"),
+            ActivityEvent(id: "shot-a4", kind: .followRequest, createdAt: ago(12), actorId: "0de00000-0000-4000-8000-0000000000d1",
+                          actorUsername: "alexmw", actorDisplayName: "Alexandra Montgomery-Whitfield"),
+            ActivityEvent(id: "shot-a5", kind: .follower, createdAt: ago(60 * 28), actorId: "0de00000-0000-4000-8000-0000000000b5",
+                          actorUsername: "jeffdj", actorDisplayName: "DJ Marco"),
+            ActivityEvent(id: "shot-a6", kind: .tag, createdAt: ago(60 * 24 * 9), actorId: "0de00000-0000-4000-8000-0000000000c2",
+                          actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
+                          nightId: "0de00000-0000-4000-8000-0000000000e2",
+                          nightOwnerId: "0de00000-0000-4000-8000-0000000000c2", nightTitle: "Karaoke for Kemi"),
+        ]
+    }
+
+    private static let search = PeopleSearchFixture(
+        recent: [],
+        suggestions: [
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000b4", username: "jbot", displayName: "Jérémy Okafor",
+                         reason: "Out with Sam and Jess 2×"),
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee", displayName: "Jordan Lee",
+                         reason: "3 mutual friends"),
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000c1", username: "samokafor", displayName: "Sam Okafor",
+                         reason: "On WV Holiday Bar Crawl"),
+        ],
+        following: ["0de00000-0000-4000-8000-0000000000c1"])
+
+    var body: some View {
+        ActivityView(model: model, activity: activity, loads: false,
+                     previewRequests: screen == "activity-requests-many" ? Self.requests : Array(Self.requests.prefix(2)),
+                     searchFixture: screen == "activity-search" ? Self.search : nil)
     }
 }
 

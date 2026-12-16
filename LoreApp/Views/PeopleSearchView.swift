@@ -712,10 +712,12 @@ struct PeopleSearchSheet: View {
     var startWithContacts = false
     var nights: [SearchNight] = []
     var places: [SearchPlace] = []
+    /// Screenshot fixtures: skip the network and show these.
+    var fixture: PeopleSearchFixture? = nil
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         PeopleSearchView(nights: nights, places: places, startWithContacts: startWithContacts,
-                         onClose: { dismiss() })
+                         onClose: { dismiss() }, fixture: fixture)
     }
 }

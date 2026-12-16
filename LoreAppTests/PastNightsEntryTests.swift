@@ -18,11 +18,13 @@ final class PastNightsEntryTests: XCTestCase {
         ScreenElements.button(label, in: elements)
     }
 
+    /// The profile redesign (#191) has no empty Nights list: a new account sees the empty #1
+    /// frame instead, so "Add past nights" sits under its "Log last night →".
     func testAnEmptyNightsOffersPastNightsUnderLogLastNight() throws {
-        let model = AppModel()
-        model.db = AppDatabase()
         var logged = 0, past = 0
-        let nights = ScrollView { NightsView(model: model, onLogLastNight: { logged += 1 }, onAddPastNights: { past += 1 }) }
+        let nights = ScrollView {
+            HeroPlaceholder(kind: .own, onAction: { logged += 1 }, onAddPastNights: { past += 1 })
+        }
         try withElements(nights) { elements in
             let log = try XCTUnwrap(button("Log last night →", in: elements), "\(elements.compactMap(\.accessibilityLabel))")
             let add = try XCTUnwrap(button("Add past nights", in: elements), "\(elements.compactMap(\.accessibilityLabel))")
@@ -39,6 +41,13 @@ final class PastNightsEntryTests: XCTestCase {
         model.db.evenings["n"] = Evening(id: "n", title: "Friday dinner", person: "", date: "2026-12-04", stopIds: [])
         model.db.eveningRank = ["n"]
         try withElements(ScrollView { NightsView(model: model) }) { elements in
+            XCTAssertNil(button("Add past nights", in: elements))
+        }
+    }
+
+    /// A friend's empty frame is about them, not your past nights.
+    func testAFriendsEmptyFrameDoesnt() throws {
+        try withElements(ScrollView { HeroPlaceholder(kind: .friend(name: "Lee"), onAction: {}) }) { elements in
             XCTAssertNil(button("Add past nights", in: elements))
         }
     }

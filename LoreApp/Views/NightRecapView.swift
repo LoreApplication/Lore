@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UserNotifications
+import UIKit
 import LoreCore
 
 /// The night page (round 3, simple): one of your nights as a memory. Opened by tapping a night.
@@ -21,8 +22,9 @@ struct NightRecapView: View {
 
     /// The share card's photos: each stop's in timeline order, then the night's others.
     @State private var sharePhotoURLs: [String] = []
-    /// The stop each share-card photo was taken at, as an index into `orderedStops`.
-    @State private var sharePhotoStops: [String: Int] = [:]
+    /// The stop each of `sharePhotoURLs` was taken at, as an index into `orderedStops`.
+    /// (Not named `sharePhotoStops`: that would hide LoreCore's function of that name.)
+    @State private var cardPhotoStops: [String: Int] = [:]
     /// The night's cover among `sharePhotoURLs`: the card's Main to start with.
     @State private var shareCoverURL: String? = nil
     /// Saves the share card's Main as this night's cover.
@@ -39,6 +41,8 @@ struct NightRecapView: View {
     @State private var photoRefs: [NightPhotoRef] = []
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
+    /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
+    @State private var venueForStop: [String: String] = [:]
     @State private var showShareCard = false
     @State private var showCompare = false
     @State private var showRerank = false
@@ -70,14 +74,22 @@ struct NightRecapView: View {
     @State private var contributedPhotoItems: [PhotosPickerItem] = []
     @State private var sharedPager: SharedPagerOpen? = nil
     @State private var pendingRemoval: PendingContributionRemoval? = nil
+    /// Overlapping nights (flag off): friends' linked copies of this night. Nil keeps the page as today.
+    @StateObject private var shared: SharedNightModel
+    /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
+    /// drawn as if the flag were on. Nil everywhere else.
+    private let sharedPreview: Bool
 
-    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil) {
+    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
+         sharedPreview: SharedNightModel? = nil) {
         self.eveningId = eveningId
         self._model = ObservedObject(wrappedValue: model)
         self._isPresented = isPresented
         self.fixture = fixture
         _nudge = StateObject(wrappedValue: ShareNudgeModel(nightId: eveningId))
         _contrib = StateObject(wrappedValue: NightContributionsModel(fixture: fixture?.contributions))
+        _shared = StateObject(wrappedValue: sharedPreview ?? SharedNightModel())
+        self.sharedPreview = sharedPreview != nil
         let ev = model.db.evenings[eveningId]
         _commentsPost = State(initialValue: FeedPost(
             id: eveningId, who: "you", initials: "", when: "", title: ev?.title ?? "",
@@ -92,6 +104,14 @@ struct NightRecapView: View {
 
     private var ev: Evening? { model.db.evenings[eveningId] }
     private var onServer: Bool { isServerUUID(eveningId) }
+
+    /// `LaunchFlags.overlappingNights`, or on for a screenshot preview.
+    private var overlapOn: Bool { sharedPreview || LaunchFlags.overlappingNights }
+
+    /// Overlapping nights (flag off): the linked shared night, when there is one to show.
+    private var sharedDisplay: SharedNightDisplay? {
+        OverlapUI.showsSharedSection(shared.display, flag: overlapOn) ? shared.display : nil
+    }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
     /// compares as "Our NYE, ranked".
@@ -218,6 +238,11 @@ struct NightRecapView: View {
                 guard fixture == nil, SupabaseAPI.isUUID(eveningId) else { return }
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
             }
+            // Overlapping nights: does nothing with the flag off.
+            .task {
+                guard fixture == nil, !sharedPreview else { return }
+                await shared.load(nightId: eveningId, meId: SupabaseAPI.shared.userId)
+            }
             .task(id: compareSourceId ?? "") { await loadSides() }
             .task(id: "contributions|\(compareSourceId ?? "")") {
                 guard fixture == nil else { return }
@@ -283,7 +308,15 @@ struct NightRecapView: View {
                                onDismiss: { nudge.dismiss() })
                     .padding(.top, Theme.spaceLG)
             }
-            if let line = people.line {
+            // Overlapping nights (flag off): a linked shared night's verdict, faces, share and Leave
+            // take the people line's place; otherwise the people line as before.
+            if let display = sharedDisplay {
+                SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting(flag: overlapOn) ? {
+                    UIAccessibility.post(notification: .announcement, argument: AutoLinkNightsCopy.left)
+                    Task { await shared.leave(nightId: eveningId) }
+                } : nil)
+                    .padding(.top, Theme.spaceXL)
+            } else if let line = people.line {
                 peopleLine(line)
                     .padding(.top, Theme.spaceXL)
             }
@@ -301,14 +334,27 @@ struct NightRecapView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceSM)
             }
+            // "You left this shared night · Undo", or "Couldn't leave yet."
+            if shared.leftMessage != nil || shared.note != nil {
+                SharedNightLeaveLine(model: shared)
+                    .padding(.top, Theme.spaceLG)
+            }
             // Your copy of a friend's night you left: the line and the way back (main's #243).
             if RankedCopies.source(of: eveningId) == nil, let left = leftNights.nights.left(copy: eveningId) {
                 LeftNightLine(text: "You left your friend's night.", night: left)
                     .padding(.top, Theme.spaceLG)
             }
-            route
-                .padding(.top, Theme.spaceXXL)
-                .id(NightPageAnchor.route)
+            // Overlapping nights (flag off): when paths differ, the route with faces (friends'
+            // stops too); otherwise the route as before.
+            Group {
+                if let display = sharedDisplay, display.pathsDiffer {
+                    SharedRouteList(display: display)
+                } else {
+                    route
+                }
+            }
+            .padding(.top, Theme.spaceXXL)
+            .id(NightPageAnchor.route)
             // One photo is the cover itself; the grid starts at two. Once others added photos,
             // everyone's are in one grid, each labelled with who added it.
             if usesSharedGrid {
@@ -589,7 +635,12 @@ struct NightRecapView: View {
             // The share card's own pick (#216: each stop's photos, cover first) once loaded; the
             // page's photos, cover first, until then (and on screenshot fixtures).
             photoURLs: sharePhotoURLs.isEmpty ? photoURLs : sharePhotoURLs,
-            photoStops: sharePhotoStops,
+            // Each photo's stop, so the card spreads its first picks across the stops (BB-40):
+            // the pick's own stops once loaded, else worked out from the page's photos.
+            photoStops: sharePhotoURLs.isEmpty
+                ? sharePhotoStops(refs: photoRefs, venueForStop: venueForStop,
+                                  stopOrder: orderedStops.map(\.id))
+                : cardPhotoStops,
             bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
             nightDate: ev?.date ?? "",
             coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL
@@ -618,14 +669,16 @@ struct NightRecapView: View {
         guard !Task.isCancelled else { return }
         photoRefs = refs
         starredStopIds = index.starredStopIds[eveningId] ?? []
+        venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
+                                  uniquingKeysWith: { first, _ in first })
         await NightCoverStore.shared.load(nightIds: [eveningId])
         let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: orderedStops.map(\.id),
                                                    chosen: NightCoverStore.shared.chosen(for: ev.id))
         sharePhotoURLs = card.urls.map { signed[$0] ?? $0 }
         shareCoverURL = card.cover.map { signed[$0] ?? $0 }
         shareCover = index.shareCoverControl(nightId: ev.id) { signed[$0] ?? $0 }
-        sharePhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
-                                     uniquingKeysWith: { first, _ in first })
+        cardPhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
+                                    uniquingKeysWith: { first, _ in first })
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.

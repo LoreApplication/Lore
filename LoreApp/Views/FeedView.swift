@@ -527,12 +527,20 @@ private struct PullToRefreshProbe: UIViewRepresentable {
 
 // MARK: - Post card
 
+/// The "✦ rank context" line shows only when there is something to say. An empty one left a lone
+/// icon whose frame ran into the stop line below it at accessibility text sizes (#169 preview).
+func feedShowsRankContext(_ text: String) -> Bool {
+    !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+}
+
 struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
     @State private var showShareCard = false
     @State private var showCompare = false
+    /// "+ Add to my night" (overlapping nights, behind the flag).
+    @State private var showAddToMyNight = false
     @State private var confirmLeave = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
@@ -618,11 +626,16 @@ struct FeedPostCard: View {
                     .padding(.top, Theme.spaceXS)
             }
 
-            // You were tagged: rank the night as your own, then compare ranks.
+            // You were tagged: rank the night as your own, then compare ranks. With overlapping
+            // nights on, "+ Add to my night" takes Rank it too's place (the stops you were at).
             if let source = taggedSourceId {
-                let ranked = RankedCopies.copy(of: source) != nil
-                TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
-                    if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
+                let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
+                TextLinkButton(title: OverlapUI.title(link)) {
+                    switch link {
+                    case .compare: showCompare = true
+                    case .rankItToo: RankTooRouter.shared.request = post
+                    case .addToMyNight: showAddToMyNight = true
+                    }
                 }
                 .padding(.top, Theme.spaceXS)
             } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
@@ -654,6 +667,18 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                         dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
+        }
+        .sheet(isPresented: $showAddToMyNight) {
+            AddToMyNightView(model: AddToMyNightModel(sourceNightId: post.nightId ?? "",
+                                                      ownerName: post.who == "someone" ? "" : post.who),
+                             onFallback: {
+                                 // The server can't add stops yet: Rank it too, once this sheet is gone.
+                                 let night = post
+                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                     RankTooRouter.shared.request = night
+                                 }
+                             },
+                             onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
         }
         .fullScreenCover(isPresented: $showPhotos) {
             PhotoPagerView(urls: photos, startIndex: 0)
@@ -1079,6 +1104,18 @@ struct SuggestedRow: View {
     @State private var failure: String?
     /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
     @State private var confirmUnfollow: UnfollowPrompt?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility sizes a card grows with the text, so two side by side are wider than the
+    /// screen and the second is cut off mid-letter. There the cards stack, one per line.
+    /// Standard sizes keep the sideways-scrolling row.
+    static func stacksVertically(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    private func card(for user: SBProfile) -> some View {
+        SuggestedCard(user: user, state: state(for: user.id), busy: busy.contains(user.id)) {
+            toggle(user)
+        }
+    }
 
     var body: some View {
         if suggested.isEmpty {
@@ -1087,13 +1124,16 @@ struct SuggestedRow: View {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text("SUGGESTED FOR YOU")
                     .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(suggested) { user in
-                            SuggestedCard(user: user, state: state(for: user.id),
-                                          busy: busy.contains(user.id)) {
-                                toggle(user)
-                            }
+                if Self.stacksVertically(at: typeSize) {
+                    // Accessibility sizes: one card per line, so no card runs off the screen edge.
+                    VStack(spacing: 10) {
+                        ForEach(suggested) { user in card(for: user) }
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(suggested) { user in card(for: user) }
                         }
                     }
                 }
@@ -1190,7 +1230,15 @@ struct SuggestedCard: View {
     let state: FollowState
     var busy = false
     let onTap: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// BB-34: at accessibility sizes a fixed 92 pt cut names ("alexandr…") and the Follow pill
+    /// ("Foll…"). There the card grows with the text, the name wraps to two lines and the pill
+    /// keeps its whole word. Standard sizes are unchanged.
+    static func nameLineLimit(at size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 1 }
+
     var body: some View {
+        let large = typeSize.isAccessibilitySize
         VStack(spacing: Theme.spaceSM) {
             // The avatar and name open their profile.
             ProfileLink(ref: FriendRef(user)) {
@@ -1200,21 +1248,25 @@ struct SuggestedCard: View {
                                size: 52, bg: Theme.accent)
                     Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .lineLimit(1)
+                        .lineLimit(Self.nameLineLimit(at: typeSize))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: large)
                 }
             }
             Button(action: onTap) {
                 Text(state == .following ? "Following" : (state == .requested ? "Requested" : "Follow"))
                     .font(Theme.caption).fontWeight(.semibold)
                     .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(large ? 1 : 0.8)
+                    .fixedSize(horizontal: large, vertical: false)
                     .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
                     .background(state == .none ? Theme.accent : Theme.border)
                     .cornerRadius(Theme.radiusLG)
             }
             .disabled(busy)
         }
-        .frame(width: 92)
+        .frame(width: large ? nil : 92)
+        .frame(maxWidth: large ? .infinity : nil)
         .padding(.vertical, Theme.spaceXS)
     }
 }
@@ -1361,11 +1413,14 @@ struct ExampleFeedPostCard: View {
                 }
             }
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            if feedShowsRankContext(post.rankContext) {
+                HStack(spacing: 5) {
+                    Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+                }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
 
             ItineraryLine(stops: stops).padding(.top, 11)
         }

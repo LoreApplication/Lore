@@ -148,6 +148,12 @@ struct LoreApp: App {
 /// - `autodraft-…`: "the night writes itself" on a made-up night: the draft in the morning
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
+/// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
+///   "Set as cover" (the first photo is the default cover).
+/// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
+/// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
+///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
+///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
 ///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
 /// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
@@ -177,8 +183,8 @@ struct LoreApp: App {
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
-/// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
-/// notifications that run the same code the buttons run.
+/// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
+/// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
     static let screen = UserDefaults.standard.string(forKey: "LoreShotScreen")
     /// New night out treats it as a tap on its X.
@@ -189,6 +195,10 @@ struct ScreenshotHarness: View {
     static let tapDiscardNotification = Notification.Name("LoreShotTapDiscard")
     /// `RootView` treats it as a tap on "+".
     static let openNewNightNotification = Notification.Name("LoreShotOpenNewNight")
+    /// Your Profile treats it as a tap on your avatar (`profile-avatar-viewer`).
+    static let tapOwnAvatarNotification = Notification.Name("LoreShotTapOwnAvatar")
+    /// A friend's profile treats it as a tap on their avatar (`profile-avatar-viewer-friend`).
+    static let tapFriendAvatarNotification = Notification.Name("LoreShotTapFriendAvatar")
     /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
     static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
@@ -359,6 +369,8 @@ struct ScreenshotHarness: View {
                                 friends: Self.demoFriends, contacts: Self.demoContacts,
                                 query: screen == "who-search" ? "je" : (screen == "who-add" ? "Theo" : ""))
                     .padding(18)
+            case "cover-pager", "cover-pager-set":
+                CoverPagerShot(startIndex: screen == "cover-pager" ? 1 : 0)
             case "who-selected":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
@@ -439,7 +451,13 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
-            default: EmptyView()
+            default:
+                // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
+                if screen.hasPrefix("profile-") {
+                    ProfileShotScreen(name: screen, auth: auth)
+                } else {
+                    EmptyView()
+                }
             }
         }
         .sheet(item: $sheet) { shown in
@@ -744,8 +762,9 @@ struct ProfileShotData {
 /// - screen: `profile` (Profile as the tabs show it), `board` (the friend leaderboard sheet),
 ///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recap` (last
 ///   week's recap) or `year` (Year in review).
-/// - rank: `top1`, `top10`, `top50` or `norank` (no bucket: the row is hidden). Profile and the
-///   leaderboard only.
+/// - rank: `top<n>` for any of the ten tiers (`top1`, `top2`, `top5`, `top10`, `top15`, `top20`,
+///   `top25`, `top30`, `top40`, `top50`), or `norank` (no bucket: the row is hidden). Profile and
+///   the leaderboard only.
 /// - `-dark`: dark appearance (else light), whatever the simulator is set to.
 /// - `@<page>`: scrolled down page - 1 screens (each step a screen less 80pt, so pages overlap).
 ///   Past the end it stays at the bottom.
@@ -780,12 +799,8 @@ struct RankShotScreen: View {
         }
 
         var cityRank: CityRankBucket? {
-            switch rank {
-            case "top1": return .top1
-            case "top10": return .top10
-            case "top50": return .top50
-            default: return nil
-            }
+            guard let rank, rank.hasPrefix("top"), let percent = Int(rank.dropFirst(3)) else { return nil }
+            return CityRankBucket(rawValue: percent)
         }
     }
 
@@ -825,8 +840,10 @@ struct RankShotScreen: View {
             // As RootView draws the Profile tab.
             VStack(spacing: 0) {
                 HeaderView(tab: .profile)
+                // Profile is its own scroll view (its Nights | Spots | Map | Stats bar pins).
                 NavigationStack {
-                    ScrollView { ProfileView(model: model, auth: auth) }
+                    ProfileView(model: model, auth: auth, profileTab: .constant(.stats),
+                                scrollRequest: .constant(nil), headerSheet: .constant(nil))
                 }
                 TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
             }

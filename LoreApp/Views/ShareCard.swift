@@ -759,6 +759,9 @@ struct ShareCardHeader: View {
     let dayLine: String
     let title: String
     let withLine: String?
+    /// False hides the "Lore" wordmark (main's #214: the #1 card on a profile, where the app is
+    /// already Lore). Its space is kept, so nothing else on the card moves.
+    var showsWordmark: Bool = true
 
     /// The title's type size in mockup pixels, and how far it may shrink.
     static let titleSize: CGFloat = 100
@@ -775,6 +778,8 @@ struct ShareCardHeader: View {
                 .font(.system(size: px(68), weight: .semibold, design: .serif))
                 .foregroundColor(CardInk.cream)
                 .fixedSize()
+                .opacity(showsWordmark ? 1 : 0)
+                .accessibilityHidden(!showsWordmark)
             Text(dayLine)
                 .font(.system(size: px(28), weight: .medium))
                 .foregroundColor(CardInk.creamMuted)
@@ -842,6 +847,9 @@ struct ShareCardView: View {
     /// The main photo's background from `NightBackdrop.make`, made once per main photo by the
     /// caller. nil leaves the plain night colour behind the photos.
     var backdrop: UIImage? = nil
+    /// False hides the "Lore" wordmark: the card on a profile, where the app is already Lore
+    /// (main's #214). The exported card always has it.
+    var showsWordmark: Bool = true
 
     /// The most photos a card holds.
     static let maxPhotos = CardLayout.maxPhotos
@@ -1039,7 +1047,8 @@ struct ShareCardView: View {
     static let headerFrame = CGRect(x: 70, y: 186, width: 680, height: 440)
 
     private var header: some View {
-        ShareCardHeader(dayLine: data.dayLine, title: data.title, withLine: withLine(data.person))
+        ShareCardHeader(dayLine: data.dayLine, title: data.title, withLine: withLine(data.person),
+                        showsWordmark: showsWordmark)
             .frame(width: px(Self.headerFrame.width), height: px(Self.headerFrame.height), alignment: .topLeading)
             .offset(x: px(Self.headerFrame.minX), y: px(Self.headerFrame.minY))
     }

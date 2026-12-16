@@ -294,6 +294,34 @@ final class AnonymousTrendsTests: XCTestCase {
         XCTAssertEqual(DataPrivacyView.rows.first, "Privacy Policy")
     }
 
+    /// Ben (Dec 16): the rows look like every other Settings row. Each has an icon, and Anonymous
+    /// trends uses the same one as its switch.
+    func testEveryDataAndPrivacyRowHasAnIcon() {
+        XCTAssertEqual(DataPrivacyView.rowIcons.count, DataPrivacyView.rows.count)
+        for (title, icon) in zip(DataPrivacyView.rows, DataPrivacyView.rowIcons) {
+            XCTAssertFalse(icon.isEmpty, "\(title) has no icon")
+            XCTAssertNotNil(UIImage(systemName: icon), "\(title): \(icon) isn't an SF Symbol")
+        }
+        XCTAssertEqual(DataPrivacyView.rowIcons.last, AnonymousTrendsView.icon)
+    }
+
+    /// Each Data and privacy row is as tall as a one-line sibling row on Settings ("Blocked
+    /// people"), at standard and XL text: same font, same icon, nothing smaller or quieter. And it
+    /// fits the phone's width, so nothing is cut short.
+    func testDataAndPrivacyRowsMatchSettingsRows() {
+        let rowWidth = XLLayoutProbe.phone.width - 2 * 36
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let sibling = XLLayoutProbe.fittingSize(SettingsNavLabel(title: "Blocked people", icon: "hand.raised"),
+                                                    width: rowWidth, size: size)
+            for index in DataPrivacyView.rows.indices {
+                let row = XLLayoutProbe.fittingSize(DataPrivacyView.rowLabel(index), width: rowWidth, size: size)
+                let title = DataPrivacyView.rows[index]
+                XCTAssertEqual(row.height, sibling.height, accuracy: 1, "\(title) at \(size)")
+                XCTAssertLessThanOrEqual(row.width, rowWidth + 1, "\(title) at \(size)")
+            }
+        }
+    }
+
     func testCopyIsShortAndPlain() {
         XCTAssertEqual(AnonymousTrendsView.rowTitle, "Anonymous trends")
         XCTAssertEqual(AnonymousTrendsView.toggleTitle, "Include my nights")

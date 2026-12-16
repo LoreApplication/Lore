@@ -308,12 +308,7 @@ struct SettingsView: View {
         return layout(content)
     }
 
-    private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundColor(Theme.textSecondary)
-            .accessibilityHidden(true)
-    }
+    private var chevron: some View { SettingsChevron() }
 
     /// A label with a read-only value: on the trailing edge, or under the label at the
     /// accessibility sizes.
@@ -330,24 +325,12 @@ struct SettingsView: View {
 
     /// A row that opens another screen.
     private func navRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                rowLabel(title, icon: icon)
-                Spacer(minLength: Theme.spaceSM)
-                chevron
-            }
-        }
+        Button(action: action) { SettingsNavLabel(title: title, icon: icon) }
     }
 
     /// A row that opens a web page.
     private func linkRow(_ title: String, icon: String, url: URL) -> some View {
-        Link(destination: url) {
-            HStack {
-                rowLabel(title, icon: icon)
-                Spacer(minLength: Theme.spaceSM)
-                chevron
-            }
-        }
+        Link(destination: url) { SettingsNavLabel(title: title, icon: icon) }
     }
 
     private func header(_ text: String) -> some View {
@@ -443,14 +426,37 @@ struct SettingsChevron: View {
     }
 }
 
+/// What a Settings row that opens something shows: its icon and title, then the chevron. Every such
+/// row, on Settings and on the screens it opens, uses this, so they all look the same.
+struct SettingsNavLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        HStack {
+            SettingsRowLabel(title: title, icon: icon)
+            Spacer(minLength: Theme.spaceSM)
+            SettingsChevron()
+        }
+    }
+}
+
 // MARK: - Settings → Privacy → Data and privacy
 
-/// Settings → Privacy → Data and privacy: the Privacy Policy, then, last and quiet, Anonymous
-/// trends. Ben (Dec 15): trends stay on by default and anyone can turn them off, but the switch
-/// isn't on the main Settings screen and nothing points to it (no banner, no prompt).
+/// Settings → Privacy → Data and privacy: the Privacy Policy, then Anonymous trends, last. Ben
+/// (Dec 15): trends stay on by default and anyone can turn them off, but the switch isn't on the
+/// main Settings screen and nothing points to it (no banner, no prompt). Ben (Dec 16): where it
+/// sits is right, but its rows look like every other Settings row, not muted.
 struct DataPrivacyView: View {
     /// The rows, top to bottom. Anonymous trends stays last.
     static let rows = ["Privacy Policy", AnonymousTrendsView.rowTitle]
+    /// Each row's icon, in the same order as `rows`. Every row has one, as on Settings.
+    static let rowIcons = ["hand.raised.square", AnonymousTrendsView.icon]
+
+    /// Row `index` as it shows: the same label as every other Settings row.
+    static func rowLabel(_ index: Int) -> SettingsNavLabel {
+        SettingsNavLabel(title: rows[index], icon: rowIcons[index])
+    }
 
     /// Screenshots: open with Anonymous trends pushed.
     var opensTrends = false
@@ -462,31 +468,15 @@ struct DataPrivacyView: View {
     var body: some View {
         List {
             Section {
-                Link(destination: SettingsInfo.privacyPolicyURL) {
-                    HStack {
-                        SettingsRowLabel(title: Self.rows[0], icon: "hand.raised.square")
-                        Spacer(minLength: Theme.spaceSM)
-                        SettingsChevron()
-                    }
-                }
+                Link(destination: SettingsInfo.privacyPolicyURL) { Self.rowLabel(0) }
             } footer: {
                 Text("What Lore collects, how it's used, and your choices.")
                     .font(.footnote).foregroundColor(Theme.textSecondary)
             }
             .listRowBackground(Theme.surface)
 
-            // Low-key on purpose: no icon, smaller and quieter than the rows above.
             Section {
-                Button(action: { showTrends = true }) {
-                    HStack {
-                        Text(Self.rows[1])
-                            .font(.subheadline)
-                            .foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: Theme.spaceSM)
-                        SettingsChevron()
-                    }
-                }
+                Button(action: { showTrends = true }) { Self.rowLabel(1) }
             }
             .listRowBackground(Theme.surface)
         }
@@ -563,6 +553,8 @@ final class AnonymousTrendsModel: ObservableObject {
 /// and "Turn off?" sheet: Ben asked for a plain switch with no prompts.
 struct AnonymousTrendsView: View {
     static let rowTitle = "Anonymous trends"
+    /// On its Data and privacy row and on its switch.
+    static let icon = "chart.line.uptrend.xyaxis"
     static let toggleTitle = "Include my nights"
     static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it."
 
@@ -603,14 +595,14 @@ struct AnonymousTrendsView: View {
         Group {
             if SettingsView.toggleStacks(at: typeSize) {
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    SettingsRowLabel(title: Self.toggleTitle, icon: "chart.line.uptrend.xyaxis")
+                    SettingsRowLabel(title: Self.toggleTitle, icon: Self.icon)
                         .accessibilityHidden(true)
                     Toggle(Self.toggleTitle, isOn: isOn)
                         .labelsHidden()
                 }
             } else {
                 Toggle(isOn: isOn) {
-                    SettingsRowLabel(title: Self.toggleTitle, icon: "chart.line.uptrend.xyaxis")
+                    SettingsRowLabel(title: Self.toggleTitle, icon: Self.icon)
                 }
             }
         }

@@ -165,7 +165,7 @@ struct LoreApp: App {
 ///   Data and privacy.
 /// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
 ///   shows at every text size (at the accessibility sizes it's below the first screen).
-/// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the quiet
+/// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the
 ///   Anonymous trends row last.
 /// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
 ///   switch on (the default) or off. A fixed setting, never the server.

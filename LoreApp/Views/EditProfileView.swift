@@ -21,10 +21,18 @@ struct EditProfileView: View {
                         Spacer()
                         VStack(spacing: 10) {
                             ZStack(alignment: .bottomTrailing) {
-                                AvatarView(url: profile.avatarUrl,
-                                           initial: String(auth.currentUsername.prefix(1)).uppercased(),
-                                           size: 92)
-                                if uploading {
+                                // A photo picked from the photo viewer that is still saving shows
+                                // here, with the spinner, until it's done; Save waits for it.
+                                if let pending = profile.pendingAvatar {
+                                    Image(uiImage: pending).resizable().scaledToFill()
+                                        .frame(width: 92, height: 92)
+                                        .clipShape(Circle())
+                                } else {
+                                    AvatarView(url: profile.avatarUrl,
+                                               initial: String(auth.currentUsername.prefix(1)).uppercased(),
+                                               size: 92)
+                                }
+                                if uploading || profile.isChangingAvatar {
                                     ProgressView()
                                         .frame(width: 92, height: 92)
                                         .background(Theme.scrim)
@@ -40,9 +48,12 @@ struct EditProfileView: View {
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                                 }
                                 .accessibilityLabel("Change photo")
+                                .disabled(profile.isChangingAvatar)
                             }
-                            Text("Change photo").font(Theme.body).fontWeight(.semibold)
-                                .foregroundColor(Theme.accent)
+                            Text(profile.isChangingAvatar ? "Saving your new photo…" : "Change photo")
+                                .font(Theme.body).fontWeight(.semibold)
+                                .foregroundColor(profile.isChangingAvatar ? Theme.textSecondary : Theme.accent)
+                                .multilineTextAlignment(.center)
                         }
                         Spacer()
                     }

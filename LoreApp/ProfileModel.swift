@@ -62,6 +62,9 @@ final class ProfileModel: ObservableObject {
     }
 
     func save() async -> String? {
+        // A photo picked from the photo viewer may still be uploading: wait for it, so its URL
+        // is saved and not the one from before (which would undo the new photo).
+        await finishAvatarChange()
         guard loaded else { return Self.notLoadedMessage }
         do {
             try await SupabaseAPI.shared.updateProfile(
@@ -112,12 +115,14 @@ final class ProfileModel: ObservableObject {
     /// Change photo with the picker's choice: loads it, then `changeAvatar(_:)` with a light tap
     /// as the new photo appears.
     func changeAvatar(from item: PhotosPickerItem) async {
-        guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-            avatarChangeError = "Couldn't load that image."
-            return
+        await trackAvatarChange {
+            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+                self.avatarChangeError = "Couldn't load that image."
+                return
+            }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            await self.applyAvatarChange(image)
         }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        await changeAvatar(image)
     }
 
     /// Changes the photo without the Edit profile sheet: it shows at once, then uploads
@@ -125,6 +130,35 @@ final class ProfileModel: ObservableObject {
     /// typed into a cancelled Edit profile aren't saved with it. If either step fails, the photo
     /// from before comes back and `avatarChangeError` says so.
     func changeAvatar(_ image: UIImage) async {
+        await trackAvatarChange { await self.applyAvatarChange(image) }
+    }
+
+    // MARK: A photo change still in flight
+
+    /// The newest photo change from the viewer (or the letter avatar) while it loads, uploads
+    /// and saves. Edit profile's Save waits for it (`finishAvatarChange`).
+    @Published private var avatarChangeTask: Task<Void, Never>? = nil
+
+    /// A photo change is still loading, uploading or saving. Edit profile shows it and its
+    /// Save waits.
+    var isChangingAvatar: Bool { avatarChangeTask != nil }
+
+    private func trackAvatarChange(_ work: @escaping @MainActor () async -> Void) async {
+        let task = Task { @MainActor in await work() }
+        avatarChangeTask = task
+        await task.value
+        if avatarChangeTask == task { avatarChangeTask = nil }
+    }
+
+    /// Returns once no photo change is in flight (at once when none is).
+    func finishAvatarChange() async {
+        while let task = avatarChangeTask {
+            await task.value
+            if avatarChangeTask == task { avatarChangeTask = nil }
+        }
+    }
+
+    private func applyAvatarChange(_ image: UIImage) async {
         let token = avatarChanges.begin()
         let previous = avatarUrl
         pendingAvatar = image

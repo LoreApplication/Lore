@@ -41,3 +41,20 @@ public func cityRankBucket(fromRPCBody data: Data) -> CityRankBucket? {
     guard let value = row?.bucket else { return nil }
     return CityRankBucket(rawValue: value)
 }
+
+/// One load of `my_city_rank()`: what the server said, or that it said nothing.
+public enum CityRankFetch: Equatable, Sendable {
+    /// The server answered: a bucket, or nil when it has none for you (the row hides).
+    case answered(CityRankBucket?)
+    /// Offline, timed out, cancelled or an error reply: no news about the rank.
+    case failed
+}
+
+/// The rank Profile shows after a load. A failed load (offline, say) keeps the last known
+/// rank instead of hiding the row; only the server's own "no bucket" hides it.
+public func cityRankAfterLoad(_ fetch: CityRankFetch, current: CityRankBucket?) -> CityRankBucket? {
+    switch fetch {
+    case .answered(let bucket): return bucket
+    case .failed: return current
+    }
+}

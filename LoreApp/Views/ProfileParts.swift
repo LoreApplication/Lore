@@ -1154,10 +1154,7 @@ struct SimpleNightRow: View {
     private var scoreIsNumber: Bool { score.flatMap { Double($0) } != nil }
 
     private var rankText: some View {
-        Text(rank.map { "\($0)" } ?? "")
-            .font(Theme.meta).foregroundColor(Theme.textSecondary)
-            .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(width: min(rankWidth, 40), alignment: .leading)
+        NightRowRank(rank: rank, minWidth: min(rankWidth, 40))
     }
 
     private var photo: some View {
@@ -1188,6 +1185,28 @@ struct SimpleNightRow: View {
                 .foregroundColor(scoreIsNumber ? Theme.text : Theme.textSecondary)
                 .lineLimit(1).fixedSize()
         }
+    }
+}
+
+/// A night row's rank column. It's at least `minWidth` and always room for two digits, so the
+/// titles line up; a longer rank (100 and up) widens its own row instead of being cut off or
+/// shrunk, at every text size (at the largest ones a fixed 40 pt column cut "128" off).
+struct NightRowRank: View {
+    let rank: Int?
+    let minWidth: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Text("00").hidden()
+            Text(rank.map { "\($0)" } ?? "")
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize()
+        }
+        // Even-width digits, so every one- and two-digit rank is exactly the "00" column.
+        .font(Theme.meta.monospacedDigit())
+        .lineLimit(1)
+        .frame(minWidth: minWidth, alignment: .leading)
+        .accessibilityHidden(true)
     }
 }
 

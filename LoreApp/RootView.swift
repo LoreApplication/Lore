@@ -1188,6 +1188,9 @@ struct RootView: View {
     @State private var logLastNightAfterOnboarding = false
     /// Set by onboarding to go on to its past-nights step, which opens once the cover is gone.
     @State private var pastNightsAfterOnboarding = false
+    /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
+    /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
+    @State private var pastNightsAfterFirstNight = false
     @State private var showPastNights = false
     /// A night was kept there: closing it lands on Nights, like closing the add flow does.
     @State private var didKeepPastNight = false
@@ -1315,12 +1318,20 @@ struct RootView: View {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false
                 addFlowOnScreen = false
-                scheduleAlwaysAsk()
                 // A reminder's date is for that one add flow, never the next "+".
                 auth.prefillNightDate = nil
                 if didLogNight {
                     didLogNight = false
                     apply(.afterLoggingNight(model.justAdded, from: navigation))
+                }
+                // Onboarding goes on to connect calendar and photos, logged or skipped. Past
+                // nights' own close asks for Always location, as onboarding does.
+                switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight) {
+                case .pastNights:
+                    pastNightsAfterFirstNight = false
+                    showPastNights = true
+                case .alwaysAsk: scheduleAlwaysAsk()
+                case .wait: break
                 }
             }) {
                 AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
@@ -1343,7 +1354,15 @@ struct RootView: View {
             .fullScreenCover(isPresented: $showDebrief, onDismiss: {
                 markMorningDebriefShown()
                 debriefDraft = nil
-                scheduleAlwaysAsk()
+                // Onboarding's last night came up as a draft: closed, on to calendar and photos;
+                // "Review and post", the add flow's close does that instead.
+                switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight, addFlowOpening: showAddFlow) {
+                case .pastNights:
+                    pastNightsAfterFirstNight = false
+                    showPastNights = true
+                case .alwaysAsk: scheduleAlwaysAsk()
+                case .wait: break
+                }
             }) {
                 MorningDebriefView(
                     model: model, auth: auth,
@@ -1379,6 +1398,7 @@ struct RootView: View {
                 newYearsEvePromptSeen()
                 if logLastNightAfterOnboarding {
                     logLastNightAfterOnboarding = false
+                    pastNightsAfterFirstNight = true
                     openAddFlowForLastNight()
                 } else if pastNightsAfterOnboarding {
                     pastNightsAfterOnboarding = false

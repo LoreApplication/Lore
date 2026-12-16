@@ -17,6 +17,7 @@ struct SettingsView: View {
     /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
     var scrollsToPrivacy = false
     static let privacyHeaderID = "settings-privacy-header"
+    static let appearanceRowID = "settings-appearance-row"
 
     @ObservedObject private var push = PushManager.shared
     @AppStorage(AppearancePreference.storageKey)
@@ -61,11 +62,15 @@ struct SettingsView: View {
                 .background(Theme.background.ignoresSafeArea())
                 .task {
                     // Screenshots: bring the Privacy section, down to its Data and privacy row,
-                    // into view. At the accessibility sizes it's well below the first screen. The
-                    // section's header goes to the top, so no row text sits under the title.
+                    // into view. At the accessibility sizes it's well below the first screen.
+                    // List's .top puts the target just under the status bar, so behind the title.
+                    // Standard text: the Privacy header goes there (left of the title, clear of
+                    // it). Accessibility sizes: that header is big enough to run into the title,
+                    // so the Appearance row goes there instead; only its icon sits under the bar.
                     guard scrollsToPrivacy else { return }
                     try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo(Self.privacyHeaderID, anchor: .top)
+                    proxy.scrollTo(typeSize.isAccessibilitySize ? Self.appearanceRowID : Self.privacyHeaderID,
+                                   anchor: .top)
                 }
             }
             .navigationTitle("Settings")
@@ -162,6 +167,7 @@ struct SettingsView: View {
                 rowLabel("Appearance", icon: "circle.lefthalf.filled")
             }
             .pickerStyle(.menu)
+            .id(Self.appearanceRowID)
         } header: {
             header("Display")
         }

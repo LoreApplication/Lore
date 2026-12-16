@@ -249,12 +249,33 @@ struct LiveOverlapService: OverlapService {
 /// Where this phone keeps the setting (outside the main-actor class, so the save path can read it).
 let autoLinkNightsStorageKey = "overlap.autoLinkNights"
 
+/// The key for one account's copy of the setting. It used to be one key for the whole phone, so a
+/// second account that signed in here read the first account's choice (and could link nights its
+/// owner had turned linking off for). With no signed-in account it is the old key.
+func autoLinkNightsKey(userId: String?) -> String {
+    guard let userId, !userId.isEmpty else { return autoLinkNightsStorageKey }
+    return "\(autoLinkNightsStorageKey).\(userId.lowercased())"
+}
+
 @MainActor
 final class AutoLinkNightsModel: ObservableObject {
 
     /// The value on this phone; on until the person turns it off.
-    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: autoLinkNightsStorageKey) as? Bool ?? true
+    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard,
+                                        userId: String? = SupabaseAPI.shared.userId) -> Bool {
+        adoptOldPhoneWideValue(defaults, userId: userId)
+        return defaults.object(forKey: autoLinkNightsKey(userId: userId)) as? Bool ?? true
+    }
+
+    /// The first time a signed-in account reads the setting after this update, the old phone-wide
+    /// value becomes that account's (it was written by whoever used the phone, and keeping "off"
+    /// is the safe way to carry it over). The old key is then removed, so no other account gets it.
+    nonisolated static func adoptOldPhoneWideValue(_ defaults: UserDefaults, userId: String?) {
+        guard let userId, !userId.isEmpty,
+              let old = defaults.object(forKey: autoLinkNightsStorageKey) as? Bool else { return }
+        let key = autoLinkNightsKey(userId: userId)
+        if defaults.object(forKey: key) == nil { defaults.set(old, forKey: key) }
+        defaults.removeObject(forKey: autoLinkNightsStorageKey)
     }
 
     @Published private(set) var isOn: Bool
@@ -263,16 +284,19 @@ final class AutoLinkNightsModel: ObservableObject {
     @Published private(set) var saving = false
     @Published private(set) var failure: String?
     private let defaults: UserDefaults
+    private let userId: String?
     private let fetch: () async throws -> Bool?
     private let write: (Bool) async throws -> Bool
 
     init(defaults: UserDefaults = .standard,
+         userId: String? = SupabaseAPI.shared.userId,
          fetch: @escaping () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights() },
          write: @escaping (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAutoLinkNights($0) }) {
         self.defaults = defaults
+        self.userId = userId
         self.fetch = fetch
         self.write = write
-        isOn = Self.cachedValue(defaults)
+        isOn = Self.cachedValue(defaults, userId: userId)
     }
 
     func load() async {
@@ -307,7 +331,7 @@ final class AutoLinkNightsModel: ObservableObject {
 
     private func store(_ value: Bool) {
         isOn = value
-        defaults.set(value, forKey: autoLinkNightsStorageKey)
+        defaults.set(value, forKey: autoLinkNightsKey(userId: userId))
     }
 }
 

@@ -1935,6 +1935,9 @@ struct TabBarView: View {
                 Theme.surface
                 Rectangle().fill(Theme.border).frame(height: 1)
             }
+            // Down through the home indicator area: stopping at the safe area left a strip of
+            // the page's background under the bar (white under grey in light mode).
+            .ignoresSafeArea(edges: .bottom)
         }
         // Five slots don't fit at accessibility sizes: the bar stops growing at XL, as iOS's own
         // tab bar does, and a long press shows the large content viewer instead.

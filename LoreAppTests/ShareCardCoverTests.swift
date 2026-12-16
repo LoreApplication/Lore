@@ -233,12 +233,14 @@ final class ShareCardCoverTests: XCTestCase {
         return (RevealStepView.shareData(for: result), tacos, bar)
     }
 
-    func testTheRevealsCardOpensWithTheStarredStopsPhoto() throws {
-        let (data, _, bar) = try revealData(starBar: true)
+    /// The ranked log flow has no best-stop star any more (#213: every stop is ranked instead),
+    /// so a star left on a draft doesn't reach the reveal: the first photo leads, as with none.
+    func testTheRevealIgnoresAStarLeftOnADraft() throws {
+        let (data, tacos, _) = try revealData(starBar: true)
         let first = try XCTUnwrap(data.photoURLs.first)
-        XCTAssertTrue(data.localImages[first] === bar, "the starred stop's photo leads")
+        XCTAssertTrue(data.localImages[first] === tacos, "the first stop's photo leads")
         XCTAssertEqual(data.coverURL, first)
-        XCTAssertEqual(data.photoStops[first], 1)
+        XCTAssertEqual(data.photoStops[first], 0)
     }
 
     func testTheRevealWithNoStarKeepsTheFirstPhoto() throws {

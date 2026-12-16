@@ -46,8 +46,8 @@ public enum AppVersionGate {
 
 /// Lore's App Store page.
 public enum AppStoreLink {
-    /// The app's Apple ID from App Store Connect (App Information). Nil until it's filled in.
-    public static let appId: String? = nil
+    /// The app's Apple ID from App Store Connect (App Information).
+    public static let appId: String? = "6844849858"
 
     /// The App Store page, or an App Store search for Lore while `appId` is nil.
     public static var url: URL {

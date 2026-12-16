@@ -41,6 +41,6 @@ final class AppVersionGateTests: XCTestCase {
     }
 
     func testAppStoreLinkIsAnAppStoreURL() {
-        XCTAssertEqual(AppStoreLink.url.host, "apps.apple.com")
+        XCTAssertEqual(AppStoreLink.url.absoluteString, "https://apps.apple.com/app/id6844849858")
     }
 }

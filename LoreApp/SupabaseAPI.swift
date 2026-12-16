@@ -609,9 +609,13 @@ enum DeleteAccountError: LocalizedError, Equatable {
     case failed(filesRemoved: Bool)
     /// The reply to the final call was lost and the server couldn't be asked whether it went through.
     case unconfirmed
+    /// A request was cancelled (log out stopped it). Never read as success, and not an error to show.
+    case stopped
 
     var errorDescription: String? {
         switch self {
+        case .stopped:
+            return "The delete was stopped. If you're still signed in, try again."
         case .unconfirmed:
             return "Lost the connection at the last step, so Lore can't tell yet whether your account was deleted. Try again when you're back online."
         case .sessionExpired:
@@ -1990,6 +1994,8 @@ final class SupabaseAPI {
     }
 
     private func deleteAccountError(_ error: Error, filesRemoved: Bool) -> DeleteAccountError {
+        // Stopped, not "offline" (#298-16): a cancelled request must not read as a lost connection.
+        if error is CancellationError || (error as? URLError)?.code == .cancelled { return .stopped }
         if error is URLError { return .offline(filesRemoved: filesRemoved) }
         if case .http(let status, let code, _)? = error as? Err {
             // PGRST301/303: the token is expired or not accepted.
@@ -3296,6 +3302,16 @@ final class SupabaseAPI {
         // the old account.
         (try? await call("/rest/v1/device_tokens", method: "DELETE", params: ["token": "eq.\(token)"],
                          prefer: "return=minimal", bearer: bearer)) != nil
+    }
+
+    /// Deletes a push-token row by the token alone, with no session: for a log out that was cut short
+    /// and left the row behind, found at the next launch with nobody signed in (#298-10). The server
+    /// function (`release_device_token`) only deletes, and only for someone who holds the token. True
+    /// when the server took it. Before the migration is applied the call fails and the record stays.
+    @discardableResult
+    func releaseDeviceToken(_ token: String) async -> Bool {
+        (try? await call("/rest/v1/rpc/release_device_token", method: "POST",
+                         body: ["p_token": token], authd: false)) != nil
     }
 
     /// Log out's delete, sent with the session log out already took off this phone. If its access

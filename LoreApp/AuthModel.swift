@@ -12,6 +12,20 @@ func authFailureMessage(_ error: Error, fallback: String) -> String {
     return fallback
 }
 
+/// True when a request ended because it was cancelled, which is how a sign-out stops one in flight.
+/// That is not a failure to show: the screen it belonged to is gone (#298-16).
+func isStoppedBySignOut(_ error: Error) -> Bool {
+    error is CancellationError || (error as? URLError)?.code == .cancelled
+}
+
+/// How `AuthModel.deleteAccount` ended. `stopped` (the request was cancelled) is neither: nothing
+/// is shown, the screen doesn't close as if it worked, and the account is not reported deleted.
+enum DeleteAccountResult: Equatable {
+    case deleted
+    case failed(String)
+    case stopped
+}
+
 final class AuthModel: ObservableObject {
     @Published var isLoggedIn: Bool = false
     @Published var currentUsername: String = ""
@@ -105,7 +119,10 @@ final class AuthModel: ObservableObject {
             // A night someone added them to before they joined (the link's claim token).
             Task { await self.claimPendingNight() }
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't create your account. Try again.") }
+        } catch {
+            if isStoppedBySignOut(error) { return nil }
+            return authFailureMessage(error, fallback: "Couldn't create your account. Try again.")
+        }
     }
 
     /// Claims the night an invite link brought (`PendingClaimStore`), once someone is signed in.
@@ -140,7 +157,10 @@ final class AuthModel: ObservableObject {
             LocationManager.shared.sessionDidStart()
             Task { await self.claimPendingNight() }
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
+        } catch {
+            if isStoppedBySignOut(error) { return nil }
+            return authFailureMessage(error, fallback: "Couldn't log in. Try again.")
+        }
     }
 
     /// True while a password-reset link has opened the app and the new password isn't set yet.
@@ -152,7 +172,10 @@ final class AuthModel: ObservableObject {
         do {
             try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.") }
+        } catch {
+            if isStoppedBySignOut(error) { return nil }
+            return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.")
+        }
     }
 
     /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
@@ -236,6 +259,7 @@ final class AuthModel: ObservableObject {
                 isLoggedIn = false
                 currentUsername = ""
             }
+            if isStoppedBySignOut(error) { return nil }
             return authFailureMessage(error, fallback: "Couldn't set your new password. Try again.")
         }
     }
@@ -339,18 +363,20 @@ final class AuthModel: ObservableObject {
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
-    /// Returns a sentence to show if the server step failed. In that case nothing on this phone
-    /// has changed and the person is still logged in.
+    /// `failed` carries a sentence to show: nothing on this phone has changed and the person is
+    /// still logged in. `stopped` means the request was cancelled (a log out): it shows nothing and
+    /// never counts as deleted.
     @MainActor
-    func deleteAccount() async -> String? {
+    func deleteAccount() async -> DeleteAccountResult {
         // A photo that lands in Storage after the account is gone would be left behind.
         guard StopPhotoUploads.shared.busyNights.isEmpty else {
-            return "Some photos are still uploading. Give them a moment, then try again."
+            return .failed("Some photos are still uploading. Give them a moment, then try again.")
         }
         do {
             try await SupabaseAPI.shared.deleteAccount()
         } catch {
-            return authFailureMessage(error, fallback: "Couldn't delete your account. Try again.")
+            if isStoppedBySignOut(error) || (error as? DeleteAccountError) == .stopped { return .stopped }
+            return .failed(authFailureMessage(error, fallback: "Couldn't delete your account. Try again."))
         }
 
         // The account no longer exists. Nothing below can fail, so the phone is never left
@@ -376,7 +402,7 @@ final class AuthModel: ObservableObject {
         // nights, profile and lists that RootView owned.
         isLoggedIn = false
         currentUsername = ""
-        return nil
+        return .deleted
     }
 }
 

@@ -124,6 +124,17 @@ final class PushManager: NSObject, ObservableObject {
         if await SupabaseAPI.shared.deleteDeviceToken(pending.token) { PendingPushTokenDelete.clear() }
     }
 
+    /// At launch with nobody signed in: finish a push-token delete a log out left behind (#298-10),
+    /// by the token alone, since there is no session to delete with. With someone signed in this does
+    /// nothing: the account check in `finishPendingTokenDelete` decides at sign-in, and deleting
+    /// by token then could remove a row the new account has just taken over.
+    func finishPendingTokenDeleteAtLaunch() async {
+        guard SupabaseAPI.shared.userId == nil, let pending = PendingPushTokenDelete.load() else { return }
+        if await SupabaseAPI.shared.releaseDeviceToken(pending.token), SupabaseAPI.shared.userId == nil {
+            PendingPushTokenDelete.clear()
+        }
+    }
+
     /// When a session ends. The delete below needs the user's session, and refreshes it if it has
     /// expired. Log out passes `ending`, the session it already took off the phone (so a
     /// force-quit while this waits can't leave anyone signed in). `bearer` stands in for it when

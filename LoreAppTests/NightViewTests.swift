@@ -8,27 +8,20 @@ import LoreCore
 @MainActor
 final class NightViewTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let nightId = "0de00000-0000-4000-8000-000000000001"
     private let owner = "0de00000-0000-4000-8000-0000000000a1"
     private let sam = "0de00000-0000-4000-8000-0000000000b1"
     private let leo = "0de00000-0000-4000-8000-0000000000b2"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(owner, forKey: "sb.uid")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        // Clears sb.blocked too.
+        session = .signedIn(owner, access: "access", refresh: "refresh", username: nil)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     // MARK: Fixtures

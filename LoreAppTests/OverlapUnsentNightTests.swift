@@ -42,8 +42,7 @@ final class OverlapUnsentNightTests: XCTestCase {
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
     }
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", autoLinkNightsStorageKey]
-    private var savedDefaults: [String: Any] = [:]
+    private var session: TestSession!
     private let account = "77777777-7777-4777-8777-7777777777a5"
     private let night = "33333333-3333-4333-8333-3333333333a5"
     private let stop1 = "44444444-4444-4444-8444-4444444444a5"
@@ -52,13 +51,9 @@ final class OverlapUnsentNightTests: XCTestCase {
     private var store: UnsentNightStore!
 
     override func setUp() async throws {
-        for k in keys { savedDefaults[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(account, forKey: "sb.uid")
-        UserDefaults.standard.set("riley", forKey: "sb.username")
-        // "Link my nights with friends automatically" at its default (on).
-        UserDefaults.standard.removeObject(forKey: autoLinkNightsStorageKey)
+        // Also clears "Link my nights with friends automatically", so it's at its default (on).
+        session = .signedIn(account, access: "access", refresh: "refresh", username: "riley",
+                            also: [autoLinkNightsStorageKey])
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("OverlapUnsentNightTests-\(UUID().uuidString)", isDirectory: true)
@@ -69,10 +64,7 @@ final class OverlapUnsentNightTests: XCTestCase {
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
         try? FileManager.default.removeItem(at: folder)
-        for k in keys {
-            if let v = savedDefaults[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {

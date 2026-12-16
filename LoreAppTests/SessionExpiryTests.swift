@@ -207,24 +207,17 @@ final class SessionRenewalTests: XCTestCase {
 /// is sent once, with the new token.
 @MainActor
 final class SilentRefreshBeforeRequestTests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var testSession: TestSession!
     private let uid = "11111111-1111-4111-8111-111111111111"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)), forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        testSession = .signedIn(uid, access: SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)),
+                                refresh: "refresh-1")
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        testSession.end()
     }
 
     func testExpiredTokenIsRefreshedBeforeTheRequestAndSentOnce() async throws {
@@ -252,7 +245,7 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         }
         do { _ = try await SupabaseAPI.shared.fetchMyNights(); XCTFail("should throw") }
         catch { /* sign-in is the caller's job; no crash, no loop */ }
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", "stored session untouched")
+        XCTAssertEqual(testSession.refreshToken, "refresh-1", "stored session untouched")
         XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
                        "one refresh try, no loop")
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1,

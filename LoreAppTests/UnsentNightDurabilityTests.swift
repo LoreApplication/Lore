@@ -104,8 +104,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
     }
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let accountA = "77777777-7777-4777-8777-777777777777"
     private let accountB = "88888888-8888-4888-8888-888888888888"
     private let old = "11111111-1111-4111-8111-111111111111"
@@ -116,11 +115,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
     private var store: UnsentNightStore!
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        signIn(accountA)
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(accountA, access: "access", refresh: "refresh")
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("UnsentNightDurabilityTests-\(UUID().uuidString)", isDirectory: true)
@@ -131,13 +126,10 @@ final class UnsentNightDurabilityTests: XCTestCase {
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
         try? FileManager.default.removeItem(at: folder)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
-    private func signIn(_ uid: String) { UserDefaults.standard.set(uid, forKey: "sb.uid") }
+    private func signIn(_ uid: String) { session.signIn(uid, access: "access", refresh: "refresh") }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
         let deadline = Date().addingTimeInterval(5)

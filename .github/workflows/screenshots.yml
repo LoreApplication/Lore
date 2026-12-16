@@ -16,6 +16,10 @@ on:
         description: 'Space-separated harness screens (blank = all)'
         required: false
         default: ''
+      device:
+        description: 'Simulator model, e.g. "iPhone 17 Pro Max" for App Store 6.9" shots (blank = the usual iPhone)'
+        required: false
+        default: ''
   pull_request:
     types: [ opened, synchronize, reopened, labeled ]
 
@@ -91,6 +95,7 @@ jobs:
       - name: Take screenshots
         env:
           SCREENS: ${{ github.event.inputs.screens }}
+          DEVICE: ${{ github.event.inputs.device }}
         run: |
           set -euo pipefail
           APP=$(find DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)

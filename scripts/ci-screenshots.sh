@@ -29,7 +29,8 @@ autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-p
 login-failed signup-after-failed-login feed-card place-callout follow-requests unfollow-confirm
 share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
-share-editor-mid share-editor-mid-dark share-card-reveal feed-own feed-own-night feed-own-first-run
+share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
+share-card-reveal-2 share-card-reveal-locked feed-own feed-own-night feed-own-first-run
 feed-own-first-run-night"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 

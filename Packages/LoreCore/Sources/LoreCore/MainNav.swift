@@ -1,9 +1,9 @@
 import Foundation
 
-/// The app's main tabs. Explore and Activity came with Explore v1 (`LaunchFlags.exploreTab`);
-/// Lists comes with Profile v2 (`LaunchFlags.profileV2`). Which of them the bottom bar shows is
-/// `MainNav`'s call.
-public enum AppTab: String, CaseIterable, Sendable {
+/// The app's main tabs (the app calls them `AppTab`). Explore and Activity came with Explore v1
+/// (`LaunchFlags.exploreTab`); Lists comes with Profile v2 (`LaunchFlags.profileV2`). Which of
+/// them the bottom bar shows is `MainNav`'s call.
+public enum MainTab: String, CaseIterable, Sendable {
     case feed, profile
     case explore, activity
     case lists
@@ -11,7 +11,7 @@ public enum AppTab: String, CaseIterable, Sendable {
 
 /// One slot of the bottom bar, left to right: a tab, or the "+" (log a night) in the middle.
 public enum BottomBarSlot: Hashable, Sendable {
-    case tab(AppTab)
+    case tab(MainTab)
     case add
 }
 
@@ -42,14 +42,14 @@ public struct MainNav: Equatable, Sendable {
     }
 
     /// The tabs the bar has, left to right.
-    public var tabs: [AppTab] {
-        bar.compactMap { slot -> AppTab? in
+    public var tabs: [MainTab] {
+        bar.compactMap { slot -> MainTab? in
             if case .tab(let t) = slot { return t }
             return nil
         }
     }
 
-    public func shows(_ tab: AppTab) -> Bool { tabs.contains(tab) }
+    public func shows(_ tab: MainTab) -> Bool { tabs.contains(tab) }
 
     /// Profile v2: Activity opens from a bell at the top right of Feed.
     public var hasActivityBell: Bool { profileV2 }
@@ -60,7 +60,7 @@ public struct MainNav: Equatable, Sendable {
     /// The tab to select when `tab` is asked for (a tap, a restored or saved tab, a route).
     /// A tab this bar doesn't have maps to one it does: Activity → Feed (its bell lives there),
     /// Lists → Profile (where spots and Want to try live without Profile v2), anything else → Feed.
-    public func resolve(_ tab: AppTab) -> AppTab {
+    public func resolve(_ tab: MainTab) -> MainTab {
         if shows(tab) { return tab }
         switch tab {
         case .lists: return .profile
@@ -70,14 +70,14 @@ public struct MainNav: Equatable, Sendable {
 
     /// A saved tab's raw value (for instance from before Profile v2) to the tab to show.
     /// Unknown or missing values land on Feed.
-    public func restore(_ rawValue: String?) -> AppTab {
-        resolve(rawValue.flatMap(AppTab.init(rawValue:)) ?? .feed)
+    public func restore(_ rawValue: String?) -> MainTab {
+        resolve(rawValue.flatMap(MainTab.init(rawValue:)) ?? .feed)
     }
 
     /// Whether Activity (opened from the bell) is still open over Feed after a bar tap.
     /// Like a tab's navigation stack on iOS: tapping Feed while on Feed goes back to Feed's root;
     /// switching to another tab keeps Activity there for when you come back.
-    public func activityOpenAfterTap(_ tapped: AppTab, from current: AppTab, activityOpen: Bool) -> Bool {
+    public func activityOpenAfterTap(_ tapped: MainTab, from current: MainTab, activityOpen: Bool) -> Bool {
         guard hasActivityBell, activityOpen else { return false }
         return !(tapped == .feed && current == .feed)
     }

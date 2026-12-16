@@ -2,7 +2,10 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// `AppTab` and which tabs the bar shows for which launch flags live in LoreCore (MainNav.swift).
+/// The main tabs. The enum, and which tabs the bar shows for which launch flags, live in
+/// LoreCore (MainNav.swift).
+typealias AppTab = MainTab
+
 extension AppTab {
     /// Explore v1 (behind `LaunchFlags.exploreTab`): the map, and the Activity inbox. Profile v2
     /// (behind `LaunchFlags.profileV2`): Lists. All drawn full-bleed, without the header.

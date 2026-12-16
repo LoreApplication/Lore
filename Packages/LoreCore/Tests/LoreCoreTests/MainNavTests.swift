@@ -81,7 +81,7 @@ final class MainNavTests: XCTestCase {
 
     func testEveryTabResolvesToOneTheBarShows() {
         for nav in [main, v2, neither, MainNav(exploreTab: false, profileV2: true)] {
-            for tab in AppTab.allCases { XCTAssertTrue(nav.shows(nav.resolve(tab)), "\(tab) with \(nav)") }
+            for tab in MainTab.allCases { XCTAssertTrue(nav.shows(nav.resolve(tab)), "\(tab) with \(nav)") }
         }
     }
 
@@ -99,7 +99,7 @@ final class MainNavTests: XCTestCase {
     }
 
     func testClosedStaysClosed() {
-        for tab in AppTab.allCases {
+        for tab in MainTab.allCases {
             XCTAssertFalse(v2.activityOpenAfterTap(tab, from: .feed, activityOpen: false))
         }
     }

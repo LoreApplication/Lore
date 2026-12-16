@@ -14,6 +14,10 @@ struct NightsView: View {
     var social: [String: NightSocialCounts] = [:]
     /// False on screenshot screens, whose made-up dates would bring up last week's recap.
     var showsWeekRecap: Bool = true
+    /// The simplified Profile (round 3): "Your nights" with "Best first ▾", then one row per
+    /// night (rank, cover, title, one meta line, score). Share, Edit and Re-rank are on a long
+    /// press; a tap opens the night.
+    var simple: Bool = false
     @State private var editingId: String? = nil
     @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
@@ -26,6 +30,8 @@ struct NightsView: View {
     @State private var order: ProfileNightsOrder = .best
     /// The week closed this session, so the card hides without waiting on UserDefaults.
     @State private var closedWeek: String? = nil
+    /// Which of your nights are private: "Try this night" shows only on public ones.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
 
     /// Every ranked night, best first (the #1 included).
     var rows: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
@@ -71,12 +77,19 @@ struct NightsView: View {
                     WeeklyRecapView(recap: recap, isPresented: $showWeekRecap)
                 }
             }
-            if let meta = profileListMeta(nightCount: rows.count) {
+            if simple {
+                SimpleSectionHeading(title: "Your nights", count: rows.count) {
+                    NightsSortMenu(order: $order, onSearch: { showSearch = true })
+                }
+            } else if let meta = profileListMeta(nightCount: rows.count) {
                 NightsListMeta(text: meta, order: $order, onSearch: { showSearch = true })
             }
             if !showScores && !rows.isEmpty {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
             }
+            if simple {
+                simpleRows(showScores: showScores, scores: scores)
+            } else {
             ForEach(listed) { item in
                 let ev = item.ev
                 let counts = social[ev.id.lowercased()]
@@ -97,11 +110,18 @@ struct NightsView: View {
                     .id(ProfileScrollID.night(ev.id))
                 StopPhotoRetryBanner(nightId: ev.id)
             }
+            }
         }
-        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .padding(.horizontal, simple ? Theme.pageEdge : Theme.spaceLG)
+        .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
         .task(id: serverNightIds) {
-            guard !serverNightIds.isEmpty else { return }
+            // The simplified list shows no tags (Profile loads them for Your people).
+            guard !serverNightIds.isEmpty, !simple else { return }
             tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+        }
+        .task(id: serverNightIds) {
+            guard simple, !serverNightIds.isEmpty else { return }
+            await ownVisibility.load(serverNightIds)
         }
         .overlay {
             if preparingShare {
@@ -152,6 +172,54 @@ struct NightsView: View {
     }
 
     @State private var shareNightId: String? = nil
+
+    /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
+    /// card list: a plain VStack here built all 60 rows of a long history at once (#230).
+    @ViewBuilder
+    private func simpleRows(showScores: Bool, scores: [String: Double]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(listed) { item in
+                let ev = item.ev
+                SimpleNightRow(rank: item.rank, coverURL: photosByNight[ev.id]?.first, title: ev.title,
+                               meta: nightRowMeta(person: ev.person, date: ev.date),
+                               score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
+                                                     bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
+                               fresh: model.justAdded == ev.id)
+                    .onTapGesture { recapId = ev.id }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens the night's recap")
+                    .contextMenu {
+                        if let route = tryRouteIfOffered(ev) {
+                            Button { TryThisNightSharer.present(route) } label: {
+                                Label(TryThisNight.title, systemImage: "paperplane")
+                            }
+                        }
+                        Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
+                        if model.rerankEnabled {
+                            Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
+                        }
+                    }
+                    .accessibilityActions {
+                        if let route = tryRouteIfOffered(ev) {
+                            Button(TryThisNight.title) { TryThisNightSharer.present(route) }
+                        }
+                    }
+                    .accessibilityAction(named: "Share") { prepareShare(ev) }
+                    .accessibilityAction(named: "Edit night") { editingId = ev.id }
+                    .id(ProfileScrollID.night(ev.id))
+                StopPhotoRetryBanner(nightId: ev.id)
+            }
+        }
+    }
+
+    /// "Try this night" on a night of yours: only a saved, public night with stops.
+    private func tryRouteIfOffered(_ ev: Evening) -> TryThisNightRoute? {
+        guard let route = tryRoute(evening: ev, db: model.db),
+              TryThisNight.isOffered(isServerNight: true, stopCount: route.stops.count, isOwnNight: true,
+                                     ownNightIsPrivate: ownVisibility.isPrivate(ev.id)) else { return nil }
+        return route
+    }
 
     private func prepareShare(_ ev: Evening) {
         preparingShare = true

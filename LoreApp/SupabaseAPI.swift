@@ -394,7 +394,7 @@ protocol EditNightServer {
 
 extension SupabaseAPI: EditNightServer {}
 
-/// Delete night and Leave this night (supabase/migrations/20261214130000_leave_delete_night.sql).
+/// Delete night and Leave this night (supabase/migrations/20261215171341_leave_delete_night.sql).
 /// `SupabaseAPI` in the app; tests swap in a fake.
 protocol NightExitServer {
     /// Deletes the signed-in user's own night and everything on it. Its files are removed by
@@ -4785,6 +4785,20 @@ extension SupabaseAPI {
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
+    }
+}
+
+// MARK: - City rank
+
+extension SupabaseAPI {
+    /// "Top x% in NYC" by nights logged (`my_city_rank()`, a migration for Ben to apply). Nil
+    /// when the server sends no bucket (under its minimum-users floor, or below the top half),
+    /// when signed out, and until the function exists.
+    func fetchMyCityRank() async -> CityRankBucket? {
+        guard isLoggedIn,
+              let data = try? await call("/rest/v1/rpc/my_city_rank", method: "POST",
+                                         body: [String: String]()) else { return nil }
+        return cityRankBucket(fromRPCBody: data)
     }
 }
 

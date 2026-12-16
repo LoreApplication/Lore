@@ -33,7 +33,7 @@ final class BlockList: ObservableObject {
     }
 
     /// The blocked accounts with their names and avatars, newest block first, for the
-    /// Blocked users list. Publishes the ids it learns on the way.
+    /// Blocked people list. Publishes the ids it learns on the way.
     func loadUsers() async throws -> [SBProfile] {
         let users = try await SupabaseAPI.shared.fetchBlockedUsers()
         sync()

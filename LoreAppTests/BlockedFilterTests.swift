@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// `SupabaseAPI.removingBlocked`: every list of people (search, contacts, tag picker) goes

@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import LoreCore
 
 struct StopDraft: Identifiable {
     let tmpId: String
@@ -18,26 +19,26 @@ struct StopDraft: Identifiable {
     var longitude: Double? = nil
     /// Photos picked for this stop, already shrunk for upload (at most 6).
     var photos: [UIImage] = []
+    /// Photos from the phone that didn't fit under the cap (a drafted night's stop with more than
+    /// 6): shown as "+2 more in your library". Never uploaded.
+    var photosInLibrary: Int = 0
+    /// A suggested past night only: this stop's own take, picked on the card. Nil copies the night's.
+    var take: Bucket? = nil
     var id: String { tmpId }
 }
 
 struct FlowState {
-    var phase: String = "details" // details, stops, rank, reveal
+    var phase: String = "log" // log, rank, reveal, who
     var title: String = ""
     var person: String = ""
     var date: String = todayLabel()
     var stops: [StopDraft] = []
     var photos: [UIImage] = []
     var result: RevealResult? = nil
-}
-
-struct RevealStopInfo {
-    let name: String
-    let category: Category
-    let subtype: String?
-    let score: Double?
-    let highlight: Bool
-    let bucket: Bucket?
+    /// Set when ranking a night a friend tagged you in ("Rank it too"): the original night's id.
+    var taggedFromNightId: String? = nil
+    /// A suggested past night from "Add past nights" (`FlowState.init(importing:)`).
+    var isImport: Bool = false
 }
 
 struct RevealResult {
@@ -53,9 +54,65 @@ struct RevealResult {
     let showNightScore: Bool
     /// False until enough stops are ranked (`minRankedBeforeScores`).
     let showStopScores: Bool
+    /// The night the new one moved past, if any ("Was #N" on the reveal).
+    var climb: RevealClimb? = nil
+    /// The night's date as stored ("yyyy-MM-dd").
+    var date: String = ""
+    /// The new night's id, for "Who was there?" after the reveal.
+    var nightId: String = ""
+    /// Ranked nights including this one, for the reveal's "Scores unlock at N nights" card.
+    var rankedNights: Int = 0
+    /// Tonight's spots with their new ranks, best rank first (the capped log flow).
+    var spots: [RevealSpot] = []
+    /// Taps the log took (gut takes, showdowns, face-offs).
+    var taps: Int = 0
+    /// Weeks in a row with a logged night, ending with this night's week. Shown only here.
+    var streakWeeks: Int = 0
+    /// Stops on the night.
+    var stopCount: Int = 0
+    /// Something was placed by estimate: the reveal says it will sharpen.
+    var anyEstimated: Bool = false
+    /// No history before tonight: the reveal is "Your first #1!".
+    var isFirstLog: Bool = false
+    /// Tonight's stop photos by venue id, for the reveal's spot rows.
+    var spotImages: [String: UIImage] = [:]
 }
 
-/// Something already in the user's lists that is being ranked again.
+/// One of tonight's spots on the Saved reveal.
+struct RevealSpot: Identifiable {
+    let id: String
+    let name: String
+    let category: Category
+    /// Where it stands now, in its category's list.
+    let placement: SpotPlacement
+}
+
+/// The climb screen after a stop is placed ("Dante lands #2", "New #1!").
+struct ClimbInfo: Identifiable {
+    struct Row: Identifiable {
+        let id: String
+        let position: Int
+        let name: String
+        let category: Category
+        let bucket: Bucket
+        /// The stop that just landed.
+        let isNew: Bool
+        /// Another of tonight's stops.
+        let tonight: Bool
+    }
+    var id: String { placement.stopId }
+    let name: String
+    let placement: SpotPlacement
+    /// The rows around it (up to 5; 3 for an estimate).
+    let rows: [Row]
+    /// "Beat Los Tacos No. 1 and Smalls" (nil when nothing is below it).
+    let beatLine: String?
+    /// The next stop's name, or nil when the night is next.
+    let nextName: String?
+}
+
+/// Something in the user's lists that is being ranked again, or (a stop just added in Edit
+/// Night) ranked for the first time.
 enum RerankTarget: Equatable, Identifiable {
     case night(String)
     case stop(String)
@@ -82,9 +139,28 @@ final class RankSession: ObservableObject {
     let eveningId: String
     var newStops: [(id: String, category: Category)] = []
 
+    /// The capped, fun log flow (mockups/rank-fun R3). Nil for a re-rank, which keeps the
+    /// bucket-then-compare flow below.
+    @Published private(set) var ranker: LogRanker? = nil
+    /// Climb screens waiting to show, oldest first. The view shows the first and drops it.
+    @Published var climbs: [ClimbInfo] = []
+    /// The first photo of each of tonight's stops, by venue id (also fixtures in screenshots).
+    var stopImages: [String: UIImage] = [:]
+    /// Saved photos by venue id (spots) and night id, loaded once for the face-off cards.
+    @Published var photoURLs: [String: String] = [:]
+    /// Ranked spots per category before tonight, for "first in its list" on the reveal.
+    private var listCountsBefore: [Category: Int] = [:]
+    let flowDate: String
+
     @Published var stage: String = "venue" // venue, evening
     @Published var stopIdx: Int = 0
     @Published var mode: String = "triage" // triage, compare, eveningTriage
+    /// A suggested past night: one gut take for the night, at most
+    /// `maxComparisonsPerImportedNight` comparisons, and no questions about its stops. False for
+    /// every other night, and after "Rank every stop".
+    @Published private(set) var oneTake = false
+    /// Stops with a take of their own, picked on the suggestion card. The rest copy the night's.
+    private var stopTakes: [String: Bucket] = [:]
     /// Bumped after every answer so the compare buttons refresh.
     @Published var revision: Int = 0
     private var engine: RankingEngine? = nil
@@ -113,6 +189,7 @@ final class RankSession: ObservableObject {
         eveningId = UUID().uuidString.lowercased()
         flowTitle = flow.title
         flowPerson = flow.person
+        flowDate = flow.date
         rerankTarget = nil
         originalBucket = nil
 
@@ -125,11 +202,37 @@ final class RankSession: ObservableObject {
                                     bucket: nil, subtype: s.subtype, area: s.area, price: s.price,
                                     timeMinutes: s.timeMinutes,
                                     latitude: s.latitude, longitude: s.longitude)
-            if s.highlight { work.highlights.insert(id) }
+            // No best-stop star in the ranked flow: every stop is ranked instead.
+            if let first = s.photos.first { stopImages[id] = first }
+            if let take = s.take { stopTakes[id] = take }
             newStops.append((id, s.category))
             stopIds.append(id)
         }
-        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds)
+        work.evenings[eveningId] = Evening(id: eveningId, title: flow.title, person: flow.person, date: flow.date, stopIds: stopIds,
+                                           loggedAt: Date())
+        // No stops to rank ("Rank it too" on a friend's night whose stops never saved):
+        // go straight to the night, instead of a blank "Stop 1 of 0" card.
+        oneTake = flow.isImport
+        if newStops.isEmpty || oneTake {
+            stage = "evening"
+            mode = "eveningTriage"
+        }
+
+        var lists: [Category: [RankedItem]] = [:]
+        for c in Category.allCases {
+            lists[c] = (work.catRanks[c] ?? []).compactMap { id in
+                work.items[id]?.bucket.map { RankedItem(id: id, bucket: $0) }
+            }
+            listCountsBefore[c] = lists[c]?.count ?? 0
+        }
+        let nights = work.eveningRank.compactMap { id in
+            work.eveningBucket[id].map { RankedItem(id: id, bucket: $0) }
+        }
+        // A suggested past night ("Add past nights", #231) keeps its one take: the night only.
+        if !flow.isImport {
+            ranker = LogRanker(stops: newStops.map { LogRankStop(id: $0.id, category: $0.category) },
+                               nightId: eveningId, lists: lists, nights: nights, config: engineConfig)
+        }
     }
 
     /// Re-ranks a night (inside `eveningRank`) or a stop (inside its category list only).
@@ -139,6 +242,7 @@ final class RankSession: ObservableObject {
         work = db
         for c in Category.allCases where work.catRanks[c] == nil { work.catRanks[c] = [] }
         rerankTarget = target
+        flowDate = ""
         switch target {
         case .night(let id):
             let ev = db.evenings[id]
@@ -172,8 +276,10 @@ final class RankSession: ObservableObject {
     }
 
     /// Where the item sits right now, e.g. "#3 of 12" or "#2 of 5 in Dinner".
+    /// Nil for an item that had no bucket when the sheet opened (a stop just added in Edit
+    /// Night): it is only appended to its list, so its index there isn't a rank.
     var currentPositionText: String? {
-        guard isValid else { return nil }
+        guard isValid, originalBucket != nil else { return nil }
         let list = listFor()
         guard let i = list.firstIndex(of: curId) else { return nil }
         if let cat = curCategory { return "#\(i + 1) of \(list.count) in \(cat.label)" }
@@ -201,6 +307,37 @@ final class RankSession: ObservableObject {
         let total = newStops.count + 1
         let done = stage == "venue" ? stopIdx : newStops.count
         return (done, total)
+    }
+
+    var canRankEveryStop: Bool { oneTake && mode == "eveningTriage" && !newStops.isEmpty }
+
+    /// "Rank every stop": leaves the one take for the full ranking, stop by stop, then the night.
+    /// Only before a take is given (or after undoing it), so there is nothing to put back.
+    func rankEveryStop() {
+        guard canRankEveryStop else { return }
+        oneTake = false
+        stopIdx = 0
+        stage = "venue"
+        mode = "triage"
+    }
+
+    /// The take picked on the card for the stop being ranked, if any.
+    var curStopTake: Bucket? { stage == "venue" ? stopTakes[curId] : nil }
+
+    /// What the night's take does to its stops: "Its stops get the same take, except Dante (Not great)."
+    var sameTakeNote: String? {
+        guard oneTake, !newStops.isEmpty else { return nil }
+        let one = newStops.count == 1
+        let own = newStops.compactMap { stop -> String? in
+            guard let take = stopTakes[stop.id], let name = work.items[stop.id]?.name else { return nil }
+            return "\(name) (\(band(for: take).label))"
+        }
+        guard let last = own.last else { return one ? "Its stop gets the same take." : "Its stops get the same take." }
+        let names = own.count == 1 ? last : "\(own.dropLast().joined(separator: ", ")) and \(last)"
+        if own.count == newStops.count {
+            return one ? "Its stop keeps its own take: \(names)." : "Its stops keep their own takes: \(names)."
+        }
+        return "Its stops get the same take, except \(names)."
     }
 
     private func listFor() -> [String] {
@@ -232,42 +369,73 @@ final class RankSession: ObservableObject {
         return list.compactMap { id in bucketOf(id).map { RankedItem(id: id, bucket: $0) } }
     }
 
-    var canUndo: Bool { engine?.canUndo ?? false }
+    var canUndo: Bool { ranker?.canUndo ?? engine?.canUndo ?? false }
 
     func beginSearch(_ bucket: Bucket) {
+        if ranker != nil {
+            logGut(bucket)
+            return
+        }
+        let perf = PerfSignpost.begin("rank.begin")
+        defer { PerfSignpost.end(perf) }
         // Read the list before writing the new bucket, so an already-ranked id
         // is seen in its old bucket.
         let current = rankedItems()
         bucketBeforeSearch = bucketOf(curId)
         setBucket(curId, bucket)
-        var e = RankingEngine(items: current, config: engineConfig)
+        var e = RankingEngine(items: current, config: oneTake ? engineConfig.forImportedNight : engineConfig)
         let step = e.beginInsert(id: curId, bucket: bucket)
         engine = e
         handle(step)
     }
 
     func answerCompare(newIsBetter: Bool) {
+        if ranker != nil {
+            updateLog { $0.choose(newIsBetter: newIsBetter) }
+            return
+        }
+        // Timed after the guard, so a stray tap with no comparison open logs nothing.
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = newIsBetter ? e.newIsBetter() : e.opponentIsBetter()
         engine = e
         handle(step)
     }
 
     func skipCompare() {
+        if ranker != nil {
+            updateLog { $0.skip() }
+            return
+        }
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = e.skip()
         engine = e
         handle(step)
     }
 
     func tooTough() {
+        if ranker != nil {
+            updateLog { $0.tooTough() }
+            return
+        }
         guard var e = engine else { return }
+        let perf = PerfSignpost.begin("rank.answer")
+        defer { PerfSignpost.end(perf) }
         let step = e.tooTough()
         engine = e
         handle(step)
     }
 
     func undoCompare() {
+        if ranker != nil {
+            guard !finished else { return }
+            climbs = []
+            updateLog { $0.undo() }
+            return
+        }
         guard var e = engine else { return }
         let step = e.undo()
         engine = e
@@ -322,14 +490,139 @@ final class RankSession: ObservableObject {
                 mode = "eveningTriage"
             }
         } else {
+            if oneTake { placeStops() }
             finish()
         }
+    }
+
+    // MARK: The capped log flow
+
+    /// A gut take on a stop (or a night with no stops), or a new band for the night.
+    func logGut(_ bucket: Bucket) {
+        guard let r = ranker else { return }
+        switch r.step {
+        case .gut, .nightGut: updateLog { $0.gut(bucket) }
+        case .night: updateLog { $0.changeNightBand(bucket) }
+        default: return
+        }
+    }
+
+    /// Applies one answer, queues a climb for every stop it placed, and finishes once done.
+    private func updateLog(_ change: (inout LogRanker) -> Void) {
+        guard var r = ranker, !finished else { return }
+        let before = r.placements.count
+        change(&r)
+        ranker = r
+        if r.placements.count > before {
+            for p in r.placements[before...] where RankFunCopy.showsClimb(p, firstLog: r.isFirstLog) {
+                climbs.append(climbInfo(p, r))
+            }
+        }
+        syncStageFromLog(r.step)
+        revision += 1
+        if r.isDone { finishLog() }
+    }
+
+    /// Keeps `stage` / `mode` meaningful for code that still reads them.
+    private func syncStageFromLog(_ step: LogRankStep) {
+        switch step {
+        case .gut: stage = "venue"; mode = "triage"
+        case .showdown, .compare: stage = "venue"; mode = "compare"
+        case .nightGut: stage = "evening"; mode = "eveningTriage"
+        case .night: stage = "evening"; mode = "compare"
+        case .done: stage = "evening"
+        }
+    }
+
+    private func climbInfo(_ p: SpotPlacement, _ r: LogRanker) -> ClimbInfo {
+        let list = r.lists[p.category] ?? []
+        let tonight = Set(r.stops.map(\.id))
+        let window = p.estimated ? 1 : 2
+        var start = max(0, p.index - window)
+        let size = p.estimated ? 3 : 5
+        start = max(0, min(start, list.count - size))
+        let rows = list.indices.filter { $0 >= start && $0 < start + size }.map { i in
+            ClimbInfo.Row(id: list[i].id, position: i + 1, name: work.items[list[i].id]?.name ?? "",
+                          category: p.category, bucket: list[i].bucket,
+                          isNew: list[i].id == p.stopId, tonight: tonight.contains(list[i].id))
+        }
+        let below = list.indices.filter { $0 > p.index }.prefix(2).map { work.items[list[$0].id]?.name ?? "" }
+        let i = r.stops.firstIndex { $0.id == p.stopId } ?? 0
+        let next = i + 1 < r.stops.count ? work.items[r.stops[i + 1].id]?.name : nil
+        return ClimbInfo(name: work.items[p.stopId]?.name ?? "", placement: p, rows: rows,
+                         beatLine: RankFunCopy.beatLine(Array(below)), nextName: next)
+    }
+
+    /// The climb on screen moved on (by itself after about 1.2 s, or a tap).
+    func climbShown() {
+        if !climbs.isEmpty { climbs.removeFirst() }
+    }
+
+    /// Writes the log flow's lists and bands into `work`, then builds the reveal.
+    private func finishLog() {
+        guard let r = ranker else { return }
+        for c in Category.allCases {
+            guard let ranked = r.lists[c] else { continue }
+            work.catRanks[c] = mergeRankedOrder(into: work.catRanks[c] ?? [], ranked: ranked.map(\.id))
+        }
+        for (id, b) in r.bands { work.items[id]?.bucket = b }
+        work.eveningRank = mergeRankedOrder(into: work.eveningRank, ranked: r.nights.map(\.id))
+        work.eveningBucket[eveningId] = r.night?.bucket ?? r.nightBand ?? .fine
+        agg = r.stopAverageScore ?? 0
+        finish()
+    }
+
+    /// Tonight's spots as they stand after the whole log, best rank first.
+    private func revealSpots(_ r: LogRanker) -> [RevealSpot] {
+        let spots = r.stops.compactMap { stop -> RevealSpot? in
+            guard let placed = r.placement(of: stop.id),
+                  let list = r.lists[stop.category],
+                  let index = list.firstIndex(where: { $0.id == stop.id }) else { return nil }
+            let now = SpotPlacement(stopId: stop.id, category: stop.category, bucket: placed.bucket,
+                                    index: index, total: list.count, estimated: placed.estimated,
+                                    faceOffs: placed.faceOffs,
+                                    firstInList: (listCountsBefore[stop.category] ?? 0) == 0)
+            return RevealSpot(id: stop.id, name: work.items[stop.id]?.name ?? "", category: stop.category,
+                              placement: now)
+        }
+        // Best rank first; ties keep route order (a stable sort by position).
+        let ordered: [(offset: Int, spot: RevealSpot)] = spots.enumerated().map { (offset: $0.offset, spot: $0.element) }
+        let sorted = ordered.sorted { (a: (offset: Int, spot: RevealSpot), b: (offset: Int, spot: RevealSpot)) -> Bool in
+            let pa = a.spot.placement.position
+            let pb = b.spot.placement.position
+            if pa != pb { return pa < pb }
+            return a.offset < b.offset
+        }
+        return sorted.map { $0.spot }
+    }
+
+    /// Loads saved photos for the face-off cards (history spots and nights). Never in tests:
+    /// only the rank screen calls it, and nights without a server id are skipped without a fetch.
+    @MainActor
+    func loadPhotos() async {
+        let nights = Array(work.evenings.values).filter { $0.id != eveningId }
+        let index = await SupabaseAPI.shared.photoIndex(for: nights, db: work, perStop: true)
+        var urls: [String: String] = [:]
+        for (id, list) in index.byStop { if let first = list.first { urls[id] = first } }
+        for (id, list) in index.byNight { if let first = list.first { urls[id] = first } }
+        photoURLs = urls
+    }
+
+    /// One take: each stop copies the night's, or keeps its own, in the middle of its group. Done
+    /// last, so undoing a comparison has no stops to take back.
+    private func placeStops() {
+        guard let take = work.eveningBucket[eveningId] else { return }
+        for stop in newStops { placeStopInMiddle(stop.id, bucket: stopTakes[stop.id] ?? take, in: &work) }
+        agg = aggregateFor(eveningId, work)
     }
 
     @Published var finished = false
     var result: RevealResult? = nil
 
+    /// Builds the reveal (scores, position, stop list).
     private func finish() {
+        let perf = PerfSignpost.begin("rank.reveal")
+        defer { PerfSignpost.end(perf) }
         let cfg = RankingConfig.standard
         let escores = eveningScoresFor(work, config: cfg)
         let pos = (work.eveningRank.firstIndex(of: eveningId) ?? 0) + 1
@@ -340,11 +633,42 @@ final class RankSession: ObservableObject {
                                aggregate: agg, stops: stops, person: flowPerson, title: flowTitle,
                                bucket: work.eveningBucket[eveningId],
                                showNightScore: scoresAreVisible(rankedCount: rankedNightCount(work), config: cfg),
-                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg))
+                               showStopScores: scoresAreVisible(rankedCount: rankedStopCount(work), config: cfg),
+                               climb: revealClimb(eveningRank: work.eveningRank, newId: eveningId,
+                                                  titles: work.evenings.mapValues(\.title)),
+                               date: work.evenings[eveningId]?.date ?? "",
+                               nightId: eveningId,
+                               rankedNights: rankedNightCount(work))
+        if let r = ranker {
+            result?.spots = revealSpots(r)
+            result?.taps = r.taps
+            result?.anyEstimated = r.anyEstimated
+            result?.stopCount = r.stops.count
+            result?.isFirstLog = r.isFirstLog
+            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)
+        }
         finished = true
     }
 
     func compareCards() -> (newCard: CardData, oppCard: CardData)? {
+        if let r = ranker {
+            switch r.step {
+            case .compare(let i, let opp):
+                guard r.stops.indices.contains(i), let v = work.items[r.stops[i].id], work.items[opp] != nil else { return nil }
+                return (CardData(title: v.name, sub: v.category.label, isNight: false, stops: []),
+                        CardData(title: work.items[opp]?.name ?? "", sub: subForVenue(opp), isNight: false, stops: []))
+            case .showdown(let newId, let opp):
+                guard let a = work.items[newId], let b = work.items[opp] else { return nil }
+                return (CardData(title: a.name, sub: a.category.label, isNight: false, stops: []),
+                        CardData(title: b.name, sub: b.category.label, isNight: false, stops: []))
+            case .night(let opp):
+                guard let oe = work.evenings[opp] else { return nil }
+                return (CardData(title: flowTitle, sub: nightCardSub(eveningId), isNight: true, stops: stopsSummary(eveningId)),
+                        CardData(title: oe.title, sub: nightCardSub(opp), isNight: true, stops: stopsSummary(opp)))
+            default:
+                return nil
+            }
+        }
         guard mode == "compare", let oppId = engine?.currentOpponentId else { return nil }
         let newCard: CardData
         let oppCard: CardData
@@ -354,10 +678,16 @@ final class RankSession: ObservableObject {
             oppCard = CardData(title: ov.name, sub: subForVenue(oppId), isNight: false, stops: [])
         } else {
             guard let oe = work.evenings[oppId] else { return nil }
-            newCard = CardData(title: flowTitle, sub: "with \(flowPerson)", isNight: true, stops: stopsSummary(eveningId))
-            oppCard = CardData(title: oe.title, sub: "with \(oe.person)", isNight: true, stops: stopsSummary(oppId))
+            newCard = CardData(title: flowTitle, sub: nightCardSub(eveningId), isNight: true, stops: stopsSummary(eveningId))
+            oppCard = CardData(title: oe.title, sub: nightCardSub(oppId), isNight: true, stops: stopsSummary(oppId))
         }
         return (newCard, oppCard)
+    }
+
+    /// "Dec 6, 2026 · with Sam" under a night on the compare card. The person is optional.
+    private func nightCardSub(_ id: String) -> String {
+        guard let ev = work.evenings[id] else { return "" }
+        return revealSubtitle(dateLabel: ev.date.isEmpty ? "" : formatDateLabelLong(ev.date), person: ev.person)
     }
 
     private func subForVenue(_ id: String) -> String {
@@ -372,31 +702,4 @@ final class RankSession: ObservableObject {
     }
 }
 
-/// Stops to show at the end of ranking. A night can still name a stop that was removed;
-/// those ids are skipped instead of crashing.
-func revealStops(stopIds: [String], items: [String: Venue], highlights: Set<String>,
-                 scores: [String: Double]) -> [RevealStopInfo] {
-    stopIds.compactMap { sid in
-        guard let v = items[sid] else { return nil }
-        return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
-                               score: scores[sid], highlight: highlights.contains(sid),
-                               bucket: v.bucket)
-    }
-}
-
-/// Names for the compare card. Missing stops are left off the card.
-func stopSummaryLines(stopIds: [String], items: [String: Venue],
-                      highlights: Set<String>) -> [(name: String, category: Category, highlight: Bool)] {
-    stopIds.compactMap { sid in
-        guard let v = items[sid] else { return nil }
-        return (v.name, v.category, highlights.contains(sid))
-    }
-}
-
-/// Weighted average of a night's stop scores. Starred stops count `highlightWeight`,
-/// others `unhighlightedWeight`.
-func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: RankingConfig = .standard) -> Double {
-    guard let ev = work.evenings[eveningId] else { return 0 }
-    let scores = venueScoresFor(work, config: config)
-    return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
-}
+// `revealStops`, `stopSummaryLines` and `aggregateFor` live in LoreCore (RankSessionHelpers.swift).

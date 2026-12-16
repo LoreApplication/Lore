@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lore Performance Setup Utility</title>
+<style>
+body { background: #0000AA; color: #AAAAAA; margin: 0; padding: 24px;
+       font-family: ui-monospace, Menlo, Consolas, "Courier New", monospace; font-size: 15px; line-height: 1.25; }
+pre { margin: 0 auto; width: max-content; font: inherit; }
+.frame, .na { color: #AAAAAA; }
+.v, .pass { color: #FFFFFF; }
+.title, .h, .head, .over, .fail { color: #FFFF55; }
+.title, .h, .fail { font-weight: bold; }
+.foot { background: #AAAAAA; color: #0000AA; }
+</style>
+</head>
+<body>
+<pre>
+<span class="frame">╔═══════════════════════════════════════════════════════════════════════╗</span>
+<span class="frame">║</span><span class="title">                     LORE PERFORMANCE SETUP UTILITY                    </span><span class="frame">║</span>
+<span class="frame">╚═══════════════════════════════════════════════════════════════════════╝</span>
+
+  Date/Time ........<span class="v"> 2026-12-09 12:41:04</span>
+  Git commit .......<span class="v"> 772c760 on ben/perf-dashboard (+ uncommitted changes)</span>
+  Config ...........<span class="v"> release (from log)</span>
+  Machine ..........<span class="v"> Intel(R) Core(TM) i5-8257U CPU @ 1.40GHz / macOS 15.7.7 / x86_64</span>
+  Sources ..........<span class="v"> tests: perf-check.log | signposts: -- | sql: --</span>
+
+<span class="frame">═╡ </span><span class="h">LoreCore Logic</span><span class="frame"> ╞══════════════════════════════════════════════════════</span>
+  ms per timed iteration, swift test --filter PerformanceTests
+<span class="frame">┌────────────────────────────────┬──────────────┬──────────────┬────────┐</span>
+<span class="frame">│</span> <span class="head">Metric                        </span> <span class="frame">│</span> <span class="head">       Value</span> <span class="frame">│</span> <span class="head">      Budget</span> <span class="frame">│</span> <span class="head">Status</span> <span class="frame">│</span>
+<span class="frame">├────────────────────────────────┼──────────────┼──────────────┼────────┤</span>
+<span class="frame">│</span> rankInsert_50                  <span class="frame">│</span> <span class="v">    0.285 ms</span> <span class="frame">│</span>      2.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> rankInsert_200                 <span class="frame">│</span> <span class="v">    0.376 ms</span> <span class="frame">│</span>      3.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> rankInsert_1000                <span class="frame">│</span> <span class="v">     1.07 ms</span> <span class="frame">│</span>      6.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> mergeRanked_50                 <span class="frame">│</span> <span class="v">    0.214 ms</span> <span class="frame">│</span>      2.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> mergeRanked_200                <span class="frame">│</span> <span class="v">    0.751 ms</span> <span class="frame">│</span>      4.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> mergeRanked_1000               <span class="frame">│</span> <span class="v">     4.22 ms</span> <span class="frame">│</span>      20.0 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> bucketRange_50                 <span class="frame">│</span> <span class="v">    0.052 ms</span> <span class="frame">│</span>      1.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> bucketRange_200                <span class="frame">│</span> <span class="v">    0.231 ms</span> <span class="frame">│</span>      2.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> bucketRange_1000               <span class="frame">│</span> <span class="v">     1.04 ms</span> <span class="frame">│</span>      5.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> computeScores_50               <span class="frame">│</span> <span class="v">    0.248 ms</span> <span class="frame">│</span>      2.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> computeScores_200              <span class="frame">│</span> <span class="v">    0.816 ms</span> <span class="frame">│</span>      4.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> computeScores_1000             <span class="frame">│</span> <span class="v">     3.47 ms</span> <span class="frame">│</span>      20.0 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> engineScoresWeighted_1000      <span class="frame">│</span> <span class="v">     4.07 ms</span> <span class="frame">│</span>      20.0 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> venueScores_50                 <span class="frame">│</span> <span class="v">    0.548 ms</span> <span class="frame">│</span>      3.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> venueScores_200                <span class="frame">│</span> <span class="v">     1.50 ms</span> <span class="frame">│</span>      8.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> venueScores_1000               <span class="frame">│</span> <span class="v">     6.69 ms</span> <span class="frame">│</span>      30.0 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> eveningScores_50               <span class="frame">│</span> <span class="v">    0.211 ms</span> <span class="frame">│</span>      2.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> eveningScores_200              <span class="frame">│</span> <span class="v">    0.679 ms</span> <span class="frame">│</span>      3.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> eveningScores_1000             <span class="frame">│</span> <span class="v">     2.16 ms</span> <span class="frame">│</span>      10.0 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> eveningScoresBlended_200       <span class="frame">│</span> <span class="v">    0.877 ms</span> <span class="frame">│</span>      5.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> recencyFactor_100              <span class="frame">│</span> <span class="v">     70.3 ms</span> <span class="frame">│</span>       300 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> leaderboard_50                 <span class="frame">│</span> <span class="v">     1.34 ms</span> <span class="frame">│</span>      6.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> leaderboard_200                <span class="frame">│</span> <span class="v">     4.89 ms</span> <span class="frame">│</span>      25.0 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> leaderboard_1000               <span class="frame">│</span> <span class="v">     27.2 ms</span> <span class="frame">│</span>       120 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> timelineSort_1000              <span class="frame">│</span> <span class="v">    0.137 ms</span> <span class="frame">│</span>      1.00 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> statDay_200                    <span class="frame">│</span> <span class="v">     24.9 ms</span> <span class="frame">│</span>       100 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">│</span> formatDateLabel_200            <span class="frame">│</span> <span class="v">     24.4 ms</span> <span class="frame">│</span>       100 ms <span class="frame">│</span> <span class="pass">PASS  </span> <span class="frame">│</span>
+<span class="frame">└────────────────────────────────┴──────────────┴──────────────┴────────┘</span>
+
+<span class="frame">═╡ </span><span class="h">App Signposts</span><span class="frame"> ╞═══════════════════════════════════════════════════════</span>
+  median ms of PerfSignpost log lines (--signposts)
+<span class="frame">┌────────────────────────────────┬──────────────┬──────────────┬────────┐</span>
+<span class="frame">│</span> <span class="head">Metric                        </span> <span class="frame">│</span> <span class="head">       Value</span> <span class="frame">│</span> <span class="head">      Budget</span> <span class="frame">│</span> <span class="head">Status</span> <span class="frame">│</span>
+<span class="frame">├────────────────────────────────┼──────────────┼──────────────┼────────┤</span>
+<span class="frame">│</span> launch.firstScreen             <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>     2,000 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> feed.firstPage                 <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>     3,000 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> feed.fetch                     <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>     2,000 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> rank.begin                     <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> rank.answer                    <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> rank.reveal                    <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>       100 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> search.users                   <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>     1,500 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> place.lookup                   <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>     3,000 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">└────────────────────────────────┴──────────────┴──────────────┴────────┘</span>
+
+<span class="frame">═╡ </span><span class="h">Database Queries</span><span class="frame"> ╞════════════════════════════════════════════════════</span>
+  EXPLAIN ANALYZE Execution Time in ms, local DB (--sql)
+<span class="frame">┌────────────────────────────────┬──────────────┬──────────────┬────────┐</span>
+<span class="frame">│</span> <span class="head">Metric                        </span> <span class="frame">│</span> <span class="head">       Value</span> <span class="frame">│</span> <span class="head">      Budget</span> <span class="frame">│</span> <span class="head">Status</span> <span class="frame">│</span>
+<span class="frame">├────────────────────────────────┼──────────────┼──────────────┼────────┤</span>
+<span class="frame">│</span> followed_ids                   <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      5.00 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> feed_page_0                    <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> feed_page_3                    <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> feed_profiles                  <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      20.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> feed_social                    <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> my_library                     <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>       100 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> my_nights                      <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>       100 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> map_friends                    <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>       150 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> leaderboard_nights             <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> leaderboard_profiles           <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      20.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> friend_profile                 <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      10.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> friend_nights_page_0           <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> compare_night                  <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      10.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> search_users                   <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> search_users_display_name      <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      50.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">│</span> match_contacts                 <span class="frame">│</span> <span class="v">          --</span> <span class="frame">│</span>      20.0 ms <span class="frame">│</span> <span class="na">N/A   </span> <span class="frame">│</span>
+<span class="frame">└────────────────────────────────┴──────────────┴──────────────┴────────┘</span>
+
+  Summary: <span class="pass">27 PASS</span>   <span class="v">0 FAIL</span>   <span class="na">24 N/A</span>
+
+<span class="foot"> Esc: Exit    ↑↓: Select Item    F5: Rerun scripts/perf-report.sh        </span>
+</pre>
+</body>
+</html>

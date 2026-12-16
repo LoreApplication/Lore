@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// Date labels, price strings and score bands: the small helpers every card uses.

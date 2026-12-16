@@ -6,7 +6,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 - `device_tokens`, `register_device_token`, `push_targets_for_night` and `push_targets_for_tag` are applied.
 - `push-notify` is deployed (v1, JWT verification off), and it refuses every call until the secrets exist.
 - The app registers tokens and handles taps.
-- The webhook triggers are written in `supabase/migrations/20261209060000_push_webhooks.sql` but not applied yet (Ben applies migrations).
+- The webhook triggers are written in `supabase/migrations/20261210210002_push_webhooks.sql` but not applied yet (Ben applies migrations).
 
 ## How it works
 
@@ -20,11 +20,11 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 
 | Event | Who is notified | What they see |
 |---|---|---|
-| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / Tacos and a long walk |
-| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / Tacos and a long walk |
+| A night is logged | Everyone who follows the person who logged it | **maya logged a night** / WV Holiday Bar Crawl |
+| Someone is tagged | The tagged person, if they follow the person who tagged them | **maya tagged you in a night** / WV Holiday Bar Crawl |
 
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
-- **Only people you follow.** A notification is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow. Nothing else.") and night visibility (`can_see_night`).
+- **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
 - **Blocks:**
   - Blocking removes follows in both directions (the `blocks_remove_follows` trigger), so a blocked person stops getting night notifications.
@@ -82,10 +82,10 @@ select vault.create_secret('PASTE-THE-SAME-LONG-RANDOM-STRING', 'push_webhook_se
 
 ### 5. Ben: apply the webhook migration
 
-Apply `supabase/migrations/20261209060000_push_webhooks.sql`. It:
+Apply `supabase/migrations/20261210210002_push_webhooks.sql`. It:
 - enables `pg_net` (not enabled on this project yet);
 - adds `lore_private.push_notify_webhook()`;
-- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`).
+- adds two `AFTER INSERT` triggers (`push_nights`, `push_night_tags`). `20261215171341_leave_delete_night.sql` recreates the second one so that rejoining a night you left doesn't send you a push. Run that file again if you ever run this one again.
 
 It's safe before step 4: without the Vault secret, the triggers do nothing. **Don't** also create dashboard Database Webhooks, or every notification arrives twice.
 
@@ -115,18 +115,76 @@ It's safe before step 4: without the Vault secret, the triggers do nothing. **Do
 | `"403 InvalidProviderToken"` | The Key ID, Team ID and private key don't belong together. |
 | `"400 BadDeviceToken"` | The token's environment doesn't match the build, or the key was limited to one environment. |
 | `"400 DeviceTokenNotForTopic"` | The bundle id isn't `com.noahbutler.LoreApp`. Set `APNS_BUNDLE_ID`. |
-| `"0 …"` | The function couldn't reach Apple at all. |
+| `"0 Timeout"` / `"0 NetworkError"` | The function couldn't reach Apple at all. |
+| `{"error":"user_id must be a user's uuid"}` (400) | The TEST call's `user_id` isn't a uuid. |
 | `{"error":"…"}` | A secret is missing, or the `.p8` didn't paste in whole. The text says which. |
 
 3. **For real:** with two accounts where B follows A and B has notifications on, A logs a night. About 10 seconds later B gets "A logged a night", and tapping it opens B's feed. Then A tags B, and B gets "A tagged you in a night". The function's Logs tab shows one line per event.
 
+## "Out last night?" reminder (local, no server)
+
+Besides pushes, the app sets one local notification itself (`LastNightReminderScheduler` in `LoreApp/PushNotifications.swift`; timing in `Packages/LoreCore/Sources/LoreCore/LastNightReminder.swift`). It works alongside the morning debrief (the night's draft from visits and photos), not instead of it.
+
+- **When it's set:** Lore goes to the background between 6 PM and 7 AM local time (the night ends at 7 AM, `nightAfterMidnightEndHour`, the same rule as night dates and timelines). It fires at 11:00 the next morning (or that same morning, after midnight), or at 13:00 when Lore went to the background between 4 and 7 AM, so a late one isn't woken up: **Out last night?** / Log it while it's fresh.
+- **One at a time:** it always uses the identifier `lore.lastNightReminder`, so leaving the app again replaces it.
+- **When it's dropped:** that night is logged (a night logged before 7 AM and dated that day counts as the evening before, the same after-midnight rule as timelines, so it never stands in for the next night); Lore is opened after that night is logged; the morning debrief asks about that night; or the person logs out or deletes the account. Just opening Lore the next morning keeps it.
+- **Permission:** only set when notifications are already allowed. It never shows the system prompt.
+- **With the morning debrief:** one rule decides (`lastNightPrompt` in LoreCore, tests in `LastNightPromptTests`). The reminder is set for every night that isn't logged. The morning debrief now drafts the night itself ("the night writes itself", `NightDraftRules` in LoreCore, tests in `NightDraftTests` and `AutoDraftTests`): from 7 AM to 7 PM the day after, if the phone has something to draft that night from (a visit of 25 minutes or more, or photos taken at one place) and your nights have loaded, opening Lore shows the draft once, and tapping the reminder opens it too. Without that (no location, no photos, or nothing found), tapping it opens the add flow dated to that night. Never two asks for one night: when the debrief shows a night's draft (from the tap or from opening Lore), that night is saved (`lore.lastNightReminder.debriefNight`), its reminder is dropped (pending, or taken out of Notification Center), and the debrief cover doesn't come up for it again. The cover comes up at most once a day (`lastDebriefDate.<user id>`). The debrief can still show a recap of a night that's already logged; that isn't asking to log it.
+- **Tapping it** opens the debrief or the add flow, as above (`LastNightReminderScheduler.destination`). The payload is `{"type": "last_night", "night_date": "yyyy-MM-dd"}`, read by `PushRoute`.
+
 ## Things to know
 
-- **Wording** lives in `notifyNight` and `notifyTag` in `supabase/functions/push-notify/index.ts`. Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
-- **No rate limit.** Someone who logs five nights in a row sends their followers five notifications.
+- **Wording** lives in `nightAlert` and `tagAlert` in `supabase/functions/push-notify/lib.ts` (tests: `deno test supabase/functions/push-notify/`). Changing it means redeploying the function (`supabase functions deploy push-notify --no-verify-jwt --project-ref uuvmkntzriiwnrqbjdtg`), not the app.
+- **Almost no rate limit.** Someone who logs five recent nights in a row sends their followers five notifications. Past nights (3 or more days old when saved) are batched once `20261214154032_batch_past_night_pushes.sql` is applied: the first goes out, and more from the same person in the next 6 hours don't. Tags on past nights work the same way for each friend. Not applied yet. No app or function change goes with it.
 - **No in-app switch.** Use Settings → Lore → Notifications, or log out.
 - **Expired sessions** are refreshed by the app (#50), so token uploads no longer fail after an hour.
-- **Private accounts** (#43, open): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
+- **Private accounts** (#43, merged): notifications follow `follows`, so a pending follow request gets nothing until it's accepted.
+
+## Copy library (for review)
+
+Added Dec 9 from the Consultant's push library, checked against `supabase/functions/push-notify/index.ts` and `20261210210002_push_webhooks.sql` on `main`. **Nothing here is wired up.** The wording that ships is still the two lines in `notifyNight` / `notifyTag`. Lines are written as **title** / body. Consultant's numbering is kept; numbers missing from it were removed before the audit.
+
+### Rules for any push copy
+
+- **The promise.** The in-app card says "Only about people you follow. Nothing else." The Settings footer says "Lore tells you when someone you follow logs a night or tags you in one." A push that isn't about someone the person follows (reminders, recaps, weekend prompts) breaks that promise. Change the card and the footer first, and give those pushes their own switch. There is no in-app switch today, only iOS Settings.
+- **Names.** Lore has no first name. Use `{username}`, as typed and lowercase, like today's "maya logged a night". `display_name` is optional and often empty. The Consultant's `{firstName}` is written as `{username}` below.
+- **Only real events.** The Consultant's own rule, and the right one: a push can only claim something the database recorded.
+- **Length.** The Consultant's 90-character cap (title plus body, after substitution) is a good target for lock screens. Today's body is the night's title, clipped at 140, so it can go past 90. Clipping to fit is a function change.
+- **Lock screen.** Today's body shows the night's title. People who want less on the lock screen can use iOS's "Show Previews".
+
+### Exists today
+
+| Trigger | Today's copy | Alternates (Consultant, accurate) | Not used |
+|---|---|---|---|
+| Someone you follow logs a night (`friend_night`) | **{username} logged a night** / {night title} | — (the Consultant had no line for this) | |
+| Someone you follow tags you in a night (`night_tag`) | **{username} tagged you in a night** / {night title} | 05 **You were there** / {username} tagged you in a night. · 06 **A familiar story** / {username} added you to the night. · 07 **One for the group** / You've been tagged in a new night. | 08 "{username} shared a memory with you" doesn't say it's a tag. |
+
+Keeping today's copy is the recommendation. The night's title as the body tells you which night it was, and the Consultant's alternates drop it. 07 is the option if lock-screen privacy matters more: it doesn't name the tagger.
+
+### Proposed (no trigger exists)
+
+Each of these needs new server work. None of the data or functions below exist on `main` unless the row says so. Most also break the promise above.
+
+| Trigger | Consultant lines worth keeping | What it would take | Breaks the promise? |
+|---|---|---|---|
+| Invite accepted | 25 **They're in** / {username} accepted your invite. · 26 **Invite well spent** / {username} is officially on Lore. | A trigger on `invites` (written by `redeem_invite`). The new person already follows the inviter automatically, so this could honestly say "{username} joined with your invite and is following you." Drop 28 "You and {username} are now connected": the follow goes one way only. Drop 27: it says the invite "made it", which is the wrong moment. | Yes: the inviter doesn't follow the new person yet. |
+| Friend joined | 01 **A familiar face** / {username} just joined Lore. | The server can't know who has your number: contacts are matched and not stored. It could only work for the inviter (see above) or by storing contacts, which the privacy policy says Lore doesn't do. Drop 02 to 04. | Yes |
+| Friend ranked one of your spots | 11 **Taste in common** / {username} visited one of your go-to spots. | A way to match the same place across two people's stops. Stops store a name, area and coordinates, but no place id. Drop 09 "ranked one of your favorites" (it isn't known which spots are someone's favorites in a way a push can claim) and 10 "Someone in your circle" (vague). The Consultant flagged this one too. | No, if the friend is someone you follow |
+| Streak reminder (Sunday) | 13 **A week in review** / Been out this week? Add it whenever you're ready. · 16 **Before the week ends** / Anything worth remembering from this week? | A scheduler (none exists: no pg_cron, no scheduled function), each person's time zone, and an opt-out. Profile shows weekly streaks ("Weeks in a row"), so the idea fits. Drop 15 "Keep your memories up to date, if you like" (says "memories", not "nights"). | Yes |
+| Weekly recap | — | There's no weekly recap on `main`. Drop 21 to 24 until there is one. | Yes |
+| Friday / Saturday | 31 **The weekend begins** / Somewhere familiar or somewhere new? · 34 **The usual, or something new?** / See what your friends have been loving. | A scheduler and a marketing opt-in. Drop 33 and 36 (no reason to open the app). | Yes |
+| Inactive two weeks | 38 **Still here** / Your favorite nights are right where you left them. · 40 **From your circle** / See what your friends have been up to lately. | A scheduler and a last-active date (not stored today). | Yes |
+
+### The Consultant's delivery rules, checked
+
+| Rule | Today |
+|---|---|
+| At most two non-transactional pushes a week; Friday or Saturday, not both; inactivity once per period | Today there are none, so this only matters once any of the proposed pushes ship. Adopt it as the cap. |
+| Batch joins; de-duplicate invite accepted and joined | Would apply to the proposed pushes. Today's two already de-duplicate: a tagged follower gets only the tag push, and `apns-collapse-id` is `night-<id>`. |
+| Local time, quiet hours | None. Pushes go out when the event happens. "Almost no rate limit" under Things to know still applies. |
+| Respect opt-outs | iOS Settings only. No per-type switch. |
+| 90-character cap after substitution | Not enforced (title clipped at 140). |
+| Only claims backed by real events | Holds for the two that exist. |
 
 ## Undo
 

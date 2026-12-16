@@ -1,0 +1,73 @@
+# Lore performance budgets, read by scripts/perf-report.sh.
+# One metric per line:  <section> <metric> <budget_ms>     ('#' starts a comment)
+#
+#   logic     LoreCore PerformanceTests: ms per timed iteration, release build (-c release).
+#             Metric = test name without "test", first letter lowercased.
+#   signpost  App intervals (PerfSignpost): median ms of the `perf <name> <ms> ms` log lines.
+#   db        supabase/perf/hot_queries.sql: EXPLAIN ANALYZE "Execution Time", ms, local DB.
+#
+# STARTING VALUES (2026-12-09). Logic budgets are about 4x or more what two release runs
+# measured that day on an Intel Core i5 MacBook. Signpost and db budgets are guesses: nothing
+# was measured yet. Tighten them after a few runs. The dashboard is for reading, not a CI gate.
+
+# --- logic: RankingEngine insert sessions (20 inserts per iteration) ---
+logic rankInsert_50                 2
+logic rankInsert_200                3
+logic rankInsert_1000               6
+# --- logic: mergeRanked (20 write-backs per iteration) ---
+logic mergeRanked_50                2
+logic mergeRanked_200               4
+logic mergeRanked_1000             20
+# --- logic: bucketRange (90 lookups per iteration) ---
+logic bucketRange_50                1
+logic bucketRange_200               2
+logic bucketRange_1000              5
+# --- logic: scores ---
+logic computeScores_50              2
+logic computeScores_200             4
+logic computeScores_1000           20
+logic engineScoresWeighted_1000    20
+logic venueScores_50                3
+logic venueScores_200               8
+logic venueScores_1000             30
+logic eveningScores_50              2
+logic eveningScores_200             3
+logic eveningScores_1000           10
+logic eveningScoresBlended_200      5
+logic recencyFactor_100           300
+# --- logic: leaderboard (tallies + standings) ---
+logic leaderboard_50                6
+logic leaderboard_200              25
+logic leaderboard_1000            120
+# --- logic: dates and timeline order ---
+logic timelineSort_1000             1
+logic statDay_200                 100
+logic formatDateLabel_200         100
+
+# --- signpost: app timings (device or simulator, debug build) ---
+signpost launch.firstScreen      2000
+signpost feed.firstPage          3000
+signpost feed.fetch              2000
+signpost rank.begin                50
+signpost rank.answer               50
+signpost rank.reveal              100
+signpost search.users            1500
+signpost place.lookup            3000
+
+# --- db: hot reads on a local seeded database ---
+db followed_ids                     5
+db feed_page_0                     50
+db feed_page_3                     50
+db feed_profiles                   20
+db feed_social                     50
+db my_library                     100
+db my_nights                      100
+db map_friends                    150
+db leaderboard_nights              50
+db leaderboard_profiles            20
+db friend_profile                  10
+db friend_nights_page_0            50
+db compare_night                   10
+db search_users                    50
+db search_users_display_name       50
+db match_contacts                  20

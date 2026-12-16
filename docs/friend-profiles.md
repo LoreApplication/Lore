@@ -2,7 +2,7 @@
 
 You can open someone else's profile, an account can be made private, and following a private account sends a request the owner accepts or declines.
 
-**Status:** the code is on `ben/friend-profiles`. The SQL has **not** been run, by anyone, anywhere: it was written and read through, never executed. Until Noah does step 1 below, the app still works: following is immediate for everyone as it is today, a friend's profile shows their name and photo only, and the Private account switch is greyed out and says "Private accounts aren't switched on yet."
+**Status:** the code is merged to `main` (#43), and the migration is applied to the live database (it is in the live migration history read on Dec 9, 2026; see [migration-history-repair.md](migration-history-repair.md)). Without the SQL, the app still works: following is immediate for everyone as it is today, a friend's profile shows their name and photo only, and the Private account switch is greyed out and says "Private accounts aren't switched on yet."
 
 Migration: `supabase/migrations/20261208120000_friend_profiles.sql`
 

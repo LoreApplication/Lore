@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import LoreCore
 
 struct EditProfileView: View {
     @ObservedObject var profile: ProfileModel
@@ -69,7 +70,7 @@ struct EditProfileView: View {
                             .lineLimit(2...4)
                             .padding(Theme.spaceMD)
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
                     }
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -119,6 +120,8 @@ struct EditProfileView: View {
                     Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
+            // Profile's own load may have failed (offline). Try again here before anything is saved.
+            .task { await profile.load() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
                 Task {
@@ -171,5 +174,237 @@ struct AvatarView: View {
                 .padding(size * 0.2)
                 .foregroundColor(Theme.onAccent)
         }
+    }
+}
+
+// MARK: - Profile photo viewer
+
+/// A profile's photo, full screen: pinch (or double-tap) to zoom, drag to look around while
+/// zoomed, swipe down or the X to close. On your own profile, Change photo and Edit profile sit
+/// along the bottom. With Reduce Motion the photo fades rather than shrinking as it's pulled,
+/// and nothing springs.
+struct AvatarPhotoViewer: View {
+    let url: String?
+    /// A photo just picked that is still saving: it shows in place of `url`.
+    var pending: UIImage? = nil
+    let initial: String
+    var canEdit: Bool = false
+    /// The short line after a change failed and the old photo came back.
+    var error: String? = nil
+    var onPick: (PhotosPickerItem) -> Void = { _ in }
+    var onEditProfile: () -> Void = {}
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The close circle grows with its glyph so the xmark never spills out of it.
+    @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
+    @State private var zoom: CGFloat = 1
+    @State private var pinchStart: CGFloat? = nil
+    @State private var pan: CGSize = .zero
+    @State private var panStart: CGSize = .zero
+    /// How far the photo has been pulled down toward closing.
+    @State private var pull: CGFloat = 0
+    @State private var photoItem: PhotosPickerItem? = nil
+
+    private var settle: Animation? { reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85) }
+
+    var body: some View {
+        ZStack {
+            Color.black
+                .opacity(AvatarViewerGesture.backdropOpacity(translationY: Double(pull)))
+                .ignoresSafeArea()
+            GeometryReader { geo in
+                photo
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .scaleEffect(zoom * pullScale)
+                    .offset(x: pan.width, y: pan.height + (reduceMotion ? 0 : pull))
+                    .opacity(reduceMotion ? AvatarViewerGesture.backdropOpacity(translationY: Double(pull)) : 1)
+                    .contentShape(Rectangle())
+                    .gesture(magnify(size: geo.size).simultaneously(with: drag(size: geo.size)))
+                    .onTapGesture(count: 2) { doubleTap() }
+                    .accessibilityElement()
+                    .accessibilityLabel("Profile photo")
+                    .accessibilityAddTraits(.isImage)
+            }
+            .ignoresSafeArea()
+            // The controls keep to the safe area; the empty space between them passes touches
+            // through to the photo.
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer(minLength: 0)
+                    closeButton
+                }
+                Spacer(minLength: 0)
+                if canEdit { bottomBar }
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .statusBarHidden(pull > 0)
+        // VoiceOver's two-finger scrub closes it, as it does a sheet.
+        .accessibilityAction(.escape) { dismiss() }
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            photoItem = nil
+            // The new photo starts at its fitted size.
+            zoom = 1; pan = .zero; panStart = .zero
+            onPick(item)
+        }
+    }
+
+    // MARK: Photo
+
+    @ViewBuilder
+    private var photo: some View {
+        if let pending {
+            Image(uiImage: pending).resizable().scaledToFit()
+        } else if let url, avatarHasPhoto(url), let u = URL(string: url) {
+            AsyncImage(url: u) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFit()
+                case .failure:
+                    Label("Couldn't load this photo", systemImage: "exclamationmark.triangle")
+                        .font(Theme.caption)
+                        .foregroundStyle(.secondary)
+                default:
+                    ProgressView()
+                }
+            }
+        } else {
+            AvatarView(url: nil, initial: initial, size: 220)
+        }
+    }
+
+    /// As the photo is pulled down it shrinks a little, to 85% at 300 pt (not with Reduce Motion).
+    private var pullScale: CGFloat {
+        guard !reduceMotion, pull > 0 else { return 1 }
+        return max(0.85, 1 - pull / 2000)
+    }
+
+    // MARK: Gestures
+
+    private func magnify(size: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let start = pinchStart ?? zoom
+                pinchStart = start
+                zoom = CGFloat(AvatarViewerGesture.clampedZoom(Double(start * value.magnification)))
+            }
+            .onEnded { _ in
+                pinchStart = nil
+                if AvatarViewerGesture.isFitted(Double(zoom)) {
+                    withAnimation(settle) { zoom = 1; pan = .zero; panStart = .zero }
+                } else {
+                    withAnimation(settle) { pan = clamped(pan, size: size) }
+                    panStart = pan
+                }
+            }
+    }
+
+    private func drag(size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                if AvatarViewerGesture.isFitted(Double(zoom)) {
+                    pull = max(0, value.translation.height)
+                } else {
+                    pan = clamped(CGSize(width: panStart.width + value.translation.width,
+                                         height: panStart.height + value.translation.height), size: size)
+                }
+            }
+            .onEnded { value in
+                if AvatarViewerGesture.isFitted(Double(zoom)) {
+                    if AvatarViewerGesture.shouldDismiss(translationY: Double(value.translation.height),
+                                                         predictedEndY: Double(value.predictedEndTranslation.height),
+                                                         zoom: Double(zoom)) {
+                        dismiss()
+                    } else {
+                        withAnimation(settle) { pull = 0 }
+                    }
+                } else {
+                    panStart = pan
+                }
+            }
+    }
+
+    private func doubleTap() {
+        let target = CGFloat(AvatarViewerGesture.doubleTapTarget(from: Double(zoom)))
+        withAnimation(settle) {
+            zoom = target
+            if target == 1 { pan = .zero }
+        }
+        panStart = target == 1 ? .zero : pan
+    }
+
+    private func clamped(_ offset: CGSize, size: CGSize) -> CGSize {
+        CGSize(width: AvatarViewerGesture.clampedPan(Double(offset.width), zoom: Double(zoom), length: Double(size.width)),
+               height: AvatarViewerGesture.clampedPan(Double(offset.height), zoom: Double(zoom), length: Double(size.height)))
+    }
+
+    // MARK: Controls
+
+    private var closeButton: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "xmark")
+                .font(Theme.body.weight(.semibold))
+                .frame(width: closeSize, height: closeSize)
+                .background(.ultraThinMaterial, in: Circle())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+        .padding(.horizontal, Theme.spaceMD)
+        .padding(.top, Theme.spaceSM)
+        .opacity(pull > 0 ? 0 : 1)
+    }
+
+    /// Change photo and Edit profile, side by side (stacked at the accessibility sizes), with
+    /// the failed-change line above them.
+    private var bottomBar: some View {
+        VStack(spacing: Theme.spaceSM) {
+            if let error {
+                Text(error)
+                    .font(Theme.caption)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Theme.radiusSM))
+            }
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: Theme.spaceSM))
+                : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+            layout {
+                ForEach(AvatarViewerButton.buttons(canEdit: canEdit), id: \.self) { button in
+                    switch button {
+                    case .changePhoto:
+                        PhotosPicker(selection: $photoItem, matching: .images) {
+                            barLabel(button.title, symbol: "camera")
+                        }
+                        .buttonStyle(.plain)
+                    case .editProfile:
+                        Button(action: onEditProfile) {
+                            barLabel(button.title, symbol: "pencil")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Theme.spaceLG)
+        .padding(.bottom, Theme.spaceSM)
+        .opacity(pull > 0 ? 0 : 1)
+    }
+
+    private func barLabel(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(Theme.body.weight(.semibold))
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceXS)
+            .background(.ultraThinMaterial, in: Capsule())
+            .contentShape(Capsule())
     }
 }

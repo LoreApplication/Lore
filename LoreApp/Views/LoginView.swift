@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 struct LoginView: View {
     @ObservedObject var auth: AuthModel
@@ -14,66 +15,95 @@ struct LoginView: View {
 
     enum Mode { case signIn, signUp }
 
+    /// The email fields' placeholder. An address is one value on one line: short enough to fit
+    /// the field at accessibility XL text, with no break marks ("you@example.com" broke into
+    /// "you@example." / "com").
+    static let emailPlaceholder = "you@email.com"
+
+    /// Password AutoFill (BB-43). The email is the account's user name, so iOS fills it with the
+    /// saved password, and saves the email (not the Lore username) with a new account's password.
+    static let emailInput = AppFieldInput.email.withContentType(.username)
+    /// Sign-up's Lore username is a public handle, not what you log in with. Tagged `.nickname`
+    /// so AutoFill never takes it for the login's user name and saves it with the password.
+    static let usernameInput = AppFieldInput.username.withContentType(.nickname)
+    /// Log in fills the saved password; sign up gets a new one (and iOS's strong password offer).
+    static func passwordContentType(_ mode: Mode) -> UITextContentType {
+        mode == .signIn ? .password : .newPassword
+    }
+
+    /// The line under the wordmark. A night link opened signed out waits for the login, and says so.
+    static func subtitle(_ mode: Mode, nightHeld: Bool) -> String {
+        switch mode {
+        case .signIn: return nightHeld ? "Log in to see that night." : "Welcome back."
+        case .signUp: return nightHeld ? "Sign up to see that night." : "Create your account."
+        }
+    }
+
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Lore")
-                        .font(Theme.display)
-                        .foregroundColor(Theme.text)
-                        .padding(.top, 60).padding(.bottom, Theme.spaceXS)
-                    Text(mode == .signIn ? "Welcome back." : "Create your account.")
+                    LoreWordmark(isHeader: true)
+                        .padding(.top, 67).padding(.bottom, Theme.spaceXS + 7)
+                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil))
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: "you@example.com", text: $email)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: LoginView.emailInput)
                     }.padding(.bottom, 14)
 
                     if mode == .signUp {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Invite code")
-                            AppTextField(placeholder: "Enter your invite code", text: $inviteCode)
+                            AppTextField(placeholder: "From a friend", text: $inviteCode)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
-                            Text("Lore is invite-only. Ask a friend for their code.")
+                            Text(AccountForm.inviteCaption(code: inviteCode, fromLink: auth.pendingInviteCode))
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
+                            AppTextField(placeholder: "yourname", text: $username, singleLine: true,
+                                         input: LoginView.usernameInput)
                         }.padding(.bottom, 14)
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Phone (optional)")
-                            AppTextField(placeholder: "(555) 555-5555", text: $phone)
-                                .keyboardType(.phonePad)
+                            AppTextField(placeholder: "(555) 555-5555", text: $phone, singleLine: true, input: .phone)
                         }.padding(.bottom, 14)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Password")
+                        // Same box, outline and text size as the email field above it.
                         SecureField("", text: $password)
-                            .font(Theme.body)
-                            .padding(Theme.spaceMD)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                            .textContentType(LoginView.passwordContentType(mode))
+                            // The field has no title of its own, so VoiceOver read it with no name.
+                            .accessibilityLabel("Password")
+                            .modifier(AppFieldBox())
+                        if mode == .signUp {
+                            Text(AccountForm.passwordHint)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }.padding(.bottom, Theme.spaceSM)
 
                     if mode == .signIn {
-                        Button("Forgot password?") { showReset = true }
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.accent)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .padding(.bottom, Theme.spaceSM)
+                        Button { showReset = true } label: {
+                            Text("Forgot password?")
+                                .font(Theme.caption).fontWeight(.semibold)
+                                .foregroundColor(Theme.accent)
+                                .multilineTextAlignment(.trailing)
+                                .minTapTarget(alignment: .trailing)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     }
 
                     if let error = error {
@@ -84,7 +114,8 @@ struct LoginView: View {
                     }
 
                     PrimaryButton(
-                        title: loading ? "Please wait…" : (mode == .signIn ? "Log in" : "Sign up"),
+                        title: loading ? (mode == .signIn ? "Logging in…" : "Signing up…")
+                                       : (mode == .signIn ? "Log in" : "Sign up"),
                         disabled: loading
                     ) { submit() }
                     .padding(.top, Theme.spaceSM)
@@ -101,38 +132,66 @@ struct LoginView: View {
                             .padding(.top, Theme.spaceSM)
                     }
 
-                    Button(action: {
-                        mode = mode == .signIn ? .signUp : .signIn
-                        error = nil
-                    }) {
+                    Button(action: switchForm) {
                         Text(mode == .signIn
                              ? "Don't have an account? Sign up"
                              : "Already have an account? Log in")
                             .font(Theme.body).fontWeight(.semibold)
                             .foregroundColor(Theme.accent)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .minTapTarget()
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, Theme.spaceSM)
                 }
                 .padding(.horizontal, Theme.spaceXL)
             }
             .sheet(isPresented: $showReset) {
                 ForgotPasswordView(auth: auth, email: email, isPresented: $showReset)
             }
-            .onAppear { applyPendingInvite() }
+            .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
+            .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.switchFormNotification)) { _ in
+                switchForm()
+            }
+            #endif
         }
+    }
+
+    /// "Don't have an account? Sign up" / "Already have an account? Log in".
+    private func switchForm() {
+        show(mode == .signIn ? .signUp : .signIn)
+        error = nil
+    }
+
+    /// Changes between log in and sign up. The password never carries over (see `AccountForm.switching`).
+    private func show(_ target: Mode) {
+        (mode, email, password) = AccountForm.switching(to: target, from: (mode, email, password))
+    }
+
+    /// A sign-up that stopped partway was found at launch: show why on the sign-up form.
+    private func applySignUpNotice() {
+        guard let notice = auth.signUpNotice else { return }
+        auth.signUpNotice = nil
+        show(.signUp)
+        error = notice
     }
 
     private func applyPendingInvite() {
         let code = auth.pendingInviteCode.trimmingCharacters(in: .whitespaces)
         guard !code.isEmpty else { return }
         inviteCode = code
-        mode = .signUp
+        show(.signUp)
     }
 
     private func submit() {
-        error = nil
+        error = mode == .signIn
+            ? AccountForm.logInProblem(email: email, password: password)
+            : AccountForm.signUpProblem(email: email, inviteCode: inviteCode, username: username, password: password)
+        guard error == nil else { return }
         loading = true
         Task {
             if mode == .signIn {
@@ -140,14 +199,75 @@ struct LoginView: View {
             } else {
                 let u = username.trimmingCharacters(in: .whitespaces)
                 let code = inviteCode.trimmingCharacters(in: .whitespaces)
-                guard !code.isEmpty else { error = "An invite code is required to join."; loading = false; return }
-                guard !u.isEmpty else { error = "Username is required."; loading = false; return }
                 error = await auth.signUp(email: email, password: password, username: u,
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
             }
             loading = false
         }
     }
+}
+
+#if DEBUG
+extension LoginView {
+    /// ScreenshotHarness only: the log in form after a failed try, with an email, a password and
+    /// the server's answer already there.
+    init(auth: AuthModel, failedLogInEmail: String, password: String, error: String) {
+        self.auth = auth
+        _email = State(initialValue: failedLogInEmail)
+        _password = State(initialValue: password)
+        _error = State(initialValue: error)
+    }
+}
+#endif
+
+/// What to fix on the log in or sign up form before asking the server. Without this an empty
+/// form went to Supabase, whose answer ("Anonymous sign-ins are disabled") means nothing to
+/// someone who forgot a field. Each check returns one sentence for the first thing to fix, from
+/// the top of the form down, or nil when the form can be sent.
+enum AccountForm {
+    /// Supabase Auth's own minimum.
+    static let passwordMinimum = 6
+    static let passwordHint = "At least \(passwordMinimum) characters."
+
+    typealias Fields = (mode: LoginView.Mode, email: String, password: String)
+
+    /// Log in ⇄ sign up (the link under the button, an invite link, a sign-up notice). The email
+    /// carries over; the password never does. A log in for an account that doesn't exist, then
+    /// "Sign up", used to keep the mistyped password, which became the new account's password
+    /// without the person choosing it. Going back to log in drops a sign-up password the same
+    /// way. Already on `target`: nothing changes.
+    static func switching(to target: LoginView.Mode, from fields: Fields) -> Fields {
+        target == fields.mode ? fields : (target, fields.email, "")
+    }
+
+    static func logInProblem(email: String, password: String) -> String? {
+        if let problem = emailProblem(email) { return problem }
+        return password.isEmpty ? "Enter your password." : nil
+    }
+
+    static func signUpProblem(email: String, inviteCode: String, username: String, password: String) -> String? {
+        if let problem = emailProblem(email) { return problem }
+        if blank(inviteCode) { return "Enter your invite code. A friend on Lore can send you theirs." }
+        if blank(username) { return "Choose a username." }
+        if password.isEmpty { return "Choose a password." }
+        if password.count < passwordMinimum { return "Use at least \(passwordMinimum) characters for your password." }
+        return nil
+    }
+
+    /// The line under the invite code: where to get one, or that the link filled it in.
+    static func inviteCaption(code: String, fromLink: String) -> String {
+        let typed = code.trimmingCharacters(in: .whitespaces)
+        return !typed.isEmpty && typed == fromLink.trimmingCharacters(in: .whitespaces)
+            ? "Filled in from your invite link."
+            : "Lore is invite-only. Ask a friend for their code."
+    }
+
+    private static func emailProblem(_ email: String) -> String? {
+        if blank(email) { return "Enter your email." }
+        return email.contains("@") ? nil : "That email address doesn't look right. Check it and try again."
+    }
+
+    private static func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
 /// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app at
@@ -176,7 +296,7 @@ struct ForgotPasswordView: View {
                         .font(Theme.title).foregroundColor(Theme.text)
                         .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
                     Text(sent
-                         ? "If \(email) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
+                         ? "If \(TextBreaks.wrappable(email)) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
                          : "Enter your email and we'll send you a link to reset your password.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -184,10 +304,8 @@ struct ForgotPasswordView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
-                        AppTextField(placeholder: "you@example.com", text: $email)
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.emailAddress)
-                            .autocorrectionDisabled()
+                        AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
+                                     input: .email)
                     }.padding(.bottom, 14)
 
                     if let error = error {
@@ -198,7 +316,7 @@ struct ForgotPasswordView: View {
                     }
 
                     PrimaryButton(
-                        title: loading ? "Please wait…" : (sent ? "Send again" : "Send reset link"),
+                        title: loading ? "Sending…" : (sent ? "Send again" : "Send reset link"),
                         disabled: loading
                     ) { send() }
                     .padding(.top, Theme.spaceSM)
@@ -209,7 +327,7 @@ struct ForgotPasswordView: View {
     }
 
     private func send() {
-        let e = email.trimmingCharacters(in: .whitespaces)
+        let e = SupabaseAPI.cleanEmail(email)
         guard e.contains("@") else { error = "Enter the email you signed up with."; return }
         error = nil; loading = true
         Task {
@@ -235,10 +353,7 @@ struct SetNewPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button("Cancel") {
-                            SupabaseAPI.shared.clearSession()
-                            auth.passwordRecoveryPending = false
-                        }
+                        Button("Cancel") { auth.cancelPasswordRecovery() }
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                     }
                     .padding(.top, Theme.spaceLG)
@@ -262,7 +377,7 @@ struct SetNewPasswordView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
 
-                        PrimaryButton(title: loading ? "Please wait…" : "Save and log in",
+                        PrimaryButton(title: loading ? "Saving…" : "Save and log in",
                                       disabled: loading) { save() }
                             .padding(.top, Theme.spaceSM)
                     }
@@ -278,10 +393,9 @@ struct SetNewPasswordView: View {
             FieldLabel(label: label)
             SecureField("At least 6 characters", text: text)
                 .textContentType(.newPassword)
-                .font(Theme.body)
-                .padding(Theme.spaceMD)
-                .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+                // VoiceOver names the field by its visible label, not by the placeholder.
+                .accessibilityLabel(label)
+                .modifier(AppFieldBox())
         }.padding(.bottom, 14)
     }
 

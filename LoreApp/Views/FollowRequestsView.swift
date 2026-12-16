@@ -18,6 +18,14 @@ final class AccountPrivacyModel: ObservableObject {
     /// People waiting on an answer from the signed-in user.
     @Published private(set) var incomingCount = 0
 
+    /// What the Private account switch does, then what it doesn't. Shown under the switch on
+    /// Profile and in Settings.
+    var explanation: String {
+        isPrivate
+            ? "New followers need your OK before they see your nights. People who already follow you still can."
+            : "Anyone on Lore can follow you and see your nights."
+    }
+
     func load() async {
         do {
             if let value = try await SupabaseAPI.shared.fetchAccountPrivate() {
@@ -54,7 +62,7 @@ final class AccountPrivacyModel: ObservableObject {
             if case .api(let message)? = error as? SupabaseAPI.Err {
                 failure = message
             } else {
-                failure = "Couldn't change this. Try again."
+                failure = "Couldn't change your privacy setting. Try again."
             }
         }
         saving = false
@@ -74,7 +82,7 @@ struct AccountPrivacySection: View {
         VStack(alignment: .leading, spacing: 10) {
             Button(action: { showRequests = true }) {
                 HStack(spacing: 9) {
-                    Image(systemName: "person.badge.plus").foregroundColor(Theme.accent)
+                    ProfileRowIcon(name: "person.badge.plus")
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Follow requests")
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -104,7 +112,7 @@ struct AccountPrivacySection: View {
                 Toggle(isOn: Binding(get: { privacy.isPrivate },
                                      set: { on in Task { await privacy.set(on) } })) {
                     HStack(spacing: 9) {
-                        Image(systemName: "lock").foregroundColor(Theme.accent)
+                        ProfileRowIcon(name: "lock")
                         Text("Private account")
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     }
@@ -112,7 +120,7 @@ struct AccountPrivacySection: View {
                 .tint(Theme.accent)
                 .disabled(!privacy.available || privacy.saving)
 
-                Text(privacy.note ?? helpLine)
+                Text(privacy.note ?? privacy.explanation)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -144,16 +152,14 @@ struct AccountPrivacySection: View {
         default: return "\(privacy.incomingCount) people are waiting on you"
         }
     }
-
-    /// What the switch does, then what it doesn't.
-    private var helpLine: String {
-        privacy.isPrivate
-            ? "New followers need your OK before they see your nights. People who already follow you still can."
-            : "Anyone on Lore can follow you and see your nights."
-    }
 }
 
 // MARK: - Requests sheet
+
+/// Report and Block for the person behind a request.
+func requestModerationTarget(_ request: FollowRequest) -> ReportTarget {
+    .user(id: request.id, name: request.profile.username)
+}
 
 /// Requests sent to you (accept or decline) and requests you've sent (cancel).
 struct FollowRequestsView: View {
@@ -191,6 +197,11 @@ struct FollowRequestsView: View {
                                                 disabled: busy.contains(request.id)) { accept(request) }
                                     RequestPill(title: "Decline",
                                                 disabled: busy.contains(request.id)) { decline(request) }
+                                    // Report or block whoever is asking. A block drops the
+                                    // request on the server too, so the row goes.
+                                    ModerationMenu(target: requestModerationTarget(request), circled: false) {
+                                        removeRequests(from: request.id)
+                                    }
                                 }
                             }
                         }
@@ -235,27 +246,7 @@ struct FollowRequestsView: View {
 
     private func row<Actions: View>(_ request: FollowRequest,
                                     @ViewBuilder actions: () -> Actions) -> some View {
-        let user = request.profile
-        return HStack(spacing: Theme.spaceMD) {
-            ProfileLink(ref: FriendRef(user)) {
-                HStack(spacing: Theme.spaceMD) {
-                    AvatarView(url: user.avatarUrl,
-                               initial: String(user.username.prefix(1)).uppercased(), size: 38)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .lineLimit(1)
-                        Text("@\(user.username) · \(timeAgo(request.createdAt))")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-            Spacer(minLength: Theme.spaceSM)
-            actions()
-        }
-        .padding(.vertical, Theme.spaceMD)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        FollowRequestRow(request: request, actions: actions())
     }
 
     private func emptyState(text: String, retry: (() -> Void)? = nil) -> some View {
@@ -275,6 +266,13 @@ struct FollowRequestsView: View {
     }
 
     // MARK: Actions
+
+    /// After a block: the server deletes requests either way between the two of you.
+    private func removeRequests(from userId: String) {
+        let key = userId.lowercased()
+        requests.incoming.removeAll { $0.id.lowercased() == key }
+        requests.sent.removeAll { $0.id.lowercased() == key }
+    }
 
     @MainActor
     private func load() async {
@@ -325,6 +323,81 @@ struct FollowRequestsView: View {
                 failure = followFailureMessage(error)
             }
             busy.remove(key)
+        }
+    }
+}
+
+/// One request: the person, then the answer pills.
+///
+/// Side by side when the name and @username fit on one line beside the pills. When they
+/// don't (a long name, or a narrow phone), the pills move under the person so the name wraps
+/// instead of being cut to "Alexandra M…". Always stacked at the accessibility sizes.
+struct FollowRequestRow<Actions: View>: View {
+    let request: FollowRequest
+    let actions: Actions
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceMD) {
+                        person(wraps: false)
+                        Spacer(minLength: Theme.spaceSM)
+                        pills
+                    }
+                    stacked
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, Theme.spaceMD)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            person(wraps: true)
+            pills
+        }
+    }
+
+    private var pills: some View {
+        HStack(spacing: Theme.spaceMD) { actions }
+    }
+
+    /// `wraps` false: one line each, used only when that already fits (ViewThatFits checks).
+    private func person(wraps: Bool) -> some View {
+        let user = request.profile
+        let name = user.displayName?.isEmpty == false ? user.displayName! : user.username
+        return ProfileLink(ref: FriendRef(user)) {
+            HStack(spacing: Theme.spaceMD) {
+                // Capped so the avatar doesn't crowd out the name at the largest sizes.
+                AvatarView(url: user.avatarUrl,
+                           initial: String(user.username.prefix(1)).uppercased(),
+                           size: min(avatarSize, 56))
+                VStack(alignment: .leading, spacing: 2) {
+                    if wraps {
+                        Text(name)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        WrappingText("@\(user.username) · \(timeAgo(request.createdAt))")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    } else {
+                        Text(name)
+                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .lineLimit(1)
+                        Text("@\(user.username) · \(timeAgo(request.createdAt))")
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 import XCTest
+import LoreCore
 @testable import LoreApp
 
 /// Feed helpers: turning a server night into a feed card, and the small
@@ -32,6 +33,67 @@ final class FeedPostTests: XCTestCase {
         XCTAssertTrue(post.stops[1].highlight)
         XCTAssertEqual(post.stops[1].timeMinutes, 1380)
         XCTAssertNil(post.stops[0].timeMinutes)
+    }
+
+    /// Noon on a day in the phone's time zone, which is the one the year is read in.
+    private func noon(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+        try XCTUnwrap(Calendar(identifier: .gregorian)
+            .date(from: DateComponents(year: year, month: month, day: day, hour: 12)))
+    }
+
+    func testShareDateHasTheYearButTheFeedDateDoesNot() throws {
+        let night = try decodeNight("""
+        {"id":"\(nightId)","user_id":"\(ownerId)","title":"T","person":"P","date":"2026-12-05",
+         "score":8.0,"created_at":"not a date","stops":[]}
+        """)
+        let post = night.toFeedPost(now: try noon(2026, 12, 13))
+        XCTAssertEqual(post.shareDateLabel, formatShareCardDate("2026-12-05"))
+        XCTAssertTrue(post.shareDateLabel?.hasSuffix("2026") ?? false)
+        XCTAssertFalse(post.dateLabel?.contains("2026") ?? true)
+    }
+
+    /// A past night added today sits next to last night's, so it says which year it was.
+    func testANightFromAnotherYearSaysSoInTheFeed() throws {
+        let night = try decodeNight("""
+        {"id":"\(nightId)","user_id":"\(ownerId)","title":"Rooftop birthday","person":"Sam","date":"2025-02-14",
+         "score":8.0,"created_at":"not a date","stops":[]}
+        """)
+        XCTAssertEqual(night.toFeedPost(now: try noon(2026, 12, 13)).dateLabel, formatShareCardDate("2025-02-14"))
+        XCTAssertEqual(night.toFeedPost(now: try noon(2025, 12, 13)).dateLabel, formatDateLabel("2025-02-14"))
+    }
+
+    // MARK: A run of past nights
+
+    /// The pager the feed uses, with real rows: one person's 20 past nights never run more than two
+    /// in a row while there are other people's to show, and none are lost.
+    func testAFeedFullOfOnePersonsPastNightsIsSpreadOut() async throws {
+        func row(_ n: Int, by owner: String) throws -> SBNight {
+            let id = String(format: "00000000-0000-4000-8000-%012d", n)
+            return try decodeNight("""
+            {"id":"\(id)","user_id":"\(owner)","title":"Friday dinner","person":"","date":"2026-03-06",
+             "score":8.0,"created_at":"x","stops":[]}
+            """)
+        }
+        let maya = "A1B2C3D4-E5F6-4789-8ABC-DEF012345678", sam = "b1b2c3d4-e5f6-4789-8abc-def012345678"
+        // Newest saved first: Maya's 20 past nights, then 20 of Sam's. The ids' case varies, as it
+        // can between rows.
+        let rows = try (0..<20).map { try row($0, by: $0.isMultiple(of: 2) ? maya : maya.lowercased()) }
+            + (20..<40).map { try row($0, by: sam) }
+        var pager = FeedView.newPager()
+        var shown: [SBNight] = []
+        while pager.hasMore {
+            shown += try await pager.load { Array(rows.dropFirst($0).prefix(SupabaseAPI.feedPageSize)) }
+        }
+        XCTAssertEqual(Set(shown.map(\.id)), Set(rows.map(\.id)))
+        XCTAssertEqual(shown.count, rows.count)
+        var run = 0, longest = 0, last = ""
+        for owner in shown.map({ $0.userId.lowercased() }) {
+            run = owner == last ? run + 1 : 1
+            // Sam's are last, with nobody's left to put between them.
+            if owner == maya.lowercased() { longest = max(longest, run) }
+            last = owner
+        }
+        XCTAssertEqual(longest, feedMaxRun)
     }
 
     func testPhotosSplitBetweenStopsAndTheNightStrip() throws {
@@ -89,22 +151,20 @@ final class FeedPostTests: XCTestCase {
         {"id":"\(nightId)","user_id":"\(ownerId)","title":"Tacos","person":"Devin","date":"2026-12-05",
          "score":8.6,"created_at":"x","stops":[]}
         """)
-        night.users = SBProfileSlim(username: "priya", avatarUrl: "p.jpg")
+        night.users = SBProfileSlim(username: "niabrooks", avatarUrl: "n.jpg")
         let post = night.toFeedPost()
         XCTAssertEqual(post.id, nightId)
         XCTAssertEqual(post.nightId, nightId)
         XCTAssertEqual(post.ownerId, ownerId)
-        XCTAssertEqual(post.who, "priya")
-        XCTAssertEqual(post.initials, "P")
-        XCTAssertEqual(post.avatarURL, "p.jpg")
+        XCTAssertEqual(post.who, "niabrooks")
+        XCTAssertEqual(post.initials, "N")
+        XCTAssertEqual(post.avatarURL, "n.jpg")
         XCTAssertEqual(post.title, "Tacos")
         XCTAssertEqual(post.person, "Devin")
         XCTAssertEqual(post.score, 8.6)
         XCTAssertEqual(post.likes, 0)
         XCTAssertFalse(post.likedByMe)
         XCTAssertEqual(post.comments, 0)
-        XCTAssertTrue(post.reactions.isEmpty)
-        XCTAssertFalse(post.isThrowback)
         XCTAssertTrue(post.isServerNight)
     }
 
@@ -139,10 +199,13 @@ final class FeedPostTests: XCTestCase {
 
     // MARK: FeedPost
 
+    private func plainPost(id: String, when: String = "") -> FeedPost {
+        FeedPost(id: id, who: "w", initials: "W", when: when, title: "t", person: "p",
+                 score: 0, stops: [], rankContext: "", comments: 0)
+    }
+
     func testDateLineJoinsDateAndAgeAndSkipsBlanks() {
-        var post = FeedPost(id: nightId, who: "w", initials: "W", when: "2h", title: "t", person: "p",
-                            score: 0, stops: [], rankContext: "", streak: nil, reactions: [:],
-                            comments: 0, isThrowback: false)
+        var post = plainPost(id: nightId, when: "2h")
         post.dateLabel = "Dec 5"
         XCTAssertEqual(post.dateLine, "Dec 5 · 2h")
         post.dateLabel = nil
@@ -151,24 +214,12 @@ final class FeedPostTests: XCTestCase {
         XCTAssertEqual(post.dateLine, "2h")
     }
 
-    func testSampleFeedNeverTalksToTheServer() {
-        XCTAssertFalse(FEED.isEmpty)
-        XCTAssertEqual(Set(FEED.map { $0.id }).count, FEED.count, "sample ids must be unique")
-        for post in FEED {
-            XCTAssertFalse(post.isServerNight, post.id)
-            XCTAssertNil(post.nightId, post.id)
-            XCTAssertNil(post.ownerId, post.id)
-        }
-    }
-
     func testServerNightNeedsBothAUUIDAndAnOwner() {
-        var post = FEED[0]
-        post.ownerId = ownerId
-        XCTAssertFalse(post.isServerNight, "sample id with an owner is still not a server night")
+        var local = plainPost(id: "id1001")
+        local.ownerId = ownerId
+        XCTAssertFalse(local.isServerNight, "a non-uuid id with an owner is still not a server night")
 
-        let real = FeedPost(id: nightId, who: "w", initials: "W", when: "", title: "t", person: "p",
-                            score: 0, stops: [], rankContext: "", streak: nil, reactions: [:],
-                            comments: 0, isThrowback: false)
+        let real = plainPost(id: nightId)
         XCTAssertFalse(real.isServerNight, "no owner")
         var owned = real
         owned.ownerId = ownerId
@@ -187,15 +238,8 @@ final class FeedPostTests: XCTestCase {
         XCTAssertEqual(shortTime(25 * 60 + 30), "1:30 AM")
     }
 
-    func testNightTimelineKeyPutsSmallHoursLast() {
-        // 1:00 AM and 4:59 AM belong to the night before, so they sort after 11:00 PM.
-        XCTAssertLessThan(nightTimelineKey(23 * 60), nightTimelineKey(60))
-        XCTAssertLessThan(nightTimelineKey(23 * 60), nightTimelineKey(4 * 60 + 59))
-        // From 5:00 AM on it's a new day and sorts before the evening.
-        XCTAssertLessThan(nightTimelineKey(5 * 60), nightTimelineKey(21 * 60))
-        XCTAssertEqual(nightTimelineKey(5 * 60), 5 * 60)
-        XCTAssertEqual(nightTimelineKey(0), 24 * 60)
-    }
+    // nightTimelineKey and formatDateLabel are in LoreCore; their feed tests are in
+    // Packages/LoreCore/Tests/LoreCoreTests/FeedPostFormatterTests.swift.
 
     func testTimeAgoBuckets() {
         let iso = ISO8601DateFormatter()
@@ -218,14 +262,6 @@ final class FeedPostTests: XCTestCase {
         XCTAssertEqual(timeAgo(stamp), "2h")
         XCTAssertEqual(timeAgo(""), "")
         XCTAssertEqual(timeAgo("yesterday"), "")
-    }
-
-    func testFormatDateLabelLeavesNonISODatesAlone() {
-        XCTAssertEqual(formatDateLabel("May 3"), "May 3")
-        XCTAssertEqual(formatDateLabel("2026-12"), "2026-12")
-        XCTAssertEqual(formatDateLabel(""), "")
-        // An ISO day is reformatted (locale decides the exact text).
-        XCTAssertNotEqual(formatDateLabel("2026-12-05"), "2026-12-05")
     }
 
     func testScoreTextAndCountLabel() {

@@ -1,13 +1,15 @@
 import SwiftUI
 import UIKit
+import LoreCore
 
 struct FeedView: View {
     /// Feed cards show night scores, so they follow the signed-in user's ranked-night count
     /// (a friend's own count is private). False shows Loved / Fine / Meh instead of numbers.
     let showScores: Bool
+    /// Goes up each time Feed is switched to. The tab stays built between visits (so it keeps its
+    /// scroll position); a new visit refreshes the nights in place, as pull to refresh does.
+    var visit: Int = 0
     @State private var posts: [FeedPost] = []
-    /// True only when logged out: `posts` is then the sample `FEED`, not real nights.
-    @State private var showingSamples = false
     @State private var isLoading = true
     @State private var isRefreshing = false
     /// A refresh was asked for while one was running; it runs once more when that one ends.
@@ -18,23 +20,51 @@ struct FeedView: View {
     /// Who the loaded pages were filtered to. Later pages reuse it, so one pass through
     /// the feed pages over a single, fixed set of people.
     @State private var followedIds: [String] = []
-    /// Rows the server has returned so far, which is the next page's `offset`.
-    @State private var nextOffset = 0
+    /// Where the feed has got to on the server, and the nights waiting for someone else's to go
+    /// between them, so a run of past nights from one person can't fill the feed.
+    @State private var pager = FeedView.newPager()
     @State private var hasMore = false
     /// Bumped by every page-0 load, so a response that arrives after a newer load
     /// started can tell it is stale and drop itself.
     @State private var generation = 0
     @State private var loadMoreTask: Task<Void, Never>? = nil
-    @State private var showFindFriends = false
-    @State private var showShare = false
+    /// The open Find Friends sheet, and whether it was opened to sync contacts.
+    @State private var findFriends: FindFriendsEntry? = nil
+    /// The invite text the share sheet is open with. Set only once the code is in it.
+    @State private var inviteShare: InviteShareText? = nil
     @State private var inviteCode: String? = nil
+    /// "Couldn't load your invite code." under the Invite button, after a tap that had no code.
+    @State private var inviteError: String? = nil
+    @State private var preparingInvite = false
     @State private var suggested: [SBProfile] = []
     @State private var followingSuggested: Set<String> = []
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
 
-    init(showScores: Bool) {
+    /// "Is this the Theo from your other 2 nights?" after someone joined from your link
+    /// (`AppModel.joinedOffers`), and what to do with the answer.
+    var joinedOffers: [JoinedLinkOffer] = []
+    var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
+
+    init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
         self.showScores = showScores
+        self.visit = visit
+        self.joinedOffers = joinedOffers
+        self.onAnswerJoined = onAnswerJoined
+    }
+
+    static func newPager() -> FeedPager<SBNight> {
+        FeedPager(pageSize: SupabaseAPI.feedPageSize, id: { $0.id.lowercased() },
+                  author: { $0.userId.lowercased() })
+    }
+
+    /// Shown instead of a feed when there is no stored session.
+    static let signedOutMessage = "You're signed out. Log in again to see your friends' nights."
+
+    /// Following nobody yet: the feed explains itself and shows an example (design/v3 First5Feed).
+    private var showsFirstRun: Bool {
+        feedShowsFirstRun(isLoading: isLoading, loadFailed: loadError != nil, followingCount: followedIds.count)
     }
 
     var body: some View {
@@ -42,47 +72,18 @@ struct FeedView: View {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
             }
-            // Big invite button
-            Button(action: { Task { await prepareInviteAndShare() } }) {
-                HStack(spacing: Theme.spaceSM) {
-                    Image(systemName: "envelope.fill").font(Theme.body)
-                    Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "square.and.arrow.up").font(Theme.body)
-                }
-                .foregroundColor(Theme.onAccent)
-                .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
-                .background(Theme.accent)
-                .cornerRadius(Theme.radiusLG)
+            // Only you see this, about your own nights, and only you decide.
+            JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
+            if showsFirstRun {
+                firstRun
+            } else {
+                inviteAndFindFriends
+
+                // Offers push notifications; gone once iOS has an answer. Not while following
+                // nobody: Find friends offers it after the first follow.
+                NotificationPrompt()
+                // "People you might know" lives in Find Friends now (round 3), not in the feed.
             }
-
-            // Find friends (secondary). The hint doubles as the feed's empty state.
-            HStack {
-                // Not after a failed load: nothing on screen then says the user follows nobody.
-                if !isLoading && (showingSamples || (posts.isEmpty && loadError == nil)) {
-                    Text("Follow friends to see their nights")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Spacer()
-                Button(action: { showFindFriends = true }) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.badge.plus").font(Theme.caption)
-                        Text("Find Friends").font(Theme.caption).fontWeight(.semibold)
-                    }
-                    .foregroundColor(Theme.accent)
-                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
-                    .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
-                }
-            }
-
-            // Offers push notifications; gone once iOS has an answer.
-            NotificationPrompt()
-
-            // Suggested to follow (empty for now until contacts/graph populate)
-            SuggestedRow(suggested: suggested, following: $followingSuggested)
-
-            // Leaderboard hidden until it's backed by real data — the card showed
-            // hardcoded standings (fake people/counts) to real users.
 
             if isLoading {
                 ProgressView().padding(.vertical, 50)
@@ -97,18 +98,12 @@ struct FeedView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                LazyVStack(spacing: Theme.spaceMD) {
+                LazyVStack(spacing: Theme.spaceXXL) {
                     ForEach(posts) { p in
-                        Group {
-                            if p.isThrowback {
-                                ThrowbackCard(post: p, showScore: showScores, isSample: showingSamples)
-                            } else {
-                                FeedPostCard(post: binding(for: p), showScore: showScores, isSample: showingSamples)
+                        FeedPostCard(post: binding(for: p), showScore: showScores)
+                            .onAppear {
+                                if p.id == posts.last?.id { loadMore() }
                             }
-                        }
-                        .onAppear {
-                            if p.id == posts.last?.id { loadMore() }
-                        }
                     }
 
                     if isLoadingMore {
@@ -120,27 +115,21 @@ struct FeedView: View {
                     }
                 }
 
-                if showingSamples {
-                    Text("Example content — follow friends to see real nights.")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Theme.spaceSM)
-                }
-
-                if !posts.isEmpty && !hasMore && !loadMoreFailed && !showingSamples {
+                if !posts.isEmpty && !hasMore && !loadMoreFailed {
                     Text("You're all caught up.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.top, 6)
                 }
             }
         }
-        .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .background(alignment: .top) {
             PullToRefreshProbe(onPull: { Task { await refresh() } })
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .onChange(of: visit) { _, _ in Task { await refresh() } }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -156,24 +145,27 @@ struct FeedView: View {
             hideBlocked()
             Task { await reloadIfFollowsChanged() }
         }
-        .sheet(isPresented: $showShare) {
-            // Read the saved code here as well: `inviteCode` isn't used in `body`, so this
-            // closure can still hold the nil from before the code loaded.
-            ShareSheet(items: [Invite.message(code: SupabaseAPI.shared.myInviteCode ?? inviteCode)])
+        .sheet(item: $inviteShare) { share in
+            ShareSheet(items: [share.text])
         }
-        .sheet(isPresented: $showFindFriends, onDismiss: {
+        .sheet(item: $findFriends, onDismiss: {
             Task { await reloadIfFollowsChanged() }
-        }) {
+        }) { entry in
+            if LaunchFlags.exploreTab {
+                // Explore v1: Find friends is gone; its contacts and invites live in search.
+                PeopleSearchSheet(startWithContacts: entry == .syncContacts)
+            } else {
             NavigationStack {
-                FindFriendsView()
-                    .navigationTitle("Find Friends")
+                FindFriendsView(syncContactsOnAppear: entry == .syncContacts)
+                    .navigationTitle("Find friends")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") { showFindFriends = false }
+                            Button("Done") { findFriends = nil }
                                 .foregroundColor(Theme.accent)
                         }
                     }
+            }
             }
         }
         // Profiles opened from a card, a tag or a suggestion are presented from here, so a
@@ -183,20 +175,97 @@ struct FeedView: View {
         .environment(\.nightScoresVisible, showScores)
     }
 
+    /// The invite button and Find Friends, once the user follows someone.
+    @ViewBuilder private var inviteAndFindFriends: some View {
+        // Big invite button
+        Button(action: { Task { await prepareInviteAndShare() } }) {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "envelope.fill").font(Theme.body)
+                Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
+                Spacer()
+                Image(systemName: "square.and.arrow.up").font(Theme.body)
+            }
+            .foregroundColor(Theme.onAccent)
+            .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
+            .background(Theme.accent)
+            .cornerRadius(Theme.radiusLG)
+        }
+        inviteErrorLine
+
+        // Find friends (secondary). The hint doubles as the feed's empty state.
+        HStack {
+            // Not after a failed load: nothing on screen then says the user follows nobody.
+            if !isLoading && posts.isEmpty && loadError == nil {
+                Text("Follow friends to see their nights")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Spacer()
+            // Explore v1: people are found from Explore's search bar, not a feed button.
+            if !LaunchFlags.exploreTab {
+            Button(action: { findFriends = .browse }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "person.badge.plus").font(Theme.caption)
+                    Text("Find friends").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.accent)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 7)
+                .background(Theme.accentWash).cornerRadius(Theme.radiusLG)
+            }
+            }
+        }
+    }
+
+    /// Following nobody: two ways to find friends, an example post, and "Invite friends"
+    /// as the screen's one primary button.
+    @ViewBuilder private var firstRun: some View {
+        FeedFirstRunCard(
+            onSync: { findFriends = .syncContacts },
+            onSearch: { findFriends = .browse })
+        // Contacts already matched (access granted earlier) are real people to follow.
+        SuggestedRow(suggested: suggested, following: $followingSuggested)
+        Text("WHAT YOUR FEED WILL LOOK LIKE")
+            .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Theme.spaceSM)
+        ExampleFeedPostCard()
+        PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
+            .padding(.top, Theme.spaceSM)
+        inviteErrorLine
+    }
+
+    /// Under the Invite button it belongs to, the way Find Friends shows the same line.
+    @ViewBuilder private var inviteErrorLine: some View {
+        if let inviteError {
+            Text(inviteError)
+                .font(Theme.caption).foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func loadInviteCode() async {
         if let code = await SupabaseAPI.shared.fetchMyInviteCode() {
             inviteCode = code
         }
     }
 
+    /// Opens the share sheet only with a code in the text: signup needs it, so a bare link
+    /// would be a dead end. Without one it says so under the button.
     private func prepareInviteAndShare() async {
+        guard !preparingInvite else { return }
+        preparingInvite = true
+        inviteError = nil
         await loadInviteCode()
-        showShare = true
+        preparingInvite = false
+        switch inviteShareAction(code: inviteCode ?? SupabaseAPI.shared.myInviteCode) {
+        case .share(let message): inviteShare = InviteShareText(text: message)
+        case .failed(let text): inviteError = text
+        }
     }
 
     private func loadSuggested() async {
         // Contacts-based suggestions if already permitted; otherwise empty for now.
-        guard ContactSync.permissionStatus() == .granted else { return }
+        guard ContactSync.permissionStatus().canRead else { return }
         let phones = await ContactSync.fetchNormalizedPhones()
         if let matches = try? await SupabaseAPI.shared.matchContacts(phones: phones) {
             suggested = matches
@@ -207,7 +276,6 @@ struct FeedView: View {
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
     /// people out, and the database hides them by itself; this is only for what is on screen.
     private func hideBlocked() {
-        guard !showingSamples else { return }
         posts.removeAll { blocks.contains($0.ownerId) }
         for i in posts.indices where posts[i].tagged.contains(where: { blocks.contains($0.id) }) {
             posts[i].tagged.removeAll { blocks.contains($0.id) }
@@ -228,43 +296,60 @@ struct FeedView: View {
     /// Find Friends all come through here.
     @MainActor
     private func loadFirstPage() async {
-        let api = SupabaseAPI.shared
-        guard api.isLoggedIn else {
-            posts = FEED
-            showingSamples = true
+        #if DEBUG
+        // PR screenshots only: made-up nights, with no session and no network.
+        if let demo = ScreenshotHarness.feedPosts {
+            posts = demo
+            followedIds = demo.compactMap(\.ownerId)
             isLoading = false
             return
         }
+        #endif
+        let api = SupabaseAPI.shared
+        guard api.isLoggedIn else {
+            // No stored session. RootView only shows while signed in, so this shouldn't
+            // happen; if it does, say so instead of showing anything that looks like a feed.
+            generation += 1
+            loadMoreTask?.cancel()
+            posts = []
+            followedIds = []
+            hasMore = false
+            isLoadingMore = false
+            loadMoreFailed = false
+            loadError = FeedView.signedOutMessage
+            isLoading = false
+            return
+        }
+        // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
+        let perf = PerfSignpost.begin("feed.firstPage")
+        defer { PerfSignpost.end(perf) }
         generation += 1
         let gen = generation
         loadMoreTask?.cancel()
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            let nights = try await api.fetchFeed(followedIds: ids, offset: 0)
+            var fresh = FeedView.newPager()
+            let nights = try await fresh.load { try await api.fetchFeed(followedIds: ids, offset: $0) }
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            var seen = Set<String>()
-            posts = nights.filter { seen.insert($0.id).inserted }.map { night in
+            posts = nights.map { night in
                 var post = night.toFeedPost()
                 if let old = previous[post.id] {
-                    post.reactions = old.reactions
-                    post.pickedReactions = old.pickedReactions
                     post.likes = old.likes
                     post.likedByMe = old.likedByMe
                     post.comments = old.comments
                 }
                 return post
             }
-            showingSamples = false
             followedIds = ids
-            nextOffset = nights.count
-            hasMore = nights.count == SupabaseAPI.feedPageSize
+            pager = fresh
+            hasMore = fresh.hasMore
             loadError = nil
             loadMoreFailed = false
         } catch {
             // Whatever was already on screen stays. With nothing loaded that is the empty
-            // state, never the sample cards.
+            // state.
             if gen == generation && !isCancellation(error) {
                 loadError = "Couldn't load your feed. Pull down to try again."
             }
@@ -280,7 +365,6 @@ struct FeedView: View {
     /// counts stay as they are.
     @MainActor
     private func loadSocial() async {
-        guard !showingSamples else { return }
         let ids = posts.filter { $0.isServerNight }.map { $0.id }
         let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
@@ -303,11 +387,13 @@ struct FeedView: View {
 
     @MainActor
     private func refresh() async {
-        guard !isLoading, !showingSamples else { return }
+        guard !isLoading else { return }
         // Asked for while one is running: run once more afterwards. The running one may
         // have read the follow list before the follow that asked for this one landed.
         if isRefreshing { refreshQueued = true; return }
         isRefreshing = true
+        // Its own request, so the feed never waits for it.
+        Task { await LeftNightsStore.shared.refresh() }
         repeat {
             refreshQueued = false
             await loadFirstPage()
@@ -318,7 +404,7 @@ struct FeedView: View {
     /// Following or unfollowing in Find Friends changes whose nights belong here.
     @MainActor
     private func reloadIfFollowsChanged() async {
-        guard !isLoading, !showingSamples,
+        guard !isLoading,
               let ids = try? await SupabaseAPI.shared.fetchFollowedIds(),
               Set(ids) != Set(followedIds) else { return }
         await refresh()
@@ -336,21 +422,18 @@ struct FeedView: View {
     @MainActor
     private func appendNextPage(generation gen: Int) async {
         do {
-            var added = 0
-            // A night posted since the last page pushes every later row down one, so the
-            // next offset can return rows that are already on screen. Those are dropped.
-            // A page of nothing but repeats adds no new last card to trigger the next
-            // load, so keep going until something lands or the feed ends.
-            repeat {
-                let nights = try await SupabaseAPI.shared.fetchFeed(followedIds: followedIds, offset: nextOffset)
-                guard gen == generation, !Task.isCancelled else { return }
-                var seen = Set(posts.map { $0.id })
-                let fresh = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
-                posts.append(contentsOf: fresh)
-                added = fresh.count
-                nextOffset += nights.count
-                hasMore = nights.count == SupabaseAPI.feedPageSize
-            } while added == 0 && hasMore
+            // Works on a copy, so a load that is stale or fails leaves the feed where it was.
+            let people = followedIds
+            var next = pager
+            let nights = try await next.load {
+                try await SupabaseAPI.shared.fetchFeed(followedIds: people, offset: $0)
+            }
+            guard gen == generation, !Task.isCancelled else { return }
+            posts.append(contentsOf: nights.map { $0.toFeedPost() })
+            // Someone blocked while this loaded.
+            hideBlocked()
+            pager = next
+            hasMore = next.hasMore
         } catch {
             // A refresh that replaced this load has already reset the paging state.
             guard gen == generation, !Task.isCancelled else { return }
@@ -359,6 +442,15 @@ struct FeedView: View {
         if gen == generation { await loadSocial() }
         isLoadingMore = false
     }
+}
+
+/// How Find Friends was opened from the feed.
+private enum FindFriendsEntry: String, Identifiable {
+    /// Search and suggestions; contact sync waits for "Sync contacts".
+    case browse
+    /// "Sync" on the empty feed: contact sync starts on open.
+    case syncContacts
+    var id: String { rawValue }
 }
 
 private func isCancellation(_ error: Error) -> Bool {
@@ -433,155 +525,177 @@ private struct PullToRefreshProbe: UIViewRepresentable {
     }
 }
 
-// MARK: - Leaderboard
-
-struct LeaderboardCard: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
-                Text("THIS MONTH").font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-            }
-            HStack(spacing: 0) {
-                LeaderboardSlot(name: "You", count: 3, isYou: true)
-                LeaderboardSlot(name: "Maya", count: 5, isYou: false)
-                LeaderboardSlot(name: "Sam", count: 2, isYou: false)
-            }
-        }
-        .padding(14)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
-    }
-}
-
-struct LeaderboardSlot: View {
-    let name: String; let count: Int; let isYou: Bool
-    var body: some View {
-        VStack(spacing: 3) {
-            Text("\(count)").font(Theme.title).foregroundColor(isYou ? Theme.accent : Theme.text)
-            Text(isYou ? "You" : name).font(Theme.caption).fontWeight(isYou ? .bold : nil).foregroundColor(Theme.text)
-            Text("9+ nights").font(Theme.caption).foregroundColor(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 // MARK: - Post card
 
 struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
-    /// True for example content. Saving a sample night never sends a night id.
-    var isSample = false
     @State private var showShareCard = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 9) {
-                // The avatar and the byline open the author's profile. Sample cards have no author.
-                ProfileLink(ref: authorRef) {
-                    AvatarView(url: post.avatarURL, initial: post.initials, size: 34, bg: Theme.accent)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    ProfileLink(ref: authorRef) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            (Text(post.who).fontWeight(.bold) +
-                             Text(" · with \(post.person)").foregroundColor(Theme.textSecondary))
-                                .font(Theme.body).foregroundColor(Theme.text)
-                                .multilineTextAlignment(.leading)
-                            Text(post.dateLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        }
-                    }
-                    if !post.tagged.isEmpty {
-                        FeedTaggedRow(friends: post.tagged)
-                            .foregroundColor(Theme.textSecondary)
-                            .padding(.top, 3)
-                    }
-                }
-                Spacer()
-                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save")
-                Button(action: { showShareCard = true }) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.background)
-                        .clipShape(Circle())
-                }
-                .accessibilityLabel("Share night")
-                // Report or block. Shows nothing on your own nights and on sample cards.
-                if let nightId = post.nightId, let ownerId = post.ownerId {
-                    ModerationMenu(target: .night(id: nightId, ownerId: ownerId, ownerName: post.who))
-                }
-            }
-            .padding(.bottom, 10)
+    @State private var showCompare = false
+    @State private var confirmLeave = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// The night's photos full screen, from a tap on the cover.
+    @State private var showPhotos = false
+    /// Whether your own nights are private, for "Try this night" on a night of yours.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
+    /// "You left this night." and the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
 
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+    /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
+    /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). No box around it.
+    var body: some View {
+        let photos = post.photosCoverFirst
+        VStack(alignment: .leading, spacing: 0) {
+            // At accessibility sizes the date line goes under the byline, so the name keeps the
+            // card's width (main's XL rule for the feed card).
+            let headerRow = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
+            headerRow {
+                // The avatar and the byline open the author's profile.
+                ProfileLink(ref: authorRef) {
+                    HStack(spacing: Theme.spaceSM) {
+                        AvatarView(url: post.avatarURL, initial: post.initials, size: 28,
+                                   bg: personFaceColor(post.ownerId ?? post.who))
+                        (Text(post.who).fontWeight(.semibold).foregroundColor(Theme.text) +
+                         Text(withLine(post.person).map { " \($0)" } ?? "").foregroundColor(Theme.textSecondary))
+                            .font(Theme.body)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(minHeight: 44)
+                }
+                if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
+                // added later can be a year old. Just "10h" for a night posted the day it happened.
+                ChoiceCardView.MetaLine(line: post.dateLine)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+            }
+
+            if let cover = photos.first {
+                Button { showPhotos = true } label: {
+                    Color.clear
+                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                        .overlay(ProfilePhoto(url: cover))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
+                .accessibilityHint("Opens the photos")
+                .padding(.top, Theme.spaceSM)
+            }
+
+            // At accessibility text sizes the score goes under the title, so the title keeps the
+            // card's width (main's XL fix for the feed card).
+            let titleRow = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
+            titleRow {
                 Text(post.title)
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                ScorePill(score: post.score, band: bandForScore(post.score), hidden: !showScore)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(showScore ? String(format: "%.1f", post.score) : bandForScore(post.score).label)
+                    .font(showScore ? Theme.rowScore : Theme.meta)
+                    .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
+                    .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
+                                                  : bandForScore(post.score).label)
+            }
+            .padding(.top, Theme.spaceLG)
+
+            let route = feedRouteLine(post.stops.map(\.name))
+            if !route.isEmpty {
+                Text(route)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXS)
             }
 
-            HStack(spacing: 5) {
-                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
-                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
-            }
-            .padding(.top, 6)
-
-            if let streak = post.streak {
-                HStack(spacing: 5) {
-                    Image(systemName: "flame.fill").font(Theme.caption).foregroundColor(Theme.accent)
-                    Text(streak).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            // You were tagged: rank the night as your own, then compare ranks.
+            if let source = taggedSourceId {
+                let ranked = RankedCopies.copy(of: source) != nil
+                TextLinkButton(title: ranked ? "Compare your ranks →" : "You were there. Rank it too →") {
+                    if ranked { showCompare = true } else { RankTooRouter.shared.request = post }
                 }
-                .padding(.top, 3)
+                .padding(.top, Theme.spaceXS)
+            } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
+                LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
+                    .padding(.top, Theme.spaceXS)
             }
 
-            HStack(spacing: 6) {
-                ItineraryLine(stops: post.stops)
-                Spacer(minLength: 4)
-                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops) }
-            }
-            .padding(.top, 11)
-
-            ForEach(Array(post.stops.enumerated()), id: \.offset) { _, stop in
-                if !stop.photoURLs.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(stop.name, systemImage: stop.category.icon)
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.textSecondary)
-                        PhotoStrip(urls: stop.photoURLs, size: 96)
-                    }
-                    .padding(.top, 11)
+            HStack(alignment: .top, spacing: Theme.spaceSM) {
+                if post.isServerNight {
+                    NightSocialRow(post: $post, simple: true)
                 }
+                Spacer(minLength: 0)
+                // Leave this night too, on a night you're tagged on.
+                ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
+                               onTry: tryAction,
+                               confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
             }
-
-            if !post.photoURLs.isEmpty {
-                PhotoStrip(urls: post.photoURLs, size: 130)
-                    .padding(.top, 11)
-            }
-            if post.isServerNight {
-                NightSocialRow(post: $post).padding(.top, Theme.spaceMD)
-            } else {
-                ReactionRow(reactions: $post.reactions, picked: $post.pickedReactions,
-                            comments: post.comments).padding(.top, Theme.spaceMD)
+            .padding(.top, Theme.spaceSM)
+        }
+        .task(id: post.nightId) {
+            // A night of yours: find out whether it's private before offering Try this night.
+            if isOwnPost, let id = post.nightId, ownVisibility.isPrivate(id) == nil {
+                await ownVisibility.load([id])
             }
         }
-        .padding(Theme.spaceLG)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
         .sheet(isPresented: $showShareCard) {
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
+        .sheet(isPresented: $showCompare) {
+            CompareView(sourceNightId: post.nightId ?? "", title: post.title,
+                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
+        }
+        .fullScreenCover(isPresented: $showPhotos) {
+            PhotoPagerView(urls: photos, startIndex: 0)
+        }
+        .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
     }
 
-    /// Who a tap on the byline opens. Nil for example content, which has no real author.
+    /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
+    private func showMeTagged(_ on: Bool) {
+        guard let me = SupabaseAPI.shared.userId else { return }
+        post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
+    }
+
+    private var isOwnPost: Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return post.ownerId?.lowercased() == me
+    }
+
+    /// "Try this night", first in the •••, on a night that offers it (never your private one).
+    private var tryAction: (() -> Void)? {
+        guard post.offersTryThisNight(me: SupabaseAPI.shared.userId, ownPrivate: ownVisibility.isPrivate(post.nightId)),
+              let route = post.tryRoute else { return nil }
+        return { TryThisNightSharer.present(route) }
+    }
+
+    /// Report and Block in the •••: someone else's real night. Otherwise the ••• has Share only.
+    private var moderationTarget: ReportTarget {
+        .night(id: post.nightId ?? post.id, ownerId: post.ownerId ?? "", ownerName: post.who)
+    }
+
+    /// The night's id when the signed-in user is tagged on someone else's real night.
+    private var taggedSourceId: String? {
+        guard let nightId = post.nightId,
+              let me = SupabaseAPI.shared.userId?.lowercased(),
+              post.ownerId?.lowercased() != me,
+              post.tagged.contains(where: { $0.id.lowercased() == me }) else { return nil }
+        return nightId
+    }
+
+    /// Who a tap on the byline opens.
     private var authorRef: FriendRef? {
-        guard !isSample, let ownerId = post.ownerId else { return nil }
+        guard let ownerId = post.ownerId else { return nil }
         return FriendRef(id: ownerId, username: post.who == "someone" ? "" : post.who,
                          avatarURL: post.avatarURL)
     }
@@ -598,7 +712,7 @@ struct FeedPostCard: View {
         urls += post.photoURLs.filter { photoStops[$0] == nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
-            dateLabel: post.dateLabel ?? post.when,
+            dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category) },
             photoURLs: urls, photoStops: photoStops,
             bandLabel: bandForScore(post.score).label
@@ -606,25 +720,30 @@ struct FeedPostCard: View {
     }
 }
 
-/// A night's first photo, in a fixed shape so a card keeps its height while the image loads.
-struct FeedFirstPhoto: View {
-    let url: String
+/// "jordan · with Alex" on a feed card. When the two don't fit one line, "with Alex" moves to the
+/// next one and the dot goes, so it never hangs after the name.
+struct FeedByline: View {
+    let who: String
+    let person: String
+    /// One space at body size, scaled with the text.
+    @ScaledMetric(relativeTo: .body) private var gap: CGFloat = 4.5
+
     var body: some View {
-        Theme.border
-            .aspectRatio(4.0 / 3.0, contentMode: .fit)
-            .overlay {
-                AsyncImage(url: URL(string: url)) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    }
-                }
+        ItineraryLine.RouteFlow(joins: [.glue, .dot], gap: gap) {
+            Text(who).fontWeight(.bold).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let with = withLine(person) {
+                ItineraryLine.glyph(Text("·").foregroundColor(Theme.textSecondary))
+                Text(with).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .font(Theme.body)
     }
 }
 
 /// Friends tagged on a night: small avatars and usernames. Takes its colour from the
-/// caller's foreground style, so it reads on both the plain and the throwback card.
+/// caller's foreground style.
 struct FeedTaggedRow: View {
     let friends: [FeedTaggedFriend]
     private static let shown = 3
@@ -656,25 +775,273 @@ struct FeedTaggedRow: View {
     }
 }
 
+/// The night's route: "8 PM Los Tacos No. 1 → High Line walk → Westlight · Westlight was the
+/// highlight". It flows part by part (`RouteFlow`), so at large text it wraps between stops, never
+/// inside a stop name that fits a row, and never leaves an arrow or a dot hanging at a row's end:
+///
+///     ⤷ 8 PM Los Tacos No. 1
+///     → High Line walk
+///     → Westlight
+///     Westlight was the highlight
+///
+/// VoiceOver reads it once, as a sentence, without the arrows.
 struct ItineraryLine: View {
     let stops: [FeedStop]
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            if let start = stops.first?.timeMinutes {
-                Text(shortTime(start))
-                    .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.accent)
-                    .monospacedDigit()
+    /// One space at caption size, scaled with the text: the room between parts, and twice that on
+    /// each side of an arrow (the old line's "  →  ").
+    @ScaledMetric(relativeTo: .caption) private var gap: CGFloat = 3.5
+
+    static let iconName = "point.topleft.down.curvedto.point.bottomright.up"
+
+    enum Part: Equatable {
+        case icon
+        case time(String)
+        case stop(String)
+        case note(String)
+    }
+
+    /// The route's parts in order: the icon, the start time, each stop, the highlight note.
+    /// "Los Tacos No. 1" keeps its number with its label if the name has to wrap.
+    static func parts(_ stops: [FeedStop]) -> [Part] {
+        var parts: [Part] = [.icon]
+        if let start = stops.first?.timeMinutes { parts.append(.time(shortTime(start))) }
+        parts += stops.map { .stop(keepingNumbersWithLabels($0.name)) }
+        if let star = stops.first(where: { $0.highlight }) {
+            parts.append(.note("\(keepingNumbersWithLabels(star.name)) was the highlight"))
+        }
+        return parts
+    }
+
+    /// How each part joins the one before it (the first entry is unused): the icon is glued to
+    /// the time, the first stop follows a space, stops are joined by arrows, and the note by a dot.
+    static func joins(_ parts: [Part]) -> [RouteFlow.Join] {
+        parts.indices.map { i in
+            guard i > 0 else { return .glue }
+            switch (parts[i - 1], parts[i]) {
+            case (.icon, .time): return .glue
+            case (.stop, .stop): return .arrow
+            case (_, .note): return .dot
+            default: return .space
             }
-            Text(stops.map { $0.name }.joined(separator: "  →  "))
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).truncationMode(.tail)
-            if let star = stops.first(where: { $0.highlight }) {
-                Text("· \(star.name) was the highlight")
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .lineLimit(1).layoutPriority(-1)
+        }
+    }
+
+    /// What VoiceOver reads: "8 PM, Los Tacos No. 1, then High Line walk, then Westlight.
+    /// Westlight was the highlight."
+    static func spokenLabel(_ stops: [FeedStop]) -> String {
+        guard !stops.isEmpty else { return "" }
+        var route = stops.map(\.name).joined(separator: ", then ")
+        if let start = stops.first?.timeMinutes { route = "\(shortTime(start)), " + route }
+        var label = route + "."
+        if let star = stops.first(where: { $0.highlight }) { label += " \(star.name) was the highlight." }
+        return label
+    }
+
+    var body: some View {
+        let parts = Self.parts(stops)
+        let joins = Self.joins(parts)
+        RouteFlow(joins: joins, gap: gap) {
+            ForEach(parts.indices, id: \.self) { i in
+                if i > 0 { separator(joins[i]) }
+                text(parts[i]).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(Theme.caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spokenLabel(stops))
+    }
+
+    private func text(_ part: Part) -> Text {
+        switch part {
+        case .icon: return Text(Image(systemName: Self.iconName)).foregroundColor(Theme.textSecondary)
+        case .time(let time): return Text(time).fontWeight(.semibold).foregroundColor(Theme.accent)
+        case .stop(let name): return Text(name).foregroundColor(Theme.textSecondary)
+        case .note(let note): return Text(note).foregroundColor(Theme.accent)
+        }
+    }
+
+    /// The view before part `i`. Glue and space joins have nothing to draw, but still take a
+    /// subview slot so the flow's subviews keep alternating part, separator, part.
+    @ViewBuilder private func separator(_ join: RouteFlow.Join) -> some View {
+        switch join {
+        case .arrow: Self.glyph(Text("→").foregroundColor(Theme.textSecondary))
+        case .dot: Self.glyph(Text("·").foregroundColor(Theme.accent))
+        case .glue, .space: Color.clear.frame(width: 0, height: 0)
+        }
+    }
+
+    static func glyph(_ text: Text) -> some View {
+        text.fixedSize()
+            // A dot the layout leaves off (at a wrap) is given no room, and clipping makes sure
+            // none of it shows.
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .clipped()
+            .accessibilityHidden(true)
+    }
+
+    /// A flow layout for the route, after `SpotRow.MetaFlow`. Its subviews alternate part,
+    /// separator, part. Parts go left to right and wrap only between parts; a part wider than a
+    /// whole row wraps inside itself. Each part's join to the one before it decides the wrap:
+    /// - `glue`: never wraps (the icon and the time).
+    /// - `space`: a gap on the same row; dropped at a wrap.
+    /// - `arrow`: drawn between two parts on one row; at a wrap it leads the next row, so no row
+    ///   ends with "→".
+    /// - `dot`: drawn only between two parts on one row; dropped at a wrap, so no row starts or
+    ///   ends with "·".
+    /// Rows align on their first baselines, and the flow reports its first and last baselines.
+    struct RouteFlow: Layout {
+        enum Join: Equatable { case glue, space, arrow, dot }
+
+        var joins: [Join]
+        var gap: CGFloat
+        var rowSpacing: CGFloat = 0
+
+        enum Item: Equatable {
+            case part(Int)
+            /// The arrow or dot before part `n`.
+            case separator(Int)
+        }
+
+        /// An item on a row: where it starts and how wide it may be (a part narrower than its
+        /// natural width wraps inside itself).
+        struct Placed: Equatable {
+            var item: Item
+            var x: CGFloat
+            var width: CGFloat
+        }
+
+        /// The room on each side of a separator.
+        static func padding(_ join: Join, gap: CGFloat) -> CGFloat { join == .arrow ? 2 * gap : gap }
+
+        /// Breaks parts of the given natural widths into rows no wider than `maxWidth`. Pure, so
+        /// it can be tested without drawing.
+        static func rows(widths: [CGFloat], joins: [Join], arrowWidth: CGFloat, dotWidth: CGFloat,
+                         gap: CGFloat, maxWidth: CGFloat) -> [[Placed]] {
+            var rows: [[Placed]] = []
+            var row: [Placed] = []
+            var x: CGFloat = 0
+            // A part that fits where it goes keeps its full width, even if it runs up to half a point
+            // past the row (rounding): narrowing it by a fraction would wrap its last word. Only a
+            // part starting a row (or glued) is narrowed to the room left, and wraps inside itself.
+            func place(_ i: Int, at start: CGFloat, fitted: Bool = false) {
+                let width = fitted ? widths[i] : min(widths[i], max(maxWidth - start, 0))
+                row.append(Placed(item: .part(i), x: start, width: width))
+                x = start + width
+            }
+            func fits(_ end: CGFloat) -> Bool { end <= maxWidth + 0.5 }
+            for i in widths.indices {
+                guard i > 0, !row.isEmpty else { place(i, at: 0); continue }
+                let join = i < joins.count ? joins[i] : .space
+                let pad = padding(join, gap: gap)
+                switch join {
+                case .glue:
+                    place(i, at: x + gap)
+                case .space:
+                    if fits(x + gap + widths[i]) {
+                        place(i, at: x + gap, fitted: true)
+                    } else {
+                        rows.append(row); row = []
+                        place(i, at: 0)
+                    }
+                case .arrow, .dot:
+                    let glyph = join == .arrow ? arrowWidth : dotWidth
+                    if fits(x + pad + glyph + pad + widths[i]) {
+                        row.append(Placed(item: .separator(i), x: x + pad, width: glyph))
+                        place(i, at: x + pad + glyph + pad, fitted: true)
+                    } else {
+                        rows.append(row); row = []
+                        if join == .arrow {
+                            row.append(Placed(item: .separator(i), x: 0, width: glyph))
+                            place(i, at: glyph + pad)
+                        } else {
+                            place(i, at: 0)
+                        }
+                    }
+                }
+            }
+            if !row.isEmpty { rows.append(row) }
+            return rows
+        }
+
+        private struct Arrangement {
+            var frames: [Int: CGRect] = [:]
+            var size: CGSize = .zero
+            /// Baselines of the first and last rows, from the top of the layout.
+            var firstBaseline: CGFloat?
+            var lastBaseline: CGFloat?
+        }
+
+        private func subviewIndex(_ item: Item) -> Int {
+            switch item {
+            case .part(let i): return 2 * i
+            case .separator(let i): return 2 * i - 1
+            }
+        }
+
+        private func arrange(_ subviews: Subviews, maxWidth: CGFloat) -> Arrangement {
+            let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+            let partCount = (subviews.count + 1) / 2
+            let widths = (0..<partCount).map { ideal[2 * $0].width }
+            func glyphWidth(_ kind: Join) -> CGFloat {
+                (1..<max(partCount, 1)).first { $0 < joins.count && joins[$0] == kind }
+                    .map { ideal[2 * $0 - 1].width } ?? 0
+            }
+            var result = Arrangement()
+            var y: CGFloat = 0
+            for row in Self.rows(widths: widths, joins: joins, arrowWidth: glyphWidth(.arrow),
+                                 dotWidth: glyphWidth(.dot), gap: gap, maxWidth: maxWidth) {
+                // Each item's size at the width it is given on the row, and its first baseline.
+                let measured: [(index: Int, x: CGFloat, size: CGSize, baseline: CGFloat)] = row.map { placed in
+                    let i = subviewIndex(placed.item)
+                    let proposal: ProposedViewSize
+                    if case .part = placed.item {
+                        proposal = ProposedViewSize(width: placed.width, height: nil)
+                    } else {
+                        proposal = ProposedViewSize(ideal[i])
+                    }
+                    let size = subviews[i].sizeThatFits(proposal)
+                    return (i, placed.x, size, subviews[i].dimensions(in: proposal)[.firstTextBaseline])
+                }
+                let ascent = measured.map { $0.baseline }.max() ?? 0
+                let descent = measured.map { $0.size.height - $0.baseline }.max() ?? 0
+                for m in measured {
+                    result.frames[m.index] = CGRect(x: m.x, y: y + ascent - m.baseline,
+                                                    width: m.size.width, height: m.size.height)
+                    result.size.width = max(result.size.width, m.x + m.size.width)
+                }
+                if result.firstBaseline == nil { result.firstBaseline = y + ascent }
+                result.lastBaseline = y + ascent
+                y += ascent + descent + rowSpacing
+            }
+            result.size.height = max(0, y - rowSpacing)
+            return result
+        }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            arrange(subviews, maxWidth: proposal.width ?? .infinity).size
+        }
+
+        /// Reports the text baselines, so the line lines up with text beside it.
+        func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+                               subviews: Subviews, cache: inout ()) -> CGFloat? {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            switch guide {
+            case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
+            case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
+            default: return nil
+            }
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            for (i, sub) in subviews.enumerated() {
+                if let frame = arrangement.frames[i] {
+                    sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                              proposal: ProposedViewSize(frame.size))
+                } else {
+                    // A dot left off at a wrap (or a glue/space slot): no room, so nothing is drawn.
+                    sub.place(at: bounds.origin, proposal: ProposedViewSize(width: 0, height: 0))
+                }
             }
         }
     }
@@ -690,115 +1057,25 @@ func shortTime(_ minutes: Int) -> String {
     return m == 0 ? String(format: "%d %@", h12, ampm) : String(format: "%d:%02d %@", h12, m, ampm)
 }
 
-struct ReactionRow: View {
-    @Binding var reactions: [ReactionKind: Int]
-    @Binding var picked: Set<ReactionKind>
-    let comments: Int
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(ReactionKind.allCases, id: \.self) { kind in
-                let on = picked.contains(kind)
-                Button(action: { toggle(kind) }) {
-                    HStack(spacing: Theme.spaceXS) {
-                        Image(systemName: on ? kind.icon + ".fill" : kind.icon).font(Theme.caption)
-                        Text("\(reactions[kind] ?? 0)").font(Theme.caption).fontWeight(.semibold)
-                    }
-                    .foregroundColor(on ? Theme.accent : Theme.textSecondary)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(on ? Theme.accentWash : Theme.background)
-                    .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
-                    .clipShape(Capsule())
-                }
-            }
-            Spacer()
-            HStack(spacing: 6) {
-                Image(systemName: "message")
-                Text("\(comments)")
-            }
-            .foregroundColor(Theme.textSecondary).font(Theme.caption).fontWeight(.semibold)
-        }
-        .padding(.top, 10)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
-    }
-    private func toggle(_ kind: ReactionKind) {
-        if picked.contains(kind) {
-            picked.remove(kind); reactions[kind] = max(0, (reactions[kind] ?? 1) - 1)
-        } else {
-            picked.insert(kind); reactions[kind] = (reactions[kind] ?? 0) + 1
-        }
-    }
-}
-
-// MARK: - Throwback
-
-struct ThrowbackCard: View {
-    let post: FeedPost
-    /// False until the signed-in user's night scores unlock.
-    var showScore: Bool = true
-    /// True for example content. Saving a sample night never sends a night id.
-    var isSample = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            HStack(spacing: 6) {
-                Image(systemName: "clock.arrow.circlepath").font(Theme.caption).foregroundColor(Theme.onAccent)
-                Text("ON THIS DAY").font(Theme.caption).bold().foregroundColor(Theme.onAccent)
-                Spacer()
-                AvatarView(url: post.avatarURL, initial: post.initials, size: 18, bg: Theme.onAccent.opacity(0.25))
-                Text(post.who).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
-                SaveToListButton(draft: .night(post, isSample: isSample), title: "Save", onDark: true)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(post.title)
-                    .font(Theme.title)
-                    .foregroundColor(Theme.onAccent)
-                Spacer()
-                if showScore {
-                    Text(String(format: "%.1f", post.score))
-                        .font(Theme.score)
-                        .foregroundColor(Theme.onAccent)
-                } else {
-                    Text(bandForScore(post.score).label)
-                        .font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.onAccent)
-                }
-            }
-            (Text("with ").foregroundColor(Theme.onAccent.opacity(0.75)) +
-             Text(post.person).foregroundColor(Theme.onAccent).fontWeight(.semibold) +
-             Text(" · \(post.rankContext)").foregroundColor(Theme.onAccent.opacity(0.75)))
-                .font(Theme.caption)
-            if !post.dateLine.isEmpty {
-                Text(post.dateLine)
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.onAccent.opacity(0.75))
-            }
-            if !post.tagged.isEmpty {
-                FeedTaggedRow(friends: post.tagged)
-                    .foregroundColor(Theme.onAccent.opacity(0.85))
-            }
-            HStack(spacing: 6) {
-                Text(post.stops.map { $0.name }.joined(separator: "  →  "))
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.onAccent.opacity(0.85))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if !post.stops.isEmpty { SaveStopsMenu(stops: post.stops, onDark: true) }
-            }
-            .padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceLG)
-        .background(Theme.accent)
-        .cornerRadius(Theme.radiusLG)
-    }
-}
-
 // MARK: - Suggested to follow
+
+/// The invite text for the share sheet, as a sheet item.
+private struct InviteShareText: Identifiable {
+    let text: String
+    var id: String { text }
+}
 
 struct SuggestedRow: View {
     let suggested: [SBProfile]
     @Binding var following: Set<String>
     /// Private accounts asked but not answered yet.
     @State private var requested: Set<String> = []
+    /// Cards with a follow change on its way, so a second tap can't race the first.
+    @State private var busy: Set<String> = []
+    /// A follow, unfollow or cancelled request that didn't go through.
+    @State private var failure: String?
+    /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
+    @State private var confirmUnfollow: UnfollowPrompt?
 
     var body: some View {
         if suggested.isEmpty {
@@ -810,11 +1087,23 @@ struct SuggestedRow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(suggested) { user in
-                            SuggestedCard(user: user, state: state(for: user.id)) {
+                            SuggestedCard(user: user, state: state(for: user.id),
+                                          busy: busy.contains(user.id)) {
                                 toggle(user)
                             }
                         }
                     }
+                }
+                if let failure {
+                    Text(failure)
+                        .font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .unfollowConfirmation($confirmUnfollow) { prompt in
+                run(prompt.userId) {
+                    try await SupabaseAPI.shared.unfollow(prompt.userId)
+                    return .none
                 }
             }
             .padding(14)
@@ -847,19 +1136,48 @@ struct SuggestedRow: View {
         if state == .requested { requested.insert(userId) } else { requested.remove(userId) }
     }
 
+    /// Follow, unfollow, or take back a request, whichever the card shows. Unfollowing a
+    /// private account asks first, as it does on their profile page.
     private func toggle(_ user: SBProfile) {
-        Task {
-            do {
-                switch state(for: user.id) {
-                case .following:
-                    try await SupabaseAPI.shared.unfollow(user.id)
-                    setState(.none, for: user.id)
-                case .requested:
-                    setState(try await SupabaseAPI.shared.cancelFollowRequest(to: user.id), for: user.id)
-                case .none:
-                    setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
+        guard !busy.contains(user.id) else { return }
+        switch state(for: user.id) {
+        case .following:
+            busy.insert(user.id)
+            failure = nil
+            Task { @MainActor in
+                // These cards don't carry privacy, so ask the profile before deciding.
+                let isPrivate = await accountIsPrivate(user.id)
+                busy.remove(user.id)
+                if unfollowNeedsConfirm(state: state(for: user.id), isPrivate: isPrivate) {
+                    confirmUnfollow = UnfollowPrompt(userId: user.id, username: user.username,
+                                                     isPrivate: isPrivate)
+                } else if state(for: user.id) == .following {
+                    run(user.id) {
+                        try await SupabaseAPI.shared.unfollow(user.id)
+                        return .none
+                    }
                 }
-            } catch { /* ignore */ }
+            }
+        case .requested:
+            run(user.id) { try await SupabaseAPI.shared.cancelFollowRequest(to: user.id) }
+        case .none:
+            run(user.id) { try await SupabaseAPI.shared.follow(user.id) }
+        }
+    }
+
+    /// One follow change. A failure says why under the cards, the way Find Friends and a
+    /// profile page do; it used to be dropped without a word.
+    private func run(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+        guard !busy.contains(userId) else { return }
+        busy.insert(userId)
+        failure = nil
+        Task { @MainActor in
+            do {
+                setState(try await work(), for: userId)
+            } catch {
+                failure = followFailureMessage(error)
+            }
+            busy.remove(userId)
         }
     }
 }
@@ -867,6 +1185,7 @@ struct SuggestedRow: View {
 struct SuggestedCard: View {
     let user: SBProfile
     let state: FollowState
+    var busy = false
     let onTap: () -> Void
     var body: some View {
         VStack(spacing: Theme.spaceSM) {
@@ -890,8 +1209,191 @@ struct SuggestedCard: View {
                     .background(state == .none ? Theme.accent : Theme.border)
                     .cornerRadius(Theme.radiusLG)
             }
+            .disabled(busy)
         }
         .frame(width: 92)
         .padding(.vertical, Theme.spaceXS)
+    }
+}
+
+// MARK: - First run: following nobody yet
+
+/// Why the feed is empty, and the two ways in: contacts (the strongest path, so it gets the
+/// filled pill) and search by username.
+struct FeedFirstRunCard: View {
+    let onSync: () -> Void
+    let onSearch: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                Text("Your feed fills up with friends")
+                    .font(Theme.title).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Follow people you go out with to see their nights.")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.bottom, Theme.spaceMD)
+
+            row(icon: "person.badge.plus", title: "Friends already on Lore",
+                sub: "Matched from your contacts, privately", action: onSync) {
+                Text("Sync")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.onAccent)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                    .background(Theme.accent)
+                    .clipShape(Capsule())
+            }
+            row(icon: "magnifyingglass", title: "Search by username",
+                sub: "If you know their handle", action: onSearch) {
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    private func row<Trailing: View>(icon: String, title: String, sub: String,
+                                     action: @escaping () -> Void,
+                                     @ViewBuilder trailing: () -> Trailing) -> some View {
+        Button(action: action) {
+            // At accessibility text sizes the icon and the button share a top row and the title
+            // and line under it get the card's full width, instead of one word per line.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        HStack(spacing: Theme.spaceMD) {
+                            rowIcon(icon)
+                            Spacer(minLength: Theme.spaceSM)
+                            trailing()
+                        }
+                        rowText(title: title, sub: sub)
+                    }
+                } else {
+                    HStack(spacing: Theme.spaceMD) {
+                        rowIcon(icon)
+                        rowText(title: title, sub: sub)
+                        Spacer(minLength: Theme.spaceSM)
+                        trailing()
+                    }
+                }
+            }
+            .padding(.vertical, Theme.spaceMD)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+    }
+
+    private func rowIcon(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(Theme.caption).fontWeight(.semibold)
+            // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.accent)
+            .frame(width: 36, height: 36)
+            .background(Theme.accentWash).clipShape(Circle())
+            .accessibilityHidden(true)
+    }
+
+    private func rowText(title: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+            Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What a friend's night looks like in the feed. Static, tagged "Example", and never from
+/// the server: real New York places, no real person.
+struct ExampleFeedPostCard: View {
+    private let post = FirstRunExamples.feedPost
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var stops: [FeedStop] {
+        post.stops.enumerated().map { i, s in
+            FeedStop(name: s.name, category: s.category, subtype: s.subtype, highlight: s.highlight,
+                     repeatCount: 1, timeMinutes: i == 0 ? post.startMinutes : nil)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // At accessibility text sizes the "Example" tag and the pill get their own rows, so
+            // the name, date and title keep the card's full width.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(spacing: 9) {
+                        avatar
+                        Spacer(minLength: Theme.spaceSM)
+                        ExampleTag()
+                    }
+                    whoAndDate
+                }
+                .padding(.bottom, 10)
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    postTitle
+                    pill
+                }
+            } else {
+                HStack(alignment: .top, spacing: 9) {
+                    avatar
+                    whoAndDate
+                    Spacer(minLength: Theme.spaceSM)
+                    ExampleTag()
+                }
+                .padding(.bottom, 10)
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
+                    postTitle
+                    Spacer(minLength: 8)
+                    pill
+                }
+            }
+
+            HStack(spacing: 5) {
+                Image(systemName: "sparkles").font(Theme.caption).foregroundColor(Theme.accent)
+                Text(post.rankContext).font(Theme.caption).foregroundColor(Theme.accent)
+            }
+            .padding(.top, 6)
+
+            ItineraryLine(stops: stops).padding(.top, 11)
+        }
+        .padding(Theme.spaceLG)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var avatar: some View {
+        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34, bg: Theme.accent)
+            .accessibilityHidden(true)
+    }
+
+    private var whoAndDate: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            FeedByline(who: post.who, person: post.person)
+            ChoiceCardView.MetaLine(line: post.dateLine)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+    }
+
+    private var postTitle: some View {
+        Text(post.title)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Band label only: an example never shows a made-up number.
+    private var pill: some View {
+        ScorePill(score: 0, band: band(for: post.bucket), hidden: true)
     }
 }

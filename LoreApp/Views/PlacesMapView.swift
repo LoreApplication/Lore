@@ -1,5 +1,6 @@
 import SwiftUI
 import MapKit
+import LoreCore
 
 // MARK: - Pins
 
@@ -23,15 +24,7 @@ struct PlacePin: Identifiable {
     let bestNight: SBNight
 }
 
-/// Grouping key: case, accents and extra spaces are ignored in the name, and the
-/// coordinate is rounded to four decimal places.
-func placeKey(name: String, latitude: Double, longitude: Double) -> String {
-    let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-    let words = folded.split(whereSeparator: { $0.isWhitespace })
-    let lat = Int((latitude * 10_000).rounded())
-    let lng = Int((longitude * 10_000).rounded())
-    return "\(words.joined(separator: " "))|\(lat)|\(lng)"
-}
+// The grouping key, `placeKey(name:latitude:longitude:)`, lives in LoreCore (PlaceKey.swift).
 
 /// Builds the pins from server nights. Stops without both coordinates are skipped, which
 /// is every stop saved before the stop_coordinates migration.
@@ -96,6 +89,9 @@ func pinColor(forScore score: Double?) -> Color {
 struct PlacesMapView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    /// Profile's Map tab: the map in a rounded frame on the page, without its own navigation
+    /// bar or Done.
+    var embedded: Bool = false
 
     private enum Status { case loading, loaded, coordinatesMissing, failed }
 
@@ -124,26 +120,23 @@ struct PlacesMapView: View {
     private var selectedPin: PlacePin? { pins.first { $0.id == selectedPinId } }
 
     var body: some View {
-        NavigationStack {
-            Map(position: $position, selection: $selectedPinId) {
-                ForEach(pins) { pin in
-                    Marker(pin.name, systemImage: pin.category.icon, coordinate: pin.coordinate)
-                        .tint(pinColor(forScore: pin.bestScore))
-                        .tag(pin.id)
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) { header }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let pin = selectedPin {
-                    PlaceCallout(pin: pin, showsOwner: scope == .friends) { open(pin.bestNight) }
-                }
-            }
-            .navigationTitle("Places")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { isPresented = false }
-                        .foregroundColor(Theme.accent)
+        Group {
+            if embedded {
+                map
+                    .frame(height: 520)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+            } else {
+                NavigationStack {
+                    map
+                        .navigationTitle("Places")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("Done") { isPresented = false }
+                                    .foregroundColor(Theme.accent)
+                            }
+                        }
                 }
             }
         }
@@ -162,6 +155,22 @@ struct PlacesMapView: View {
                                 set: { if !$0 { opened = nil } }))
             case .server(let night):
                 ServerNightSheet(night: night)
+            }
+        }
+    }
+
+    private var map: some View {
+        Map(position: $position, selection: $selectedPinId) {
+            ForEach(pins) { pin in
+                Marker(pin.name, systemImage: pin.category.icon, coordinate: pin.coordinate)
+                    .tint(pinColor(forScore: pin.bestScore))
+                    .tag(pin.id)
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let pin = selectedPin {
+                PlaceCallout(pin: pin, showsOwner: scope == .friends) { open(pin.bestNight) }
             }
         }
     }
@@ -341,7 +350,7 @@ private struct ServerNightSheet: View {
 
     private var byline: String {
         let owner = night.users.map { "@\($0.username) · " } ?? ""
-        return "\(owner)with \(night.person) · \(formatDateLabel(night.date))"
+        return owner + revealSubtitle(dateLabel: formatDateLabel(night.date), person: night.person)
     }
 
     var body: some View {

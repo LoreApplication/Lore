@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import LoreCore
 
 // MARK: - Flattened nights
 
@@ -31,28 +32,7 @@ struct StatNight: Identifiable {
     let stops: [StatStop]
 }
 
-private let statDayFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "yyyy-MM-dd"   // same format `isoString(_:)` writes
-    // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
-    f.timeZone = TimeZone.gmt
-    return f
-}()
-
-/// Parses the leading yyyy-MM-dd of a stored night date. Anything else ("May 3") is nil.
-///
-/// Returns the start of that day in the current time zone. The day is read in GMT and rebuilt
-/// locally because a strict formatter returns nil for a day that has no local midnight (clocks
-/// go forward at 00:00 in Santiago, Cairo, Havana), which would leave that night undated.
-func statDay(_ s: String) -> Date? {
-    let head = s.prefix(10)
-    guard head.count == 10, let gmtDay = statDayFormatter.date(from: String(head)) else { return nil }
-    let local = Calendar.current
-    var gmt = local
-    gmt.timeZone = TimeZone.gmt
-    let parts = gmt.dateComponents([.era, .year, .month, .day], from: gmtDay)
-    return local.date(from: DateComponents(era: parts.era, year: parts.year, month: parts.month, day: parts.day))
-}
+// `statDay(_:)` lives in LoreCore (DatesAndLabels.swift).
 
 private func statKey(_ s: String) -> String {
     s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -239,6 +219,8 @@ struct NightStats {
     }
 
     /// Streaks are counted in weeks: nobody goes out every day, and a missed day shouldn't end one.
+    /// "This week" is the week of the night it is at `now` (`nightDay`): until 7 AM on the first
+    /// day of a week, the night still going belongs to the week before.
     static func weekStreaks(days: [Date], now: Date, calendar: Calendar) -> (current: Int, longest: Int)? {
         let weeks = Set(days.compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
         guard !weeks.isEmpty else { return nil }
@@ -252,7 +234,7 @@ struct NightStats {
         }
 
         var current = 0
-        if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start {
+        if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: nightDay(of: now, calendar: calendar))?.start {
             // This week isn't over, so a streak that reached last week is still alive.
             var cursor = weeks.contains(thisWeek)
                 ? thisWeek
@@ -332,16 +314,18 @@ struct YearReview {
         }
     }
 
-    /// Years that have nights, newest first, always including the current year.
+    /// Years that have nights, newest first, always including the current year: the year of the
+    /// night it is at `now` (`nightDay`), so 3 AM on January 1 is still New Year's Eve's year.
     static func years(for nights: [StatNight], now: Date = Date(), calendar: Calendar = .current) -> [Int] {
         var years = Set(nights.compactMap { n in n.day.map { calendar.component(.year, from: $0) } })
-        years.insert(calendar.component(.year, from: now))
+        years.insert(calendar.component(.year, from: nightDay(of: now, calendar: calendar)))
         return years.sorted(by: >)
     }
 
     /// This year once it has a night; before that (early January), the latest year that does.
+    /// "This year" follows the night it is at `now` (`nightDay`), like `years(for:)`.
     static func defaultYear(for nights: [StatNight], now: Date = Date(), calendar: Calendar = .current) -> Int {
-        let thisYear = calendar.component(.year, from: now)
+        let thisYear = calendar.component(.year, from: nightDay(of: now, calendar: calendar))
         let withNights = Set(nights.compactMap { n in n.day.map { calendar.component(.year, from: $0) } })
         if withNights.contains(thisYear) { return thisYear }
         return withNights.filter { $0 < thisYear }.max() ?? thisYear

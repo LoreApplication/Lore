@@ -1,0 +1,124 @@
+# Screenshots of the Debug-only screenshot harness (`ScreenshotHarness` in LoreApp/LoreApp.swift),
+# at standard text size and at an XL accessibility text size, uploaded as the `screenshots`
+# artifact (kept 14 days). See docs/ci.md.
+#
+# Runs:
+#   - by hand: Actions > Screenshots > Run workflow (or `gh workflow run screenshots.yml --ref <branch>`);
+#   - on a PR with the `screenshots` label (adding the label starts a run);
+#   - on a PR that changes the app's sources (LoreApp/**) or this screenshot pipeline.
+
+name: Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      screens:
+        description: 'Space-separated harness screens (blank = all)'
+        required: false
+        default: ''
+  pull_request:
+    types: [ opened, synchronize, reopened, labeled ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  # A cheap Linux check so PRs that don't need screenshots never start a macOS runner.
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          ADDED_LABEL: ${{ github.event.label.name }}
+          HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'screenshots') }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          run=false
+          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+            run=true
+          elif [[ "$ACTION" == "labeled" ]]; then
+            # Only the screenshots label itself starts a run; other labels don't.
+            [[ "$ADDED_LABEL" == "screenshots" ]] && run=true
+          elif [[ "$HAS_LABEL" == "true" ]]; then
+            run=true
+          else
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
+            if grep -qE '^(LoreApp/|scripts/ci-screenshots\.sh$|\.github/workflows/screenshots\.yml$)' <<<"$files"; then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Screenshots: $run"
+
+  screenshots:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    name: Screenshots (standard + XL text)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Build the app (Debug, simulator)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project LoreApp.xcodeproj \
+            -scheme LoreApp \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -configuration Debug \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Take screenshots
+        env:
+          SCREENS: ${{ github.event.inputs.screens }}
+        run: |
+          set -euo pipefail
+          APP=$(find DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)
+          test -n "$APP"
+          [[ -n "${SCREENS:-}" ]] || unset SCREENS
+          bash scripts/ci-screenshots.sh "$APP" screenshots
+
+      - name: Upload screenshots
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Summary
+        if: always()
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo "### Screenshots"
+            echo
+            echo "Artifact: ${URL:-not uploaded}"
+            echo
+            echo 'Download: `gh run download ${{ github.run_id }} -n screenshots -D shots`'
+            echo
+            find screenshots -name '*.png' 2>/dev/null | sort | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"

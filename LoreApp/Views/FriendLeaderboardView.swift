@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// The friend leaderboard sheet: the signed-in user and the people they follow, ranked by
 /// nights logged or by average night score. Opened from Profile.
@@ -9,10 +10,22 @@ struct FriendLeaderboardView: View {
     let scoresVisible: Bool
     /// Nights the signed-in user still has to rank before scores unlock.
     let nightsToUnlock: Int
+    /// "Top x% in NYC" (`my_city_rank()`), shown above the board. Nil: no row.
+    let cityRank: CityRankBucket?
 
-    @StateObject private var board = LeaderboardModel()
+    @StateObject private var board: LeaderboardModel
     @State private var metric: LeaderboardMetric = .nights
     @State private var showFindFriends = false
+
+    /// `board` is for screenshots: a board already filled in, which isn't loaded again.
+    init(isPresented: Binding<Bool>, scoresVisible: Bool, nightsToUnlock: Int,
+         cityRank: CityRankBucket? = nil, board: LeaderboardModel? = nil) {
+        _isPresented = isPresented
+        self.scoresVisible = scoresVisible
+        self.nightsToUnlock = nightsToUnlock
+        self.cityRank = cityRank
+        _board = StateObject(wrappedValue: board ?? LeaderboardModel())
+    }
 
     var body: some View {
         NavigationStack {
@@ -42,7 +55,7 @@ struct FriendLeaderboardView: View {
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
-        .task { await board.load() }
+        .task { if !board.hasLoaded { await board.load() } }
         // Following or blocking someone in Find friends changes who belongs on the board.
         .onChange(of: showFindFriends) { _, showing in
             if !showing { Task { await board.load() } }
@@ -85,11 +98,10 @@ struct FriendLeaderboardView: View {
 
     @ViewBuilder
     private var standings: some View {
-        HStack(spacing: Theme.spaceSM) {
-            ForEach(LeaderboardMetric.allCases) { option in
-                metricChip(option)
-            }
+        if let cityRank {
+            CityRankRow(bucket: cityRank).padding(.bottom, Theme.spaceMD)
         }
+        LeaderboardMetricPicker(metric: $metric)
 
         Text(caption)
             .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -115,6 +127,7 @@ struct FriendLeaderboardView: View {
         Button(action: { showFindFriends = true }) {
             Text("Find more friends")
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Theme.spaceXL)
@@ -147,17 +160,49 @@ struct FriendLeaderboardView: View {
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
         }
     }
+}
 
-    private func metricChip(_ option: LeaderboardMetric) -> some View {
+/// "Nights logged" / "Avg night". Two pills side by side. At the accessibility sizes, or
+/// whenever both don't fit on one line, they become a full-width list, one option per line,
+/// every pill the same width, so it never stacks into pills of uneven sizes.
+struct LeaderboardMetricPicker: View {
+    @Binding var metric: LeaderboardMetric
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            list
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) {
+                    ForEach(LeaderboardMetric.allCases) { chip($0, fullWidth: false) }
+                }
+                list
+            }
+        }
+    }
+
+    private var list: some View {
+        VStack(spacing: Theme.spaceSM) {
+            ForEach(LeaderboardMetric.allCases) { chip($0, fullWidth: true) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func chip(_ option: LeaderboardMetric, fullWidth: Bool) -> some View {
         let on = metric == option
         return Button(action: { metric = option }) {
             Text(option.label)
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: fullWidth ? .infinity : nil)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(on ? Theme.accent : Theme.surface)
                 .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                 .clipShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -169,32 +214,49 @@ struct LeaderboardRow: View {
     let entry: LeaderboardEntry
     let metric: LeaderboardMetric
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The place column grows with "#12" so the avatars still line up.
+    @ScaledMetric(relativeTo: .body) private var placeWidth: CGFloat = 30
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
+
     var body: some View {
-        HStack(spacing: Theme.spaceMD) {
-            place.frame(minWidth: 30)
-            AvatarView(url: entry.person.avatarUrl,
-                       initial: String(entry.person.username.prefix(1)).uppercased(),
-                       size: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: Theme.spaceSM) {
-                    Text(entry.person.name)
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .lineLimit(1)
-                    if entry.person.isMe {
-                        Text("you")
-                            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-                            .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
-                            .background(Theme.accentWash).clipShape(Capsule())
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Place and avatar on one line, then the name and the number under them at
+                // full width, so neither is cut short.
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    HStack(spacing: Theme.spaceMD) {
+                        place.frame(minWidth: placeWidth)
+                        avatar
+                    }
+                    who(wraps: true)
+                    value
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                // One line when the name fits beside the number. When it doesn't, the name
+                // wraps in the space left of the number, and the number stays trailing on the
+                // name's first line, so a long name isn't cut to "Alexandra M…" and the count
+                // doesn't drop under it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Theme.spaceMD) {
+                        place.frame(minWidth: placeWidth)
+                        avatar
+                        who(wraps: false)
+                        Spacer(minLength: Theme.spaceSM)
+                        value
+                    }
+                    HStack(spacing: Theme.spaceMD) {
+                        place.frame(minWidth: placeWidth)
+                        avatar
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                            who(wraps: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            value.fixedSize()
+                        }
                     }
                 }
-                if !entry.person.username.isEmpty {
-                    Text("@\(entry.person.username)")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
-                }
             }
-            Spacer(minLength: Theme.spaceSM)
-            value
         }
         .padding(.vertical, Theme.spaceMD)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
@@ -202,15 +264,64 @@ struct LeaderboardRow: View {
         .accessibilityLabel(spoken)
     }
 
+    private var avatar: some View {
+        // Capped so it doesn't crowd the row at the largest sizes.
+        AvatarView(url: entry.person.avatarUrl,
+                   initial: String(entry.person.username.prefix(1)).uppercased(),
+                   size: min(avatarSize, 56))
+    }
+
+    /// Name, the "you" tag, and @username. `wraps` false: one line each, used only where that
+    /// already fits. Otherwise the name wraps, and @username breaks at "_" and "." with no
+    /// hyphen.
+    private func who(wraps: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: Theme.spaceSM) {
+                Text(entry.person.name)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .lineLimit(wraps ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: wraps)
+                if entry.person.isMe {
+                    Text("you")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .padding(.horizontal, Theme.spaceSM).padding(.vertical, 2)
+                        .background(Theme.accentWash).clipShape(Capsule())
+                        .fixedSize()
+                }
+            }
+            if !entry.person.username.isEmpty {
+                if wraps {
+                    WrappingText("@\(entry.person.username)")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                } else {
+                    Text("@\(entry.person.username)")
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    /// The trophy ink for the top three: accent, then ink, then secondary ink, so each clears
+    /// 3:1 against the page in light and dark. (Third place was `border`, about 1.2:1.)
+    static func trophyColor(rank: Int) -> Color? {
+        switch rank {
+        case 1: return Theme.accent
+        case 2: return Theme.text
+        case 3: return Theme.textSecondary
+        default: return nil
+        }
+    }
+
     /// A trophy for the top three, "#4" after that, and a dash for no place yet.
     @ViewBuilder
     private var place: some View {
-        switch entry.rank {
-        case 1?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.accent)
-        case 2?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.textSecondary)
-        case 3?: Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.border)
-        case let rank?: Text("#\(rank)").font(Theme.body).foregroundColor(Theme.textSecondary)
-        case nil: Text("—").font(Theme.body).foregroundColor(Theme.textSecondary)
+        if let rank = entry.rank, let color = Self.trophyColor(rank: rank) {
+            Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(color)
+        } else if let rank = entry.rank {
+            Text("#\(rank)").font(Theme.body).foregroundColor(Theme.textSecondary)
+        } else {
+            Text("—").font(Theme.body).foregroundColor(Theme.textSecondary)
         }
     }
 
@@ -220,7 +331,7 @@ struct LeaderboardRow: View {
         case .nights:
             Text(countLabel(entry.nights, "night"))
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
         case .average:
             if let average = entry.average {
                 ScorePill(score: average, band: bandForScore(average), small: true)
@@ -239,5 +350,31 @@ struct LeaderboardRow: View {
         case .average: what = entry.average.map { "average night \(scoreText($0))" } ?? "no average yet"
         }
         return "\(placed), \(who), \(what)"
+    }
+}
+
+// MARK: - City rank row
+
+/// Profile's "Top 5% in NYC" row (Ben's pick, Dec 14): a bucket by nights logged, only when
+/// `my_city_rank()` sends one. Nothing shows below the top half; there is no "bottom".
+struct CityRankRow: View {
+    let bucket: CityRankBucket
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            Image(systemName: "trophy.fill").foregroundColor(Theme.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(cityRankLine(bucket))
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("By nights logged")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Theme.spaceMD)
+        .background(Theme.accentWash)
+        .cornerRadius(Theme.radiusMD)
+        .accessibilityElement(children: .combine)
     }
 }

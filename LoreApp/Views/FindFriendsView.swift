@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// An invite on its way out: who it's for (nil means "pick in Messages") and how it leaves.
 private struct InviteDraft: Identifiable {
@@ -16,6 +17,14 @@ private struct InviteNote {
 }
 
 struct FindFriendsView: View {
+    /// Starts contact sync on open, asking for access if it hasn't been asked yet
+    /// ("Sync" on the empty feed). Otherwise the screen waits for "Sync contacts".
+    var syncContactsOnAppear = false
+    var contacts = ContactSource()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    /// Contacts couldn't be checked against Lore. Not the same as finding nobody.
+    @State private var matchFailed = false
     @State private var query = ""
     @State private var results: [SBProfile] = []
     @State private var suggested: [SBProfile] = []
@@ -27,6 +36,10 @@ struct FindFriendsView: View {
     @State private var syncing = false
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>? = nil
+    /// Rows with a follow change on its way, so a second tap can't race the first.
+    @State private var followBusy: Set<String> = []
+    /// "Unfollow @name?", for a private account (or one whose privacy couldn't be checked).
+    @State private var confirmUnfollow: UnfollowPrompt?
     /// Blocked accounts never show here. Unblocking is on Profile, under Blocked users.
     @ObservedObject private var blocks = BlockList.shared
 
@@ -72,8 +85,9 @@ struct FindFriendsView: View {
 
                 // Search results take over when typing
                 if !query.isEmpty {
-                    if results.isEmpty && !loading {
-                        emptyState(icon: "person.slash", text: "No users found for \"\(query)\"")
+                    if Self.showsNoMatch(query: query, hasResults: !results.isEmpty, loading: loading,
+                                         failed: error != nil) {
+                        emptyState(icon: "person.slash", text: Self.noMatchText(query))
                     } else {
                         ForEach(results) { user in row(user) }
                     }
@@ -89,10 +103,28 @@ struct FindFriendsView: View {
         .background(Theme.background)
         // This screen is always in a sheet, so it presents profiles itself.
         .friendProfileHost()
+        .unfollowConfirmation($confirmUnfollow) { prompt in
+            runFollow(prompt.userId) {
+                try await SupabaseAPI.shared.unfollow(prompt.userId)
+                return .none
+            }
+        }
         .onAppear {
             canText = MessageComposer.canSendText
-            contactState = ContactSync.permissionStatus()
-            if contactState == .granted { Task { await syncContacts() } }
+            contactState = contacts.status()
+            if contactState.canRead {
+                Task { await syncContacts() }
+            } else if syncContactsOnAppear && contactState == .notDetermined {
+                Task { await requestAndSync() }
+            }
+        }
+        // Back from iOS Settings, where contact access may have been turned on.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            let now = contacts.status()
+            guard now != contactState else { return }
+            contactState = now
+            if now.canRead { Task { await syncContacts() } }
         }
         .task {
             if inviteCode == nil { inviteCode = await SupabaseAPI.shared.fetchMyInviteCode() }
@@ -159,20 +191,60 @@ struct FindFriendsView: View {
             VStack(spacing: Theme.spaceSM) {
                 Image(systemName: "person.crop.circle.badge.xmark")
                     .font(Theme.display).foregroundColor(Theme.border)
-                Text("Contact access is off. Enable it in Settings → Lore → Contacts to find friends.")
+                    .accessibilityHidden(true)
+                Text("Contact access is off. Turn it on in Settings, or search for a friend's username above.")
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
+                TextLinkButton(title: "Open Settings", action: openSettings)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
 
-        case .granted:
-            if suggested.isEmpty && !syncing {
-                emptyState(icon: "sparkles", text: "None of your contacts are on Lore yet. Invite a few below.")
+        case .granted, .limited:
+            if matchFailed && !syncing {
+                VStack(spacing: Theme.spaceXS) {
+                    Text("Couldn't check your contacts.")
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                    TextLinkButton(title: "Try again") { Task { await syncContacts() } }
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
+            } else if suggested.isEmpty && !syncing {
+                emptyState(icon: "sparkles", text: Self.nobodyText(contactState))
             } else {
                 ForEach(suggested) { user in row(user) }
             }
+            if contactState == .limited {
+                TextLinkButton(title: "Share more contacts", action: openSettings)
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
+    // MARK: Copy
+
+    /// Only after a search ran and found nobody: one letter isn't searched, and an error has
+    /// its own line.
+    static func showsNoMatch(query: String, hasResults: Bool, loading: Bool, failed: Bool) -> Bool {
+        query.trimmingCharacters(in: .whitespaces).count >= searchMinimum && !hasResults && !loading && !failed
+    }
+
+    static func noMatchText(_ query: String) -> String {
+        "No one on Lore matches \"\(query.trimmingCharacters(in: .whitespaces))\". Check the spelling."
+    }
+
+    /// Nobody found, and which contacts that covers.
+    static func nobodyText(_ access: ContactPermission) -> String {
+        access == .limited
+            ? "None of the contacts you picked are on Lore yet. Lore can only check those."
+            : "None of your contacts are on Lore yet. Invite a few below."
+    }
+
+    /// Fewer letters than this aren't searched.
+    private static let searchMinimum = 2
 
     // MARK: Invite section
 
@@ -186,9 +258,9 @@ struct FindFriendsView: View {
     @ViewBuilder
     private var inviteSection: some View {
         HStack(spacing: 6) {
-            Image(systemName: "envelope.fill").font(.system(size: 12)).foregroundColor(Theme.accent)
+            Image(systemName: "envelope.fill").font(Theme.caption).foregroundColor(Theme.accent)
             Text("INVITE TO LORE")
-                .font(.system(size: 11, weight: .bold)).foregroundColor(Theme.textSecondary)
+                .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             Spacer()
         }
         .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 4)
@@ -198,15 +270,17 @@ struct FindFriendsView: View {
             Button(action: { invite(nil) }) {
                 HStack(spacing: 12) {
                     Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.accent)
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
+                        // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 38, height: 38)
                         .background(Theme.accentWash).clipShape(Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text(canText ? "Text an invite" : "Share your invite")
-                            .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                         if let code = inviteCode {
                             Text("Invite code \(code)")
-                                .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
                     Spacer()
@@ -236,10 +310,10 @@ struct FindFriendsView: View {
                     .background(Theme.accentWash).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(contact.name)
-                        .font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     if contact.name != contact.phone {
                         Text(contact.phone)
-                            .font(.system(size: 12)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .lineLimit(1)
                     }
                 }
@@ -249,7 +323,7 @@ struct FindFriendsView: View {
                 } else {
                     Button(action: { invite(contact) }) {
                         Text(done ? "Invited" : "Invite")
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(Theme.caption.weight(.semibold))
                             .foregroundColor(done ? Theme.textSecondary : Theme.accent)
                             .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(done ? Theme.border : Theme.accentWash)
@@ -268,7 +342,7 @@ struct FindFriendsView: View {
     private func noteLine(for rowId: String) -> some View {
         if let note = inviteNote, note.rowId == rowId {
             Text(note.text)
-                .font(.system(size: 12.5))
+                .font(Theme.caption)
                 .foregroundColor(note.blocking ? Theme.accent : Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -293,7 +367,7 @@ struct FindFriendsView: View {
                 }
             }
             Spacer()
-            FollowPill(state: state(for: user.id)) { toggleFollow(user) }
+            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id)) { toggleFollow(user) }
             ModerationMenu(target: .user(id: user.id, name: user.username), circled: false)
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
@@ -313,28 +387,28 @@ struct FindFriendsView: View {
     // MARK: Actions
 
     private func requestAndSync() async {
-        let granted = await ContactSync.requestAccess()
-        contactState = granted ? .granted : .denied
+        let granted = await contacts.request()
+        // Allowed can still mean only some contacts.
+        contactState = !granted ? .denied : (contacts.status() == .limited ? .limited : .granted)
         if granted { await syncContacts() }
     }
 
     private func syncContacts() async {
-        syncing = true; error = nil
-        let contacts = await ContactSync.fetchContacts()
+        syncing = true; matchFailed = false
+        let contacts = await self.contacts.fetch()
         let phones = ContactSync.normalizedPhones(of: contacts)
         do {
             let matches = try await SupabaseAPI.shared.matchContacts(phones: phones)
             suggested = matches
             // Listed only once matching is back, so a friend who's already here
             // never flashes up as someone to invite. Your own card is left out too.
-            var onLore = matches.compactMap { $0.phone }
-            if let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone { onLore.append(mine) }
-            invitable = ContactSync.contacts(contacts, notMatching: onLore)
+            let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone
+            invitable = ContactSync.invitableContacts(contacts, matches: matches, myPhone: mine)
             following = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
             requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(matches.map { $0.id })) ?? [])
-        } catch let e {
-            error = e.localizedDescription
-            invitable = contacts   // matching failed, but inviting still works
+        } catch {
+            matchFailed = true
+            invitable = contacts  // matching failed, but inviting still works
         }
         syncing = false
     }
@@ -353,13 +427,12 @@ struct FindFriendsView: View {
                 inviteBusy = nil
             }
             // Signup needs the code, so an invite without one would be a dead end.
-            guard let code = inviteCode else {
-                inviteNote = InviteNote(rowId: rowId, text: "Couldn't load your invite code. Try again.",
-                                        blocking: true)
-                return
+            switch inviteShareAction(code: inviteCode) {
+            case .failed(let text):
+                inviteNote = InviteNote(rowId: rowId, text: text, blocking: true)
+            case .share(let message):
+                inviteDraft = InviteDraft(contact: contact, message: message, viaMessages: canText)
             }
-            inviteDraft = InviteDraft(contact: contact, message: Invite.message(code: code),
-                                      viaMessages: canText)
         }
     }
 
@@ -383,7 +456,7 @@ struct FindFriendsView: View {
     private func runSearch(_ q: String) {
         searchTask?.cancel()
         let trimmed = q.trimmingCharacters(in: .whitespaces)
-        guard trimmed.count >= 2 else { results = []; loading = false; return }
+        guard trimmed.count >= Self.searchMinimum else { results = []; loading = false; error = nil; return }
         loading = true; error = nil
         searchTask = Task {
             do {
@@ -396,7 +469,7 @@ struct FindFriendsView: View {
                     loading = false
                 }
             } catch let e {
-                if !Task.isCancelled { error = e.localizedDescription; loading = false }
+                if !Task.isCancelled { error = plainMessage(e, fallback: "Couldn't search right now. Try again."); loading = false }
             }
         }
     }
@@ -412,21 +485,46 @@ struct FindFriendsView: View {
     }
 
     /// Follow, unfollow, or take back a request, whichever the pill is showing. A private
-    /// account answers a follow with "Requested"; the server decides which it is.
+    /// account answers a follow with "Requested"; the server decides which it is. Unfollowing
+    /// a private account asks first, as it does on their profile page.
     private func toggleFollow(_ user: SBProfile) {
-        Task {
-            do {
-                switch state(for: user.id) {
-                case .following:
-                    try await SupabaseAPI.shared.unfollow(user.id)
-                    setState(.none, for: user.id)
-                case .requested:
-                    setState(try await SupabaseAPI.shared.cancelFollowRequest(to: user.id), for: user.id)
-                case .none:
-                    setState(try await SupabaseAPI.shared.follow(user.id), for: user.id)
+        guard !followBusy.contains(user.id) else { return }
+        switch state(for: user.id) {
+        case .following:
+            followBusy.insert(user.id)
+            Task { @MainActor in
+                // Search rows don't carry privacy, so ask the profile before deciding.
+                let isPrivate = await accountIsPrivate(user.id)
+                followBusy.remove(user.id)
+                if unfollowNeedsConfirm(state: state(for: user.id), isPrivate: isPrivate) {
+                    confirmUnfollow = UnfollowPrompt(userId: user.id, username: user.username,
+                                                     isPrivate: isPrivate)
+                } else if state(for: user.id) == .following {
+                    runFollow(user.id) {
+                        try await SupabaseAPI.shared.unfollow(user.id)
+                        return .none
+                    }
                 }
+            }
+        case .requested:
+            runFollow(user.id) { try await SupabaseAPI.shared.cancelFollowRequest(to: user.id) }
+        case .none:
+            runFollow(user.id) { try await SupabaseAPI.shared.follow(user.id) }
+        }
+    }
+
+    /// One follow change, with the same one-line failure a profile page shows.
+    private func runFollow(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+        guard !followBusy.contains(userId) else { return }
+        followBusy.insert(userId)
+        Task { @MainActor in
+            do {
+                setState(try await work(), for: userId)
                 error = nil
-            } catch let e { error = e.localizedDescription }
+            } catch let e {
+                error = plainMessage(e, fallback: "Couldn't save that. Try again.")
+            }
+            followBusy.remove(userId)
         }
     }
 }

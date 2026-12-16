@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// One calendar year of nights: the counts, the shape of the year, what stood out,
 /// and the nights worth remembering. Opened from Profile.
@@ -25,7 +26,7 @@ struct YearInReviewView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             Text("Your \(String(year))")
-                                .font(.system(size: 24, weight: .semibold, design: .serif))
+                                .font(Theme.score)
                                 .foregroundColor(Theme.text)
                             if history.isFirstLoad && hasNights {
                                 ProgressView().scaleEffect(0.7)
@@ -33,7 +34,7 @@ struct YearInReviewView: View {
                         }
                         Text(isCurrent ? "Every night you've logged this year, so far."
                                        : "Every night you logged that year.")
-                            .font(.system(size: 13)).foregroundColor(Theme.textSecondary)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     }
 
                     if years.count > 1 {
@@ -54,9 +55,9 @@ struct YearInReviewView: View {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "calendar").font(.system(size: 26)).foregroundColor(Theme.border)
+                            Image(systemName: "calendar").font(Theme.score).foregroundColor(Theme.border)
                             Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
-                                .font(.system(size: 13.5)).foregroundColor(Theme.textSecondary)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
@@ -78,7 +79,7 @@ struct YearInReviewView: View {
     private func yearChip(_ y: Int, on: Bool) -> some View {
         Button(action: { pickedYear = y }) {
             Text(String(y))
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(Theme.caption.weight(.semibold))
                 .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
                 .padding(.horizontal, 11).padding(.vertical, 7)
                 .background(on ? Theme.accent : Theme.surface)
@@ -90,7 +91,8 @@ struct YearInReviewView: View {
 
 // MARK: - Content
 
-private struct YearReviewContent: View {
+/// Internal (not private) so tests can render it.
+struct YearReviewContent: View {
     let review: YearReview
     let calendar: Calendar
     let showScores: Bool
@@ -99,16 +101,20 @@ private struct YearReviewContent: View {
         let st = review.stats
         let highlights = highlightItems
 
+        // `StatRow`, like Profile: tiles in a row share a height, and at accessibility sizes they
+        // stack. As plain HStacks at XL, "Most nights in a month" wrapped to three lines, so its
+        // row grew and "Avg night" floated mid-tile beside it.
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
+            StatRow {
                 StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
                 StatCard(icon: "mappin", label: "Spots", value: "\(st.spotCount)")
             }
-            HStack(spacing: 10) {
+            StatRow {
                 StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                          value: showScores ? scoreText(st.avg) : "—", accent: true)
-                StatCard(icon: "flame", label: "Longest weekly streak",
-                         value: st.longestStreak.map { "\($0)" } ?? "—")
+                // What you did, not a streak: streaks show only on Profile (docs/emotion-guardrails.md).
+                StatCard(icon: "calendar", label: "Most nights in a month",
+                         value: review.monthCounts.max().flatMap { $0 > 0 ? "\($0)" : nil } ?? "—")
             }
         }
 
@@ -163,7 +169,7 @@ private struct YearReviewContent: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.system(size: 11.5, weight: .bold)).foregroundColor(Theme.textSecondary)
+            Text(title).font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             content()
         }
     }
@@ -204,7 +210,7 @@ private struct YearReviewContent: View {
 
 // MARK: - Pieces
 
-private struct HighlightItem {
+struct HighlightItem {
     let icon: String
     var isStar: Bool = false
     let label: String
@@ -212,21 +218,37 @@ private struct HighlightItem {
     let trailing: String
 }
 
-private struct HighlightRow: View {
+/// Internal (not private) so tests can render it.
+struct HighlightRow: View {
     let item: HighlightItem
     let isLast: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The icon's column. The text starts `columnGap` after it.
+    static let iconColumn: CGFloat = 22
+    static let columnGap: CGFloat = 10
+
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: item.icon).font(.system(size: 15))
+        HStack(spacing: Self.columnGap) {
+            Image(systemName: item.icon).font(Theme.body)
+                // Its column is a fixed 22pt: past xLarge the glyph spilled over the text (the
+                // star touched "Blue Hour").
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundColor(item.isStar ? Theme.fine : Theme.accent)
-                .frame(width: 22)
+                .frame(width: Self.iconColumn)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.label).font(.system(size: 11.5)).foregroundColor(Theme.textSecondary)
-                Text(item.value).font(.system(size: 14.5, weight: .semibold)).foregroundColor(Theme.text)
+                Text(item.label).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Text(item.value).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                // At accessibility sizes the count goes under the value, so the value gets the
+                // row's width instead of breaking mid-word beside it.
+                if typeSize.isAccessibilitySize {
+                    Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
             }
             Spacer(minLength: 0)
-            Text(item.trailing).font(.system(size: 12.5)).foregroundColor(Theme.textSecondary)
+            if !typeSize.isAccessibilitySize {
+                Text(item.trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
         }
         .padding(.vertical, 10)
         .overlay(alignment: .bottom) {
@@ -254,7 +276,7 @@ private struct MonthBars: View {
                         VStack(spacing: 2) {
                             if counts[i] > 0 {
                                 Text("\(counts[i])")
-                                    .font(.system(size: 11, weight: counts[i] == peak ? .semibold : .regular))
+                                    .font(Theme.caption.weight(counts[i] == peak ? .semibold : .regular))
                                     .foregroundColor(counts[i] == peak ? Theme.text : Theme.textSecondary)
                                     .lineLimit(1).fixedSize()
                                 UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
@@ -271,7 +293,7 @@ private struct MonthBars: View {
             HStack(spacing: 4) {
                 ForEach(counts.indices, id: \.self) { i in
                     Text(initials.indices.contains(i) ? initials[i] : "")
-                        .font(.system(size: 11)).foregroundColor(Theme.textSecondary)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .lineLimit(1).fixedSize()
                         .frame(maxWidth: .infinity)
                 }
@@ -298,28 +320,38 @@ private struct YearNightCard: View {
     /// Position within the year. Nil hides the rank column.
     let rank: Int?
     let showScores: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        // At accessibility sizes the card stacks like `NightCard` (rank, then the title and stops
+        // at full width, then the pill). Side by side, the title broke mid-word ("Jazz and
+        // dumplin / gs"), the trophy touched it, and the stop chips were squeezed to a word per
+        // line.
+        let layout = nightCardStacks(at: dynamicTypeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout {
             if let rank = rank {
                 Group {
                     if rank == 1 {
-                        Image(systemName: "trophy.fill").font(.system(size: 15)).foregroundColor(Theme.fine)
+                        Image(systemName: "trophy.fill").font(Theme.body).foregroundColor(Theme.fine)
                             .accessibilityLabel("Best night of the year")
                     } else {
+                        // One line: in a fixed 24pt column, "#2" broke into "#" over "2" at XL.
                         Text("#\(rank)")
-                            .font(.system(size: 15, weight: .semibold, design: .serif))
+                            .font(Theme.title)
                             .foregroundColor(Theme.textSecondary)
+                            .fixedSize()
                     }
                 }
-                .frame(width: 24)
+                .frame(minWidth: 24, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)
-                    .font(.system(size: 17, weight: .semibold, design: .serif))
+                    .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                byline.font(.system(size: 12))
+                byline.font(Theme.caption)
                 if !night.stops.isEmpty {
                     WrapHStack(spacing: 5) {
                         ForEach(Array(night.stops.enumerated()), id: \.offset) { _, s in

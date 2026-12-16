@@ -1,64 +1,8 @@
 import SwiftUI
+import LoreCore
 
-// Friend tags: real Lore accounts (people you follow) tagged on a night, or on
-// one of its stops. The typed "Who with?" name stays as it is; tags are extra.
-
-// MARK: - Add-flow draft
-
-/// Friends tagged while adding a night, before the night exists.
-struct TagDraft {
-    /// Tagged on the whole night, from the details step.
-    var night: [SBFriend] = []
-    /// At most one friend per stop, keyed by `StopDraft.tmpId`.
-    var stops: [String: SBFriend] = [:]
-
-    var isEmpty: Bool { night.isEmpty && stops.isEmpty }
-
-    /// Turns the draft into the committed night's tags: `local` for the night
-    /// in the app, `pending` for `syncNight`. RankSession gives every stop a
-    /// fresh venue id and sorts by time, so each draft is matched to its venue
-    /// by content. A stop tag then carries the venue id (local) and the venue's
-    /// position in the night, which is the `sort_order` syncNight sends (server).
-    func resolve(drafts: [StopDraft], nightId: String, in db: AppDatabase)
-        -> (local: [NightTag], pending: [PendingNightTag]) {
-        // The night's stops in the order AppModel.commit hands them to syncNight.
-        let venueIds = (db.evenings[nightId]?.stopIds ?? []).filter { db.items[$0] != nil }
-        var unclaimed = venueIds
-        var venueFor: [String: String] = [:]   // StopDraft.tmpId -> venue id
-        for draft in drafts {
-            guard let i = unclaimed.firstIndex(where: { vid in
-                guard let venue = db.items[vid] else { return false }
-                return TagDraft.isSameStop(venue, draft)
-            }) else { continue }
-            venueFor[draft.tmpId] = unclaimed.remove(at: i)
-        }
-
-        var local: [NightTag] = []
-        var pending: [PendingNightTag] = []
-        var seen = Set<String>()
-        for friend in night {
-            guard seen.insert(friend.id).inserted else { continue }
-            local.append(NightTag(friend: friend, stopId: nil))
-            pending.append(PendingNightTag(taggedUserId: friend.id, stopIndex: nil))
-        }
-        for draft in drafts {
-            guard let friend = stops[draft.tmpId], let vid = venueFor[draft.tmpId],
-                  let index = venueIds.firstIndex(of: vid) else { continue }
-            local.append(NightTag(friend: friend, stopId: vid))
-            pending.append(PendingNightTag(taggedUserId: friend.id, stopIndex: index))
-        }
-        return (local, pending)
-    }
-
-    /// RankSession copies these fields straight from the draft into the venue.
-    private static func isSameStop(_ venue: Venue, _ draft: StopDraft) -> Bool {
-        guard venue.name == draft.name, venue.category == draft.category,
-              venue.subtype == draft.subtype else { return false }
-        guard venue.area == draft.area, venue.price == draft.price,
-              venue.timeMinutes == draft.timeMinutes else { return false }
-        return true
-    }
-}
+// Friend tags: real Lore accounts (people you follow) tagged on a night. The typed
+// "Who with?" name stays as it is; tags are extra.
 
 extension SBFriend {
     /// Display name when set, otherwise the username.
@@ -119,58 +63,27 @@ struct TaggedFriendsRow: View {
             if let caption {
                 Text(caption).font(.caption).foregroundStyle(Color.secondary)
             }
-            WrapHStack(spacing: 5) {
+            ChipFlow(spacing: 5) {
                 ForEach(friends) { FriendChip(friend: $0) }
             }
         }
     }
 }
 
-// MARK: - Add-flow controls
-
-/// The details step's tag control, under "Who with?": followed accounts on the
-/// whole night.
-struct NightTagsField: View {
-    @Binding var tagged: [SBFriend]
-    @State private var picking = false
-
-    var body: some View {
-        WrapHStack(spacing: 6) {
-            ForEach(tagged) { friend in
-                FriendChip(friend: friend) { tagged.removeAll { $0.id == friend.id } }
-            }
-            Button { picking = true } label: {
-                Label(tagged.isEmpty ? "Tag friends on Lore" : "Tag more",
-                      systemImage: "person.badge.plus")
-                    .font(.footnote.weight(.semibold))
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
-        }
-        .sheet(isPresented: $picking) {
-            FriendPicker(title: "Tag friends", selection: $tagged)
-        }
-    }
-}
-
-/// A stop card's tag control: one followed friend at this stop.
-struct StopTagControl: View {
-    @Binding var tagged: SBFriend?
-    let onPick: () -> Void
+/// A row of chips that flows onto more lines (`WrapHStack`). At the accessibility sizes the
+/// chips go one per line instead, each offered the full width, so a long @username wraps
+/// inside its chip rather than running off the edge or ending in "…".
+struct ChipFlow<Content: View>: View {
+    var spacing: CGFloat = 6
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if let friend = tagged {
-            HStack(spacing: 6) {
-                Text("With").font(.caption).foregroundStyle(Color.secondary)
-                FriendChip(friend: friend) { tagged = nil }
-            }
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: spacing) { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Button(action: onPick) {
-                Label("Tag a friend here", systemImage: "person.badge.plus")
-                    .font(.caption.weight(.semibold))
-            }
-            .buttonStyle(.borderless)
+            WrapHStack(spacing: spacing) { content() }
         }
     }
 }
@@ -188,7 +101,7 @@ struct FriendPicker: View {
     @State private var friends: [SBFriend] = []
     @State private var query = ""
     @State private var loading = true
-    @State private var loadError: String? = nil
+    @State private var loadFailed = false
 
     private var shown: [SBFriend] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -226,10 +139,10 @@ struct FriendPicker: View {
     @ViewBuilder private var placeholder: some View {
         if loading && friends.isEmpty {
             ProgressView()
-        } else if let loadError, friends.isEmpty {
+        } else if loadFailed, friends.isEmpty {
             ContentUnavailableView("Couldn't load who you follow",
                                    systemImage: "wifi.exclamationmark",
-                                   description: Text(loadError))
+                                   description: Text("Check your connection and try again."))
         } else if friends.isEmpty {
             ContentUnavailableView("No one to tag yet", systemImage: "person.2",
                                    description: Text("Follow friends on Lore to tag them on your nights."))
@@ -242,9 +155,9 @@ struct FriendPicker: View {
         loading = true
         do {
             friends = try await SupabaseAPI.shared.fetchTaggableFriends()
-            loadError = nil
+            loadFailed = false
         } catch {
-            loadError = error.localizedDescription
+            loadFailed = true
         }
         loading = false
     }
@@ -268,13 +181,16 @@ struct FriendPicker: View {
 private struct FriendRow: View {
     let friend: SBFriend
     let selected: Bool
+    /// Grows with the text, capped so the name keeps most of the row.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 36
 
     var body: some View {
         HStack(spacing: 12) {
-            FriendAvatar(friend: friend, size: 36)
+            FriendAvatar(friend: friend, size: min(avatarSize, 56))
             VStack(alignment: .leading, spacing: 1) {
                 Text(friend.shownName).foregroundStyle(Color.primary)
-                Text("@\(friend.username)").font(.footnote).foregroundStyle(Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                WrappingText("@\(friend.username)").font(.footnote).foregroundStyle(Color.secondary)
             }
             Spacer()
             if selected {
@@ -291,6 +207,9 @@ private struct FriendRow: View {
 struct FriendChip: View {
     let friend: SBFriend
     var onRemove: (() -> Void)? = nil
+    /// Sized to the footnote text beside it, so the avatar keeps pace with the @username.
+    @ScaledMetric(relativeTo: .footnote) private var avatarSize: CGFloat = 20
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if onRemove == nil {
@@ -304,11 +223,11 @@ struct FriendChip: View {
 
     private var chip: some View {
         HStack(spacing: 5) {
-            FriendAvatar(friend: friend, size: 20)
-            Text("@\(friend.username)")
+            FriendAvatar(friend: friend, size: avatarSize)
+            // Wraps at "_" and "." inside the chip when it doesn't fit; never "…".
+            WrappingText("@\(friend.username)")
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.primary)
-                .lineLimit(1)
             if let onRemove {
                 Button(action: onRemove) {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
@@ -320,7 +239,12 @@ struct FriendChip: View {
         .padding(.leading, 3)
         .padding(.trailing, onRemove == nil ? 9 : 5)
         .padding(.vertical, 3)
-        .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+        // A capsule on two lines of text would clip their corners, so a wrapped chip at the
+        // accessibility sizes gets a rounded rectangle.
+        .background(Color(uiColor: .secondarySystemBackground),
+                     in: typeSize.isAccessibilitySize
+                        ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD, style: .continuous))
+                        : AnyShape(Capsule()))
     }
 }
 

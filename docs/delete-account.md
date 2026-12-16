@@ -2,13 +2,13 @@
 
 A person can permanently delete their own Lore account from inside the app.
 
-**Status:** the code is on `ben/delete-account`. The SQL has **not** been run. Until Noah does step 1 below, the button is there but answers "Deleting accounts isn't switched on yet. Nothing was deleted." and nothing else in the app changes.
+**Status:** the code is merged to `main` (#36), and the migration is applied to the live database (it is in the live migration history read on Dec 9, 2026; see [migration-history-repair.md](migration-history-repair.md)). Without the SQL, the button is there but answers "Deleting accounts isn't switched on yet. Nothing was deleted." and nothing else in the app changes.
 
 Migration: `supabase/migrations/20261208090000_delete_account.sql`
 
 ## What the person sees
 
-1. Profile → scroll to the bottom → **Delete account**, under Log out.
+1. Profile → the gear button (Settings) → **Delete account**, the last row, under Log out.
 2. **Step 1, "This is permanent."** A list of what goes: nights, stops and rankings, photos and share cards, follows in both directions and tags, saved places, the profile, username and login. Cancel closes it. **Continue →** goes on.
 3. **Step 2, "Last check."** They type their username. The **Delete my account** button stays grey until it matches.
 4. The button reads "Deleting…". The sheet can't be swiped away while it works.
@@ -156,7 +156,7 @@ Use an account you don't care about. **Never test this on your own account. Ther
    select id, username from public.users where username = 'deleteme';
    ```
 5. Run the two **leftover checks** below, with that id pasted in. This is the "before": several rows show numbers above 0.
-6. In the app: Profile → **Delete account** → **Continue →** → type `deleteme` → **Delete my account**. You should land on the login screen within a few seconds.
+6. In the app: Profile → gear (Settings) → **Delete account** → **Continue →** → type `deleteme` → **Delete my account**. You should land on the login screen within a few seconds.
 7. Run the two leftover checks again. This is the "after" (expected results are under each query).
 8. Try to log in as the throwaway. You should get "Invalid login credentials".
 9. Log in as yourself. If you followed `deleteme`, that follow is gone and its night is not in your feed.
@@ -280,7 +280,7 @@ The app keeps working. The button goes back to "Deleting accounts isn't switched
 
 ## Not verified
 
-- **The SQL has not been run** against any database. There is no local Postgres on the machine that wrote it, and applying SQL is Noah's step. The migration's self-test is the first real run: it either passes or stops the paste with nothing installed.
+- **The SQL had not been run** against any database when this was written. It has been applied to the live database since (see Status above). There is no local Postgres on the machine that wrote it, and applying SQL is Noah's step. The migration's self-test is the first real run: it either passes or stops the paste with nothing installed.
 - **The delete has not been tried end to end**, for the same reason. Step 3 above is that test.
 - **The Swift compiles** (`xcodebuild … build` for the iOS Simulator passed). The screens have not been looked at in a running app.
 - **Only this branch was read.** Tables that exist on other branches (likes and comments, crash reporting) could not be checked. They are covered if they follow the naming rule above; run the query in [When a table is added](#when-a-table-is-added) after those merge.

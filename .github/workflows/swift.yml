@@ -1,8 +1,29 @@
-# Builds the Lore Xcode app for the iOS Simulator, and runs the LoreAppTests unit tests on one.
-# There is no Package.swift, so this must use xcodebuild rather than `swift build`.
-# One job: build-for-testing and test-without-building share a DerivedData folder, cached
-# across runs. main has no required status checks named `build` or `test`.
-# Trivial changes only (docs/ and .md files) skip the build; any code or database file change still runs the full build.
+# Builds and tests Lore on GitHub's macOS runners, so nobody has to run xcodebuild on a laptop.
+# See docs/ci.md for how agents use it.
+#
+# One job, on one macOS runner, runs both suites:
+#   - the LoreCore package's logic tests (`swift test`, no simulator, ~1 min);
+#   - the Lore app built for an iPhone simulator, and LoreAppTests run on it.
+# A LoreCore failure doesn't stop the app tests: both always run, and the job fails at the end
+# if either failed.
+# The app has no Package.swift at the root, so it uses xcodebuild; xcodebuild builds the local
+# LoreCore package along with it.
+#
+# Why one job, not two side by side: GitHub's hosted macOS (arm64) pool is short on capacity. A job
+# that no runner picks up fails after ~15 minutes with "The job was not acquired by Runner of type
+# hosted even after multiple attempts", having run no steps (every push to main after #260 failed
+# this way, sometimes on one job and sometimes on the other). That limit isn't something
+# timeout-minutes or concurrency settings control. Asking for one runner per run instead of two
+# halves the chance of it, and leaves more of the 5 free macOS slots for other PRs.
+# retry-unassigned-runners.yml then reruns a run whose job never got a runner.
+#
+# Caching: no DerivedData cache. It was ~100 MB per entry, keyed per project file, and filled the
+# repo's 10 GB cache (Swift rebuilds most files after a fresh checkout anyway, so it saved little).
+# The only cache is Swift Package Manager's, keyed on Package.resolved, and only once the app has
+# remote packages (today it has none, so the step is skipped).
+#
+# Runs on PRs into any branch (stacked PRs too) and on pushes to main. Docs-only changes
+# (docs/ and .md files) skip it. A newer push to the same PR cancels the older run.
 
 name: Swift
 
@@ -13,33 +34,41 @@ on:
       - 'docs/**'
       - '**/*.md'
   pull_request:
-    branches: [ "main" ]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
 
-jobs:
-  build-and-test:
-    runs-on: macos-latest
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Cancel superseded PR runs; let every push to main finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: LoreCore + app tests
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode version
-        id: xcode
-        run: |
-          set -euo pipefail
-          VERSION=$(xcodebuild -version | awk 'NR==1 { print $2 }')
-          test -n "$VERSION"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      # continue-on-error so the app tests still run; the last step fails the job if this failed.
+      - name: LoreCore logic tests
+        id: core
+        continue-on-error: true
+        run: swift test --package-path Packages/LoreCore
 
-      - name: Cache DerivedData
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Cache Swift packages
+        if: hashFiles('**/Package.resolved') != ''
         uses: actions/cache@v4
         with:
-          path: DerivedData
-          key: ${{ runner.os }}-xcode-${{ steps.xcode.outputs.version }}-${{ hashFiles('LoreApp.xcodeproj/project.pbxproj') }}
-          restore-keys: |
-            ${{ runner.os }}-xcode-${{ steps.xcode.outputs.version }}-
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
 
       - name: Pick an iPhone simulator
         id: sim
@@ -48,8 +77,10 @@ jobs:
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           devs = json.load(sys.stdin)["devices"]
-          ios = sorted((k for k in devs if "iOS" in k), reverse=True)
-          for rt in ios:
+          def ver(rt):
+              tail = rt.rsplit("iOS-", 1)[-1]
+              return tuple(int(p) for p in tail.split("-") if p.isdigit())
+          for rt in sorted((k for k in devs if "iOS" in k), key=ver, reverse=True):
               for d in devs[rt]:
                   if d["name"].startswith("iPhone"):
                       print(d["udid"]); sys.exit()
@@ -67,6 +98,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -configuration Debug \
             -derivedDataPath DerivedData \
+            -clonedSourcePackagesDirPath SourcePackages \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -82,6 +114,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -configuration Debug \
             -derivedDataPath DerivedData \
+            -clonedSourcePackagesDirPath SourcePackages \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -94,4 +127,11 @@ jobs:
         with:
           name: TestResults
           path: TestResults.xcresult
+          retention-days: 14
           if-no-files-found: ignore
+
+      - name: Fail if the LoreCore tests failed
+        if: ${{ !cancelled() && steps.core.outcome == 'failure' }}
+        run: |
+          echo "::error::LoreCore logic tests failed (see the 'LoreCore logic tests' step above)."
+          exit 1

@@ -412,7 +412,10 @@ class SimTestCase: XCTestCase {
 
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
     /// then picks between two nights, until `isDone` says so (given the buttons on screen).
-    /// One snapshot per answer.
+    /// One snapshot per answer. Works on both ranking UIs: a logged night's (RankFun.swift: gut
+    /// takes, the showdown, face-offs; its climb screens move on by themselves) and the
+    /// bucket-then-compare one (RevealStep.swift: suggested past nights, re-rank). Both carry the
+    /// same `rank.bucket.*` / `rank.compare.*` identifiers.
     func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
         let deadline = Date().addingTimeInterval(timeout)
         var answers = 0

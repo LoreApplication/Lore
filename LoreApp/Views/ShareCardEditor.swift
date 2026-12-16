@@ -481,12 +481,12 @@ struct ShareCardEditor: View {
     /// so past this a stop name would be a few letters a line.
     static let tileCaptionTypeSizeLimit: DynamicTypeSize = .accessibility1
 
-    /// A photo tile's stop name, under the photo. It grows with the text size (caption2, up to
-    /// `tileCaptionTypeSizeLimit`) and takes a second line before it's cut off; it was a fixed
-    /// 10.5 pt that never grew.
+    /// A photo tile's stop name, under the photo. 10.5 pt at the standard text size as before,
+    /// growing with the text size on caption2's curve up to `tileCaptionTypeSizeLimit`, and it
+    /// takes a second line before it's cut off; it was a fixed 10.5 pt that never grew.
     static func tileCaption(_ caption: String) -> some View {
         Text(caption)
-            .font(.caption2.weight(.medium))
+            .scaledFont(size: 10.5, weight: .medium, relativeTo: .caption2)
             .foregroundColor(Theme.textSecondary)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)

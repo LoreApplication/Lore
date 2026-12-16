@@ -212,6 +212,14 @@ final class UIFixes278Tests: XCTestCase {
 
     // MARK: Share editor tile captions
 
+    /// At the standard size the caption is the 10.5 pt it always was (same height as the old
+    /// fixed font), so the standard-size editor looks the same.
+    func testTileCaptionIsUnchangedAtTheStandardSize() {
+        let caption = fitted(ShareCardEditor.tileCaption("Bar"), .large).height
+        let old = fitted(Text("Bar").font(.system(size: 10.5, weight: .medium)), .large).height
+        XCTAssertEqual(caption, old, accuracy: 0.5)
+    }
+
     /// The stop caption under a photo tile grows with the text size, up to its limit.
     func testTileCaptionScalesWithTextSize() {
         func height(_ size: DynamicTypeSize) -> CGFloat {

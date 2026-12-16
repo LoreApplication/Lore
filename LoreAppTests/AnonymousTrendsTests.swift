@@ -305,18 +305,26 @@ final class AnonymousTrendsTests: XCTestCase {
         XCTAssertEqual(DataPrivacyView.rowIcons.last, AnonymousTrendsView.icon)
     }
 
-    /// Each Data and privacy row is as tall as a one-line sibling row on Settings ("Blocked
-    /// people"), at standard and XL text: same font, same icon, nothing smaller or quieter. And it
-    /// fits the phone's width, so nothing is cut short.
+    /// Each Data and privacy row is sized like a one-line sibling row on Settings ("Blocked
+    /// people") with the same icon: same font, same icon, nothing smaller or quieter. At standard
+    /// text both are one line, so they're the same height. At XL the icon sits above the title and a
+    /// longer title wraps (as "Anonymous trends" does), so the row is at least the sibling's height,
+    /// never less. (The sibling has the row's own icon because at XL each SF Symbol has its own
+    /// height.) And it fits the phone's width, so nothing is cut short.
     func testDataAndPrivacyRowsMatchSettingsRows() {
         let rowWidth = XLLayoutProbe.phone.width - 2 * 36
         for size in [DynamicTypeSize.large, .accessibility3] {
-            let sibling = XLLayoutProbe.fittingSize(SettingsNavLabel(title: "Blocked people", icon: "hand.raised"),
-                                                    width: rowWidth, size: size)
             for index in DataPrivacyView.rows.indices {
-                let row = XLLayoutProbe.fittingSize(DataPrivacyView.rowLabel(index), width: rowWidth, size: size)
                 let title = DataPrivacyView.rows[index]
-                XCTAssertEqual(row.height, sibling.height, accuracy: 1, "\(title) at \(size)")
+                let sibling = XLLayoutProbe.fittingSize(
+                    SettingsNavLabel(title: "Blocked people", icon: DataPrivacyView.rowIcons[index]),
+                    width: rowWidth, size: size)
+                let row = XLLayoutProbe.fittingSize(DataPrivacyView.rowLabel(index), width: rowWidth, size: size)
+                if size.isAccessibilitySize {
+                    XCTAssertGreaterThanOrEqual(row.height, sibling.height - 1, "\(title) at \(size)")
+                } else {
+                    XCTAssertEqual(row.height, sibling.height, accuracy: 1, "\(title) at \(size)")
+                }
                 XCTAssertLessThanOrEqual(row.width, rowWidth + 1, "\(title) at \(size)")
             }
         }

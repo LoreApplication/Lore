@@ -88,7 +88,7 @@ final class SlowStubNetwork: URLProtocol {
 final class PushLogOutTests: XCTestCase {
 
     private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
+                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete"]
     private var saved: [String: Any] = [:]
     private var savedGrace: TimeInterval = 0
     private var savedDeleteTimeout: TimeInterval = 0
@@ -108,6 +108,7 @@ final class PushLogOutTests: XCTestCase {
         UserDefaults.standard.set(uid, forKey: "sb.uid")
         UserDefaults.standard.set("tester", forKey: "sb.username")
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        UserDefaults.standard.removeObject(forKey: "push.pendingDelete")
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
         // Signed in: uploads are allowed again after an earlier test's log out.
@@ -140,7 +141,9 @@ final class PushLogOutTests: XCTestCase {
     // MARK: Expired session
 
     /// The access token had lapsed: the delete got a 401 and the row stayed. Now it refreshes
-    /// the session and deletes again, and log out waits for that before clearing the session.
+    /// the held session and deletes again. Log out waits for that, but the session is already off
+    /// the phone during both deletes (a force-quit there must open signed out), and the refreshed
+    /// one is never stored.
     func testLogOutRefreshesAnExpiredSessionToDeleteThePushToken() async {
         let fresh = freshSession
         let expired = Self.expired

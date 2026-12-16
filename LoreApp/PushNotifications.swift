@@ -97,10 +97,29 @@ final class PushManager: NSObject, ObservableObject {
 
     // MARK: Session
 
-    /// After log in or sign up: store this device's token under the new user.
+    /// After log in or sign up: finish a push-token delete a log out left behind, then store
+    /// this device's token under the new user.
     func sessionDidStart() {
         sessionEnding = false
-        Task { await refresh() }
+        Task {
+            await finishPendingTokenDelete()
+            await refresh()
+        }
+    }
+
+    /// A log out cut short (force-quit, offline, too slow) can leave its push-token row on the
+    /// server. With the same account signed in again, delete it now. Another account can't
+    /// (row level security keeps the old row out of reach), so the record is dropped: that row
+    /// moves to the new account if this phone registers the same token (`register_device_token`),
+    /// and the push function removes a token Apple reports unregistered (log out unregistered
+    /// this phone from APNs before anything else).
+    func finishPendingTokenDelete() async {
+        guard let pending = PendingPushTokenDelete.load() else { return }
+        guard pending.belongs(to: SupabaseAPI.shared.userId) else {
+            PendingPushTokenDelete.clear()
+            return
+        }
+        if await SupabaseAPI.shared.deleteDeviceToken(pending.token) { PendingPushTokenDelete.clear() }
     }
 
     /// When a session ends. The delete below needs the user's session, and refreshes it if it has
@@ -114,6 +133,11 @@ final class PushManager: NSObject, ObservableObject {
     /// delete is the last word: the upload can't land after it and leave the row (BB-38).
     func sessionWillEnd(ending: SupabaseAPI.EndingSession? = nil, bearer: String? = nil) async {
         sessionEnding = true
+        // Log out: noted before any wait, so a force-quit before the delete lands leaves a record
+        // for the next sign-in (`finishPendingTokenDelete`). No credential is kept.
+        if let ending, let uid = ending.userId, let token = UserDefaults.standard.string(forKey: kToken) {
+            PendingPushTokenDelete(token: token, userId: uid).save()
+        }
         generation += 1
         uploadedKey = nil
         retryAfter = .distantPast
@@ -135,7 +159,9 @@ final class PushManager: NSObject, ObservableObject {
         UserDefaults.standard.removeObject(forKey: kToken)
         let delete = Task {
             if let ending {
-                await SupabaseAPI.shared.deleteDeviceToken(token, endingSession: ending)
+                if await SupabaseAPI.shared.deleteDeviceToken(token, endingSession: ending) {
+                    PendingPushTokenDelete.clear()
+                }
             } else {
                 await SupabaseAPI.shared.deleteDeviceToken(token, bearer: bearer)
             }
@@ -536,5 +562,33 @@ enum LastNightReminderScheduler {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
         UserDefaults.standard.removeObject(forKey: debriefNightKey)
+    }
+}
+
+/// A push-token delete log out started and may not have finished. Holds no credential: the APNs
+/// device token (already kept in `push.deviceToken`) and the account it was registered to.
+struct PendingPushTokenDelete: Equatable {
+    let token: String
+    let userId: String
+
+    static let key = "push.pendingDelete"
+
+    static func load(_ defaults: UserDefaults = .standard) -> PendingPushTokenDelete? {
+        guard let d = defaults.dictionary(forKey: key), let token = d["token"] as? String,
+              let user = d["user"] as? String, !token.isEmpty, !user.isEmpty else { return nil }
+        return PendingPushTokenDelete(token: token, userId: user)
+    }
+
+    /// Written through, like log out's session clear: it is for the case the app is killed next.
+    func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(["token": token, "user": userId], forKey: Self.key)
+        defaults.synchronize()
+    }
+
+    static func clear(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+
+    /// Only the account the row belongs to can delete it.
+    func belongs(to signedInUser: String?) -> Bool {
+        signedInUser?.caseInsensitiveCompare(userId) == .orderedSame
     }
 }

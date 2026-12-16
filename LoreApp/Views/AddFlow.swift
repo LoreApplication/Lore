@@ -1160,6 +1160,20 @@ struct StopSearchField: View {
                 }
             }
 
+            // A friend's home or a house party: a stop with no map spot. A typed name becomes its
+            // name ("Sam's place"); otherwise "House party".
+            Button(action: addSomeonesPlace) {
+                Label(PrivatePlace.actionTitle, systemImage: PrivatePlace.icon)
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .minTapTarget(alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(name.trimmingCharacters(in: .whitespaces).isEmpty
+                                ? "Add someone's place, like a house party"
+                                : "Add \(name) as someone's place")
+            .accessibilityHint("Saved without an address or map spot")
+
             if !searcher.results.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
@@ -1206,6 +1220,14 @@ struct StopSearchField: View {
         } message: {
             Text(bookmarkError ?? "")
         }
+    }
+
+    /// "Someone's place": the typed name (or "House party"), no lookup, no map spot.
+    private func addSomeonesPlace() {
+        stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
+                               subtype: PrivatePlace.subtype, pending: false,
+                               timeMinutes: defaultStopTime(stops.count)))
+        name = ""; searcher.update(query: "")
     }
 
     private func addStop() {

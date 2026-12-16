@@ -530,6 +530,8 @@ final class AutoDraftModel: ObservableObject {
         var confirmed = false
         /// Other places nearby, for "Change".
         var alternatives: [DraftPlaceCandidate] = []
+        /// "Someone's place": saved with no map spot (PrivatePlace).
+        var isPrivatePlace = false
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -719,11 +721,24 @@ final class AutoDraftModel: ObservableObject {
         stops[i].area = place.area
         stops[i].latitude = place.latitude
         stops[i].longitude = place.longitude
+        stops[i].isPrivatePlace = false
         stops[i].confirmed = true
     }
 
     func remove(_ id: String) {
         stops.removeAll { $0.id == id }
+    }
+
+    /// "Someone's place": a friend's home or a house party. Keeps its photos and time, loses the
+    /// guessed place and any map spot.
+    func makeSomeonesPlace(_ id: String) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[i].name = PrivatePlace.defaultName
+        stops[i].category = .other
+        stops[i].area = nil
+        stops[i].isPrivatePlace = true
+        stops[i].alternatives = []
+        stops[i].confirmed = true
     }
 
     /// "Allow photos" on the card: iOS's prompt, then the draft again with photos.
@@ -770,9 +785,11 @@ final class AutoDraftModel: ObservableObject {
                 if let image = await sources.image(for: id) { photos.append(image) }
             }
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
+                                        subtype: stop.isPrivatePlace ? PrivatePlace.subtype : nil,
                                         area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
-                                        latitude: stop.latitude, longitude: stop.longitude, photos: photos,
+                                        latitude: stop.isPrivatePlace ? nil : stop.latitude,
+                                        longitude: stop.isPrivatePlace ? nil : stop.longitude, photos: photos,
                                         photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
         }
         return flow
@@ -1106,7 +1123,12 @@ struct DraftStopRow: View {
             ForEach(stop.alternatives, id: \.name) { place in
                 Button(place.name) { draft.change(stop.id, to: place) }
             }
-            if !stop.alternatives.isEmpty { Divider() }
+            Button {
+                draft.makeSomeonesPlace(stop.id)
+            } label: {
+                Label(PrivatePlace.actionTitle, systemImage: PrivatePlace.icon)
+            }
+            Divider()
             Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
         } label: {
             Text("Change")

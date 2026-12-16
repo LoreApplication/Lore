@@ -37,13 +37,13 @@ final class SignedOutVisitTests: XCTestCase {
         session.signIn("11111111-1111-4111-8111-111111111111")
     }
 
-    func testAuthorizationAfterLogOutDoesNotStartMonitoring() {
+    func testAuthorizationAfterLogOutDoesNotStartMonitoring() async {
         storeSession()
         StubNetwork.start { _ in (500, "") }
         LocationManager.shared.startMonitoring()
         XCTAssertTrue(fake.monitoring)
 
-        AuthModel().logOut()
+        await AuthModel().logOut()
         XCTAssertFalse(fake.monitoring)
 
         // Next launch on the login screen: Core Location reports the permission again.

@@ -55,6 +55,9 @@ struct RankedFeedPage {
     let scores: [String: Double]
     /// False when the server has no `ranked_feed` yet and this is the chronological page.
     let isRanked: Bool
+    /// Ranked pages: how many rows the server sent, before blocked people's nights were dropped.
+    /// The next page's offset and "was that the last ranked page?" go by this, not `nights.count`.
+    var serverCount: Int? = nil
 }
 
 /// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
@@ -866,6 +869,15 @@ private struct SBErrorCode: Codable { let code: String? }
 /// `error_code` (`{"code":422,"error_code":"user_already_exists","msg":"User already registered"}`).
 private struct SBAuthErrorCode: Codable { let error_code: String? }
 
+/// OAuth-style Auth replies (`{"error":"invalid_grant"}`) carry the reason here instead. Decoded
+/// on its own, so an `error` that isn't a string can't hide a valid `error_code`.
+private struct SBOAuthError: Codable { let error: String? }
+
+extension Notification.Name {
+    /// The server refused this phone's refresh token. `AuthModel` signs out and shows sign-in.
+    static let loreSessionRejected = Notification.Name("lore.sessionRejected")
+}
+
 // MARK: - Helpers
 
 func timeAgo(_ iso: String) -> String {
@@ -1210,12 +1222,24 @@ final class SupabaseAPI {
         let (data, resp) = try await send(rq, label: "\(method) \(path)")
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             let msg = Self.errorMessage(path: path, status: h.statusCode, body: data)
-            let code = (try? JSONDecoder().decode(SBErrorCode.self, from: data))?.code
-                ?? (try? JSONDecoder().decode(SBAuthErrorCode.self, from: data))?.error_code
+            let code = Self.errorCode(path: path, body: data)
             if code == "PGRST205" || code == "42P01" { throw Err.missingTable(msg) }
             throw Err.http(status: h.statusCode, code: code, message: msg)
         }
         return data
+    }
+
+    /// The named code in an error reply: PostgREST and Postgres put it in `code`, Auth in
+    /// `error_code`. The OAuth-style `error` field is read only for Auth paths: a gateway's
+    /// `{"error":"Bad Gateway"}` on a database call must not look like a database error (account
+    /// deletion treats a coded error as a rolled-back transaction and skips its "did it go
+    /// through?" check).
+    static func errorCode(path: String, body: Data) -> String? {
+        let decoder = JSONDecoder()
+        if let code = (try? decoder.decode(SBErrorCode.self, from: body))?.code { return code }
+        if let code = (try? decoder.decode(SBAuthErrorCode.self, from: body))?.error_code { return code }
+        guard path.hasPrefix("/auth/v1/") else { return nil }
+        return (try? decoder.decode(SBOAuthError.self, from: body))?.error
     }
 
     /// The sentence an error reply becomes. Auth replies (`/auth/v1/...`) get short plain
@@ -1240,6 +1264,19 @@ final class SupabaseAPI {
     /// result or the thrown error and handles it as before. `label` is the
     /// method and path only, never a query string or an id.
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        // Renew a token that is about to run out before using it, so the request doesn't have to
+        // fail first. If the renewal fails, the request goes out as it was and the 401 path below
+        // still gets its one refresh and retry, unless the renewal was already tried and failed:
+        // one refresh try per request, so a refused token isn't sent twice.
+        var rq = rq
+        var triedRenewal = false
+        if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
+           Self.isExpiringSoon(old) {
+            triedRenewal = true
+            if await refreshSessionShared(replacing: old), let renewed = accessToken, renewed != old {
+                rq.setValue("Bearer \(renewed)", forHTTPHeaderField: "Authorization")
+            }
+        }
         let first = try await sendOnce(rq, upload: upload, label: label)
         // An access token lasts about an hour. When the server says it has expired, swap the
         // refresh token for a new session and try once more with the new token. Only requests
@@ -1248,10 +1285,40 @@ final class SupabaseAPI {
         guard let sentToken = accessToken,
               rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
               Self.isExpiredSession(first) else { return first }
-        guard await refreshSessionShared(), let fresh = accessToken, fresh != sentToken else { return first }
+        guard !triedRenewal,
+              await refreshSessionShared(replacing: sentToken), let fresh = accessToken, fresh != sentToken else { return first }
+        // A request cancelled while it waited for the refresh (log out gave up on it) isn't sent
+        // again: a push-token upload retried after log out's delete would put the row back (BB-38).
+        try Task.checkCancellation()
         var retry = rq
         retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
         return try await sendOnce(retry, upload: upload, label: label)
+    }
+
+    /// When an access token (a JWT) stops working, read from its `exp` claim. Nil if it can't be read.
+    static func tokenExpiry(_ jwt: String) -> Date? {
+        let parts = jwt.split(separator: ".")
+        guard parts.count == 3 else { return nil }
+        var b64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64),
+              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let exp = obj["exp"] as? Double else { return nil }
+        return Date(timeIntervalSince1970: exp)
+    }
+
+    /// True when the token has expired or will within `leeway` seconds. An unreadable token is
+    /// not treated as expiring: the 401 refresh-and-retry still covers it.
+    static func isExpiringSoon(_ jwt: String, now: Date = Date(), leeway: TimeInterval = 300) -> Bool {
+        guard let exp = tokenExpiry(jwt) else { return false }
+        return exp.timeIntervalSince(now) <= leeway
+    }
+
+    /// Renews the session in the background when the access token is close to expiring. Called
+    /// when the app comes to the front. Quiet on failure: the next request's 401 path retries.
+    func refreshSessionIfExpiring() async {
+        guard isLoggedIn, let token = accessToken, Self.isExpiringSoon(token) else { return }
+        _ = await refreshSessionShared(replacing: token)
     }
 
     /// True when a reply means the access token was rejected as expired or invalid. PostgREST
@@ -1272,17 +1339,34 @@ final class SupabaseAPI {
     private let refreshLock = NSLock()
     private var refreshTask: Task<Bool, Never>?
 
-    private func refreshSessionShared() async -> Bool {
-        let task: Task<Bool, Never> = refreshLock.withLock {
+    /// `stale` is the token the caller found expired or expiring. If the stored token has already
+    /// changed by the time this runs, someone else renewed it, so there is nothing to do and no
+    /// second refresh is spent.
+    private func refreshSessionShared(replacing stale: String? = nil) async -> Bool {
+        var alreadyRenewed = false
+        let started: Task<Bool, Never>? = refreshLock.withLock {
             if let running = refreshTask { return running }
-            let started = Task { [weak self] () -> Bool in
-                // Not "is there a different token now": that could be another account's, signed in
-                // while the refresh was out, and `send` would repeat this account's request as them.
-                await self?.refreshSession() ?? false
+            if let stale, let current = accessToken, current != stale {
+                alreadyRenewed = true
+                return nil
             }
-            refreshTask = started
-            return started
+            let new = Task { [weak self] () -> Bool in
+                guard let self else { return false }
+                // `.renewed` only when this refresh's own result was stored, not "is there a
+                // different token now": that could be another account's, signed in while the
+                // refresh was out, and `send` would repeat this account's request as them.
+                let outcome = await self.refreshSession()
+                // The server refused the refresh token, and it is still this phone's session:
+                // the person has to sign in again. Posted once, however many requests waited.
+                if outcome == .rejected {
+                    NotificationCenter.default.post(name: .loreSessionRejected, object: nil)
+                }
+                return outcome == .renewed
+            }
+            refreshTask = new
+            return new
         }
+        guard let task = started else { return alreadyRenewed }
         let ok = await task.value
         refreshLock.withLock {
             if refreshTask == task { refreshTask = nil }
@@ -1668,7 +1752,7 @@ final class SupabaseAPI {
     /// session is still the old one: AuthModel ends the old account there when the link was for
     /// another account (removing this phone's push token needs the old session).
     func setNewPassword(_ password: String,
-                        willSignIn: @MainActor (_ userId: String) -> Void = { _ in }) async throws {
+                        willSignIn: @MainActor (_ userId: String) async -> Void = { _ in }) async throws {
         guard let r = recovery else {
             throw Err.api("That reset link has expired. Ask for a new one.")
         }
@@ -1820,6 +1904,47 @@ final class SupabaseAPI {
         return .failed(filesRemoved: filesRemoved)
     }
 
+    /// How a refresh attempt ended.
+    enum RefreshOutcome: Equatable {
+        /// A new session was stored.
+        case renewed
+        /// The server refused the refresh token (revoked, already used, unknown). Signing in again
+        /// is the only way forward.
+        case rejected
+        /// No answer, or trouble that may pass (offline, timeout, 429, 5xx, an unreadable reply).
+        /// The stored session is kept: being offline never signs anyone out.
+        case unavailable
+        /// The session changed while the refresh was running (log out, or another account signed
+        /// in), so the result was dropped.
+        case superseded
+    }
+
+    /// The Auth reasons that mean the refresh token itself is dead. Read from the reply's
+    /// `error_code` (or the OAuth-style `error`).
+    static let refusedRefreshCodes: Set<String> = [
+        "refresh_token_not_found", "refresh_token_already_used", "session_not_found",
+        "session_expired", "user_banned", "invalid_grant",
+    ]
+
+    /// Tells a refused refresh token from a network or server problem. Only a 400, 401 or 403
+    /// whose body names one of `refusedRefreshCodes` is a verdict on the token. Everything else
+    /// is temporary and keeps the session: a 409 (concurrent refresh, retried later), a 402, a
+    /// 404 or any 4xx from a gateway or a misconfigured key, 408, 429, 5xx, and no answer at all.
+    static func refreshOutcome(forFailure error: Error) -> RefreshOutcome {
+        guard case let Err.http(status, code, _) = error,
+              [400, 401, 403].contains(status),
+              let code, refusedRefreshCodes.contains(code) else { return .unavailable }
+        return .rejected
+    }
+
+    /// True while the stored session is still the one a refresh started with: the same refresh
+    /// token and the same account.
+    static func isSameSession(startedRefresh: String, startedUser: String,
+                              currentRefresh: String?, currentUser: String?) -> Bool {
+        currentRefresh == startedRefresh
+            && currentUser?.caseInsensitiveCompare(startedUser) == .orderedSame
+    }
+
     // MARK: Delete night, leave a night
 
     /// Deleted nights whose files may still be in Storage, for the signed-in account. Kept on this
@@ -1911,15 +2036,29 @@ final class SupabaseAPI {
     /// Swaps the stored refresh token for a new session, if it can. `send` calls this (through
     /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
     /// calls it up front. If the swap fails, the stored token is left alone and the caller sees
-    /// the original expired-session error. Returns whether the stored session was renewed.
-    private func refreshSession() async -> Bool {
-        guard let token = vault.tokens?.refresh, !token.isEmpty else { return false }
-        guard let data = try? await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
-                                         body: ["refresh_token": token], authd: false),
-              let auth = try? decode(SBAuthResponse.self, data) else { return false }
-        // Stored only while the same session is still signed in: the person may have logged out,
-        // or someone else logged in, while the request was out.
-        return vault.replace(refreshToken: token, with: Self.tokens(auth))
+    /// the original expired-session error. A reply that arrives after the person logged out or
+    /// switched accounts is dropped, never saved. Tokens that can't be read right now (the
+    /// Keychain before the first unlock) count as `.unavailable`: nobody is signed out for that.
+    private func refreshSession() async -> RefreshOutcome {
+        guard let token = vault.tokens?.refresh, !token.isEmpty,
+              let uid = userId else { return .unavailable }
+        let data: Data
+        do {
+            data = try await call("/auth/v1/token?grant_type=refresh_token", method: "POST",
+                                  body: ["refresh_token": token], authd: false)
+        } catch {
+            let outcome = Self.refreshOutcome(forFailure: error)
+            let same = Self.isSameSession(startedRefresh: token, startedUser: uid,
+                                          currentRefresh: vault.tokens?.refresh,
+                                          currentUser: userId)
+            return same ? outcome : .superseded
+        }
+        guard let auth = try? decode(SBAuthResponse.self, data),
+              auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return .unavailable }
+        // Stored only while the same session is still signed in (checked and written under the
+        // vault's lock): the person may have logged out, or someone else logged in, while the
+        // request was out, and this late reply must not bring that session back.
+        return vault.replace(refreshToken: token, with: Self.tokens(auth)) ? .renewed : .superseded
     }
 
     // MARK: Nights + Stops
@@ -1963,6 +2102,24 @@ final class SupabaseAPI {
         } catch {
             return nightTagsFailedMessage(count: rows.count, reason: plainMessage(error, fallback: "Try again."))
         }
+    }
+
+    // MARK: Overlapping nights (behind `LaunchFlags.overlappingNights`)
+
+    /// Server ids of a night's stops by `sort_order`, for per-stop people (`set_stop_people`).
+    func serverStopIds(nightId: String) async throws -> [Int: String] {
+        guard SupabaseAPI.isUUID(nightId) else { return [:] }
+        return try await stopIdsBySortOrder(nightId: nightId)
+    }
+
+    /// Who was at which stop: `night_tags` rows with `stop_id` set, one per person per stop
+    /// (`sortOrder` is the stop's place in the night). Someone with any stop-level tag on a night
+    /// was at only those stops. Returns a line to show when they didn't reach the server.
+    func addStopTags(_ tags: [(userId: String, sortOrder: Int)], nightId: String) async -> String? {
+        guard !tags.isEmpty else { return nil }
+        guard let uid = userId else { return nightTagsFailedMessage(count: tags.count, reason: "Not signed in.") }
+        return await insertNightTags(tags.map { PendingNightTag(taggedUserId: $0.userId, stopIndex: $0.sortOrder) },
+                                     nightId: nightId, taggedBy: uid)
     }
 
     /// Everyone who ranked a shared night: the owner's row and each tagged friend's linked copy.
@@ -2400,7 +2557,8 @@ final class SupabaseAPI {
             var scores: [String: Double] = [:]
             for row in rows where scores[row.id.lowercased()] == nil { scores[row.id.lowercased()] = row.feedScore }
             await enrichFeed(&nights)
-            return RankedFeedPage(nights: nights, scores: scores, isRanked: true)
+            return RankedFeedPage(nights: nights, scores: scores, isRanked: true,
+                                  serverCount: rows.isEmpty ? nil : rows.count)
         } catch let error as Err where error.isMissingFunction {
             let followed = try await fetchFollowedIds()
             return RankedFeedPage(nights: try await fetchFeed(followedIds: followed, offset: offset),
@@ -2411,12 +2569,12 @@ final class SupabaseAPI {
     /// Suggested follows from `suggested_follows` (tiers 1-3; the server re-checks follows,
     /// blocks, pending requests and dismissals). Merge contact matches with LoreCore
     /// `mergingContactMatches`. Empty until the migration is applied.
-    func fetchSuggestedFollows(limit: Int = 30) async throws -> [SuggestedFollow] {
+    func fetchSuggestedFollows(limit: Int = 30) async throws -> [LoreCore.SuggestedFollow] {
         guard isLoggedIn else { return [] }
         do {
             let data = try await call("/rest/v1/rpc/suggested_follows", method: "POST",
                                       body: ["p_limit": min(max(limit, 1), 50)])
-            return try decode([SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
+            return try decode([LoreCore.SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
         } catch let error as Err where error.isMissingFunction {
             return []
         }
@@ -2891,24 +3049,17 @@ final class SupabaseAPI {
                            body: ["p_token": token, "p_environment": environment])
     }
 
-    /// Removes this device's token at log out. Takes the access token as an
-    /// argument because the session is cleared before this request runs.
-    func deleteDeviceToken(_ token: String, bearer: String) async {
-        var rq = URLRequest(url: makeURL("/rest/v1/device_tokens", params: ["token": "eq.\(token)"]))
-        rq.httpMethod = "DELETE"
-        rq.setValue(anon, forHTTPHeaderField: "apikey")
-        rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-        // Best effort: the person is logging out either way. A token left behind means this
-        // phone may still get pushes for the old account, so make the failure visible to us.
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: rq)
-            if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-                ErrorReporter.shared.reportHTTP(status: h.statusCode, body: data,
-                                                request: "DELETE /rest/v1/device_tokens")
-            }
-        } catch {
-            ErrorReporter.shared.reportTransport(error, request: "DELETE /rest/v1/device_tokens")
-        }
+    /// Removes this device's token at log out. Log out awaits it before clearing the session
+    /// (BB-38), so it goes through `call` with the stored session: an expired access token is
+    /// refreshed and the delete retried once, as for any other request. `bearer` is only for
+    /// when the stored session is already gone (a sign-in after a password reset that failed);
+    /// that token is sent as it is, with no refresh.
+    func deleteDeviceToken(_ token: String, bearer: String? = nil) async {
+        // Best effort: the person is logging out either way. `send` reports a failure to
+        // ErrorReporter, since a token left behind means this phone may still get pushes for
+        // the old account.
+        _ = try? await call("/rest/v1/device_tokens", method: "DELETE", params: ["token": "eq.\(token)"],
+                            prefer: "return=minimal", bearer: bearer)
     }
 
     // MARK: Want to try
@@ -4092,6 +4243,22 @@ struct NightPhotoIndex {
     var refsByNight: [String: [NightPhotoRef]] = [:]
     /// `stops.id` of each night's starred stops, in night order. Filled when stops were loaded.
     var starredStopIds: [String: [String]] = [:]
+
+    /// A night's photos for the share card: each stop's photos in `stopIds` order, then the
+    /// night's other photos, each once. A photo's stop is its index in `stopIds`, the card's list.
+    func shareCardPhotos(nightId: String, stopIds: [String]) -> (urls: [String], stops: [String: Int]) {
+        var urls: [String] = []
+        var stops: [String: Int] = [:]
+        for (i, id) in stopIds.enumerated() {
+            for url in byStop[id] ?? [] where stops[url] == nil {
+                urls.append(url)
+                stops[url] = i
+            }
+        }
+        var seen = Set(urls)
+        urls += (unattached[nightId] ?? []).filter { seen.insert($0).inserted }
+        return (urls, stops)
+    }
 }
 
 // MARK: - Stop photo uploads (queue + retry)
@@ -4577,6 +4744,46 @@ extension SupabaseAPI {
               let data = try? await call("/rest/v1/rpc/link_my_night", method: "POST", body: ["p_night": nightId]),
               let n = try? JSONDecoder().decode(Int.self, from: data) else { return 0 }
         return n
+    }
+
+    /// Leave on the shared night page (Ben's pick, Dec 13): unlinks every stop of your night from
+    /// friends' nights, and `link_my_night` never links it again. Returns how many stops it
+    /// unlinked, or nil while the server has no `leave_shared_night` yet.
+    func leaveSharedNight(nightId: String) async throws -> Int? {
+        guard SupabaseAPI.isUUID(nightId) else { return 0 }
+        do {
+            let data = try await call("/rest/v1/rpc/leave_shared_night", method: "POST", body: ["p_night": nightId])
+            return (try? JSONDecoder().decode(Int.self, from: data)) ?? 0
+        } catch let error as Err where error.isMissingFunction {
+            return nil
+        }
+    }
+
+    /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
+    /// default on). Nil while the server has no such column yet.
+    func fetchAutoLinkNights() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "auto_link_nights"])
+            struct Row: Decodable { let auto_link_nights: Bool? }
+            return try decode([Row].self, data).first?.auto_link_nights ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Switches automatic linking for the signed-in account, and returns the value the server
+    /// ended on. Only your own row can change (RLS).
+    func setAutoLinkNights(_ on: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/users", method: "PATCH",
+                                  params: ["id": "eq.\(uid)", "select": "auto_link_nights"],
+                                  body: ["auto_link_nights": on], prefer: "return=representation")
+        struct Row: Decodable { let auto_link_nights: Bool? }
+        guard let saved = try decode([Row].self, data).first?.auto_link_nights else {
+            throw Err.api("Couldn't save that. Try again.")
+        }
+        return saved
     }
 }
 

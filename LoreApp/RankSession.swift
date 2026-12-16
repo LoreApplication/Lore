@@ -62,6 +62,9 @@ struct RevealResult {
     var nightId: String = ""
     /// Ranked nights including this one, for the reveal's "Scores unlock at N nights" card.
     var rankedNights: Int = 0
+    /// The photos picked while logging, still on the phone, for the reveal's share card (BB-40).
+    /// Set by the rank step when the night is saved.
+    var photos: [RevealPhoto] = []
     /// Tonight's spots with their new ranks, best rank first (the capped log flow).
     var spots: [RevealSpot] = []
     /// Taps the log took (gut takes, showdowns, face-offs).
@@ -76,6 +79,13 @@ struct RevealResult {
     var isFirstLog: Bool = false
     /// Tonight's stop photos by venue id, for the reveal's spot rows.
     var spotImages: [String: UIImage] = [:]
+}
+
+/// A photo picked while logging the night, kept for the reveal's share card.
+struct RevealPhoto {
+    let image: UIImage
+    /// The stop it was picked for, as an index into `RevealResult.stops`; nil for a night photo.
+    let stop: Int?
 }
 
 /// One of tonight's spots on the Saved reveal.
@@ -645,7 +655,10 @@ final class RankSession: ObservableObject {
             result?.anyEstimated = r.anyEstimated
             result?.stopCount = r.stops.count
             result?.isFirstLog = r.isFirstLog
-            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)
+            // A week kept by a night in ("Stayed in", #198) keeps the streak going without adding
+            // to it. Empty unless Stayed in is used (`FeatureFlags.stayedIn`).
+            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date),
+                                                  nightsInDates: NightsInStore.dates(), weekEnd: flowDate)
         }
         finished = true
     }

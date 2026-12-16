@@ -14,9 +14,9 @@ struct SettingsView: View {
     @Binding var isPresented: Bool
     /// Screenshots: open with Data and privacy pushed.
     var opensDataPrivacy = false
-    /// Screenshots: open scrolled down to the Privacy section's Data and privacy row.
+    /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
     var scrollsToPrivacy = false
-    static let dataPrivacyRowID = "settings-data-privacy-row"
+    static let privacyHeaderID = "settings-privacy-header"
 
     @ObservedObject private var push = PushManager.shared
     @AppStorage(AppearancePreference.storageKey)
@@ -60,11 +60,12 @@ struct SettingsView: View {
                 .scrollContentBackground(.hidden)
                 .background(Theme.background.ignoresSafeArea())
                 .task {
-                    // Screenshots: bring Privacy's last row, Data and privacy, into view. At the
-                    // accessibility sizes it's well below the first screen.
+                    // Screenshots: bring the Privacy section, down to its Data and privacy row,
+                    // into view. At the accessibility sizes it's well below the first screen. The
+                    // section's header goes to the top, so no row text sits under the title.
                     guard scrollsToPrivacy else { return }
                     try? await Task.sleep(for: .milliseconds(400))
-                    proxy.scrollTo(Self.dataPrivacyRowID, anchor: UnitPoint(x: 0.5, y: 0.85))
+                    proxy.scrollTo(Self.privacyHeaderID, anchor: .top)
                 }
             }
             .navigationTitle("Settings")
@@ -173,6 +174,7 @@ struct SettingsView: View {
             privateAccountToggle
         } header: {
             header("Privacy")
+                .id(Self.privacyHeaderID)
         } footer: {
             // The same lines Profile shows under its switch.
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -187,7 +189,6 @@ struct SettingsView: View {
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
             navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
-                .id(Self.dataPrivacyRowID)
         }
         .listRowBackground(Theme.surface)
     }
